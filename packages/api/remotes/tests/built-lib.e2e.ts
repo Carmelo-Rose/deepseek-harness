@@ -104,6 +104,7 @@ describe.skipIf(!requiredArtifacts)('Goal Remote built LIB chain', () => {
           acceptsNextStep: false,
           send() {},
           updateInbox() { return 'not-found' },
+          wakePending() {},
           followup() {},
           steer() { return { outcome: Promise.resolve({ status: 'rejected' }) } },
           inject(input) { session.append('user/message', input, { surfaceOp: 'append' }) },

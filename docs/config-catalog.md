@@ -885,7 +885,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-entitlement-policy`
 
 - `inject`: `storageDomain` · `sessionProjections`
-- `source`: [`packages/interaction/entitlement-policy/src/index.ts:31`](../packages/interaction/entitlement-policy/src/index.ts)
+- `source`: [`packages/interaction/entitlement-policy/src/index.ts:67`](../packages/interaction/entitlement-policy/src/index.ts)
 
 ```ts config-catalog
 /** Deployment configuration for the entitlement policy. */
@@ -2011,7 +2011,7 @@ export interface TlsConfig {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:136`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:138`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */
@@ -2045,6 +2045,8 @@ export interface Config {
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
   pollIntervalMs?: number
+  /** Maximum interval after transient poll failures in milliseconds. Defaults to 30000; never shorter than pollIntervalMs. */
+  pollBackoffMaxMs?: number
   /** Vendor attempts per slot. Defaults to 3. */
   maxAttempts?: number
 }
@@ -2932,11 +2934,32 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:119`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:133`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
+  /** Main renderer resolved before admission; defaults to cloud. */
+  mainBackend?: 'cloud' | 'comfyui'
+  /** Cloud generator model; defaults to the approved gpt-image-2.5 trial. */
+  cloudMainModel?: string
+  /** Cloud prompt revision persisted with every task. */
+  cloudMainPromptVersion?: string
+  /** Complete product-neutral refinement prompt. */
+  cloudMainPrompt?: string
+  /** Complete hat refinement prompt for explicitly selected hat workflows. */
+  cloudMainHatPrompt?: string
+  /** Independent cloud originals in flight; defaults to 2. */
+  cloudMainConcurrency?: number
+  /** Longest reference edge in pixels; defaults to 2000. */
+  cloudMainReferenceMaxEdge?: number
+  /** Reference JPEG quality; defaults to 95. */
+  cloudMainReferenceJpegQuality?: number
+  /** Classification output token budget; defaults to 256. */
+  cloudMainSourceVisionMaxTokens?: number
+  /** Classification instruction revision persisted with every task. */
+  cloudMainClassificationVersion?: string
+
   /**
    * Absolute root of product source folders. No default: a composition without
    * it loads successfully and the first `run` call fails loud.
@@ -2951,6 +2974,12 @@ export interface Config {
   detailRoot?: string
   /** Output directory naming under `detailRoot`; defaults to the source relative path. */
   outputFolderLayout?: 'relative' | 'flat'
+  /**
+   * Suffix appended to every flat output folder name (e.g. code `XM123` publishes
+   * to `XM123-AI`). Defaults to `-AI`; set to an empty string to keep the bare code.
+   * Applies only when `outputFolderLayout` is `flat`.
+   */
+  flatOutputSuffix?: string
   /**
    * One of `browseFolders` that receives browser-uploaded originals as
    * `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive;
@@ -2996,6 +3025,14 @@ export interface Config {
    * `process.cwd()`.
    */
   templatesDir?: string
+  /** Private persistent authoring drafts; omitted disables self-service creation. */
+  templateDraftsDir?: string
+  /** Deployment ceiling for real paid template previews. */
+  templatePreviewPaidLimit?: number
+  /** Per-file limit for authoring originals, masks, samples, and workbooks. */
+  templateAssetMaxBytes?: number
+  /** Environment variable containing the internal review secret. */
+  templateReviewerTokenEnv?: string
   /**
    * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
    * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
@@ -4536,7 +4573,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-jobs`
 
 - `inject`: `tools` · `jobs` · `systemPrompt`
-- `source`: [`packages/jobs/tool-jobs/src/index.ts:41`](../packages/jobs/tool-jobs/src/index.ts)
+- `source`: [`packages/jobs/tool-jobs/src/index.ts:43`](../packages/jobs/tool-jobs/src/index.ts)
 
 ```ts config-catalog
 /** Configures bounded `job_output` waits and completion-notice delivery. */
@@ -4611,7 +4648,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-product-pipeline`
 
 - `inject`: `tools` · `productPipeline`
-- `source`: [`packages/media/tool-product-pipeline/src/index.ts:32`](../packages/media/tool-product-pipeline/src/index.ts)
+- `source`: [`packages/media/tool-product-pipeline/src/index.ts:26`](../packages/media/tool-product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the `product_set` tool. */

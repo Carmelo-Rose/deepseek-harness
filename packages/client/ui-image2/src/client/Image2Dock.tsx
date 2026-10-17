@@ -10,6 +10,9 @@ import { IMAGE2_TOOL_ID } from './constants.ts'
 import { Image2HistoryDialog, type Image2HistoryVerbs } from './Image2History.tsx'
 import { Image2TemplatesDialog, Image2TemplateTrack, type Image2TemplateVerbs } from './Image2Templates.tsx'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
+import {
+  IMAGE2_SAVED_TEMPLATE_HIGHLIGHT_MS, type Image2TemplateReveal,
+} from './template-save-notice.ts'
 import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
 import type { createImage2Store } from './stores.ts'
 import { image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
@@ -30,6 +33,8 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
   closeSubjectPanel: () => void
   /** Re-read the Host's saved templates into the shared cache. */
   refreshTemplates: () => Promise<void>
+  /** Drop the locate emphasis for a template the reader just saved. */
+  clearTemplateReveal: () => void
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
@@ -37,6 +42,8 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
     subjectPanel: ObservableSnapshot<boolean>
     /** The Host's saved templates and card arrangement, as this tab last read them. */
     savedTemplates: ObservableSnapshot<Image2SavedTemplatesState>
+    /** View on the save-success notice: bring this template's card into view. */
+    templateReveal: ObservableSnapshot<Image2TemplateReveal | null>
   }
 }
 
@@ -62,7 +69,7 @@ export type Image2DockProps =
 export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   useSavedTemplates, refreshTemplates, attachImages, listHistory, setFavorite, deleteJob, saveTemplate,
-  renameTemplate, deleteTemplate, setTemplateOrder,
+  renameTemplate, deleteTemplate, setTemplateOrder, useTemplateReveal, clearTemplateReveal,
   listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -74,7 +81,17 @@ export function Image2Dock({
   const generated = useStore(s => s.generated)
   const subjectPanelOpen = useSubjectPanel(open => open)
   const saved = useSavedTemplates(state => state)
+  const reveal = useTemplateReveal(current => current)
   const [subjectHistory, setSubjectHistory] = useState<readonly Image2HistoryPick[]>([])
+  // View scrolls the track when it is showing, and opens Manage templates when
+  // the track is folded. Folding after the first generation is unchanged.
+  const trackVisible = session.blank && !generated
+  useEffect(() => {
+    if (reveal === null || !active) return
+    if (!trackVisible) actions.setTemplatesOpen(true)
+    const timer = window.setTimeout(() => { clearTemplateReveal() }, IMAGE2_SAVED_TEMPLATE_HIGHLIGHT_MS)
+    return () => { window.clearTimeout(timer) }
+  }, [reveal, active, trackVisible, actions, clearTemplateReveal])
 
   const refresh = useCallback(() => {
     void refreshTemplates().catch(() => {
@@ -142,6 +159,7 @@ export function Image2Dock({
       templateId: null,
       model: item.model,
       includeReferenceModels: item.includeReferenceModels === true,
+      referenceModels: item.referenceModels ?? null,
       aspectRatio: item.aspectRatio,
       variants: item.variants,
     })
@@ -153,7 +171,6 @@ export function Image2Dock({
   // The track shows only on a blank Session's first Image2 use; once it
   // retires (a generation ran, or the Session has already moved on) the dock
   // reserves no row of its own, though it stays mounted for the dialogs.
-  const trackVisible = session.blank && !generated
   return (
     // History and template management are opened from the chip's menu, so the
     // dock stays mounted for those dialogs after the track folds away;
@@ -179,6 +196,7 @@ export function Image2Dock({
             onReorder={(ids) => { void setTemplateOrder(ids).then(refresh) }}
             loadImage={loadImage}
             label={t('control.template')}
+            highlightId={reveal?.id}
             t={t}
           />
         </section>
@@ -190,6 +208,7 @@ export function Image2Dock({
         onApply={applyCard}
         verbs={templateVerbs}
         onChanged={refresh}
+        highlightId={reveal?.id}
         t={t}
       />
       <Image2HistoryDialog

@@ -34,13 +34,17 @@ kind: "package-reference"
 
 其他模型省略 `imageSize` 时使用厂商默认分辨率；Nano Banana 2.1 则默认高清 2K，包括它被设为默认模型时。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及生效的 `imageSize` / `quality` / `background`（若存在）。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2.5` / `gpt-image-2.5-sunburst`，内核只发送拿到的值。
 
-每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试按 `pollIntervalMs` 轮询 result 端点，直到配置的整轮 `timeoutMs` 截止时间。因此，部署给予更长预算时，已接受的任务可以在两分钟后完成。任务明确失败或鉴权被拒绝时，轮询直接返回厂商错误。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
+每个槽位最多提交 `maxAttempts` 次厂商请求；单次请求可以覆盖 `maxAttempts` 和 `replyType`，不改变服务配置。厂商返回任务 ID 后，轮询或下载失败都不会再次提交 generate 请求。正常轮询使用 `pollIntervalMs`；瞬时传输、HTTP 或无效响应失败会退避，最长间隔为 `pollBackoffMaxMs`。generate、轮询、响应体读取和下载共用一个截止时间。软取消阻止下一次提交或尚未启动的槽位，已经接单的任务继续完成。结果字节经 `ctx.attachments.saveImage` 提交，使用独立的保存重试循环；超出附件准入限制的图片按准入错误判定该槽失败。
 
 `./slot-result` 子路径导出 `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)`，供消费方先判定槽失败后投影错误字段。它会省略不存在的厂商详情字段，且不持有可变状态。
 
 新生成在加载参考图或提交供应商之前，将解析后的模型和基础 URL 传入 `image-generation/admit` waterfall。准入拒绝会使运行结果拒绝兑现，不发送生成请求；每个监听器通过 `next()` 委托。[`grsai-model-status`](../grsai-model-status/README.zh.md)可选地使用此钩子阻止公告维护的线路。`resume` 收集已有供应商任务，不经过新生成准入。
 
-对于 `async` 厂商响应，`ImageGenerationSlot.taskId` 是消费者可以检查点保存的厂商任务 ID。进程重启后，`ImageGenerationService.resume({ taskId, model })` 会在不重复计费 generate 请求的情况下收集任务；缺失或过期的任务会结算为失败。
+对于 `async` 厂商响应，`options.onTaskAccepted({ slotIndex, taskId, model, deadline })` 必须等消费方持久写入完成后才兑现，内核随后才开始轮询或下载。检查点写入拒绝时，该槽以 `errorCode: 'task-checkpoint-failed'` 结束，并保留任务 ID。取结果失败也会保留 ID；附件成功提交后才清除。进程重启后，`resume({ taskId, model }, { deadline })` 会按原有的绝对 epoch 毫秒截止时间收集同一个任务。省略 `deadline` 时使用配置的整轮预算。
+
+结果查询返回 HTTP 401/403，不能据此认定已接单任务失败。内核持续有限轮询至原时限，每次查询重新解析配置的凭据，因此修复查询凭据后可以恢复同一任务，不提交新请求。到时限仍被拒绝鉴权时，该槽保留任务 ID 并返回 `errorCode: 'query-auth-failed'`；消费方必须报告结果尚未确认并保留恢复状态。只有成功查询明确返回 `status: 'failed'` 才使用 `vendor-task-failed`。
+
+异步提交的响应丢失，或响应没有可用图片及任务 ID 时，以 `errorCode: 'submission-outcome-unknown'` 结算，不自动重新提交。消费方负责明确报告并决定是否手动重试，因为是否接单和计费尚不明确。准入和请求校验失败仍在提交前拒绝兑现。其他稳定错误码区分厂商请求拒绝、已接受任务失败、截止时间耗尽及保存失败。
 
 <a id="config"></a>
 ## 配置
@@ -55,6 +59,7 @@ kind: "package-reference"
 | `model` | `gpt-image-2.5` | 请求省略 `model` 时使用的厂商模型。 |
 | `timeoutMs` | `180000` | 覆盖全部槽位与尝试的整轮预算（毫秒）。 |
 | `pollIntervalMs` | `3000` | 厂商 result 轮询间隔（毫秒）。 |
+| `pollBackoffMaxMs` | `30000` | 瞬时轮询失败后的最长间隔（毫秒），不短于 `pollIntervalMs`。 |
 | `replyType` | `json` | generate 调用的厂商 `replyType`：`json`（同步）或 `async`（返回任务 id，再由内核轮询）。当代理读超时短于慢速高清渲染时设为 `async`。 |
 | `maxAttempts` | `3` | 每个槽位的厂商尝试次数。 |
 

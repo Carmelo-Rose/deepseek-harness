@@ -1,0 +1,309 @@
+{
+  "version": "scarf-pierre-cardin-v1",
+  "supportedRanges": [
+    "images"
+  ],
+  "category": "scarf",
+  "categoryLabel": "围巾",
+  "promptProductFacts": true,
+  "productLock": "参考图1是本页固定摄影母版。按修图方式只替换围巾面料外观，人物、服装、相机位置、背景、围巾轮廓、环扣、褶皱、交叠顺序、尾幅方向和裁切位置保持原位。参考图2及之后的当前商品实拍是颜色、配色、图案、织纹、厚度、布边、流苏及可见织唛内容的唯一依据。织唛仅在本页取景确实拍到该部位时出现，不能为展示织唛而改变围法或镜头。看不清的细节不臆造。材质、成分、尺寸、保暖与防起球等性能只以已确认字段为准，不从照片或样例推断。",
+  "framingRule": "这是固定照片的局部修图，不重新设计构图或围巾摆法。只替换参考图1中性灰围巾的面料外观，保留每处阴影和立体折叠，颜色与纹样仅取参考图2及之后的当前商品实拍。照片内不要生成标题、页外品牌字样、卖点文字、水印或边框；商品本体可见的织唛仅按实拍保留。按本页摄影内容取景：",
+  "negative": "不要复制参考图1的灰色作为商品颜色，不要把商品平铺图的直垂形状复制成最终围法。不要改变参考图1中人物、围巾外轮廓、环扣、褶皱、交叠和尾幅位置。不要在原页未露出织唛的特写或静物取景里额外添加织唛、logo 或品牌文字。不要生成未经确认的品牌、材质、成分、尺寸、抗起球或保暖性能声明；不要在照片内生成页眉、标题、卖点、额外文字和水印。",
+  "looks": [
+    {
+      "id": "A",
+      "text": "写实秋冬男士配饰商业摄影；人物、服装、构图和光线按各页造型参考，商品外观仅以当前实拍为准。人物页使用成年男性；静物及微距页不添加人物。"
+    }
+  ],
+  "modelSlots": {
+    "01": {
+      "person": true,
+      "framing": "保留参考图1的细黑边眼镜男模、白色圆领内搭、焦糖棕针织开衫、胸像比例及浅燕麦灰背景。围巾在颈前形成宽幅斜向交叠，左侧短尾斜垂，右侧长尾垂至画面下缘；不能改成两条并排直垂的平铺形。左侧短尾的水平尾端停在白色内搭前，商品的流苏或毛边从这条尾端受重力竖直下垂，长度与颜色按实拍。上方两角留给固定文字。",
+      "color": "distributed",
+      "master": {
+        "asset": "master-01.jpg",
+        "role": "person"
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1116,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-01.png"
+      }
+    },
+    "02": {
+      "person": false,
+      "framing": "满幅面料微距，保留参考图1从左侧卷向中央的宽幅褶皱、右侧暗部和原有布光。整页都是当前商品布面，不添加人物、织唛或示例性能文字；顶部标题和底部说明由固定叠图排版。",
+      "color": "hero",
+      "master": {
+        "asset": "master-02.jpg",
+        "role": "pose"
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1177,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-02.png"
+      }
+    },
+    "03": {
+      "person": false,
+      "framing": "白灰色摄影棚静物，严格保留参考图1上方圆环、中段从左向右压过圆环的宽幅横带，以及从交叠点斜向左下和右下展开的两条尾幅。尾端的位置和层次不变；本页取景不添加织唛。上方留给固定标题区。",
+      "color": "hero",
+      "master": {
+        "asset": "master-03.jpg",
+        "role": "pose"
+      },
+      "photo": {
+        "left": 0,
+        "top": 380,
+        "width": 790,
+        "height": 826,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-03.png"
+      }
+    },
+    "04": {
+      "person": true,
+      "framing": "保留参考图1的藏蓝色针织毛衣男模、交叉双臂和胸部以上近景。围巾宽幅绕颈，在胸前斜向交叠，一条尾幅位于另一条前方；不要变成两条并排长尾。顶部由固定版式排标题。",
+      "color": "distributed",
+      "master": {
+        "asset": "master-04.jpg",
+        "role": "person"
+      },
+      "photo": {
+        "left": 0,
+        "top": 176,
+        "width": 790,
+        "height": 1098,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-04.png"
+      }
+    },
+    "05": {
+      "person": true,
+      "framing": "保留参考图1的细黑框眼镜男模、雾霾蓝针织毛衣、胸像比例和侧前方主光。围巾宽幅围住颈部，前方横带斜压，两条不等长尾幅在胸前交叠；不要改成平行直垂。顶部留原有窄白边。",
+      "color": "distributed",
+      "master": {
+        "asset": "master-05.jpg",
+        "role": "person"
+      },
+      "photo": {
+        "left": 0,
+        "top": 27,
+        "width": 790,
+        "height": 1079,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-05.png"
+      }
+    },
+    "06": {
+      "person": true,
+      "framing": "保留参考图1的深蓝色圆领针织毛衣男模、双手姿势和竖幅中景。围巾在颈前斜向交叠，左侧短尾压在右侧较长尾幅前方，尾端停在胸腹之间；不要延伸成两条直到画面底部的直垂尾幅。顶部留原有窄白边。",
+      "color": "distributed",
+      "master": {
+        "asset": "master-06.jpg",
+        "role": "person"
+      },
+      "photo": {
+        "left": 0,
+        "top": 46,
+        "width": 790,
+        "height": 1079,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-06.png"
+      }
+    },
+    "07": {
+      "person": false,
+      "framing": "白色背景上的布面细节，严格保留参考图1三层卷筒状折叠的边缘、层次和从左下到右上的斜向走势。前景织纹与布边按当前商品实拍替换，本页裁切不添加织唛；顶部留给固定标题区。",
+      "color": "hero",
+      "master": {
+        "asset": "master-07.jpg",
+        "role": "pose"
+      },
+      "photo": {
+        "left": 0,
+        "top": 208,
+        "width": 790,
+        "height": 777,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-07.png"
+      }
+    },
+    "08": {
+      "person": false,
+      "framing": "当前商品面料满幅微距，保留参考图1中央稍偏右的旋涡中心、从左上和右上卷入的褶皱及其明暗关系。只替换面料纹样和织纹，不加入织唛、示例图案或材质推断。顶部留原有窄白边。",
+      "color": "hero",
+      "master": {
+        "asset": "master-08.jpg",
+        "role": "pose"
+      },
+      "photo": {
+        "left": 0,
+        "top": 65,
+        "width": 790,
+        "height": 778,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-08.png"
+      }
+    },
+    "09": {
+      "person": false,
+      "framing": "白色影棚背景静物俯拍，严格保留参考图1偏左上方的宽幅不对称环扣：左侧尾幅由环扣中心斜向左下展开，右侧更宽的尾幅由环扣右侧斜向右下展开，左右尾端不平行。保留短流苏、自然投影和原有取景；本页不额外添加织唛。",
+      "color": "hero",
+      "master": {
+        "asset": "master-09.jpg",
+        "role": "pose"
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 839,
+        "background": "#f4f3f2",
+        "fit": "cover",
+        "overlay": "overlay-09.png"
+      }
+    }
+  },
+  "pages": {
+    "10": {
+      "title": {
+        "chinese": "围巾展示",
+        "english": "SCARF DISPLAY"
+      }
+    },
+    "11": {
+      "title": {
+        "chinese": "细节展示",
+        "english": "PARTICULARS"
+      },
+      "caption": {
+        "headline": "商品实拍",
+        "english": "PRODUCT DETAILS",
+        "sub": "以当前商品为准"
+      }
+    }
+  },
+  "fixedSlots": {},
+  "detail": {
+    "name": {
+      "zh": "皮卡·围巾",
+      "en": "Pierre Cardin · Scarf"
+    },
+    "description": {
+      "zh": "九张男装场景与围巾细节照片按原页构图、造型、文字及标识输出。",
+      "en": "Nine menswear and scarf-detail photographs retain the source pages' composition, poses, wording, and marks."
+    },
+    "release": "stable",
+    "taxonomy": {
+      "brand": {
+        "id": "pierre-cardin",
+        "zh": "皮卡",
+        "en": "Pierre Cardin",
+        "order": 2
+      },
+      "category": {
+        "id": "scarf",
+        "zh": "围巾",
+        "en": "Scarf",
+        "order": 1
+      }
+    },
+    "order": 0,
+    "preview": "preview.jpg",
+    "parameterPage": {
+      "alwaysPresent": true,
+      "artwork": {
+        "asset": "parameter-10.png",
+        "layout": {
+          "left": 470,
+          "top": 245,
+          "width": 240,
+          "rowHeight": 43,
+          "fontSize": 28
+        }
+      }
+    },
+    "slots": [
+      [
+        "01",
+        790,
+        1116,
+        "model"
+      ],
+      [
+        "02",
+        790,
+        1177,
+        "model"
+      ],
+      [
+        "03",
+        790,
+        1206,
+        "model"
+      ],
+      [
+        "04",
+        790,
+        1274,
+        "model"
+      ],
+      [
+        "05",
+        790,
+        1106,
+        "model"
+      ],
+      [
+        "06",
+        790,
+        1125,
+        "model"
+      ],
+      [
+        "07",
+        790,
+        985,
+        "model"
+      ],
+      [
+        "08",
+        790,
+        843,
+        "model"
+      ],
+      [
+        "09",
+        790,
+        839,
+        "model"
+      ],
+      [
+        "10",
+        790,
+        730,
+        "parameters"
+      ]
+    ],
+    "photography": "写实秋冬男士配饰商业摄影；柔和影棚光和准确的商品色彩、织纹、布边与织唛。照片内不生成页面文字。",
+    "frame": {
+      "margin": 0,
+      "background": "#ffffff"
+    }
+  }
+}

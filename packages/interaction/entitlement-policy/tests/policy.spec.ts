@@ -5,7 +5,7 @@
  * timezone-local reset, and the disposal every registry contribution owes.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,9 +13,12 @@ import { Context } from '@deepseek-ai/cordis'
 import SessionStore from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
+import type { KvUnit } from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
-import EntitlementPolicyService from '../src/index.ts'
+import EntitlementPolicyService, {
+  entitlementOperationId, EntitlementDeclarationConflict, EntitlementOperationConflict, entitlementUsageDomainSpec, entitlementUsageKey,
+} from '../src/index.ts'
 import type { Config } from '../src/index.ts'
 
 declare module '../src/types.ts' {
@@ -31,9 +34,12 @@ const SIZES = ['2K', '4K'] as const
 const contexts: Context[] = []
 const roots: string[] = []
 
-async function mount(config: Partial<Config> = {}): Promise<Context> {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-entitlement-'))
-  roots.push(root)
+async function mount(
+  config: Partial<Config> = {},
+  options: { root?: string; beforePolicy?: (context: Context) => Promise<void> } = {},
+): Promise<Context> {
+  const root = options.root ?? await mkdtemp(join(tmpdir(), 'dsh-entitlement-'))
+  if (options.root === undefined) roots.push(root)
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
@@ -41,6 +47,7 @@ async function mount(config: Partial<Config> = {}): Promise<Context> {
   await ctx.plugin(Storage)
   await ctx.plugin(StorageJson, { root: join(root, 'storage') })
   await ctx.plugin(StorageDomain, { backend: 'json' })
+  await options.beforePolicy?.(ctx)
   await ctx.plugin(EntitlementPolicyService, { resetTimezone: 'Asia/Shanghai', ...config })
   return ctx
 }
@@ -49,6 +56,7 @@ afterEach(async () => {
   vi.useRealTimers()
   await Promise.all(contexts.splice(0).map(item => item.fiber.dispose()))
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
+  vi.restoreAllMocks()
 })
 
 describe('unconfigured composition', () => {
@@ -69,6 +77,48 @@ describe('unconfigured composition', () => {
 })
 
 describe('narrowing', () => {
+  it('keeps a shared vocabulary until every consumer registration releases it', async () => {
+    const ctx = await mount({ allow: { 'test.model': ['alpha'] } })
+    const first = ctx.entitlementPolicy.declare('test.model', MODELS)
+    const second = ctx.entitlementPolicy.declare('test.model', [...MODELS])
+    first()
+    first()
+    expect(ctx.entitlementPolicy.allowedOf('test.model')).toEqual(['alpha'])
+    second()
+    expect(ctx.entitlementPolicy.allowedOf('test.model')).toEqual([])
+  })
+
+  it('rejects differing values or order without replacing the active declaration', async () => {
+    const ctx = await mount()
+    ctx.entitlementPolicy.declare('test.model', MODELS)
+    expect(() => ctx.entitlementPolicy.declare('test.model', ['alpha'])).toThrow(EntitlementDeclarationConflict)
+    expect(() => ctx.entitlementPolicy.declare('test.model', [...MODELS].reverse())).toThrow(EntitlementDeclarationConflict)
+    expect(ctx.entitlementPolicy.allowedOf('test.model')).toEqual([...MODELS])
+  })
+
+  it('does not let a stale disposer remove a later declaration', async () => {
+    const ctx = await mount()
+    const previous = ctx.entitlementPolicy.declare('test.model', ['alpha'])
+    previous()
+    ctx.entitlementPolicy.declare('test.model', ['beta'])
+    previous()
+    expect(ctx.entitlementPolicy.allowedOf('test.model')).toEqual(['beta'])
+  })
+
+  it('releases only the disposed consumer effect in a composition with two declarations', async () => {
+    const ctx = await mount()
+    const first = await ctx.plugin({ name: 'first-consumer', inject: ['entitlementPolicy'], apply: (scope: Context) => {
+      scope.effect(() => scope.entitlementPolicy.declare('test.model', MODELS), 'first model choices')
+    } })
+    const second = await ctx.plugin({ name: 'second-consumer', inject: ['entitlementPolicy'], apply: (scope: Context) => {
+      scope.effect(() => scope.entitlementPolicy.declare('test.model', MODELS), 'second model choices')
+    } })
+    await first.dispose()
+    expect(ctx.entitlementPolicy.allowedOf('test.model')).toEqual([...MODELS])
+    await second.dispose()
+    expect(ctx.entitlementPolicy.allowedOf('test.model')).toEqual([])
+  })
+
   it('keeps the permitted subset in the consumer display order', async () => {
     const ctx = await mount({ allow: { 'test.model': ['gamma', 'alpha'] } })
     ctx.entitlementPolicy.declare('test.model', MODELS)
@@ -216,6 +266,107 @@ describe('multiple charges', () => {
     const denial = ctx.entitlementPolicy.check(charges, 1)
     expect(denial?.reason).toBe('quota-exhausted')
     expect(denial?.key).toBe('test.size')
+  })
+})
+
+describe('durable idempotent metering', () => {
+  const config = { dailyLimits: { 'test.model': { alpha: 100 }, 'test.size': { '4K': 100 } } }
+  const charges = [{ key: 'test.model' as const, value: 'alpha' }, { key: 'test.size' as const, value: '4K' }]
+
+  it('preserves all increments when ordinary and idempotent consumes overlap', async () => {
+    const ctx = await mount(config)
+    ctx.entitlementPolicy.declare('test.model', MODELS)
+    ctx.entitlementPolicy.declare('test.size', SIZES)
+    const replayId = entitlementOperationId('same-output')
+    const results = await Promise.all([
+      ...Array.from({ length: 20 }, () => ctx.entitlementPolicy.consume(charges, 1)),
+      ...Array.from({ length: 20 }, (_, index) => ctx.entitlementPolicy.consumeOnce(entitlementOperationId(`output-${index}`), charges, 1)),
+      ...Array.from({ length: 10 }, () => ctx.entitlementPolicy.consumeOnce(replayId, charges, 1)),
+    ])
+    expect(results.filter(result => result === true)).toHaveLength(21)
+    expect(results.filter(result => result === false)).toHaveLength(9)
+    expect(ctx.entitlementPolicy.remainingOf(charges[0]!)).toBe(59)
+    expect(ctx.entitlementPolicy.remainingOf(charges[1]!)).toBe(59)
+  })
+
+  it('replays a committed operation after reopening real storage without spending again', async () => {
+    const first = await mount(config)
+    first.entitlementPolicy.declare('test.model', MODELS)
+    const root = roots.at(-1)!
+    const id = entitlementOperationId('crash-after-metering-before-caller-checkpoint')
+    expect(await first.entitlementPolicy.consumeOnce(id, charges, 2)).toBe(true)
+    expect(JSON.parse(await readFile(join(root, 'storage', 'entitlement_metering.json'), 'utf8'))).toMatchObject({
+      global: { usage: { 'test.model:alpha': { used: 2 }, 'test.size:4K': { used: 2 } }, operations: { [id]: { count: 2 } } },
+    })
+    await first.fiber.dispose()
+    contexts.splice(contexts.indexOf(first), 1)
+    const restored = await mount(config, { root })
+    restored.entitlementPolicy.declare('test.model', MODELS)
+    expect(await restored.entitlementPolicy.consumeOnce(id, [...charges].reverse(), 2)).toBe(false)
+    expect(restored.entitlementPolicy.remainingOf(charges[0]!)).toBe(98)
+  })
+
+  it('retains operation deduplication when the quota day resets', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-13T15:00:00Z'))
+    const ctx = await mount(config)
+    const id = entitlementOperationId('same-output-next-day')
+    await ctx.entitlementPolicy.consumeOnce(id, charges, 1)
+    vi.setSystemTime(new Date('2026-09-13T17:00:00Z'))
+    expect(await ctx.entitlementPolicy.consumeOnce(id, charges, 1)).toBe(false)
+    expect(ctx.entitlementPolicy.remainingOf(charges[0]!)).toBe(100)
+  })
+
+  it('refuses conflicting identity reuse while preserving the original usage', async () => {
+    const ctx = await mount(config)
+    const id = entitlementOperationId('stable-output')
+    await ctx.entitlementPolicy.consumeOnce(id, charges, 1)
+    await expect(ctx.entitlementPolicy.consumeOnce(id, charges, 2)).rejects.toBeInstanceOf(EntitlementOperationConflict)
+    await expect(ctx.entitlementPolicy.consumeOnce(id, charges.slice(0, 1), 1)).rejects.toMatchObject({ code: 'operation-id-conflict', operationId: id })
+    expect(ctx.entitlementPolicy.remainingOf(charges[0]!)).toBe(99)
+  })
+
+  it('publishes neither usage nor deduplication when the atomic backend write fails', async () => {
+    let meteringUnit: KvUnit | undefined
+    const ctx = await mount(config, { beforePolicy: async (context) => {
+      const kv = context.storage.backend.get('json').kv!
+      const open = kv.open.bind(kv)
+      vi.spyOn(kv, 'open').mockImplementation(async (descriptor) => {
+        const unit = await open(descriptor)
+        if (descriptor.name === 'entitlement_metering') meteringUnit = unit
+        return unit
+      })
+    } })
+    if (meteringUnit === undefined) throw new Error('fixture did not capture the metering unit')
+    const publish = vi.spyOn(meteringUnit, 'setGlobal').mockRejectedValueOnce(new Error('disk full'))
+    const id = entitlementOperationId('failed-publish')
+    await expect(ctx.entitlementPolicy.consumeOnce(id, charges, 1)).rejects.toThrow('disk full')
+    expect(ctx.entitlementPolicy.remainingOf(charges[0]!)).toBe(100)
+    expect(ctx.entitlementPolicy.remainingOf(charges[1]!)).toBe(100)
+    expect(await ctx.entitlementPolicy.consumeOnce(id, charges, 1)).toBe(true)
+    expect(publish).toHaveBeenCalledTimes(2)
+    expect(ctx.entitlementPolicy.remainingOf(charges[0]!)).toBe(99)
+  })
+
+  it('copies legacy usage once without overwriting the released legacy document', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-13T15:00:00Z'))
+    let legacyText = ''
+    const ctx = await mount(config, { beforePolicy: async (context) => {
+      const legacy = await context.storageDomain.open(entitlementUsageDomainSpec)
+      await legacy.table('usage').put(entitlementUsageKey('test.model', 'alpha'), { day: '2026-09-13', used: 7 })
+      await legacy.close()
+      legacyText = await readFile(join(roots.at(-1)!, 'storage', 'entitlement_usage.json'), 'utf8')
+    } })
+    const root = roots.at(-1)!
+    expect(ctx.entitlementPolicy.remainingOf(charges[0]!)).toBe(93)
+    await ctx.entitlementPolicy.consumeOnce(entitlementOperationId('after-import'), charges, 1)
+    expect(await readFile(join(root, 'storage', 'entitlement_usage.json'), 'utf8')).toBe(legacyText)
+    await ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(ctx), 1)
+    const restored = await mount(config, { root })
+    expect(restored.entitlementPolicy.remainingOf(charges[0]!)).toBe(92)
+    expect(await readFile(join(root, 'storage', 'entitlement_usage.json'), 'utf8')).toBe(legacyText)
   })
 })
 

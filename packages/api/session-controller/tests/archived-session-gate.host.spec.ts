@@ -33,6 +33,7 @@ async function liveAgent(ctx: Context, session: Session): Promise<Agent> {
     status: 'idle',
     ctx,
     send: () => {},
+    wakePending: () => {},
     followup: () => {},
     steer: () => {},
     inject: () => {},

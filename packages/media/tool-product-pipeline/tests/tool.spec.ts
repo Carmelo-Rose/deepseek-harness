@@ -1,44 +1,22 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context, Service } from '@deepseek-ai/cordis'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { bootProductJobs } from '../../product-pipeline/tests/fixtures/storage-composition.ts'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import { JobId } from '@deepseek-ai/dsh-jobs'
-import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
-import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
 import * as ToolPlugin from '../src/index.ts'
 import { renderProductSetJobOutput } from '../src/index.ts'
-
-class AttachmentStub extends Service {
-  constructor(ctx: Context) {
-    super(ctx, 'attachments')
-  }
-}
-
-class ImageGenerationStub extends Service {
-  constructor(ctx: Context) {
-    super(ctx, 'imageGeneration')
-  }
-}
-
-class SessionRegistryStub extends Service {
-  constructor(ctx: Context) {
-    super(ctx, 'sessions')
-  }
-
-  get(): undefined {
-    return undefined
-  }
-}
 
 const testToolSignal = new AbortController().signal
 let callCounter = 0
 
 let ctx: Context
+let owner: Agent
+let runtimeRoot: string | undefined
 let fiber: Awaited<ReturnType<Context['plugin']>>
 let sourceRoot: string | undefined
 let detailRoot: string | undefined
@@ -47,24 +25,16 @@ beforeEach(async () => {
   sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-tool-product-source-'))
   detailRoot = mkdtempSync(join(tmpdir(), 'dsh-tool-product-detail-'))
   mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
-  ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  await ctx.plugin(AttachmentStub)
-  await ctx.plugin(ImageGenerationStub)
-  await ctx.plugin(SessionRegistryStub)
-  await ctx.plugin(LocalJobRegistry)
-  await ctx.plugin(ToolJobs)
-  await ctx.plugin(ProductPipeline, {
-    sourceRoot,
-    detailRoot,
-    testMode: true,
-  })
+  runtimeRoot = mkdtempSync(join(tmpdir(), 'dsh-tool-product-runtime-'))
+  ctx = await bootProductJobs(runtimeRoot, { sourceRoot, detailRoot, testMode: true }, false)
+  owner = (await ctx.agents.create({ sessionId: SessionId('tool-owner'), agentOptions: { provider: 'product-test', model: 'idle' } })).agent
   fiber = await ctx.plugin(ToolPlugin)
 })
 
 afterEach(async () => {
-  await fiber.dispose()
+  await ctx.fiber.dispose()
+  if (runtimeRoot !== undefined) rmSync(runtimeRoot, { recursive: true, force: true })
+  runtimeRoot = undefined
   if (sourceRoot !== undefined) rmSync(sourceRoot, { recursive: true, force: true })
   if (detailRoot !== undefined) rmSync(detailRoot, { recursive: true, force: true })
   sourceRoot = undefined
@@ -72,12 +42,13 @@ afterEach(async () => {
 })
 
 function callProductSet(arguments_: unknown) {
-  return ctx.tools.execute({
+  return ctx.agents.withInitiator(owner, () => ctx.tools.execute({
+    agent: owner,
     signal: testToolSignal,
     callId: ToolCallId(`call-${String(++callCounter)}`),
     name: 'product_set',
     arguments: arguments_,
-  })
+  }))
 }
 
 /**
@@ -130,26 +101,35 @@ describe('product_set execute', () => {
     const call = await callProductSet({ relativePath: 'sku-1', range: 'images', workflowId: 'hat-lookbook-v1' })
     expect(call.isError).toBe(false)
     const value = call.value as { jobId: string }
-    await ctx.jobs.wait(JobId(value.jobId), 10_000)
-    expect(ctx.jobs.read(JobId(value.jobId)).result)
+    await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)
+    expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result)
       .toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
   })
   it('starts a background job and publishes a test-mode result', async () => {
     const call = await callProductSet({ relativePath: 'sku-1' })
     expect(call.isError).toBe(false)
     const value = call.value as { kind: string; jobId: string }
-    expect(value).toEqual({ kind: 'background', jobId: expect.stringMatching(/^product-set-[0-9a-f]{16}$/) as string })
+    expect(value).toEqual({ kind: 'background', jobId: expect.stringMatching(/^product-set-[0-9a-f-]{36}$/) as string })
     const text = call.content.filter(block => block.type === 'text').map(block => block.text).join('')
     expect(text).toContain('started background product-set job')
     expect(text).toContain('completion notice')
     expect(text).toContain('job_output once')
     expect(text).toContain('开始做了，做好告诉你')
 
-    const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000)
+    const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)
     expect(settled.status).toBe('completed')
-    const read = ctx.jobs.read(JobId(value.jobId))
+    const read = await ctx.jobs.read(JobId(value.jobId), owner.id)
     expect(read.result).toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
     expect(read.result).toContain('```text')
+  })
+
+  it('keeps the default hat workflow identity for a cloud main-only request', async () => {
+    const call = await callProductSet({ relativePath: 'sku-1', range: 'main' })
+    expect(call.isError).toBe(false)
+    expect(owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-start')?.data)
+      .toMatchObject({ range: 'main', workflowId: 'hat-62604171-v2' })
+    const value = call.value as { jobId: string }
+    expect((await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)).status).toBe('completed')
   })
 
   it('rejects a blank relativePath before starting a job', async () => {
@@ -212,10 +192,10 @@ describe('renderProductSetJobOutput', () => {
       failedBranches: [],
     }
     expect(renderProductSetJobOutput(failed))
-      .toBe('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout。')
+      .toBe('sku-1 主图失败 1 张。未完成原图：a.jpg。详情图没生成成功：vendor timeout。')
     // An empty root is treated as absent rather than emitting an empty fence.
     expect(renderProductSetJobOutput({ ...failed, publishedRoot: '  ' }))
-      .toBe('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout。')
+      .toBe('sku-1 主图失败 1 张。未完成原图：a.jpg。详情图没生成成功：vendor timeout。')
   })
 
   it('summarizes mixed main and images failures', () => {
@@ -231,7 +211,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [{ slot: '01', reason: 'vendor timeout' }],
       failedBranches: [{ branch: 'images', reason: 'paid' }],
-    })).toBe(withDirectory('sku-1 主图失败 1 张。详情图没生成成功：vendor timeout；paid。', '/tmp/detail/sku-1'))
+    })).toBe(withDirectory('sku-1 主图失败 1 张。未完成原图：a.jpg。详情图没生成成功：vendor timeout；paid。', '/tmp/detail/sku-1'))
   })
 
   it('hides recovery paths and per-main dumps on a partial images failure', () => {
@@ -260,7 +240,7 @@ describe('renderProductSetJobOutput', () => {
       failedSlots: [{ slot: '01', reason: 'product-pipeline: model slot 01 failed: timeout' }],
       failedBranches: [],
     })
-    expect(text).toBe(withDirectory('测试222 主图和 SKU 已完成。详情图没生成成功：timeout。', '/tmp/detail/测试222'))
+    expect(text).toBe(withDirectory('测试222 主图已完成。详情图没生成成功：timeout。', '/tmp/detail/测试222'))
     expect(text).not.toContain('.dsh-images')
     expect(text).not.toContain('actualVersion')
     expect(text).not.toContain('329A4391_slot3.png')
@@ -322,52 +302,40 @@ describe('renderProductSetJobOutput', () => {
 
 it('passes exactly the user-confirmed parameter snapshot to the background run', async () => {
   const parameters = { code: '123', brand: '', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '' }
-  const run = vi.spyOn(ctx.productPipeline, 'run')
   const call = await callProductSet({ relativePath: 'sku-1', range: 'images', workflowId: 'hat-heart-u-v2', parameters })
   expect(call.isError).toBe(false)
-  expect(run).toHaveBeenCalledWith(expect.objectContaining({ parameters }))
+  expect(owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-start')?.data).toMatchObject({ parameters })
   const value = call.value as { jobId: string }
-  await ctx.jobs.wait(JobId(value.jobId), 10_000)
-  run.mockRestore()
+  await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)
 })
 
 describe('product_set on upload Hosts', () => {
   it('tells the model to relay a ZIP link instead of a Host directory', async () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-tool-product-upload-'))
-    const uploadCtx = new Context()
+    const uploadCtx = await bootProductJobs(root, {
+      sourceRoot: join(root, 'source'), detailRoot: join(root, 'detail'), browseFolders: ['上传/商品'],
+      uploadFolder: '上传/商品', outputFolderLayout: 'flat', testMode: true,
+    }, false)
     try {
       mkdirSync(join(root, 'source', '上传', '商品', 'p1', '原图'), { recursive: true })
-      await uploadCtx.plugin(SystemPrompt)
-      await uploadCtx.plugin(ToolRuntime)
-      await uploadCtx.plugin(AttachmentStub)
-      await uploadCtx.plugin(ImageGenerationStub)
-      await uploadCtx.plugin(SessionRegistryStub)
-      await uploadCtx.plugin(LocalJobRegistry)
-      await uploadCtx.plugin(ToolJobs)
-      await uploadCtx.plugin(ProductPipeline, {
-        sourceRoot: join(root, 'source'),
-        detailRoot: join(root, 'detail'),
-        browseFolders: ['上传/商品'],
-        uploadFolder: '上传/商品',
-        outputFolderLayout: 'flat',
-        testMode: true,
-      })
       await uploadCtx.plugin(ToolPlugin)
+      const uploadOwner = (await uploadCtx.agents.create({ sessionId: SessionId('upload-owner'), agentOptions: { provider: 'product-test', model: 'idle' } })).agent
 
       const schema = uploadCtx.tools.schemas().find(s => s.name === 'product_set')
       expect(schema?.description).toContain('成品下载')
       expect(schema?.description).not.toContain('成品目录')
 
-      const call = await uploadCtx.tools.execute({
+      const call = await uploadCtx.agents.withInitiator(uploadOwner, () => uploadCtx.tools.execute({
+        agent: uploadOwner,
         signal: testToolSignal,
         callId: ToolCallId(`call-${String(++callCounter)}`),
         name: 'product_set',
         arguments: { relativePath: '上传/商品/p1' },
-      })
+      }))
       const value = call.value as { jobId: string }
-      await uploadCtx.jobs.wait(JobId(value.jobId), 10_000)
+      await uploadCtx.jobs.wait(JobId(value.jobId), 10_000, uploadOwner.id)
       const href = `api/product-pipeline/download?${new URLSearchParams({ relativePath: '上传/商品/p1' }).toString()}`
-      expect(uploadCtx.jobs.read(JobId(value.jobId)).result)
+      expect((await uploadCtx.jobs.read(JobId(value.jobId), uploadOwner.id)).result)
         .toBe(`上传/商品/p1 套图已完成。\n成品下载：[p1.zip](${href})（也可在商品套图面板对应货号上点「下载成品」）`)
     } finally {
       await uploadCtx.fiber.dispose()

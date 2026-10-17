@@ -1,0 +1,169 @@
+{
+  "version": "scarf-pierre-cardin-v1",
+  "files": {
+    "master-01.jpg": {
+      "sha256": "c72a92b05df1b7d573146b02374af632d77c4a183a6445ebd000827b171fe7d0",
+      "kind": "asset"
+    },
+    "master-02.jpg": {
+      "sha256": "69c94d9e13e6107a36e04b89e3f8426df4e76dbd82912d7c09f061526f25ceb7",
+      "kind": "asset"
+    },
+    "master-03.jpg": {
+      "sha256": "b76b68a51a8245952843b886fadfa4964e3f366294c23a4208a108f5b6681edd",
+      "kind": "asset"
+    },
+    "master-04.jpg": {
+      "sha256": "8bec6ab528d91fee7ee79f9f2e2580e1e0fadcc12e5280d2b5363c87a7fce35a",
+      "kind": "asset"
+    },
+    "master-05.jpg": {
+      "sha256": "b4c42d209b7e0dbf066f9e50e83c9622358a9171596962a85c4f3830c90621b3",
+      "kind": "asset"
+    },
+    "master-06.jpg": {
+      "sha256": "245c7d7d4667de2c7fb27cdbedf88069c842a0683a1133570d5239c562c50176",
+      "kind": "asset"
+    },
+    "master-07.jpg": {
+      "sha256": "b06cdce4ef5afe0d62a35483c2fd317baff6c8f7ca4b879473f07cfa058d48f7",
+      "kind": "asset"
+    },
+    "master-08.jpg": {
+      "sha256": "ec032755ddd164dfbbfd3d98c96964d5149fdaf80bc0f1a26d6f96548c1d3703",
+      "kind": "asset"
+    },
+    "master-09.jpg": {
+      "sha256": "20d8ee1a0f7ec78e0e5d34997886918c274fc5625765cb07c047b32ccf75b62f",
+      "kind": "asset"
+    },
+    "overlay-01.png": {
+      "sha256": "1c59313b93beb1854f9a218dd669c34757108460f4e906345a0712d8f121971e",
+      "kind": "asset"
+    },
+    "overlay-02.png": {
+      "sha256": "9ecca83a75040d0db33aada31d22af3ba1845e998779680a38b5c9a60185a0b0",
+      "kind": "asset"
+    },
+    "overlay-03.png": {
+      "sha256": "9cddc1e3d051bf6d887e20a6bfada280dfb887ccc171f337f0636d3d44be8931",
+      "kind": "asset"
+    },
+    "overlay-04.png": {
+      "sha256": "89ff26e3305089d091687eed965b7556e01ad5a3cc7e77a2d2c2b03562ebb7ea",
+      "kind": "asset"
+    },
+    "overlay-05.png": {
+      "sha256": "1fbea4fa88d0e0cbdce2b868569aac03dde6b5154aa3d438ac7c84ce8b640ef4",
+      "kind": "asset"
+    },
+    "overlay-06.png": {
+      "sha256": "e9b629136da557da4a3439447299f7a8c7e7acab20d98330696e1819f38409e5",
+      "kind": "asset"
+    },
+    "overlay-07.png": {
+      "sha256": "abad3e0dc22ed8111ed7de3b7ceae43f31ad74e77f54ea60885ae97964dc4476",
+      "kind": "asset"
+    },
+    "overlay-08.png": {
+      "sha256": "8d2e3ef23c7c073224215163008b4ea18446956881b834e5d85fee74b1d669d7",
+      "kind": "asset"
+    },
+    "overlay-09.png": {
+      "sha256": "c7988a3572efc30543e29587bd3686a2946ed983e0dd67f7cae0dbdffd29d92d",
+      "kind": "asset"
+    },
+    "parameter-10.png": {
+      "sha256": "5859454b42b2d405b2853c5f6436f29a5108476c3feb540fccadaa2dec13b5b2",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "651b5840f0a6d08dd594239a049c500910fb8f53ab2c3d084c4053ac5a3fe33e",
+      "kind": "asset"
+    },
+    "source-01-bottom.jpeg": {
+      "sha256": "29f201bcff269153c4edee01b2368707315b995209220598523b73e2d34165d6",
+      "kind": "asset"
+    },
+    "source-01-top.jpeg": {
+      "sha256": "651b5840f0a6d08dd594239a049c500910fb8f53ab2c3d084c4053ac5a3fe33e",
+      "kind": "asset"
+    },
+    "source-02-bottom.jpeg": {
+      "sha256": "05541c082a92e41d9ea01436c21dae57192b59a9a891681f2d30301daaad4b15",
+      "kind": "asset"
+    },
+    "source-02-top.jpeg": {
+      "sha256": "b6d0c3abee7a0bc2970261c522dec661e9ca8858ecf0cdcc4a7134bbbd07837d",
+      "kind": "asset"
+    },
+    "source-03-bottom.jpeg": {
+      "sha256": "1ba71666ba43fcddb71cbdb2711260dbbf57bca7b609cfa86cde3bacfd76d922",
+      "kind": "asset"
+    },
+    "source-03-top.jpeg": {
+      "sha256": "9a81555b5fe09d64abf26bca867d91bbff5f8a70d5ffd90c2dab99794d3dd886",
+      "kind": "asset"
+    },
+    "source-04-bottom.jpeg": {
+      "sha256": "f7f8d546726dbdb2c2283b1d46eeb79d333a159a1499aeb3b0108845013b4330",
+      "kind": "asset"
+    },
+    "source-04-top.jpeg": {
+      "sha256": "9591e786fb5f364c4e5712a624f3e5b26edccd2ed5b88b46f4e5013535bf3ea7",
+      "kind": "asset"
+    },
+    "source-05-bottom.jpeg": {
+      "sha256": "c863609962e09c10d28f95961f8de7fd63996f7a0e93f8498b865db6dbd9ebd9",
+      "kind": "asset"
+    },
+    "source-05-top.jpeg": {
+      "sha256": "c060c91c211e98db22497e0709e26c24cfa14d58cdbde9c32e4ae892be55a30b",
+      "kind": "asset"
+    },
+    "source-06-bottom.jpeg": {
+      "sha256": "7ab4d0788bf0b7ebba5339f39b638d487c13e53fda3c888a00cbf04b35497d22",
+      "kind": "asset"
+    },
+    "source-06-top.jpeg": {
+      "sha256": "d4d39b2c042157d5850203b0a8b3e7b747fda3659af083939a6d86f2da6be722",
+      "kind": "asset"
+    },
+    "source-07-bottom.jpeg": {
+      "sha256": "c81a13d19c2f6bb598954bc3255f74587bb291f9d45b8b1c6f7b059784c1fc9e",
+      "kind": "asset"
+    },
+    "source-07-top.jpeg": {
+      "sha256": "7fb0eaadb67ce96c6b37cbcee01fb7796f67b94862e9556d4fba17380aac4b7e",
+      "kind": "asset"
+    },
+    "source-08-bottom.jpeg": {
+      "sha256": "23b3cf57ad46c9bd9e4af4cf0dc2f8aba7e73a0d00fd488db8db79f964a9abfd",
+      "kind": "asset"
+    },
+    "source-08-top.jpeg": {
+      "sha256": "6f5df0bbb08a6328ea41b832feff5a7c3701776f50a161477f2fb08b27270a8c",
+      "kind": "asset"
+    },
+    "source-09-bottom.jpeg": {
+      "sha256": "c0102322855ab522d9765d0c251c2afecc5ca7ec0412fa17a7348e2f92b49cae",
+      "kind": "asset"
+    },
+    "source-09-top.jpeg": {
+      "sha256": "6e50a26c36a3d8e16917f1f940fd64e3cd363cce876168842d3bcf6bcc8945d7",
+      "kind": "asset"
+    },
+    "source-10.jpeg": {
+      "sha256": "fa81517476ff7be71912a4e07a3ff5e6cad0acc6303e593785cb0b5bd5057a9b",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "35a788efab2b8f73ee6bdf8afa1605005a5100d4947a3342bb04ff0792c8abd5",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "d75d6e07f8492d443988de9d2149865a51b47b758b210fe58682c678c98b4bc7",
+      "kind": "template"
+    }
+  }
+}

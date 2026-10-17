@@ -13,7 +13,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 ## 概述
 
-使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成、重新生成与重试图片任务，把一张生成出来的拼图裁成它所包含的各个分镜，并把好用的提示词沉淀成灵感模板。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。
+使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成、重新生成与重试图片任务，把一张生成出来的拼图裁成它所包含的各个分镜，并把好用的提示词沉淀成灵感模板。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。 调用方可为每次任务选择获准的并行参考模型子集，重新生成沿用该子集。
 
 ## 目录
 
@@ -31,7 +31,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
-| `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, aspectRatio, variants, slotMasterCount?, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, aspectRatio, variants, slotMasterCount?, images? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }`（新任务） | `session-not-found`、`job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
@@ -46,7 +46,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | `deleteTemplate` | `{ id }` | `{ absent: true }` | — |
 | `setTemplateOrder` | `{ ids }` | `{ ids }` | — |
 
-`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`regenerate` 重掷一次已记录的任务：提示词、编译后的提示词、参考图、模型、比例、张数与 `includeReferenceModels` 开关全部取自该任务的历史行而非组图器当前设置，并以新的 `jobId` 开一张新卡片、写一条新历史行，读者正在看的那批图原样留着。该行自己的模型会再次按本组合的权益判定，因此降级后的账号不能靠旧历史行继续跑已不可用的模型。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
+`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`regenerate` 重掷一次已记录的任务：提示词、编译后的提示词、参考图、模型、比例、张数、`includeReferenceModels` 开关与参考模型清单全部取自该任务的历史行而非组图器当前设置，并以新的 `jobId` 开一张新卡片、写一条新历史行，读者正在看的那批图原样留着。该行自己的模型会再次按本组合的权益判定，因此降级后的账号不能靠旧历史行继续跑已不可用的模型。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
 
 历史行在任务第一次写入检查点时打开。它把进行中的厂商 `taskId` 保存到会话进度，因此重启恢复会对已检查点的任务调用 `ImageGenerationService.resume`，而不是再次提交 generate 请求；没有检查点的槽位会以本地重启失败结算，并仍可重试。
 
@@ -64,14 +64,14 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 `gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）；`nano-banana-2.1` 只提供高清 2K/4K（发送该尺寸）；旧的标准档历史和模板仍可读取，复用时选高清 2K。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 上且非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用已记录的参数补齐缺口；旧的 Nano Banana 2.1 标准档改用高清 2K，调用方也可以为这一格单独传入 `model` 覆盖。
 
-`includeReferenceModels` 缺省关闭。开启后，Host 按 `image2ReferenceChoices` 与主任务并行生成参考图：主模型为 GPT Image 2 时，GPT 参考用 Image 2.5；主模型为 Image 2.5 或 Sunburst 时，GPT 参考用 Image 2；另外分别调用 Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1。每个主模型对应四个参考；主模型为 Nano Banana 2.1 时排除自身和 GPT Image 2.5，只有三个。它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。Nano Banana 2.1 收到 `imageSize: '2K'`。其他参考调用省略此字段。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣额度。Nano Banana 2.1 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `2K` 额度。Nano Banana 2.1 主模型扣 `image2.model`，并按 `2K` 或 `4K` 扣 `image2.hdSize`。`nano-banana-2` 这个 id 仍可出现在历史结果中，但不再调用。
+`includeReferenceModels` 缺省关闭。开启后，Host 按请求的 `referenceModels` 子集与主任务并行生成参考图；省略清单沿用原有的适用模型全选，显式空清单不生成参考图。Host 先按当前模型和 2K 权限筛选，再逐项检查额度，仅对已提交的图计量。适用模型为：主模型为 GPT Image 2 时，GPT 参考用 Image 2.5；主模型为 Image 2.5 或 Sunburst 时，GPT 参考用 Image 2；另外分别调用 Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1。不受限制时，各 GPT 主模型有四个候选；Nano Banana 2.1 主模型排除自身和 GPT Image 2.5，只有三个。它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。Nano Banana 2.1 收到 `imageSize: '2K'`。其他参考调用省略此字段。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣额度。Nano Banana 2.1 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `2K` 额度。Nano Banana 2.1 主模型扣 `image2.model`，并按 `2K` 或 `4K` 扣 `image2.hdSize`。`nano-banana-2` 这个 id 仍可出现在历史结果中，但不再调用。
 
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关和各模型结果；旧记录缺少这些字段仍可读取。声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关、`referenceModels` 自选清单和各模型结果；旧记录缺少这些字段仍可读取。声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
 
 <a id="panel-split"></a>
 ## 分镜拆分
@@ -85,7 +85,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 <a id="session-events"></a>
 ## 会话事件
 
-每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段；原有 `model` 字段的取值范围和 `modelV2` 的字面量集合保持不变，旧读取方可以忽略扩展字段。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 Nano Banana 2.1 参考的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含 Nano Banana 2.1 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这两个可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段；原有 `model` 字段的取值范围和 `modelV2` 的字面量集合保持不变，旧读取方可以忽略扩展字段。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 Nano Banana 2.1 参考的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含 Nano Banana 2.1 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这两个可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
 <a id="model-experience"></a>
 ## 模型体验

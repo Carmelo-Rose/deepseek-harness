@@ -490,6 +490,8 @@ export interface Image2JobEventData {
   readonly modelV3?: Image2JobEventModelV3
   /** Whether this run also called the reference models from {@link image2ReferenceChoices}. */
   readonly includeReferenceModels?: boolean
+  /** Requested reference subset; absent on older clients means all applicable models. */
+  readonly referenceModels?: readonly Image2ReferenceModelChoice[]
   /** Aspect ratio used for this run. */
   readonly aspectRatio: Image2AspectRatio
   /** Variant count used for this run. */
@@ -694,6 +696,8 @@ export interface Image2GenerateRequest {
   readonly variants: Image2VariantCount
   /** Also call {@link image2ReferenceChoices} once each. Omitted means off. */
   readonly includeReferenceModels?: boolean
+  /** Optional subset; an empty list explicitly requests no reference runs. */
+  readonly referenceModels?: readonly Image2ReferenceModelChoice[]
   /**
    * Leading images in `images` / history `references` that are per-slot
    * masters. When set, it must equal `variants`; slot `i` uses
@@ -821,6 +825,8 @@ export interface Image2HistoryItem {
   readonly variants: Image2VariantCount
   /** Whether regeneration should repeat the reference-model calls. Omitted on older rows. */
   readonly includeReferenceModels?: boolean
+  /** Subset recorded for regeneration; absent on older rows means all applicable models. */
+  readonly referenceModels?: readonly Image2ReferenceModelChoice[]
   readonly snapshot: Image2JobSnapshot
   /** Reference images admitted for this run, when any were supplied. */
   readonly references: readonly ImageAttachmentRef[]

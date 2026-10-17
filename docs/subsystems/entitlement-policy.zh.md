@@ -8,7 +8,9 @@
 
 ## 声明的词汇表
 
-消费方在挂载时把自己的键合并进 `EntitlementMap`（默认为空）并调用 `declare(key, vocabulary)`；`EntitlementKey` 是所有已合并键的联合类型，`EntitlementValue<K>` 是消费方为 `K` 合并的那个词汇类型。一个操作会为它花费的每个维度构建一个 `EntitlementCharge`——例如一个模型，以及在该次运行要求高清时的高清档位——`check` 会返回一个 `EntitlementDenial`，指出第一个被拒绝的 charge；当每个 charge 都可以放行时则返回 `undefined`。
+消费方在挂载时把自己的键合并进 `EntitlementMap`（默认为空）并调用 `declare(key, vocabulary)`；`EntitlementKey` 是所有已合并键的联合类型，`EntitlementValue<K>` 是消费方为 `K` 合并的那个词汇类型。多个消费方只有在词表及顺序完全相同时才能共用同一个键。每次注册有独立的释放函数，最后一个消费方释放后才移除声明。不同词表会抛出 `EntitlementDeclarationConflict`，且不会改变已有声明。
+
+一个操作会为它花费的每个维度构建一个 `EntitlementCharge`——例如一个模型，以及在该次运行要求高清时的高清档位——`check` 会返回一个 `EntitlementDenial`，指出第一个被拒绝的 charge；当每个 charge 都可以放行时则返回 `undefined`。
 
 ```ts type-equiv
 /**
@@ -48,7 +50,9 @@ interface EntitlementDenial {
 
 ## 强制执行与计量
 
-`check(charges, count)` 在任何操作运行之前，针对剩余的每日余额判断整个操作是否可以放行；`consume(charges, count)` 在单位真正产生的那一刻才花费，因此一次重试绝不会为同一份产出重复计费。计量数据存放在 `entitlement_usage` 域中，每个计量值一行，以 `<key>:<value>` 为键，并按部署配置的 `resetTimezone` 记录日期；某一行的 `day` 若不是今天，就读作零，因此每日重置不需要任何清扫任务。
+`check(charges, count)` 针对剩余的每日余额判断整个操作是否可以放行，但不预留额度。`consume(charges, count)` 每次调用都会扣量。可恢复的消费方使用 `consumeOnce(entitlementOperationId(outputId), charges, count)` 并传入稳定的产出标识：首次原子提交返回 `true`，相同参数重放返回 `false`，不同 charge 或数量则抛出 `EntitlementOperationConflict`。
+
+`entitlement_metering` 的 global 值把用量与操作标识一起保存。两个写入方法都串行执行原子替换，因此并发调用不会丢失增量，也不会只提交去重标记而没有提交用量。每个计量值按部署的 `resetTimezone` 记录日期；非当日用量读作零。操作标识跨日期和重启持续保留。首次打开时通过只读 domain API 导入一次 `entitlement_usage` v1，旧声明和存储文档保持不变。[包 README](../../packages/interaction/entitlement-policy/README.zh.md)负责存储与回退限制。
 
 ## 线上视图（wire view）
 
@@ -76,6 +80,9 @@ Per-composition entitlement narrowing and daily metering. Consumers register the
  * nothing at runtime. A configured key that nothing declares cannot be
  * caught here — no Cordis hook says "every plugin has mounted" — which is
  * what the `verify-entitlement-keys` build gate covers instead.
+ * Multiple consumers may share the same ordered choices; each disposer
+ * retracts only its registration. Different choices reject without changing
+ * the existing declaration.
  * @param key - the entitlement key being declared.
  * @param vocabulary - every value the consumer offers, in display order.
  * @returns the disposer that retracts the declaration, per registry contribution rules.
@@ -114,13 +121,27 @@ check(charges: readonly EntitlementCharge[], count: number): EntitlementDenial |
 /**
  * Spend `count` units against every metered value in `charges`. Called at the
  * point the units become real — one produced image, not one requested image —
- * so a retried failure does not bill the same output twice. Unmetered values
- * write no row at all.
+ * with concurrent calls serialized into atomic usage commits. Recoverable
+ * consumers use consumeOnce for output deduplication. Unmetered values write
+ * no usage row.
  * @param charges - the values this operation spent on.
  * @param count - units to add to each metered value's day.
  * @returns nothing, once every affected row is durable.
  */
 async consume(charges: readonly EntitlementCharge[], count: number): Promise<void>
+
+/**
+ * Atomically commit daily usage and a stable operation identity. A replay
+ * with the same charges and count spends nothing, even after a restart or
+ * quota-day reset. Operation identities are retained without expiry.
+ * @param operationId - durable output identity, unique within this tenant.
+ * @param charges - all axes spent by this output; ordering is immaterial.
+ * @param count - nonnegative whole units to add to each metered charge.
+ * @returns true for the first durable commit, false for an identical replay.
+ * @throws EntitlementOperationConflict for different prior charges or count;
+ * storage failures leave usage and identity unchanged.
+ */
+consumeOnce(operationId: EntitlementOperationId, charges: readonly EntitlementCharge[], count: number): Promise<boolean>
 
 /**
  * Units left today for one metered value.

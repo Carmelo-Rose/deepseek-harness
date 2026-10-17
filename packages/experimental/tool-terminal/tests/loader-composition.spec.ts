@@ -47,6 +47,7 @@ async function agent(ctx: Context): Promise<Agent> {
     status: 'idle',
     ctx: scope.ctx,
     send: () => {},
+    wakePending: () => {},
     followup: () => {}, steer: () => {}, inject: () => {}, cancel() {},
     runMaintenance: job => job(new AbortController().signal),
     whenIdle: () => Promise.resolve(),

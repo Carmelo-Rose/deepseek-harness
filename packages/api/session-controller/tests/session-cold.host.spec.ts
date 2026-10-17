@@ -715,9 +715,10 @@ describe('subagent ownership fence', () => {
       inheritedEventCount: SessionLogOffset(1),
     })
     const followup = vi.fn()
-    const agent = {
-      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, followup,
-    } as unknown as Agent
+    const fixture: Pick<Agent, 'id' | 'session' | 'inbox' | 'status' | 'ctx' | 'wakePending' | 'followup'> = {
+      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, wakePending: () => {}, followup,
+    }
+    const agent = fixture as Agent
     await ctx.agents.register(agent)
     const remote = createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
 
@@ -736,9 +737,10 @@ describe('subagent ownership fence', () => {
     await ctx.plugin(AgentRegistry)
     const session = ctx.sessions.create(sid('session-browser-zone'), { meta: { cwd: '/proj' } })
     const followup = vi.fn()
-    const agent = {
-      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, followup,
-    } as unknown as Agent
+    const fixture: Pick<Agent, 'id' | 'session' | 'inbox' | 'status' | 'ctx' | 'wakePending' | 'followup'> = {
+      id: session.id, session, inbox: inboxFor(), status: 'idle', ctx, wakePending: () => {}, followup,
+    }
+    const agent = fixture as Agent
     await ctx.agents.register(agent)
     const remote = createSessionTestRemote(ctx, {
       defaultModelSelection: () => ({ provider: 'p', model: 'm' }),
@@ -855,15 +857,17 @@ describe('sessions.prompt synchronous rejection', () => {
     const session = ctx.sessions.create(sid('session-empty-prompt'))
     const followup = vi.fn()
     const steer = vi.fn()
-    await ctx.agents.register({
+    const fixture: Pick<Agent, 'id' | 'session' | 'inbox' | 'status' | 'ctx' | 'wakePending' | 'followup' | 'steer'> = {
       id: session.id,
       session,
       inbox: inboxFor(),
       status: 'idle',
       ctx,
+      wakePending: () => {},
       followup,
       steer,
-    } as unknown as Agent)
+    }
+    await ctx.agents.register(fixture as Agent)
     const savedImage = {
       attachmentId: 'accepted-image',
       mediaType: 'image/png' as const,
@@ -951,15 +955,17 @@ describe('sessions.prompt synchronous rejection', () => {
     const session = ctx.sessions.create(sid('session-throwing'))
     // A live structural stub whose delivery verbs throw synchronously, the
     // shape a disposed loop presents at this gateway boundary.
-    await ctx.agents.register({
+    const fixture: Pick<Agent, 'id' | 'session' | 'inbox' | 'status' | 'ctx' | 'wakePending' | 'followup' | 'steer'> = {
       id: session.id,
       session,
       inbox: inboxFor(),
       status: 'idle',
       ctx,
+      wakePending: () => {},
       followup: () => { throw new Error('agent "session-throwing" lifecycle disposed') },
       steer: () => { throw new Error('agent "session-throwing" lifecycle disposed') },
-    } as unknown as Agent)
+    }
+    await ctx.agents.register(fixture as Agent)
     const remote = createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
 
     for (const mode of ['queue', 'steer'] as const) {

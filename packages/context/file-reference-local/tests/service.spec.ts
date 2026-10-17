@@ -42,21 +42,21 @@ async function stubAgent(
   roots.push(root)
   await writeFile(join(root, 'README.md'), 'readme')
   const session = ctx.sessions.create(SessionId(id), { meta: includeCwd ? { cwd: root } : {} })
-  const agent = {
+  const fixture: Omit<Agent, 'inbox' | 'runMaintenance'> = {
     id: session.id,
     options: {},
     session,
     status: 'idle',
-    acceptsNextStep: false,
     ctx,
+    wakePending() {},
     followup() {},
     steer() {},
     inject() {},
     send() {},
-    updateInbox() { return 'not-found' as const },
     cancel() {},
     whenIdle: () => Promise.resolve(),
-  } as unknown as Agent
+  }
+  const agent = fixture as Agent
   return { agent, dispose: await ctx.agents.register(agent) }
 }
 

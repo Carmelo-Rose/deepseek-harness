@@ -133,6 +133,31 @@ describe('normalizeStdout', () => {
     expect(frame).toEqual({ cwd: '{{cwd}}', path: '{{cwd}}/nested/proof.txt' })
   })
 
+  it('scrubs explicit Windows cwd aliases inside JSON-quoted context while preserving other paths', () => {
+    const shortCwd = String.raw`C:\Users\RUNNER~1\AppData\Local\Temp\acp-snapshot`
+    const longCwd = String.raw`C:\Users\runneradmin\AppData\Local\Temp\acp-snapshot`
+    const context: NormalizeContext = { sessionIds: [], cwd: shortCwd, cwdAliases: [longCwd] }
+    const other = String.raw`C:\Users\runneradmin\AppData\Local\Temp\authored-image`
+    const data = {
+      context: 'Current working directory: ' + JSON.stringify(longCwd),
+      path: shortCwd + '\\stage\\rear.png',
+      preserved: JSON.stringify(other),
+      longer: JSON.stringify(longCwd + '-backup'),
+    }
+    const raw = JSON.stringify(data)
+    expect(JSON.parse(normalizeStdout(raw, context))).toEqual({
+      context: 'Current working directory: "{{cwd}}"', path: '{{cwd}}/stage/rear.png',
+      preserved: JSON.stringify(other), longer: JSON.stringify(longCwd + '-backup'),
+    })
+    const refresh = JSON.stringify({ type: 'session', cwd: '{{cwd}}' }) + '\n'
+      + JSON.stringify({ type: 'user/message', data }) + '\n'
+    const tokenized = tokenizeSessionFixtureCwd(refresh, context).split('\n').filter(Boolean)
+    expect(tokenized[1]).toBe(JSON.stringify({ type: 'user/message', data: {
+      context: 'Current working directory: "{{cwd}}"', path: '{{cwd}}/stage/rear.png',
+      preserved: JSON.stringify(other), longer: JSON.stringify(longCwd + '-backup'),
+    } }))
+  })
+
   it('canonicalizes only cwd-rooted path separators', () => {
     const windowsCtx: NormalizeContext = {
       sessionIds: [],

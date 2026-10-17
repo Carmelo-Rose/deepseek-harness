@@ -10,6 +10,8 @@
 
 商品套图的 `ProductParameters` 用编号、品牌、名称、材质和尺寸五个字符串保存用户确认的事实。生成请求及 `productPipeline/job-*` 记录携带本次快照，历史由商品套图的 storage-domain 保存；读取和确认保存通过该服务的 Remote 接口完成，生图不自动消费最新历史。空白字段省略对应图片行，全部为空时省略帽子 V2 参数页。
 
+[`CreateTemplateDraft`](../../packages/media/product-pipeline/src/template-authoring.ts) 固定私有详情模板的页数、货架标签和可选前版本。`UpdateTemplateDraft` 通过预期修订号替换逐页取景说明及固定文字／logo 矩形。`SubmitTemplateDraft` 记录业务在内部审核前对页数、顺序、尺寸、固定内容和替换区域的核对。`TemplateDraft` 暴露逐页素材和审核状态、付费预览上限与已用次数，以及创建时分配的不可变 `workflowId`。蒙版修正和逐页审核需要部署审核密钥；只有全部验收的草稿进入正式货架。存储和发布细节由[商品套图包](../../packages/media/product-pipeline/README.zh.md)负责。
+
 ## 公开类型
 
 [`GrsaiModelStatusSnapshot`](../../packages/media/grsai-model-status/src/types.ts) 描述可选的 Host 级供应商维护观察、有效性和每日计划；[`GrsaiModelStatus`](../../packages/media/grsai-model-status/src/types.ts) 描述一条实际图片模型线路。Image2 的 `modelStatus()` 返回此观察，未挂载监控时返回 `null`。[监控包](../../packages/media/grsai-model-status/README.zh.md)拥有调度与生成准入。
@@ -42,6 +44,10 @@ interface ImageGenerationRequest {
   readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
+  /** Vendor reply mode for this request; omitted uses the service configuration. */
+  readonly replyType?: ReplyType
+  /** Maximum submissions per slot; omitted uses the service configuration. Accepted tasks are never re-submitted. */
+  readonly maxAttempts?: number
   /**
    * High-definition output size. Omission selects the vendor default except
    * for Nano Banana 2.1, which defaults to 2K. `gpt-image-2-vip` has no
@@ -71,6 +77,27 @@ interface ImageGenerationRunOptions {
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
   readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
+  /** Absolute epoch-millisecond deadline, including resumed polling and downloads; omitted uses the configured run budget. */
+  readonly deadline?: number
+  /**
+   * Awaited after acceptance and before polling or downloading. A rejection
+   * retains taskId and stops this slot without another submission.
+   */
+  readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>
+}
+```
+
+```ts type-equiv
+/** Facts a durable consumer must commit before collecting an accepted task. */
+interface ImageGenerationTaskCheckpoint {
+  /** Zero-based variant slot. */
+  readonly slotIndex: number
+  /** Vendor-assigned task identifier. */
+  readonly taskId: string
+  /** Model used for this task. */
+  readonly model: string
+  /** Original absolute deadline; resuming does not extend it. */
+  readonly deadline: number
 }
 ```
 
@@ -102,9 +129,11 @@ interface ImageGenerationRun {
 
 ## 厂商契约与槽位生命周期
 
-一次请求展开为 `variants` 个并行槽位。每个槽位以 `{ model, prompt, images, aspectRatio, replyType: "json" }`（请求携带 `imageSize` 时再加上它——但 `gpt-image-2-vip` 例外，它的尺寸以像素形式写进 `aspectRatio`，不发 `imageSize`）提交 `POST {baseUrl}{generatePath}`；响应中的直链 URL（`results[0].url`/`url`/`imageUrl`/`data.url`）结束本次尝试，否则内核以任务 id（`id`/`task_id`/`data.id`）按 `pollIntervalMs` 在上游固定的 120s 单次预算内轮询 `{baseUrl}{resultPath}?id=`，每槽最多 `maxAttempts` 次尝试。轮询的瞬时失败继续轮询——绝不重新提交 generate，因为已提交的请求大概率已计费。
+一次请求展开为 `variants` 个并行槽位。每个槽位携带提示词、参考图、模型、比例和已解析的 `replyType` 提交 `POST {baseUrl}{generatePath}`；每次请求可以覆盖 `replyType` 与 `maxAttempts`。使用像素尺寸的模型把输出尺寸编码进 `aspectRatio` 并省略 `imageSize`。响应直链结束结果收集；已接单的任务 id 则通过 `{baseUrl}{resultPath}?id=` 收集。瞬时轮询失败按 `pollBackoffMaxMs` 限制退避，在原时限内继续轮询，不会重新提交生图请求。
 
-`cancel()` 是软停止：挡住下一次尝试或未启动的槽位，在飞的厂商请求跑完。调用方的 `AbortSignal` 硬中止并令 `result` reject。整轮运行同样受服务的 `timeoutMs` 约束。
+轮询或下载已接单任务之前，内核等待 `onTaskAccepted` 完成，消费方可先持久提交检查点。检查点失败返回 `task-checkpoint-failed` 并保留任务 id。结果收集失败同样保留 id，供 `resume` 使用；附件提交成功才清除 id。查询鉴权拒绝会继续有限轮询，原时限内未恢复时返回 `query-auth-failed`，不据此确认任务失败。异步提交无法确认接单结果时返回 `submission-outcome-unknown`，不会自动重试。[包 README](../../packages/media/image-generation/README.zh.md)负责错误详情与恢复用法。
+
+`cancel()` 是软停止：挡住下一次尝试或未启动的槽位，在飞的厂商请求跑完。调用方的 `AbortSignal` 硬中止并令 `result` reject。生图、轮询、响应体读取和下载共用配置的 `timeoutMs` 预算或调用方的绝对 `deadline`。向 `resume` 传入原时限可避免重启延长该预算。
 
 结果字节以 `redirect: 'error'` 下载并经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费。参考图以 http(s)/data URL 或已准入附件到达；内核自己把附件编码为 data URL。
 
@@ -292,7 +321,7 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
 /**
  * Start one generation run.
  * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
- * @param options - hard cancellation and progress observation.
+ * @param options - hard cancellation, progress, original deadline, and an awaited durable acceptance checkpoint.
  * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
  * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
  */
@@ -305,7 +334,7 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * failed once the poll budget runs out, and is never retried here because a
  * retry would bill again.
  * @param request - the checkpointed task id and the model it ran with.
- * @param options - hard cancellation and progress observation.
+ * @param options - hard cancellation, progress, and the original deadline; omitted deadline starts the configured collection budget.
  * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
  */
 resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
@@ -362,6 +391,42 @@ downloadHref(relativePath: string): string
  */
 @Remote('capabilities') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities
 
+/** List private self-service drafts for the template authoring page.
+ * @param _request - empty request.
+ * @returns durable drafts newest first.
+ */
+@Remote('templateDrafts') async templateDrafts(_request: Record<string, never>): Promise<readonly TemplateDraft[]>
+
+/** Start one ordered, private detail-template draft.
+ * @param request - confirmed initial catalog fields and page count.
+ * @returns the new draft.
+ */
+@Remote('createTemplateDraft') async createTemplateDraft(request: CreateTemplateDraft): Promise<TemplateDraft>
+
+/** Save business-confirmed page structure before real previews.
+ * @param request - full ordered page specification and expected revision.
+ * @returns the updated draft.
+ */
+@Remote('updateTemplateDraft') async updateTemplateDraft(request: UpdateTemplateDraft): Promise<TemplateDraft>
+
+/** Record the business page checklist before internal review.
+ * @param request - the five explicit checks and expected draft revision.
+ * @returns the submitted draft.
+ */
+@Remote('submitTemplateDraft') async submitTemplateDraft(request: SubmitTemplateDraft): Promise<TemplateDraft>
+
+/** Generate one more real preview run using the same image channel as product runs.
+ * @param request - draft and page IDs, and the sample product number (default 1).
+ * @returns the draft with the composited sample or an interrupted status.
+ */
+@Remote('previewTemplatePage') async previewTemplatePage(request: { id: string; slot: string; sample?: number }): Promise<TemplateDraft>
+
+/** Let an operator fix a draft after an interrupted preview.
+ * @param request - interrupted draft ID.
+ * @returns the editable draft without refunding its paid submission.
+ */
+@Remote('resumeTemplateDraft') async resumeTemplateDraft(request: { id: string }): Promise<TemplateDraft>
+
 /**
  * Replace one product's `原图/` with a finished upload batch.
  * @param request - product code and the batch id its files were posted with.
@@ -398,17 +463,17 @@ downloadHref(relativePath: string): string
 
 /**
  * Start one background product-set run and return after the job is admitted.
- * @param request - live Session and product folder/template inputs.
+ * @param request - live Session and product folder/template inputs, copied before admission waits.
  * @returns a job id or a tagged request/session failure.
  */
-@Remote('start') start(request: ProductPipelineStartRequest): ProductPipelineStartResult
+@Remote('start') async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult>
 
 /**
  * Abort one live product-set run owned by the requested Session.
  * @param request - Session and background job identities.
  * @returns whether a live run accepted the abort request.
  */
-@Remote('cancel') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult
+@Remote('cancel') async cancel(request: ProductPipelineCancelRequest): Promise<ProductPipelineCancelResult>
 
 /**
  * List product folders containing an immediate `原图/` directory, grouped

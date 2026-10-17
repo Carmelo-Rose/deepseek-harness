@@ -743,7 +743,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolProductPipeline)
     },
     note:
-      'Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.',
+      'Starts the product kernel’s persistent task under the initiating Session and returns its stable background job id. Mounted through the product-pipeline overlay; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs`.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-image-to-prompt',

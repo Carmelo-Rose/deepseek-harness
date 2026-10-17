@@ -185,7 +185,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/context/file-reference': { kind: 'indirect', reason: 'The discovery seam and grammar delegate model guidance to the composed provider.' },
   'packages/fs/fs': { kind: 'indirect', reason: 'The service interface delegates model rendering to dsh-tool-fs.' },
   'packages/media/image-generation': { kind: 'indirect', reason: 'The vendor kernel registers no prompt or schema; dsh-tool-generate-image owns the model-visible tool.' },
-  'packages/media/product-pipeline': { kind: 'none', reason: 'Host kernel that writes product image files; it registers no prompt, schema, or model-visible session event.' },
+  'packages/media/product-pipeline': { kind: 'indirect', reason: 'Cloud model inputs are recorded by the kernel; conversation tools and results are rendered by its consumers.' },
   'packages/media/ui-product-pipeline': { kind: 'none', reason: 'Browser conversation entry routes human requests to the Host Remote and renders ignorable job events without registering model context.' },
   'packages/media/image2-mode': { kind: 'none', reason: 'Host Remote and ignorable session events; generation results do not enter model context.' },
   'packages/fs/fs-local': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-fs.' },

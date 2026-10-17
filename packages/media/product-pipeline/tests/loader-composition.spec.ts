@@ -51,8 +51,10 @@ describe('product-pipeline Loader composition', () => {
     { range: 'images' as const, workflowId: 'scarf-original-v1' },
     { range: 'images' as const, workflowId: 'scarf-new-model-v1' },
     { range: 'images' as const, workflowId: 'scarf-sweet-model-v1' },
+    { range: 'images' as const, workflowId: 'scarf-pierre-cardin-v1' },
   ])('publishes $workflowId / $range against mocked vendor HTTP', async ({ range, workflowId }) => {
     const scarf = workflowId.startsWith('scarf-')
+    const pierre = workflowId === 'scarf-pierre-cardin-v1'
     root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-loader-'))
     const sourceRoot = join(root, 'source')
     const detailRoot = join(root, 'detail')
@@ -219,9 +221,11 @@ describe('product-pipeline Loader composition', () => {
     await context.loader.await()
 
     const result = await context.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId,
-      ...(workflowId.endsWith('-v2') ? { parameters: { code: 'SKU-1', brand: '名创优品', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '55cm-60cm' } } : {}),
+      ...(workflowId.endsWith('-v2') ? { parameters: { code: 'SKU-1', brand: '名创优品', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '55cm-60cm' } }
+        : pierre ? { parameters: { code: 'SKU-1', brand: '品牌甲', name: '围巾', material: '棉', size: '180cm' } } : {}),
       ...(range === undefined ? {} : { range }),
     })
     expect(result.mains).toHaveLength(range === 'images' ? 0 : 6)
@@ -235,11 +239,12 @@ describe('product-pipeline Loader composition', () => {
       && item.fallbackReason?.startsWith('product-pipeline: V2 native render failed:')))
       .toBe(true)
     expect(result.skus).toEqual(range === 'images' ? [] : [{ rank: 0, fileName: 'SKU1.png' }])
-    expect(paidCalls).toBe(range === 'main-sku' ? 0 : scarf ? 12 : 7)
+    expect(paidCalls).toBe(range === 'main-sku' ? 0 : pierre ? 9 : scarf ? 12 : 7)
     expect(result.slots.map(slot => slot.slot).sort()).toEqual(
-      range === 'main-sku' ? [] : scarf ? Array.from({ length: 13 }, (_, index) => String(index + 1).padStart(2, '0')) : range === undefined
-        ? ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11']
-        : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'],
+      range === 'main-sku' ? [] : pierre ? Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
+        : scarf ? Array.from({ length: 13 }, (_, index) => String(index + 1).padStart(2, '0')) : range === undefined
+          ? ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11']
+          : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'],
     )
     expect(result.failedBranches).toEqual([])
     if (range !== 'images') {
@@ -250,9 +255,9 @@ describe('product-pipeline Loader composition', () => {
     }
     if (range !== 'main-sku') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_01.jpg')).metadata())
-        .resolves.toMatchObject({ width: 790, height: scarf ? 1330 : 1243 })
+        .resolves.toMatchObject({ width: 790, height: pierre ? 1116 : scarf ? 1330 : 1243 })
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
-        .resolves.toMatchObject({ width: 790, height: scarf ? 1324 : range === undefined ? 610 : 1049 })
+        .resolves.toMatchObject({ width: 790, height: pierre ? 730 : scarf ? 1324 : range === undefined ? 610 : 1049 })
     }
     if (workflowId === 'hat-heart-u-v2') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_02.jpg')).metadata())
@@ -280,6 +285,13 @@ describe('product-pipeline Loader composition', () => {
       expect(retry.failedBranches).toEqual([])
       expect(paidCalls - previousCalls).toBe(6)
       expect(retry.slots).toHaveLength(13)
+    }
+    if (pierre) {
+      const previousCalls = paidCalls
+      await expect(context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+        parameters: { code: 'SKU-1', brand: '品牌乙', name: '围巾', material: '棉', size: '180cm' }, onlySlots: ['01'],
+      })).rejects.toThrow('retry template differs')
+      expect(paidCalls).toBe(previousCalls)
     }
   }, 60_000)
 })

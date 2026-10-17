@@ -57,8 +57,9 @@ export async function bridge(
     Object.entries(req.headers).filter(([, value]) => typeof value === 'string') as [string, string][],
   )
   const bodyMode = apiHandler.requestBodyMode({ method, url })
+  const bodylessMethod = method === 'GET' || method === 'HEAD'
   let request: Request
-  if (bodyMode === 'buffered') {
+  if (bodyMode === 'buffered' || bodylessMethod) {
     const declaredLength = req.headers['content-length']
     if (declaredLength !== undefined && Number(declaredLength) > maxRequestBodyBytes) {
       res.writeHead(413, { connection: 'close' })
@@ -79,6 +80,12 @@ export async function bridge(
       }
       chunks.push(buffer)
     }
+    if (bodylessMethod && received > 0) {
+      res.writeHead(400, { connection: 'close' })
+      res.end()
+      req.destroy()
+      return
+    }
     request = new Request(url, {
       method,
       headers,
@@ -95,7 +102,7 @@ export async function bridge(
     } as RequestInit & { duplex: 'half' })
   }
   const response = await apiHandler.fetch(request, peer)
-  const requestUnread = bodyMode === 'streaming' && !req.readableEnded
+  const requestUnread = bodyMode === 'streaming' && !bodylessMethod && !req.readableEnded
   const responseHeaders = Object.fromEntries(response.headers.entries())
   res.writeHead(response.status, requestUnread ? { ...responseHeaders, connection: 'close' } : responseHeaders)
   if (response.body === null) {

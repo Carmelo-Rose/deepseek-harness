@@ -11,7 +11,7 @@ import type {
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
-  ProductParameterVersionId, ProductParameterHistoryRequest,
+  ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
@@ -108,7 +108,7 @@ interface ChipOverrides {
   roster?: readonly ComposerTool[]
   draft?: string
   /** Confirmed selection to start from, as a previous session would have left it. */
-  seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null }
+  seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null; mainBackend?: ProductMainBackend | null }
   listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
   parameterHistory?: ProductPipelineChipProps['parameterHistory']
   saveParameters?: ProductPipelineChipProps['saveParameters']
@@ -145,6 +145,7 @@ function renderChip(over: ChipOverrides = {}) {
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
   if (seed?.range !== undefined) store.actions.setRange(seed.range)
   if (seed?.workflowId !== undefined) store.actions.setTemplate(seed.workflowId)
+  if (seed?.mainBackend !== undefined) store.actions.setMainBackend(seed.mainBackend)
   const setFocus = vi.fn<(id: string | null) => void>()
   const setDraft = vi.fn<(text: string) => void>()
   const submit = vi.fn<() => void>()
@@ -768,7 +769,7 @@ describe('product-pipeline store', () => {
     const store = createProductPipelineStore()
     expect(store.spec.persist).toBe('dsh.product-pipeline.mode')
     const instance = store.create('untouched-session')
-    expect(instance.getSnapshot()).toEqual({ selectedPath: null, range: 'main-sku', workflowId: null })
+    expect(instance.getSnapshot()).toEqual({ selectedPath: null, range: 'main-sku', workflowId: null, mainBackend: null })
   })
 })
 
@@ -1240,6 +1241,8 @@ describe('product-pipeline upload Hosts', () => {
 
   const UPLOAD_FOLDER = '上传/商品'
   const UPLOAD_HOST = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
     upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 1024 * 1024, maxFiles: 2 },
     downloadRoute: 'api/product-pipeline/download',
   }
@@ -1304,12 +1307,64 @@ describe('product-pipeline upload Hosts', () => {
   })
 
   it('keeps the upload box off drive Hosts and links each published product to its ZIP', async () => {
-    renderChip({ capabilities: async () => ({ upload: null, downloadRoute: 'api/product-pipeline/download' }) })
+    renderChip({ capabilities: async () => ({ mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5', upload: null, downloadRoute: 'api/product-pipeline/download' }) })
     openPanel()
     const link = await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })
     expect(link.getAttribute('href')).toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: 'brand/456' }).toString()}`)
     expect(link.hasAttribute('download')).toBe(true)
     expect(screen.queryByRole('link', { name: /123/ })).toBeNull()
     expect(screen.queryByRole('group', { name: '上传原图' })).toBeNull()
+  })
+})
+
+describe('product-set generation settings', () => {
+  const cloudCapabilities = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
+    upload: null,
+    downloadRoute: 'api/product-pipeline/download',
+  }
+
+  it.each(['cloud', 'comfyui'] as const)('offers three ranges with no renderer controls for a %s Host', async (mainBackend) => {
+    const capabilities = vi.fn(async () => ({ ...cloudCapabilities, mainBackend }))
+    renderChip({ capabilities })
+    openPanel()
+    await waitFor(() => { expect(capabilities).toHaveBeenCalledOnce() })
+    const ranges = within(screen.getByRole('radiogroup', { name: '生成范围' }))
+    expect(ranges.getAllByRole('radio').map(input => input.closest('label')?.textContent)).toEqual([
+      '主图＋SKU仅主图、SKU 图', '详情图仅详情图', '整套主图＋SKU＋详情图',
+    ])
+    expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
+    expect(screen.queryByText(/云端模型|SKU 使用本地服务|本地主图需要/)).toBeNull()
+    expect(screen.getByText('无需选择模板')).toBeTruthy()
+  })
+
+  it.each(['main', 'sku'] as const)('restores a saved %s range to Main + SKU and clears the hidden renderer on confirmation', (range) => {
+    const { store, setDraft, listTemplates } = renderChip({
+      seed: { relativePath: '123', range, mainBackend: 'comfyui', workflowId: 'hat-rainbow-v1' },
+    })
+    openPanel()
+    expect(radio('主图＋SKU')).toHaveProperty('checked', true)
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(store.getSnapshot()).toMatchObject({ range, mainBackend: 'comfyui' })
+    expect(setDraft).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+    expect(store.getSnapshot()).toMatchObject({ range: 'main-sku', mainBackend: null, workflowId: 'hat-rainbow-v1' })
+    expect(listTemplates).not.toHaveBeenCalled()
+  })
+
+  it('keeps generation usable when optional upload and download configuration fails, and retries on reopening', async () => {
+    const capabilities = vi.fn<ProductPipelineChipProps['capabilities']>()
+      .mockRejectedValueOnce(new Error('connection lost')).mockResolvedValue(cloudCapabilities)
+    const { setDraft } = renderChip({ capabilities, seed: { relativePath: '123' } })
+    openPanel()
+    await waitFor(() => { expect(capabilities).toHaveBeenCalledOnce() })
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    expect(await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })).toBeTruthy()
+    expect(capabilities).toHaveBeenCalledTimes(2)
   })
 })

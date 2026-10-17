@@ -439,6 +439,10 @@ export class PiAiAdapter extends LlmAdapter {
       try {
         while (true) {
           const result = await watchdog.next(iterator)
+          if (timeoutOf(watchdog.signal, 'LLM_FIRST_CHUNK_TIMEOUT') !== undefined
+            || timeoutOf(watchdog.signal, 'LLM_STREAM_IDLE_TIMEOUT') !== undefined) {
+            watchdog.signal.throwIfAborted()
+          }
           if (result.done) {
             exhausted = true
             return

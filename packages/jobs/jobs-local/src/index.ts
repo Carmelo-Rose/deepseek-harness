@@ -14,13 +14,14 @@ import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ScopedLayers, scopeOf } from '@deepseek-ai/dsh-scope'
+import { ScopedLayers, scopeChainOf, scopeOf } from '@deepseek-ai/dsh-scope'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import { JobRegistry, JobId } from '@deepseek-ai/dsh-jobs'
 import type {
-  JobAppendOptions, JobEvent, JobEvents, JobHandle, JobKind, JobOutcome, JobOutputRead, JobOutputSource,
-  JobRead, JobRegisteredData, JobSettleCause, JobSettledData, JobSpec, JobStatus, JobToolCall, JobView,
+  ExternalJobProvider, JobAppendOptions, JobEvent, JobEvents, JobHandle, JobKillOutcome, JobKind, JobOutcome,
+  JobOutputRead, JobOutputSource, JobRead, JobRegisteredData, JobSettleCause, JobSettledData, JobSpec, JobStatus,
+  JobToolCall, JobView,
 } from '@deepseek-ai/dsh-jobs'
 import { JobEventHub, JobLayer } from './events.ts'
 import { startPump } from './pump.ts'
@@ -160,6 +161,7 @@ export class LocalJobRegistry extends JobRegistry {
   /** Schemastery-defaulted pull-source poll interval. */
   private readonly pumpPollMs: number
   private store = new Map<JobId, TrackedJob>()
+  private readonly external = new Map<JobKind, { provider: ExternalJobProvider; release: () => void }>()
   /**
    * Controllers and scoped subscriptions layered by the scope that registered
    * them, in the tools-registry shape: a contribution files into its
@@ -215,14 +217,16 @@ export class LocalJobRegistry extends JobRegistry {
       && (!Number.isSafeInteger(spec.outputLimitBytes) || spec.outputLimitBytes <= 0)) {
       throw new Error(`invalid outputLimitBytes: expected a positive safe integer, got ${JSON.stringify(spec.outputLimitBytes)}`)
     }
+    const provider = this.external.get(spec.kind)?.provider
+    if (provider !== undefined) {
+      if (spec.id !== undefined && this.store.has(spec.id)) throw new Error(`job ${spec.id} is already registered locally`)
+      this.ensureCapacity(owner, spec.id)
+      return provider.start(spec)
+    }
+    if (spec.id !== undefined) throw new Error('process-local jobs do not accept preallocated identities; register an external provider for this kind')
     if (owner !== undefined) this.ensureOwnerCleanup(owner)
 
-    const active = this.activeJobCount(owner)
-    if (active >= this.maxConcurrentJobsPerOwner) {
-      throw new Error(
-        `background job limit reached for this owner (limit: ${this.maxConcurrentJobsPerOwner}); use job_kill to stop an unneeded job, wait for it to finish, then retry`,
-      )
-    }
+    this.ensureCapacity(owner)
 
     // The producer uses the same short UUID identity as controls and durable lifecycle records.
     // Retry a collision while this registry still holds an earlier id.
@@ -308,20 +312,28 @@ export class LocalJobRegistry extends JobRegistry {
   }
 
   list(caller?: SessionId): JobView[] {
-    return [...this.store.values()]
+    const local = [...this.store.values()]
       .filter(job => job.owner === undefined || job.owner.id === caller)
       .map(job => this.view(job))
+    return [...local, ...[...this.external.values()].flatMap(({ provider }) => provider.list(caller))]
+      .sort((left, right) => left.startedAt - right.startedAt)
   }
 
   get(id: JobId, caller?: SessionId): JobView {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.get(id, caller)
     return this.view(this.expect(id, caller))
   }
 
-  read(id: JobId, caller?: SessionId): JobRead {
+  read(id: JobId, caller?: SessionId): JobRead | Promise<JobRead> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.read(id, caller)
     return this.readJob(this.expect(id, caller))
   }
 
   readAt(id: JobId, from: number, caller?: SessionId): JobOutputRead {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.readAt(id, from, caller)
     const job = this.expect(id, caller)
     if (!Number.isSafeInteger(from) || from < 0) {
       throw new Error(`invalid output read offset: expected a non-negative safe integer, got ${JSON.stringify(from)}`)
@@ -329,15 +341,21 @@ export class LocalJobRegistry extends JobRegistry {
     return job.ring.readFrom(from)
   }
 
-  kill(id: JobId, caller?: SessionId, reason?: string): 'requested' | 'already-finished' {
+  kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.kill(id, caller, reason)
     return this.killJob(this.expect(id, caller), reason)
   }
 
   async wait(id: JobId, timeoutMs: number, caller?: SessionId, signal?: AbortSignal): Promise<JobView> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.wait(id, timeoutMs, caller, signal)
     return this.waitJob(this.expect(id, caller), timeoutMs, signal)
   }
 
-  remove(id: JobId, caller?: SessionId): void {
+  remove(id: JobId, caller?: SessionId): void | Promise<void> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.remove(id, caller)
     const job = this.expect(id, caller)
     if (!isTerminal(job.status)) throw new Error(`job ${id} is still ${job.status}; kill it and wait for settlement before removing it`)
     this.drop([job])
@@ -351,6 +369,63 @@ export class LocalJobRegistry extends JobRegistry {
       layer => layer.controllers.append(token),
       { label: 'jobs.attachController()' },
     )
+  }
+
+  registerExternalProvider(kind: JobKind, provider: ExternalJobProvider): () => void {
+    const registrar = this.ctx
+    const dispose = registrar.effect(() => {
+      if (this.external.has(kind)) throw new Error(`external job provider for ${kind} is already registered`)
+      let active = true
+      let unsubscribe: (() => void) | undefined
+      const release = () => {
+        if (!active) return
+        active = false
+        this.external.delete(kind)
+        unsubscribe?.()
+      }
+      this.external.set(kind, { provider, release })
+      try {
+        unsubscribe = provider.subscribe((event) => {
+          if (!active) return
+          const ownerId = event.type === 'output' ? event.owner : event.job.owner
+          const owner = ownerId === undefined ? undefined : this.selfCtx.get('agents')?.get(ownerId)
+          this.emit(event, owner)
+        })
+      } catch (error: unknown) {
+        release()
+        throw error
+      }
+      return release
+    }, 'jobs.registerExternalProvider()')
+    // oxlint-disable-next-line typescript/no-misused-promises -- synchronous provider detachment preserves the Cordis effect identity.
+    return dispose
+  }
+
+  isExternal(id: JobId): boolean {
+    return this.externalFor(id) !== undefined
+  }
+
+  pendingCompletions(owner: SessionId): readonly JobView[] {
+    const scope = scopeOf(this.ctx)
+    const ownerAgent = this.selfCtx.get('agents')?.get(owner)
+    if (scope !== undefined && (ownerAgent === undefined || !scopeChainOf(scopeOf(ownerAgent.ctx)).includes(scope))) return []
+    return [...this.external.values()].flatMap(({ provider }) => provider.pendingCompletions(owner))
+      .sort((left, right) => left.startedAt - right.startedAt)
+  }
+
+  acknowledgeCompletion(id: JobId, owner: SessionId): void | Promise<void> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.acknowledgeCompletion(id, owner)
+    this.expect(id, owner)
+  }
+
+  /** Resolve routing without inspecting or granting access to provider-owned data. */
+  private externalFor(id: JobId): ExternalJobProvider | undefined {
+    if (this.store.has(id)) return undefined
+    for (const { provider } of this.external.values()) {
+      if (provider.has(id)) return provider
+    }
+    return undefined
   }
 
   /**
@@ -385,13 +460,27 @@ export class LocalJobRegistry extends JobRegistry {
       .some(layer => !layer.controllers.isEmpty())
   }
 
-  /** Count authoritative active records for one exact owner or the shared unowned bucket. */
-  private activeJobCount(owner: Agent | undefined): number {
+  /** Count active local and provider records for one owner, omitting an external job already admitted for this start. */
+  private activeJobCount(owner: Agent | undefined, startingId?: JobId): number {
     let count = 0
     for (const job of this.store.values()) {
       if (job.owner === owner && (job.status === 'running' || job.status === 'stopping')) count += 1
     }
+    for (const { provider } of this.external.values()) {
+      for (const job of provider.list(owner?.id)) {
+        if (job.id !== startingId && job.owner === owner?.id && (job.status === 'running' || job.status === 'stopping')) count += 1
+      }
+    }
     return count
+  }
+
+  /** Apply the owner limit before either kind of producer starts. */
+  private ensureCapacity(owner: Agent | undefined, startingId?: JobId): void {
+    if (this.activeJobCount(owner, startingId) >= this.maxConcurrentJobsPerOwner) {
+      throw new Error(
+        `background job limit reached for this owner (limit: ${this.maxConcurrentJobsPerOwner}); use job_kill to stop an unneeded job, wait for it to finish, then retry`,
+      )
+    }
   }
 
   /** Look up a job and enforce caller access. */
@@ -672,6 +761,7 @@ export class LocalJobRegistry extends JobRegistry {
    * effects. Throwing cancels are force-failed to avoid teardown deadlock.
    */
   private async disposeAll(): Promise<void> {
+    for (const { release } of this.external.values()) release()
     const all = [...this.store.values()]
     this.cancelForTeardown(all, 'jobs service disposed')
     await Promise.all(all.map(job => job.settled))

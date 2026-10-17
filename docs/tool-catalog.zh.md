@@ -53,7 +53,7 @@
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
-| `@deepseek-ai/dsh-tool-product-pipeline` | `product_set` | `ctx.tools`、`ctx.productPipeline`、`ctx.jobs (background admission)` | `tool/call`、`tool/result` | - | Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded. |
+| `@deepseek-ai/dsh-tool-product-pipeline` | `product_set` | `ctx.tools`、`ctx.productPipeline`、`ctx.jobs (background admission)` | `tool/call`、`tool/result` | - | Starts the product kernel’s persistent task under the initiating Session and returns its stable background job id. Mounted through the product-pipeline overlay; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs`. |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-video-to-prompt` | `video_to_prompt` | `ctx.tools` | `tool/call`、`tool/result` | - | 本地 `videoPath` 经可选的 `ctx.fs` 服务读取；没有挂载它的组合只接受 `videoUrl`。schema 采集从不执行该工具，因此这里不会发生文件系统或厂商访问。 |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`、`ctx.imageGeneration` | `tool/call`、`a durable attachment per generated image`、`tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
@@ -2976,7 +2976,7 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
 
 ### `product_set`
 
-Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay that text in one or two short sentences. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
+Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. If admission reports an existing job id with an unknown outcome, query that id and never submit a duplicate automatically. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay that text in one or two short sentences. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
 
 ```json
 {
@@ -2984,11 +2984,21 @@ Start one product-set image pipeline for a relative product folder under the Hos
   "properties": {
     "range": {
       "type": "string",
-      "description": "Generate main images and SKU only, images details only, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.",
+      "description": "Generate cloud main images, local SKU, both, detail pages, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.",
       "enum": [
+        "main",
+        "sku",
         "main-sku",
         "images",
         "all"
+      ]
+    },
+    "mainBackend": {
+      "type": "string",
+      "description": "Optional explicit main renderer. Uses the deployment default, normally cloud; SKU stays local. Never switch after a cloud failure unless the user requests it.",
+      "enum": [
+        "cloud",
+        "comfyui"
       ]
     },
     "parameters": {
@@ -3030,7 +3040,7 @@ Start one product-set image pipeline for a relative product folder under the Hos
     },
     "onlyMain": {
       "type": "array",
-      "description": "Optional main-image source stems to rerun; file names only.",
+      "description": "Optional main-image source stems to rerun or explicitly confirm as whole products; names without file extensions, for example 329A6810_1.",
       "items": {
         "type": "string"
       }
@@ -3055,7 +3065,7 @@ Start one product-set image pipeline for a relative product folder under the Hos
 
 Source: [`packages/media/tool-product-pipeline/src/index.ts`](../packages/media/tool-product-pipeline/src/index.ts)
 
-Model-facing product-set Consumer. Starts `ctx.productPipeline.run` through `ctx.jobs` and returns a background job id. Mounted through the product-pipeline overlay rather than the default web-app roster; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs` when that package is also loaded.
+Starts the product kernel’s persistent task under the initiating Session and returns its stable background job id. Mounted through the product-pipeline overlay; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs`.
 
 <a id="deepseek-aidsh-tool-image-to-prompt"></a>
 

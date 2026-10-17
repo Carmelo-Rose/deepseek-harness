@@ -145,6 +145,7 @@ export const image2HistoryItemSchema = z.object({
   aspectRatio: aspectRatioSchema,
   variants: variantsSchema,
   includeReferenceModels: z.boolean().optional(),
+  referenceModels: z.array(z.enum(IMAGE2_REFERENCE_MODEL_CHOICES)).optional(),
   snapshot: snapshotSchema,
   references: z.array(imageRefSchema),
   slotMasterCount: variantsSchema.optional(),

@@ -48,6 +48,12 @@
           - 型麦-得物-品牌/【详情页】-待审
           - 型麦-得物-品牌/【原图】-待制作
         detailRoot: !!js process.env.PRODUCT_DETAIL_ROOT
+        # Configure both persistent directories to enable self-service detail templates.
+        templatesDir: !!js process.env.PRODUCT_TEMPLATES_DIR
+        templateDraftsDir: !!js process.env.PRODUCT_TEMPLATE_DRAFTS_DIR
+        templatePreviewPaidLimit: !!js Number(process.env.PRODUCT_TEMPLATE_PREVIEW_PAID_LIMIT || 18)
+        templateAssetMaxBytes: !!js Number(process.env.PRODUCT_TEMPLATE_ASSET_MAX_BYTES || 26214400)
+        templateReviewerTokenEnv: DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN
         outputFolderLayout: flat
         comfyUrl: !!js process.env.COMFYUI_URL
         gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL

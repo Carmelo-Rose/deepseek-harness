@@ -13,8 +13,10 @@ import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
 import {
   ProductPipelinePanel, type ProductPipelineSelection,
+  rangeNeedsTemplate,
 } from './ProductPipelinePanel.tsx'
 import type { ProductUploadFormProps } from './ProductUploadForm.tsx'
+import type { TemplateAuthoringApi } from './TemplateAuthoringPage.tsx'
 import type { createProductPipelineStore } from './store.ts'
 import css from './ProductPipelineChip.module.css'
 
@@ -37,6 +39,8 @@ export interface ProductPipelineCandidateListing {
   capabilities: () => Promise<ProductPipelineCapabilities>
   /** Post and commit one batch of originals; resolves the product path. */
   uploadOriginals: ProductUploadFormProps['onUpload']
+  /** Private template drafts and paid sample generation. */
+  templateAuthoring?: TemplateAuthoringApi
 }
 
 /** Injected face of the product-pipeline chip. */
@@ -79,12 +83,13 @@ function failureMessage(reason: unknown): string {
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
   listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  templateAuthoring,
   setFocus, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
   const selectedPath = useStore(state => state.selectedPath)
-  const range = useStore(state => state.range ?? 'main-sku')
+  const range = useStore(state => state.range === 'main' || state.range === 'sku' ? 'main-sku' : state.range ?? 'main-sku')
   const workflowId = useStore(state => state.workflowId ?? null)
   // The composer draft decides whether filling it needs an explicit
   // confirmation; the chip never guesses at edits it did not make.
@@ -124,9 +129,10 @@ export function ProductPipelineChip({
   // trigger for another network round-trip.
   const listing = useRef({
     getCachedCandidates, listCandidates, listTemplates, parameterHistory,
-    saveParameters, capabilities, uploadOriginals,
+    saveParameters, capabilities, uploadOriginals, templateAuthoring,
   })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals }
+  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters,
+    capabilities, uploadOriginals, templateAuthoring }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
@@ -140,7 +146,7 @@ export function ProductPipelineChip({
     let cancelled = false
     void listing.current.capabilities().then(
       (next) => { if (!cancelled) setHostCapabilities(next) },
-      () => {},
+      (_reason: unknown) => { /* Hosts without capabilities retain the shared-drive controls. */ },
     )
     return () => { cancelled = true }
   }, [panelOpen, hostCapabilities])
@@ -255,11 +261,9 @@ export function ProductPipelineChip({
     const { relativePath } = selection
     /* v8 ignore next -- the panel's primary action is disabled without a code */
     if (relativePath === null) return
-    // `main-sku` carries no detail template: the section is hidden and the
-    // parameter is left out of the draft entirely.
-    const template = selection.range === 'main-sku'
-      ? undefined
-      : templates?.find(item => item.workflowId === selection.workflowId)
+    const template = rangeNeedsTemplate(selection.range)
+      ? templates?.find(item => item.workflowId === selection.workflowId)
+      : undefined
     const alwaysPresent = template?.parameterPage?.alwaysPresent === true
     const parameters = selection.parameters ?? (alwaysPresent ? EMPTY_PRODUCT_PARAMETERS : undefined)
     const parts = [t('prompt.range', { label: t(`range.${selection.range}`), range: selection.range })]
@@ -278,6 +282,7 @@ export function ProductPipelineChip({
     actions.select(relativePath)
     actions.setRange(selection.range)
     actions.setTemplate(selection.workflowId)
+    actions.setMainBackend(null)
     setParameterPageEnabled(alwaysPresent ? true : selection.parameterPageEnabled)
     inputActions.setDraft(text)
     lastFilled.current = text
@@ -352,6 +357,9 @@ export function ProductPipelineChip({
           upload={hostCapabilities?.upload ?? null}
           onUpload={upload}
           downloadRoute={hostCapabilities?.downloadRoute ?? null}
+          {...templateAuthoring === undefined || hostCapabilities?.templateAuthoring === undefined
+            || hostCapabilities.templateAuthoring === null
+            ? {} : { templateAuthoring: { api: templateAuthoring, capability: hostCapabilities.templateAuthoring } }}
           selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}

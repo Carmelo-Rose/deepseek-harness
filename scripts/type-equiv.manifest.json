@@ -23,6 +23,11 @@
     },
     {
       "doc": "docs/subsystems/media.md",
+      "symbol": "ImageGenerationTaskCheckpoint",
+      "source": "packages/media/image-generation/src/index.ts"
+    },
+    {
+      "doc": "docs/subsystems/media.md",
       "symbol": "ImageGenerationResumeRequest",
       "source": "packages/media/image-generation/src/index.ts"
     },
@@ -1324,6 +1329,16 @@
     {
       "doc": "docs/subsystems/jobs.md",
       "symbol": "JobEventFilter",
+      "source": "packages/jobs/jobs/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/jobs.md",
+      "symbol": "JobKillOutcome",
+      "source": "packages/jobs/jobs/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/jobs.md",
+      "symbol": "ExternalJobProvider",
       "source": "packages/jobs/jobs/src/types.ts"
     },
     {

@@ -9,6 +9,52 @@ import { Peer } from '../src/peer.ts'
 const PEER = new Peer(new Context(), { principal: { kind: 'owner' } })
 
 describe('HTTP bridge abort', () => {
+  it.each(['GET', 'HEAD'])('serves a bodyless %s on a route with streaming uploads', async (method) => {
+    const request = Readable.from([]) as IncomingMessage
+    Object.assign(request, {
+      url: '/api/product-pipeline/template-asset?name=master-01.jpg', method, headers: {},
+    })
+    let status: number | undefined
+    const response = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      writableEnded: false,
+      writeHead(code: number) { status = code; return this },
+      write() { return true },
+      end() { this.writableEnded = true; return this },
+    })
+    await bridge(request, response, {
+      requestBodyMode: () => 'streaming',
+      fetch: async (input) => {
+        expect(input.body).toBeNull()
+        expect(new URL(input.url).searchParams.get('name')).toBe('master-01.jpg')
+        return new Response(null, { status: 200 })
+      },
+    })
+    expect(status).toBe(200)
+    expect(response.writableEnded).toBe(true)
+  })
+
+  it('rejects a GET body on a route with streaming uploads', async () => {
+    const request = Readable.from([Buffer.from('unexpected')]) as IncomingMessage
+    Object.assign(request, {
+      url: '/api/product-pipeline/template-asset', method: 'GET', headers: {},
+    })
+    let status: number | undefined
+    const response = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      writableEnded: false,
+      writeHead(code: number) { status = code; return this },
+      write() { return true },
+      end() { this.writableEnded = true; return this },
+    })
+    await bridge(request, response, {
+      requestBodyMode: () => 'streaming',
+      fetch: () => { throw new Error('invalid GET body reached the handler') },
+    })
+    expect(status).toBe(400)
+    expect(request.destroyed).toBe(true)
+  })
+
   it('destroys a declared-oversize request instead of draining it', async () => {
     const destroyed: true[] = []
     const request = Readable.from([]) as IncomingMessage

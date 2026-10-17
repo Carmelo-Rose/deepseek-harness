@@ -121,7 +121,9 @@ function cwdSpellings(ctx: NormalizeContext): string[] {
   const macAliases = spellings
     .filter(spelling => spelling.startsWith('/') && !spelling.startsWith('/private/'))
     .map(spelling => `/private${spelling}`)
-  return [...new Set([...spellings, ...macAliases])]
+  const pathAliases = [...spellings, ...macAliases]
+  const quotedAliases = pathAliases.map(spelling => JSON.stringify(spelling).slice(1, -1))
+  return [...new Set([...pathAliases, ...quotedAliases])]
     .sort((left, right) => right.length - left.length)
 }
 
@@ -248,6 +250,7 @@ function tokenizeFixtureString(value: string, ctx: NormalizeContext, basename: s
     'g',
   )
   return exact.replace(absoluteCwd, CWD).split(`/private${CWD}`).join(CWD)
+    .replace(CWD_ROOTED_PATH_RE, path => path.replaceAll('\\', '/'))
 }
 
 /** Recursively replace generated-cwd spellings while preserving every other JSON value. */
@@ -274,19 +277,20 @@ function tokenizeFixtureValue(
  * path.
  *
  * @param rawLog The raw or refresh-stabilized session JSONL fixture.
+ * @param context - allocated workspace and its exact filesystem aliases when refresh has already stabilized the header.
  * @returns Compact JSONL whose known cwd spellings become `{{cwd}}`.
  * @throws If a non-empty line is invalid JSON or the session cwd has no basename.
  */
-export function tokenizeSessionFixtureCwd(rawLog: string): string {
+export function tokenizeSessionFixtureCwd(rawLog: string, context?: NormalizeContext): string {
   const lines = rawLog.split('\n')
   const firstLine = lines.find(line => line.trim().length > 0)
   const header = firstLine === undefined ? undefined : JSON.parse(firstLine) as { cwd?: unknown }
-  const cwd = typeof header?.cwd === 'string' ? header.cwd : ''
+  const cwd = context?.cwd ?? (typeof header?.cwd === 'string' ? header.cwd : '')
   const basename = cwd.split(/[\\/]/).at(-1)
   if (basename === undefined || basename.length === 0) {
     throw new Error('acp-snapshot: cannot tokenize a cwd without a basename')
   }
-  const ctx: NormalizeContext = { sessionIds: [], cwd }
+  const ctx: NormalizeContext = { sessionIds: [], cwd, ...(context?.cwdAliases === undefined ? {} : { cwdAliases: context.cwdAliases }) }
   return lines.map((line) => {
     if (line.trim().length === 0) return line
     return JSON.stringify(tokenizeFixtureValue(JSON.parse(line), ctx, basename))

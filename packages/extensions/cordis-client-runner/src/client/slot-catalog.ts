@@ -3461,6 +3461,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-chat QuotaNoticeHost id \'chat.quota-notice\'',
       'client-ui-feature-request RequestForm id \'feature-request\'',
+      'client-ui-image2 Image2TemplateSaveToast id \'image2.template-save-toast\'',
       'client-ui-plugin-manager PluginRefreshToast id \'plugin-manager.refresh-toast\'',
       'client-ui-release-notes ReleaseNotesOverlay id \'release-notes\'',
       'client-ui-schedule ScheduleDeleteToast id \'schedule.delete-toast\'',

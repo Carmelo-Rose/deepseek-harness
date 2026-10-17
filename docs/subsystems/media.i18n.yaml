@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/media.md
 /media-generation:
-  en: 2abf314828736131
-  zh: f172b3d18276ed84
+  en: 7ad28d361cee4531
+  zh: 7d7bdcbf5c134d62
 /media-generation/public-types:
   en: e7e011dbd0318017
   zh: b602ecc08e57e6e6
 /media-generation/vendor-contract-and-slot-lifecycle:
-  en: f32ba2056101668e
-  zh: e967f7fb4cf993e0
+  en: db7c4c856b856c5c
+  zh: 39bf9574a41ea3c1
 /media-generation/boundaries-and-limitations:
   en: ebb3bb0f40026d5d
   zh: a94f90e3afb1e16b

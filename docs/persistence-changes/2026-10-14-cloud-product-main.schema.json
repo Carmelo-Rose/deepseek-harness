@@ -1,0 +1,851 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {
+      "key": "event:productPipeline/cloud-input",
+      "kind": "event",
+      "event": "productPipeline/cloud-input",
+      "surface": false,
+      "digest": "f7b6e0364117953c50eb65eb1fef17f005d58932119a51a396429b2ea2634c4b",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 14,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 15,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "jobId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "prompt",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "referenceImage",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "sourceHash",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "stem",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "classification"
+          },
+          {
+            "kind": "literal",
+            "value": "generation"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "height",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "mediaType",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "originalDimensions",
+                "type": 13,
+                "optional": true
+              },
+              {
+                "name": "width",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "image/png"
+          },
+          {
+            "kind": "literal",
+            "value": "image/webp"
+          },
+          {
+            "kind": "literal",
+            "value": "image/gif"
+          },
+          {
+            "kind": "literal",
+            "value": "image/jpeg"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/cloud-input"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productPipeline/job-end",
+      "kind": "event",
+      "event": "productPipeline/job-end",
+      "surface": false,
+      "digest": "625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 15,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 16,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "error",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "failedSlotCount",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "parameters",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "publishedRoot",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "range",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "relativePath",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "workflowId",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "brand",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "code",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "material",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              6,
+              7,
+              8,
+              9,
+              10
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "all"
+          },
+          {
+            "kind": "literal",
+            "value": "images"
+          },
+          {
+            "kind": "literal",
+            "value": "main"
+          },
+          {
+            "kind": "literal",
+            "value": "main-sku"
+          },
+          {
+            "kind": "literal",
+            "value": "sku"
+          },
+          {
+            "kind": "union",
+            "types": [
+              12,
+              13,
+              14
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "cancelled"
+          },
+          {
+            "kind": "literal",
+            "value": "succeeded"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/job-end"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productPipeline/job-settled",
+      "kind": "event",
+      "event": "productPipeline/job-settled",
+      "surface": false,
+      "digest": "ba23ecf2b69238f3910a2bdc4adfb8eb27b9883be101036085fc6600ab6b1989",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 22,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 23,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "branches",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "error",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "mainBackend",
+                "type": 16,
+                "optional": false
+              },
+              {
+                "name": "overall",
+                "type": 19,
+                "optional": false
+              },
+              {
+                "name": "publishedFiles",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "relativePath",
+                "type": 9,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "array",
+            "element": 3
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "branch",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "failedSources",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "status",
+                "type": 10,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              5,
+              6,
+              7
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "images"
+          },
+          {
+            "kind": "literal",
+            "value": "main"
+          },
+          {
+            "kind": "literal",
+            "value": "sku"
+          },
+          {
+            "kind": "array",
+            "element": 9
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12,
+              13
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "literal",
+            "value": "not-selected"
+          },
+          {
+            "kind": "literal",
+            "value": "succeeded"
+          },
+          {
+            "kind": "union",
+            "types": [
+              9,
+              15
+            ]
+          },
+          {
+            "kind": "primitive",
+            "type": "null"
+          },
+          {
+            "kind": "union",
+            "types": [
+              17,
+              18
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "cloud"
+          },
+          {
+            "kind": "literal",
+            "value": "comfyui"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              13,
+              20,
+              21
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "cancelled"
+          },
+          {
+            "kind": "literal",
+            "value": "partial-success"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/job-settled"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productPipeline/job-start",
+      "kind": "event",
+      "event": "productPipeline/job-start",
+      "surface": false,
+      "digest": "0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 12,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "jobId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "parameters",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "range",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "relativePath",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "workflowId",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "brand",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "code",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "material",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "size",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "all"
+          },
+          {
+            "kind": "literal",
+            "value": "images"
+          },
+          {
+            "kind": "literal",
+            "value": "main"
+          },
+          {
+            "kind": "literal",
+            "value": "main-sku"
+          },
+          {
+            "kind": "literal",
+            "value": "sku"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/job-start"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productPipeline/main-plan",
+      "kind": "event",
+      "event": "productPipeline/main-plan",
+      "surface": false,
+      "digest": "bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "eligible",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "jobId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "pending",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "sourceStems",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "array",
+            "element": 3
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "productPipeline/main-plan"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}

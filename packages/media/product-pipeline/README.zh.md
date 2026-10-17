@@ -1,5 +1,5 @@
 ---
-description: "商品套图生成的主机内核：校验一次文件夹运行，然后抠图、WhiteField 主图与 SKU、经 ctx.imageGeneration 的付费详情槽、拼版，并把结果原子发布到已配置的 detail root。"
+description: "生成云端商品主图、本地 SKU 与详情页，支持持久恢复和各分支独立交付。"
 kind: "package-reference"
 ---
 
@@ -10,11 +10,12 @@ kind: "package-reference"
 ## 概述
 
 
-商品套图生成的 Host 内核：给它一个商品文件夹，它会校验这次运行，产出抠图、WhiteField 主图与 SKU、经 `ctx.imageGeneration` 的付费详情槽，完成拼版并原子发布到 `detailRoot`。只在已配置 ComfyUI、Toolbox 网关与商品文件系统根目录的部署中组合它。release bundle 通过 product-pipeline overlay 而非默认 roster 挂载本内核——[Web 转正 Agent Note](../../../.agents/notes/implemented/feature/2026-09-03-product-pipeline-promotion.zh.md)记录了原因。
+基于完整商品原图通过云端 Image2 生成主图，SKU 保留本地抠图与 WhiteField 流程。主图、SKU、详情各分支独立交付到 `detailRoot`。云端主图要求配置商品根目录、附件存储、视觉分类器和生图厂商；本地分支还要求 ComfyUI 与 Toolbox 网关。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 挂载商品工具和选择面板。
 
 ## 目录
 
 - [服务](#service)
+- [固定母版详情模板创建](#fixed-master-template-authoring)
 - [配置](#config)
 - [模型体验](#model-experience)
 - [已知限制与延期工作](#known-limitations-and-deferred-work)
@@ -25,17 +26,32 @@ kind: "package-reference"
 
 | 方法 | 行为 |
 |---|---|
-| `run(request)` | 校验商品路径，按 `range` 生成 `main-sku`、`images` 或 `all`；省略时保留原有重试选择规则。主图与 SKU 沿用标定投影和 WhiteField 工作流。`workflowId` 选择详情模板，`onlySlots` 重试其中的付费页。同一次 run 内每页连续尝试三次，仍失败才记入失败列表。调用者信号与配置的超时共同限制运行。 |
-| `start(request)` | 校验请求，追加 ignorable `productPipeline/job-start`，在后台启动 `run()`，并立即返回 `{ jobId }`。供排障等非模型调用方使用；Web chip 不走此路径。 |
-| `cancel(request)` | 中止该 Session 所有的 live 任务，并返回是否已投递取消请求。 |
+| `run(request)` | 生成 `main`、`sku`、`main-sku`、`images` 或 `all`。`mainBackend` 默认 `cloud`；显式 `comfyui` 使用本地标定主图流程。仅主图／SKU 范围不加载详情模板。`workflowId` 在包含详情时选择详情模板。调用者取消与一个共同截止时间限制所有分支。 |
+| `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。`onlyMain` 接受由非空源文件名词干组成的数组；省略或传入空数组会选择全部原图，其他值在准入前拒绝。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
+| `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录或所选目录不可用时响亮失败。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
 | `templateUsage({})` | 返回当前配置租户的模板启动次数、首次／最近使用时间（Unix 毫秒）和目录可用状态，按次数降序排列。当前未使用的模板次数为零、时间为 null；移除模板后仍保留次数。 |
-| `capabilities({})` | 返回 ZIP 下载路由；配置 `uploadFolder` 时还返回上传路由、上传目录和单张／单货号上限。面板只在这里报告上传能力时显示上传控件。 |
+| `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由及已配置的上传控件和上限。 |
 | `commitUpload(request)` | 把一批已上传文件整体替换为 `<uploadFolder>/<货号>/原图/`，返回可直接选中的商品路径。批次为空、超限、有重名 stem，或该货号正在本 Host 生成时拒绝，且不动现有原图。 |
 | `discardUpload(request)` | 删除未完成的批次；`原图/` 保持原样。 |
 
-Host 带 Connection 时，内核还挂载两条鉴权路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
+<a id="fixed-master-template-authoring"></a>
+## 固定母版详情模板创建
+
+配置私有持久目录 `templateDraftsDir` 与可写的持久模板目录 `templatesDir` 后，商品套图显示「创建模板」页面。若需继续使用内置模板，首次部署时把完整模板目录复制到 `templatesDir`；草稿目录与正式目录必须分开，两个目录只能由一个 Host 实例写入。`templatePreviewPaidLimit` 默认每份草稿最多提交 18 次真实生图；修改部署配置也会改变现有草稿显示与执行的上限。`templateAssetMaxBytes` 默认每个上传文件上限 25 MiB。`templateReviewerTokenEnv` 指向内部审核密钥的环境变量，默认是 `DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN`；开启创建能力但未配置密钥时，插件加载会失败。
+
+业务表单记录 01–99 页的顺序、尺寸、固定文字与 logo 矩形及取景要求。可选 XLSX 工作簿只提供带标签的预填建议与可核对的提取行，提交依据始终是表单。上传每页原图和示例商品实拍后，业务确认页数、顺序、尺寸、固定内容及替换区域。内部人员修正每页建议蒙版，并放大检查真实样张。每次付费预览在联系 `gpt-image-2` 前先占用一次额度；结果未知也计入额度，重试需要显式操作。围法、边缘、文字、logo 和宣传内容五项均通过后，该页才能验收；任一页不合格会阻止上架。
+
+草稿放在 `templatesDir` 之外。上架时校验模板素材哈希及样张蒙版外固定像素，安装新的不可变 `managed-*` 目录，并原子更新 `.managed-active.json`。货架只显示当前生效版本；保留的旧版本仍可由运行中任务按 `workflowId` 加载，也可回退。自助创建的页面以 PNG 交付，并在正式合成后再次核对固定叠图像素；已有 JPEG 模板沿用原格式。新版本无需改动产品代码或重新构建。更换模型或提示词后，应重新制作样张并完成整套视觉验收。内部流程见[创建模板 skill](../../../.agents/skills/dsh-add-product-set-template/SKILL.md)。
+
+Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。开启模板创建后，`/api/product-pipeline/template-asset` 读取私有草稿图、接收素材上传及审核决定；审核动作需在请求头提供审核密钥。路由错误只给出校验原因，不暴露 Host 路径。
+
+云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2.5`）请求一张标准 1:1 图，保存为 800×800 PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
+
+新生成前，账号须允许该型号且剩余额度足以覆盖所有待提交原图。实际成功图片按幂等计量操作扣量，恢复不会对同一结果重复扣量。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。恢复不会重置截止时间；失败或取消后仍保留已交付文件的哈希记录。
+
+原所属会话可在重启后通过 `job_output` 再次读取终态商品结果。持久读取标记不会移除结果；完成通知在交付到 Session 后另行确认。
 
 模板使用数据保存在 `product_template_usage` domain，按 `gatewayWorkspaceId` 和 `workflowId` 区分；各租户须配置不同的 workspace id。包含详情页的生产任务通过校验并取得文件夹执行名额后，在生成前记录一次启动，后续失败或取消仍保留。手动重试详情页计为新的一次启动，页内自动重试不重复计数。预览、仅主图／SKU、进入执行前拒绝或取消的请求及 `testMode` 均不计数。新模板进入目录后无需额外统计配置。次数从启用此功能开始累积，不推算过去的使用量。记录和查询要求挂载 `storage-domain` 及其存储提供者；存储不可用时在生成前拒绝操作。次数沿用配置存储实例的范围，不汇总不同部署。
 
@@ -45,15 +61,17 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 
 没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v2/`、`hat-closeup-ulzzang-v2/`、`hat-it-street-style-v1/`、`hat-heart-u-v2/`、`hat-rainbow-v2/`、`hat-s-mark-v2/`、`hat-k-street-v2/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
 
-选择器在「型麦-IT棒球帽」货架直接展示正式模板 `hat-closeup-ulzzang-v2`（「年轻人群25-40」）和 `hat-it-street-style-v1`（「男女街头穿搭」）。其中原有 `hat-closeup-ulzzang-v2` 支持详情图和整套；整套沿用现有主图／SKU 流程，详情图使用此模板。它的四张付费人像页逐字使用提供的四段提示词作为各页取景描述；生图请求另加商品参考图保真约束与输出尺寸。其余帽子和围巾模板收在折叠的 Beta 实验区。已移除的商品近景和极简品牌画册模板既不展示也不能调用。详情模板保留各自的页序和固定信息页；旧模板 `hat-62604171-v2` 仍可调用，保持十一页。
+选择器在「型麦-IT棒球帽」货架直接展示正式模板 `hat-closeup-ulzzang-v2`（「年轻人群25-40」）和 `hat-it-street-style-v1`（「男女街头穿搭」）。其中原有 `hat-closeup-ulzzang-v2` 支持详情图和整套；整套使用所选主图来源与本地 SKU，详情图使用此模板。它的四张付费人像页逐字使用提供的四段提示词作为各页取景描述；生图请求另加商品参考图保真约束与输出尺寸。其余实验性帽子和围巾模板收在折叠的 Beta 实验区。已移除的商品近景和极简品牌画册模板既不展示也不能调用。详情模板保留各自的页序和固定信息页；旧模板 `hat-62604171-v2` 仍可调用，保持十一页。
 
 `hat-it-street-style-v1` 支持详情图和整套，依工作簿详情顺序生成三张女性、三张男性独立人像。第 01–03、06 页为 1086×1448，第 04–05 页为 1254×1254。第 09 页以既有 790×688 洗护素材加当前商品配色平铺 610 像素组成；第 10 页用当前商品细节实拍或现有回退素材拼成 790×1026。六页取景正文与工作簿及 `source-map.json` 逐字一致，包含占位符；提示词组装器在正文之外添加商品参考图约束。六张未改动的源图仅作风格记录，不作为生图参考。帽子颜色、文字、刺绣、版型和材质只由当前商品实拍决定；商品本体的 logo 与织唛不是页面文字或水印，须保留。实际生成保真度仍需视觉验收。
 
 `scarf-universal-v1`（围巾·通用）在通用／围巾货架作为正式模板展示，仅支持 `images`。十页依次包含四张冬日木屋／雪景人像、一张静物、四张面料／流苏细节，以及本地绘制的 790×730 参数卡。`source-map.json` 固定工作表单元格、页号与 JPEG 后缀的映射；第 10 页来自 `_08` 后缀，不按文件排序。裁切的造型参考只提供人物、构图、场景与光线；颜色、织纹、流苏与织唛仅以当前商品实拍为准。固定叠图提供标题、边框和第 09 页白色分隔带。生成照片保留当前商品实拍中可见的 logo、品牌文字和织唛；禁止添加页面文字和水印的要求不适用于这些商品本体细节。输出文案不包含样例品牌、货号、材质与性能声称。`detail.parameterPage.alwaysPresent` 保留第 10 页和五个字段标签，缺失值留空；选择器不提供关闭选项。参数底图保留原始背景、标题、标签和备注，仅填充五项参数值区域。每项参数须容纳于固定行，多行或过长文本在生成前拒绝。参数在本地绘制，不发送给生图模型。正式使用前须经授权完成视觉验收，核对参考风格与实际商品细节。
 
+`scarf-pierre-cardin-v1`（皮卡·围巾）作为独立皮卡／围巾货架的正式模板，仅支持 `images`。它按工作簿 E2–U2 单元格顺序生成九张图片，并用已确认的商品字段本地绘制第 10 页 790×730 参数卡，字段留空时该页仍然输出。该页使用参数底图，每个值只占固定 240px 值列中的一行（28px 字号、43px 行距）：首尾空白会被去除，CRLF 视为 LF。值含换行，或宽度超过 240px（按非 ASCII 字符 1em、可打印 ASCII 字符 0.55em 估算），会在生成前以 `parameter <field> exceeds page capacity` 拒绝，页面合成时还会按渲染后的实际宽度再检查一次。值不会被折行、缩小或截断，空值保持空白。`source-map.json` 留存每页图片锚点、两层 drawing 关系及原提示词；十九张工作簿源图仅留档。每张生成照片使用由对应工作簿照片制作的中性母版和当前商品同配色实拍；母版保留原页人物、服装、围巾轮廓与褶皱，第 02 页保留满幅面料照片。九页照片设定 `photo.fit: cover`，填满母版照片区域；未设定时仍按 `contain` 排版。固定 PNG 叠图保留原页文字、位置和皮卡标识，包括原工作簿的材质与性能声明。这些固定文字可能与当前商品已确认参数不一致，发布前须人工核对。模板设置 `promptProductFacts`，已确认字段变更会使已恢复的图片失效。付费请求把非空的已确认货号、品牌、名称、材质和尺寸作为商品事实；商品外观及本页取景可见的织唛以实拍为准，空字段不由模型从工作簿推断。预览仅展示工作簿样例，实际出图仍需逐页验收围法与商品细节。
+
 每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。同一货架内的先后顺序另由 `detail.order`（模板包自己的数字字段，与 `taxonomy` 的 `order` 是两回事）决定，`order` 相同时才回退到按 `workflowId` 排序。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。`--hash` 拒绝带 CRLF 换行的 `template.json`：Git 以 LF 提交该文件，CRLF 字节的摘要在记录它的同一个提交里就已经失效。
 
-明确选择 `images` 或 `all` 时，付费槽关闭会导致请求失败。包括 `main-sku` 在内的每个范围都会校验所选模板包，并拒绝模板包未声明的范围；省略范围仍会触达全部分支，因此只服务部分分支的模板包要求调用方显式指定范围。范围与重试字段冲突时拒绝请求。新版模板在 `<商品>/.dsh-images/<workflowId>` 保存已完成的 JPEG 和商品／模板指纹，所有页面齐全后统一替换 `images/`。生成或发布失败会保留上一套；同一次 run 内每页连续尝试三次，仍失败则记入 `failedSlots` 且不替换 `images/`。以相同原图和模板再跑时复用已校验页面。对其他模板或已变化原图的单页重试会失败，需重新生成完整详情。仍有待完成页面时，Host 结果带 `recoveryRoot`，该路径不进入模型可见的 `job_output`；进入的是 `publishedRoot`。
+显式 `images` 或 `all` 在付费详情关闭时拒绝。包含详情的范围校验模板支持；仅主图／SKU 不需要详情模板。范围与重试字段冲突时拒绝。详情恢复在 `<商品>/.dsh-images/<workflowId>` 保留已验证 JPEG 或自助模板 PNG，全部请求页面齐全后才替换 `images/`；失败保留上一套。每个详情页最多三次尝试。原图、参数或模板变化时要求完整详情生成。恢复路径仅对 Host 可见。
 
 付费页可声明 `master: { asset, role }`：`pose` 提供褶皱与场景，`person` 还要求保留参考人物与服装。母版排在商品参考图之前，商品外观只以商品参考图为准。`color: hero` 固定使用首个商品配色，并把该页排除在其余付费页的配色分配之外。可选的 `photo: { left, top, width, height, background, overlay? }` 将照片完整缩放到页内区域，再叠加与页面等大的版式素材；此模式不裁切生成照片。母版和版式素材都必须列入哈希清单。照片区域越界、母版无法读取或版式尺寸不符时，模板校验失败。固定页仍逐字节复制。
 
@@ -72,9 +90,19 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `browseFolders` | `[]` | `sourceRoot` 下按顺序列出的两层「品牌/业务」路径。只扫描并接受这些目录；留空时保持平铺货号列表。 |
 | `detailRoot` | 省略 | 已发布的主图/SKU/images 树的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `outputFolderLayout` | `relative` | `relative` 按源目录相对路径发布；`flat` 要求设置 `browseFolders`，直接在 `detailRoot` 下按货号或「货号-版本」发布。若另一个源目录会得到相同输出名，生成前拒绝。 |
+| `flatOutputSuffix` | `-AI` | `flat` 布局下追加到每个输出目录名末尾的后缀（货号 `XM123` 发布到 `XM123-AI`）；设为空串则保持纯货号。含 `\`、`/`、`:` 会在加载时拒绝。 |
 | `uploadFolder` | 省略 | `browseFolders` 中接收浏览器上传原图的目录，按 `<货号>/原图/` 落盘。用于无法挂载共享源盘的 Host；省略时原图只从 `sourceRoot` 读取，也不挂上传路由。 |
 | `maxUploadBytes` | `52428800` | 单张上传上限（字节，50 MiB）。 |
 | `maxUploadFiles` | `60` | 一批上传最多接受的原图张数。 |
+| `mainBackend` | `cloud` | 默认主图路线：cloud 或 comfyui。 |
+| `cloudMainModel` | `gpt-image-2.5` | 云端主图厂商型号。 |
+| `cloudMainPromptVersion` | `cloud-reference-v1` | 持久保存的云端提示词版本。 |
+| `cloudMainPrompt / cloudMainHatPrompt` | packaged prompts | 通用商品与帽子精修提示词。 |
+| `cloudMainConcurrency` | `2` | 云端主图并发槽数，最大 8。 |
+| `cloudMainReferenceMaxEdge` | `2000` | 参考 JPEG 最大边长。 |
+| `cloudMainReferenceJpegQuality` | `95` | 参考 JPEG 质量。 |
+| `cloudMainSourceVisionMaxTokens` | `256` | 完整商品分类输出预算。 |
+| `cloudMainClassificationVersion` | `whole-product-v1` | 原图准入分类的缓存身份。 |
 | `comfyUrl` | 省略 | ComfyUI 基础 URL。 |
 | `comfyTimeoutMs` | `600000` | 单次 ComfyUI 任务预算（毫秒）。 |
 | `workflowsDir` | 包内 `workflows/` | ComfyUI 工作流 JSON 目录。运行时读该路径，绝不使用 `process.cwd()`。 |
@@ -83,12 +111,16 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `gatewayWorkspaceId` | `deepseek-harness` | 每个网关请求随 `x-workbench-workspace-id` 发送的租户 id。 |
 | `gatewayUserId` | `product-pipeline` | 每个网关请求随 `x-workbench-user-id` 发送的租户 id。 |
 | `templatesDir` | 包内 `templates/` | 按 `workflowId` 索引的模板包目录。运行时读该路径，绝不使用 `process.cwd()`。 |
+| `templateDraftsDir` | 省略 | 私有持久草稿目录；要求显式配置可写的 `templatesDir` 和审核密钥。 |
+| `templatePreviewPaidLimit` | `18` | 每份草稿的真实样张提交次数；修改配置后也适用于现有草稿。 |
+| `templateAssetMaxBytes` | `26214400` | 每个原图、蒙版、样品图或工作簿的上传字节上限。 |
+| `templateReviewerTokenEnv` | `DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN` | 指向内部审核操作授权密钥的环境变量名。 |
 | `shadowsDir` | 包内 `shadows/hat-ps-shadow-v2.5/` | 钉死的标定阴影包。运行时读该路径，绝不使用 `process.cwd()`。包缺失或哈希不匹配时在首次主图合成失败，随后每帧写入 WhiteField V1 字节并记录 `fallbackReason`。 |
 | `activeFolders` | `4` | 并发商品文件夹数；上限 4。 |
 | `perFolderCutouts` | `6` | 单个文件夹内在飞抠图数；上限 6。 |
 | `globalCutouts` | `12` | 跨文件夹在飞抠图数；上限 12。 |
 | `paidSlotConcurrency` | `8` | 在飞付费槽数；上限 8。 |
-| `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，适合无 MONO_IMAGE 凭证的运行。 |
+| `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，并禁用模板创建样张，适合无 MONO_IMAGE 凭证的运行。 |
 | `testMode` | `false` | 在已解析的输出目录写入 `TEST_RESULT.txt` 并返回成功；不调用 ComfyUI、`product_cutout` 或 `imageGeneration`。仅用于测试。 |
 | `timeoutMs` | `3600000` | 整轮预算（毫秒）。覆盖多张 Comfy + 抠图 + 付费槽。不是 Workbench 单张付费槽的 5 分钟。 |
 | `angleVisionEnabled` | `true` | 无文件名角度标注时是否调用 Ark 视觉分类。 |
@@ -117,14 +149,16 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 
 标记 `person: true` 的付费照片页会包含一次人物皮肤提示词“可见毛孔、细微雀斑、毛孔质感、肤色不均”；省略或设为 false 时不追加。内置模板明确标记人物照片，静物和面料细节页不标记。
 
+自动识别出的帽子细节图会再识别部位，按从左到右、从上到下的顺序排为帽檐、正面装饰、后部扣带、帽顶，顶部横幅复用帽顶。识别使用冻结的 `angleVision*` 端点、凭据、置信度阈值与超时，以及 `cloudMainSourceVisionMaxTokens` 和云端参考图设置；每张候选图增加一次已记录的视觉请求。部位缺失或不可靠时，仅细节页失败，需要补充合适原图或明确命名为 `x_1`–`x_4`。手动 `x_N` 保持数字顺序、只取前四张，跳过部位识别。没有自动细节候选时仍可使用完整商品图兜底。
+
 <a id="model-experience"></a>
 ## 模型体验
 
-本 Host 内核无模型面。[`tool-product-pipeline`](../tool-product-pipeline) Consumer 注册面向模型的 `product_set` schema。
+通过 `tool-product-pipeline` 间接贡献；内核记录云端模型输入，消费者呈现对话工具及结果。
 
 #### KV Cache 影响
 
-内核不贡献模型上下文；付费槽是独立的 `imageGeneration` 请求，其 token 属于该厂商内核。
+云端主图提示词与参考附件属于独立模型输入，Session 保留它们用于重放。所属工具 schema 与完成结果进入对话上下文。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作
@@ -136,7 +170,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 - **后台工具是独立 Consumer** — 只有组合了 `tool-product-pipeline` 与 `jobs` / `tool-jobs` 时，长任务才进入 agent loop；Remote `start`/`cancel` 仍是非模型路径。
 - **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版，或被 `identityFrom` 指定的付费人物页，都可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
-- **进程内货号/抠图调度** — 同货号串行与并发上限仍在本内核内；`ctx.jobs` 只为 tool Consumer 包装整次 run 的准入。
+- **进程内调度** — 货号与 GPU 上限协调单个 Host。持久任务状态属于商品提供者；多个 Host 不得同时打开同一个商品任务存储。
 - **阶段耗时走结构化日志** — 每次 `run` 向 `console.info` 写一行 JSON（`kind: product-pipeline.timing`），覆盖预处理、抠图、Comfy 上传/提交/轮询（含 `queueMs`/`runMs`）/下载、白场主图与 SKU、独占锁等待/占用、发布。不进入会话事件或 `job_output`；测试可替换 sink。
 
 <a id="dev-note"></a>
@@ -145,8 +179,10 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 <details>
 <summary>维护者的工作上下文——点击展开</summary>
 
-迁移边界内核 Agent Note（见概述中的链接）负责计划中的主机服务方向；改动此处描述的发布或请求语义时，请重新核对阶段计时日志行。
+重载 jobs 或 Session 投影时，重新连接现有商品执行器。重载存储时，暂停执行、关闭所属 domain，并在重新打开持久记录后恢复。已归档所属会话的任务直接取消，不再收取厂商结果；归档取消抑制通知并保留可读取结果。
 
-不发布运行时不变式伴生入口；进程内调度器是实例局部的，不构成会话日志事件序列，每次运行都把暂存数据保留在该次调用内。
+商品任务使用一个持久存储及每提供者一个活动执行器。暂停时保留暂存目录，终态元数据提交后才清理。
+
+`start()` 在调用时复制请求字段，包括参数和重试选择。此后，同一所属 Session 的准入从持久化输入、注册表容量检查到激活依次执行。并发请求因此能看到前一个任务已确认的占额状态；被拒绝的预准入任务保留可查询的稳定任务 ID，并在下一个请求继续前进入终态。
 
 </details>
