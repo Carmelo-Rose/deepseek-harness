@@ -360,7 +360,7 @@ export function TemplateAuthoringPage({ api, capability, templates, onClose, pan
               onChange={(event) => { upload('workbook', event.target.files?.[0]) }} /></label>
           </div>
           {draft.sampleReady && <div className={css.samples}>
-            {Array.from({ length: sampleCount }, (_, index) => index + 1).map(number => {
+            {Array.from({ length: sampleCount }, (_, index) => index + 1).map((number) => {
               const name = number === 1 ? 'sample.png' : `sample-${number}.png`
               const label = t('authoring.samples.label', { n: number })
               return <div key={number} className={css.sampleItem}>

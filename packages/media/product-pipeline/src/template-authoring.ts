@@ -23,6 +23,14 @@ export const REVIEWED_MASTER_PIXEL_TOLERANCE = 24
 /** Share of outside-hole pixels a reviewed master may change; ECC alignment and JPEG noise stay well below it. */
 export const REVIEWED_MASTER_CHANGED_SHARE = 0.005
 
+/** Draft-owned filenames the private preview and download routes may serve. */
+const draftAssetNames: readonly RegExp[] = [
+  /^(source|mask|hole|overlay|master)-\d{2}\.(png|jpg)$/u,
+  /^preview-\d{2}-[1-9]\d?\.png$/u,
+  /^sample(-[2-4])?\.png$/u,
+  /^source\.xlsx$/u,
+]
+
 const textSchema = z.object({ zh: z.string().trim().min(1), en: z.string().trim().min(1) }).strict()
 const taxonSchema = z.object({
   id: z.string().regex(/^[a-z\d][a-z\d-]*$/u),
@@ -859,8 +867,9 @@ export class TemplateAuthoringStore {
    * @returns file bytes.
    */
   async asset(id: string, name: string): Promise<Buffer> {
-    const allowed = /^(source|mask|hole|overlay|master)-\d{2}\.(png|jpg)$|^preview-\d{2}-[1-9]\d?\.png$|^sample(-[2-4])?\.png$|^source\.xlsx$/u
-    if (!allowed.test(name)) throw new TemplateAuthoringError('product-pipeline: invalid draft asset')
+    if (!draftAssetNames.some(pattern => pattern.test(name))) {
+      throw new TemplateAuthoringError('product-pipeline: invalid draft asset')
+    }
     await this.get(id)
     return await readFile(path.join(this.draftFolder(id), name))
   }
