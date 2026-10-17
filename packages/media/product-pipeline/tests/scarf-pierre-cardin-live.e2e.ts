@@ -7,9 +7,10 @@ import { Context } from '@deepseek-ai/cordis'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import { expect, it } from 'vitest'
+import sharp from 'sharp'
 import { runImagesBranch } from '../src/images.ts'
 import { loadProductTemplate, validateTemplateBundle } from '../src/template.ts'
-import type { SourceMetric } from '../src/classify.ts'
+import { cropToProduct, isFullArticleShot, measureProductImage } from '../src/classify.ts'
 
 const productPath = process.env['DSH_PIERRE_PRODUCT_IMAGE']
 const outputDir = process.env['DSH_PIERRE_OUTPUT_DIR']
@@ -29,8 +30,19 @@ it.skipIf(!productPath || !outputDir || !baseUrl || !process.env['MONO_IMAGE_API
       const templateRoot = fileURLToPath(new URL('../templates/scarf-pierre-cardin-v1', import.meta.url))
       await validateTemplateBundle(templateRoot, 'scarf-pierre-cardin-v1')
       const template = await loadProductTemplate(templateRoot)
-      const metric: SourceMetric = { lab: [50, 0, 0], coverage: 0.5, edgeRatio: 0.1,
-        box: { left: 0, top: 0, width: 1, height: 1 } }
+      const metric = await measureProductImage(productPath!)
+      if (!isFullArticleShot(metric)) {
+        throw new Error('Live acceptance source must show the complete scarf against a white frame')
+      }
+      if (template.modelSlots[selectedSlot]?.cropProductReferences === true) {
+        const [sourceSize, croppedSize] = await Promise.all([
+          sharp(productPath).metadata(),
+          sharp(await cropToProduct(productPath!, metric.box, undefined, { lossless: true })).metadata(),
+        ])
+        if (sourceSize.width === croppedSize.width && sourceSize.height === croppedSize.height) {
+          throw new Error('Live acceptance product crop did not narrow the reference image')
+        }
+      }
       const representative = { path: productPath!, metric }
       const photo = await readFile(productPath!)
       let vendorSubmissions = 0

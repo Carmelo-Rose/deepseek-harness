@@ -93,6 +93,19 @@ it('validates person references and rejects missing, chained, self, fixed and ma
   }
 })
 
+it('validates the optional product-reference crop flag', async () => {
+  const { folder, template } = await fixture()
+  await save(folder, { ...template, modelSlots: {
+    ...template.modelSlots, '02': { ...template.modelSlots['02']!, cropProductReferences: true },
+  } })
+  expect((await loadProductTemplate(folder)).modelSlots['02']?.cropProductReferences).toBe(true)
+  const invalid = JSON.parse(await readFile(join(folder, 'template.json'), 'utf8')) as Record<string, unknown>
+  const slots = invalid.modelSlots as Record<string, Record<string, unknown>>
+  slots['02']!.cropProductReferences = 'yes'
+  await writeFile(join(folder, 'template.json'), JSON.stringify(invalid))
+  await expect(loadProductTemplate(folder)).rejects.toThrow()
+})
+
 it('separates the master role from product authority and retains product-first prompts without a master', async () => {
   const { template } = await fixture()
   expect(buildModelPrompt(template, '01', 0, 80, 80)).toContain('Product references start at image 2')
@@ -137,4 +150,67 @@ it('puts the master first, distributes only portrait colours, preserves page lay
   expect(await readFile(join(folder, 'images/scarf_07.jpg'))).toEqual(await readFile(join(folder, 'fixed-02.jpg')))
   await runImagesBranch({ ...input, completed: result.records, onlySlots: ['01'] })
   expect(generate).toHaveBeenCalledTimes(3)
+})
+
+it('crops only opted-in original product references and keeps the full fringe', async () => {
+  const { folder, template } = await fixture()
+  const original = join(folder, 'original.jpg')
+  const master = join(folder, 'product-master.jpg')
+  const weave = Buffer.alloc(40 * 50 * 3)
+  for (let y = 0; y < 50; y += 1) {
+    for (let x = 0; x < 40; x += 1) {
+      const thread = (x + y) % 4 < 2
+      const offset = (y * 40 + x) * 3
+      weave[offset] = thread ? 0xdd : 0x7a
+      weave[offset + 1] = thread ? 0x52 : 0x24
+      weave[offset + 2] = thread ? 0x35 : 0x15
+    }
+  }
+  const body = await sharp(weave, { raw: { width: 40, height: 50, channels: 3 } }).png().toBuffer()
+  const fringe = await sharp({ create: { width: 20, height: 8, channels: 3, background: '#111111' } }).png().toBuffer()
+  const product = [{ input: body, left: 30, top: 22 }, { input: fringe, left: 40, top: 72 }]
+  await sharp({ create: { width: 100, height: 100, channels: 3, background: '#11aa22' } })
+    .composite(product).jpeg({ quality: 96, chromaSubsampling: '4:4:4' }).toFile(original)
+  await sharp({ create: { width: 100, height: 100, channels: 3, background: '#ffffff' } })
+    .composite(product).jpeg().toFile(master)
+  const metric: SourceMetric = { lab: [50, 0, 0], coverage: 0.4, edgeRatio: 0.02,
+    box: { left: 0.3, top: 0.22, width: 0.4, height: 0.58 } }
+  const measured = { path: master, metric }
+  const generated = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#dd2222' } }).jpeg().toBuffer()
+  const ref = { attachmentId: AttachmentId('cropped-reference'), mediaType: 'image/jpeg' as const,
+    bytes: generated.length, width: 80, height: 80 }
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({
+    cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }],
+      succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2' }),
+  }))
+  const input = {
+    template, templateRoot: folder, baseName: 'scarf', stagingRoot: folder,
+    classification: { colors: [{ rank: 0, lab: metric.lab, representative: measured, members: [measured] }],
+      details: [], warnings: [] }, namedDetails: [],
+    prepared: [{ source: { path: original, name: 'original.jpg', stem: 'original', size: 0, mtimeMs: 0, hash: '' },
+      master, metric, foreground: generated, skuForeground: generated }],
+    imageGeneration: { generate }, attachments: { async readImage() { return { ref, data: generated } } },
+    signal: new AbortController().signal, paidSlotConcurrency: 1, onlySlots: ['02'],
+  }
+  expect((await runImagesBranch(input)).records.map(record => record.slot)).toContain('02')
+  expect((await runImagesBranch({ ...input, template: { ...template, modelSlots: {
+    ...template.modelSlots, '02': { ...template.modelSlots['02']!, cropProductReferences: true },
+  } } })).records.map(record => record.slot)).toContain('02')
+  const references = generate.mock.calls.map(([request]) => request.referenceImages?.[1])
+  expect(generate.mock.calls[1]![0].referenceImages?.[0]).toBe(generate.mock.calls[0]![0].referenceImages?.[0])
+  const defaultJpeg = await sharp(await readFile(original)).jpeg({ quality: 90 }).toBuffer()
+  expect(references[0]).toBe(`data:image/jpeg;base64,${defaultJpeg.toString('base64')}`)
+  const croppedReference = references[1]
+  if (typeof croppedReference !== 'string') throw new Error('cropped product reference is missing')
+  const cropped = Buffer.from(croppedReference.replace('data:image/jpeg;base64,', ''), 'base64')
+  const cropRect = { left: 26, top: 18, width: 48, height: 66 }
+  const singlePass = await sharp(original).extract(cropRect).jpeg({ quality: 90 }).toBuffer()
+  const doublePass = await sharp(await sharp(original).extract(cropRect).toBuffer()).jpeg({ quality: 90 }).toBuffer()
+  expect(cropped).toEqual(singlePass)
+  expect(cropped).not.toEqual(doublePass)
+  expect(await sharp(cropped).metadata()).toMatchObject({ width: 48, height: 66 })
+  const corner = await sharp(cropped).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer()
+  expect(corner[1]).toBeGreaterThan(100)
+  const fringePixel = await sharp(cropped).extract({ left: 24, top: 58, width: 1, height: 1 }).raw().toBuffer()
+  expect(Math.max(...fringePixel)).toBeLessThan(70)
 })
