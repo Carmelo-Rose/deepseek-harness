@@ -1323,6 +1323,28 @@ describe('headless recorded-session snapshots', () => {
               expect(saved).toContain('disabled: false')
             }
             if (scenario.name === 'advanced-toolchain') verifyAdvancedToolchain(actualLogs)
+            if (scenario.name === 'hat-detail-order') {
+              const log = actualLogs[0]?.content
+              if (log === undefined) throw new Error('hat-detail-order: primary Session is missing')
+              const events = parseSessionLog(log)
+              const inputs = events.filter(event => event.type === 'productPipeline/cloud-input')
+              expect(inputs).toHaveLength(4)
+              const settled = events.find(event => event.type === 'productPipeline/job-settled')
+              expect(settled?.data).toMatchObject({ overall: 'succeeded', error: null })
+              const file = join(cwd, '.dsh/product-output/p1/images/p1_10.jpg')
+              const { default: sharp } = await import('../../packages/media/product-pipeline/node_modules/sharp/dist/index.mjs')
+              const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true })
+              const pixel = (x: number, y: number) => {
+                const start = (y * info.width + x) * info.channels
+                return [...data.subarray(start, start + 3)]
+              }
+              const cells = [[180, 550], [570, 550], [180, 830], [570, 830]]
+                .map(([x, y]) => pixel(x ?? 0, y ?? 0).map(value => value > 100))
+              expect(cells).toEqual([[false, false, true], [true, false, false], [true, true, false], [false, true, false]])
+              const hero = pixel(700, 230)
+              expect(hero[1]).toBeGreaterThan(hero[0] ?? 255)
+              expect(hero[1]).toBeGreaterThan(hero[2] ?? 255)
+            }
             if (scenario.name === 'session-query-spill') {
               await verifySessionQuerySpill(actualLogs[0]!.content, spillRoot, locatorRoot)
             }

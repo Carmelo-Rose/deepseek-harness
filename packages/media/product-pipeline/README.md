@@ -135,6 +135,8 @@ The service injects `imageGeneration`, `attachments`, and `sessions`. A composit
 
 Paid photograph slots marked `person: true` include the skin-texture instruction “可见毛孔、细微雀斑、毛孔质感、肤色不均” once; omitted or false excludes this addition. Packaged templates mark person photographs explicitly and leave still life and fabric details unmarked.
 
+Automatically detected hat detail crops are classified by part and placed left-to-right, top-to-bottom as brim, front decoration, rear strap, and crown; the banner reuses the crown. This uses the frozen `angleVision*` endpoint, credentials, confidence threshold and timeout, plus `cloudMainSourceVisionMaxTokens` and the cloud reference image settings. Each candidate adds one logged vision request. Missing or unreliable parts fail only the detail page and require suitable originals or explicit `x_1`–`x_4` names. Named `x_N` shots keep numeric order, use the first four, and bypass part classification. When no automatic crops exist, whole-product fallback remains available.
+
 <a id="model-experience"></a>
 ## Model Experience
 

@@ -31,6 +31,7 @@ import type { AnglePrototypeBank } from './angle-prototype.ts'
 import type { AnglePrototypeConfig } from './angle-reference.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
 import { ProductPipelineStateFailure } from './job-state-error.ts'
+import { DetailOrderFailure, orderHatDetails } from './detail-order.ts'
 
 /** One independently settled deliverable branch. */
 export type PipelineBranchId = 'main' | 'sku' | 'images'
@@ -339,6 +340,16 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             classification: prepared.classification,
             prepared: prepared.prepared,
             namedDetails: prepared.namedDetails,
+            ...(template.category === 'cap' ? { orderAutomaticDetails: async () => {
+              if (run.cloudMain === undefined) throw new DetailOrderFailure('vision settings are unavailable')
+              const byMaster = new Map(prepared.prepared.map(item => [item.master, item]))
+              const candidates = prepared.classification.details.map((item) => {
+                const source = byMaster.get(item.path)
+                if (source === undefined) throw new Error('product-pipeline: detail master has no prepared source: ' + item.path)
+                return source
+              })
+              return await orderHatDetails(candidates, run.cloudMain, run.signal)
+            } } : {}),
             template,
             templateRoot,
             ...(run.parameters === undefined ? {} : { parameters: run.parameters }),

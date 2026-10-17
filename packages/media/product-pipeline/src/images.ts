@@ -29,6 +29,7 @@ import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
 import type { ProductTemplate, ProductDetailSlot } from './template.ts'
 import { buildModelPrompt } from './template.ts'
+import { ProductPipelineStateFailure } from './job-state-error.ts'
 
 /** Maximum product angles, in addition to an optional pose or person reference. */
 const PRODUCT_REFERENCE_COUNT = 3
@@ -188,6 +189,8 @@ export async function runImagesBranch(input: {
   readonly onlySlots?: readonly string[]
   readonly completed?: readonly ImageSlotRecord[]
   readonly onRecord?: (record: ImageSlotRecord) => Promise<void>
+  /** Resolve semantic ordering only for automatically detected detail crops; named x_ shots bypass it. */
+  readonly orderAutomaticDetails?: () => Promise<readonly string[]>
 }): Promise<ImagesBranchResult> {
   const { classification, signal } = input
   const allSlots = activeTemplateSlots(input.template, input.parameters)
@@ -292,6 +295,7 @@ export async function runImagesBranch(input: {
   const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
     ? []
     : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
+  let orderedDetails: Promise<readonly string[]> | undefined
   for (const slot of composited) {
     if (fontStop !== undefined) {
       failedSlots.push({ slot: slot[0], reason: fontStop.message })
@@ -303,6 +307,9 @@ export async function runImagesBranch(input: {
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
       if (signal.aborted) throw new Error('product-pipeline: aborted')
       try {
+        if (slot[3] === 'detail' && input.namedDetails.length === 0 && classification.details.length > 0) {
+          orderedDetails ??= input.orderAutomaticDetails?.()
+        }
         await renderCompositedSlot(
           input.template,
           input.templateRoot,
@@ -312,6 +319,7 @@ export async function runImagesBranch(input: {
           output,
           tiledForegrounds,
           input.parameters,
+          slot[3] === 'detail' ? await orderedDetails : undefined,
         )
         await recordSuccess({
           slot: slot[0],
@@ -323,6 +331,7 @@ export async function runImagesBranch(input: {
         break
       } catch (error: unknown) {
         signal.throwIfAborted()
+        if (error instanceof ProductPipelineStateFailure) throw error
         lastReason = error instanceof Error ? error.message : String(error)
         if (error instanceof ProductFontError) {
           fontStop = error
@@ -480,6 +489,7 @@ async function renderCompositedSlot(
   output: string,
   tiledForegrounds: readonly Buffer[],
   parameters: ProductParameters | undefined,
+  orderedDetails: readonly string[] | undefined,
 ): Promise<void> {
   const [id, width, height, kind] = slot
   if (kind === 'parameters') {
@@ -534,7 +544,7 @@ async function renderCompositedSlot(
   const fallback = classification.details.length > 0 ? classification.details : firstColor.members
   const crops = detailShots.length > 0
     ? detailShots.map(shot => shot.path)
-    : fallback.map(item => item.path)
+    : orderedDetails ?? fallback.map(item => item.path)
   const { hero, grid } = detailPageSources(crops)
   await renderDetailPresentation(
     hero,
