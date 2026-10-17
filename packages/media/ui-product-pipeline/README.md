@@ -14,6 +14,7 @@ Browse the configured brand and business folders, then choose a product code, de
 ## Table of Contents
 
 - [Configure a product set](#configure-a-product-set)
+- [Create a fixed-master template](#create-a-fixed-master-template)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -28,6 +29,11 @@ Main images use the Host's configured renderer. The panel offers no renderer pic
 Hat templates with a parameter page show a parameter summary in Generation settings. Edit parameters opens a separate view with product code and brand on one row, name on another, and multiline material and size on the last. Switching views or products retains pending edits until the dialog closes. Optional parameter pages hide blank rows. Optional pages can be omitted with their checkbox without clearing facts; confirmation still saves those facts, but an omitted page sends no parameters to generation. The `scarf-universal-v1` page always retains all five labels, leaving missing values blank; its checkbox stays checked and disabled while its fields remain editable, and its summary identifies the blank included page or shows entered values. Reopening within the same mounted chip retains the last confirmed optional-page choice; refreshing starts with inclusion enabled. Selecting a product loads its latest confirmation. Copy from history searches only the selected first-level brand folder, across its business folders, and keeps the current code. With no configured brand folders, history covers the source root. View history replaces the editor and restores revisions as pending edits. Confirmation saves to Host storage before filling the composer; cancel saves nothing. Identical facts add no revision; clearing or restoring changed facts does. Failed saves retain edits for retry. History survives chats, refreshes, and restarts within the current Host storage instance.
 
 The dialog keeps the same size across folder levels, ranges, and template counts: up to 880px wide and 620px high, bounded by the viewport. Each range card carries a one-line hint naming what it produces; the product-code list and configuration pane scroll independently on wide screens. Enlarged previews appear above the configuration panel. Changing the selection, draft, or template catalog cancels pending draft-replacement confirmation; confirmation remains unavailable while required templates are loading or missing.
+
+<a id="create-a-fixed-master-template"></a>
+## Create a fixed-master template
+
+When the Host advertises template authoring, **Create template** opens a separate page from the detail-template shelf. Business users can start or reopen a private draft, optionally prefill labeled fields from an XLSX workbook, upload the ordered originals and sample product photograph, enter each page's pose and fixed text/logo rectangles, then confirm the page count, order, dimensions, fixed content, and replacement regions. Internal reviewers enter the deployment review key, correct the suggested mask with paint/erase controls, generate and enlarge each real sample, and record the five visual checks. The page displays the paid preview limit and disables generation at the ceiling. After a failed preview, it reloads durable usage and offers interrupted-draft recovery before another attempt. Publication appears only after every page passes, then returning to the picker refreshes the shelf. A published version can be restored to the shelf without changing an active job's selected `workflowId`.
 
 <a id="model-experience"></a>
 ## Model Experience

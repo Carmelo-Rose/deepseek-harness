@@ -35,6 +35,10 @@
     "./parameters": {
       "types": "./lib/types/parameters.d.ts",
       "default": "./lib/types/parameters.js"
+    },
+    "./template-authoring": {
+      "types": "./lib/types/template-authoring.d.ts",
+      "default": "./lib/types/template-authoring.js"
     }
   },
   "files": [
@@ -54,6 +58,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
+    "exceljs": "^4.4.0",
     "fflate": "^0.8.2",
     "sharp": "^0.35.3",
     "zod": "^4.4.3"

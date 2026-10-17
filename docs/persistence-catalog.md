@@ -800,7 +800,7 @@ Source: [`packages/plan/plan-mode/src/index.ts:52`](../packages/plan/plan-mode/s
 'productPipeline/cloud-input': ProductPipelineCloudInputEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:363`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:370`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-end--log-only"></a>
 
@@ -811,7 +811,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:363`](../packages/media/p
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:361`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:368`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-settled--log-only"></a>
 
@@ -822,7 +822,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:361`](../packages/media/p
 'productPipeline/job-settled': ProductPipelineJobSettledEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:367`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:374`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -833,7 +833,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:367`](../packages/media/p
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:359`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:366`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinemain-plan--log-only"></a>
 
@@ -844,7 +844,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:359`](../packages/media/p
 'productPipeline/main-plan': ProductPipelineMainPlanEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:365`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:372`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -5449,7 +5449,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:22`](../packages/media/p
 
 SHA-256: `f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:322`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:329`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5471,7 +5471,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:322`](../packages/media/
 
 SHA-256: `7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:310`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:317`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5495,7 +5495,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:310`](../packages/media/
 
 SHA-256: `2f3e1f84c8b585062d3dc108fa22330a5db5adadb89a1a68cbcd7cc733a3dd3a`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:342`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:349`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5517,7 +5517,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:342`](../packages/media/
 
 SHA-256: `80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:293`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:300`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5537,7 +5537,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:293`](../packages/media/
 
 SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:307`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:314`](../packages/media/product-pipeline/src/types.ts)
 
 One of:
 
@@ -5555,7 +5555,7 @@ One of:
 
 SHA-256: `5d995efa2cadcb074e0cf5ae307d9648ed17888cd21a4b7640d6299d52222504`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:333`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:340`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7392,7 +7392,7 @@ SHA-256: `cbabcf7f57ff24eedafc5db2ca1713d586748f2db6736c2aeedaa0885864aafa`
 
 SHA-256: `893797e8f698f9cac2d9e8844749498b365b22f6d211d7f448506211d120c90f`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:347`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:354`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

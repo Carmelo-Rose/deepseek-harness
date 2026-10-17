@@ -22,6 +22,7 @@ import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { en, zh } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
 import { uploadOriginals } from './upload.ts'
+import type { TemplateAuthoringApi } from './TemplateAuthoringPage.tsx'
 
 export type { ProductPipelineKey } from './locales.ts'
 
@@ -82,6 +83,38 @@ export async function apply(ctx: Context): Promise<void> {
   }
 
   const listing: ProductPipelineCandidateListing = {
+    templateAuthoring: {
+      list: async () => {
+        const response = await remoteOf().templateDrafts({})
+        if (!response.ok) throw new Error(response.error.message)
+        return response.value
+      },
+      create: async (request) => {
+        const response = await remoteOf().createTemplateDraft(request)
+        if (!response.ok) throw new Error(response.error.message)
+        return response.value
+      },
+      update: async (request) => {
+        const response = await remoteOf().updateTemplateDraft(request)
+        if (!response.ok) throw new Error(response.error.message)
+        return response.value
+      },
+      submit: async (request) => {
+        const response = await remoteOf().submitTemplateDraft(request)
+        if (!response.ok) throw new Error(response.error.message)
+        return response.value
+      },
+      preview: async (request) => {
+        const response = await remoteOf().previewTemplatePage(request)
+        if (!response.ok) throw new Error(response.error.message)
+        return response.value
+      },
+      resume: async (request) => {
+        const response = await remoteOf().resumeTemplateDraft(request)
+        if (!response.ok) throw new Error(response.error.message)
+        return response.value
+      },
+    } satisfies TemplateAuthoringApi,
     parameterHistory: async (request) => {
       const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
       const response = await remote.parameterHistory(request)

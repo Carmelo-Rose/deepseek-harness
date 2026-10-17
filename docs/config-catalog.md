@@ -2876,7 +2876,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:130`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:133`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -2967,6 +2967,14 @@ export interface Config {
    * `process.cwd()`.
    */
   templatesDir?: string
+  /** Private persistent authoring drafts; omitted disables self-service creation. */
+  templateDraftsDir?: string
+  /** Deployment ceiling for real paid template previews. */
+  templatePreviewPaidLimit?: number
+  /** Per-file limit for authoring originals, masks, samples, and workbooks. */
+  templateAssetMaxBytes?: number
+  /** Environment variable containing the internal review secret. */
+  templateReviewerTokenEnv?: string
   /**
    * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
    * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
