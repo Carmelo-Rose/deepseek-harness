@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-release-notes",
   "description": "Confirmed release notes: a first-open dialog for the latest version and a General settings changelog",
-  "version": "0.2.1-alpha.5",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },

@@ -142,14 +142,10 @@ flowchart LR
   pkg_storage_domain["storage-domain"]
   svc_storageDomain["ctx.storageDomain<br/>Domain data facility"]
   pkg_workspace["workspace"]
-  pkg_image2_mode["image2-mode"]
   svc_messageFeedback["ctx.messageFeedback<br/>Lifecycle-bound message feedback"]
   pkg_command_feedback["command-feedback"]
   svc_sessionFeedback["ctx.sessionFeedback<br/>Session-level feedback recorder"]
   svc_workspaceRegistry["ctx.workspaceRegistry<br/>Workspace entity registry"]
-  pkg_managed_workspaces["managed-workspaces"]
-  svc_managedWorkspaces["ctx.managedWorkspaces<br/>Managed Workspace lifecycle"]
-  pkg_managed_workspaces_local["managed-workspaces-local"]
   svc_sessionQuery["ctx.sessionQuery<br/>Session reads, traces, filters, and search"]
   pkg_session_reference["session-reference"]
   pkg_tool_session_query["tool-session-query"]
@@ -232,9 +228,6 @@ flowchart LR
   svc_approval["ctx.approval<br/>Approval seam"]
   pkg_permission_presets["permission-presets"]
   svc_permissionPresets["ctx.permissionPresets<br/>Permission presets"]
-  pkg_entitlement_policy["entitlement-policy"]
-  svc_entitlementPolicy["ctx.entitlementPolicy<br/>Entitlement policy"]
-  pkg_tool_generate_image["tool-generate-image"]
   pkg_ptc_runtime["ptc-runtime"]
   svc_ptcRuntime["ctx.ptcRuntime<br/>PTC execution seam"]
   pkg_ptc_runtime_node["ptc-runtime-node"]
@@ -271,14 +264,8 @@ flowchart LR
   pkg_web_search_exa["web-search-exa"]
   pkg_web_search_perplexity["web-search-perplexity"]
   pkg_web_search_deepseek["web-search-deepseek"]
+  pkg_web_deepseek_api["web-deepseek-api"]
   pkg_web_fetch_http["web-fetch-http"]
-  pkg_media_upload["media-upload"]
-  svc_mediaUpload["ctx.mediaUpload<br/>Media upload registry"]
-  pkg_media_upload_tos["media-upload-tos"]
-  pkg_tool_video_to_prompt["tool-video-to-prompt"]
-  pkg_video_resolve["video-resolve"]
-  svc_videoResolve["ctx.videoResolve<br/>Share-page video resolution registry"]
-  pkg_video_resolve_douyin["video-resolve-douyin"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
   pkg_spill_local["spill-local"]
@@ -304,28 +291,8 @@ flowchart LR
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
   pkg_tool_lsp["tool-lsp"]
-  pkg_tool_luopan["tool-luopan"]
-  svc_luopanReportAccess["ctx.luopanReportAccess<br/>Tenant-authorized luopan report resolution"]
-  pkg_experimental_luopan_report["experimental-luopan-report"]
-  pkg_experimental_tool_luopan["experimental-tool-luopan"]
   pkg_cordis_host_runner["cordis-host-runner"]
   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
-  pkg_image_generation["image-generation"]
-  svc_imageGeneration["ctx.imageGeneration<br/>Image-generation vendor kernel"]
-  pkg_product_pipeline["product-pipeline"]
-  svc_image2["ctx.image2<br/>Image2 composer-mode Host Remote"]
-  pkg_grsai_model_status["grsai-model-status"]
-  svc_grsaiModelStatus["ctx.grsaiModelStatus<br/>Grsai model maintenance"]
-  pkg_tool_generate_video["tool-generate-video"]
-  svc_videoGeneration["ctx.videoGeneration<br/>Direct video-generation Host Remote"]
-  pkg_client_ui_generate_video["client-ui-generate-video"]
-  svc_videoPromptAnalysis["ctx.videoPromptAnalysis<br/>Shared video-analysis provider"]
-  pkg_script_cut["script-cut"]
-  svc_scriptCut["ctx.scriptCut<br/>Script-cut task runtime"]
-  pkg_tool_script_cut["tool-script-cut"]
-  pkg_ui_script_cut["ui-script-cut"]
-  svc_productPipeline["ctx.productPipeline<br/>Product-pipeline Host Remote"]
-  pkg_tool_product_pipeline["tool-product-pipeline"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
   pkg_agent --> svc_agents
   pkg_agent_default_model --> svc_agentDefaultModel
@@ -369,7 +336,6 @@ flowchart LR
   pkg_deepseek_account --> svc_deepseekAccount
   pkg_deepseek_account_platform --> svc_deepseekAccount
   pkg_deepseek_llm_api_extensions --> svc_deepseekLlmApiExtensions
-  pkg_entitlement_policy --> svc_entitlementPolicy
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_speech_to_text --> svc_speechController
   pkg_experimental_browser_use_chrome_devtools_mcp --> svc_browserUse
@@ -379,7 +345,6 @@ flowchart LR
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
-  pkg_experimental_luopan_report --> svc_luopanReportAccess
   pkg_experimental_ptc_runtime_python --> svc_ptcRuntime
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
@@ -392,15 +357,12 @@ flowchart LR
   pkg_fs_sandbox --> svc_fs
   pkg_fs_ssh --> svc_fs
   pkg_goal --> svc_goals
-  pkg_grsai_model_status --> svc_grsaiModelStatus
   pkg_hmr --> svc_hmr
   pkg_host_directory_picker --> svc_directoryPicker
   pkg_host_directory_picker_browse --> svc_directoryPicker
   pkg_host_directory_picker_native --> svc_directoryPicker
   pkg_host_product_telemetry_otel --> svc_productTelemetry
   pkg_host_webserver --> svc_webServer
-  pkg_image2_mode --> svc_image2
-  pkg_image_generation --> svc_imageGeneration
   pkg_inspector --> svc_inspector
   pkg_jobs --> svc_jobs
   pkg_jobs_local --> svc_jobs
@@ -410,12 +372,8 @@ flowchart LR
   pkg_llm_replay --> svc_llm
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
-  pkg_managed_workspaces --> svc_managedWorkspaces
-  pkg_managed_workspaces_local --> svc_managedWorkspaces
   pkg_mcp_client --> svc_mcpResources
   pkg_mcp_resources --> svc_mcpResources
-  pkg_media_upload --> svc_mediaUpload
-  pkg_media_upload_tos --> svc_mediaUpload
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
   pkg_otel --> svc_otel
@@ -424,7 +382,6 @@ flowchart LR
   pkg_plugin_manager --> svc_pluginManager
   pkg_plugin_market --> svc_pluginMarket
   pkg_plugin_package_inventory_deepseek --> svc_deepseekLlmApiExtensions
-  pkg_product_pipeline --> svc_productPipeline
   pkg_ptc_runtime --> svc_ptcRuntime
   pkg_ptc_runtime_node --> svc_ptcRuntime
   pkg_pwsh_local --> svc_shell
@@ -434,7 +391,6 @@ flowchart LR
   pkg_sandbox_ssh --> svc_sandbox
   pkg_sandbox_windows_acl --> svc_skills
   pkg_schedule --> svc_schedule
-  pkg_script_cut --> svc_scriptCut
   pkg_session --> svc_sessions
   pkg_session_log_deepseek --> svc_deepseekLlmApiExtensions
   pkg_session_persistence --> svc_sessionPersistence
@@ -477,18 +433,14 @@ flowchart LR
   pkg_terminal --> svc_terminals
   pkg_terminal_bash --> svc_terminals
   pkg_token_meter --> svc_tokenMeter
-  pkg_tool_generate_video --> svc_videoGeneration
-  pkg_tool_luopan --> svc_luopanReportAccess
   pkg_tool_subagent --> svc_subagentModelSelection
-  pkg_tool_video_to_prompt --> svc_videoPromptAnalysis
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
-  pkg_video_resolve --> svc_videoResolve
-  pkg_video_resolve_douyin --> svc_videoResolve
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
+  pkg_web_deepseek_api --> svc_web
   pkg_web_fetch_http --> svc_web
   pkg_web_search_deepseek --> svc_web
   pkg_web_search_exa --> svc_web
@@ -535,16 +487,10 @@ flowchart LR
   svc_deepseekLlmApiExtensions --> pkg_llm_deepseek
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
-  svc_entitlementPolicy --> pkg_image2_mode
-  svc_entitlementPolicy --> pkg_tool_generate_image
   svc_fileReferences --> pkg_api_session_controller
   svc_fileUploads --> pkg_api_session_controller
   svc_fs --> pkg_tool_fs
-  svc_grsaiModelStatus --> pkg_image2_mode
   svc_hmr --> pkg_app_boot
-  svc_imageGeneration --> pkg_image2_mode
-  svc_imageGeneration --> pkg_product_pipeline
-  svc_imageGeneration --> pkg_tool_generate_image
   svc_jobs --> pkg_api_job_controller
   svc_jobs --> pkg_tool_bash
   svc_jobs --> pkg_tool_jobs
@@ -553,11 +499,7 @@ flowchart LR
   svc_llm --> pkg_agent_loop
   svc_llm --> pkg_compaction_basic
   svc_lsp --> pkg_tool_lsp
-  svc_luopanReportAccess --> pkg_experimental_tool_luopan
-  svc_managedWorkspaces --> pkg_api_session_controller
-  svc_managedWorkspaces --> pkg_api_workspace_controller
   svc_mcpResources --> pkg_mcp_resources
-  svc_mediaUpload --> pkg_tool_video_to_prompt
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
@@ -566,7 +508,6 @@ flowchart LR
   svc_pluginMarket --> pkg_client_ui_plugin_market
   svc_pluginMarket --> pkg_plugin_market
   svc_pluginRegistryProbe --> pkg_client_ui_plugin_manager
-  svc_productPipeline --> pkg_tool_product_pipeline
   svc_profileContext --> pkg_plugin_manager
   svc_ptcRuntime --> pkg_tools
   svc_ptcRuntime --> pkg_workflow_ptc
@@ -578,8 +519,6 @@ flowchart LR
   svc_sandboxPolicy --> pkg_bash_sandbox
   svc_sandboxPolicy --> pkg_fs_sandbox
   svc_sandboxPolicy --> pkg_terminal_bash
-  svc_scriptCut --> pkg_tool_script_cut
-  svc_scriptCut --> pkg_ui_script_cut
   svc_sessionPersistence --> pkg_agent_loop
   svc_sessionPersistence --> pkg_hooks_claude_code
   svc_sessionPersistence --> pkg_hooks_codex
@@ -616,8 +555,6 @@ flowchart LR
   svc_ssh --> pkg_sandbox_ssh
   svc_ssh --> pkg_subprocess_ssh
   svc_storage --> pkg_storage_domain
-  svc_storageDomain --> pkg_image2_mode
-  svc_storageDomain --> pkg_message_feedback
   svc_storageDomain --> pkg_workspace
   svc_subagentModelSelection --> pkg_tool_subagent
   svc_subagents --> pkg_tool_ralph
@@ -652,10 +589,6 @@ flowchart LR
   svc_typert --> pkg_api_gateway
   svc_typert --> pkg_typert_loader
   svc_userQuestions --> pkg_tool_ask_user
-  svc_videoGeneration --> pkg_client_ui_generate_video
-  svc_videoPromptAnalysis --> pkg_tool_generate_video
-  svc_videoPromptAnalysis --> pkg_tool_video_to_prompt
-  svc_videoResolve --> pkg_tool_video_to_prompt
   svc_web --> pkg_tool_web
   svc_webApp --> pkg_harness_dev_context
   svc_webServer --> pkg_client_connection
@@ -726,11 +659,10 @@ flowchart LR
 | `ctx.productTelemetry` | `service` | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel) | - | - | - | Exports explicitly submitted analytics events through OTLP/HTTP; mounting alone collects nothing. |
 | `ctx.sessionTelemetry` | `seam` | [`session-telemetry`](../packages/session/session-telemetry) | [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | - | The seam captures, redacts, and hands session records to one backend; nothing else consumes the service — its output leaves the process. |
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | Backends register side by side under names; data forms (domain first) mount on the hub and translate typed operations into opaque KV-unit primitives. |
-| `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace), [`message-feedback`](../packages/feedback/message-feedback), [`image2-mode`](../packages/media/image2-mode) | - | Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state. |
+| `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace) | - | Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state. |
 | `ctx.messageFeedback` | `core` | [`message-feedback`](../packages/feedback/message-feedback) | - | - | - | Owns per-assistant-message feedback in the canonical Session log, target validation, per-item compare-and-set, and the Host unary Remote contract. Feedback stays outside model history; log export follows the consumer policy. |
 | `ctx.sessionFeedback` | `core` | [`command-feedback`](../packages/feedback/command-feedback) | - | - | - | Records one Session-level remark with its category as a log-only feedback/record event on a live Session through the Host unary Remote contract; the /feedback command shares the same producer. |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | [`api-workspace-controller`](../packages/api/workspace-controller), [`api-session-controller`](../packages/api/session-controller) | - | Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections. |
-| `ctx.managedWorkspaces` | `seam` | [`managed-workspaces`](../packages/workspace/managed-workspaces) | [`managed-workspaces-local`](../packages/workspace/managed-workspaces-local) | [`api-workspace-controller`](../packages/api/workspace-controller), [`api-session-controller`](../packages/api/session-controller) | - | Deployment-owned creation, candidate adoption, per-Session scratch allocation, and journaled retirement without accepting caller-supplied paths. |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/experimental/tool-session-query) | - | The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering. |
 | `ctx.fileReferences` | `seam` | [`file-reference`](../packages/context/file-reference) | [`file-reference-local`](../packages/context/file-reference-local) | [`api-session-controller`](../packages/api/session-controller) | - | The interface returns path-only completion candidates within an Agent cwd; providers own namespace access and ranking without reading file contents. |
 | `ctx.sessionReferenceResolver` | `core` | [`session-reference`](../packages/context/session-reference) | - | - | - | Projects bounded current-surface conversation snapshots into durable untrusted message context; host adapters own mention syntax. |
@@ -758,7 +690,6 @@ flowchart LR
 | `ctx.sandboxPolicy` | `core` | [`sandbox-policy`](../packages/sandbox/sandbox-policy) | - | [`bash-sandbox`](../packages/shell/bash-sandbox), [`fs-sandbox`](../packages/fs/fs-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash) | - | The one home for the deployment default mode + workspace root; only the sandboxed executor and provider read the service (the tool layers use the pure `sandbox/mode` fold it also exports). Both enforcing families read it so bash and fs cannot confine to different roots. |
 | `ctx.approval` | `seam` | [`user-approval`](../packages/interaction/user-approval) | - | [`tools`](../packages/core/tools), [`tool-bash`](../packages/shell/tool-bash), [`acp`](../packages/acp/acp) | - | One-shot permission decisions dispatched over the `approval/request` waterfall; answerers are listeners (the ACP bridge for its own agents), absence fails closed to `unavailable`. |
 | `ctx.permissionPresets` | `core` | [`permission-presets`](../packages/interaction/permission-presets) | - | - | - | User-facing preset table (`workspace-write`/`danger-full-access`) bundling the sandbox-mode and approval-policy knobs; a switch writes one `permission/preset` event through to both knob events. |
-| `ctx.entitlementPolicy` | `core` | [`entitlement-policy`](../packages/interaction/entitlement-policy) | - | [`image2-mode`](../packages/media/image2-mode), [`tool-generate-image`](../packages/media/tool-generate-image) | - | Per-composition narrowing and daily metering over consumer-declared vocabularies (`EntitlementMap`); absent from a composition, every declared value is unrestricted. |
 | `ctx.ptcRuntime` | `seam` | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) | [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node), [`experimental-ptc-runtime-python`](../packages/experimental/ptc-runtime-python) | [`tools`](../packages/core/tools), [`workflow-ptc`](../packages/workflow/workflow-ptc) | - | Runs programs against host-provided async bindings; tools owns PTC presentation and workflow-ptc owns workflow orchestration. |
 | `ctx.fs` | `seam` | [`fs`](../packages/fs/fs) | [`fs-local`](../packages/fs/fs-local), [`fs-sandbox`](../packages/fs/fs-sandbox), [`fs-ssh`](../packages/ssh/fs-ssh) | [`tool-fs`](../packages/fs/tool-fs) | [`fs-observation-policy`](../packages/fs/fs-observation-policy) | tool-fs executes read/write/edit through ctx.fs; fs-sandbox fences mutations by the shared sandbox mode; fs-observation-policy contributes observed-state checks through the fs/* event gate. |
 | `ctx.compaction` | `seam` | [`compaction`](../packages/compaction/compaction) | [`compaction-basic`](../packages/compaction/compaction-basic) | [`compaction-basic`](../packages/compaction/compaction-basic) | - | The basic backend consumes post-step pressure and request-error recovery events; there is no model-facing compact tool. |
@@ -768,9 +699,7 @@ flowchart LR
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | Loads mods that defineMod plugins add, raises their hook chains from harness extension points, and draws the band above the prompt over its Remote. |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | Owns the Worker-hosted CDP target and the transport-independent Host and Client observation and Cordis-tree query API. |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | Producers (background bash/pwsh and PTY sends) register running work; record-declaring jobs additionally stream raw output for non-consuming observers; tool-jobs is the model-facing controller that reads, lists, and kills it; jobs-local is the process-local registry. |
-| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
-| `ctx.mediaUpload` | `seam` | [`media-upload`](../packages/media/media-upload) | [`media-upload-tos`](../packages/media/media-upload-tos) | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | Registry and dispatch for media upload: providers own no storage semantics, and tool-video-to-prompt hands oversized video bytes to the selected backend. |
-| `ctx.videoResolve` | `seam` | [`video-resolve`](../packages/media/video-resolve) | [`video-resolve-douyin`](../packages/media/video-resolve-douyin) | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | Platform providers turn a share-page URL into video bytes; selection is by URL through canResolve, not by config. |
+| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-exa`](../packages/web/web-search-exa), [`web-search-perplexity`](../packages/web/web-search-perplexity), [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | The backend saves oversized tool text and returns a model-facing locator plus retrieval hint; spill-policy is the tools/post-execute consumer that decides when to spill. |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement). |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes. |
@@ -779,15 +708,7 @@ flowchart LR
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-ptc`](../packages/workflow/workflow-ptc) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/experimental/tool-ralph) | - | One engine per context, as in bash, with no named-provider registry; the general workflow and fixed Ralph consumers start runs whose agent() calls fan out through ctx.subagents. |
 | `ctx.webhookRuntime` | `core` | [`webhook`](../packages/experimental/webhook) | - | [`webhook-github`](../packages/experimental/webhook-github) | - | Provider adapters dispatch authenticated deliveries; trusted plugins register independent process-local rules, and the runtime turns non-null results into ordinary Workspace-backed Sessions without delivery or completion state. |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result. |
-| `ctx.luopanReportAccess` | `seam` | `tool-luopan` | [`experimental-luopan-report`](../packages/experimental/luopan-report) | [`experimental-tool-luopan`](../packages/experimental/tool-luopan) | - | The report-delivery plugin resolves a published report for the owning Session; the board tools consume the resolution to pin queries to a frozen collector batch. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
-| `ctx.imageGeneration` | `core` | [`image-generation`](../packages/media/image-generation) | - | [`tool-generate-image`](../packages/media/tool-generate-image), [`image2-mode`](../packages/media/image2-mode), [`product-pipeline`](../packages/media/product-pipeline) | - | Owns parallel variant generation over the MONO_IMAGE vendor: admission, polling, retries, soft cancel, and attachment persistence; consumers share the one kernel-configured endpoint. |
-| `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | Owns generate/cancel admission, ignorable image2/job session events, and workspace-level history; progress is the session event stream, and generation waits for the kernel result instead of HTTP polling. |
-| `ctx.grsaiModelStatus` | `core` | [`grsai-model-status`](../packages/media/grsai-model-status) | - | [`image2-mode`](../packages/media/image2-mode) | - | Scheduled vendor image-model maintenance announcements; Image2 reads observations, and the monitor rejects matching generation routes through admission. |
-| `ctx.videoGeneration` | `core` | [`tool-generate-video`](../packages/media/tool-generate-video) | - | [`client-ui-generate-video`](../packages/client/ui-generate-video) | - | Shares the model tool provider for direct generation, records durable Session checkpoints, and settles local cancellation and abandoned jobs without creating model Turns. |
-| `ctx.videoPromptAnalysis` | `core` | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt), [`tool-generate-video`](../packages/media/tool-generate-video) | - | Shares the configured video-analysis endpoint between reverse prompting and hat-reference planning. |
-| `ctx.scriptCut` | `core` | [`script-cut`](../packages/media/script-cut) | - | [`tool-script-cut`](../packages/media/tool-script-cut), [`ui-script-cut`](../packages/media/ui-script-cut) | - | Runs local video calculators and retains reviewed versions for native sentence review. |
-| `ctx.productPipeline` | `core` | [`product-pipeline`](../packages/media/product-pipeline) | - | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | - | Owns product-set orchestration over image-generation: template presets, per-angle shadow and cutout jobs, and persisted pipeline results returned as the terminal remote snapshot. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
 
 Maintenance mode: hybrid: services are discovered from Cordis declarations; interface/implementation/consumer roles are classified in `scripts/gen-doc-graphs.ts` with a completeness guard.

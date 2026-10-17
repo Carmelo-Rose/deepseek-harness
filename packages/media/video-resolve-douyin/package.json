@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-video-resolve-douyin",
   "description": "Douyin provider for the video-resolution seam: drives a real browser to the share page and downloads its best video source",
-  "version": "0.2.1-alpha.5",
+  "version": "0.2.1-rc.2",
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",

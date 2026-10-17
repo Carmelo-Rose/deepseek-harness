@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-intent-clarification-prompt",
   "description": "Intent-clarification prompt plugin: system guidance to ask before acting when user intent is insufficient",
-  "version": "0.2.1-alpha.5",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },
