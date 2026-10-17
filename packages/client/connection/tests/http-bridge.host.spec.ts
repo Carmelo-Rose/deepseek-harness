@@ -29,7 +29,7 @@ describe('HTTP bridge abort', () => {
         expect(new URL(input.url).searchParams.get('name')).toBe('master-01.jpg')
         return new Response(null, { status: 200 })
       },
-    })
+    }, PEER)
     expect(status).toBe(200)
     expect(response.writableEnded).toBe(true)
   })
@@ -50,7 +50,7 @@ describe('HTTP bridge abort', () => {
     await bridge(request, response, {
       requestBodyMode: () => 'streaming',
       fetch: () => { throw new Error('invalid GET body reached the handler') },
-    })
+    }, PEER)
     expect(status).toBe(400)
     expect(request.destroyed).toBe(true)
   })

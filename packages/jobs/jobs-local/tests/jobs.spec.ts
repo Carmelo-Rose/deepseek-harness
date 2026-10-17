@@ -1565,7 +1565,7 @@ describe('owned job Session lifecycle records', () => {
         ...registered?.data, finishedAt: 2500, status: 'completed', cause: 'producer',
         producerReported: true, detail: 'exit code: 0',
       })
-      expect(ctx.jobs.read(id, owner.id).chunks.map(chunk => chunk.text)).toEqual(['unread output'])
+      expect((await ctx.jobs.read(id, owner.id)).chunks.map(chunk => chunk.text)).toEqual(['unread output'])
       expect(owner.session.deriveMessages()).toEqual([])
     } finally {
       clock.mockRestore()
