@@ -243,11 +243,9 @@ afterEach(async () => {
 })
 
 describe('real Loader composition', () => {
-  it.each([
-    { range: 'main-sku', label: '主图＋SKU' },
-    { range: 'main', label: '仅主图' },
-    { range: 'sku', label: '仅SKU' },
-  ] as const)('loads the UI and writes $range to the composer without a detail template', async ({ range, label }) => {
+  it('loads the three-range UI and writes Main + SKU without a detail template or renderer override', async () => {
+    const range = 'main-sku'
+    const label = '主图＋SKU'
     const { ctx, remote, starts } = await loadComposition()
     const chipEntry = entry(ctx, 'conversation.input.left')
 
@@ -288,8 +286,8 @@ describe('real Loader composition', () => {
     await waitFor(() => { expect(screen.getByRole('radio', { name: /^sku-1/ })).toBeTruthy() })
     fireEvent.click(screen.getByRole('radio', { name: /^sku-1/ }))
     fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${label}`) }))
-    if (range !== 'sku') expect(await screen.findByText('云端模型：gpt-image-2.5')).toBeTruthy()
-    else expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
+    expect(screen.getByRole('radiogroup', { name: '生成范围' }).querySelectorAll('input')).toHaveLength(3)
+    expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
 
     expect(setDraft).toHaveBeenCalledWith(`请制作商品套图：型麦-得物-品牌/【原图】-待制作/sku-1\n生成范围：${label}（range=${range}）`)

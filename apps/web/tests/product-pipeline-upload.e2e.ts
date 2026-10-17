@@ -142,6 +142,10 @@ it('uploads originals, selects the product and downloads a published set', async
   expect(response.headers.get('content-disposition')).toContain('existing.zip')
   expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0)
 
+  const ranges = page.getByRole('radiogroup', { name: 'Deliverables', exact: true }).getByRole('radio')
+  expect(await ranges.count()).toBe(3)
+  expect(await page.getByRole('radiogroup', { name: 'Main image source', exact: true }).count()).toBe(0)
+
   await compareOrRefreshGolden(
     UI_EXPECTED,
     await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd),
