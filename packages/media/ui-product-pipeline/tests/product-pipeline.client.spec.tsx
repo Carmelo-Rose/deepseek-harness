@@ -1313,7 +1313,7 @@ describe('product-pipeline upload Hosts', () => {
   })
 })
 
-describe('independent main and SKU selection', () => {
+describe('product-set generation settings', () => {
   const cloudCapabilities = {
     mainBackend: 'cloud' as const,
     cloudMainModel: 'gpt-image-2.5',
@@ -1321,79 +1321,46 @@ describe('independent main and SKU selection', () => {
     downloadRoute: 'api/product-pipeline/download',
   }
 
-  it.each([{ range: 'main', label: '仅主图' }, { range: 'sku', label: '仅SKU' }] as const)(
-    'fills $range without fetching a detail template', ({ range, label }) => {
-      const { setDraft, listTemplates, store } = renderChip()
-      openPanel()
-      fireEvent.click(radio('123'))
-      fireEvent.click(radio(label))
-      expect(fill()).toHaveProperty('disabled', false)
-      fireEvent.click(fill())
-      expect(setDraft).toHaveBeenCalledWith(`请制作商品套图：123\n生成范围：${label}（range=${range}）`)
-      expect(listTemplates).not.toHaveBeenCalled()
-      expect(store.getSnapshot().range).toBe(range)
-    },
-  )
-
-  it('shows the cloud default, actual model, success metering, and product review before filling', async () => {
-    renderChip({ capabilities: async () => cloudCapabilities })
+  it.each(['cloud', 'comfyui'] as const)('offers three ranges with no renderer controls for a %s Host', async (mainBackend) => {
+    const capabilities = vi.fn(async () => ({ ...cloudCapabilities, mainBackend }))
+    renderChip({ capabilities })
     openPanel()
-    expect(await screen.findByText('默认：云端精修')).toBeTruthy()
-    expect(screen.getByText('云端模型：gpt-image-2.5')).toBeTruthy()
-    expect(screen.getByText('云端主图按成功张数计量，恢复已完成任务不会重复计量')).toBeTruthy()
-    expect(screen.getByText('输出进入待审目录，商品颜色、Logo 与结构细节仍需审核')).toBeTruthy()
-    expect(screen.getByText('SKU 故障不阻止主图交付；失败后可选择「仅SKU」补做')).toBeTruthy()
-  })
-
-  it('records an explicit local rollback while preserving cancellation of pending edits', async () => {
-    const { store, setDraft } = renderChip({ capabilities: async () => cloudCapabilities, seed: { relativePath: '123', range: 'main' } })
-    openPanel()
-    await screen.findByText('云端模型：gpt-image-2.5')
-    fireEvent.click(radio('本地 ComfyUI'))
-    expect(screen.queryByText('云端模型：gpt-image-2.5')).toBeNull()
-    expect(screen.getByText('本地主图需要 ComfyUI 服务')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    expect(store.getSnapshot().mainBackend).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
-    fireEvent.click(radio('本地 ComfyUI'))
-    fireEvent.click(fill())
-    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：仅主图（range=main）\n主图来源：本地 ComfyUI（mainBackend=comfyui）')
-    expect(store.getSnapshot().mainBackend).toBe('comfyui')
-  })
-
-  it('uses the advertised local default unless the operator explicitly chooses cloud', async () => {
-    const { setDraft } = renderChip({ capabilities: async () => ({ ...cloudCapabilities, mainBackend: 'comfyui' }),
-      seed: { relativePath: '123', range: 'main' } })
-    openPanel()
-    await screen.findByText('默认：本地 ComfyUI')
-    expect(screen.queryByText('云端模型：gpt-image-2.5')).toBeNull()
-    fireEvent.click(radio('云端精修'))
-    expect(screen.getByText('云端模型：gpt-image-2.5')).toBeTruthy()
-    fireEvent.click(fill())
-    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：仅主图（range=main）\n主图来源：云端精修（mainBackend=cloud）')
-  })
-
-  it('hides cloud fields and omits the saved main backend when only retrying SKU', async () => {
-    const { setDraft } = renderChip({ capabilities: async () => cloudCapabilities,
-      seed: { relativePath: '123', range: 'sku', mainBackend: 'cloud', workflowId: 'hat-rainbow-v1' } })
-    openPanel()
+    await waitFor(() => { expect(capabilities).toHaveBeenCalledOnce() })
+    const ranges = within(screen.getByRole('radiogroup', { name: '生成范围' }))
+    expect(ranges.getAllByRole('radio').map(input => input.closest('label')?.textContent)).toEqual([
+      '主图＋SKU仅主图、SKU 图', '详情图仅详情图', '整套主图＋SKU＋详情图',
+    ])
     expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
-    expect(screen.queryByText('云端模型：gpt-image-2.5')).toBeNull()
-    expect(screen.getByText('单独制作或补做 SKU，已完成主图不重绘')).toBeTruthy()
-    fireEvent.click(fill())
-    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：仅SKU（range=sku）')
+    expect(screen.queryByText(/云端模型|SKU 使用本地服务|本地主图需要/)).toBeNull()
+    expect(screen.getByText('无需选择模板')).toBeTruthy()
   })
 
-  it('retains source selections while retrying a failed capabilities read', async () => {
+  it.each(['main', 'sku'] as const)('restores a saved %s range to Main + SKU and clears the hidden renderer on confirmation', (range) => {
+    const { store, setDraft, listTemplates } = renderChip({
+      seed: { relativePath: '123', range, mainBackend: 'comfyui', workflowId: 'hat-rainbow-v1' },
+    })
+    openPanel()
+    expect(radio('主图＋SKU')).toHaveProperty('checked', true)
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(store.getSnapshot()).toMatchObject({ range, mainBackend: 'comfyui' })
+    expect(setDraft).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+    expect(store.getSnapshot()).toMatchObject({ range: 'main-sku', mainBackend: null, workflowId: 'hat-rainbow-v1' })
+    expect(listTemplates).not.toHaveBeenCalled()
+  })
+
+  it('keeps generation usable when optional upload and download configuration fails, and retries on reopening', async () => {
     const capabilities = vi.fn<ProductPipelineChipProps['capabilities']>()
       .mockRejectedValueOnce(new Error('connection lost')).mockResolvedValue(cloudCapabilities)
-    renderChip({ capabilities, seed: { relativePath: '123', range: 'main' } })
+    const { setDraft } = renderChip({ capabilities, seed: { relativePath: '123' } })
     openPanel()
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '主图来源与模型读取失败，请重试')
-    fireEvent.click(radio('云端精修'))
-    fireEvent.click(screen.getByRole('button', { name: '重试读取配置' }))
-    expect(await screen.findByText('云端模型：gpt-image-2.5')).toBeTruthy()
-    expect(radio('云端精修')).toHaveProperty('checked', true)
+    await waitFor(() => { expect(capabilities).toHaveBeenCalledOnce() })
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    expect(await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })).toBeTruthy()
     expect(capabilities).toHaveBeenCalledTimes(2)
   })
 })

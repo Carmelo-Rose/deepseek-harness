@@ -10,7 +10,7 @@ export interface ProductPipelineState {
   selectedPath: string | null
   range?: ProductPipelineRange
   workflowId?: string | null
-  /** Explicit main renderer; null follows the current deployment default. */
+  /** Renderer override retained in persisted state; confirmation clears it. */
   mainBackend?: ProductMainBackend | null
 }
 
