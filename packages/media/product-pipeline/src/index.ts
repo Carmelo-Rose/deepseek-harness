@@ -51,6 +51,7 @@ import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
 import { productParameterDomain, productParametersSchema, productParameterKey, saveProductParameters } from './parameter-history.ts'
 import { normalizeProductParameters } from './parameters.ts'
 import { productTemplateUsageDomain, recordProductTemplateUsage } from './template-usage.ts'
+import { TemplateReviewLedger, productTemplateReviewDomain, type TemplateReviewConfig } from './template-review.ts'
 import type { ProductTemplateUsage, ProductTemplateUsageRequest } from './types.ts'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type { ProductParameters, ProductParameterHistoryRequest, ProductParameterHistory, ProductParameterSaveRequest, ProductParameterVersion } from './types.ts'
@@ -214,6 +215,8 @@ export interface Config {
    * `process.cwd()`.
    */
   templatesDir?: string
+  /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
+  templateReview?: TemplateReviewConfig | undefined
   /**
    * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
    * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
@@ -286,6 +289,13 @@ export const Config: Schema<Config> = z.object({
   gatewayWorkspaceId: z.string().default(DEFAULT_GATEWAY_WORKSPACE_ID).description('Workbench tenant workspace id sent as x-workbench-workspace-id on every gateway request.'),
   gatewayUserId: z.string().default(DEFAULT_GATEWAY_USER_ID).description('Workbench tenant user id sent as x-workbench-user-id on every gateway request.'),
   templatesDir: z.string().default(DEFAULT_TEMPLATES_DIR).description('Directory of product template bundles keyed by workflowId. Defaults to the packaged templates directory. Runtime reads this path, never process.cwd().'),
+  templateReview: (z.object({
+    workflowId: z.string().min(1).required().description('Single unsigned, unlisted beta candidate.'),
+    campaignId: z.string().min(1).required().description('Durable sampling campaign identity; retain across revisions.'),
+    paidLimit: z.number().step(1).min(1).required().description('Total reserved paid submissions, including failures and unknown outcomes.'),
+    priorPaidSubmissions: z.number().step(1).min(0).required().description('Submissions made before this campaign ledger existed.'),
+  }) as Schema<TemplateReviewConfig | undefined>).default(undefined)
+    .description('Private Host candidate review; requires isolated explicit source, detail and template roots.'),
   shadowsDir: z.string().default(DEFAULT_SHADOWS_DIR).description('Directory of the pinned hat-ps-shadow-v2.5 bundle. Defaults to the packaged shadows/hat-ps-shadow-v2.5 directory. Runtime reads this path, never process.cwd().'),
   activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
   perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
@@ -326,6 +336,7 @@ export interface ResolvedConfig {
   readonly gatewayWorkspaceId: string
   readonly gatewayUserId: string
   readonly templatesDir: string
+  readonly templateReview: TemplateReviewConfig | undefined
   readonly shadowsDir: string
   readonly activeFolders: number
   readonly perFolderCutouts: number
@@ -395,6 +406,20 @@ function resolveConfig(config: Config): ResolvedConfig {
   if (config.uploadFolder !== undefined && !browseFolders.includes(config.uploadFolder)) {
     throw new Error(`product-pipeline: uploadFolder must be one of browseFolders: ${config.uploadFolder}`)
   }
+  const review = config.templateReview
+  if (review !== undefined) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(review.workflowId) || review.workflowId.startsWith('managed-')
+      || review.campaignId.trim().length === 0 || !Number.isSafeInteger(review.paidLimit) || review.paidLimit < 1
+      || !Number.isSafeInteger(review.priorPaidSubmissions) || review.priorPaidSubmissions < 0
+      || review.priorPaidSubmissions > review.paidLimit) {
+      throw new Error('product-pipeline: invalid templateReview candidate or paid-submission budget')
+    }
+    if ([config.sourceRoot, config.detailRoot, config.templatesDir].some(root => root === undefined || !path.isAbsolute(root))
+      || path.resolve(config.templatesDir ?? DEFAULT_TEMPLATES_DIR) === path.resolve(DEFAULT_TEMPLATES_DIR)
+      || config.testMode === true) {
+      throw new Error('product-pipeline: templateReview requires explicit private sourceRoot, detailRoot and templatesDir without testMode')
+    }
+  }
   return {
     mainBackend: config.mainBackend ?? 'cloud',
     cloudMain: {
@@ -426,6 +451,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     gatewayWorkspaceId: config.gatewayWorkspaceId ?? DEFAULT_GATEWAY_WORKSPACE_ID,
     gatewayUserId: config.gatewayUserId ?? DEFAULT_GATEWAY_USER_ID,
     templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
+    templateReview: review === undefined ? undefined : Object.freeze({ ...review }),
     shadowsDir: config.shadowsDir ?? DEFAULT_SHADOWS_DIR,
     activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
     perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
@@ -640,6 +666,8 @@ export class ProductPipeline extends Service {
   private prototypeBank?: Promise<AnglePrototypeBank>
   private parameterDomain: Promise<Domain<typeof productParameterDomain>> | undefined
   private usageDomain: Promise<Domain<typeof productTemplateUsageDomain>> | undefined
+  private reviewDomain: Promise<Domain<typeof productTemplateReviewDomain>> | undefined
+  private reviewLedger: Promise<TemplateReviewLedger> | undefined
   private storageTail: Promise<void> = Promise.resolve()
   private storageClosed = false
 
@@ -668,11 +696,21 @@ export class ProductPipeline extends Service {
         const pendingJobs = this.jobsReady
         const parameterDomain = this.parameterDomain
         const usageDomain = this.usageDomain
+        const reviewDomain = this.reviewDomain
+        const closeJobsAndReview = async (): Promise<void> => {
+          try {
+            await pendingJobs?.then(jobs => jobs.close(), (error: unknown) => {
+              this.ctx.logger('productPipeline').error('Product task storage did not initialize; its failed instance has no recoverable executor.', error)
+            })
+          } finally {
+            await reviewDomain?.then(domain => domain.close(), (error: unknown) => {
+              this.ctx.logger('productPipeline').error('Template review storage did not open; recover the retained job after restoring storage.', error)
+            })
+          }
+        }
         try {
           await Promise.all([
-            pendingJobs?.then(jobs => jobs.close(), (error: unknown) => {
-              this.ctx.logger('productPipeline').error('Product task storage did not initialize; its failed instance has no recoverable executor.', error)
-            }),
+            closeJobsAndReview(),
             this.storageTail.then(async () => {
               await Promise.all([parameterDomain?.then(domain => domain.close()), usageDomain?.then(domain => domain.close())])
             }),
@@ -681,6 +719,8 @@ export class ProductPipeline extends Service {
           this.jobsReady = undefined
           this.parameterDomain = undefined
           this.usageDomain = undefined
+          this.reviewDomain = undefined
+          this.reviewLedger = undefined
         }
       }, 'productPipeline.storageLifetime')
       storageCtx.inject(['sessionProjections'], (projectionCtx) => {
@@ -819,7 +859,7 @@ export class ProductPipeline extends Service {
   templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]> {
     return this.storageOperation(async () => {
       const workspaceId = this.resolved.gatewayWorkspaceId
-      const catalog = await listProductTemplates(this.resolved.templatesDir)
+      const catalog = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId)
       const rows = new Map<string, ProductTemplateUsage>(catalog.map(template => [template.workflowId, {
         workspaceId, workflowId: template.workflowId, useCount: 0, firstUsedAt: null, lastUsedAt: null, available: true,
       }]))
@@ -843,6 +883,20 @@ export class ProductPipeline extends Service {
       this.usageDomain = undefined
       throw error
     }
+  }
+
+  private openReviewLedger(): Promise<TemplateReviewLedger> {
+    if (this.reviewLedger !== undefined) return this.reviewLedger
+    const review = this.resolved.templateReview
+    const storage = this.storageContext?.get('storageDomain')
+    if (review === undefined || storage === undefined || this.storageClosed) {
+      throw new Error('product-pipeline: private template review requires active storageDomain')
+    }
+    this.reviewDomain = storage.open(productTemplateReviewDomain).catch((error: unknown) => {
+      throw new ProductPipelineStateFailure('template review storage initialization; restore storage before recovering the same job', error)
+    })
+    this.reviewLedger = this.reviewDomain.then(domain => new TemplateReviewLedger(domain, review, this.resolved.gatewayWorkspaceId))
+    return this.reviewLedger
   }
 
   /**
@@ -1029,7 +1083,7 @@ export class ProductPipeline extends Service {
   @Remote('listTemplates')
   async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult> {
     try {
-      return success({ templates: await listProductTemplates(this.resolved.templatesDir) })
+      return success({ templates: await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId) })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
     }
@@ -1069,6 +1123,8 @@ export class ProductPipeline extends Service {
     record?: ProductJobRecord, executionSignal?: AbortSignal,
   ): Promise<ProductPipelineResult> {
     this.validatePaidRange(request)
+    const review = this.resolved.templateReview?.workflowId === request.workflowId
+    if (review && record === undefined) throw new Error('product-pipeline: template review requires durable start, not direct run')
     if (this.resolved.outputFolderLayout === 'flat') await this.assertUniqueCandidate(request.relativePath, outputName)
     const deadline = record?.deadline ?? Date.now() + this.resolved.timeoutMs
     if (deadline <= Date.now()) throw new Error('product-pipeline: task deadline exceeded; retry only unfinished work')
@@ -1079,6 +1135,7 @@ export class ProductPipeline extends Service {
     const range = request.range ?? 'all'
     await assertOriginalsDir(sourceFolder)
     const jobs = record === undefined ? undefined : await this.openProductJobs()
+    const reviewLedger = review ? await this.openReviewLedger() : undefined
     const initiator = this.ctx.get('agents')?.currentInitiator()
     const owner = record?.owner ?? initiator?.id
     const operationId = record?.id ?? randomUUID()
@@ -1212,6 +1269,9 @@ export class ProductPipeline extends Service {
           paidSlotsEnabled: this.resolved.paidSlotsEnabled, angleVision: this.resolved.angleVision,
           anglePrototype: this.resolved.anglePrototype,
           scheduler: this.cutouts, imageGeneration: this.ctx.imageGeneration, attachments: this.ctx.attachments, detailFolder,
+          ...(reviewLedger === undefined ? {} : { templateReview: {
+            workflowId: request.workflowId, ledger: reviewLedger, vendor: this.ctx.imageGeneration,
+          } }),
         })
       } finally {
         if (record === undefined) await rm(stagingRoot, { recursive: true, force: true })
@@ -1251,6 +1311,9 @@ export class ProductPipeline extends Service {
   }
 
   private validatePaidRange(request: ProductPipelineRequest): void {
+    if (this.resolved.templateReview?.workflowId === request.workflowId && request.range !== 'images') {
+      throw new Error('product-pipeline: private template review requires range images')
+    }
     if ((request.range === 'images' || request.range === 'all') && !this.resolved.paidSlotsEnabled) {
       throw new Error('product-pipeline: paid images are disabled; enable paidSlotsEnabled or select main-sku')
     }

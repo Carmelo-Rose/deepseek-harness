@@ -34,7 +34,7 @@ const modelSlotSchema = z.object({
   framing: z.string().min(1),
   /** True applies the person skin-texture prompt; omitted or false excludes it. */
   person: z.boolean().optional(),
-  master: z.object({ asset: fileName, role: z.enum(['pose', 'person']),
+  master: z.object({ asset: fileName, role: z.enum(['pose', 'person', 'hat']),
     /** Pad the reference canvas instead of asking the model to reframe this page into its standard ratio. */
     padToAspectRatio: z.boolean().optional(),
   }).optional(),
@@ -314,11 +314,11 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
  * Hash-verify the bundle and require `manifest.version === workflowId`.
  * @param root - template bundle directory.
  * @param workflowId - requested bundle id.
- * @param options - historical acceptance permits source inspection for a new version.
+ * @param options - historical acceptance permits source inspection; candidate review accepts an unsigned, unlisted beta only.
  * @returns the verified manifest.
  */
 export async function validateTemplateBundle(root: string, workflowId: string,
-  options: { readonly allowHistoricalAcceptance?: boolean } = {}): Promise<TemplateManifest> {
+  options: { readonly allowHistoricalAcceptance?: boolean; readonly allowCandidate?: boolean } = {}): Promise<TemplateManifest> {
   const raw: unknown = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'))
   if (raw === null || typeof raw !== 'object') throw new Error('product-pipeline: manifest.json is not an object')
   const data = raw as Record<string, unknown>
@@ -346,7 +346,11 @@ export async function validateTemplateBundle(root: string, workflowId: string,
   }
   const template = await loadProductTemplate(root)
   if (template.version !== workflowId) throw new Error('product-pipeline: template version does not match workflowId')
-  if (template.detail?.outputFormat === 'png') {
+  if (options.allowCandidate === true && (template.detail?.release !== 'beta' || template.detail.listed !== false
+    || workflowId.startsWith('managed-') || template.approvedModel !== undefined || template.approvedPromptHashes !== undefined)) {
+    throw new Error('product-pipeline: review requires an unsigned, unlisted beta candidate')
+  }
+  if (template.detail?.outputFormat === 'png' && options.allowCandidate !== true) {
     if (template.approvedModel === undefined || template.approvedPromptHashes === undefined) {
       throw new Error('product-pipeline: managed template acceptance metadata is missing')
     }
@@ -523,9 +527,11 @@ export function buildModelPrompt(
       '【人物一致性 · 参考图1】\n参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、穿戴方式或商品配色。按本页取景重新拍摄同一个人；商品颜色、文字、图案和结构仅以参考图2及之后的商品实拍为准，服装可协调调整。',
     ]),
     ...(slot.master === undefined ? [] : [
-      `【Master reference · image 1】\n${slot.master.role === 'person'
-        ? 'Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.'
-        : 'Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.'}`,
+      `【Master reference · image 1】\n${slot.master.role === 'hat'
+        ? 'Preserve the original people, faces, hair, expressions, clothing, hand positions, camera, background and lighting. Only the neutral hat area is a placeholder. Replace the entire old hat with the actual hat from the product references, including its crown, brim, texture, seams and visible labels. Preserve natural hat, hair, ear and finger occlusions. Where the replacement hat is smaller, restore natural hair, skin or background instead of leaving grey material. Do not invent ear flaps, a folded cuff or knit construction that the actual hat does not have.'
+        : slot.master.role === 'person'
+          ? 'Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.'
+          : 'Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.'}`,
     ]),
     ...(frame === undefined ? [] : [
       `【Padded master canvas】\nReference image 1 is a ${frame.width}x${frame.height} canvas with white padding. The original ${width}x${height} page starts at x=${frame.page.left}, y=${frame.page.top}. Preserve every object's position, size, proportions and spacing across this entire padded canvas. Keep all white padding visible. Do not crop padding, rearrange the page, reframe people, stretch the original page, or move text and logos. Retouch only the product using the product references.`,
@@ -642,9 +648,10 @@ function admitShelfAxis(seen: Map<string, ShelfAxis>, next: ShelfAxis): void {
 /**
  * Read verified, discoverable templates and their packaged preview images.
  * @param root - configured template directory.
+ * @param reviewWorkflowId - the single unsigned candidate allowed by an isolated Host review configuration.
  * @returns choices in brand, category, then authored shelf order, falling back to bundle id; legacy bundles stay callable but hidden.
  */
-export async function listProductTemplates(root: string): Promise<ProductTemplateChoice[]> {
+export async function listProductTemplates(root: string, reviewWorkflowId?: string): Promise<ProductTemplateChoice[]> {
   const entries = await readdir(root, { withFileTypes: true })
   const activePath = path.join(root, '.managed-active.json')
   let activeManaged: ReadonlySet<string> = new Set()
@@ -666,7 +673,7 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
     if (!entry.isDirectory() || entry.name.startsWith('.')
       || (entry.name.startsWith('managed-') && !activeManaged.has(entry.name))) continue
     const folder = path.join(root, entry.name)
-    try { await validateTemplateBundle(folder, entry.name) }
+    try { await validateTemplateBundle(folder, entry.name, { allowCandidate: entry.name === reviewWorkflowId }) }
     catch (error: unknown) {
       if (entry.name.startsWith('managed-') && error instanceof TemplateAcceptanceMismatchError) continue
       throw error
@@ -674,7 +681,7 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
     accepted.add(entry.name)
     const template = await loadProductTemplate(folder)
     const design = template.detail
-    if (design === undefined || design.listed === false) continue
+    if (design === undefined || (design.listed === false && entry.name !== reviewWorkflowId)) continue
     admitShelfAxis(shelves, { axis: 'brand', taxon: design.taxonomy.brand, workflowId: entry.name })
     admitShelfAxis(shelves, { axis: 'category', taxon: design.taxonomy.category, workflowId: entry.name })
     rows.push({
@@ -699,6 +706,9 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
         informationCount: design.slots.filter(slot => slot[3] !== 'model').length,
       },
     })
+  }
+  if (reviewWorkflowId !== undefined && !accepted.has(reviewWorkflowId)) {
+    throw new Error(`product-pipeline: review candidate ${reviewWorkflowId} is missing`)
   }
   const replaced = new Set<string>()
   for (const entry of entries) {

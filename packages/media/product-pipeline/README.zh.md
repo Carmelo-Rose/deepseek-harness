@@ -69,13 +69,17 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 
 每个模板包都声明 `supportedRanges`；进入选择器的模板包还声明 `detail.taxonomy`——一个品牌和一个品类，各自带分组用的 `id`、`zh`／`en` 标签和作者指定的 `order`。标签本身排不出运营需要的顺序，所以顺序是数据。同一货架内的先后顺序另由 `detail.order`（模板包自己的数字字段，与 `taxonomy` 的 `order` 是两回事）决定，`order` 相同时才回退到按 `workflowId` 排序。`scripts/author-template.ts` 负责生成模板包：`--from-published <images>` 从一套已完成的详情页量出页序、像素尺寸和固定页素材，`--hash <bundle>` 按磁盘文件重写 `manifest.json` 并按运行时的方式加载校验。`--hash` 拒绝带 CRLF 换行的 `template.json`：Git 以 LF 提交该文件，CRLF 字节的摘要在记录它的同一个提交里就已经失效。
 
-显式 `images` 或 `all` 在付费详情关闭时拒绝。包含详情的范围校验模板支持；仅主图／SKU 不需要详情模板。范围与重试字段冲突时拒绝。详情恢复在 `<商品>/.dsh-images/<workflowId>` 保留已验证 JPEG 或自助模板 PNG，全部请求页面齐全后才替换 `images/`；失败保留上一套。每个详情页最多三次尝试。原图、参数或模板变化时要求完整详情生成。恢复路径仅对 Host 可见。
+显式 `images` 或 `all` 在付费详情关闭时拒绝。包含详情的范围校验模板支持；仅主图／SKU 不需要详情模板。范围与重试字段冲突时拒绝。详情恢复在 `<商品>/.dsh-images/<workflowId>` 保留已验证 JPEG 或 PNG 页面，全部请求页面齐全后才替换 `images/`；失败保留上一套。非候选审核时，每个详情页最多三次尝试。原图、参数或模板变化时要求完整详情生成。恢复路径仅对 Host 可见。
 
-付费页可声明 `master: { asset, role }`：`pose` 提供褶皱与场景，`person` 还要求保留参考人物与服装。母版排在商品参考图之前，商品外观只以商品参考图为准。`color: hero` 固定使用首个商品配色，并把该页排除在其余付费页的配色分配之外。可选的 `photo: { left, top, width, height, background, overlay? }` 将照片完整缩放到页内区域，再叠加与页面等大的版式素材；此模式不裁切生成照片。母版和版式素材都必须列入哈希清单。照片区域越界、母版无法读取或版式尺寸不符时，模板校验失败。固定页仍逐字节复制。
+付费页可声明 `master: { asset, role }`：`pose` 提供褶皱与场景，`person` 还要求保留参考人物与服装。`hat` 保留原人物、服装、场景和光线，仅根据商品实拍替换中性帽区；保留帽檐、头发、耳朵和手指遮挡，不补造实拍没有的结构。母版排在商品参考图之前，商品外观只以商品参考图为准。`color: hero` 固定使用首个商品配色，并把该页排除在其余付费页的配色分配之外。可选的 `photo: { left, top, width, height, background, overlay? }` 将照片完整缩放到页内区域，再叠加与页面等大的版式素材；此模式不裁切生成照片。母版和版式素材都必须列入哈希清单。照片区域越界、母版无法读取或版式尺寸不符时，模板校验失败。固定页仍逐字节复制。
 
 固定 PNG 模板可用 `detail.tiledPages[slot]` 声明底图素材、有界 `area` 以及 `gapX`/`gapY`。本地渲染器使用已预处理的商品前景，把全部实际配色排入该区域；前景数量缺失或多余时拒绝。PNG 校验要求 `source-XX.png`，并核对照片叠图洞、颜色陈列区或五行参数值区域外的固定像素。参数卡继续本地绘制，缺失值留空，超长内容在付费生成前拒绝。
 
 `master.padToAspectRatio: true` 把原母版居中补白至选定生图标准比例，不拉伸原页。仅母版补白，商品参考图不变。返回图须在一像素舍入范围内符合该比例，再缩放到画布并裁回原页。省略该标记或设为 `false` 时，保持原提示词与渲染。
+
+仅 Host 可配置的 `templateReview` 准入一个未签署审核元数据、未公开列出、`beta` 状态且 workflow id 不以 `managed-` 开头的候选。必须显式配置绝对路径的私有 `sourceRoot`、`detailRoot` 和 `templatesDir`；拒绝包内正式目录和 `testMode`。正常商品请求与参数表单保持不变。候选请求通过持久任务 `start` 发起，并显式设置 `range: images`。首次 `onlySlots` 可把真实部分页保留在私有恢复存储中；完整模板的所有页面齐全后才替换 `images/`。采样不会安装模板或批准审核。
+
+`templateReview` 必填 `workflowId`、稳定的 `campaignId`、`paidLimit` 和 `priorPaidSubmissions`。持久预算跨候选修订计算既有提交、失败和结果未知的请求。已受理任务恢复原任务，不重新提交；受理结果未知时阻止再次提交。审核页生成失败后不自动重试；已保留的生成照片可复用于本地合成。完成实样验收仍要求真实抠图和生图供应商可达。
 
 型麦／围巾货架提供 `scarf-original-v1`（围巾·原模特）和 `scarf-new-model-v1`（围巾·新模特），均仅支持 `images`。每套按顺序发布十三页：六张模特页分配商品配色，摆拍及五张细节页统一使用主配色。原模特页保留人物母版；新模特页根据商品参考选择协调的服装、发型与围法，遵循逐页取景范围，不固定原款穿搭，也不保证跨页人物身份一致。第 07 页按已选业务规则逐字节复制 62607059 参考页，所有货号均保留该页现有货号、材质和尺寸。空白母版仅提供构图，花纹、织纹、标牌与流苏以商品照片为准，看不清的细节需要人工验收。
 
@@ -113,6 +117,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `gatewayWorkspaceId` | `deepseek-harness` | 每个网关请求随 `x-workbench-workspace-id` 发送的租户 id。 |
 | `gatewayUserId` | `product-pipeline` | 每个网关请求随 `x-workbench-user-id` 发送的租户 id。 |
 | `templatesDir` | 包内 `templates/` | 按 `workflowId` 索引的模板包目录。运行时读该路径，绝不使用 `process.cwd()`。 |
+| `templateReview` | 省略 | Host 私有候选采样，必填 `workflowId`、`campaignId`、`paidLimit` 和 `priorPaidSubmissions`；要求显式隔离根目录。 |
 | `shadowsDir` | 包内 `shadows/hat-ps-shadow-v2.5/` | 钉死的标定阴影包。运行时读该路径，绝不使用 `process.cwd()`。包缺失或哈希不匹配时在首次主图合成失败，随后每帧写入 WhiteField V1 字节并记录 `fallbackReason`。 |
 | `activeFolders` | `4` | 并发商品文件夹数；上限 4。 |
 | `perFolderCutouts` | `6` | 单个文件夹内在飞抠图数；上限 6。 |

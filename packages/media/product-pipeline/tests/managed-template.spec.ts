@@ -102,3 +102,40 @@ it('rejects corrupted managed assets and invalid overlay geometry instead of hid
   await expect(validateTemplateBundle(folder, id)).rejects.toThrow('overlay size differs from page 01')
   await expect(listProductTemplates(root)).rejects.toThrow('overlay size differs from page 01')
 })
+
+it('admits one unsigned beta candidate only through an explicit review catalog', async () => {
+  const root = await catalog()
+  const id = 'hat-review-v1'
+  const folder = join(root, id)
+  const accepted = await install(root, id)
+  const { approvedModel: _model, approvedPromptHashes: _prompts, ...unsigned } = accepted
+  const candidate: ProductTemplate = { ...unsigned,
+    modelSlots: { '01': { ...unsigned.modelSlots['01']!, master: { asset: 'master-01.png', role: 'hat' } } },
+    detail: { ...unsigned.detail!, listed: false, release: 'beta' },
+  }
+  await save(folder, candidate)
+  await expect(validateTemplateBundle(folder, id)).rejects.toThrow('acceptance metadata is missing')
+  await expect(validateTemplateBundle(folder, id, { allowCandidate: true })).resolves.toHaveProperty('version', id)
+  expect((await listProductTemplates(root, id)).map(item => item.workflowId)).toEqual([id])
+  await expect(listProductTemplates(root)).rejects.toThrow('acceptance metadata is missing')
+  await expect(listProductTemplates(root, 'missing-review')).rejects.toThrow()
+  const prompt = buildModelPrompt(candidate, '01', 0, 16, 20)
+  expect(prompt).toContain('Only the neutral hat area is a placeholder')
+  expect(prompt).toContain('Do not invent ear flaps')
+  expect(prompt).not.toContain('Retouch only the scarf')
+  await writeFile(join(folder, 'overlay-01.png'), 'corrupted')
+  await expect(validateTemplateBundle(folder, id, { allowCandidate: true })).rejects.toThrow('template bundle corrupted')
+})
+
+it.each(['signed', 'listed', 'stable', 'managed'] as const)('rejects a %s candidate even in review mode', async (kind) => {
+  const root = await catalog()
+  const id = kind === 'managed' ? 'managed-1111' : 'hat-review-v1'
+  const folder = join(root, id)
+  const accepted = await install(root, id)
+  const { approvedModel: _model, approvedPromptHashes: _prompts, ...unsigned } = accepted
+  await save(folder, { ...unsigned,
+    ...(kind === 'signed' ? { approvedModel: PRODUCT_DETAIL_MODEL } : {}),
+    detail: { ...unsigned.detail!, listed: kind === 'listed', release: kind === 'stable' ? 'stable' : 'beta' },
+  })
+  await expect(validateTemplateBundle(folder, id, { allowCandidate: true })).rejects.toThrow('unsigned, unlisted beta candidate')
+})

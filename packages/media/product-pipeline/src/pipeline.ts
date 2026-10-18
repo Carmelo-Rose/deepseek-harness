@@ -7,6 +7,8 @@ import { mkdir, rm, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { ImageByteStore, ImageSlotVendor } from './images.ts'
+import type ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import type { TemplateReviewLedger } from './template-review.ts'
 import { runImagesBranch, activeTemplateSlots, detailImageExtension } from './images.ts'
 import { openDetailPublication } from './detail-publication.ts'
 import type { ProductPipelineRange, ProductParameters } from './types.ts'
@@ -90,6 +92,12 @@ export interface ProductSetRun {
   readonly prototypeBank?: AnglePrototypeBank
   readonly scheduler?: CutoutScheduler
   readonly imageGeneration?: ImageSlotVendor
+  /** Private Host review uses the same renderer with durable submission admission. */
+  readonly templateReview?: {
+    readonly workflowId: string
+    readonly ledger: TemplateReviewLedger
+    readonly vendor: Pick<ImageGenerationService, 'generate' | 'resume'>
+  }
   readonly attachments?: ImageByteStore
   readonly detailFolder?: string
   /** Verify the job's entire frozen original set before any local branch replaces published output. */
@@ -296,8 +304,9 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       branches.push({
         id: 'images',
         run: async () => {
+          const review = run.templateReview?.workflowId === run.workflowId ? run.templateReview : undefined
           const templateRoot = path.join(run.templatesDir, run.workflowId)
-          const manifest = await validateTemplateBundle(templateRoot, run.workflowId)
+          const manifest = await validateTemplateBundle(templateRoot, run.workflowId, { allowCandidate: review !== undefined })
           const template = await loadProductTemplate(templateRoot)
           if (template.version !== manifest.version) throw new Error('product-pipeline: template.json version does not match manifest')
           assertTemplateServesRange(template, run.workflowId, run.range)
@@ -332,6 +341,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               destination: run.detailFolder, workflowId: run.workflowId, fingerprint,
               baseName: path.basename(run.sourceFolder), slots: pages.map(slot => slot[0]),
               extension: detailImageExtension(template),
+              allowInitialPartial: review !== undefined,
               identitySources: Object.fromEntries(Object.entries(template.modelSlots).flatMap(([id, slot]) =>
                 slot.identityFrom === undefined ? [] : [[id, slot.identityFrom]])),
               ...(onlySlots === undefined ? {} : { onlySlots }),
@@ -356,10 +366,15 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             ...(run.parameters === undefined ? {} : { parameters: run.parameters }),
             baseName: path.basename(run.sourceFolder),
             stagingRoot: publication?.root ?? run.stagingRoot,
-            imageGeneration,
+            imageGeneration: review === undefined ? imageGeneration : review.ledger.vendor(review.vendor, {
+              workflowId: run.workflowId,
+              manifestHash: createHash('sha256').update(await readFile(path.join(templateRoot, 'manifest.json'))).digest('hex'),
+              sourceHashes: [...prepared.article, ...prepared.namedDetails].map(source => source.hash),
+            }),
             attachments,
             signal: run.signal,
-            paidSlotConcurrency: run.paidSlotConcurrency,
+            paidSlotConcurrency: review === undefined ? run.paidSlotConcurrency : 1,
+            templateReview: review !== undefined,
             ...(onlySlots === undefined ? {} : { onlySlots }),
             ...(publication === undefined ? {} : { completed: publication.completed, onRecord: publication.save }),
           }))

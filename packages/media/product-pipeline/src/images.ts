@@ -29,6 +29,7 @@ import { runWithConcurrency } from './prepare.ts'
 import type { ProductTemplate, ProductDetailSlot } from './template.ts'
 import { buildModelPrompt, PRODUCT_DETAIL_MODEL } from './template.ts'
 import { ProductPipelineStateFailure } from './job-state-error.ts'
+import { TemplateReviewFailure } from './template-review.ts'
 import { assertFixedPixels, assertOverlayPixels, parameterValueAreas } from './fixed-pixels.ts'
 import { masterReferenceFrame, nearestAspectRatio, padMasterReference, restoreMasterPage } from './reference-frame.ts'
 
@@ -160,6 +161,9 @@ export function detailPageSources(crops: readonly string[]): { hero: string; gri
  * before it is listed as failed. A photograph already read from the vendor is
  * reused when composition fails. `ProductFontError` stops those retries and
  * the remaining pages in the batch, so later pages do not start a paid request.
+ * Private template review attempts each photograph once; local composition
+ * still retries fetched bytes. `TemplateReviewFailure` stops later paid pages,
+ * and durable-state failures reject the branch without retrying.
  * Authored local artwork pages and their text are rendered before paid slots;
  * invalid artwork or overflowing text rejects the branch before a paid call.
  * When a paid slot will run, packaged fonts are checked before its first request.
@@ -178,6 +182,8 @@ export async function runImagesBranch(input: {
   readonly attachments: ImageByteStore
   readonly signal: AbortSignal
   readonly paidSlotConcurrency: number
+  /** Private sampling attempts each photograph once; omitted or false retains ordinary generation retries. */
+  readonly templateReview?: boolean
   readonly parameters?: ProductParameters
   /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
   readonly onlySlots?: readonly string[]
@@ -241,9 +247,11 @@ export async function runImagesBranch(input: {
   }
   const failedSlots: FailedModelSlot[] = []
   let fontStop: ProductFontError | undefined
+  let reviewStop: TemplateReviewFailure | undefined
   const generateSlot = async (slot: DetailSlot): Promise<void> => {
-    if (fontStop !== undefined) {
-      failedSlots.push({ slot: slot[0], reason: fontStop.message })
+    const stopped = fontStop ?? reviewStop
+    if (stopped !== undefined) {
+      failedSlots.push({ slot: slot[0], reason: stopped.message })
       return
     }
     const identityFrom = input.template.modelSlots[slot[0]]?.identityFrom
@@ -286,12 +294,18 @@ export async function runImagesBranch(input: {
         await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
         return
       } catch (error: unknown) {
+        if (error instanceof ProductPipelineStateFailure) throw error
         signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
         if (error instanceof ProductFontError) {
           fontStop = error
           break
         }
+        if (error instanceof TemplateReviewFailure) {
+          reviewStop = error
+          break
+        }
+        if (input.templateReview === true && photograph === undefined) break
       }
     }
     failedSlots.push({
@@ -342,8 +356,8 @@ export async function runImagesBranch(input: {
         saved = true
         break
       } catch (error: unknown) {
-        signal.throwIfAborted()
         if (error instanceof ProductPipelineStateFailure) throw error
+        signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
         if (error instanceof ProductFontError) {
           fontStop = error
