@@ -27,12 +27,12 @@
     - text: Detail template
     - button "Refresh templates"
     - radiogroup "Detail template":
-      - paragraph: Template — SHOMARNE IT baseball cap
+      - paragraph: SHOMARNE IT baseball cap
       - 'button "Enlarge preview: Young Adults 25–40"':
         - img "Young Adults 25–40"
       - radio "Young Adults 25–40" [checked]
       - strong: Young Adults 25–40
-      - paragraph: Template — Universal Scarf
+      - paragraph: Universal Scarf
       - 'button "Enlarge preview: Scarf · Universal"':
         - img "Scarf · Universal"
       - radio "Scarf · Universal"

@@ -14,7 +14,7 @@ Authoring a bundle to fill a new shelf also required computing every file's SHA-
 
 ## Decision
 
-A picker-visible bundle declares `detail.taxonomy`: a brand and a category, each carrying a grouping `id`, `zh` and `en` labels, and an authored `order`. `listTemplates` sorts by brand order, then category order, then bundle id, and refuses a catalog where two bundles label or order one shelf id differently. The picker opens a shelf heading wherever the brand or category id changes; headings and their 「模板——」 copy are locale-owned.
+A picker-visible bundle declares `detail.taxonomy`: a brand and a category, each carrying a grouping `id`, `zh` and `en` labels, and an authored `order`. `listTemplates` sorts by brand order, then category order, then bundle id, and refuses a catalog where two bundles label or order one shelf id differently. The picker opens a shelf heading wherever the brand or category id changes; the heading is the locale-owned `{brand}-{category}` string, or `{brand} {category}` in English.
 
 Every bundle declares top-level `supportedRanges`. `run` verifies the selected bundle for every range — `main-sku` included, which it previously skipped — and rejects a range the bundle does not declare. An omitted range still reaches every branch, so a bundle serving only some of them requires the caller to name one. In the composer the template segment is available at every range, an unserved deliverable stays visible but disabled and says why, and choosing a template that does not serve the current deliverable moves the selection to the first one it does serve.
 
