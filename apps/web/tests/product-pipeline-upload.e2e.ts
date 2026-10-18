@@ -47,7 +47,7 @@ it('uploads originals, selects the product and downloads a published set', async
   const previousOriginals = join(sourceRoot, ...UPLOAD_FOLDER.split('/'), 'existing', '原图')
   await mkdir(previousOriginals, { recursive: true })
   await writeFile(join(previousOriginals, 'old.jpg'), 'original')
-  const publishedMain = join(detailRoot, 'existing', '主图')
+  const publishedMain = join(detailRoot, 'existing-AI', '主图')
   await mkdir(publishedMain, { recursive: true })
   await writeFile(join(publishedMain, '01.jpg'), 'published')
 
@@ -117,6 +117,7 @@ it('uploads originals, selects the product and downloads a published set', async
   await expect.poll(assertToolButtonsDoNotOverlap).toBe(true)
   await page.setViewportSize({ width: 1280, height: 900 })
   await settingsButton.click()
+  expect(await page.getByRole('button', { name: 'Create template', exact: true }).count()).toBe(0)
   await page.getByRole('button', { name: '上传', exact: true }).click()
   await page.getByRole('button', { name: '商品', exact: true }).click()
   const form = page.getByRole('group', { name: 'Upload originals', exact: true })
@@ -139,7 +140,7 @@ it('uploads originals, selects the product and downloads a published set', async
   if (downloadHref === null) throw new Error('published product download has no href')
   const response = await scaffold.hostFetch(downloadHref)
   expect(response.status).toBe(200)
-  expect(response.headers.get('content-disposition')).toContain('existing.zip')
+  expect(response.headers.get('content-disposition')).toContain('existing-AI.zip')
   expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0)
 
   const ranges = page.getByRole('radiogroup', { name: 'Deliverables', exact: true }).getByRole('radio')

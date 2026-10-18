@@ -2087,42 +2087,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'upload controls when `uploadFolder` is set, and the ZIP route.',
       },
       {
-        signature: '@Remote(\'templateDrafts\') async templateDrafts(_request: Record<string, never>): Promise<readonly TemplateDraft[]>',
-        description: 'List private self-service drafts for the template authoring page.',
-        parameters: [{ name: '_request', description: 'empty request.' }],
-        returns: 'durable drafts newest first.',
-      },
-      {
-        signature: '@Remote(\'createTemplateDraft\') async createTemplateDraft(request: CreateTemplateDraft): Promise<TemplateDraft>',
-        description: 'Start one ordered, private detail-template draft.',
-        parameters: [{ name: 'request', description: 'confirmed initial catalog fields and page count.' }],
-        returns: 'the new draft.',
-      },
-      {
-        signature: '@Remote(\'updateTemplateDraft\') async updateTemplateDraft(request: UpdateTemplateDraft): Promise<TemplateDraft>',
-        description: 'Save business-confirmed page structure before real previews.',
-        parameters: [{ name: 'request', description: 'full ordered page specification and expected revision.' }],
-        returns: 'the updated draft.',
-      },
-      {
-        signature: '@Remote(\'submitTemplateDraft\') async submitTemplateDraft(request: SubmitTemplateDraft): Promise<TemplateDraft>',
-        description: 'Record the business page checklist before internal review.',
-        parameters: [{ name: 'request', description: 'the five explicit checks and expected draft revision.' }],
-        returns: 'the submitted draft.',
-      },
-      {
-        signature: '@Remote(\'previewTemplatePage\') async previewTemplatePage(request: { id: string; slot: string; sample?: number }): Promise<TemplateDraft>',
-        description: 'Generate one more real preview run using the same image channel as product runs.',
-        parameters: [{ name: 'request', description: 'draft and page IDs, and the sample product number (default 1).' }],
-        returns: 'the draft with the composited sample or an interrupted status.',
-      },
-      {
-        signature: '@Remote(\'resumeTemplateDraft\') async resumeTemplateDraft(request: { id: string }): Promise<TemplateDraft>',
-        description: 'Let an operator fix a draft after an interrupted preview.',
-        parameters: [{ name: 'request', description: 'interrupted draft ID.' }],
-        returns: 'the editable draft without refunding its paid submission.',
-      },
-      {
         signature: '@Remote(\'commitUpload\') async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult>',
         description: 'Replace one product\'s `原图/` with a finished upload batch.',
         parameters: [{ name: 'request', description: 'product code and the batch id its files were posted with.' }],
@@ -5771,10 +5735,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CreateTeamTaskRequest {\n    readonly subject: string;\n    readonly description: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n}',
   },
   {
-    name: 'CreateTemplateDraft',
-    declaration: 'export interface CreateTemplateDraft {\n    readonly name: {\n        readonly zh: string;\n        readonly en: string;\n    };\n    readonly description: {\n        readonly zh: string;\n        readonly en: string;\n    };\n    readonly brand: {\n        readonly id: string;\n        readonly zh: string;\n        readonly en: string;\n        readonly order: number;\n    };\n    readonly category: {\n        readonly id: string;\n        readonly zh: string;\n        readonly en: string;\n        readonly order: number;\n    };\n    readonly photography: string;\n    readonly pageCount: number;\n    readonly replacesWorkflowId?: string;\n}',
-  },
-  {
     name: 'CreateWorktreeRequest',
     declaration: 'export interface CreateWorktreeRequest {\n    name?: string;\n    from?: string;\n}',
   },
@@ -7400,7 +7360,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineCapabilities',
-    declaration: 'export interface ProductPipelineCapabilities {\n    readonly mainBackend: ProductMainBackend;\n    readonly cloudMainModel: string;\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n    readonly templateAuthoring?: null | {\n        readonly assetRoute: string;\n        readonly paidLimit: number;\n        readonly maxAssetBytes: number;\n        readonly paidEnabled: boolean;\n    };\n}',
+    declaration: 'export interface ProductPipelineCapabilities {\n    readonly mainBackend: ProductMainBackend;\n    readonly cloudMainModel: string;\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n}',
   },
   {
     name: 'ProductPipelineCapabilitiesRequest',
@@ -8915,10 +8875,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubagentStopReasonMap {\n    completed: \'completed\';\n    aborted: \'aborted\';\n    error: \'error\';\n    \'max-tokens\': \'max-tokens\';\n    refusal: \'refusal\';\n}',
   },
   {
-    name: 'SubmitTemplateDraft',
-    declaration: 'export interface SubmitTemplateDraft {\n    readonly id: string;\n    readonly expectedRevision: number;\n    readonly confirmed: {\n        readonly pageCount: boolean;\n        readonly order: boolean;\n        readonly dimensions: boolean;\n        readonly textAndLogo: boolean;\n        readonly replacementRegions: boolean;\n    };\n}',
-  },
-  {
     name: 'SubprocessCollect',
     declaration: 'export interface SubprocessCollect {\n    maxBytes: number;\n    spill?: {\n        maxBytes: number;\n    };\n}',
   },
@@ -9057,14 +9013,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TeamWaitResult',
     declaration: 'export interface TeamWaitResult {\n    readonly timedOut: boolean;\n}',
-  },
-  {
-    name: 'TemplateDraft',
-    declaration: 'export type TemplateDraft = z.infer<typeof draftSchema>;',
-  },
-  {
-    name: 'TemplateLockedRect',
-    declaration: 'export type TemplateLockedRect = z.infer<typeof rectSchema>;',
   },
   {
     name: 'TerminalAttachmentId',
@@ -9537,10 +9485,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UpdateTeamTaskRequest',
     declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: string;\n}',
-  },
-  {
-    name: 'UpdateTemplateDraft',
-    declaration: 'export interface UpdateTemplateDraft {\n    readonly id: string;\n    readonly expectedRevision: number;\n    readonly name: CreateTemplateDraft[\'name\'];\n    readonly description: CreateTemplateDraft[\'description\'];\n    readonly brand: CreateTemplateDraft[\'brand\'];\n    readonly category: CreateTemplateDraft[\'category\'];\n    readonly photography: string;\n    readonly pages: readonly {\n        readonly slot: string;\n        readonly framing: string;\n        readonly lockedRects: readonly TemplateLockedRect[];\n    }[];\n}',
   },
   {
     name: 'UploadedMedia',

@@ -227,6 +227,7 @@ describe('ProductPipelineChip', () => {
 
     expect(setFocus).toHaveBeenCalledWith('product-pipeline')
     expect(panel()).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '创建模板' })).toBeNull()
     expect(radio('123')).toBeTruthy()
     expect(screen.getByText('请选择货号')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', true)

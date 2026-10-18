@@ -266,13 +266,6 @@ export interface ProductPipelineCapabilities {
   readonly upload: ProductPipelineUploadCapability | null
   /** Document-relative route answering `?relativePath=` with the published set as a ZIP. */
   readonly downloadRoute: string
-  /** Private template creation capability; null until Host storage is configured. */
-  readonly templateAuthoring?: null | {
-    readonly assetRoute: string
-    readonly paidLimit: number
-    readonly maxAssetBytes: number
-    readonly paidEnabled: boolean
-  }
 }
 
 /** One finished or abandoned upload batch. */

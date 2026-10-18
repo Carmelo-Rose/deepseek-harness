@@ -15,7 +15,7 @@ Generate product main images from whole-product originals through cloud Image2, 
 ## Table of Contents
 
 - [Service](#service)
-- [Fixed-master template authoring](#fixed-master-template-authoring)
+- [Installed detail templates](#installed-detail-templates)
 - [Config](#config)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
@@ -36,16 +36,14 @@ Generate product main images from whole-product originals through cloud Image2, 
 | `commitUpload(request)` | Replaces `<uploadFolder>/<code>/原图/` with one uploaded batch as a unit and returns the product path to select. Rejects an empty, oversized, or duplicate-stem batch, and a product whose set is generating in this Host, without touching the current originals. |
 | `discardUpload(request)` | Deletes an unfinished batch; `原图/` stays as it was. |
 
-<a id="fixed-master-template-authoring"></a>
-## Fixed-master template authoring
+<a id="installed-detail-templates"></a>
+## Installed detail templates
 
-Set `templateDraftsDir` to a private persistent directory and `templatesDir` to a writable persistent bundle directory to enable the **Create template** page. If packaged templates must remain available, copy their complete bundle directories into `templatesDir` during initial deployment. The draft directory must be separate from the published catalog, and one Host instance must own writes to both directories. `templatePreviewPaidLimit` defaults to 18 real vendor submissions per draft; changing the deployment value also changes the displayed and enforced limit on existing drafts. `templateAssetMaxBytes` defaults to 25 MiB per upload. Set the environment variable named by `templateReviewerTokenEnv` (default `DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN`) for internal mask edits, page decisions, publication, and rollback. Authoring configuration with an unset secret fails at plugin load.
+The **Product set** picker lists verified bundles from `templatesDir`, which defaults to the packaged templates. A custom directory supplies its own complete catalog; include the packaged bundle directories there when they must remain available. Select a template, confirm the current product's five parameter fields, and generate through the normal product pipeline. New fixed-master templates are repository bundle work; the [template skill](../../../.agents/skills/dsh-add-product-set-template/SKILL.md) owns preparation and visual acceptance.
 
-The business form records an ordered 01–99 page list, page geometry, fixed text/logo rectangles, and pose instructions. An optional XLSX workbook suggests labeled values and exposes its extracted rows for confirmation; submitted form fields take precedence. Upload each original and a sample product photograph, then confirm count, order, dimensions, fixed content, and replacement regions. Internal reviewers correct each suggested mask and inspect a real sample at full size. A paid preview reserves one call before contacting `gpt-image-2`; an unknown result consumes the reservation and requires an explicit retry. Each page needs passed pose, edge, text, logo, and claim checks. A failed page blocks publication.
+Installed `managed-*` bundles and their acceptance records remain readable. The picker lists managed versions selected by `.managed-active.json`; retained versions remain callable by `workflowId` for running jobs. Managed PNG bundles validate their accepted model, prompt hashes, asset hashes, and fixed pixels; existing JPEG bundles keep their format. A changed model, prompt, or asset needs fresh runtime samples and visual acceptance before a new version is installed. Direct image-generation samples do not establish acceptance of the product pipeline.
 
-Drafts live outside `templatesDir`. Publication validates every bundle hash, checks unchanged pixels outside the mask in the sample, installs a new immutable `managed-*` bundle, and atomically updates `.managed-active.json`. The picker lists only active managed versions; retained versions remain callable by `workflowId` for running jobs and rollback. Managed pages publish as PNG and check fixed overlay pixels after composition; existing JPEG bundles keep their format. The same runtime loads new managed versions without changing product code or rebuilding. A model or prompt change needs fresh previews and visual acceptance before another version is published. The [authoring skill](../../../.agents/skills/dsh-add-product-set-template/SKILL.md) owns the internal procedure.
-
-On a Host with a Connection, the kernel mounts authenticated download and optional upload routes. `GET|HEAD /api/product-pipeline/download?relativePath=` streams the product's published `主图/`, `SKU/`, `images/`, and top-level files as a stored ZIP; recovery records, publish stages, and backups are excluded, and an unpublished product answers 404. With `uploadFolder` set, `POST /api/product-pipeline/upload?code=&uploadId=&name=` streams one JPG/JPEG/PNG into the hidden batch folder `<code>/.upload-<uploadId>/`; oversized files are cut off with 413 and leave nothing behind. With template authoring enabled, `/api/product-pipeline/template-asset` reads private draft images and accepts uploads and reviewer decisions; reviewer actions require the review key in a request header. Route errors name validation reasons only, never Host paths.
+On a Host with a Connection, the kernel mounts authenticated download and optional upload routes. `GET|HEAD /api/product-pipeline/download?relativePath=` streams the product's published `主图/`, `SKU/`, `images/`, and top-level files as a stored ZIP; recovery records, publish stages, and backups are excluded, and an unpublished product answers 404. With `uploadFolder` set, `POST /api/product-pipeline/upload?code=&uploadId=&name=` streams one JPG/JPEG/PNG into the hidden batch folder `<code>/.upload-<uploadId>/`; oversized files are cut off with 413 and leave nothing behind. Route errors name validation reasons only, never Host paths.
 
 Cloud main admits each original attachment before classification. Only whole-product photographs proceed automatically; detail photographs are excluded, and uncertain sources require explicit `onlyMain` confirmation. Source hashes and classifier identity cache the decision. Each eligible source requests one standard 1:1 image from `cloudMainModel` (default `gpt-image-2.5`), saves an 800×800 PNG, and requires visual acceptance of shadow, logo, seams, texture, colour, and silhouette. Generative refinement does not guarantee pixel identity. Required Session events retain the actual model, prompt, source hash, and attachment before model use; settlement records branch results and verified publications.
 
@@ -115,16 +113,12 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `gatewayWorkspaceId` | `deepseek-harness` | Tenant id sent as `x-workbench-workspace-id` on every gateway request. |
 | `gatewayUserId` | `product-pipeline` | Tenant id sent as `x-workbench-user-id` on every gateway request. |
 | `templatesDir` | packaged `templates/` | Directory of template bundles keyed by `workflowId`. Runtime reads this path, never `process.cwd()`. |
-| `templateDraftsDir` | omitted | Private persistent authoring drafts; requires an explicit writable `templatesDir` and a reviewer secret. |
-| `templatePreviewPaidLimit` | `18` | Per-draft real preview submissions; applies to existing drafts after configuration changes. |
-| `templateAssetMaxBytes` | `26214400` | Maximum bytes per original, mask, sample, or workbook upload. |
-| `templateReviewerTokenEnv` | `DSH_PRODUCT_TEMPLATE_REVIEWER_TOKEN` | Environment variable whose value authorizes internal review actions. |
 | `shadowsDir` | packaged `shadows/hat-ps-shadow-v2.5/` | Pinned calibrated-shadow bundle. Runtime reads this path, never `process.cwd()`. A missing or hash-mismatched package fails at first main compose; each frame then writes WhiteField V1 bytes and records `fallbackReason`. |
 | `activeFolders` | `4` | Concurrent product folders; ceiling 4. |
 | `perFolderCutouts` | `6` | Cutouts in flight for one folder; ceiling 6. |
 | `globalCutouts` | `12` | Cutouts in flight across folders; ceiling 12. |
 | `paidSlotConcurrency` | `8` | Paid model slots in flight; ceiling 8. |
-| `paidSlotsEnabled` | `true` | Generate paid detail slots. Set false to skip the images branch and disable template-authoring samples even when an `imageGeneration` vendor is mounted, e.g. when no MONO_IMAGE credential exists. |
+| `paidSlotsEnabled` | `true` | Generate paid detail slots. Set false to skip the images branch even when an `imageGeneration` vendor is mounted, e.g. when no MONO_IMAGE credential exists. |
 | `testMode` | `false` | Writes `TEST_RESULT.txt` under the resolved output folder and returns success without calling ComfyUI, `product_cutout`, or `imageGeneration`. Test-only. |
 | `timeoutMs` | `3600000` | Whole-run budget (ms). Covers multi-frame Comfy + cutout + paid slots. Not the Workbench 5-minute single paid-slot value. |
 | `angleVisionEnabled` | `true` | Whether to call the Ark vision classifier when a filename carries no angle label. |

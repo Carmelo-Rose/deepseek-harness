@@ -259,6 +259,7 @@ describe('real Loader composition', () => {
     const inject = chipEntry.inject as (sessionId: SessionId) => Record<string, unknown>
     const sessionId = SessionId(`${SESSION}-${range}`)
     const injected = inject(sessionId)
+    expect(injected).not.toHaveProperty('templateAuthoring')
     if (!isChipInjected(injected)) throw new Error('expected the chip to inject its listing and focus face')
     const store = createProductPipelineStore().create(sessionId)
     const setDraft = vi.fn()
@@ -288,6 +289,7 @@ describe('real Loader composition', () => {
     fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${label}`) }))
     expect(screen.getByRole('radiogroup', { name: '生成范围' }).querySelectorAll('input')).toHaveLength(3)
     expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '创建模板' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
 
     expect(setDraft).toHaveBeenCalledWith(`请制作商品套图：型麦-得物-品牌/【原图】-待制作/sku-1\n生成范围：${label}（range=${range}）`)
