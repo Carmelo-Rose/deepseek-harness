@@ -236,7 +236,7 @@ describe('dewu_sourcing_run execute', () => {
     expect(call.isError).toBe(false)
     const value = call.value as { kind: string; jobId: string }
     expect(value.kind).toBe('background')
-    expect(value.jobId).toMatch(/^dewu-sourcing-\d+$/)
+    expect(value.jobId).toMatch(/^dewu-sourcing-[0-9a-f]{16}$/)
     expect(resultText(call)).toContain(`已启动后台筛款任务 ${value.jobId}`)
     expect(ctx.tools.get('dewu_sourcing_run')?.presentCall?.({ sources: SOURCES }))
       .toMatchObject({ title: '得物筛款', rawInput: '1 个来源' })

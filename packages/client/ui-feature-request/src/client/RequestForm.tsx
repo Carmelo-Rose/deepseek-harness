@@ -56,7 +56,6 @@ export function RequestForm({ useStore, useAvailability, actions, submit, t }: F
   const limits = useAvailability(s => s)
   const titleId = useId()
   const descriptionId = useId()
-  const noticeId = useId()
   const pending = useRef(false)
   const [reconciled, setReconciled] = useState(false)
   const result = state.result
@@ -88,16 +87,15 @@ export function RequestForm({ useStore, useAvailability, actions, submit, t }: F
           : <Button variant="primary" type="submit" form={titleId} disabled={blocked || !valid}>
             {state.busy ? t('submitting') : t('submit')}
           </Button>}>
-      <form id={titleId} className={css.form} onSubmit={(event) => { event.preventDefault(); void onSubmit() }} aria-describedby={noticeId}>
-        <p id={noticeId} className={css.disclosure}>{t('disclosure')}</p>
+      <form id={titleId} className={css.form} onSubmit={(event) => { event.preventDefault(); void onSubmit() }}>
         <label htmlFor={`${titleId}-input`}>{t('title')}</label>
         <input id={`${titleId}-input`} data-modal-autofocus value={state.title} readOnly={frozen}
-          maxLength={limits?.titleLimit} required aria-describedby={`${titleId}-limit`}
+          maxLength={limits?.titleLimit} required placeholder={t('titleHint')} aria-describedby={`${titleId}-limit`}
           onChange={(event) => { actions.edit('title', event.target.value) }} />
         <span id={`${titleId}-limit`} className={css.counter}>{state.title.length}/{limits?.titleLimit ?? '—'}</span>
         <label htmlFor={descriptionId}>{t('description')}</label>
         <textarea id={descriptionId} value={state.description} readOnly={frozen}
-          maxLength={limits?.descriptionLimit} required aria-describedby={`${descriptionId}-limit`}
+          maxLength={limits?.descriptionLimit} required placeholder={t('descriptionHint')} aria-describedby={`${descriptionId}-limit`}
           onChange={(event) => { actions.edit('description', event.target.value) }} />
         <span id={`${descriptionId}-limit`} className={css.counter}>{state.description.length}/{limits?.descriptionLimit ?? '—'}</span>
         <div className={css.outcome} role={result?.ok === false ? 'alert' : 'status'} aria-live="polite">

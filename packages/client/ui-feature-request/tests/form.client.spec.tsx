@@ -59,7 +59,7 @@ describe('feature request form', () => {
     expect(dialog.parentElement).toBe(document.body.lastElementChild)
     expect([screen.getByLabelText(copy.title).getAttribute('maxLength'),
       screen.getByLabelText(copy.description).getAttribute('maxLength')]).toEqual(['200', '10000'])
-    expect(screen.getByText(copy.disclosure)).toBeTruthy()
+    expect(screen.getByLabelText(copy.title).getAttribute('placeholder')).toBe(copy.titleHint)
     expect(screen.getByRole('button', { name: copy.submit }).hasAttribute('disabled')).toBe(true)
     expect([zh.entry, zh.title, zh.description, en.entry, en.title, en.description]).toMatchInlineSnapshot(`
       [

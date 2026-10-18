@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-entitlement-policy",
   "description": "Per-tenant option entitlements and daily usage quotas: the narrowed value vocabularies a composition permits, shared by every consumer that offers a paid choice",
-  "version": "0.2.1-alpha.2",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },

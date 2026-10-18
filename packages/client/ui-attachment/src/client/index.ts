@@ -1,4 +1,4 @@
-/** Browser attachment plugin: fills conversation's composer and image slots. */
+/** Browser attachment plugin: composer entries and independently replaceable image galleries. */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComposerAttachmentPresentation } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-ui-trajectory/client'
 import { ComposerAttachments } from './ComposerAttachments.tsx'
-import { MessageImages } from './MessageImages.tsx'
+import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
 
 /** Services required by this presentation plugin. */
 export const inject = ['slots', 'conversation']
@@ -19,8 +19,14 @@ const ABSENT_PRESENTATION = {
   subscribe: () => () => {},
 }
 
-/** Register attachment presentation without exporting React components as package values. */
+/**
+ * Register composer attachments and the shared gallery with its domain adapters.
+ * @param ctx - client plugin context with the Slot registry.
+ */
 export function apply(ctx: ClientContext): void {
+  ctx.slots.registerFactory({
+    name: 'conversation.images.content', scope: 'root', locale: 'conversation',
+  }, MessageImagesContent)
   ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
     name: 'conversation.input.attachments',
     locale: 'conversation',
@@ -35,18 +41,16 @@ export function apply(ctx: ClientContext): void {
       },
     }),
   }, ComposerAttachments))
-  ctx.slots.inject('conversation.message.images', () => ctx.slots.register({
-    name: 'conversation.message.images',
-    locale: 'conversation',
+  ctx.slots.inject('conversation.chat.message.images', () => ctx.slots.register({
+    name: 'conversation.chat.message.images', priority: 100,
+  }, MessageImages))
+  ctx.slots.inject('conversation.chat.user.images', () => ctx.slots.register({
+    name: 'conversation.chat.user.images', priority: 100,
   }, MessageImages))
   ctx.slots.inject('conversation.trajectory.images', () => ctx.slots.register({
-    name: 'conversation.trajectory.images',
-    locale: 'conversation',
+    name: 'conversation.trajectory.images', priority: 100,
   }, MessageImages))
-  // The tool image gallery reuses the message gallery renderer: its owner
-  // carries the same images/loadImage/align share the message arm does.
   ctx.slots.inject('tool.call.images', () => ctx.slots.register({
-    name: 'tool.call.images',
-    locale: 'conversation',
+    name: 'tool.call.images', priority: 100,
   }, MessageImages))
 }

@@ -77,7 +77,7 @@ it('keeps nine workbook poses, source wording and marks in fixed presentation', 
     expect(design.master).toEqual({ asset: `master-${slot}.jpg`,
       role: ['01', '04', '05', '06'].includes(slot) ? 'person' : 'pose' })
     expect(design.identityFrom).toBeUndefined()
-    expect(design.photo?.overlay).toBe(`overlay-${slot}.png`)
+    expect(design.photo?.overlay).toBe(slot === '05' ? undefined : `overlay-${slot}.png`)
     expect(design.photo?.fit).toBe('cover')
     expect(design.photo?.left).toBe(0)
     expect(design.photo?.width).toBe(790)
@@ -100,38 +100,75 @@ it('keeps nine workbook poses, source wording and marks in fixed presentation', 
       expect(totalDifference / (info.height * (info.width - 1))).toBeGreaterThan(1.5)
     }
     expect(manifest.files[design.master!.asset]?.sha256).toBe(digest(master))
-    const overlay = await readFile(join(root, design.photo!.overlay!))
-    expect(await sharp(overlay).metadata()).toMatchObject({ width: 790, height, format: 'png' })
-    expect(manifest.files[design.photo!.overlay!]?.sha256).toBe(digest(overlay))
-    const sourcePixels = await sharp(await readFile(join(root, page.layers[1]!.asset)))
-      .ensureAlpha().raw().toBuffer()
-    const overlayPixels = await sharp(overlay).ensureAlpha().raw().toBuffer()
-    let fixedPixels = 0
-    let replaceablePixels = 0
-    let fixedDifference = 0
-    for (let offset = 0; offset < overlayPixels.length; offset += 4) {
-      const alpha = overlayPixels[offset + 3]!
-      if (alpha >= 254) {
-        fixedPixels += 1
-        for (let channel = 0; channel < 3; channel += 1) {
-          fixedDifference += Math.abs(overlayPixels[offset + channel]! - sourcePixels[offset + channel]!)
+    if (slot === '05') {
+      expect([design.photo!.top, design.photo!.height, design.photo!.background]).toEqual([27, 1079, '#ffffff'])
+      expect(design.photo!.top + design.photo!.height).toBe(height)
+      expect(manifest.files['overlay-05.png']).toBeUndefined()
+    } else {
+      const overlay = await readFile(join(root, design.photo!.overlay!))
+      expect(await sharp(overlay).metadata()).toMatchObject({ width: 790, height, format: 'png' })
+      expect(manifest.files[design.photo!.overlay!]?.sha256).toBe(digest(overlay))
+      const sourcePixels = await sharp(await readFile(join(root, page.layers[1]!.asset)))
+        .ensureAlpha().raw().toBuffer()
+      const overlayPixels = await sharp(overlay).ensureAlpha().raw().toBuffer()
+      let fixedPixels = 0
+      let replaceablePixels = 0
+      let fixedDifference = 0
+      let leftHeaderPixels = 0
+      let centerHeaderPixels = 0
+      let rightHeaderPixels = 0
+      let outsideHeaderPixels = 0
+      let fixedLeftTitlePixels = 0
+      let sourceGlyphAlignedPixels = 0
+      for (let offset = 0; offset < overlayPixels.length; offset += 4) {
+        const alpha = overlayPixels[offset + 3]!
+        if (alpha >= 254) {
+          fixedPixels += 1
+          for (let channel = 0; channel < 3; channel += 1) {
+            fixedDifference += Math.abs(overlayPixels[offset + channel]! - sourcePixels[offset + channel]!)
+          }
+        }
+        if (alpha <= 1) replaceablePixels += 1
+        if (slot === '01' && alpha > 0) {
+          const pixel = offset / 4
+          const x = pixel % 790
+          const y = Math.floor(pixel / 790)
+          if (y >= 210) outsideHeaderPixels += 1
+          if (x < 290) leftHeaderPixels += 1
+          if (x >= 290 && x < 580) centerHeaderPixels += 1
+          if (x >= 580) rightHeaderPixels += 1
+          if (alpha >= 254 && x < 290 && y < 210) {
+            fixedLeftTitlePixels += 1
+            const sourceLuminance = (sourcePixels[offset]! + sourcePixels[offset + 1]! +
+              sourcePixels[offset + 2]!) / 3
+            if (sourceLuminance < 120) sourceGlyphAlignedPixels += 1
+          }
         }
       }
-      if (alpha <= 1) replaceablePixels += 1
-    }
-    expect(fixedPixels).toBeGreaterThan(1000)
-    expect(replaceablePixels).toBeGreaterThan(50_000)
-    expect(fixedDifference / (fixedPixels * 3)).toBeLessThan(2)
-    const fixedHeaderHeights: Readonly<Record<string, number>> = {
-      '01': 210, '03': 380, '04': 176, '05': 27, '06': 46, '07': 208, '08': 65,
-    }
-    const fixedHeaderHeight = fixedHeaderHeights[slot]
-    if (fixedHeaderHeight !== undefined) {
-      let minimumHeaderAlpha = 255
-      for (let offset = 3; offset < 790 * fixedHeaderHeight * 4; offset += 4) {
-        minimumHeaderAlpha = Math.min(minimumHeaderAlpha, overlayPixels[offset]!)
+      expect(fixedPixels).toBeGreaterThan(1000)
+      expect(replaceablePixels).toBeGreaterThan(50_000)
+      if (slot === '01') {
+        expect(fixedPixels).toBeLessThan(10_000)
+        expect(leftHeaderPixels).toBeGreaterThan(1000)
+        expect(rightHeaderPixels).toBeGreaterThan(1000)
+        expect(centerHeaderPixels).toBe(0)
+        expect(outsideHeaderPixels).toBe(0)
+        expect(fixedLeftTitlePixels).toBeGreaterThan(1000)
+        expect(sourceGlyphAlignedPixels / fixedLeftTitlePixels).toBeGreaterThan(0.8)
+      } else {
+        expect(fixedDifference / (fixedPixels * 3)).toBeLessThan(2)
+        const fixedHeaderHeights: Readonly<Record<string, number>> = {
+          '03': 380, '04': 176, '06': 46, '07': 208, '08': 65,
+        }
+        const fixedHeaderHeight = fixedHeaderHeights[slot]
+        if (fixedHeaderHeight !== undefined) {
+          let minimumHeaderAlpha = 255
+          for (let offset = 3; offset < 790 * fixedHeaderHeight * 4; offset += 4) {
+            minimumHeaderAlpha = Math.min(minimumHeaderAlpha, overlayPixels[offset]!)
+          }
+          expect(minimumHeaderAlpha).toBe(255)
+        }
       }
-      expect(minimumHeaderAlpha).toBe(255)
     }
     const prompt = buildModelPrompt(template, slot, 0, design.photo!.width, design.photo!.height)
     expect(prompt).not.toContain(page.originalPrompt)
@@ -240,6 +277,17 @@ it('renders all nine photographs with distributed portraits and hero details', a
       .extract({ left: 4, top: 4, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
     expect(page02Corner[0]).toBeLessThan(210)
     expect(page02Corner[1]).toBeLessThan(160)
+    const page05 = sharp(join(stage, 'images', 'colours_05.jpg'))
+    const page05Border = await page05.clone()
+      .extract({ left: 395, top: 13, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
+    const page05Photo = await page05.clone()
+      .extract({ left: 100, top: 500, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
+    const generatedPixel = await sharp(samples[0]!.bytes)
+      .extract({ left: 40, top: 50, width: 1, height: 1 }).removeAlpha().raw().toBuffer()
+    expect([...page05Border].every(channel => channel > 245)).toBe(true)
+    for (let channel = 0; channel < 3; channel += 1) {
+      expect(Math.abs(page05Photo[channel]! - generatedPixel[channel]!)).toBeLessThan(10)
+    }
     const requests = generate.mock.calls.map(([request]) => request)
     expect(requests).toHaveLength(9)
     const productReferences = await Promise.all(samples.map(async ({ bytes }) =>

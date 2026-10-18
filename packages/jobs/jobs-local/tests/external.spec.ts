@@ -67,7 +67,7 @@ describe('external job providers', () => {
       run: () => ({ cancel() {}, done: done.promise }) })
     expect(() => local()).toThrow('(limit: 1)')
     durable.settle(id, agent.id)
-    expect(local()).toBe('bash-1')
+    expect(local()).toMatch(/^bash-[0-9a-f]{16}$/)
     const next = durable.seed('durable-test-after-local', agent.id)
     const started = vi.spyOn(durable.provider, 'start')
     expect(() => ctx.jobs.start({ id: next, kind: 'durable-test', label: 'main', owner: agent.id,

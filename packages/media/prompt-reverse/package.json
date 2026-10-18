@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-prompt-reverse",
   "description": "Reverse-prompt kernel: one OpenAI-compatible chat-completions call shared by the image_to_prompt and video_to_prompt tools",
-  "version": "0.2.1-alpha.2",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },

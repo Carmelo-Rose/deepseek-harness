@@ -41,6 +41,8 @@ const modelSlotSchema = z.object({
   /** Generated page supplying person identity only; cannot be combined with a master. */
   identityFrom: z.string().regex(/^\d{2}$/u).optional(),
   color: z.enum(['distributed', 'hero']).optional(),
+  /** Crop original product references to the measured article extent for this page. */
+  cropProductReferences: z.boolean().optional(),
   photo: photoSchema.optional(),
 })
 

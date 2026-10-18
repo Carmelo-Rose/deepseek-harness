@@ -2,7 +2,7 @@
 /** Simplified Chinese dictionary; owns the complete key set. */
 export const zh = {
   entry: '提需求', title: '需求标题', description: '需求描述', close: '关闭', submit: '提交需求', submitting: '正在提交…',
-  disclosure: '标题和描述将直接发送到服务管理员配置的项目 GitHub Issue，公开仓库中的内容对所有人可见。请勿填写隐私或凭据；不会自动附带会话、日志、身份或附件',
+  titleHint: '例如：商品套图支持批量导出', descriptionHint: '例如：希望一次选中多个商品，直接批量导出全部套图，不用逐个下载',
   success: '需求已创建', view: '查看 GitHub Issue',
   recover: '恢复编辑', reconcile: '我已核对项目 GitHub Issues，将只提交新的需求。恢复编辑保留原文，不会自动提交或重试原请求',
   'error.invalid': '请填写标题和描述，并检查长度限制',
@@ -20,7 +20,7 @@ export type FeatureRequestKey = keyof typeof zh
 /** English dictionary checked against the Chinese key set. */
 export const en = {
   entry: 'Request a feature', title: 'Request title', description: 'Request description', close: 'Close', submit: 'Submit request', submitting: 'Submitting…',
-  disclosure: 'Your title and description go directly to a GitHub Issue in the project repository configured by the service administrator. Public repository content is visible to everyone. Exclude private data and credentials; no conversation, logs, identity, or attachments are added automatically.',
+  titleHint: 'e.g. Batch export for product image sets', descriptionHint: 'e.g. I would like to select several products and export all their image sets at once instead of downloading one by one',
   success: 'Request created', view: 'View GitHub Issue',
   recover: 'Resume editing', reconcile: 'I have checked the project GitHub Issues and will submit only a new request. Resuming editing retains the content and does not submit or retry the original request automatically.',
   'error.invalid': 'Enter a title and description within the length limits.',

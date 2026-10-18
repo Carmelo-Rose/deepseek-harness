@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-video-to-prompt",
   "description": "Model-facing video_to_prompt tool: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through a configurable omni API",
-  "version": "0.2.1-alpha.2",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },

@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: e4da393fe7c10630
-  zh: 77e8ca5ba09956e1
+  en: 27d8f1551399ef35
+  zh: bd157fe219ac74a7
 /tool-schema-catalog/deepseek-ai-dsh-tool-script-cut:
   en: d98c5929f5a7cd29
   zh: d98c5929f5a7cd29
@@ -21,8 +21,14 @@
   en: e0143916bb634762
   zh: e0143916bb634762
 /tool-schema-catalog/deepseek-ai-dsh-plugin-manager/plugin-manager:
-  en: ab4d1e7f7aa435b5
-  zh: 70af9245b9b98039
+  en: 2fbe2e5b88e81a54
+  zh: a9de46c13bda53d8
+/tool-schema-catalog/deepseek-ai-dsh-plugin-market:
+  en: 1ec7b4cbc3d98e28
+  zh: 1ec7b4cbc3d98e28
+/tool-schema-catalog/deepseek-ai-dsh-plugin-market/plugin-market:
+  en: ecb8ee73c7bc68b8
+  zh: 59af75c81d7d529d
 /tool-schema-catalog/deepseek-ai-dsh-mcp-resources:
   en: dd78bd55ec83a539
   zh: dd78bd55ec83a539
@@ -66,8 +72,8 @@
   en: 76fbbf0fe38aef10
   zh: 76fbbf0fe38aef10
 /tool-schema-catalog/deepseek-ai-dsh-tools/run-code:
-  en: 2cfa8042a920b191
-  zh: bbd0aae394fb3806
+  en: a2368a9d8136276e
+  zh: d1a4918fc45a7c87
 /tool-schema-catalog/deepseek-ai-dsh-plan-mode:
   en: b500b530845e26a9
   zh: b500b530845e26a9
@@ -339,14 +345,14 @@
   en: 7d3b55c28cb5ef00
   zh: 7d3b55c28cb5ef00
 /tool-schema-catalog/deepseek-ai-dsh-tool-image-to-prompt/image-to-prompt:
-  en: 16270c55a8efb6b4
-  zh: 16270c55a8efb6b4
+  en: 68d50b5ffb3c137e
+  zh: 68d50b5ffb3c137e
 /tool-schema-catalog/deepseek-ai-dsh-tool-video-to-prompt:
   en: 5a77607297ebcec1
   zh: 5a77607297ebcec1
 /tool-schema-catalog/deepseek-ai-dsh-tool-video-to-prompt/video-to-prompt:
-  en: 1966ea08ed3b6fc1
-  zh: d4a9899503d5958a
+  en: d008eee4b18e9f79
+  zh: 71b41f0e9991902b
 /tool-schema-catalog/deepseek-ai-dsh-tool-generate-image:
   en: 05d7810b2450c72b
   zh: 05d7810b2450c72b

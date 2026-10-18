@@ -62,7 +62,7 @@ export interface JobChunk {
  * stream all consume this one shape.
  */
 export interface JobView {
-  /** Stable job identity; process-local registries issue `<kind>-N`. */
+  /** Stable job identity; process-local registries issue `<kind>-<short-uuid>`. */
   readonly id: JobId
   /**
    * The producer kind the job was registered with: a Host-registered

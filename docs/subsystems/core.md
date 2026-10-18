@@ -334,11 +334,19 @@ type PreStepDecision =
   }
 ```
 
-`agent/request-error` runs after a failed model step closes and before its turn closes. Listeners can repair durable state or await policy work while the failed turn's signal is still live. A handling listener returns `{ kind: 'retry' }` without calling `next()`; the default `undefined` leaves the failure terminal.
+`agent/request-error` runs after a failed model step closes and before its turn closes. Listeners can repair durable state or await policy work while the signal is live. A handling listener returns `{ kind: 'retry' }` without calling `next()`; the default `undefined` leaves the failure terminal. A retry action may include an absolute Unix-time millisecond `deadline`; the loop applies the earliest deadline to the remaining attempts in that step, aborts their preparation and model request signal at expiry, and reports the latest model failure. Caller cancellation remains distinct.
 
 ```ts type-equiv
 /** Action returned by a listener that owns model-request recovery. */
-type RequestErrorAction = { kind: 'retry' } | undefined
+type RequestErrorAction = {
+  kind: 'retry'
+  /**
+   * Optional absolute Unix-time deadline, in milliseconds, for retries in this
+   * step. The loop retains the earliest supplied deadline, aborts later request
+   * preparation and streaming at expiry, and reports the latest model failure.
+   */
+  deadline?: number
+} | undefined
 ```
 
 `agent/pre-step` is the only waterfall listener chain before request derivation. `agent/turn-stopping` runs when a turn has no tool or steering continuation, before one final steering drain.
@@ -564,7 +572,9 @@ serviceFor<K extends string & keyof Context>(agent: { ctx: Context }, name: K): 
  */
 async recompose(ctx: Context, id: string): Promise<AgentPreset>
 
-/** Select a preset before a session starts its first turn.
+/** Select a preset before a session starts its first turn. A Session whose
+ * log records the preset and whose Agent runs its current revision keeps its
+ * composition; nothing is logged or announced.
  * @param agent Target Agent.
  * @param agentPreset Requested identity.
  * @returns Committed preset identity.
@@ -974,7 +984,7 @@ Replace the frozen call configuration. `await next()` yields the config the mach
  * @param payload.agent - the agent making the model call.
  * @param payload.turn - the open turn number.
  * @param payload.step - the step whose request this is.
- * @param payload.signal - the current turn's explicit abort signal.
+ * @param payload.signal - the turn signal, also aborted when an active retry deadline expires.
  * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.
  * @mode waterfall
 */
@@ -989,21 +999,24 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
 
 #### `agent/request-error` — waterfall
 
-Handle one failed model-request attempt before the loop retries or closes its step. A listener returns `{ kind: 'retry' }` without calling `next()` when it owns recovery, or calls `next()` to delegate. The default `undefined` leaves the failure terminal.
+Handle one failed model-request attempt before the loop retries or closes its step. A listener returns `{ kind: 'retry' }` without calling `next()` when it owns recovery, or calls `next()` to delegate. A retry action may include an absolute Unix-time deadline in milliseconds; the loop applies the earliest supplied value to later attempts in the same step and preserves the latest provider failure if the deadline aborts one. The default `undefined` leaves the failure terminal.
 
 ```ts cordis-catalog
 /**
  * Handle one failed model-request attempt before the loop retries or closes
  * its step. A listener returns `{ kind: 'retry' }` without calling `next()`
- * when it owns recovery, or calls `next()` to delegate. The default
- * `undefined` leaves the failure terminal.
+ * when it owns recovery, or calls `next()` to delegate. A retry action may
+ * include an absolute Unix-time deadline in milliseconds; the loop applies
+ * the earliest supplied value to later attempts in the same step and
+ * preserves the latest provider failure if the deadline aborts one. The
+ * default `undefined` leaves the failure terminal.
  * @param payload.agent - the agent whose request failed.
  * @param payload.turn - the turn containing the failed request.
  * @param payload.step - the step containing the failed request attempt.
  * @param payload.provider - the provider selected for the failed request.
  * @param payload.failure - serializable facts normalized at the final adapter boundary.
  * @param payload.retryPolicy - the policy of the adapter registration that served the failed request.
- * @param payload.signal - the turn abort signal.
+ * @param payload.signal - the turn signal, also aborted when an active retry deadline expires.
  * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.
  * @mode waterfall
  */

@@ -119,7 +119,15 @@ export type PreStepDecision =
   }
 
 /** Action returned by a listener that owns model-request recovery. */
-export type RequestErrorAction = { kind: 'retry' } | undefined
+export type RequestErrorAction = {
+  kind: 'retry'
+  /**
+   * Optional absolute Unix-time deadline, in milliseconds, for retries in this
+   * step. The loop retains the earliest supplied deadline, aborts later request
+   * preparation and streaming at expiry, and reports the latest model failure.
+   */
+  deadline?: number
+} | undefined
 
 /** Why a session lifecycle began; seeded creates are `startup`, while persisted loads are `resume`. */
 export type SessionStartSource = 'startup' | 'resume' | 'clear' | 'compact'
@@ -337,7 +345,7 @@ declare module '@deepseek-ai/cordis' {
      * @param payload.agent - the agent making the model call.
      * @param payload.turn - the open turn number.
      * @param payload.step - the step whose request this is.
-     * @param payload.signal - the current turn's explicit abort signal.
+     * @param payload.signal - the turn signal, also aborted when an active retry deadline expires.
      * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.
      * @mode waterfall
     */
@@ -345,15 +353,18 @@ declare module '@deepseek-ai/cordis' {
     /**
      * Handle one failed model-request attempt before the loop retries or closes
      * its step. A listener returns `{ kind: 'retry' }` without calling `next()`
-     * when it owns recovery, or calls `next()` to delegate. The default
-     * `undefined` leaves the failure terminal.
+     * when it owns recovery, or calls `next()` to delegate. A retry action may
+     * include an absolute Unix-time deadline in milliseconds; the loop applies
+     * the earliest supplied value to later attempts in the same step and
+     * preserves the latest provider failure if the deadline aborts one. The
+     * default `undefined` leaves the failure terminal.
      * @param payload.agent - the agent whose request failed.
      * @param payload.turn - the turn containing the failed request.
      * @param payload.step - the step containing the failed request attempt.
      * @param payload.provider - the provider selected for the failed request.
      * @param payload.failure - serializable facts normalized at the final adapter boundary.
      * @param payload.retryPolicy - the policy of the adapter registration that served the failed request.
-     * @param payload.signal - the turn abort signal.
+     * @param payload.signal - the turn signal, also aborted when an active retry deadline expires.
      * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.
      * @mode waterfall
      */

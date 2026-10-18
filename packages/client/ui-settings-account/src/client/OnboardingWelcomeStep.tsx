@@ -3,7 +3,10 @@ import type { RefObject } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
 import { OnboardingIllustration } from './OnboardingIllustration.tsx'
-import { welcomeArt, welcomeArtDark, welcomeArtZh, welcomeArtZhDark } from './contract/onboarding-art.ts'
+import art from './assets/onboarding-welcome.webp'
+import artDark from './assets/onboarding-welcome-dark.webp'
+import artZh from './assets/onboarding-welcome-zh.webp'
+import artZhDark from './assets/onboarding-welcome-zh-dark.webp'
 import css from './DesktopOnboarding.module.css'
 
 /** @param props - localized content, focus target and navigation. @returns the welcome step. */
@@ -19,7 +22,7 @@ export function OnboardingWelcomeStep({ t, locale, heading, busy, onStart }: Pic
       <Button variant="primary" className={`${css.action} ${css.start}`} disabled={busy} onClick={onStart}>{t('onboardingStart')}</Button>
     </div>
     <div className={css.welcomeIllustration} aria-hidden="true">
-      <OnboardingIllustration className={css.welcomeArtwork} src={locale === 'zh' ? welcomeArtZh : welcomeArt} darkSrc={locale === 'zh' ? welcomeArtZhDark : welcomeArtDark} />
+      <OnboardingIllustration className={css.welcomeArtwork} src={locale === 'zh' ? artZh : art} darkSrc={locale === 'zh' ? artZhDark : artDark} />
     </div>
   </div>
 }

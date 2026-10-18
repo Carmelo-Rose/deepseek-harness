@@ -87,7 +87,7 @@ it('keeps omitted and false flags byte-identical and describes the full padded c
   expect(prompt).not.toContain('Output ratio 790:1226.')
 })
 
-it('uses a padded master alone and restores a real PNG before applying the fixed page overlay', async () => {
+it.each([false, true])('pads only the master and restores fixed PNG pixels with product cropping %s', async (cropProductReferences) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-reference-frame-'))
   roots.push(root)
   const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-heart-u-v1/', import.meta.url)))
@@ -104,14 +104,15 @@ it('uses a padded master alone and restores a real PNG before applying the fixed
     for (let x = changedArea.left; x < changedArea.left + changedArea.width; x += 1) overlayPixels[(y * 79 + x) * 4 + 3] = 0
   }
   const overlay = await sharp(overlayPixels, { raw: { width: 79, height: 122, channels: 4 } }).png().toBuffer()
-  const product = await image(21, 13, '#aa2255')
+  const product = await image(100, 100, '#aa2255')
   await writeFile(join(root, 'source-01.png'), source)
   await writeFile(join(root, 'master.png'), source)
   await writeFile(join(root, 'mask-01.png'), await image(79, 122, '#ffffff'))
   await writeFile(join(root, 'overlay.png'), overlay)
   await writeFile(join(root, 'product.png'), product)
   const template: ProductTemplate = { ...unbranded, version: 'reference-frame-v1', supportedRanges: ['images'], fixedSlots: {},
-    modelSlots: { '01': { framing: 'Keep every object in place.', master: { asset: 'master.png', role: 'pose', padToAspectRatio: true },
+    modelSlots: { '01': { framing: 'Keep every object in place.', cropProductReferences,
+      master: { asset: 'master.png', role: 'pose', padToAspectRatio: true },
       photo: { left: 0, top: 0, width: 79, height: 122, fit: 'cover', background: '#ffffff', overlay: 'overlay.png' } } },
     detail: { ...detail, outputFormat: 'png', preview: 'source-01.png', slots: [['01', 79, 122, 'model']],
       frame: { margin: 0, background: '#ffffff' } }, approvedModel: PRODUCT_DETAIL_MODEL,
@@ -129,7 +130,7 @@ it('uses a padded master alone and restores a real PNG before applying the fixed
     result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }],
       succeeded: 1, failed: 0, stopped: false, model: PRODUCT_DETAIL_MODEL }) }))
   const metric: SourceMetric = { lab: [50, 0, 0], coverage: 0.5, edgeRatio: 0,
-    box: { left: 0, top: 0, width: 1, height: 1 } }
+    box: { left: 0.3, top: 0.2, width: 0.4, height: 0.5 } }
   const master = join(root, 'product.png')
   const representative = { path: master, metric }
   const input = { template: accepted, templateRoot: root, stagingRoot: root, baseName: 'hat',
@@ -144,7 +145,9 @@ it('uses a padded master alone and restores a real PNG before applying the fixed
   if (typeof paddedData !== 'string') throw new Error('expected a master data URL')
   const paddedReference = Buffer.from(paddedData.split(',')[1]!, 'base64')
   expect(await sharp(paddedReference).metadata()).toMatchObject({ width: 79, height: 141 })
-  const expectedProduct = await sharp(product).jpeg({ quality: 90 }).toBuffer()
+  const productImage = sharp(product)
+  const expectedProduct = await (cropProductReferences
+    ? productImage.extract({ left: 26, top: 16, width: 48, height: 58 }) : productImage).jpeg({ quality: 90 }).toBuffer()
   expect(request.referenceImages?.[1]).toBe(`data:image/jpeg;base64,${expectedProduct.toString('base64')}`)
   const output = await readFile(join(root, 'images/hat_01.png'))
   expect(await sharp(output).metadata()).toMatchObject({ width: 79, height: 122, format: 'png' })

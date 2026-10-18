@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkPackage, resolveClientImport } from './verify-client-domain-graph.ts'
+import { checkPackage, isAssetImport, resolveClientImport } from './verify-client-domain-graph.ts'
 
 /** One throwaway `src/client` tree; every case lays out its own files. */
 const roots: string[] = []
@@ -43,6 +43,28 @@ describe('client domain layering policy', () => {
     })
 
     expect(checkPackage('fixture', clientDir)).toEqual([])
+  })
+
+  it('lets any layer import static artwork from an assets directory', () => {
+    const clientDir = layOut({
+      'OnboardingStep.tsx': "import welcome from './assets/welcome.webp'",
+      'html/HtmlBody.tsx': "import badge from '../assets/badge.svg?url'",
+    })
+
+    expect(checkPackage('fixture', clientDir)).toEqual([])
+  })
+
+  it('still rejects a code module imported from an assets directory', () => {
+    const clientDir = layOut({ 'OnboardingStep.tsx': "import { art } from './assets/index.ts'" })
+
+    expect(checkPackage('fixture', clientDir)).toEqual([
+      {
+        file: 'fixture/src/client/OnboardingStep.tsx',
+        imported: './assets/index.ts',
+        reason: 'top-level non-assembly file imports domain "assets" (only apply/index may assemble)',
+      },
+    ])
+    expect(isAssetImport('../queue/store')).toBe(false)
   })
 
   it('rejects a domain importing a sibling domain directly', () => {

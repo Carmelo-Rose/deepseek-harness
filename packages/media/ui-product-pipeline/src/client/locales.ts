@@ -87,7 +87,7 @@ export const zh = {
   // Detail template catalog, shelved by brand and category.
   'template.aria': '详情模板',
   'template.choose': '未选择',
-  'template.group': '模板——{brand}-{category}',
+  'template.group': '{brand}-{category}',
   'template.language': 'zh',
   'template.refresh': '刷新模板',
   'template.retry': '重试',
@@ -236,7 +236,7 @@ export const en = {
 
   'template.aria': 'Detail template',
   'template.choose': 'None selected',
-  'template.group': 'Template — {brand} {category}',
+  'template.group': '{brand} {category}',
   'template.language': 'en',
   'template.refresh': 'Refresh templates',
   'template.retry': 'Retry',

@@ -95,6 +95,10 @@ const standard = {
   usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** Everything one bench may override; the rest comes from the fixtures above. */
@@ -474,7 +478,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('详情图'))
 
     expect(await screen.findByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
-    expect(screen.getByText('模板——型麦-IT棒球帽')).toBeTruthy()
+    expect(screen.getByText('型麦-IT棒球帽')).toBeTruthy()
     const beta = screen.getByText('Beta 实验模板（4）').closest('details')
     expect(beta).toHaveProperty('open', false)
     fireEvent.click(screen.getByText('Beta 实验模板（4）'))

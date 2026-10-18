@@ -1,0 +1,13 @@
+version: 1
+scenario: scarf-pierre-detail
+profile: headless
+composition: product-template-range
+recording: authored
+header:
+  class: hat-detail-order
+replay:
+  override: true
+environment:
+  TOOLBOX_TOKEN: snapshot-toolbox-key
+workspace:
+  final: true

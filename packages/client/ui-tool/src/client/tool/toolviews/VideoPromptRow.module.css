@@ -59,15 +59,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Fallback action bar for an answer whose formatting drifted past the parser:
-   no modules were built, so one copy action stands in for them. */
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 0 0 28px;
-}
-
 .copyButton {
   flex: none;
   white-space: nowrap;

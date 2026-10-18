@@ -89,8 +89,7 @@ function VideoPromptModule({ title, copyText, copyLabel, actions, t, children }:
  * carries the reusable generation prompt.
  *
  * A completion whose formatting drifted past the parser leaves both blocks
- * empty; the row then falls back to a single copy action over the whole
- * answer, so the user is never left without a way to take the output.
+ * empty; a pinned module then shows the whole answer with a copy action.
  * @param props - Tool call lifecycle data and the conversation locale seat.
  * @returns The video-to-prompt tool row.
  */
@@ -104,9 +103,7 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
   const hasSummary = summary.length > 0
   // When the two product modules are present, hide the ToolRow expanded
   // bilingual dump — the modules already show the Chinese product view.
-  const showModules = hasSummary || hasStoryboard
-  // Falls back to the full answer when the vendor's formatting drifted past
-  // the parser: the copy action must still hand the user something usable.
+  const showModules = hasSummary && hasStoryboard
   const fallbackText = showModules ? null : output
   const suffix = card === null || card.shots.length === 0
     ? null
@@ -128,56 +125,47 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
         summary={model.summary}
         summarySuffix={suffix}
         bodyRaw={model.bodyRaw}
-        output={showModules ? null : model.output}
+        output={model.state === 'ok' ? null : model.output}
         errorSummary={model.errorSummary}
         state={model.state}
         inspect={inspect}
       />
       {showModules && (
         <div className={css.modules}>
-          {hasSummary && (
-            <VideoPromptModule
-              title={t('videoPrompt.module.summary')}
-              copyText={summary}
-              copyLabel={t('videoPrompt.copy.summary')}
-              actions={renderSlot('tool.call.videoPrompt.actions', {
-                prompt: card !== null && card.reusablePrompt.length > 0 ? card.reusablePrompt : summary,
-              })}
+          <VideoPromptModule
+            title={t('videoPrompt.module.summary')}
+            copyText={summary}
+            copyLabel={t('videoPrompt.copy.summary')}
+            actions={renderSlot('tool.call.videoPrompt.actions', {
+              prompt: card.reusablePrompt.length > 0 ? card.reusablePrompt : summary,
+            })}
+            t={t}
+          >
+            <VideoSummaryBody
+              display={card.summaryDisplay}
+              fallback={summary}
               t={t}
-            >
-              <VideoSummaryBody
-                display={card === null
-                  ? {
-                    visualStyle: '',
-                    audioStyle: '',
-                    anchors: '',
-                    reusablePrompt: '',
-                    hasLabeledFields: false,
-                  }
-                  : card.summaryDisplay}
-                fallback={summary}
-                t={t}
-              />
-            </VideoPromptModule>
-          )}
-          {card !== null && hasStoryboard && (
-            <VideoPromptModule
-              title={t('videoPrompt.module.storyboard')}
-              copyText={storyboard.length > 0 ? storyboard : (output ?? '')}
-              copyLabel={t('videoPrompt.copy.storyboard')}
-              t={t}
-            >
-              {card.shots.length > 0
-                ? <VideoShotTable card={card} t={t} />
-                : <p className={css.prose}>{storyboard}</p>}
-            </VideoPromptModule>
-          )}
+            />
+          </VideoPromptModule>
+          <VideoPromptModule
+            title={t('videoPrompt.module.storyboard')}
+            copyText={storyboard.length > 0 ? storyboard : (output ?? '')}
+            copyLabel={t('videoPrompt.copy.storyboard')}
+            t={t}
+          >
+            {card.shots.length > 0
+              ? <VideoShotTable card={card} t={t} />
+              : <p className={css.prose}>{storyboard}</p>}
+          </VideoPromptModule>
         </div>
       )}
       {fallbackText !== null && fallbackText.length > 0 && (
-        <div className={css.actions}>
-          <PromptCopyButton text={fallbackText} label={t('copy')} t={t} />
-          {renderSlot('tool.call.videoPrompt.actions', { prompt: fallbackText })}
+        <div className={css.modules}>
+          <VideoPromptModule title={t('videoPrompt.module.summary')} copyText={fallbackText}
+            copyLabel={t('copy')} t={t}
+            actions={renderSlot('tool.call.videoPrompt.actions', { prompt: fallbackText })}>
+            <p className={css.prose}>{fallbackText}</p>
+          </VideoPromptModule>
         </div>
       )}
     </div>
