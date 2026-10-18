@@ -104,7 +104,7 @@ describe('productPipeline Remote', () => {
     fiber = mounted.fiber
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
-    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['capabilities', 'commitUpload', 'discardUpload', 'templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel', 'listCandidates', 'listTemplates'])
+    expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['capabilities', 'templateDrafts', 'createTemplateDraft', 'updateTemplateDraft', 'submitTemplateDraft', 'previewTemplatePage', 'resumeTemplateDraft', 'commitUpload', 'discardUpload', 'templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel', 'listCandidates', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -476,7 +476,7 @@ describe('productPipeline uploads', () => {
     root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
     const driveOnly = await mount({ sourceRoot: root, detailRoot: root })
     expect(driveOnly.ctx.productPipeline.capabilities({})).toEqual({ upload: null, downloadRoute: 'api/product-pipeline/download',
-      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5' })
+      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5', templateAuthoring: null })
     expect(driveOnly.ctx.productPipeline.delivery).toBe('path')
     await driveOnly.fiber.dispose()
 
@@ -485,6 +485,7 @@ describe('productPipeline uploads', () => {
       mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5',
       upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 52_428_800, maxFiles: 3 },
       downloadRoute: 'api/product-pipeline/download',
+      templateAuthoring: null,
     })
     expect(mounted.ctx.productPipeline.delivery).toBe('download')
     expect(mounted.ctx.productPipeline.downloadHref(`${UPLOAD_FOLDER}/p1`))

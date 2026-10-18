@@ -233,7 +233,7 @@ describe('the per-slot report budget', () => {
     // Short field lines, so the declaration's own truncation still leaves more
     // lines than the budget: an owner share carrying a whole subsystem is the
     // first runaway the budget names.
-    const fields = Array.from({ length: 200 }, (_, i) => `  f${String(i)}: string`)
+    const fields = Array.from({ length: 300 }, (_, i) => `  ${i.toString(36)}: T`)
     const subsystem = new Map<string, TypeDeclaration>([['DemoOwnerProps', {
       name: 'DemoOwnerProps',
       text: `/** Owner share. */\nexport interface DemoOwnerProps {\n${fields.join('\n')}\n}`,

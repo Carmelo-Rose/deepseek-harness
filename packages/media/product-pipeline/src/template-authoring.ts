@@ -280,6 +280,12 @@ function assertEditing(draft: TemplateDraft): void {
   }
 }
 
+/** Editable draft whose page checklist the business already submitted. */
+function assertConfirmed(draft: TemplateDraft): void {
+  assertEditing(draft)
+  if (draft.confirmedAt === undefined) throw new TemplateAuthoringError('product-pipeline: business must submit the page checklist first')
+}
+
 function orderedPages(pages: UpdateTemplateDraft['pages']): void {
   if (pages.length < 1 || pages.length > 99 || pages.some((page, index) =>
     page.slot !== String(index + 1).padStart(2, '0'))) {
@@ -523,10 +529,7 @@ export class TemplateAuthoringStore {
     holeBytes?: Uint8Array): Promise<TemplateDraft> {
     this.requireReviewer(reviewerToken)
     return await this.lock(id, async () => {
-      const previous = await this.get(id)
-      assertEditing(previous)
-      const page = requirePage(previous, slot)
-      if (previous.confirmedAt === undefined) throw new TemplateAuthoringError('product-pipeline: business must submit the page checklist first')
+      const { previous, page } = await this.confirmedPage(id, slot)
       const { width, height } = page
       if (!page.sourceReady || width === undefined || height === undefined) {
         throw new TemplateAuthoringError('product-pipeline: upload this page before editing its mask')
@@ -605,10 +608,7 @@ export class TemplateAuthoringStore {
   async saveMaster(id: string, slot: string, bytes: Uint8Array, reviewerToken: string): Promise<TemplateDraft> {
     this.requireReviewer(reviewerToken)
     return await this.lock(id, async () => {
-      const previous = await this.get(id)
-      assertEditing(previous)
-      const page = requirePage(previous, slot)
-      if (previous.confirmedAt === undefined) throw new TemplateAuthoringError('product-pipeline: business must submit the page checklist first')
+      const { previous, page } = await this.confirmedPage(id, slot)
       if (!page.maskReady) throw new TemplateAuthoringError('product-pipeline: save this page\'s mask before uploading a reviewed master')
       const folder = this.draftFolder(id)
       const master = await greyPixels(bytes).catch((): never => {
@@ -754,8 +754,7 @@ export class TemplateAuthoringStore {
   async preparePreview(id: string, slot: string, sample = 1): Promise<TemplatePreviewRequest> {
     return await this.lock(id, async () => {
       const previous = await this.get(id)
-      assertEditing(previous)
-      if (previous.confirmedAt === undefined) throw new TemplateAuthoringError('product-pipeline: business must submit the page checklist first')
+      assertConfirmed(previous)
       if (!previous.sampleReady || previous.pages.some(page => !page.sourceReady || !page.maskReady)) {
         throw new TemplateAuthoringError('product-pipeline: upload every original, sample, and mask before preview')
       }
@@ -1012,6 +1011,20 @@ export class TemplateAuthoringStore {
         throw new TemplateAuthoringError('product-pipeline: category shelf labels or order disagree with published templates')
       }
     }
+  }
+
+  /**
+   * Load a confirmed, editable draft and one of its pages.
+   * @param id - draft UUID.
+   * @param slot - page ID.
+   * @returns the draft and the page.
+   */
+  private async confirmedPage(id: string, slot: string): Promise<{ previous: TemplateDraft; page: TemplateDraftPage }> {
+    const previous = await this.get(id)
+    assertEditing(previous)
+    const page = requirePage(previous, slot)
+    assertConfirmed(previous)
+    return { previous, page }
   }
 
   private requireReviewer(provided: string): void {

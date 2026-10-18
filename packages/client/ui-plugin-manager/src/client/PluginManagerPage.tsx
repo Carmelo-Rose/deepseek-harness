@@ -1081,7 +1081,7 @@ function InstallDialog({
         onClose={onClose}
         title={t(problem === null ? 'installConfirmedTitle' : 'installConfirmedRefused')}
         closeLabel={t('close')}
-        className={css.installDialog as string}
+        className={css.installDialog}
         footer={checking ? undefined : (
           <>
             <Button variant="outline" onClick={onClose}>{t('close')}</Button>

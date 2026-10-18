@@ -534,7 +534,7 @@ describe('scenario H: the command chip deletes whole', () => {
     expect(b.shell.snapshot.draft).toBe(' 发布')
     expect(b.view.container.querySelector('[data-composer-command]')).toBeNull()
     fireEvent.keyDown(b.textarea, { key: 'Enter' })
-    expect(b.sink).toHaveBeenCalledWith('发布', [], 'queue', expect.any(AbortSignal))
+    expect(b.sink).toHaveBeenCalledWith('发布', [], 'queue', expect.any(AbortSignal), anySinkProjection)
     expect(b.execute).not.toHaveBeenCalled()
   })
 
