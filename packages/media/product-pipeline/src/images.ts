@@ -22,8 +22,8 @@ import type {
   ImageGenerationRunOptions,
 } from '@deepseek-ai/dsh-image-generation'
 import { ASPECT_RATIOS, MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
-import { allocateModelSlots, measureColorPresence } from './classify.ts'
-import type { SourceClassification } from './classify.ts'
+import { allocateModelSlots, cropToProduct, measureColorPresence } from './classify.ts'
+import type { RelativeBox, SourceClassification } from './classify.ts'
 import { applyBrandMark, renderDetailPresentation, renderTiledDisplay } from './layouts.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
 import { runWithConcurrency } from './prepare.ts'
@@ -401,13 +401,19 @@ async function requestModelPhotograph(input: {
     height,
     input.parameters,
   )
-  const productPaths = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
-    .map(member => input.masterToOriginal.get(member.path) ?? member.path)
-  if (productPaths.length < 1) throw new Error('product-pipeline: model slot is missing product references')
+  const productSources = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
+  if (productSources.length < 1) throw new Error('product-pipeline: model slot is missing product references')
   const masterPaths = input.identityPath !== undefined ? [input.identityPath]
     : design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
-  const references = await Promise.all([...masterPaths, ...productPaths].slice(0, MAX_REFERENCE_IMAGES).map(async (file) => {
-    const bytes = await readFile(file)
+  const referenceSources: { file: string; box?: RelativeBox }[] = [
+    ...masterPaths.map(file => ({ file })),
+    ...productSources.map(member => ({
+      file: input.masterToOriginal.get(member.path) ?? member.path,
+      ...(design?.cropProductReferences === true ? { box: member.metric.box } : {}),
+    })),
+  ]
+  const references = await Promise.all(referenceSources.slice(0, MAX_REFERENCE_IMAGES).map(async ({ file, box }) => {
+    const bytes = box === undefined ? await readFile(file) : await cropToProduct(file, box, undefined, { lossless: true })
     const jpeg = await sharp(bytes).jpeg({ quality: 90 }).toBuffer()
     return `data:image/jpeg;base64,${jpeg.toString('base64')}`
   }))

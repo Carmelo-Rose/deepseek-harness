@@ -15,6 +15,8 @@ export interface TurnProcessSpec {
   readonly toolCallCount: number
   /** Tool calls whose configured name identifies a subagent delegation. */
   readonly subagentCount: number
+  /** Active rate-limit recovery, cleared when the provider returns visible progress or the Turn ends. */
+  readonly rateLimitRetry?: { readonly retry: number; readonly phase: 'waiting' | 'requesting' }
 }
 
 /**
@@ -49,6 +51,8 @@ export function sameTurnProcessSpec(left: TurnProcessSpec, right: TurnProcessSpe
     && left.messageCount === right.messageCount
     && left.toolCallCount === right.toolCallCount
     && left.subagentCount === right.subagentCount
+    && left.rateLimitRetry?.retry === right.rateLimitRetry?.retry
+    && left.rateLimitRetry?.phase === right.rateLimitRetry?.phase
 }
 
 /**

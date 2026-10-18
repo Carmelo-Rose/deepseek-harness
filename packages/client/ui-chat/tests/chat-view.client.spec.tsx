@@ -2312,8 +2312,11 @@ describe('ChatView', () => {
   })
 
   it('animates only the latest unresolved model retry', () => {
-    const retryNode = retry(2)
-    const nextRetry = { ...retry(3), turn: 2, retry: 2 }
+    const retryNode = { ...retry(2), failure: { code: 'RATE_LIMIT', message: 'HTTP 429: requests are limited' } }
+    const nextRetry = {
+      ...retry(3), turn: 2, retry: 2,
+      failure: { code: 'RATE_LIMIT', message: 'HTTP 429: requests are limited' },
+    }
     const context = {
       kind: 'context', seq: 4, time: 4_000, content: [], source: null,
       producer: { role: 'inject', label: null },
@@ -2323,14 +2326,14 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const disclosure = view.container.querySelector('details') as HTMLDetailsElement
     expect(disclosure.dataset.active).toBe('true')
-    expect(within(disclosure).getByRole('status').textContent).toBe('正在重试模型请求（1/2） · 1s')
+    expect(within(disclosure).getByRole('status').textContent).toBe('提供方限制了请求，正在重试（1/2） · 1s')
 
     act(() => {
       h.setChat({ nodes: [user(1, 'try'), nextRetry] })
     })
     expect(within(disclosure).getAllByRole('status')).toHaveLength(1)
     expect(view.container.querySelector('details')).toBe(disclosure)
-    expect(within(disclosure).getByRole('status').textContent).toBe('正在重试模型请求（2/2） · 1s')
+    expect(within(disclosure).getByRole('status').textContent).toBe('提供方限制了请求，正在重试（2/2） · 1s')
 
     act(() => {
       h.setChat({
@@ -2344,7 +2347,7 @@ describe('ChatView', () => {
       h.setSession({ running: false })
     })
     expect(disclosure.dataset.active).toBeUndefined()
-    expect(within(disclosure).getByRole('status').textContent).toBe('已重试模型请求（2/2） · 1s')
+    expect(within(disclosure).getByRole('status').textContent).toBe('已在提供方限流后重试（2/2） · 1s')
 
     act(() => {
       h.setChat({ nodes: [user(1, 'try'), { ...retry(6), retryState: 'cancelled' }] })
@@ -2374,6 +2377,22 @@ describe('ChatView', () => {
     expect(view.queryByRole('alert')).toBeNull()
     expect(view.queryByRole('dialog')).toBeNull()
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
+  })
+
+  it('shows a localized rate-limit recovery step and keeps provider diagnostics expandable', () => {
+    const h = makeHarness({ nodes: [
+      user(1, 'try'), { ...turnError(2, 'RATE_LIMIT'), message: 'HTTP 429: requests are limited' },
+    ] })
+    const view = render(<h.ChatView {...h.props} />)
+    const status = view.getByRole('status')
+    expect(status.textContent).toContain('模型提供方暂时限制了请求，请稍后重试或降低请求频率')
+
+    const details = status.querySelector('details')
+    expect(details?.open).toBe(false)
+    const diagnostic = within(details as HTMLElement).getByText('HTTP 429: requests are limited')
+    expect(diagnostic.closest('details')?.open).toBe(false)
+    fireEvent.click(within(details as HTMLElement).getByText('提供方错误详情'))
+    expect(diagnostic.closest('details')?.open).toBe(true)
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

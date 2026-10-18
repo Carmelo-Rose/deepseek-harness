@@ -244,6 +244,7 @@ describe('request-level dynamic profiles', () => {
     })
     expect(ctx.llm.providerRetryPolicy('openai')).toEqual({
       mode: 'always',
+      maxElapsedMs: 120_000,
       initialDelayMs: 25,
       maxDelayMs: 100,
       jitterRatio: 0.2,

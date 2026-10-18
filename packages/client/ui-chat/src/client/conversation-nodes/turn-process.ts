@@ -37,6 +37,7 @@ interface TurnProcessState {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  readonly rateLimitRetry: { readonly retry: number; readonly phase: 'waiting' | 'requesting' } | undefined
 }
 
 type ConversationEvent = Parameters<ConversationNodeDefinition['match']>[0]
@@ -104,6 +105,7 @@ function fallbackState(context: ConversationNodeContext<TurnProcessState>): Turn
     messageCount: 0,
     toolCallCount: 0,
     subagentCount: 0,
+    rateLimitRetry: undefined,
   }
   for (const match of context.matches) state = updateProcessState(state, match.event)
   return state
@@ -144,6 +146,7 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
       answerStep: null,
       inlineReasoning: false,
       ...counts,
+      ...state.rateLimitRetry === undefined ? {} : { rateLimitRetry: state.rateLimitRetry },
     }
   }
   const inlineReasoning = answer.blocks.some(block => block.kind === 'reasoning' && block.text.trim() !== '')
@@ -165,11 +168,36 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
     answerStep: answer.step,
     inlineReasoning,
     ...counts,
+    ...state.rateLimitRetry === undefined ? {} : { rateLimitRetry: state.rateLimitRetry },
   }
+}
+
+function sameRateLimitRetry(
+  left: TurnProcessState['rateLimitRetry'] | TurnProcessSpec['rateLimitRetry'],
+  right: TurnProcessState['rateLimitRetry'] | TurnProcessSpec['rateLimitRetry'],
+): boolean {
+  return left?.retry === right?.retry && left?.phase === right?.phase
 }
 
 function updateProcessState(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
   let current = state
+  if (event.type === 'turn/end' || event.type === 'step/start') {
+    current = { ...current, rateLimitRetry: undefined }
+  }
+  if (event.type === 'llm/retry') {
+    current = {
+      ...current,
+      rateLimitRetry: event.data.failure.code === 'RATE_LIMIT'
+        ? { retry: event.data.retry, phase: 'waiting' }
+        : undefined,
+    }
+  }
+  if (event.type === 'llm/retry-started' && current.rateLimitRetry?.retry === event.data.retry) {
+    current = { ...current, rateLimitRetry: { ...current.rateLimitRetry, phase: 'requesting' } }
+  }
+  if (visibleAssistantEvent(event) || event.type === 'tool/call') {
+    current = { ...current, rateLimitRetry: undefined }
+  }
   if (event.type === 'assistant/message'
     && event.surfaceOp === 'append'
     && hasAssistantReplyContent(toAssistantBlocks(event.data.message.content))) {
@@ -219,6 +247,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       || event.type === 'tool/call'
       || event.type === 'tool/result'
       || event.type === 'llm/retry'
+      || event.type === 'llm/retry-started'
       || event.type === 'step/start'
       || event.type === 'step/end'
       || event.type === 'turn/end') {
@@ -235,6 +264,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       messageCount: 0,
       toolCallCount: 0,
       subagentCount: 0,
+      rateLimitRetry: undefined,
     }
   },
   update: (context, match) => updateProcessState(context.state, match.event),
@@ -261,6 +291,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       && current.data.messageCount === state.messageCount
       && current.data.toolCallCount === state.toolCallCount
       && current.data.subagentCount === state.subagentCount
+      && sameRateLimitRetry(current.data.rateLimitRetry, state.rateLimitRetry)
       && turn.status !== 'closed'
       && latestStep?.status !== 'closed') return previous
     const spec = processSpec(state, turn)
@@ -289,6 +320,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       && current.data.messageCount === state.messageCount
       && current.data.toolCallCount === state.toolCallCount
       && current.data.subagentCount === state.subagentCount
+      && sameRateLimitRetry(current.data.rateLimitRetry, state.rateLimitRetry)
       && turn.status !== 'closed'
       && turn.steps.at(-1)?.status !== 'closed'
       && current.location === (context.start?.location ?? context.matches[0]?.location)) return current
@@ -317,6 +349,7 @@ export function registerTurnProcess(ctx: Context): void {
       'tool/call': match,
       'tool/result': match,
       'llm/retry': match,
+      'llm/retry-started': match,
       'step/start': match,
       'step/end': match,
       'turn/end': match,

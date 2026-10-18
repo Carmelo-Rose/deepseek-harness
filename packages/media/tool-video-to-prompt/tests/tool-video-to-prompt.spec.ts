@@ -108,7 +108,7 @@ describe('video_to_prompt schema', () => {
     expect(parameters.required ?? []).toEqual([])
     expect(Object.keys(parameters.properties).sort()).toEqual(['focus', 'videoPath', 'videoUrl'])
     expect(schema!.description).toContain('失败时把错误原文转述给用户并停下')
-    expect(schema!.description).toContain('只回复一句话（例如共几个镜头、整体风格一句概括），不要复述拉片表、总结或提示词')
+    expect(schema!.description).toContain('当前轮次自动结束，无需再整理回复')
   })
 })
 
@@ -162,7 +162,7 @@ describe('video_to_prompt source arguments', () => {
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
 
     expect(out.isError).toBeFalsy()
-    expect(out.concludesTurn).toBeUndefined()
+    expect(out.concludesTurn).toBe(true)
     expect(fs.resolve).not.toHaveBeenCalled()
     expect(fs.readBytes).not.toHaveBeenCalled()
     const body = requestBody(fetchMock)
@@ -679,7 +679,7 @@ describe('video_to_prompt result projection', () => {
 
     const out = await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
 
-    expect(out.concludesTurn).toBeUndefined()
+    expect(out.concludesTurn).toBe(true)
     expect(text(out)).toBe(ANSWER)
     const meta = out.meta as {
       shots: unknown[]

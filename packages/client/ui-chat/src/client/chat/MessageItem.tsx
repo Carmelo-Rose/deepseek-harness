@@ -57,6 +57,7 @@ function failureMessage(
   if (code === 'INTERRUPTED') return t('message.failure.interrupted')
   if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
   if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
+  if (code === 'RATE_LIMIT') return t('message.failure.rateLimit')
   return code === 'AUTH' ? t('message.failure.auth') : message
 }
 
@@ -96,13 +97,14 @@ function ModelRetryItem({ node, active, t }: {
     return () => { window.clearInterval(timer) }
   }, [active, deadline])
 
+  const rateLimited = node.failure.code === 'RATE_LIMIT'
   const label = active
-    ? t('message.retry.active')
+    ? t(rateLimited ? 'message.retry.rateLimit.active' : 'message.retry.active')
     : node.retryState === 'cancelled'
-      ? t('message.retry.cancelled')
+      ? t(rateLimited ? 'message.retry.rateLimit.cancelled' : 'message.retry.cancelled')
       : node.retryState === 'started'
-        ? t('message.retry.started')
-        : t('message.retry.scheduled')
+        ? t(rateLimited ? 'message.retry.rateLimit.started' : 'message.retry.started')
+        : t(rateLimited ? 'message.retry.rateLimit.scheduled' : 'message.retry.scheduled')
   const seconds = active ? remainingSeconds : scheduledSeconds
 
   return (
@@ -123,6 +125,12 @@ function ModelRetryItem({ node, active, t }: {
           <span className={css.retryDetailLabel}>{t('message.retry.failure')}</span>
           {failureMessage(node.failure.message, node.failure.code, t)}
         </div>
+        {rateLimited && node.failure.message !== '' && (
+          <div>
+            <span className={css.retryDetailLabel}>{t('message.retry.diagnostic')}</span>
+            {node.failure.message}
+          </div>
+        )}
       </div>
     </details>
   )
@@ -141,6 +149,12 @@ function TurnErrorItem({ node, t }: {
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
       </div>
       {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
+      {node.code === 'RATE_LIMIT' && node.message !== '' && (
+        <details className={css.turnErrorDetails}>
+          <summary>{t('message.failure.diagnostic')}</summary>
+          <div>{node.message}</div>
+        </details>
+      )}
     </div>
   )
 }

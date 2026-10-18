@@ -266,6 +266,7 @@ describe('request-level dynamic configuration', () => {
     })
     expect(ctx.llm.providerRetryPolicy('deepseek-official')).toEqual({
       mode: 'always',
+      maxElapsedMs: 120_000,
       initialDelayMs: 25,
       maxDelayMs: 100,
       jitterRatio: 0.2,

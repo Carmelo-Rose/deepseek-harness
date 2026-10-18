@@ -317,9 +317,15 @@ export function classifySources(
  * @param file - raster path.
  * @param box - relative product extent.
  * @param padding - extra margin as a fraction of the frame.
+ * @param options - request a lossless PNG intermediate when another encoder follows.
  * @returns the cropped raster.
  */
-export async function cropToProduct(file: string, box: RelativeBox, padding = 0.04): Promise<Buffer> {
+export async function cropToProduct(
+  file: string,
+  box: RelativeBox,
+  padding = 0.04,
+  options: { readonly lossless?: boolean } = {},
+): Promise<Buffer> {
   const image = sharp(file)
   const { width, height } = await image.metadata()
   if (!width || !height) {
@@ -329,8 +335,9 @@ export async function cropToProduct(file: string, box: RelativeBox, padding = 0.
   const top = Math.max(0, Math.round((box.top - padding) * height))
   const right = Math.min(width, Math.round((box.left + box.width + padding) * width))
   const bottom = Math.min(height, Math.round((box.top + box.height + padding) * height))
-  if (right - left < 8 || bottom - top < 8) return image.toBuffer()
-  return image.extract({ left, top, width: right - left, height: bottom - top }).toBuffer()
+  const cropped = right - left < 8 || bottom - top < 8
+    ? image : image.extract({ left, top, width: right - left, height: bottom - top })
+  return options.lossless === true ? cropped.png().toBuffer() : cropped.toBuffer()
 }
 
 /**

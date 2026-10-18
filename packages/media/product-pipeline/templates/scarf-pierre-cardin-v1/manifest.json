@@ -2,7 +2,7 @@
   "version": "scarf-pierre-cardin-v1",
   "files": {
     "master-01.jpg": {
-      "sha256": "c72a92b05df1b7d573146b02374af632d77c4a183a6445ebd000827b171fe7d0",
+      "sha256": "bab0f2a82cdc9610e31aac54bceee8229075fc81c52745862453e0f779464714",
       "kind": "asset"
     },
     "master-02.jpg": {
@@ -18,7 +18,7 @@
       "kind": "asset"
     },
     "master-05.jpg": {
-      "sha256": "b4c42d209b7e0dbf066f9e50e83c9622358a9171596962a85c4f3830c90621b3",
+      "sha256": "8fbcc5de0b16b7483b99069b198caed99945b10b244160e6f622a0fe8b3709b8",
       "kind": "asset"
     },
     "master-06.jpg": {
@@ -38,7 +38,7 @@
       "kind": "asset"
     },
     "overlay-01.png": {
-      "sha256": "1c59313b93beb1854f9a218dd669c34757108460f4e906345a0712d8f121971e",
+      "sha256": "273d0278a71d81720032f4ee883ea3e097a20864e98242704232690dcfb376ea",
       "kind": "asset"
     },
     "overlay-02.png": {
@@ -51,10 +51,6 @@
     },
     "overlay-04.png": {
       "sha256": "89ff26e3305089d091687eed965b7556e01ad5a3cc7e77a2d2c2b03562ebb7ea",
-      "kind": "asset"
-    },
-    "overlay-05.png": {
-      "sha256": "1fbea4fa88d0e0cbdce2b868569aac03dde6b5154aa3d438ac7c84ce8b640ef4",
       "kind": "asset"
     },
     "overlay-06.png": {
@@ -162,7 +158,7 @@
       "kind": "asset"
     },
     "template.json": {
-      "sha256": "d75d6e07f8492d443988de9d2149865a51b47b758b210fe58682c678c98b4bc7",
+      "sha256": "006b8e6b32b36e258b6ee5b84c01f5121afad3886981e3171c713672202d1804",
       "kind": "template"
     }
   }
