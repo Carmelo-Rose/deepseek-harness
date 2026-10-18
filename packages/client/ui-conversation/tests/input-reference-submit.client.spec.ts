@@ -48,11 +48,18 @@ describe('reference submission', () => {
     const encoded = Promise.withResolvers<string>()
     const serializeReference = vi.fn(() => encoded.promise)
     const sink = vi.fn(() => Promise.resolve<SubmitOutcome>({ kind: 'success' }))
-    const inputTriggers = {
+    const inputTriggers: InputTriggerController = {
+      launcher: { getSnapshot: () => null, subscribe: () => () => {} },
+      lexicon: { getSnapshot: () => new Map<'/' | '@', readonly string[]>(), subscribe: () => () => {} },
       serializeReference,
+      resolveClaim: () => Promise.resolve(undefined),
       track: vi.fn(),
-      lexicon: { getSnapshot: () => new Map(), subscribe: () => () => {} },
-    } as unknown as InputTriggerController
+      arbitrate: () => { throw new Error('this submit path never arbitrates a key') },
+      onSpace: () => { throw new Error('this submit path never applies a space') },
+      adjudicate: () => { throw new Error('this submit path never adjudicates a line') },
+      openReference: () => { throw new Error('this submit path never opens a reference preview') },
+      toggleSource: () => { throw new Error('this submit path never toggles a trigger source') },
+    }
     const shell = new SessionInputShell({
       actx: {} as Context,
       promptToolFeature: () => feature,
@@ -131,6 +138,7 @@ describe('reference submission', () => {
       launcher: { getSnapshot: () => null, subscribe: () => () => {} },
       lexicon: { getSnapshot: () => new Map<'/' | '@', readonly string[]>(), subscribe: () => () => {} },
       serializeReference,
+      resolveClaim: () => Promise.resolve(undefined),
       track: vi.fn(),
       arbitrate: () => { throw new Error('this submit path never arbitrates a key') },
       onSpace: () => { throw new Error('this submit path never applies a space') },
@@ -337,6 +345,7 @@ describe('submit transaction hardening', () => {
       launcher: { getSnapshot: () => null, subscribe: () => () => {} },
       lexicon: { getSnapshot: () => new Map<'/' | '@', readonly string[]>(), subscribe: () => () => {} },
       serializeReference,
+      resolveClaim: () => Promise.resolve(undefined),
       track: vi.fn(),
       arbitrate: () => { throw new Error('this submit path never arbitrates a key') },
       onSpace: () => { throw new Error('this submit path never applies Space') },
@@ -447,6 +456,7 @@ it.each(['handled', 'claim', 'message'] as const)('counts only a message after a
     track: () => {}, arbitrate: () => 'pass', onSpace: () => false,
     serializeReference: async () => '', openReference: () => false, toggleSource: () => {},
     adjudicate: () => pending.promise,
+    resolveClaim: () => Promise.resolve(undefined),
   }
   const shell = new SessionInputShell({ actx: {} as Context, inputTriggers: () => inputTriggers,
     submissionState, messageSubmitted: report, defaultSink: sink, commandAttachments })
@@ -484,6 +494,7 @@ it('retains occurrence time and Session facts across arbitration and independent
       track: () => {}, arbitrate: () => 'pass', onSpace: () => false,
       serializeReference: async () => '', openReference: () => false, toggleSource: () => {},
       adjudicate: () => pending.promise,
+      resolveClaim: () => Promise.resolve(undefined),
     }),
     defaultSink: sink,
   })

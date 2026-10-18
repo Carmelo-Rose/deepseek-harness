@@ -6,8 +6,11 @@
   en: dd515d8548864a91
   zh: 16a117d39989a373
 /background-job-runtime/ids-and-status:
-  en: a480a6d2ed1a2a55
-  zh: 7d0ea73b66268a2a
+  en: 9c7083585bbdd0da
+  zh: 64d7d1b5fbd86b79
+/background-job-runtime/session-lifecycle-records:
+  en: 5fb99886e0ab2718
+  zh: bdea51368c935895
 /background-job-runtime/producer-contract:
   en: 8aff49cf2eb8be4b
   zh: 656afd8567faaf99

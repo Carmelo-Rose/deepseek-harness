@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-media-upload-tos",
   "description": "Volcengine TOS provider for the media-upload seam: signed PUT plus a short-lived presigned URL",
-  "version": "0.2.1-alpha.2",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },

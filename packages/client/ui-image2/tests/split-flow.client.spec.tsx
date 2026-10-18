@@ -76,6 +76,10 @@ const standard: StandardPropsOf<'conversation.chat.node'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** A promise the test settles by hand, to hold one step open. */
@@ -694,11 +698,9 @@ describe('Image2SplitNode', () => {
       anchorSeq: 2, location: { kind: 'unresolved' }, visibility: 'visible',
       data: { splitId: 'split-1' as Image2SplitId, source: image('sha256:src'), panels },
     },
-    openSkill: () => undefined,
     openFile: () => undefined,
     inspectCall: undefined,
     forkAt: () => undefined,
-    renderMessageImages: () => null,
     fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),

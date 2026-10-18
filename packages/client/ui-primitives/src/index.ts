@@ -40,6 +40,7 @@ export { useNearViewport } from './useNearViewport.ts'
 export { useCopyFeedback } from './use-copy-feedback.ts'
 export type { CopyFeedback } from './use-copy-feedback.ts'
 export { HoverCard } from './HoverCard.tsx'
+export { HoverCardGroup } from './HoverCardGroup.tsx'
 export { ShortcutKeys } from './ShortcutKeys.tsx'
 export { observeComposition } from './keyboard-composition.ts'
 export { focusWithoutRing } from './focus.ts'
@@ -66,7 +67,7 @@ export { FileTypeIcon, classifyFileType, fileExtension } from './FileTypeIcon.ts
 export type {
   CodeFileType, FileType, FileTypeIconProps, FileTypeKind, FileTypeProjectContext,
 } from './FileTypeIcon.tsx'
-export { projectUserText, type UserTextReferences } from './user-text.tsx'
+export { UserTextRun, ReferenceChip, type UserTextRunProps, type ReferenceChipProps } from './user-text.tsx'
 export { Tooltip } from './Tooltip.tsx'
 export type { TooltipSide } from './Tooltip.tsx'
 export { pointerModality } from './input-modality.ts'

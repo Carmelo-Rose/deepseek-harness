@@ -95,6 +95,10 @@ const standard = {
   usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** Everything one bench may override; the rest comes from the fixtures above. */

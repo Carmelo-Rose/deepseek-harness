@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-release-notes",
   "description": "Confirmed release notes: a first-open dialog for the latest version and a General settings changelog",
-  "version": "0.2.1-alpha.2",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -60,7 +60,6 @@
     "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "~18.3.1",
     "react": "^18.2.0"
   }
 }

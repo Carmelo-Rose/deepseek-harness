@@ -219,30 +219,30 @@ it('requires hashes for every referenced preview and fixed image', async () => {
 })
 
 for (const name of ['scarf-universal-v1', 'scarf-pierre-cardin-v1']) {
-it(`refuses unverified parameter artwork, mismatched image sizes, and out-of-page value columns in ${name}`, async () => {
-  root = await mkdtemp(join(tmpdir(), 'dsh-template-artwork-'))
-  await cp(join(templates, name), root, { recursive: true })
-  const template = await loadProductTemplate(root)
-  const artwork = template.detail!.parameterPage!.artwork!
-  for (const [invalid, reason] of [
-    [{ ...artwork, asset: 'preview.jpg' }, 'artwork size differs'],
-    [{ ...artwork, layout: { ...artwork.layout, left: 700 } }, 'value area exceeds'],
-    [{ ...artwork, layout: { ...artwork.layout, top: 600 } }, 'value area exceeds'],
-    [{ ...artwork, layout: { ...artwork.layout, fontSize: 50 } }, 'value area exceeds'],
-  ] as const) {
-    await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
-      detail: { ...template.detail, parameterPage: { alwaysPresent: true, artwork: invalid } },
-    }) + '\n')
-    await writeFile(join(root, 'manifest.json'), JSON.stringify(await computeTemplateManifest(root)))
-    await expect(validateTemplateBundle(root, name)).rejects.toThrow(reason)
-  }
-  await writeFile(join(root, 'template.json'), JSON.stringify(template) + '\n')
-  const manifest = await computeTemplateManifest(root)
-  const files = { ...manifest.files }
-  delete files['parameter-10.png']
-  await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, files }))
-  await expect(validateTemplateBundle(root, name)).rejects.toThrow('unverified template asset parameter-10.png')
-})
+  it(`refuses unverified parameter artwork, mismatched image sizes, and out-of-page value columns in ${name}`, async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-template-artwork-'))
+    await cp(join(templates, name), root, { recursive: true })
+    const template = await loadProductTemplate(root)
+    const artwork = template.detail!.parameterPage!.artwork!
+    for (const [invalid, reason] of [
+      [{ ...artwork, asset: 'preview.jpg' }, 'artwork size differs'],
+      [{ ...artwork, layout: { ...artwork.layout, left: 700 } }, 'value area exceeds'],
+      [{ ...artwork, layout: { ...artwork.layout, top: 600 } }, 'value area exceeds'],
+      [{ ...artwork, layout: { ...artwork.layout, fontSize: 50 } }, 'value area exceeds'],
+    ] as const) {
+      await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
+        detail: { ...template.detail, parameterPage: { alwaysPresent: true, artwork: invalid } },
+      }) + '\n')
+      await writeFile(join(root, 'manifest.json'), JSON.stringify(await computeTemplateManifest(root)))
+      await expect(validateTemplateBundle(root, name)).rejects.toThrow(reason)
+    }
+    await writeFile(join(root, 'template.json'), JSON.stringify(template) + '\n')
+    const manifest = await computeTemplateManifest(root)
+    const files = { ...manifest.files }
+    delete files['parameter-10.png']
+    await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, files }))
+    await expect(validateTemplateBundle(root, name)).rejects.toThrow('unverified template asset parameter-10.png')
+  })
 }
 
 it('keeps successful information pages when a sibling page fails and retries without paid calls', async () => {

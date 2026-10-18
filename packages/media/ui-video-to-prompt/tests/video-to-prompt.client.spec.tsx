@@ -89,6 +89,10 @@ const standard = {
   usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** Boot the production browser entry through a test-only Loader composition. */

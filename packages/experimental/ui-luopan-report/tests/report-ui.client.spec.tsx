@@ -90,6 +90,10 @@ const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'prefill' | 't'> = {
   useTrajectory: unused,
   useResource: unused,
   usePanelInfo: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** The tab body share `sidebar.right.pane.tab` dispatches for one opened report. */
@@ -123,12 +127,10 @@ describe('Luopan report Chat card', () => {
       node,
       openReport,
       t,
-      openSkill: unused,
       openFile: unused,
       inspectCall: unused,
       forkAt: unused,
       loadImage: () => Promise.reject(new Error('the report card loads no image')),
-      renderMessageImages: () => null,
       fileMentions: () => undefined,
       useTurnData: () => undefined,
       useDisclosure: unused,

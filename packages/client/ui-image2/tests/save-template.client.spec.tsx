@@ -74,6 +74,10 @@ const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
+  useRemoteAccess: () => true,
 }
 
 describe('image2SuggestedTitle', () => {
@@ -313,11 +317,9 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
         },
       },
     },
-    openSkill: () => undefined,
     openFile: () => undefined,
     inspectCall: undefined,
     forkAt: () => undefined,
-    renderMessageImages: () => null,
     fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
