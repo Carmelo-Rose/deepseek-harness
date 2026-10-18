@@ -9,6 +9,8 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { z } from 'zod'
 import { PRODUCT_PARAMETER_FIELDS, normalizeProductParameters } from './parameters.ts'
+import { assertFixedPixels, assertImageAreas, assertOverlayPixels, parameterValueAreas } from './fixed-pixels.ts'
+import { masterReferenceFrame, nearestAspectRatio } from './reference-frame.ts'
 import type { ProductPipelineRange, ProductTemplateChoice, ProductTemplateTaxon } from './types.ts'
 import type { ProductParameters } from './types.ts'
 
@@ -17,6 +19,10 @@ const RANGE_IDS = ['main-sku', 'images', 'all'] as const
 
 const fileName = z.string().min(1).refine(value => !/[\\/]/u.test(value) && !value.includes('..'))
 const titleText = z.object({ zh: z.string().min(1), en: z.string().min(1) })
+const imageAreaSchema = z.object({
+  left: z.number().int().nonnegative(), top: z.number().int().nonnegative(),
+  width: z.number().int().positive(), height: z.number().int().positive(),
+})
 const photoSchema = z.object({
   left: z.number().int().nonnegative(), top: z.number().int().nonnegative(),
   width: z.number().int().positive(), height: z.number().int().positive(),
@@ -28,7 +34,10 @@ const modelSlotSchema = z.object({
   framing: z.string().min(1),
   /** True applies the person skin-texture prompt; omitted or false excludes it. */
   person: z.boolean().optional(),
-  master: z.object({ asset: fileName, role: z.enum(['pose', 'person']) }).optional(),
+  master: z.object({ asset: fileName, role: z.enum(['pose', 'person']),
+    /** Pad the reference canvas instead of asking the model to reframe this page into its standard ratio. */
+    padToAspectRatio: z.boolean().optional(),
+  }).optional(),
   /** Generated page supplying person identity only; cannot be combined with a master. */
   identityFrom: z.string().regex(/^\d{2}$/u).optional(),
   color: z.enum(['distributed', 'hero']).optional(),
@@ -74,6 +83,12 @@ const detailSchema = z.object({
       }),
     }).optional(),
   }).optional(),
+  /** Original blank colour pages keep their fixed title and background around the grid. */
+  tiledPages: z.record(z.string().regex(/^\d{2}$/u), z.object({
+    artwork: fileName,
+    area: imageAreaSchema,
+    gapX: z.number().int().nonnegative(), gapY: z.number().int().nonnegative(),
+  })).optional(),
   slots: z.array(z.tuple([
     z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
     z.enum(['model', 'fixed', 'parameters', 'tiled', 'care-tiled', 'detail']),
@@ -188,6 +203,11 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   }
   if (detail?.parameterPage !== undefined && detail.slots.filter(slot => slot[3] === 'parameters').length !== 1) {
     throw new Error('product-pipeline: parameter page policy requires exactly one parameter slot')
+  }
+  for (const id of Object.keys(detail?.tiledPages ?? {})) {
+    if (!detail?.slots.some(slot => slot[0] === id && slot[3] === 'tiled')) {
+      throw new Error(`product-pipeline: tiled artwork requires a tiled slot ${id}`)
+    }
   }
   const looksRaw = data.looks
   if (!Array.isArray(looksRaw) || looksRaw.length === 0) {
@@ -350,6 +370,8 @@ export async function validateTemplateBundle(root: string, workflowId: string,
     }
   }
   if (template.brandMark?.asset !== undefined) assets.push(template.brandMark.asset)
+  /** Lossless pages' authored-artwork check, resolved by the kind guard that proves the asset exists. */
+  const losslessChecks = new Map<string, (source: Buffer) => Promise<void>>()
   if (template.detail !== undefined) {
     assets.push(template.detail.preview)
     const artwork = template.detail.parameterPage?.artwork
@@ -368,11 +390,40 @@ export async function validateTemplateBundle(root: string, workflowId: string,
     }
     if (template.detail.careAsset !== undefined) assets.push(template.detail.careAsset)
     for (const [id, width, height, kind] of template.detail.slots) {
-      if (template.detail.outputFormat === 'png' && (kind !== 'model' || template.modelSlots[id]?.photo?.overlay === undefined)) {
-        throw new Error(`product-pipeline: lossless page ${id} requires a model slot and fixed overlay`)
+      if (kind !== 'tiled') continue
+      const plate = template.detail.tiledPages?.[id]
+      if (plate === undefined) continue
+      assets.push(plate.artwork)
+      assertImageAreas([plate.area], width, height, `tiled page ${id}`)
+      const meta = await sharp(await readFile(path.join(root, plate.artwork))).metadata()
+      if (meta.width !== width || meta.height !== height) {
+        throw new Error(`product-pipeline: tiled artwork size differs from page ${id}`)
       }
+    }
+    for (const [id, width, height, kind] of template.detail.slots) {
       if (template.detail.outputFormat === 'png') {
-        assets.push(`source-${id}.png`, `mask-${id}.png`)
+        if (kind === 'model') {
+          const overlay = template.modelSlots[id]?.photo?.overlay
+          if (overlay === undefined) throw new Error(`product-pipeline: lossless page ${id} requires a model slot and fixed overlay`)
+          assets.push(`mask-${id}.png`)
+          losslessChecks.set(id, async (source) => {
+            await assertOverlayPixels(source, await readFile(path.join(root, overlay)), id)
+          })
+        } else if (kind === 'tiled') {
+          const plate = template.detail.tiledPages?.[id]
+          if (plate === undefined) throw new Error(`product-pipeline: lossless tiled page ${id} requires artwork and a display area`)
+          losslessChecks.set(id, async (source) => {
+            await assertFixedPixels(source, await readFile(path.join(root, plate.artwork)), [plate.area], id)
+          })
+        } else if (kind === 'parameters') {
+          if (artwork === undefined) throw new Error(`product-pipeline: lossless parameter page ${id} requires artwork and a value layout`)
+          losslessChecks.set(id, async (source) => {
+            await assertFixedPixels(source, await readFile(path.join(root, artwork.asset)), parameterValueAreas(artwork.layout, width), id)
+          })
+        } else {
+          throw new Error(`product-pipeline: lossless page ${id} requires a model, tiled or parameter slot`)
+        }
+        assets.push(`source-${id}.png`)
       }
       if (kind === 'model' && template.modelSlots[id] === undefined) throw new Error(`product-pipeline: missing framing for ${id}`)
       if (kind === 'fixed' && template.fixedSlots[id] === undefined) throw new Error(`product-pipeline: missing fixed asset for ${id}`)
@@ -400,17 +451,26 @@ export async function validateTemplateBundle(root: string, workflowId: string,
     if (manifest.files[asset] === undefined) throw new Error(`product-pipeline: unverified template asset ${asset}`)
   }
   for (const [id, width, height, kind] of template.detail?.slots ?? []) {
-    if (template.detail?.outputFormat === 'png') {
-      for (const name of [`source-${id}.png`, `mask-${id}.png`]) {
+    const lossless = losslessChecks.get(id)
+    if (lossless !== undefined) {
+      for (const name of [`source-${id}.png`, ...(kind === 'model' ? [`mask-${id}.png`] : [])]) {
         const meta = await sharp(await readFile(path.join(root, name))).metadata()
         if (meta.width !== width || meta.height !== height) {
           throw new Error(`product-pipeline: ${name} size differs from page ${id}`)
         }
+        if (meta.format !== 'png') throw new Error(`product-pipeline: lossless template asset ${name} is not PNG`)
       }
+      await lossless(await readFile(path.join(root, `source-${id}.png`)))
     }
     const paid = template.modelSlots[id]
     if (kind !== 'model' || paid === undefined) continue
-    if (paid.master !== undefined) await sharp(await readFile(path.join(root, paid.master.asset))).metadata()
+    if (paid.master !== undefined) {
+      const meta = await sharp(await readFile(path.join(root, paid.master.asset))).metadata()
+      if (paid.master.padToAspectRatio === true
+        && (meta.width !== (paid.photo?.width ?? width) || meta.height !== (paid.photo?.height ?? height))) {
+        throw new Error(`product-pipeline: master size differs from page ${id}`)
+      }
+    }
     const overlay = paid.photo?.overlay
     if (overlay !== undefined) {
       const meta = await sharp(await readFile(path.join(root, overlay))).metadata()
@@ -427,8 +487,8 @@ export async function validateTemplateBundle(root: string, workflowId: string,
  * @param template - loaded category template.
  * @param slotId - two-digit slot id.
  * @param colorRank - colourway rank selecting the look.
- * @param width - target width.
- * @param height - target height.
+ * @param width - original photograph width, before optional master padding.
+ * @param height - original photograph height, before optional master padding.
  * @param parameters - operator-confirmed product facts, when supplied.
  * @returns the prompt sent to `ctx.imageGeneration`.
  */
@@ -445,6 +505,8 @@ export function buildModelPrompt(
   const look = template.looks[colorRank % template.looks.length]
   if (look === undefined) throw new Error('product-pipeline: template has no looks')
   const firstProduct = slot.master === undefined && slot.identityFrom === undefined ? 1 : 2
+  const frame = slot.master?.padToAspectRatio === true
+    ? masterReferenceFrame(width, height, nearestAspectRatio(width, height)) : undefined
   const confirmedFacts = parameters === undefined ? undefined : normalizeProductParameters(parameters)
   const factRows = confirmedFacts === undefined ? [] : PRODUCT_PARAMETER_FIELDS
     .filter(field => confirmedFacts[field] !== '')
@@ -463,10 +525,13 @@ export function buildModelPrompt(
         ? 'Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.'
         : 'Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.'}`,
     ]),
+    ...(frame === undefined ? [] : [
+      `【Padded master canvas】\nReference image 1 is a ${frame.width}x${frame.height} canvas with white padding. The original ${width}x${height} page starts at x=${frame.page.left}, y=${frame.page.top}. Preserve every object's position, size, proportions and spacing across this entire padded canvas. Keep all white padding visible. Do not crop padding, rearrange the page, reframe people, stretch the original page, or move text and logos. Retouch only the product using the product references.`,
+    ]),
     `【Look】\n${look.text}`,
     ...(slot.person === true && !slot.framing.includes(PERSON_SKIN_TEXTURE)
       ? [`【人物皮肤质感】\n${PERSON_SKIN_TEXTURE}`] : []),
-    `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${width}:${height}. ${slot.master === undefined ? 'Pose and camera obey this section only.' : 'Preserve the master geometry while following this framing. Product details always come from the product references.'}`,
+    `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${frame?.aspectRatio ?? `${width}:${height}`}. ${slot.master === undefined ? 'Pose and camera obey this section only.' : 'Preserve the master geometry while following this framing. Product details always come from the product references.'}`,
     `【Do not】\n${template.negative}`,
     `【Photography】\n${template.detail?.photography ?? CAMERA_STYLE}`,
   ].join('\n\n')

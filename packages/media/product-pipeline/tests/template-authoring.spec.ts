@@ -108,7 +108,7 @@ it('keeps nine pages private until every real preview and edge check passes, the
   const source09 = path.join(store.draftFolder(draft.id), 'source-09.png')
   const approvedSource = await readFile(source09)
   await writeFile(source09, await image('#224466'))
-  await expect(store.publish(draft.id, token)).rejects.toThrow('reviewed assets changed on page 09')
+  await expect(store.publish(draft.id, token)).rejects.toThrow('changed on page 09')
   await writeFile(source09, approvedSource)
   const publishedDraft = await store.publish(draft.id, token)
   expect(publishedDraft.status).toBe('published')
