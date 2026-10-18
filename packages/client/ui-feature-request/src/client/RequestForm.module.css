@@ -12,7 +12,6 @@
 .form textarea { min-height: 120px; resize: vertical; }
 .reconcile { display: flex; gap: 8px; align-items: flex-start; }
 .form .reconcile input { width: auto; margin: 2px 0 0; padding: 0; }
-.disclosure { margin: 0 0 8px; font-size: 13px; color: var(--dsw-alias-label-secondary); }
 .counter { align-self: flex-end; font-size: 13px; color: var(--dsw-alias-label-secondary); }
 .outcome { min-height: 40px; font-size: 13px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
 .outcome a { color: var(--dsw-alias-label-primary); text-decoration: underline; }
