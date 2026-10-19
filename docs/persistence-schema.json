@@ -27029,7 +27029,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStatus"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:307"
+        "packages/media/product-pipeline/src/types.ts:313"
       ]
     },
     {
@@ -27817,7 +27817,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobSettledEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:342"
+        "packages/media/product-pipeline/src/types.ts:348"
       ]
     },
     {
@@ -28746,7 +28746,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineMainPlanEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:333"
+        "packages/media/product-pipeline/src/types.ts:339"
       ]
     },
     {
@@ -29269,7 +29269,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobEndEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:310"
+        "packages/media/product-pipeline/src/types.ts:316"
       ]
     },
     {
@@ -29362,7 +29362,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineJobStartEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:293"
+        "packages/media/product-pipeline/src/types.ts:299"
       ]
     },
     {
@@ -29552,7 +29552,7 @@
       "digest": "893797e8f698f9cac2d9e8844749498b365b22f6d211d7f448506211d120c90f",
       "names": [],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:347"
+        "packages/media/product-pipeline/src/types.ts:353"
       ]
     },
     {
@@ -31471,7 +31471,7 @@
         "packages/media/product-pipeline/src/types.ts#ProductPipelineCloudInputEventData"
       ],
       "sources": [
-        "packages/media/product-pipeline/src/types.ts:322"
+        "packages/media/product-pipeline/src/types.ts:328"
       ]
     },
     {
