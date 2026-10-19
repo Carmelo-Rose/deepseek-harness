@@ -71,6 +71,36 @@ it('reuses a committed attachment across restart without retaining encoded refer
   expect(external.resume).not.toHaveBeenCalled()
 })
 
+it('reuses the latest generated sample across a manifest-only revision without reserving again', async () => {
+  const f = await fixture()
+  const external = vendor()
+  await f.ledger.vendor(external, context).generate(request).result
+  const [campaignKey, campaign] = [...f.table.entries()][0]!
+  const [originalKey, sample] = Object.entries(campaign.samples)[0]!
+  const newestImage = { ...image, attachmentId: AttachmentId('d'.repeat(64)) }
+  await f.table.put(campaignKey, {
+    ...campaign,
+    samples: {
+      ...campaign.samples,
+      ['e'.repeat(64)]: {
+        ...sample,
+        manifestHash: 'f'.repeat(64),
+        result: { ...sample.result!, image: newestImage },
+      },
+    },
+  })
+  const exact = await f.ledger.vendor(external, context).generate(request).result
+  expect(exact.slots[0]).toMatchObject({ image })
+  const revised = { ...context, manifestHash: '9'.repeat(64) }
+  const snapshot = await f.ledger.vendor(external, revised).generate(request).result
+  expect(snapshot.slots[0]).toMatchObject({ image: newestImage })
+  const stored = f.table.get(campaignKey)?.samples
+  expect(Object.keys(stored ?? {})).toEqual([originalKey, 'e'.repeat(64)])
+  expect(stored?.[originalKey]).toMatchObject({ manifestHash: context.manifestHash })
+  expect(external.generate).toHaveBeenCalledTimes(1)
+  expect(external.resume).not.toHaveBeenCalled()
+})
+
 it('atomically caps concurrent distinct samples at 18 including four historical submissions', async () => {
   const f = await fixture()
   const external = vendor()
@@ -101,7 +131,7 @@ it('retains reservations across bundle versions and refuses changed campaign bud
   expect(external.generate).toHaveBeenCalledTimes(1)
 })
 
-it('rejects an overlapping identical sample before another submission', async () => {
+it('rejects an overlapping identical vendor request across manifests before another submission', async () => {
   const f = await fixture()
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<ImageGenerationSnapshot>()
@@ -112,16 +142,17 @@ it('rejects an overlapping identical sample before another submission', async ()
     return { result: release.promise, cancel: vi.fn() }
   })
   const bound = f.ledger.vendor(external, context)
+  const revised = f.ledger.vendor(external, { ...context, manifestHash: '9'.repeat(64) })
   const original = bound.generate(request).result
   pending.push(original)
   await entered.promise
-  await expect(bound.generate(request).result).rejects.toMatchObject({ code: 'sample-busy' })
+  await expect(revised.generate(request).result).rejects.toMatchObject({ code: 'sample-busy' })
   expect(external.generate).toHaveBeenCalledTimes(1)
   release.resolve(success)
   await original
 })
 
-it('never resubmits an unknown acceptance after reopening the domain', async () => {
+it('never resubmits an unknown acceptance after reopening the domain under a new manifest', async () => {
   const f = await fixture()
   const external = vendor()
   const transportFailure = new Error('connection lost')
@@ -130,13 +161,14 @@ it('never resubmits an unknown acceptance after reopening the domain', async () 
   expect(Object.values([...f.table.entries()][0]?.[1].samples ?? {})[0]?.state).toBe('unknown')
   await f.ctx.fiber.dispose()
   const restarted = await fixture(f.root)
-  await expect(restarted.ledger.vendor(external, context).generate(request).result).rejects.toMatchObject({ code: 'submission-outcome-unknown' })
+  await expect(restarted.ledger.vendor(external, { ...context, manifestHash: '9'.repeat(64) }).generate(request).result)
+    .rejects.toMatchObject({ code: 'submission-outcome-unknown' })
   expect(external.generate).toHaveBeenCalledTimes(1)
 })
 
-it('persists acceptance before caller checkpoints and resumes only the original task and deadline', async () => {
+it('persists acceptance and resumes the original task across a manifest-only revision', async () => {
   const f = await fixture()
-  const deadline = Date.now() + 60_000
+  const deadline = Date.now() - 60_000
   const accepted = { taskId: 'vendor-task', model: 'gpt-image-2', slotIndex: 0, deadline }
   const external = vendor()
   const onTaskAccepted = vi.fn(async () => {
@@ -149,9 +181,25 @@ it('persists acceptance before caller checkpoints and resumes only the original 
   expect(onTaskAccepted).toHaveBeenCalledTimes(1)
   await f.ctx.fiber.dispose()
   const restarted = await fixture(f.root)
-  expect(await restarted.ledger.vendor(external, context).generate(request, { deadline: deadline + 9999 }).result).toEqual(success)
+  expect(await restarted.ledger.vendor(external, { ...context, manifestHash: '9'.repeat(64) })
+    .generate(request, { deadline: Date.now() + 9999 }).result).toEqual(success)
   expect(external.resume).toHaveBeenCalledWith({ taskId: accepted.taskId, model: accepted.model }, expect.objectContaining({ deadline }))
   expect(external.generate).toHaveBeenCalledTimes(1)
+  expect(Object.keys([...restarted.table.entries()][0]?.[1].samples ?? {})).toHaveLength(1)
+})
+
+it('reserves a new sample when vendor inputs, source hashes or explicit sample key change', async () => {
+  const f = await fixture()
+  const external = vendor()
+  const revised = { ...context, manifestHash: '9'.repeat(64) }
+  await f.ledger.vendor(external, context).generate(request).result
+  await f.ledger.vendor(external, revised).generate({ ...request, prompt: 'A changed prompt' }).result
+  await f.ledger.vendor(external, revised).generate({ ...request, model: 'gpt-image-2.5' }).result
+  await f.ledger.vendor(external, revised).generate({ ...request, referenceImages: ['data:image/png;base64,bmV3'] }).result
+  await f.ledger.vendor(external, { ...revised, sourceHashes: ['c'.repeat(64)] }).generate(request).result
+  await f.ledger.vendor(external, { ...revised, sampleKey: 'intentional-second-sample' }).generate(request).result
+  expect(external.generate).toHaveBeenCalledTimes(6)
+  expect(Object.keys([...f.table.entries()][0]?.[1].samples ?? {})).toHaveLength(6)
 })
 
 it.each(['vendor-rejected', 'vendor-task-failed'] as const)('retains %s as a known failure instead of spending another attempt', async (errorCode) => {
@@ -162,7 +210,8 @@ it.each(['vendor-rejected', 'vendor-task-failed'] as const)('retains %s as a kno
   })
   const bound = f.ledger.vendor(external, context)
   await expect(bound.generate(request).result).rejects.toMatchObject({ code: 'generation-failed' })
-  await expect(bound.generate(request).result).rejects.toMatchObject({ code: 'generation-failed' })
+  await expect(f.ledger.vendor(external, { ...context, manifestHash: '9'.repeat(64) }).generate(request).result)
+    .rejects.toMatchObject({ code: 'generation-failed' })
   expect(external.generate).toHaveBeenCalledTimes(1)
 })
 

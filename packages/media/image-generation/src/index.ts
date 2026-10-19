@@ -307,7 +307,11 @@ export interface ImageGenerationRunOptions {
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
   readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
-  /** Absolute epoch-millisecond deadline, including resumed polling and downloads; omitted uses the configured run budget. */
+  /**
+   * Absolute epoch-millisecond deadline for generation and resume polling.
+   * After expiry, resume makes one result query and bounds any image download
+   * by a fresh configured timeout. Omission uses the run budget.
+   */
   readonly deadline?: number
   /**
    * Awaited after acceptance and before polling or downloading. A rejection
@@ -324,7 +328,11 @@ export interface ImageGenerationTaskCheckpoint {
   readonly taskId: string
   /** Model used for this task. */
   readonly model: string
-  /** Original absolute deadline; resuming does not extend it. */
+  /**
+   * Original epoch-millisecond collection deadline. After expiry, resume
+   * makes one result query and bounds any image download by a fresh configured
+   * timeout.
+   */
   readonly deadline: number
 }
 
@@ -743,10 +751,13 @@ export class ImageGenerationService extends Service {
    * Collect one vendor task an earlier process submitted but never collected:
    * poll its result and commit the image, without ever submitting a new
    * generate. The run has one slot; a task the vendor no longer answers ends
-   * failed once the poll budget runs out, and is never retried here because a
-   * retry would bill again.
+   * failed when its collection budget runs out. An expired original deadline
+   * permits one bounded result query; a pending task retains its id and fails.
    * @param request - the checkpointed task id and the model it ran with.
-   * @param options - hard cancellation, progress, and the original deadline; omitted deadline starts the configured collection budget.
+   * @param options - hard cancellation, progress and the original deadline.
+   *   An expired deadline permits one result query and an image download under
+   *   a fresh configured timeout; no polling follows. Omit deadline to use the
+   *   configured collection budget.
    * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
    */
   resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun {
@@ -764,7 +775,9 @@ export class ImageGenerationService extends Service {
     options.signal?.throwIfAborted()
     const apiKey = this.resolveApiKey()
     const baseUrl = this.requireBaseUrl()
-    const deadline = options.deadline ?? Date.now() + this.resolved.timeoutMs
+    const expired = options.deadline !== undefined && options.deadline <= Date.now()
+    // A completed accepted task stays collectible after expiry, but polling does not continue.
+    const deadline = expired ? Date.now() + this.resolved.timeoutMs : options.deadline ?? Date.now() + this.resolved.timeoutMs
     const budget = deadlineSignal(deadline, options.signal)
     const run: PollRun = {
       apiKey,
@@ -791,7 +804,7 @@ export class ImageGenerationService extends Service {
       notify()
       let providerUrl: string
       try {
-        providerUrl = await this.pollResult(request.taskId, run)
+        providerUrl = await this.pollResult(request.taskId, run, expired)
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
         this.recordSlotFailure(slot, classifyFailure(error))
@@ -1046,20 +1059,22 @@ export class ImageGenerationService extends Service {
     return await this.pollResult(taskId, run)
   }
 
-  /** Poll the vendor result endpoint until a URL appears or the budget ends. */
-  private async pollResult(taskId: string, run: PollRun): Promise<string> {
+  /** Poll until a URL appears or the budget ends; expired resumes make one final query. */
+  private async pollResult(taskId: string, run: PollRun, once = false): Promise<string> {
     const resultEndpoint = endpointUrl(run.baseUrl, this.resolved.resultPath)
     const pollDeadline = run.deadline
     let failures = 0
     let queryAuthStatus: number | undefined
     while (Date.now() < pollDeadline) {
       const interval = Math.min(this.resolved.pollBackoffMaxMs, this.resolved.pollIntervalMs * 2 ** failures)
-      try {
-        await wait(Math.min(interval, pollDeadline - Date.now()), run.transportSignal)
-      } catch (error: unknown) {
-        if (run.signal?.aborted) throw error
-        if (run.transportSignal.aborted && Date.now() >= pollDeadline) break
-        throw error
+      if (!once) {
+        try {
+          await wait(Math.min(interval, pollDeadline - Date.now()), run.transportSignal)
+        } catch (error: unknown) {
+          if (run.signal?.aborted) throw error
+          if (run.transportSignal.aborted && Date.now() >= pollDeadline) break
+          throw error
+        }
       }
       if (Date.now() >= pollDeadline) break
       const pollUrl = new URL(resultEndpoint)
@@ -1075,12 +1090,14 @@ export class ImageGenerationService extends Service {
         // A transient poll failure never re-submits generate; keep polling.
         if (run.transportSignal.aborted) throw run.transportSignal.reason
         if (isAbortError(error)) throw error
+        if (once) break
         failures += 1
         continue
       }
       const result = await this.readJson(response)
       if (response.status === 401 || response.status === 403) {
         queryAuthStatus = response.status
+        if (once) break
         failures += 1
         continue
       }
@@ -1089,6 +1106,7 @@ export class ImageGenerationService extends Service {
         throw new VendorFailure(detail ?? '图片生成任务失败', detail, 'vendor-task-failed')
       }
       if (!response.ok || result === null) {
+        if (once) break
         failures += 1
         continue
       }
@@ -1096,11 +1114,15 @@ export class ImageGenerationService extends Service {
       queryAuthStatus = undefined
       const url = extractImageUrl(result)
       if (url !== undefined) return url
+      if (once) break
     }
     if (queryAuthStatus !== undefined) {
       throw new VendorFailure(`云端任务查询鉴权失败（HTTP ${String(queryAuthStatus)}），已到原收取时限；接单任务未确认失败，请修复凭据后核查原任务，勿重复提交`, undefined, 'query-auth-failed')
     }
-    throw new VendorFailure('云端任务已到原收取时限，结果尚未收取；接单任务仍可能执行，请核查原任务，勿重复提交', undefined, 'deadline-exceeded')
+    const message = once
+      ? '原收取时限已过；最后一次查询未返回图片，接单任务仍可能执行，请核查原任务，勿重复提交'
+      : '云端任务已到原收取时限，结果尚未收取；接单任务仍可能执行，请核查原任务，勿重复提交'
+    throw new VendorFailure(message, undefined, 'deadline-exceeded')
   }
 
   /** Decode one JSON body; non-JSON and aborts map to `null` and rethrow respectively. */

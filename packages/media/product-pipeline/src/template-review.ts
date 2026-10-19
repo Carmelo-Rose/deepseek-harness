@@ -99,6 +99,14 @@ function hash(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
 
+function matchesSampleIntent(sample: Sample, context: TemplateReviewContext, requestHash: string): boolean {
+  return sample.workflowId === context.workflowId
+    && sample.sourceHashes.length === context.sourceHashes.length
+    && sample.sourceHashes.every((sourceHash, index) => sourceHash === context.sourceHashes[index])
+    && sample.sampleKey === context.sampleKey
+    && sample.requestHash === requestHash
+}
+
 function resultSnapshot(result: SampleResult): ImageGenerationSnapshot {
   return {
     slots: [{ index: 0, status: 'succeeded', attempt: result.attempt, image: result.image,
@@ -181,13 +189,21 @@ export class TemplateReviewLedger {
       referenceImages: request.referenceImages, slotReferenceImages: request.slotReferenceImages,
       imageSize: request.imageSize, quality: request.quality, background: request.background,
     })
-    const sampleKey = hash([context.workflowId, context.manifestHash, context.sourceHashes, context.sampleKey, requestHash])
-    if (this.running.has(sampleKey)) throw new TemplateReviewFailure('sample-busy', 'this template sample is already running; wait for its original run')
-    this.running.add(sampleKey)
+    const requestedSampleKey = hash([context.workflowId, context.manifestHash, context.sourceHashes, context.sampleKey, requestHash])
+    await this.initialize()
+    options.signal?.throwIfAborted()
+    if (cancelled()) throw new TemplateReviewFailure('generation-failed', 'template sample was cancelled before submission')
+    const current = this.domain.table('campaigns').get(this.campaignKey)
+    if (current === undefined) throw new ProductPipelineStateFailure('template review campaign lookup', new Error('initialized campaign is absent'))
+    let latestMatchingKey: string | undefined
+    for (const [storedKey, sample] of Object.entries(current.samples)) {
+      if (matchesSampleIntent(sample, context, requestHash)) latestMatchingKey = storedKey
+    }
+    const sampleKey = current.samples[requestedSampleKey] === undefined ? latestMatchingKey ?? requestedSampleKey : requestedSampleKey
+    const runningKey = hash([context.workflowId, context.sourceHashes, context.sampleKey, requestHash])
+    if (this.running.has(runningKey)) throw new TemplateReviewFailure('sample-busy', 'this template sample is already running; wait for its original run')
+    this.running.add(runningKey)
     try {
-      await this.initialize()
-      options.signal?.throwIfAborted()
-      if (cancelled()) throw new TemplateReviewFailure('generation-failed', 'template sample was cancelled before submission')
       const reservation = { created: false }
       const campaign = await this.committed('template review paid reservation', () => this.domain.table('campaigns').update(this.campaignKey, (previous) => {
         if (previous.paidLimit !== this.config.paidLimit || previous.priorPaidSubmissions !== this.config.priorPaidSubmissions) {
@@ -275,7 +291,7 @@ export class TemplateReviewLedger {
       if (state === 'unknown') throw new TemplateReviewFailure('submission-outcome-unknown', 'template sample acceptance is unknown; investigate the original task without resubmitting')
       throw new TemplateReviewFailure('generation-failed', reason)
     } finally {
-      this.running.delete(sampleKey)
+      this.running.delete(runningKey)
     }
   }
 

@@ -34,7 +34,7 @@
       "kind": "asset"
     },
     "master-01.png": {
-      "sha256": "7dca1536e85d29b668dad3bf745a5b414678e5c49c0d93a33f34f6886e274b58",
+      "sha256": "4f4256a2ac2054a8c0c0332e611396bcb0f3213874bcadbb1247c30e69f2bb2c",
       "kind": "asset"
     },
     "master-02.png": {
@@ -70,7 +70,7 @@
       "kind": "asset"
     },
     "overlay-02.png": {
-      "sha256": "495b3035035bf386ddf82c5fdeb8a7a1be8b6ad47b527dd4e1f3987838dd5b51",
+      "sha256": "17f5b3afa630360e1fb0ed64f8f4fd667ec283cc7f9965dfc590b97aefbe8990",
       "kind": "asset"
     },
     "overlay-03.png": {
@@ -78,11 +78,11 @@
       "kind": "asset"
     },
     "overlay-04.png": {
-      "sha256": "ca55d0244dea6e78a65458ef79bdd0ff8142fe1ad1dc56353707df94419b7ec3",
+      "sha256": "61870bad18b91c732bfe9be6e1b3c97c9c1c1e8adb6eab7c23c3fba9cbc65088",
       "kind": "asset"
     },
     "overlay-05.png": {
-      "sha256": "24dd36a4a5a8ae53c8017407aef64b3fccac8fb25cdbfbeeebca4d533d61dea4",
+      "sha256": "a4d20435b3e100a6a78826841668678a8f85aebc12120565e8604df698aecaf9",
       "kind": "asset"
     },
     "overlay-06.png": {
@@ -102,7 +102,7 @@
       "kind": "asset"
     },
     "overlay-hole-02.png": {
-      "sha256": "16e0363e259291a82418ea1f9adc1422018f39f275fb5a6bc910f323f8fefeaa",
+      "sha256": "65bc89061f27b7c3e13d8a42ea44e92da0442f65bdb449861325bf11efcac3cd",
       "kind": "asset"
     },
     "overlay-hole-03.png": {
@@ -110,11 +110,11 @@
       "kind": "asset"
     },
     "overlay-hole-04.png": {
-      "sha256": "fd3305af0b15662c021e742bc29f3cfa6aa1e7704b68005aa40254b43d019fc5",
+      "sha256": "4cbc47b4ecf78fe1ab663ca8a22fe60f5bd783e9c904f28cde46dd97e5e4370c",
       "kind": "asset"
     },
     "overlay-hole-05.png": {
-      "sha256": "fa272edccc055a55761beef444d623ec480aa4993d452242cbb9a3b2716b50e5",
+      "sha256": "e40b5b89a8504417f7709c6a09145962266ea105548164f48d97e5b257f0273c",
       "kind": "asset"
     },
     "overlay-hole-06.png": {

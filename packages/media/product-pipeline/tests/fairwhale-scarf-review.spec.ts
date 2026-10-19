@@ -19,6 +19,27 @@ const workflowId = 'scarf-fairwhale-v1'
 const bundle = join(catalog, workflowId)
 const heights = [1223, 1085, 1084, 1328, 1196, 1052, 850, 865, 730]
 
+it('blends jaw and ear contact areas while retaining the fixed page artwork', async () => {
+  for (const [id, x, top, bottom] of [
+    ['02', 500, 190, 310],
+    ['04', 385, 300, 445],
+    ['05', 360, 220, 329],
+  ] as const) {
+    const overlay = await sharp(join(bundle, `overlay-${id}.png`)).ensureAlpha().raw().toBuffer()
+    const alpha = Array.from({ length: bottom - top }, (_, row) => overlay[((top + row) * 790 + x) * 4 + 3]!)
+    expect(alpha.some(value => value > 0 && value < 255)).toBe(true)
+    expect(Math.max(...alpha.slice(1).map((value, row) => Math.abs(value - alpha[row]!)))).toBeLessThan(20)
+    const source = await sharp(join(bundle, `source-${id}.png`)).ensureAlpha().raw().toBuffer()
+    expect(overlay.subarray(0, 790 * 120 * 4)).toEqual(source.subarray(0, 790 * 120 * 4))
+    if (id === '02') {
+      for (let y = 350; y < 530; y += 1) {
+        const start = y * 790 * 4
+        expect(overlay.subarray(start, start + 315 * 4)).toEqual(source.subarray(start, start + 315 * 4))
+      }
+    }
+  }
+})
+
 it('offers the unsigned scarf only through an isolated Host review and keeps all five blank fields', async () => {
   await expect(validateTemplateBundle(bundle, workflowId)).rejects.toThrow('acceptance metadata is missing')
   await validateTemplateBundle(bundle, workflowId, { allowCandidate: true })

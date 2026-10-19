@@ -1495,8 +1495,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
-        description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed once the poll budget runs out, and is never retried here because a retry would bill again.',
-        parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation, progress, and the original deadline; omitted deadline starts the configured collection budget.' }],
+        description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed when its collection budget runs out. An expired original deadline permits one bounded result query; a pending task retains its id and fails.',
+        parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation, progress and the original deadline. An expired deadline permits one result query and an image download under a fresh configured timeout; no polling follows. Omit deadline to use the configured collection budget.' }],
         returns: 'a handle like {@link generate}\'s; `cancel()` has nothing left to stop.',
       },
     ],

@@ -16,6 +16,7 @@
         gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL
         gatewayTokenEnv: TOOLBOX_TOKEN
         activeFolders: 1
+        timeoutMs: 7200000
         angleVisionEnabled: false
         anglePrototypeEnabled: false
         templateReview:

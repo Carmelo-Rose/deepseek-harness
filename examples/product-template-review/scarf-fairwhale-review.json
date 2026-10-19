@@ -143,15 +143,15 @@
         "humanStatus": "unchanged from user-reviewed blank card",
         "note": "本轮未改动。"
       }
-    ]
+    ],
+    "directPreviewRevision": 2
   },
   "limitations": [
-    "Direct ImageGen previews and local retouching are not product-pipeline runtime samples.",
-    "Revised overlay holes on 02, 03, 04 and 05 need fresh normal-pipeline samples; existing neutral masters are provisional.",
-    "03 black English text on dark checks still needs a readability decision.",
-    "06 fringe is too regular; 07 edge construction is unsupported; 08 wool nap is too weak.",
+    "Contact transitions require human page-by-page review; the original manual preview is historical evidence.",
+    "03 black English text over dark checks still needs a readability decision.",
+    "06–08 generated fringe, edge construction and wool texture require comparison with actual macro photographs.",
     "Workbook Fairwhale marks and performance claims are fixed artwork; applicability to each product requires human confirmation.",
-    "Two visibly different products and all affected pages require human review before production installation."
+    "A second visibly different product has not been sampled; production installation still requires both products and human acceptance."
   ],
   "testProduct": {
     "source": "https://www.humphriesshoes.co.uk/tartan-scarf/p17391",
@@ -169,5 +169,35 @@
     "sku": "USC0001TN11",
     "source": "https://www.shepherdandwoodward.co.uk/products/barbour-classic-lambswool-tartan-scarf",
     "purpose": "Visibly different green tartan test-only scarf; no inferred parameter values."
+  },
+  "compositionRevision": {
+    "revision": 3,
+    "master01": "Footer letters removed from the model reference; original fixed footer preserved.",
+    "overlays": [
+      "02",
+      "04",
+      "05"
+    ],
+    "contact": "Continuous feathered transitions across jaw, ear, neck, coat and adjacent plain background; fixed page text and frame remain source artwork.",
+    "maskExpansionPixels": 32,
+    "perimeterFeatherSigma": 14,
+    "humanAcceptance": "pending"
+  },
+  "runtimeSampling": {
+    "original08Recovery": {
+      "jobId": "product-set-8194f026-171d-4aaa-9e91-250f4bc3f8ca",
+      "completed": true,
+      "newPaidSubmissions": 0
+    },
+    "revisedEightPageSample": {
+      "jobId": "product-set-8239dd95-dcf1-495c-9753-c61db9d85160",
+      "completed": true,
+      "newPaidSubmissions": 8
+    },
+    "totalNewCampaignSubmissions": 16,
+    "remainingSubmissions": 0,
+    "compositionOnlyReuse": "Exact vendor requests may reuse their original accepted task or generated attachment across manifest revisions.",
+    "humanAcceptance": "pending",
+    "productionInstalled": false
   }
 }
