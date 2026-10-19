@@ -5,11 +5,16 @@ import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { productJobsDomain } from '../../../packages/media/product-pipeline/src/product-jobs.ts'
-import { productTemplateReviewDomain, TemplateReviewLedger } from '../../../packages/media/product-pipeline/src/template-review.ts'
-import { buildModelPrompt, loadProductTemplate, PRODUCT_DETAIL_MODEL } from '../../../packages/media/product-pipeline/src/template.ts'
-import { nearestAspectRatio } from '../../../packages/media/product-pipeline/src/reference-frame.ts'
-import { setPipelineTimingSink } from '../../../packages/media/product-pipeline/src/timing.ts'
+
+// The Loader boots this scene from `lib/index.js` under `DSH_EXAMPLE_MODE=lib` and from
+// `src/index.ts` otherwise. Importing the same entry keeps the timing sink and storage domains
+// in the module the plugin is running, and keeps `src` off plain Node, which cannot strip
+// constructor parameter properties.
+const pipelineEntry = process.env.DSH_EXAMPLE_MODE === 'lib' ? 'lib/index.js' : 'src/index.ts'
+const {
+  PRODUCT_DETAIL_MODEL, TemplateReviewLedger, buildModelPrompt, loadProductTemplate,
+  nearestAspectRatio, productJobsDomain, productTemplateReviewDomain, setPipelineTimingSink,
+} = await import(new URL(`../../../packages/media/product-pipeline/${pipelineEntry}`, import.meta.url).href)
 
 export const inject = ['storageDomain']
 

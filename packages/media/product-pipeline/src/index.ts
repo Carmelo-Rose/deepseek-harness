@@ -101,6 +101,11 @@ export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v2'
 export type * from './types.ts'
 export { renderProductSetJobOutput } from './job-output.ts'
 export type { ProductSetDownload } from './job-output.ts'
+export { productJobsDomain } from './product-jobs.ts'
+export { TemplateReviewLedger, productTemplateReviewDomain } from './template-review.ts'
+export { PRODUCT_DETAIL_MODEL, buildModelPrompt, loadProductTemplate } from './template.ts'
+export { nearestAspectRatio } from './reference-frame.ts'
+export { setPipelineTimingSink } from './timing.ts'
 
 /** Default ComfyUI per-job budget in milliseconds. */
 const DEFAULT_COMFY_TIMEOUT_MS = 600_000
