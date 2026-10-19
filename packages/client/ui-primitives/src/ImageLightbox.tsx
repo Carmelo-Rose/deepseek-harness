@@ -13,6 +13,16 @@ export interface ImageLightboxLabels {
   prev?: string
   /** Accessible label of the next-image control when navigation is enabled. */
   next?: string
+  /** Visible position, such as "第 2 / 共 9 张", shown with a multi-image strip. */
+  position?: string
+}
+
+/** One selectable frame in a multi-image lightbox. */
+export interface ImageLightboxThumbnail {
+  /** Image URL for this frame. */
+  src: string
+  /** Accessible name of the thumbnail control. */
+  label: string
 }
 
 /**
@@ -23,22 +33,31 @@ export interface ImageLightboxLabels {
  * in that ancestor's box instead of covering the viewport.
  *
  * Optional `onPrev` / `onNext` add arrow-key and on-screen gallery navigation.
+ * More than one thumbnail also shows `labels.position` and a selectable strip.
  *
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
- * @param props.labels - dialog and close-control strings.
+ * @param props.labels - dialog, close-control, and optional gallery strings.
  * @param props.onClose - dismiss callback owned by the opener.
  * @param props.onPrev - go to the previous image in the owning gallery.
  * @param props.onNext - go to the next image in the owning gallery.
+ * @param props.thumbnails - page-ordered frames; a strip appears only when there are two or more.
+ * @param props.thumbnailIndex - index of the frame currently shown.
+ * @param props.onSelectThumbnail - show the frame at this index.
  * @returns the modal preview dialog.
  */
-export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
+export function ImageLightbox({
+  src, alt, labels, onClose, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail,
+}: {
   src: string
   alt: string
   labels: ImageLightboxLabels
   onClose: () => void
   onPrev?: () => void
   onNext?: () => void
+  thumbnails?: readonly ImageLightboxThumbnail[]
+  thumbnailIndex?: number
+  onSelectThumbnail?: (index: number) => void
 }) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const closeRef = useRef<HTMLButtonElement | null>(null)
@@ -47,6 +66,17 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
   const onNextRef = useRef(onNext)
   onPrevRef.current = onPrev
   onNextRef.current = onNext
+  const gallery = thumbnails !== undefined && thumbnails.length > 1
+    && onSelectThumbnail !== undefined && labels.position !== undefined
+    ? { frames: thumbnails, select: onSelectThumbnail, position: labels.position }
+    : undefined
+
+  useEffect(() => {
+    const current = dialogRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (typeof current?.scrollIntoView === 'function') {
+      current.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [thumbnailIndex, src])
 
   useEffect(() => {
     restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -66,8 +96,15 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
         controls[(index + step + controls.length) % controls.length]?.focus()
         return
       }
-      if (event.key === 'ArrowLeft') onPrevRef.current?.()
-      else if (event.key === 'ArrowRight') onNextRef.current?.()
+      if (event.key === 'ArrowLeft' && onPrevRef.current !== undefined) {
+        event.preventDefault()
+        event.stopPropagation()
+        onPrevRef.current()
+      } else if (event.key === 'ArrowRight' && onNextRef.current !== undefined) {
+        event.preventDefault()
+        event.stopPropagation()
+        onNextRef.current()
+      }
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => {
@@ -91,7 +128,26 @@ export function ImageLightbox({ src, alt, labels, onClose, onPrev, onNext }: {
             <IconChevronLeftOutlineRegular size={16} />
           </button>
         )}
-        <img className={css.image} src={src} alt={alt} />
+        {gallery === undefined ? <img className={css.image} src={src} alt={alt} /> : (
+          <div className={css.gallery}>
+            <img className={css.image} src={src} alt={alt} />
+            <p className={css.position} aria-live="polite">{gallery.position}</p>
+            <div className={css.thumbs}>
+              {gallery.frames.map((frame, index) => (
+                <button
+                  key={frame.src}
+                  type="button"
+                  className={css.thumb}
+                  aria-label={frame.label}
+                  aria-current={index === thumbnailIndex ? 'true' : undefined}
+                  onClick={() => { gallery.select(index) }}
+                >
+                  <img src={frame.src} alt="" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {onNext !== undefined && labels.next !== undefined && (
           <button type="button" className={css.next} aria-label={labels.next} onClick={onNext}>
             <IconChevronRightOutlineRegular size={16} />

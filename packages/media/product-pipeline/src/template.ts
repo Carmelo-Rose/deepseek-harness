@@ -73,6 +73,8 @@ const detailSchema = z.object({
   /** Position within the shared brand/category shelf; ties on it fall back to bundle id. */
   order: z.number().int().nonnegative(),
   preview: fileName,
+  /** Page-ordered enlarged-preview samples. Omitted repeats `preview` as the only sample. */
+  previews: z.array(fileName).min(1).optional(),
   /** Retain the parameter card and its five rows even when product facts are blank. */
   parameterPage: z.object({
     alwaysPresent: z.boolean(),
@@ -380,6 +382,16 @@ export async function validateTemplateBundle(root: string, workflowId: string,
   const losslessChecks = new Map<string, (source: Buffer) => Promise<void>>()
   if (template.detail !== undefined) {
     assets.push(template.detail.preview)
+    const samples = template.detail.previews
+    if (samples !== undefined) {
+      const seen = new Set<string>()
+      for (const name of samples) {
+        if (seen.has(name)) throw new Error(`product-pipeline: duplicate preview sample ${name}`)
+        seen.add(name)
+        await assertPreviewSample(root, name)
+        assets.push(name)
+      }
+    }
     const artwork = template.detail.parameterPage?.artwork
     if (artwork !== undefined) {
       assets.push(artwork.asset)
@@ -646,6 +658,54 @@ function admitShelfAxis(seen: Map<string, ShelfAxis>, next: ShelfAxis): void {
 }
 
 /**
+ * File format required of one enlarged-preview sample.
+ * @param name - bundle-relative sample name.
+ * @returns `jpeg` for `.jpg`, `png` for `.png`, or undefined for any other suffix.
+ */
+function previewFormat(name: string): 'jpeg' | 'png' | undefined {
+  const lower = name.toLowerCase()
+  if (lower.endsWith('.png')) return 'png'
+  if (lower.endsWith('.jpg')) return 'jpeg'
+  return undefined
+}
+
+/**
+ * Media type of one packaged preview file.
+ * @param file - bundle-relative JPEG or PNG name.
+ * @returns the data-URL media type.
+ */
+function previewMediaType(file: string): 'image/jpeg' | 'image/png' {
+  return previewFormat(file) === 'png' ? 'image/png' : 'image/jpeg'
+}
+
+/**
+ * Require one enlarged-preview sample to be a JPEG `.jpg` or a PNG `.png`.
+ * @param root - template bundle directory.
+ * @param name - bundle-relative sample name.
+ */
+async function assertPreviewSample(root: string, name: string): Promise<void> {
+  const expected = previewFormat(name)
+  if (expected === undefined) throw new Error(`product-pipeline: preview sample ${name} must be JPEG or PNG`)
+  let format: string | undefined
+  try {
+    format = (await sharp(await readFile(path.join(root, name))).metadata()).format
+  } catch (error: unknown) {
+    throw new Error(`product-pipeline: preview sample ${name} must be JPEG or PNG`, { cause: error })
+  }
+  if (format !== expected) throw new Error(`product-pipeline: preview sample ${name} must be JPEG or PNG`)
+}
+
+/**
+ * Inline one packaged image as a data URL.
+ * @param file - bundle-relative JPEG or PNG name.
+ * @param bytes - file contents already checked by bundle validation.
+ * @returns the data URL returned to the picker.
+ */
+function previewDataUrl(file: string, bytes: Buffer): string {
+  return `data:${previewMediaType(file)};base64,${bytes.toString('base64')}`
+}
+
+/**
  * Read verified, discoverable templates and their packaged preview images.
  * @param root - configured template directory.
  * @param reviewWorkflowId - the single unsigned candidate allowed by an isolated Host review configuration.
@@ -694,7 +754,9 @@ export async function listProductTemplates(root: string, reviewWorkflowId?: stri
         brand: design.taxonomy.brand,
         category: design.taxonomy.category,
         supportedRanges: template.supportedRanges,
-        preview: `data:image/jpeg;base64,${(await readFile(path.join(folder, design.preview))).toString('base64')}`,
+        preview: previewDataUrl(design.preview, await readFile(path.join(folder, design.preview))),
+        previews: await Promise.all((design.previews ?? [design.preview]).map(async file =>
+          previewDataUrl(file, await readFile(path.join(folder, file))))),
         ...(() => {
           const page = design.slots.find(slot => slot[3] === 'parameters')
           return page === undefined ? {} : { parameterPage: { width: page[1], height: page[2],

@@ -157,6 +157,11 @@ export function ProductPipelinePanel({
   // emptied picker instead of leaving the operator guessing.
   const [resetRange, setResetRange] = useState<ProductPipelineRange | null>(null)
   const [enlarged, setEnlarged] = useState<ProductTemplateChoice | null>(null)
+  const [previewIndex, setPreviewIndex] = useState(0)
+  const previewSamples = enlarged?.previews ?? []
+  const previewCursor = previewSamples.length === 0 ? 0 : Math.min(previewIndex, previewSamples.length - 1)
+  const previewFrame = previewSamples[previewCursor]
+  const previewMultiple = previewSamples.length > 1
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
   const chosen = templates?.find(item => item.workflowId === workflowId)
@@ -465,7 +470,7 @@ export function ProductPipelinePanel({
             className={css.previewButton}
             aria-label={t('template.preview.aria', { name })}
             disabled={!serves || saving}
-            onClick={() => { setEnlarged(template) }}
+            onClick={() => { setEnlarged(template); setPreviewIndex(0) }}
           >
             <img className={css.preview} src={template.preview} alt={name} />
           </button>
@@ -724,10 +729,28 @@ export function ProductPipelinePanel({
       </div>
       {enlarged !== null && (
         <ImageLightbox
-          src={enlarged.preview}
+          src={previewFrame ?? enlarged.preview}
           alt={enlarged.name[language]}
-          labels={{ dialog: t('template.preview.dialog'), close: t('template.preview.close') }}
+          labels={{
+            dialog: t('template.preview.dialog'),
+            close: t('template.preview.close'),
+            ...(previewMultiple ? {
+              prev: t('template.preview.prev'),
+              next: t('template.preview.next'),
+              position: t('template.preview.position', { n: previewCursor + 1, total: previewSamples.length }),
+            } : {}),
+          }}
           onClose={() => { setEnlarged(null) }}
+          {...(previewMultiple ? {
+            onPrev: () => { setPreviewIndex(current => (current - 1 + previewSamples.length) % previewSamples.length) },
+            onNext: () => { setPreviewIndex(current => (current + 1) % previewSamples.length) },
+            thumbnails: previewSamples.map((src, sampleIndex) => ({
+              src,
+              label: t('template.preview.thumb', { n: sampleIndex + 1 }),
+            })),
+            thumbnailIndex: previewCursor,
+            onSelectThumbnail: setPreviewIndex,
+          } : {})}
         />
       )}
     </div>

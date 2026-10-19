@@ -56,6 +56,13 @@ it('offers the unsigned scarf only through an isolated Host review and keeps all
   if (!listed.ok) throw new Error('expected private scarf catalog')
   expect(listed.value.templates).toMatchObject([{ workflowId, name: { zh: '马克华菲·围巾（待验收）' },
     release: 'beta', paidCount: 8, informationCount: 1, supportedRanges: ['images'], parameterPage: { alwaysPresent: true } }])
+  const samples = listed.value.templates[0]?.previews
+  expect(samples).toHaveLength(8)
+  for (const [index, url] of (samples ?? []).entries()) {
+    const name = `preview-${String(index + 1).padStart(2, '0')}.jpg`
+    expect(url.startsWith('data:image/jpeg;base64,')).toBe(true)
+    expect(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64').equals(await readFile(join(bundle, name)))).toBe(true)
+  }
   expect(await readdir(fileURLToPath(new URL('../templates/', import.meta.url)))).not.toContain(workflowId)
   const template = await loadProductTemplate(bundle)
   expect(template.detail?.slots).toEqual(heights.map((height, index) =>

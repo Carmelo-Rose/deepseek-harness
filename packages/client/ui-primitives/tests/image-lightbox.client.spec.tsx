@@ -18,6 +18,8 @@ describe('ImageLightbox', () => {
     const close = view.getByRole('button', { name: '关闭原图预览' })
     expect(document.activeElement).toBe(close)
     fireEvent.keyDown(window, { key: 'a' })
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(onClose).not.toHaveBeenCalled()
     const outerKey = vi.fn()
     document.body.addEventListener('keydown', outerKey)
@@ -54,6 +56,47 @@ describe('ImageLightbox', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps Tab focus inside the dialog controls', () => {
+    const view = render(<ImageLightbox
+      src="blob:original" alt="原图"
+      labels={{ ...labels, prev: '上一张', next: '下一张' }}
+      onClose={vi.fn()} onPrev={vi.fn()} onNext={vi.fn()}
+    />)
+    const close = view.getByRole('button', { name: '关闭原图预览' })
+    const prev = view.getByRole('button', { name: '上一张' })
+    const next = view.getByRole('button', { name: '下一张' })
+    expect(document.activeElement).toBe(close)
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.activeElement).toBe(prev)
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(close)
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    outside.focus()
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.activeElement).toBe(prev)
+    outside.focus()
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(next)
+    outside.remove()
+  })
+
+  it('ignores Tab when the dialog reports no controls', () => {
+    const view = render(<ImageLightbox src="blob:original" alt="原图" labels={labels} onClose={vi.fn()} />)
+    const query = vi.spyOn(Element.prototype, 'querySelectorAll').mockImplementation(function (this: Element, selectors) {
+      if (selectors === 'button') return undefined as never
+      // oxlint-disable-next-line typescript/no-deprecated -- Delegate every other query to the document.
+      return Document.prototype.querySelectorAll.call(document, selectors)
+    })
+    try {
+      fireEvent.keyDown(window, { key: 'Tab' })
+      fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    } finally {
+      query.mockRestore()
+    }
+    expect(view.getByRole('button', { name: '关闭原图预览' })).toBeTruthy()
+  })
+
   it('navigates with arrow keys and on-screen controls when provided', () => {
     const onPrev = vi.fn()
     const onNext = vi.fn()
@@ -73,5 +116,46 @@ describe('ImageLightbox', () => {
     fireEvent.click(view.getByRole('button', { name: '下一张' }))
     expect(onPrev).toHaveBeenCalledTimes(2)
     expect(onNext).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows a position line and selectable thumbnails only for two or more frames', () => {
+    const onSelectThumbnail = vi.fn()
+    const frames = [
+      { src: 'blob:one', label: '第 1 张' },
+      { src: 'blob:two', label: '第 2 张' },
+    ]
+    const hidden = render(<ImageLightbox
+      src="blob:one" alt="原图" labels={{ ...labels, position: '第 1 / 共 1 张' }}
+      thumbnails={frames.slice(0, 1)} thumbnailIndex={0} onSelectThumbnail={onSelectThumbnail} onClose={vi.fn()}
+    />)
+    expect(hidden.queryByRole('button', { name: '第 1 张' })).toBeNull()
+    expect(hidden.queryByText('第 1 / 共 1 张')).toBeNull()
+    hidden.unmount()
+
+    const partial = render(<ImageLightbox
+      src="blob:one" alt="原图" labels={labels}
+      thumbnails={frames} thumbnailIndex={0} onClose={vi.fn()}
+    />)
+    expect(partial.queryByRole('button', { name: '第 1 张' })).toBeNull()
+    partial.unmount()
+
+    const unlabeled = render(<ImageLightbox
+      src="blob:one" alt="原图" labels={labels}
+      thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={onSelectThumbnail} onClose={vi.fn()}
+    />)
+    expect(unlabeled.queryByRole('button', { name: '第 1 张' })).toBeNull()
+    unlabeled.unmount()
+
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
+    const view = render(<ImageLightbox
+      src="blob:two" alt="原图" labels={{ ...labels, position: '第 2 / 共 2 张' }}
+      thumbnails={frames} thumbnailIndex={1} onSelectThumbnail={onSelectThumbnail} onClose={vi.fn()}
+    />)
+    expect(view.getByText('第 2 / 共 2 张')).toBeTruthy()
+    expect(view.getByRole('button', { name: '第 2 张' })).toHaveProperty('ariaCurrent', 'true')
+    expect(scrollIntoView).toHaveBeenCalled()
+    fireEvent.click(view.getByRole('button', { name: '第 1 张' }))
+    expect(onSelectThumbnail).toHaveBeenCalledWith(0)
   })
 })

@@ -49,11 +49,11 @@ const SCARF = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
 const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
 
 const TEMPLATES: readonly ProductTemplateChoice[] = [
-  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', paidCount: 4, informationCount: 3 },
-  { workflowId: 'hat-rainbow-v1', name: { zh: '彩虹型麦', en: 'Rainbow' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
-  { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
-  { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
-  { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
+  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
+  { workflowId: 'hat-rainbow-v1', name: { zh: '彩虹型麦', en: 'Rainbow' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/jpeg;base64,Qc=='], paidCount: 7, informationCount: 3 },
+  { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
 ]
 
 /** Framework seats this chip never reads; a surface that starts reading one fails loudly. */
@@ -733,6 +733,62 @@ describe('ProductPipelineChip', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
     expect(panel()).toBeTruthy()
+  })
+
+  it('pages every sample of a template and leaves a single sample without paging controls', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+
+    fireEvent.click(await screen.findByRole('button', { name: '放大预览：年轻人群25-40' }))
+    const single = screen.getByRole('dialog', { name: '模板预览' })
+    expect(within(single).getByRole('img', { name: '年轻人群25-40' })).toHaveProperty('src', 'data:image/jpeg;base64,AA==')
+    expect(within(single).queryByRole('button', { name: '上一张' })).toBeNull()
+    expect(within(single).queryByRole('button', { name: '下一张' })).toBeNull()
+    expect(within(single).queryByText('第 1 / 共 1 张')).toBeNull()
+    fireEvent.click(within(single).getByRole('button', { name: '关闭预览' }))
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    expect(panel()).toBeTruthy()
+
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    const card = screen.getByRole('button', { name: '放大预览：彩虹型麦' })
+    expect(within(card).getByRole('img')).toHaveProperty('src', 'data:image/jpeg;base64,AA==')
+    fireEvent.click(card)
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    const shown = (): HTMLElement => within(dialog).getByRole('img', { name: '彩虹型麦' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,QQ==')
+    expect(within(dialog).getByText('第 1 / 共 3 张')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一张' }))
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qg==')
+    expect(within(dialog).getByText('第 2 / 共 3 张')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '第 3 张' }))
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qc==')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qg==')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,QQ==')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qc==')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,QQ==')
+    fireEvent.click(within(dialog).getByRole('button', { name: '上一张' }))
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qc==')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    expect(panel()).toBeTruthy()
+  })
+
+  it('enlarges the card image when a template has no sample list', async () => {
+    const [single] = TEMPLATES
+    renderChip({ listTemplates: async () => [{ ...single!, previews: [] }] })
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByRole('button', { name: '放大预览：年轻人群25-40' }))
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    expect(within(dialog).getByRole('img', { name: '年轻人群25-40' })).toHaveProperty('src', 'data:image/jpeg;base64,AA==')
+    expect(within(dialog).queryByRole('button', { name: '上一张' })).toBeNull()
   })
 
   it('discards pending edits on cancel and reopens on the confirmed selection', async () => {

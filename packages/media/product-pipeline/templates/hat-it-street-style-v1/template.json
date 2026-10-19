@@ -87,6 +87,14 @@
     },
     "order": 5,
     "preview": "preview.jpg",
+    "previews": [
+      "source-image1.png",
+      "source-image5.png",
+      "source-image2.png",
+      "source-image6.png",
+      "source-image3.png",
+      "source-image4.png"
+    ],
     "slots": [
       [
         "01",
