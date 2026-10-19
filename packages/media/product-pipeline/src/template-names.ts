@@ -119,7 +119,7 @@ export function applyTemplateNames(
   choices: readonly ProductTemplateChoice[],
   names: ProductTemplateNames,
 ): ProductTemplateChoice[] {
-  return choices.map(choice => {
+  return choices.map((choice) => {
     const template = names.templates.get(choice.workflowId)
     const shelf = names.shelves.get(`${choice.brand.id}/${choice.category.id}`)
     if (template === undefined && shelf === undefined) return choice

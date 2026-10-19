@@ -144,11 +144,10 @@ describe('listTemplates with templateNamesFile', () => {
   }
 
   async function boot(root: string, overrides: Config = {}): Promise<Context> {
-    const ctx = await bootProductStorage(root, {
+    const ctx = await bootProductStorage(root, Object.assign({
       detailRoot: join(root, 'detail'), templatesDir: join(root, 'templates'),
       gatewayUrl: 'https://fixture.invalid', comfyUrl: 'https://fixture.invalid', anglePrototypeEnabled: false,
-      ...overrides,
-    })
+    }, overrides))
     contexts.push(ctx)
     return ctx
   }
