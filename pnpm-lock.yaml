@@ -17426,6 +17426,9 @@ importers:
       '@deepseek-ai/dsh-scope':
         specifier: workspace:*
         version: link:../../packages/core/scope
+      '@deepseek-ai/dsh-script-cut':
+        specifier: workspace:*
+        version: link:../../packages/media/script-cut
       '@deepseek-ai/dsh-sdk-jsonrpc-server':
         specifier: workspace:*
         version: link:../../packages/sdk/server
@@ -17570,6 +17573,9 @@ importers:
       '@deepseek-ai/dsh-tool-schedule':
         specifier: workspace:*
         version: link:../../packages/schedule/tool-schedule
+      '@deepseek-ai/dsh-tool-script-cut':
+        specifier: workspace:*
+        version: link:../../packages/media/tool-script-cut
       '@deepseek-ai/dsh-tool-skill':
         specifier: workspace:*
         version: link:../../packages/skill/tool-skill
