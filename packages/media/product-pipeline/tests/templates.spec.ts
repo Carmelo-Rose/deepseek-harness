@@ -298,9 +298,10 @@ it('rejects duplicate, unreadable, and wrong-format preview samples', async () =
   const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).jpeg().toBuffer()
   const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toBuffer()
   await writeFile(join(root, 'preview-02.jpg'), jpeg)
+  const base = root
   const publish = async (previews: readonly string[]): Promise<void> => {
-    await writeFile(join(root, 'template.json'), `${JSON.stringify({ ...template, detail: { ...detail, previews } })}\n`)
-    await writeFile(join(root, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(root))}\n`)
+    await writeFile(join(base, 'template.json'), `${JSON.stringify({ ...template, detail: { ...detail, previews } })}\n`)
+    await writeFile(join(base, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(base))}\n`)
   }
   await publish(['preview.jpg', 'preview-02.jpg'])
   await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).resolves.toHaveProperty('version', 'hat-heart-u-v1')
