@@ -1,0 +1,173 @@
+{
+  "workflowId": "scarf-fairwhale-v1",
+  "status": "candidate",
+  "humanAcceptance": "pending",
+  "productionInstalled": false,
+  "source": {
+    "workbook": "平面AI模版提示词库2.xlsx",
+    "sha256": "6c5546470d6debf136d009f320ced56a755567c1baeec46bcb387a705371b72b",
+    "sheet": "周强",
+    "row": 3
+  },
+  "directImageGenCalls": 27,
+  "productPipelineVendorCallsAtIntake": 0,
+  "review": {
+    "previousHumanReview": {
+      "source": "User review in this chat",
+      "assets": [
+        {
+          "slot": "01",
+          "sha256": "56997af3d3357597213080232b4a48830af2e277fae67c629885fd2842f70f8f"
+        },
+        {
+          "slot": "02",
+          "sha256": "49ca1d5e7d88b0b3ca3fea35b54f5ffba604d64d19c41f7c54c8af2c330b15ec"
+        },
+        {
+          "slot": "03",
+          "sha256": "544d94921c656e9526ee7d58f6f7bcb8951087d9fbcf73f47fad7a64410c63e5"
+        },
+        {
+          "slot": "04",
+          "sha256": "a81d5db5bb2c1d69303084fb0682ba97cc518863977da0aad57091ae1928d0d5"
+        },
+        {
+          "slot": "05",
+          "sha256": "9575e48c6d017fd0dbccef6b3bbc6bcffbb873d26fc0e039900239a7d8fd5c0e"
+        },
+        {
+          "slot": "06",
+          "sha256": "ee00b0c348f26140937ffe0f303ed6ad8144ee1596c47013a247082296b505b4"
+        },
+        {
+          "slot": "07",
+          "sha256": "b588e0a9c6f549aa617199b62baad22bc5b876a8e0d4e272fb0537e0acd1e607"
+        },
+        {
+          "slot": "08",
+          "sha256": "d96b7e610e939d5ef2072e7a6e6e3f326bcdc0c4972bd526c678b1d55f93aac5"
+        },
+        {
+          "slot": "09",
+          "sha256": "e65768991d070e8feff26e97cc13f763fb6b2e7bfa5b7672fe3280fa31a0b0b7"
+        }
+      ],
+      "judgements": {
+        "02": "fail: polygon gap, grey block and hard ear edge",
+        "03": "readability and white residual edges",
+        "04": "revision required: grey rear neck and chin seam",
+        "05": "revision required: grey rear neck",
+        "06–08": "insufficient actual-product detail evidence",
+        "09": "meets five-field blank-value requirement"
+      }
+    },
+    "currentPages": [
+      {
+        "slot": "01",
+        "oldSha256": "56997af3d3357597213080232b4a48830af2e277fae67c629885fd2842f70f8f",
+        "newSha256": "56997af3d3357597213080232b4a48830af2e277fae67c629885fd2842f70f8f",
+        "changedPixels": 0,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "本轮未改动。"
+      },
+      {
+        "slot": "02",
+        "oldSha256": "49ca1d5e7d88b0b3ca3fea35b54f5ffba604d64d19c41f7c54c8af2c330b15ec",
+        "newSha256": "45734e6bd4f39f0bd106fb593dd74a9434d6797c87de668e9b20448a79e2a5f0",
+        "changedPixels": 83949,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "局部边缘修复候选，等待人工复审。"
+      },
+      {
+        "slot": "03",
+        "oldSha256": "544d94921c656e9526ee7d58f6f7bcb8951087d9fbcf73f47fad7a64410c63e5",
+        "newSha256": "852d4999d7d7d6b7c22c52196531002189d684f98cf1c3eb34c814a726bacabc",
+        "changedPixels": 1745,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "清理字边；原位黑字在深色格纹上的对比仍有限。"
+      },
+      {
+        "slot": "04",
+        "oldSha256": "a81d5db5bb2c1d69303084fb0682ba97cc518863977da0aad57091ae1928d0d5",
+        "newSha256": "13f95332b685810d3be99d8322434f47bc486ec90a19a012eee9fd0e275a0a21",
+        "changedPixels": 32112,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "局部边缘修复候选，等待人工复审。"
+      },
+      {
+        "slot": "05",
+        "oldSha256": "9575e48c6d017fd0dbccef6b3bbc6bcffbb873d26fc0e039900239a7d8fd5c0e",
+        "newSha256": "e34961e5006798dd4f16ff87f888509068a83a9721fa089d35f124a843eab94f",
+        "changedPixels": 16779,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "局部边缘修复候选，等待人工复审。"
+      },
+      {
+        "slot": "06",
+        "oldSha256": "ee00b0c348f26140937ffe0f303ed6ad8144ee1596c47013a247082296b505b4",
+        "newSha256": "ee00b0c348f26140937ffe0f303ed6ad8144ee1596c47013a247082296b505b4",
+        "changedPixels": 0,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "实拍流苏较细，粗细、弯曲和分组不规则；生成页流苏偏均匀、偏粗，现有构造未获确认。"
+      },
+      {
+        "slot": "07",
+        "oldSha256": "b588e0a9c6f549aa617199b62baad22bc5b876a8e0d4e272fb0537e0acd1e607",
+        "newSha256": "b588e0a9c6f549aa617199b62baad22bc5b876a8e0d4e272fb0537e0acd1e607",
+        "changedPixels": 0,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "补图没有展示可核验的近距离收边。生成图中的可见线圈不能据此确认为商品工艺。"
+      },
+      {
+        "slot": "08",
+        "oldSha256": "d96b7e610e939d5ef2072e7a6e6e3f326bcdc0c4972bd526c678b1d55f93aac5",
+        "newSha256": "d96b7e610e939d5ef2072e7a6e6e3f326bcdc0c4972bd526c678b1d55f93aac5",
+        "changedPixels": 0,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "pending",
+        "note": "同货号微距呈明显蓬松长绒，生成页织纹更紧、更平整；材质外观仍需修订。"
+      },
+      {
+        "slot": "09",
+        "oldSha256": "e65768991d070e8feff26e97cc13f763fb6b2e7bfa5b7672fe3280fa31a0b0b7",
+        "newSha256": "e65768991d070e8feff26e97cc13f763fb6b2e7bfa5b7672fe3280fa31a0b0b7",
+        "changedPixels": 0,
+        "changesConfinedToRecordedRepairAlpha": true,
+        "humanStatus": "unchanged from user-reviewed blank card",
+        "note": "本轮未改动。"
+      }
+    ]
+  },
+  "limitations": [
+    "Direct ImageGen previews and local retouching are not product-pipeline runtime samples.",
+    "Revised overlay holes on 02, 03, 04 and 05 need fresh normal-pipeline samples; existing neutral masters are provisional.",
+    "03 black English text on dark checks still needs a readability decision.",
+    "06 fringe is too regular; 07 edge construction is unsupported; 08 wool nap is too weak.",
+    "Workbook Fairwhale marks and performance claims are fixed artwork; applicability to each product requires human confirmation.",
+    "Two visibly different products and all affected pages require human review before production installation."
+  ],
+  "testProduct": {
+    "source": "https://www.humphriesshoes.co.uk/tartan-scarf/p17391",
+    "details": "https://www.shepherdandwoodward.co.uk/products/barbour-lambswool-ancient-tartan-scarf-re75",
+    "sku": "USC0001RE75",
+    "purpose": "Test-only appearance reference; not confirmed Fairwhale product facts."
+  },
+  "sampleBudget": {
+    "campaignId": "fairwhale-scarf-2026-10-18",
+    "priorPaidSubmissions": 27,
+    "paidLimit": 43,
+    "authorizedNewSubmissions": 16
+  },
+  "secondTestProduct": {
+    "sku": "USC0001TN11",
+    "source": "https://www.shepherdandwoodward.co.uk/products/barbour-classic-lambswool-tartan-scarf",
+    "purpose": "Visibly different green tartan test-only scarf; no inferred parameter values."
+  }
+}
