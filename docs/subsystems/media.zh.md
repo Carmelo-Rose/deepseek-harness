@@ -10,7 +10,7 @@
 
 商品套图的 `ProductParameters` 用编号、品牌、名称、材质和尺寸五个字符串保存用户确认的事实。生成请求及 `productPipeline/job-*` 记录携带本次快照，历史由商品套图的 storage-domain 保存；读取和确认保存通过该服务的 Remote 接口完成，生图不自动消费最新历史。空白字段省略对应图片行，全部为空时省略帽子 V2 参数页。
 
-[`CreateTemplateDraft`](../../packages/media/product-pipeline/src/template-authoring.ts) 固定私有详情模板的页数、货架标签和可选前版本。`UpdateTemplateDraft` 通过预期修订号替换逐页取景说明及固定文字／logo 矩形。`SubmitTemplateDraft` 记录业务在内部审核前对页数、顺序、尺寸、固定内容和替换区域的核对。`TemplateDraft` 暴露逐页素材和审核状态、付费预览上限与已用次数，以及创建时分配的不可变 `workflowId`。蒙版修正和逐页审核需要部署审核密钥；只有全部验收的草稿进入正式货架。存储和发布细节由[商品套图包](../../packages/media/product-pipeline/README.zh.md)负责。
+商品套图模板是通过「商品套图」选择器选用的已安装模板包。其有序页面、本地参数卡、固定叠图及已验证素材由[商品套图包](../../packages/media/product-pipeline/README.zh.md)负责。新增固定母版模板遵循[仓库制作流程](../../.agents/skills/dsh-add-product-set-template/SKILL.md)；正式使用前必须通过实际运行样张与人工视觉验收。
 
 ## 公开类型
 
@@ -390,42 +390,6 @@ downloadHref(relativePath: string): string
  * @returns upload controls when `uploadFolder` is set, and the ZIP route.
  */
 @Remote('capabilities') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities
-
-/** List private self-service drafts for the template authoring page.
- * @param _request - empty request.
- * @returns durable drafts newest first.
- */
-@Remote('templateDrafts') async templateDrafts(_request: Record<string, never>): Promise<readonly TemplateDraft[]>
-
-/** Start one ordered, private detail-template draft.
- * @param request - confirmed initial catalog fields and page count.
- * @returns the new draft.
- */
-@Remote('createTemplateDraft') async createTemplateDraft(request: CreateTemplateDraft): Promise<TemplateDraft>
-
-/** Save business-confirmed page structure before real previews.
- * @param request - full ordered page specification and expected revision.
- * @returns the updated draft.
- */
-@Remote('updateTemplateDraft') async updateTemplateDraft(request: UpdateTemplateDraft): Promise<TemplateDraft>
-
-/** Record the business page checklist before internal review.
- * @param request - the five explicit checks and expected draft revision.
- * @returns the submitted draft.
- */
-@Remote('submitTemplateDraft') async submitTemplateDraft(request: SubmitTemplateDraft): Promise<TemplateDraft>
-
-/** Generate one more real preview run using the same image channel as product runs.
- * @param request - draft and page IDs, and the sample product number (default 1).
- * @returns the draft with the composited sample or an interrupted status.
- */
-@Remote('previewTemplatePage') async previewTemplatePage(request: { id: string; slot: string; sample?: number }): Promise<TemplateDraft>
-
-/** Let an operator fix a draft after an interrupted preview.
- * @param request - interrupted draft ID.
- * @returns the editable draft without refunding its paid submission.
- */
-@Remote('resumeTemplateDraft') async resumeTemplateDraft(request: { id: string }): Promise<TemplateDraft>
 
 /**
  * Replace one product's `原图/` with a finished upload batch.

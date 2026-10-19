@@ -16,12 +16,11 @@ import type { OverlayOptions } from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type {
-  AspectRatio,
   ImageGenerationRequest,
   ImageGenerationRun,
   ImageGenerationRunOptions,
 } from '@deepseek-ai/dsh-image-generation'
-import { ASPECT_RATIOS, MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
+import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
 import { allocateModelSlots, cropToProduct, measureColorPresence } from './classify.ts'
 import type { RelativeBox, SourceClassification } from './classify.ts'
 import { applyBrandMark, renderDetailPresentation, renderTiledDisplay } from './layouts.ts'
@@ -30,6 +29,11 @@ import { runWithConcurrency } from './prepare.ts'
 import type { ProductTemplate, ProductDetailSlot } from './template.ts'
 import { buildModelPrompt, PRODUCT_DETAIL_MODEL } from './template.ts'
 import { ProductPipelineStateFailure } from './job-state-error.ts'
+import { TemplateReviewFailure } from './template-review.ts'
+import { assertFixedPixels, assertOverlayPixels, parameterValueAreas } from './fixed-pixels.ts'
+import { masterReferenceFrame, nearestAspectRatio, padMasterReference, restoreMasterPage } from './reference-frame.ts'
+
+export { nearestAspectRatio } from './reference-frame.ts'
 
 /** Maximum product angles, in addition to an optional pose or person reference. */
 const PRODUCT_REFERENCE_COUNT = 3
@@ -130,24 +134,6 @@ export interface ImagesBranchResult {
 }
 
 /**
- * Map slot pixel size onto the closed `imageGeneration` aspect-ratio set.
- * @param width - target width.
- * @param height - target height.
- * @returns nearest allowed tag; the JPEG is still cover-fit to exact pixels.
- */
-export function nearestAspectRatio(width: number, height: number): AspectRatio {
-  const target = width / height
-  const parsed: Array<readonly [AspectRatio, number]> = ASPECT_RATIOS.map((tag) => {
-    const [w, h] = tag.split(':').map(Number)
-    return [tag, (w ?? 1) / (h ?? 1)] as const
-  })
-  const first = parsed[0]
-  if (first === undefined) return '3:4'
-  return parsed.reduce((best, cur) =>
-    Math.abs(cur[1] - target) < Math.abs(best[1] - target) ? cur : best)[0]
-}
-
-/**
  * Colourway rank per model slot id, always over the full seven-slot list.
  * @param colorCount - classified colourway count.
  * @returns slot id → rank.
@@ -175,8 +161,12 @@ export function detailPageSources(crops: readonly string[]): { hero: string; gri
  * before it is listed as failed. A photograph already read from the vendor is
  * reused when composition fails. `ProductFontError` stops those retries and
  * the remaining pages in the batch, so later pages do not start a paid request.
- * When a paid slot will run, packaged fonts are checked before the first paid
- * request, and that failure rejects the branch before any paid call.
+ * Private template review attempts each photograph once; local composition
+ * still retries fetched bytes. `TemplateReviewFailure` stops later paid pages,
+ * and durable-state failures reject the branch without retrying.
+ * Authored local artwork pages and their text are rendered before paid slots;
+ * invalid artwork or overflowing text rejects the branch before a paid call.
+ * When a paid slot will run, packaged fonts are checked before its first request.
  * @param input - classification, prepared frames, template, and vendors.
  * @returns slot records; paid slot failures are listed. A font-resource failure before a paid call rejects the branch.
  */
@@ -192,6 +182,8 @@ export async function runImagesBranch(input: {
   readonly attachments: ImageByteStore
   readonly signal: AbortSignal
   readonly paidSlotConcurrency: number
+  /** Private sampling attempts each photograph once; omitted or false retains ordinary generation retries. */
+  readonly templateReview?: boolean
   readonly parameters?: ProductParameters
   /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
   readonly onlySlots?: readonly string[]
@@ -231,6 +223,23 @@ export async function runImagesBranch(input: {
   const detailStage = path.join(input.stagingRoot, 'images')
   const extension = detailImageExtension(input.template)
   await mkdir(detailStage, { recursive: true })
+  const precomposed = new Set<string>()
+  for (const slot of allSlots) {
+    const tiled = input.template.detail?.tiledPages?.[slot[0]]
+    const artwork = input.template.detail?.parameterPage?.artwork
+    const areas = slot[3] === 'tiled' && tiled !== undefined ? [tiled.area]
+      : slot[3] === 'parameters' && artwork !== undefined ? parameterValueAreas(artwork.layout, slot[1])
+        : undefined
+    if (areas === undefined || completed.has(slot[0])) continue
+    signal.throwIfAborted()
+    const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
+    await renderCompositedSlot(input.template, input.templateRoot, classification, input.namedDetails, slot,
+      output, tiledForegrounds, input.parameters, undefined)
+    if (input.template.detail?.outputFormat === 'png') {
+      await assertFixedPixels(await readFile(path.join(input.templateRoot, `source-${slot[0]}.png`)), await readFile(output), areas, slot[0])
+    }
+    precomposed.add(slot[0])
+  }
   const records: ImageSlotRecord[] = [...completed.values()]
   const recordSuccess = async (record: ImageSlotRecord): Promise<void> => {
     await input.onRecord?.(record)
@@ -238,9 +247,11 @@ export async function runImagesBranch(input: {
   }
   const failedSlots: FailedModelSlot[] = []
   let fontStop: ProductFontError | undefined
+  let reviewStop: TemplateReviewFailure | undefined
   const generateSlot = async (slot: DetailSlot): Promise<void> => {
-    if (fontStop !== undefined) {
-      failedSlots.push({ slot: slot[0], reason: fontStop.message })
+    const stopped = fontStop ?? reviewStop
+    if (stopped !== undefined) {
+      failedSlots.push({ slot: slot[0], reason: stopped.message })
       return
     }
     const identityFrom = input.template.modelSlots[slot[0]]?.identityFrom
@@ -283,12 +294,18 @@ export async function runImagesBranch(input: {
         await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
         return
       } catch (error: unknown) {
+        if (error instanceof ProductPipelineStateFailure) throw error
         signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
         if (error instanceof ProductFontError) {
           fontStop = error
           break
         }
+        if (error instanceof TemplateReviewFailure) {
+          reviewStop = error
+          break
+        }
+        if (input.templateReview === true && photograph === undefined) break
       }
     }
     failedSlots.push({
@@ -319,7 +336,7 @@ export async function runImagesBranch(input: {
         if (slot[3] === 'detail' && input.namedDetails.length === 0 && classification.details.length > 0) {
           orderedDetails ??= input.orderAutomaticDetails?.()
         }
-        await renderCompositedSlot(
+        if (!precomposed.has(slot[0])) await renderCompositedSlot(
           input.template,
           input.templateRoot,
           classification,
@@ -339,8 +356,8 @@ export async function runImagesBranch(input: {
         saved = true
         break
       } catch (error: unknown) {
-        signal.throwIfAborted()
         if (error instanceof ProductPipelineStateFailure) throw error
+        signal.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
         if (error instanceof ProductFontError) {
           fontStop = error
@@ -358,6 +375,26 @@ export async function runImagesBranch(input: {
     const meta = await sharp(path.join(detailStage, `${input.baseName}_${record.slot}${extension}`)).metadata()
     if (meta.width !== slot[1] || meta.height !== slot[2]) {
       throw new Error(`product-pipeline: detail slot ${record.slot} failed size check`)
+    }
+    if (input.template.detail?.outputFormat === 'png') {
+      if (meta.format !== 'png') throw new Error(`product-pipeline: lossless page ${record.slot} is not PNG`)
+      const output = await readFile(path.join(detailStage, `${input.baseName}_${record.slot}${extension}`))
+      if (slot[3] === 'model') {
+        const overlay = input.template.modelSlots[slot[0]]?.photo?.overlay
+        if (overlay === undefined) throw new Error('product-pipeline: lossless page requires a fixed overlay')
+        await assertOverlayPixels(output, await readFile(path.join(input.templateRoot, overlay)), slot[0])
+      } else {
+        const source = await readFile(path.join(input.templateRoot, `source-${slot[0]}.png`))
+        const tiled = input.template.detail.tiledPages?.[slot[0]]
+        const parameter = input.template.detail.parameterPage?.artwork
+        if (slot[3] === 'tiled' && tiled !== undefined) {
+          await assertFixedPixels(source, output, [tiled.area], slot[0])
+        } else if (slot[3] === 'parameters' && parameter !== undefined) {
+          await assertFixedPixels(source, output, parameterValueAreas(parameter.layout, slot[1]), slot[0])
+        } else {
+          throw new Error(`product-pipeline: lossless page ${slot[0]} has no local artwork layout`)
+        }
+      }
     }
   }
   if (input.template.detail !== undefined) {
@@ -412,8 +449,11 @@ async function requestModelPhotograph(input: {
       ...(design?.cropProductReferences === true ? { box: member.metric.box } : {}),
     })),
   ]
-  const references = await Promise.all(referenceSources.slice(0, MAX_REFERENCE_IMAGES).map(async ({ file, box }) => {
-    const bytes = box === undefined ? await readFile(file) : await cropToProduct(file, box, undefined, { lossless: true })
+  const references = await Promise.all(referenceSources.slice(0, MAX_REFERENCE_IMAGES).map(async ({ file, box }, index) => {
+    let bytes = box === undefined ? await readFile(file) : await cropToProduct(file, box, undefined, { lossless: true })
+    if (index === 0 && design?.master?.padToAspectRatio === true) {
+      bytes = await padMasterReference(bytes, masterReferenceFrame(width, height, nearestAspectRatio(width, height)))
+    }
     const jpeg = await sharp(bytes).jpeg({ quality: 90 }).toBuffer()
     return `data:image/jpeg;base64,${jpeg.toString('base64')}`
   }))
@@ -446,9 +486,12 @@ async function composeModelPhotograph(input: {
   const photo = design?.photo
   const width = photo?.width ?? input.slot[1]
   const height = photo?.height ?? input.slot[2]
+  const photograph = design?.master?.padToAspectRatio === true
+    ? await restoreMasterPage(input.photograph.data, masterReferenceFrame(width, height, nearestAspectRatio(width, height)))
+    : input.photograph.data
   const margin = input.template.detail?.frame.margin ?? 0
   if (photo === undefined) {
-    const framed = await sharp(input.photograph.data)
+    const framed = await sharp(photograph)
       .resize(input.slot[1] - margin * 2, input.slot[2] - margin * 2, { fit: 'cover', position: 'centre' })
       .extend({ top: margin, bottom: margin, left: margin, right: margin,
         background: input.template.detail?.frame.background ?? '#ffffff' })
@@ -456,7 +499,7 @@ async function composeModelPhotograph(input: {
       .toBuffer()
     await writeFileAtomic(input.output, framed, { mode: 0o644 })
   } else {
-    const placed = await sharp(input.photograph.data)
+    const placed = await sharp(photograph)
       .resize(width, height, { fit: photo.fit ?? 'contain', background: photo.background }).toBuffer()
     const overlays: OverlayOptions[] = [{ input: placed, left: photo.left, top: photo.top }]
     if (photo.overlay !== undefined) {
@@ -527,7 +570,8 @@ async function renderCompositedSlot(
     if (parameters === undefined && !keepEmptyRows) throw new Error('product-pipeline: missing parameter snapshot')
     const artwork = template.detail?.parameterPage?.artwork
     await renderParameterPage(parameters ?? EMPTY_PRODUCT_PARAMETERS, width, height, output, keepEmptyRows,
-      artwork === undefined ? undefined : { background: await readFile(path.join(templateRoot, artwork.asset)), layout: artwork.layout })
+      artwork === undefined ? undefined : { background: await readFile(path.join(templateRoot, artwork.asset)), layout: artwork.layout },
+      template.detail?.outputFormat ?? 'jpeg')
     return
   }
   if (kind === 'fixed') {
@@ -538,6 +582,7 @@ async function renderCompositedSlot(
     return
   }
   if (kind === 'tiled') {
+    const layout = template.detail?.tiledPages?.[id]
     await renderTiledDisplay(
       classification.colors.map(color => color.representative),
       output,
@@ -545,6 +590,8 @@ async function renderCompositedSlot(
       height,
       template.pages['10'].title,
       tiledForegrounds,
+      layout === undefined ? undefined : { ...layout, artwork: await readFile(path.join(templateRoot, layout.artwork)),
+        outputFormat: template.detail?.outputFormat ?? 'jpeg' },
     )
     return
   }

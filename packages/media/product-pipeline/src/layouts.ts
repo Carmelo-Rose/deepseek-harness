@@ -8,6 +8,8 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { cropToProduct } from './classify.ts'
+import { assertFixedPixels, assertImageAreas } from './fixed-pixels.ts'
+import type { ImageArea } from './fixed-pixels.ts'
 import { PRODUCT_FONT_STACK, renderProductSvg } from './product-font.ts'
 import type { MeasuredSource } from './classify.ts'
 import type { TemplateBrandMark } from './template.ts'
@@ -48,6 +50,15 @@ export type PageTitle = { chinese: string; english: string }
 export type HeroCaption = { headline: string; english: string; sub: string }
 
 type Rect = { left: number; top: number; width: number; height: number }
+
+/** Original page artwork and the only region available to the colourway grid. */
+export interface TiledPageLayout {
+  readonly artwork: Buffer
+  readonly area: ImageArea
+  readonly gapX: number
+  readonly gapY: number
+  readonly outputFormat?: 'jpeg' | 'png'
+}
 
 function escapeXml(value: string): string {
   const entities: Record<string, string> = {
@@ -218,11 +229,12 @@ async function placeZoomed(
  * Slot 10 — one representative shot per colourway on the studio sweep, so a
  * shopper can compare the range at a glance.
  * @param representatives - one shot per colourway.
- * @param output - JPEG path.
+ * @param output - destination image path.
  * @param width - canvas width.
  * @param height - canvas height.
  * @param title - page title band.
  * @param shadowFreeForegrounds - optional SKU silhouettes aligned with representatives.
+ * @param layout - original artwork and authored grid region; omission retains the studio layout.
  */
 export async function renderTiledDisplay(
   representatives: readonly MeasuredSource[],
@@ -231,17 +243,30 @@ export async function renderTiledDisplay(
   height: number,
   title: PageTitle,
   shadowFreeForegrounds?: readonly Buffer[],
+  layout?: TiledPageLayout,
 ): Promise<void> {
   if (!representatives.length) throw new Error('product-pipeline: tiled display has no product images')
   if (shadowFreeForegrounds && shadowFreeForegrounds.length !== representatives.length) {
     throw new Error('product-pipeline: tiled foreground count does not match colourway count')
   }
-  const { top, bottom, left, right, gapX, gapY } = PAGE.tiled
-  const area: Rect = {
+  const { top, bottom, left, right } = PAGE.tiled
+  const gapX = layout?.gapX ?? PAGE.tiled.gapX
+  const gapY = layout?.gapY ?? PAGE.tiled.gapY
+  const area: Rect = layout?.area ?? {
     left,
     top,
     width: Math.min(right, width) - left,
     height: Math.min(bottom, height) - top,
+  }
+  if (layout !== undefined) {
+    assertImageAreas([area], width, height, 'tiled')
+    if (![gapX, gapY].every(value => Number.isInteger(value) && value >= 0)) {
+      throw new Error('product-pipeline: tiled gaps must be nonnegative integers')
+    }
+    const meta = await sharp(layout.artwork).metadata()
+    if (meta.width !== width || meta.height !== height) {
+      throw new Error('product-pipeline: tiled artwork size differs from page')
+    }
   }
   // Crop first, then let the crops' own shape pick the grid. A cap lineup is
   // wide, and a grid laid out for upright product would letterbox every tile.
@@ -265,22 +290,26 @@ export async function renderTiledDisplay(
     return shape.width && shape.height ? shape.width / shape.height : DEFAULT_TILE_ASPECT
   }))
   const rects = tileRects(crops.length, area, gapX, gapY, median(shapes))
+  if (rects.length !== crops.length) throw new Error('product-pipeline: tiled layout cannot fit every colourway')
   const layers = await Promise.all(crops.map(async (crop, index) => {
     const rect = rects[index]
     if (rect === undefined) throw new Error('product-pipeline: tiled layout missing cell')
     return {
       input: await sharp(crop)
-        .resize(rect.width, rect.height, { fit: 'contain', background: '#ffffff' })
+        .resize(rect.width, rect.height, { fit: 'contain', background: layout === undefined ? '#ffffff' : '#00000000' })
+        .png()
         .toBuffer(),
       left: rect.left,
       top: rect.top,
     }
   }))
-  const titleLayer = await titleSvg(width, title)
-  const tiled = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
-    .composite([{ input: titleLayer, left: 0, top: 0 }, ...layers])
-    .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
-    .toBuffer()
+  const image = layout === undefined
+    ? sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+      .composite([{ input: await titleSvg(width, title), left: 0, top: 0 }, ...layers])
+    : sharp(layout.artwork).composite(layers)
+  const tiled = layout?.outputFormat === 'png'
+    ? await image.png().toBuffer() : await image.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+  if (layout?.outputFormat === 'png') await assertFixedPixels(layout.artwork, tiled, [area], 'tiled')
   await writeFileAtomic(output, tiled, { mode: 0o644 })
 }
 

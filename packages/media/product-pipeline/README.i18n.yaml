@@ -12,26 +12,26 @@
   en: 7f1e3a052394cfa2
   zh: f2934808dbb7b5e0
 /deepseek-ai-dsh-product-pipeline/table-of-contents:
-  en: 2f612c93b8ffa690
-  zh: 790b8913607c2ab2
+  en: d977cf177b4f572c
+  zh: 2ed858de9d3376ab
 /deepseek-ai-dsh-product-pipeline/service:
-  en: 4b7556e4088577bb
-  zh: b5fcfaba12684219
-/deepseek-ai-dsh-product-pipeline/fixed-master-template-authoring:
-  en: 8e1bca847706a8ed
-  zh: 24ceb5237eb06a1a
+  en: bf7d8eb9169fa36a
+  zh: 53103653ab63c0b7
+/deepseek-ai-dsh-product-pipeline/installed-detail-templates:
+  en: eda5b731e285a561
+  zh: 46b115434fecf458
 /deepseek-ai-dsh-product-pipeline/config:
-  en: 9b39c3aeffe79a08
-  zh: 3ded074a82151090
+  en: 442196261a607bc2
+  zh: 9a1750fec57ec11a
 /deepseek-ai-dsh-product-pipeline/model-experience:
   en: d65db9d6678f07cf
   zh: 61da650b95081c98
 /deepseek-ai-dsh-product-pipeline/model-experience/kv-cache-effect:
   en: 944dab8b4fd2de52
-  zh: e4d6237687d00935
+  zh: 1aec0d7a1fad38f7
 /deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work:
   en: b72109ffb6c03175
-  zh: 465f0803c80282ac
+  zh: b294d02b20efc703
 /deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work/dev-note:
   en: feaa6cc02aa0b660
   zh: 37c3818a0e799c0e

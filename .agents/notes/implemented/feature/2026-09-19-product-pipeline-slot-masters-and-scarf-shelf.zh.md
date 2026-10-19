@@ -16,7 +16,7 @@ Status: implemented
 
 `modelSlots[id]` 从 `{ framing }` 扩展为经过校验的 `ProductModelSlot`，四个可选成员都在生成前由模板包校验把关：
 
-- `master: { asset, role: 'pose' | 'person' }` — 资产在校验时读取字节并必须列入哈希清单。母版成为参考图 1，排在商品参考图之前，只提供构图：提示词继续坚持"product fidelity 最高优先级"，商品外观只以商品参考图为准。`role: 'person'` 额外要求保留参考人物、面部、发型、服装、姿态、背景与光线；`role: 'pose'` 要求保留褶皱、机位、背景与光线，但绝不允许母版提供颜色、花纹、织纹、标牌或流苏。
+- `master: { asset, role: 'pose' | 'person', padToAspectRatio? }` — 资产在校验时读取字节并必须列入哈希清单。母版成为参考图 1，排在商品参考图之前，只提供构图：提示词继续坚持"product fidelity 最高优先级"，商品外观只以商品参考图为准。`role: 'person'` 额外要求保留参考人物、面部、发型、服装、姿态、背景与光线；`role: 'pose'` 要求保留褶皱、机位、背景与光线，但绝不允许母版提供颜色、花纹、织纹、标牌或流苏。`padToAspectRatio` 可把该母版按付费请求所需的标准比例画布发送，并要求母版尺寸等于槽位页裁出的尺寸；[授权本地页决策](2026-10-18-product-pipeline-authored-local-pages-and-padded-masters.zh.md)拥有该几何与其新增的提示段。
 - `color: 'distributed' | 'hero'` — 配色分配只覆盖 `distributed` 槽；`hero` 槽固定使用主配色。
 - `photo: { left, top, width, height, background, overlay? }` — 用 contain 模式把照片放进页面区域，铺在给定底色上，再叠加一张与页面等大的版式素材；overlay 资产列入哈希清单且必须与槽位页面尺寸完全一致。此模式不裁切生成照片。没有 `photo` 时，旧版 cover-fit + 边框外扩路径不变。
 - `identityFrom: '<页码>'` — 指向另一张付费人物页，把它的成品 JPEG 作为本页的参考图 1；[生成页身份决策](2026-09-20-product-pipeline-generated-page-identity.zh.md)拥有该决策、它的两轮次序与失效规则。
