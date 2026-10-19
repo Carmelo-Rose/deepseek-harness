@@ -2934,7 +2934,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:133`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:131`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3025,14 +3025,8 @@ export interface Config {
    * `process.cwd()`.
    */
   templatesDir?: string
-  /** Private persistent authoring drafts; omitted disables self-service creation. */
-  templateDraftsDir?: string
-  /** Deployment ceiling for real paid template previews. */
-  templatePreviewPaidLimit?: number
-  /** Per-file limit for authoring originals, masks, samples, and workbooks. */
-  templateAssetMaxBytes?: number
-  /** Environment variable containing the internal review secret. */
-  templateReviewerTokenEnv?: string
+  /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
+  templateReview?: TemplateReviewConfig | undefined
   /**
    * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
    * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
@@ -3074,6 +3068,18 @@ export interface Config {
   anglePrototypeMinMargin?: number
   /** Minimum top1 prototype cosine similarity to accept without Ark. Defaults to 0.75. */
   anglePrototypeMinSimilarity?: number
+}
+
+/** One campaign retains its original budget across template versions and source products. */
+export interface TemplateReviewConfig {
+  /** Single unsigned candidate bundle selected for this Host's current review. */
+  readonly workflowId: string
+  /** Stable campaign identity retaining the same paid budget across candidate versions and products. */
+  readonly campaignId: string
+  /** Total reserved paid submissions, including historical, failed and unknown submissions; immutable once recorded. */
+  readonly paidLimit: number
+  /** Paid submissions made before this ledger existed; immutable once the campaign is recorded. */
+  readonly priorPaidSubmissions: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-product-pipeline -->

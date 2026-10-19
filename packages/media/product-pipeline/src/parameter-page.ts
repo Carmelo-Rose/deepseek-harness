@@ -1,11 +1,12 @@
 /**
- * Deterministic parameter JPEG rendering; user text is XML-escaped and never sent to an image model.
+ * Deterministic parameter rendering; user text is XML-escaped and never sent to an image model.
  * @module @deepseek-ai/dsh-product-pipeline/parameter-page
  */
 import sharp from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { PRODUCT_FONT_STACK, renderProductSvg } from './product-font.ts'
 import { layoutProductParameters } from './parameters.ts'
+import { assertFixedPixels, assertImageAreas, parameterValueAreas } from './fixed-pixels.ts'
 import type { ProductParameterLayout, ProductParameters } from './types.ts'
 
 const labels = { code: '商品编码', brand: '商品品牌', name: '商品名称', material: '商品材质', size: '商品尺寸' }
@@ -43,25 +44,35 @@ async function valueImage(line: string, scale: number): Promise<Buffer> {
  * @param parameters - normalized operator-confirmed text.
  * @param width - output pixel width.
  * @param height - output pixel height.
- * @param output - destination JPEG.
+ * @param output - destination image.
  * @param keepEmptyRows - show all five labels with blank values left empty.
  * @param artwork - original blank card and its fixed value column; only supplied values are overlaid.
+ * @param outputFormat - actual image encoding, retaining JPEG for existing callers.
  * @returns completion after the image is atomically written; rejects overflowing text.
  */
 export async function renderParameterPage(
   parameters: ProductParameters, width: number, height: number, output: string, keepEmptyRows = false,
   artwork?: { readonly background: Buffer; readonly layout: ProductParameterLayout },
+  outputFormat: 'jpeg' | 'png' = 'jpeg',
 ): Promise<void> {
   const layout = layoutProductParameters(parameters, width, height, keepEmptyRows, artwork?.layout)
   if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
   const h = height * 790 / width
   const scale = width / 790
   if (artwork !== undefined) {
+    const meta = await sharp(artwork.background).metadata()
+    if (meta.width !== width || meta.height !== height) throw new Error('product-pipeline: parameter artwork size differs from page')
+    const areas = parameterValueAreas(artwork.layout, width)
+    assertImageAreas(areas, width, height, 'parameter value')
+    if (artwork.layout.fontSize + 4 > artwork.layout.rowHeight) throw new Error('product-pipeline: parameter value area exceeds page capacity')
     const values = await Promise.all(layout.rows.flatMap(row => row.lines.filter(line => line.trim() !== '').map(async line => ({
       input: await fixedValueImage(line, row.field, artwork.layout, scale),
       left: Math.round(artwork.layout.left * scale), top: Math.round((row.baseline - artwork.layout.fontSize) * scale),
     }))))
-    const bytes = await sharp(artwork.background).composite(values).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+    const image = sharp(artwork.background).composite(values)
+    const bytes = outputFormat === 'png'
+      ? await image.png().toBuffer() : await image.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+    if (outputFormat === 'png') await assertFixedPixels(artwork.background, bytes, areas, 'parameters')
     await writeFileAtomic(output, bytes, { mode: 0o644 })
     return
   }
@@ -78,6 +89,7 @@ export async function renderParameterPage(
     + `<g font-size="18"><text x="75" y="${h - 106}">备注：</text>`
     + `<text x="75" y="${h - 80}">产品图片仅供参考，产品表面图案效果可能因光线不同等原因</text>`
     + `<text x="75" y="${h - 54}">产生变化，请以产品实际为准。</text></g></g></svg>`
-  const bytes = await sharp(await renderProductSvg(svg)).composite(values).jpeg({ quality: 95 }).toBuffer()
+  const image = sharp(await renderProductSvg(svg)).composite(values)
+  const bytes = outputFormat === 'png' ? await image.png().toBuffer() : await image.jpeg({ quality: 95 }).toBuffer()
   await writeFileAtomic(output, bytes, { mode: 0o644 })
 }

@@ -1,6 +1,7 @@
 # Agent Note: Self-service fixed-master product templates
 
 Status: implemented
+Archived: 2026-10-18
 
 English | [中文](2026-10-16-product-set-self-service-fixed-masters.zh.md)
 

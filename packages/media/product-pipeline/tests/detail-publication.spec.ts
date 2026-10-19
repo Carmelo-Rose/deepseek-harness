@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { openDetailPublication } from '../src/detail-publication.ts'
 import type { DetailPublication } from '../src/detail-publication.ts'
+import { ProductPipelineStateFailure } from '../src/job-state-error.ts'
 
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
@@ -20,6 +21,102 @@ async function save(state: DetailPublication, slot: string, bytes = Buffer.from(
   await state.save(record)
   return record
 }
+
+it.each([undefined, false])('requires a published set for an initial targeted run unless review is enabled (%s)', async (allowInitialPartial) => {
+  const input = await setup()
+  await expect(openDetailPublication({ ...input, onlySlots: ['01'],
+    ...(allowInitialPartial === undefined ? {} : { allowInitialPartial }),
+  })).rejects.toThrow('no matching published template')
+  await expect(readFile(join(input.destination, '.dsh-images', input.workflowId, 'identity.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('keeps an initial review page pending until every page has actually been generated', async () => {
+  const input = await setup()
+  await mkdir(join(input.destination, 'images'))
+  await writeFile(join(input.destination, 'images', 'previous.jpg'), 'previous visible output')
+  const first = await openDetailPublication({ ...input, onlySlots: ['01'], allowInitialPartial: true })
+  expect(first.completed).toEqual([])
+  expect(await readdir(join(first.root, 'images'))).toEqual([])
+  expect(JSON.parse(await readFile(join(first.root, 'identity.json'), 'utf8'))).toEqual({
+    workflowId: input.workflowId, fingerprint: input.fingerprint,
+  })
+  await expect(readFile(join(first.root, '02.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+  const one = await save(first, '01')
+  expect(await first.publish([one])).toBe(false)
+  expect(await readdir(join(input.destination, 'images'))).toEqual(['previous.jpg'])
+  expect(await readFile(join(input.destination, 'images', 'previous.jpg'), 'utf8')).toBe('previous visible output')
+  await expect(readFile(join(input.destination, 'images', '.dsh-template.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+  const resumed = await openDetailPublication({ ...input, onlySlots: ['02'] })
+  expect(resumed.completed).toEqual([one])
+  const two = await save(resumed, '02')
+  expect(await resumed.publish([...resumed.completed, two])).toBe(true)
+  expect((await readdir(join(input.destination, 'images'))).sort()).toEqual(['.dsh-template.json', 'cap_01.jpg', 'cap_02.jpg'])
+  expect(JSON.parse(await readFile(join(input.destination, 'images', '.dsh-template.json'), 'utf8'))).toEqual({
+    workflowId: input.workflowId, fingerprint: input.fingerprint,
+  })
+  await expect(readFile(join(resumed.root, 'identity.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it.each([
+  '{',
+  JSON.stringify({}),
+  JSON.stringify({ workflowId: 'another-template', fingerprint: 'source-and-template' }),
+  JSON.stringify({ workflowId: 'hat-closeup-v1', fingerprint: 'changed-source' }),
+])('refuses invalid published metadata even for an initial review (%s)', async (metadata) => {
+  const input = await setup()
+  await mkdir(join(input.destination, 'images'))
+  await writeFile(join(input.destination, 'images', '.dsh-template.json'), metadata)
+  await expect(openDetailPublication({ ...input, onlySlots: ['01'], allowInitialPartial: true })).rejects.toThrow()
+  expect(await readFile(join(input.destination, 'images', '.dsh-template.json'), 'utf8')).toBe(metadata)
+  await expect(readFile(join(input.destination, '.dsh-images', input.workflowId, 'identity.json'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('requires real retained images when published metadata exists during review', async () => {
+  const input = await setup()
+  await mkdir(join(input.destination, 'images'))
+  await writeFile(join(input.destination, 'images', '.dsh-template.json'), JSON.stringify({
+    workflowId: input.workflowId, fingerprint: input.fingerprint,
+  }))
+  await expect(openDetailPublication({ ...input, onlySlots: ['01'], allowInitialPartial: true })).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('refuses a changed pending review source without discarding its completed page', async () => {
+  const input = await setup()
+  const first = await openDetailPublication({ ...input, onlySlots: ['01'], allowInitialPartial: true })
+  const one = await save(first, '01')
+  await expect(openDetailPublication({ ...input, fingerprint: 'changed-source', onlySlots: ['02'], allowInitialPartial: true })).rejects.toThrow('sources or template changed')
+  expect((await openDetailPublication(input)).completed).toEqual([one])
+})
+
+it('reports a blocked recovery record as a fatal state failure and retains every image', async () => {
+  const input = await setup()
+  await mkdir(join(input.destination, 'images'))
+  await writeFile(join(input.destination, 'images', 'previous.jpg'), 'previous output')
+  const state = await openDetailPublication(input)
+  const two = await save(state, '02')
+  const previousRecord = await readFile(join(state.root, '02.json'))
+  const bytes = Buffer.from('new paid photograph')
+  await writeFile(join(state.root, 'images', 'cap_01.jpg'), bytes)
+  const record = { slot: '01', attempts: 1, qa: 'passed', sha256: createHash('sha256').update(bytes).digest('hex') }
+  const blocked = join(state.root, '01.json')
+  await mkdir(blocked)
+  await writeFile(join(blocked, 'keep'), 'directory blocks atomic replacement')
+  let failure: unknown
+  try { await state.save(record) } catch (error) { failure = error }
+  expect(failure).toBeInstanceOf(ProductPipelineStateFailure)
+  if (!(failure instanceof ProductPipelineStateFailure)) throw new Error('expected durable save failure')
+  expect(failure.code).toBe('job-state-outcome-unknown')
+  expect(failure.operation).toContain('01')
+  expect(failure.cause).toBeInstanceOf(Error)
+  expect(await readFile(join(state.root, 'images', 'cap_01.jpg'))).toEqual(bytes)
+  expect(await readFile(join(state.root, 'images', 'cap_02.jpg'), 'utf8')).toBe('02')
+  expect(await readFile(join(state.root, '02.json'))).toEqual(previousRecord)
+  expect(await readFile(join(input.destination, 'images', 'previous.jpg'), 'utf8')).toBe('previous output')
+  await rm(blocked, { recursive: true })
+  expect((await openDetailPublication(input)).completed).toEqual([two])
+  await state.save(record)
+  expect((await openDetailPublication(input)).completed).toEqual([record, two])
+})
 
 it('retains the previous set until all pages are ready and removes obsolete filenames on publication', async () => {
   const input = await setup()

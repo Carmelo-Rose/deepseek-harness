@@ -69,19 +69,38 @@ it('uses the retained cover before both colourways on retries and withholds depe
     expect(result.failedSlots).toEqual([])
     expect(result.records.filter(record => modelPages.includes(record.slot)).map(record => record.colorRank))
       .toEqual([0, 0, 0, 0, 1, 1, 1])
+    const rankBySlot = new Map(result.records
+      .filter(record => modelPages.includes(record.slot))
+      .map(record => [record.slot, record.colorRank] as const))
     const anchor = await sharp(await readFile(join(stagingRoot, 'images', 'hat_01.jpg'))).jpeg({ quality: 90 }).toBuffer()
     const firstReference = `data:image/jpeg;base64,${anchor.toString('base64')}`
     expect(generate.mock.calls[0]![0].referenceImages).toHaveLength(1)
     const followers = generate.mock.calls.slice(1)
     expect(followers).toHaveLength(6)
-    for (const [index, [request]] of followers.entries()) {
+    const followerPages = modelPages.filter(id => id !== '01')
+    const promptPages = new Map<string, string>()
+    for (const id of followerPages) {
+      const slot = template.detail!.slots.find(page => page[0] === id)!
+      const rank = rankBySlot.get(id)
+      if (rank === undefined) throw new Error(`hat-k-street: model page ${id} has no colourway rank`)
+      const prompt = buildModelPrompt(template, id, rank, slot[1], slot[2])
+      if (promptPages.has(prompt)) throw new Error(`hat-k-street: model pages ${promptPages.get(prompt)} and ${id} share a prompt`)
+      promptPages.set(prompt, id)
+    }
+    const matchedPages = new Set<string>()
+    for (const [request] of followers) {
       expect(request.prompt).toContain('【人物一致性 · 参考图1】')
       expect(request.referenceImages?.[0]).toBe(firstReference)
       expect(request.referenceImages).toHaveLength(2)
-      const rank = index >= 3 ? 1 : 0
+      const pageId = promptPages.get(request.prompt)
+      if (pageId === undefined) throw new Error('hat-k-street: follower request matched no model page')
+      if (matchedPages.has(pageId)) throw new Error(`hat-k-street: model page ${pageId} matched more than one follower request`)
+      matchedPages.add(pageId)
+      const rank = rankBySlot.get(pageId)!
       const productJpeg = await sharp(await readFile(products[rank]!)).jpeg({ quality: 90 }).toBuffer()
       expect(request.referenceImages?.[1]).toBe(`data:image/jpeg;base64,${productJpeg.toString('base64')}`)
     }
+    expect(matchedPages.size).toBe(followerPages.length)
     generate.mockClear()
     const retry = await runImagesBranch({ ...input,
       completed: result.records.filter(record => record.slot !== '08'), onlySlots: ['08'] })

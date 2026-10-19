@@ -9,6 +9,8 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { z } from 'zod'
 import { PRODUCT_PARAMETER_FIELDS, normalizeProductParameters } from './parameters.ts'
+import { assertFixedPixels, assertImageAreas, assertOverlayPixels, parameterValueAreas } from './fixed-pixels.ts'
+import { masterReferenceFrame, nearestAspectRatio } from './reference-frame.ts'
 import type { ProductPipelineRange, ProductTemplateChoice, ProductTemplateTaxon } from './types.ts'
 import type { ProductParameters } from './types.ts'
 
@@ -17,6 +19,10 @@ const RANGE_IDS = ['main-sku', 'images', 'all'] as const
 
 const fileName = z.string().min(1).refine(value => !/[\\/]/u.test(value) && !value.includes('..'))
 const titleText = z.object({ zh: z.string().min(1), en: z.string().min(1) })
+const imageAreaSchema = z.object({
+  left: z.number().int().nonnegative(), top: z.number().int().nonnegative(),
+  width: z.number().int().positive(), height: z.number().int().positive(),
+})
 const photoSchema = z.object({
   left: z.number().int().nonnegative(), top: z.number().int().nonnegative(),
   width: z.number().int().positive(), height: z.number().int().positive(),
@@ -28,7 +34,10 @@ const modelSlotSchema = z.object({
   framing: z.string().min(1),
   /** True applies the person skin-texture prompt; omitted or false excludes it. */
   person: z.boolean().optional(),
-  master: z.object({ asset: fileName, role: z.enum(['pose', 'person']) }).optional(),
+  master: z.object({ asset: fileName, role: z.enum(['pose', 'person', 'hat']),
+    /** Pad the reference canvas instead of asking the model to reframe this page into its standard ratio. */
+    padToAspectRatio: z.boolean().optional(),
+  }).optional(),
   /** Generated page supplying person identity only; cannot be combined with a master. */
   identityFrom: z.string().regex(/^\d{2}$/u).optional(),
   color: z.enum(['distributed', 'hero']).optional(),
@@ -76,6 +85,12 @@ const detailSchema = z.object({
       }),
     }).optional(),
   }).optional(),
+  /** Original blank colour pages keep their fixed title and background around the grid. */
+  tiledPages: z.record(z.string().regex(/^\d{2}$/u), z.object({
+    artwork: fileName,
+    area: imageAreaSchema,
+    gapX: z.number().int().nonnegative(), gapY: z.number().int().nonnegative(),
+  })).optional(),
   slots: z.array(z.tuple([
     z.string().regex(/^\d{2}$/u), z.number().int().positive(), z.number().int().positive(),
     z.enum(['model', 'fixed', 'parameters', 'tiled', 'care-tiled', 'detail']),
@@ -191,6 +206,11 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
   if (detail?.parameterPage !== undefined && detail.slots.filter(slot => slot[3] === 'parameters').length !== 1) {
     throw new Error('product-pipeline: parameter page policy requires exactly one parameter slot')
   }
+  for (const id of Object.keys(detail?.tiledPages ?? {})) {
+    if (!detail?.slots.some(slot => slot[0] === id && slot[3] === 'tiled')) {
+      throw new Error(`product-pipeline: tiled artwork requires a tiled slot ${id}`)
+    }
+  }
   const looksRaw = data.looks
   if (!Array.isArray(looksRaw) || looksRaw.length === 0) {
     throw new Error('product-pipeline: template looks are missing')
@@ -294,11 +314,11 @@ export async function loadProductTemplate(root: string): Promise<ProductTemplate
  * Hash-verify the bundle and require `manifest.version === workflowId`.
  * @param root - template bundle directory.
  * @param workflowId - requested bundle id.
- * @param options - historical acceptance permits source inspection for a new version.
+ * @param options - historical acceptance permits source inspection; candidate review accepts an unsigned, unlisted beta only.
  * @returns the verified manifest.
  */
 export async function validateTemplateBundle(root: string, workflowId: string,
-  options: { readonly allowHistoricalAcceptance?: boolean } = {}): Promise<TemplateManifest> {
+  options: { readonly allowHistoricalAcceptance?: boolean; readonly allowCandidate?: boolean } = {}): Promise<TemplateManifest> {
   const raw: unknown = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'))
   if (raw === null || typeof raw !== 'object') throw new Error('product-pipeline: manifest.json is not an object')
   const data = raw as Record<string, unknown>
@@ -326,7 +346,11 @@ export async function validateTemplateBundle(root: string, workflowId: string,
   }
   const template = await loadProductTemplate(root)
   if (template.version !== workflowId) throw new Error('product-pipeline: template version does not match workflowId')
-  if (template.detail?.outputFormat === 'png') {
+  if (options.allowCandidate === true && (template.detail?.release !== 'beta' || template.detail.listed !== false
+    || workflowId.startsWith('managed-') || template.approvedModel !== undefined || template.approvedPromptHashes !== undefined)) {
+    throw new Error('product-pipeline: review requires an unsigned, unlisted beta candidate')
+  }
+  if (template.detail?.outputFormat === 'png' && options.allowCandidate !== true) {
     if (template.approvedModel === undefined || template.approvedPromptHashes === undefined) {
       throw new Error('product-pipeline: managed template acceptance metadata is missing')
     }
@@ -352,6 +376,8 @@ export async function validateTemplateBundle(root: string, workflowId: string,
     }
   }
   if (template.brandMark?.asset !== undefined) assets.push(template.brandMark.asset)
+  /** Lossless pages' authored-artwork check, resolved by the kind guard that proves the asset exists. */
+  const losslessChecks = new Map<string, (source: Buffer) => Promise<void>>()
   if (template.detail !== undefined) {
     assets.push(template.detail.preview)
     const artwork = template.detail.parameterPage?.artwork
@@ -370,11 +396,40 @@ export async function validateTemplateBundle(root: string, workflowId: string,
     }
     if (template.detail.careAsset !== undefined) assets.push(template.detail.careAsset)
     for (const [id, width, height, kind] of template.detail.slots) {
-      if (template.detail.outputFormat === 'png' && (kind !== 'model' || template.modelSlots[id]?.photo?.overlay === undefined)) {
-        throw new Error(`product-pipeline: lossless page ${id} requires a model slot and fixed overlay`)
+      if (kind !== 'tiled') continue
+      const plate = template.detail.tiledPages?.[id]
+      if (plate === undefined) continue
+      assets.push(plate.artwork)
+      assertImageAreas([plate.area], width, height, `tiled page ${id}`)
+      const meta = await sharp(await readFile(path.join(root, plate.artwork))).metadata()
+      if (meta.width !== width || meta.height !== height) {
+        throw new Error(`product-pipeline: tiled artwork size differs from page ${id}`)
       }
+    }
+    for (const [id, width, height, kind] of template.detail.slots) {
       if (template.detail.outputFormat === 'png') {
-        assets.push(`source-${id}.png`, `mask-${id}.png`)
+        if (kind === 'model') {
+          const overlay = template.modelSlots[id]?.photo?.overlay
+          if (overlay === undefined) throw new Error(`product-pipeline: lossless page ${id} requires a model slot and fixed overlay`)
+          assets.push(`mask-${id}.png`)
+          losslessChecks.set(id, async (source) => {
+            await assertOverlayPixels(source, await readFile(path.join(root, overlay)), id)
+          })
+        } else if (kind === 'tiled') {
+          const plate = template.detail.tiledPages?.[id]
+          if (plate === undefined) throw new Error(`product-pipeline: lossless tiled page ${id} requires artwork and a display area`)
+          losslessChecks.set(id, async (source) => {
+            await assertFixedPixels(source, await readFile(path.join(root, plate.artwork)), [plate.area], id)
+          })
+        } else if (kind === 'parameters') {
+          if (artwork === undefined) throw new Error(`product-pipeline: lossless parameter page ${id} requires artwork and a value layout`)
+          losslessChecks.set(id, async (source) => {
+            await assertFixedPixels(source, await readFile(path.join(root, artwork.asset)), parameterValueAreas(artwork.layout, width), id)
+          })
+        } else {
+          throw new Error(`product-pipeline: lossless page ${id} requires a model, tiled or parameter slot`)
+        }
+        assets.push(`source-${id}.png`)
       }
       if (kind === 'model' && template.modelSlots[id] === undefined) throw new Error(`product-pipeline: missing framing for ${id}`)
       if (kind === 'fixed' && template.fixedSlots[id] === undefined) throw new Error(`product-pipeline: missing fixed asset for ${id}`)
@@ -402,17 +457,26 @@ export async function validateTemplateBundle(root: string, workflowId: string,
     if (manifest.files[asset] === undefined) throw new Error(`product-pipeline: unverified template asset ${asset}`)
   }
   for (const [id, width, height, kind] of template.detail?.slots ?? []) {
-    if (template.detail?.outputFormat === 'png') {
-      for (const name of [`source-${id}.png`, `mask-${id}.png`]) {
+    const lossless = losslessChecks.get(id)
+    if (lossless !== undefined) {
+      for (const name of [`source-${id}.png`, ...(kind === 'model' ? [`mask-${id}.png`] : [])]) {
         const meta = await sharp(await readFile(path.join(root, name))).metadata()
         if (meta.width !== width || meta.height !== height) {
           throw new Error(`product-pipeline: ${name} size differs from page ${id}`)
         }
+        if (meta.format !== 'png') throw new Error(`product-pipeline: lossless template asset ${name} is not PNG`)
       }
+      await lossless(await readFile(path.join(root, `source-${id}.png`)))
     }
     const paid = template.modelSlots[id]
     if (kind !== 'model' || paid === undefined) continue
-    if (paid.master !== undefined) await sharp(await readFile(path.join(root, paid.master.asset))).metadata()
+    if (paid.master !== undefined) {
+      const meta = await sharp(await readFile(path.join(root, paid.master.asset))).metadata()
+      if (paid.master.padToAspectRatio === true
+        && (meta.width !== (paid.photo?.width ?? width) || meta.height !== (paid.photo?.height ?? height))) {
+        throw new Error(`product-pipeline: master size differs from page ${id}`)
+      }
+    }
     const overlay = paid.photo?.overlay
     if (overlay !== undefined) {
       const meta = await sharp(await readFile(path.join(root, overlay))).metadata()
@@ -429,8 +493,8 @@ export async function validateTemplateBundle(root: string, workflowId: string,
  * @param template - loaded category template.
  * @param slotId - two-digit slot id.
  * @param colorRank - colourway rank selecting the look.
- * @param width - target width.
- * @param height - target height.
+ * @param width - original photograph width, before optional master padding.
+ * @param height - original photograph height, before optional master padding.
  * @param parameters - operator-confirmed product facts, when supplied.
  * @returns the prompt sent to `ctx.imageGeneration`.
  */
@@ -447,6 +511,8 @@ export function buildModelPrompt(
   const look = template.looks[colorRank % template.looks.length]
   if (look === undefined) throw new Error('product-pipeline: template has no looks')
   const firstProduct = slot.master === undefined && slot.identityFrom === undefined ? 1 : 2
+  const frame = slot.master?.padToAspectRatio === true
+    ? masterReferenceFrame(width, height, nearestAspectRatio(width, height)) : undefined
   const confirmedFacts = parameters === undefined ? undefined : normalizeProductParameters(parameters)
   const factRows = confirmedFacts === undefined ? [] : PRODUCT_PARAMETER_FIELDS
     .filter(field => confirmedFacts[field] !== '')
@@ -461,14 +527,19 @@ export function buildModelPrompt(
       '【人物一致性 · 参考图1】\n参考图1仅用于保持同一位成年东亚女模特的脸型、五官、肤色、年龄感和发型。忽略图中的文字与版式，不复制姿势、穿戴方式或商品配色。按本页取景重新拍摄同一个人；商品颜色、文字、图案和结构仅以参考图2及之后的商品实拍为准，服装可协调调整。',
     ]),
     ...(slot.master === undefined ? [] : [
-      `【Master reference · image 1】\n${slot.master.role === 'person'
-        ? 'Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.'
-        : 'Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.'}`,
+      `【Master reference · image 1】\n${slot.master.role === 'hat'
+        ? 'Preserve the original people, faces, hair, expressions, clothing, hand positions, camera, background and lighting. Only the neutral hat area is a placeholder. Replace the entire old hat with the actual hat from the product references, including its crown, brim, texture, seams and visible labels. Preserve natural hat, hair, ear and finger occlusions. Where the replacement hat is smaller, restore natural hair, skin or background instead of leaving grey material. Do not invent ear flaps, a folded cuff or knit construction that the actual hat does not have.'
+        : slot.master.role === 'person'
+          ? 'Preserve this person, face, hair, clothing, pose, background and lighting. Retouch only the scarf using the product references.'
+          : 'Preserve the fold geometry, camera, backdrop and lighting. This blank is a pose reference, never a source of product colour, pattern, weave, label or fringe construction.'}`,
+    ]),
+    ...(frame === undefined ? [] : [
+      `【Padded master canvas】\nReference image 1 is a ${frame.width}x${frame.height} canvas with white padding. The original ${width}x${height} page starts at x=${frame.page.left}, y=${frame.page.top}. Preserve every object's position, size, proportions and spacing across this entire padded canvas. Keep all white padding visible. Do not crop padding, rearrange the page, reframe people, stretch the original page, or move text and logos. Retouch only the product using the product references.`,
     ]),
     `【Look】\n${look.text}`,
     ...(slot.person === true && !slot.framing.includes(PERSON_SKIN_TEXTURE)
       ? [`【人物皮肤质感】\n${PERSON_SKIN_TEXTURE}`] : []),
-    `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${width}:${height}. ${slot.master === undefined ? 'Pose and camera obey this section only.' : 'Preserve the master geometry while following this framing. Product details always come from the product references.'}`,
+    `【Framing】\n${template.framingRule}${slot.framing} Output ratio ${frame?.aspectRatio ?? `${width}:${height}`}. ${slot.master === undefined ? 'Pose and camera obey this section only.' : 'Preserve the master geometry while following this framing. Product details always come from the product references.'}`,
     `【Do not】\n${template.negative}`,
     `【Photography】\n${template.detail?.photography ?? CAMERA_STYLE}`,
   ].join('\n\n')
@@ -577,9 +648,10 @@ function admitShelfAxis(seen: Map<string, ShelfAxis>, next: ShelfAxis): void {
 /**
  * Read verified, discoverable templates and their packaged preview images.
  * @param root - configured template directory.
+ * @param reviewWorkflowId - the single unsigned candidate allowed by an isolated Host review configuration.
  * @returns choices in brand, category, then authored shelf order, falling back to bundle id; legacy bundles stay callable but hidden.
  */
-export async function listProductTemplates(root: string): Promise<ProductTemplateChoice[]> {
+export async function listProductTemplates(root: string, reviewWorkflowId?: string): Promise<ProductTemplateChoice[]> {
   const entries = await readdir(root, { withFileTypes: true })
   const activePath = path.join(root, '.managed-active.json')
   let activeManaged: ReadonlySet<string> = new Set()
@@ -601,7 +673,7 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
     if (!entry.isDirectory() || entry.name.startsWith('.')
       || (entry.name.startsWith('managed-') && !activeManaged.has(entry.name))) continue
     const folder = path.join(root, entry.name)
-    try { await validateTemplateBundle(folder, entry.name) }
+    try { await validateTemplateBundle(folder, entry.name, { allowCandidate: entry.name === reviewWorkflowId }) }
     catch (error: unknown) {
       if (entry.name.startsWith('managed-') && error instanceof TemplateAcceptanceMismatchError) continue
       throw error
@@ -609,7 +681,7 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
     accepted.add(entry.name)
     const template = await loadProductTemplate(folder)
     const design = template.detail
-    if (design === undefined || design.listed === false) continue
+    if (design === undefined || (design.listed === false && entry.name !== reviewWorkflowId)) continue
     admitShelfAxis(shelves, { axis: 'brand', taxon: design.taxonomy.brand, workflowId: entry.name })
     admitShelfAxis(shelves, { axis: 'category', taxon: design.taxonomy.category, workflowId: entry.name })
     rows.push({
@@ -634,6 +706,9 @@ export async function listProductTemplates(root: string): Promise<ProductTemplat
         informationCount: design.slots.filter(slot => slot[3] !== 'model').length,
       },
     })
+  }
+  if (reviewWorkflowId !== undefined && !accepted.has(reviewWorkflowId)) {
+    throw new Error(`product-pipeline: review candidate ${reviewWorkflowId} is missing`)
   }
   const replaced = new Set<string>()
   for (const entry of entries) {

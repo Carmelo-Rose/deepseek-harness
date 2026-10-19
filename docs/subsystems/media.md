@@ -10,7 +10,7 @@ Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/im
 
 Product sets carry user-confirmed facts in `ProductParameters`: five strings for code, brand, name, material, and size. Run requests and `productPipeline/job-*` records carry the selected snapshot. The product-pipeline storage domain owns confirmation history, read and saved through its Remote methods; generation never implicitly consumes the latest revision. Blank strings omit image rows, and an entirely blank snapshot omits the hat V2 parameter page.
 
-[`CreateTemplateDraft`](../../packages/media/product-pipeline/src/template-authoring.ts) fixes a private detail template's page count, shelf labels, and optional predecessor. `UpdateTemplateDraft` replaces its ordered page instructions and fixed text/logo rectangles at an expected revision. `SubmitTemplateDraft` records the business check of page count, order, sizes, fixed content, and replacement regions before internal review. `TemplateDraft` exposes per-page asset and review state, the paid-preview ceiling and usage, and the immutable `workflowId` assigned at creation. Internal mask and page decisions require the deployment reviewer key; only fully accepted drafts enter the active template shelf. The [product-pipeline package](../../packages/media/product-pipeline/README.md) owns storage and publication details.
+Product-set templates are installed bundles selected through the **Product set** picker. Their ordered pages, local parameter cards, fixed overlays, and verified assets belong to the [product-pipeline package](../../packages/media/product-pipeline/README.md). New fixed-master templates follow the [repository authoring workflow](../../.agents/skills/dsh-add-product-set-template/SKILL.md); runtime samples and human visual acceptance are required before production use.
 
 ## Public types
 
@@ -390,42 +390,6 @@ downloadHref(relativePath: string): string
  * @returns upload controls when `uploadFolder` is set, and the ZIP route.
  */
 @Remote('capabilities') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities
-
-/** List private self-service drafts for the template authoring page.
- * @param _request - empty request.
- * @returns durable drafts newest first.
- */
-@Remote('templateDrafts') async templateDrafts(_request: Record<string, never>): Promise<readonly TemplateDraft[]>
-
-/** Start one ordered, private detail-template draft.
- * @param request - confirmed initial catalog fields and page count.
- * @returns the new draft.
- */
-@Remote('createTemplateDraft') async createTemplateDraft(request: CreateTemplateDraft): Promise<TemplateDraft>
-
-/** Save business-confirmed page structure before real previews.
- * @param request - full ordered page specification and expected revision.
- * @returns the updated draft.
- */
-@Remote('updateTemplateDraft') async updateTemplateDraft(request: UpdateTemplateDraft): Promise<TemplateDraft>
-
-/** Record the business page checklist before internal review.
- * @param request - the five explicit checks and expected draft revision.
- * @returns the submitted draft.
- */
-@Remote('submitTemplateDraft') async submitTemplateDraft(request: SubmitTemplateDraft): Promise<TemplateDraft>
-
-/** Generate one more real preview run using the same image channel as product runs.
- * @param request - draft and page IDs, and the sample product number (default 1).
- * @returns the draft with the composited sample or an interrupted status.
- */
-@Remote('previewTemplatePage') async previewTemplatePage(request: { id: string; slot: string; sample?: number }): Promise<TemplateDraft>
-
-/** Let an operator fix a draft after an interrupted preview.
- * @param request - interrupted draft ID.
- * @returns the editable draft without refunding its paid submission.
- */
-@Remote('resumeTemplateDraft') async resumeTemplateDraft(request: { id: string }): Promise<TemplateDraft>
 
 /**
  * Replace one product's `原图/` with a finished upload batch.

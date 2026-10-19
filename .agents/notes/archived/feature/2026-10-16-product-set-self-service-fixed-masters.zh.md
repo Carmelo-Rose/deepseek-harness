@@ -1,6 +1,7 @@
 # Agent Note: 商品套图固定母版自助创建
 
 Status: implemented
+Archived: 2026-10-18
 
 [English](2026-10-16-product-set-self-service-fixed-masters.md) | 中文
 
