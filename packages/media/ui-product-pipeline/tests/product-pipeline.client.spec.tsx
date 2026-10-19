@@ -371,6 +371,73 @@ describe('ProductPipelineChip', () => {
     expect(listCandidates).toHaveBeenCalledWith(false, 'brand/B')
   })
 
+  it('finds a product code in any business folder from a search typed in the folder tree', async () => {
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】', '名创优品-待审/【原图】']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    const byFolder: Record<string, ProductPipelineListCandidatesValue> = {
+      [browseFolders[0] ?? '']: { browseFolders, candidates: [{ relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false }] },
+      [browseFolders[1] ?? '']: { browseFolders, candidates: [{ relativePath: '名创优品-待审/【原图】/62511107', hasPublishedOutput: false }] },
+    }
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => folder === undefined ? nav : byFolder[folder] ?? nav)
+    const { setDraft, store } = renderChip({ getCachedCandidates: folder => folder === undefined ? nav : null, listCandidates })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: '62511107' } })
+
+    const hit = await screen.findByRole('radio', { name: /62511107/ })
+    expect(listCandidates).toHaveBeenCalledWith(false, browseFolders[0])
+    expect(listCandidates).toHaveBeenCalledWith(false, browseFolders[1])
+    expect(screen.queryByRole('radio', { name: /N4K0019/ })).toBeNull()
+    fireEvent.click(hit)
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：名创优品-待审/【原图】/62511107\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('名创优品-待审/【原图】/62511107')
+  })
+
+  it('offers a search across all folders when a code is missing from the open folder', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => ({
+      browseFolders,
+      candidates: folder === 'brand/B' ? [{ relativePath: 'brand/B/sku-b', hasPublishedOutput: false }]
+        : folder === 'brand/A' ? [{ relativePath: 'brand/A/sku-a', hasPublishedOutput: false }] : [],
+    }))
+    renderChip({ getCachedCandidates: folder => folder === undefined ? nav : null, listCandidates })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'brand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'A' }))
+    expect(await screen.findByRole('radio', { name: /^sku-a/ })).toBeTruthy()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'sku-b' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['picker.searchAll.action'] }))
+
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-b/ })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /sku-a/ })).toBeNull()
+  })
+
+  it('reports a failed all-folder search and retries it', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let down = true
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => {
+      if (folder === 'brand/B' && down) throw new Error('drive down')
+      return folder === undefined ? nav
+        : { browseFolders, candidates: [{ relativePath: `${folder}/sku-1`, hasPublishedOutput: false }] }
+    })
+    renderChip({ getCachedCandidates: folder => folder === undefined ? nav : null, listCandidates })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'sku' } })
+    expect(await screen.findByText('加载货号列表失败：drive down')).toBeTruthy()
+
+    down = false
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-1/ })).toBeTruthy()
+    expect(listCandidates).toHaveBeenCalledWith(true, 'brand/B')
+  })
+
   it('reports a failed scan inside a business folder but keeps the folder tree through a nav-level failure', async () => {
     const browseFolders = ['brand/A', 'brand/B']
     const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }

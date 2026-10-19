@@ -5,7 +5,8 @@ import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice, ProductParameterHistory,
+  ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
+  ProductParameterHistory,
   ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { EMPTY_PRODUCT_PARAMETERS } from '@deepseek-ai/dsh-product-pipeline/parameters'
@@ -253,6 +254,20 @@ export function ProductPipelineChip({
     setCodeRequest(current => ({ seq: current.seq + 1, force: false, ...(folder === null ? {} : { folder }) }))
   }, [])
 
+  // A search from the folder tree needs every business folder's codes, not
+  // only the open one. Each folder keeps its own cache entry, so a repeated
+  // search reuses the scans and `force` is the only way to re-walk the drive.
+  const listAllCandidates = useCallback(async (
+    folders: readonly string[], force: boolean,
+  ): Promise<readonly ProductPipelineCandidate[]> => {
+    const catalogs = await Promise.all(folders.map(folder => listing.current.listCandidates(force, folder)))
+    const merged = new Map<string, ProductPipelineCandidate>()
+    for (const next of catalogs) {
+      for (const candidate of next.candidates) merged.set(candidate.relativePath, candidate)
+    }
+    return [...merged.values()].sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+  }, [])
+
   const readParameterHistory = useCallback((request: ProductParameterHistoryRequest) => listing.current.parameterHistory(request), [])
   const upload = useCallback<ProductUploadFormProps['onUpload']>(
     (code, files, onProgress) => listing.current.uploadOriginals(code, files, onProgress), [])
@@ -367,6 +382,7 @@ export function ProductPipelineChip({
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}
           onRequestCandidates={requestCandidates}
+          onListAllCandidates={listAllCandidates}
           templates={templates}
           templatesLoading={templatesLoading}
           templatesError={templatesError}

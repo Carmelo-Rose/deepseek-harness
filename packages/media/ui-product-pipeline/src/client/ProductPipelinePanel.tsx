@@ -77,6 +77,11 @@ export interface ProductPipelinePanelProps {
   onRefreshCandidates: () => void
   /** Load navigation metadata or the selected business folder's codes. */
   onRequestCandidates: (folder: string | null) => void
+  /**
+   * Load the product codes of every given business folder at once, for a search
+   * typed in the folder tree. `force` re-walks the drive instead of the cache.
+   */
+  onListAllCandidates: (folders: readonly string[], force: boolean) => Promise<readonly ProductPipelineCandidate[]>
   /** Template catalog, owned by the chip for the same reason. */
   templates: readonly ProductTemplateChoice[] | null
   templatesLoading: boolean
@@ -128,7 +133,7 @@ export interface ProductPipelinePanelProps {
  */
 export function ProductPipelinePanel({
   selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
-  templates, templatesLoading, templatesError,
+  onListAllCandidates, templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute,
   templateAuthoring,
@@ -174,6 +179,37 @@ export function ProductPipelinePanel({
   useEffect(() => {
     if (browseFolders.length > 0) onRequestCandidates(activeFolder)
   }, [activeFolder, browseFolders.length, onRequestCandidates])
+  // A query typed in the folder tree searches every business folder, not just
+  // the names on screen: the codes below a folder are only scanned on demand,
+  // so without this a code is findable only from inside its own folder.
+  const searchNeedle = query.trim().toLowerCase()
+  const searchingAll = browseFolders.length > 0 && activeFolder === null && searchNeedle !== ''
+  const [allCandidates, setAllCandidates] = useState<readonly ProductPipelineCandidate[] | null>(null)
+  const [allError, setAllError] = useState<string | null>(null)
+  const [allLoading, setAllLoading] = useState(false)
+  const [allRefresh, setAllRefresh] = useState(0)
+  // Which refresh generation `allCandidates` answers; null means it is stale.
+  const allLoaded = useRef<number | null>(null)
+  useEffect(() => {
+    if (!searchingAll || allLoaded.current === allRefresh) return
+    let cancelled = false
+    setAllLoading(true)
+    setAllError(null)
+    void onListAllCandidates(browseFolders, allRefresh > 0).then(
+      (next) => {
+        if (cancelled) return
+        allLoaded.current = allRefresh
+        setAllCandidates(next)
+        setAllLoading(false)
+      },
+      (reason: unknown) => {
+        if (cancelled) return
+        setAllError(reason instanceof Error ? reason.message : String(reason))
+        setAllLoading(false)
+      },
+    )
+    return () => { cancelled = true }
+  }, [allRefresh, browseFolders, onListAllCandidates, searchingAll])
   const brands = useMemo(() => [...new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))], [browseFolders])
   const brandFolder = path !== null && browseFolders.some(folder => path.startsWith(`${folder}/`))
     ? path.split('/')[0] : undefined
@@ -262,8 +298,11 @@ export function ProductPipelinePanel({
 
   // What still blocks the primary action, named rather than merely disabled.
   const missing = ((): string | null => {
-    const codeMissing = path === null || candidates === null
-      || !candidates.some(candidate => candidate.relativePath === path)
+    // A code picked from a search result lives in the searched list, not in
+    // the open folder's catalog; either one proves the code exists.
+    const codeMissing = path === null
+      || !(candidates?.some(candidate => candidate.relativePath === path) === true
+        || allCandidates?.some(candidate => candidate.relativePath === path) === true)
     const templateMissing = needsTemplate && (chosen === undefined || !templateServesRange(chosen, range))
     if (codeMissing && templateMissing) return t('panel.missing.both')
     if (codeMissing) return t('panel.missing.code')
@@ -311,6 +350,39 @@ export function ProductPipelinePanel({
     commit()
   }
 
+  /** One selectable product code; `fullPath` keeps its folders, for lists that span several. */
+  const candidateRow = (candidate: ProductPipelineCandidate, fullPath: boolean): ReactNode => (
+    <label key={candidate.relativePath} className={css.codeRow} data-selected={candidate.relativePath === path || undefined}>
+      <input
+        className={css.radio}
+        type="radio"
+        name={`${groupName}-code`}
+        disabled={saving}
+        checked={candidate.relativePath === path}
+        onChange={() => { setPath(candidate.relativePath) }}
+      />
+      <span className={css.codeText}>
+        <span className={css.codePath}>{fullPath ? candidate.relativePath : displayPath(candidate.relativePath)}</span>
+        <span className={css.status}>
+          <span className={css.statusDot} data-state={candidate.hasPublishedOutput ? 'output' : 'pending'} />
+          {candidate.hasPublishedOutput ? t('picker.status.output') : t('picker.status.pending')}
+          {candidate.hasPublishedOutput && downloadRoute !== null && (
+            <a
+              className={css.download}
+              href={`${downloadRoute}?${new URLSearchParams({ relativePath: candidate.relativePath }).toString()}`}
+              download
+              aria-label={t('picker.download.aria', { code: displayPath(candidate.relativePath) })}
+              onClick={(event) => { event.stopPropagation() }}
+            >
+              <IconDownloadOutlineRegular size={14} />
+              {t('picker.download')}
+            </a>
+          )}
+        </span>
+      </span>
+    </label>
+  )
+
   const codeRows = ((): ReactNode => {
     if (candidatesError !== null && (browseFolders.length === 0 || activeFolder !== null)) {
       return (
@@ -327,8 +399,7 @@ export function ProductPipelinePanel({
           .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder }))
       const needle = query.trim().toLowerCase()
       const visible = needle === '' ? folders : folders.filter(folder => folder.name.toLowerCase().includes(needle))
-      if (visible.length === 0) return <p className={css.note}>{t('picker.noFolderMatch', { query: query.trim() })}</p>
-      return visible.map(folder => (
+      const folderRows = visible.map(folder => (
         <button key={folder.path} type="button" className={css.folderRow} onClick={() => {
           if (path !== null && !path.startsWith(`${folder.path.split('/')[0]}/`)) setPath(null)
           setBrowsePath(folder.path)
@@ -339,45 +410,45 @@ export function ProductPipelinePanel({
           <IconChevronRightOutlineRegular size={14} />
         </button>
       ))
+      if (!searchingAll) {
+        if (visible.length === 0) return <p className={css.note}>{t('picker.noFolderMatch', { query: query.trim() })}</p>
+        return folderRows
+      }
+      // Matching folders stay on top; the codes found in every folder follow.
+      const hits = allCandidates === null ? null
+        : allCandidates.filter(candidate => displayPath(candidate.relativePath).toLowerCase().includes(searchNeedle))
+      return <>
+        {folderRows}
+        {allError !== null ? (
+          <div className={css.failure} role="alert">
+            <p className={css.note}>{t('picker.failed', { reason: allError })}</p>
+            <Button size="sm" variant="outline" onClick={() => { setAllRefresh(current => current + 1) }}>{t('picker.retry')}</Button>
+          </div>
+        ) : hits === null ? (
+          <p className={css.note}>{t('picker.searchAll.loading')}</p>
+        ) : hits.length > 0 ? (
+          <div role="radiogroup" aria-label={t('picker.aria')}>{hits.map(candidate => candidateRow(candidate, true))}</div>
+        ) : visible.length === 0 && (
+          <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
+        )}
+        {hits !== null && allLoading && <p className={css.note}>{t('picker.searchAll.loading')}</p>}
+      </>
     }
     if (candidates === null) return <p className={css.note}>{t('picker.loading')}</p>
     const scopedCount = activeFolder === null ? candidates.length
       : candidates.filter(candidate => candidate.relativePath.startsWith(`${activeFolder}/`)).length
     if (scopedCount === 0) return <p className={css.note}>{t('picker.empty')}</p>
     if (filtered !== null && filtered.length === 0) {
-      return <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
+      // Inside one business folder a miss may only mean the code lives in
+      // another; going back up with the query kept turns it into a global search.
+      return browseFolders.length > 0 && activeFolder !== null ? (
+        <div className={css.failure}>
+          <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
+          <Button size="sm" variant="outline" onClick={() => { setBrowsePath(null) }}>{t('picker.searchAll.action')}</Button>
+        </div>
+      ) : <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
     }
-    return (filtered ?? []).map(candidate => (
-      <label key={candidate.relativePath} className={css.codeRow} data-selected={candidate.relativePath === path || undefined}>
-        <input
-          className={css.radio}
-          type="radio"
-          name={`${groupName}-code`}
-          disabled={saving}
-          checked={candidate.relativePath === path}
-          onChange={() => { setPath(candidate.relativePath) }}
-        />
-        <span className={css.codeText}>
-          <span className={css.codePath}>{activeFolder === null ? candidate.relativePath : displayPath(candidate.relativePath)}</span>
-          <span className={css.status}>
-            <span className={css.statusDot} data-state={candidate.hasPublishedOutput ? 'output' : 'pending'} />
-            {candidate.hasPublishedOutput ? t('picker.status.output') : t('picker.status.pending')}
-            {candidate.hasPublishedOutput && downloadRoute !== null && (
-              <a
-                className={css.download}
-                href={`${downloadRoute}?${new URLSearchParams({ relativePath: candidate.relativePath }).toString()}`}
-                download
-                aria-label={t('picker.download.aria', { code: displayPath(candidate.relativePath) })}
-                onClick={(event) => { event.stopPropagation() }}
-              >
-                <IconDownloadOutlineRegular size={14} />
-                {t('picker.download')}
-              </a>
-            )}
-          </span>
-        </span>
-      </label>
-    ))
+    return (filtered ?? []).map(candidate => candidateRow(candidate, activeFolder === null))
   })()
 
   const templateRows = ((): ReactNode => {
@@ -509,8 +580,8 @@ export function ProductPipelinePanel({
                 type="button"
                 className={css.iconButton}
                 aria-label={t('picker.refresh')}
-                disabled={candidatesLoading}
-                onClick={onRefreshCandidates}
+                disabled={searchingAll ? allLoading : candidatesLoading}
+                onClick={searchingAll ? () => { setAllRefresh(current => current + 1) } : onRefreshCandidates}
               >
                 <IconRefreshOutlineRegular />
               </button>
@@ -524,6 +595,9 @@ export function ProductPipelinePanel({
                 capability={upload}
                 onUpload={onUpload}
                 onUploaded={(relativePath) => {
+                  // The merged search list predates this product.
+                  allLoaded.current = null
+                  setAllCandidates(null)
                   onRefreshCandidates()
                   setPath(relativePath)
                 }}
