@@ -438,6 +438,33 @@ describe('ProductPipelineChip', () => {
     expect(listCandidates).toHaveBeenCalledWith(true, 'brand/B')
   })
 
+  it('forces a rescan of every business folder from the header refresh control during a global search', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    const listCandidates = vi.fn(async (force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => {
+      if (folder === undefined) return nav
+      const code = force === true ? 'sku-fresh' : 'sku-cached'
+      return { browseFolders, candidates: [{ relativePath: `${folder}/${code}`, hasPublishedOutput: false }] }
+    })
+    renderChip({ getCachedCandidates: () => nav, listCandidates })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'sku' } })
+    expect(await screen.findByRole('radio', { name: /brand\/A\/sku-cached/ })).toBeTruthy()
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-cached/ })).toBeTruthy()
+    await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新货号列表' }))
+
+    expect(await screen.findByRole('radio', { name: /brand\/A\/sku-fresh/ })).toBeTruthy()
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-fresh/ })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /sku-cached/ })).toBeNull()
+    expect(listCandidates.mock.calls.filter(([force]) => force === true)).toEqual([
+      [true, 'brand/A'],
+      [true, 'brand/B'],
+    ])
+  })
+
   it('reports a failed scan inside a business folder but keeps the folder tree through a nav-level failure', async () => {
     const browseFolders = ['brand/A', 'brand/B']
     const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
@@ -1347,6 +1374,54 @@ describe('product-pipeline upload Hosts', () => {
     expect(uploadOriginals).toHaveBeenCalledWith('p9', [image], expect.any(Function))
     expect(listCandidates).toHaveBeenCalledWith(true, UPLOAD_FOLDER)
     expect(within(box).getByText('已上传 1 张原图')).toBeTruthy()
+  })
+
+  it('drops the cached all-folder search after a new product is uploaded', async () => {
+    const other = 'brand/A'
+    const browseFolders = [UPLOAD_FOLDER, other]
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let uploaded = false
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => {
+      if (folder === undefined) return nav
+      const cached = folder === UPLOAD_FOLDER
+        ? [{ relativePath: `${UPLOAD_FOLDER}/old`, hasPublishedOutput: false }]
+        : [{ relativePath: `${other}/old-b`, hasPublishedOutput: false }]
+      const candidates = uploaded && folder === UPLOAD_FOLDER
+        ? [...cached, { relativePath: `${UPLOAD_FOLDER}/p9`, hasPublishedOutput: false }]
+        : cached
+      return { browseFolders, candidates }
+    })
+    const uploadOriginals = vi.fn<ProductPipelineChipProps['uploadOriginals']>(async () => {
+      uploaded = true
+      return `${UPLOAD_FOLDER}/p9`
+    })
+    renderChip({ getCachedCandidates: () => nav, listCandidates, capabilities: async () => UPLOAD_HOST, uploadOriginals })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'old' } })
+    expect(await screen.findByRole('radio', { name: /上传\/商品\/old/ })).toBeTruthy()
+    expect(listCandidates).toHaveBeenCalledWith(false, UPLOAD_FOLDER)
+    expect(listCandidates).toHaveBeenCalledWith(false, other)
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '上传' }))
+    fireEvent.click(await screen.findByRole('button', { name: '商品' }))
+    const box = await screen.findByRole('group', { name: '上传原图' })
+    fireEvent.change(within(box).getByRole('textbox', { name: '货号' }), { target: { value: 'p9' } })
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [new File(['img'], 'a.jpg', { type: 'image/jpeg' })] } })
+    fireEvent.click(within(box).getByRole('button', { name: '上传' }))
+    await waitFor(() => { expect(radio('p9')).toHaveProperty('checked', true) })
+
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    const callsBeforeSecondSearch = listCandidates.mock.calls.length
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'p9' } })
+
+    expect(await screen.findByRole('radio', { name: /上传\/商品\/p9/ })).toBeTruthy()
+    expect(listCandidates.mock.calls.slice(callsBeforeSecondSearch)).toEqual([
+      [false, UPLOAD_FOLDER],
+      [false, other],
+    ])
   })
 
   it('names what blocks an upload and reports a failed batch', async () => {
