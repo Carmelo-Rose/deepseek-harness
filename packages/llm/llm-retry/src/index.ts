@@ -110,12 +110,12 @@ interface RetryStateEntry {
 
 type LlmRetryState = Record<string, RetryStateEntry>
 
-// The cast bridges the branded retry id, which Zod cannot express directly.
+// Zod has no brand; the predicate keeps the string check while naming the branded output type.
 const llmRetryStateSchema: zod.ZodType<LlmRetryState> = zod.record(zod.string(), zod.object({
   retry: zod.number().int().nonnegative(),
-  retryId: zod.string(),
+  retryId: zod.custom<RetryId>(value => typeof value === 'string'),
   startedAt: zod.number(),
-})) as unknown as zod.ZodType<LlmRetryState>
+}))
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionStateMap {
     /** Retry state for the current step by provider and policy. */
