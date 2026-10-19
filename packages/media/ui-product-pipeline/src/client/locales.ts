@@ -102,6 +102,10 @@ export const zh = {
   'template.preview.aria': '放大预览：{name}',
   'template.preview.dialog': '模板预览',
   'template.preview.close': '关闭预览',
+  'template.preview.prev': '上一张',
+  'template.preview.next': '下一张',
+  'template.preview.position': '第 {n} / 共 {total} 张',
+  'template.preview.thumb': '第 {n} 张',
 
   // Product-code list.
   'picker.aria': '待生成货号',
@@ -251,6 +255,10 @@ export const en = {
   'template.preview.aria': 'Enlarge preview: {name}',
   'template.preview.dialog': 'Template preview',
   'template.preview.close': 'Close the preview',
+  'template.preview.prev': 'Previous image',
+  'template.preview.next': 'Next image',
+  'template.preview.position': 'Image {n} of {total}',
+  'template.preview.thumb': 'Image {n}',
 
   'picker.aria': 'Product code to generate',
   'picker.folders.aria': 'Choose a folder',

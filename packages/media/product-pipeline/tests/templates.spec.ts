@@ -74,6 +74,22 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
+    const sampleCount = choice.workflowId === 'scarf-universal-v1' || choice.workflowId === 'scarf-pierre-cardin-v1' ? 9
+      : choice.workflowId === 'hat-it-street-style-v1' ? 6 : 1
+    expect(choice.previews).toHaveLength(sampleCount)
+    expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
+      .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)
+    if (sampleCount === 1) expect(choice.previews[0]).toBe(choice.preview)
+    const sampleNames = choice.workflowId === 'hat-it-street-style-v1'
+      ? ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']
+      : sampleCount === 9
+        ? choice.previews.map((_, index) => `preview-${String(index + 1).padStart(2, '0')}.jpg`)
+        : []
+    for (const [index, name] of sampleNames.entries()) {
+      const url = choice.previews[index]!
+      expect(url.startsWith(name.endsWith('.png') ? 'data:image/png;base64,' : 'data:image/jpeg;base64,')).toBe(true)
+      expect(Buffer.from(url.split(',')[1]!, 'base64').equals(await readFile(join(templates, choice.workflowId, name)))).toBe(true)
+    }
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)
     expect(slots.filter(slot => slot[3] === 'model')).toHaveLength(choice.paidCount)
@@ -272,6 +288,35 @@ it('keeps successful information pages when a sibling page fails and retries wit
   expect(incomplete.failedSlots.map(failure => failure.slot)).toEqual(['01'])
 })
 
+
+it('rejects duplicate, unreadable, and wrong-format preview samples', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-previews-'))
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  const template = await loadProductTemplate(root)
+  const detail = template.detail
+  if (detail === undefined) throw new Error('expected a detail design')
+  const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).jpeg().toBuffer()
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toBuffer()
+  await writeFile(join(root, 'preview-02.jpg'), jpeg)
+  const base = root
+  const publish = async (previews: readonly string[]): Promise<void> => {
+    await writeFile(join(base, 'template.json'), `${JSON.stringify({ ...template, detail: { ...detail, previews } })}\n`)
+    await writeFile(join(base, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(base))}\n`)
+  }
+  await publish(['preview.jpg', 'preview-02.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).resolves.toHaveProperty('version', 'hat-heart-u-v1')
+  await publish(['preview.jpg', 'preview.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('duplicate preview sample preview.jpg')
+  await writeFile(join(root, 'notes.txt'), 'not an image')
+  await publish(['notes.txt'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample notes.txt must be JPEG or PNG')
+  await writeFile(join(root, 'preview-02.jpg'), 'not really jpeg')
+  await publish(['preview-02.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+  await writeFile(join(root, 'preview-02.jpg'), png)
+  await publish(['preview-02.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+})
 
 it('preserves every paid portrait prompt and frame when adding operator parameter pages', async () => {
   for (const id of ['hat-62604171', 'hat-heart-u', 'hat-rainbow', 'hat-s-mark', 'hat-closeup-ulzzang', 'hat-k-street']) {

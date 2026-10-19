@@ -460,7 +460,7 @@ downloadHref(relativePath: string): string
 @Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
 
 /**
- * List verified templates with localized labels and packaged previews.
+ * List verified templates with localized labels, a card image, and page-ordered sample images.
  * @param _request - empty catalog request.
  * @returns choices or a template validation failure.
  */

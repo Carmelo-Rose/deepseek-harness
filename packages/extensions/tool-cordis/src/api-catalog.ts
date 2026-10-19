@@ -2193,7 +2193,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'listTemplates\') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>',
-        description: 'List verified templates with localized labels and packaged previews.',
+        description: 'List verified templates with localized labels, a card image, and page-ordered sample images.',
         parameters: [{ name: '_request', description: 'empty catalog request.' }],
         returns: 'choices or a template validation failure.',
       },
@@ -7680,7 +7680,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductTemplateChoice',
-    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly release?: \'stable\' | \'beta\';\n    readonly brand: ProductTemplateTaxon;\n    readonly category: ProductTemplateTaxon;\n    readonly supportedRanges: readonly ProductPipelineRange[];\n    readonly preview: string;\n    readonly paidCount: number;\n    readonly informationCount: number;\n    readonly parameterPage?: {\n        readonly width: number;\n        readonly height: number;\n        readonly alwaysPresent?: boolean;\n        readonly layout?: ProductParameterLayout;\n    };\n}',
+    declaration: 'export interface ProductTemplateChoice {\n    readonly workflowId: string;\n    readonly name: ProductTemplateText;\n    readonly description: ProductTemplateText;\n    readonly release?: \'stable\' | \'beta\';\n    readonly brand: ProductTemplateTaxon;\n    readonly category: ProductTemplateTaxon;\n    readonly supportedRanges: readonly ProductPipelineRange[];\n    readonly preview: string;\n    readonly previews: readonly string[];\n    readonly paidCount: number;\n    readonly informationCount: number;\n    readonly parameterPage?: {\n        readonly width: number;\n        readonly height: number;\n        readonly alwaysPresent?: boolean;\n        readonly layout?: ProductParameterLayout;\n    };\n}',
   },
   {
     name: 'ProductTemplateTaxon',

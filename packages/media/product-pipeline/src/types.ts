@@ -92,7 +92,13 @@ export interface ProductTemplateChoice {
   readonly category: ProductTemplateTaxon
   /** Deliverable branches this template serves; other ranges are refused. */
   readonly supportedRanges: readonly ProductPipelineRange[]
+  /** Card thumbnail, as a JPEG or PNG data URL. */
   readonly preview: string
+  /**
+   * Page-ordered sample images for the enlarged preview, as data URLs.
+   * A bundle that does not declare extra samples repeats `preview` once.
+   */
+  readonly previews: readonly string[]
   readonly paidCount: number
   readonly informationCount: number
   /** Geometry of the user-filled parameter page; absent for fixed-page templates. */
@@ -123,7 +129,7 @@ export interface ProductTemplateUsage {
   readonly available: boolean
 }
 
-/** Template catalog, with inline preview images. */
+/** Template catalog, with a card image and page-ordered sample images. */
 export type ProductPipelineListTemplatesResult =
   | ProductPipelineSuccess<{ readonly templates: readonly ProductTemplateChoice[] }>
   | ProductPipelineRejected<ProductPipelineInvalidRequest>

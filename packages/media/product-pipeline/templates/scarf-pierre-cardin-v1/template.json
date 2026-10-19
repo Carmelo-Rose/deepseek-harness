@@ -226,6 +226,17 @@
     },
     "order": 0,
     "preview": "preview.jpg",
+    "previews": [
+      "preview-01.jpg",
+      "preview-02.jpg",
+      "preview-03.jpg",
+      "preview-04.jpg",
+      "preview-05.jpg",
+      "preview-06.jpg",
+      "preview-07.jpg",
+      "preview-08.jpg",
+      "preview-09.jpg"
+    ],
     "parameterPage": {
       "alwaysPresent": true,
       "artwork": {
