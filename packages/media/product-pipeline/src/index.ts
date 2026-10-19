@@ -31,6 +31,7 @@ import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
 import { listProductTemplates } from './template.ts'
+import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
 import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
 import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
@@ -226,6 +227,14 @@ export interface Config {
    * `process.cwd()`.
    */
   templatesDir?: string
+  /**
+   * Absolute path of the version 1 JSON document that renames template cards
+   * and picker shelves (Chinese only). Read on every catalog listing, so edits
+   * apply without a restart. A missing file means no renames; an unreadable or
+   * malformed one fails the listing. Template bundles are never modified.
+   * Omitted disables renaming.
+   */
+  templateNamesFile?: string
   /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
   templateReview?: TemplateReviewConfig | undefined
   /**
@@ -310,6 +319,7 @@ export const Config: Schema<Config> = z.object({
     priorPaidSubmissions: z.number().step(1).min(0).required().description('Submissions made before this campaign ledger existed.'),
   }) as Schema<TemplateReviewConfig | undefined>).default(undefined)
     .description('Private Host candidate review; requires isolated explicit source, detail and template roots.'),
+  templateNamesFile: z.string().description('Absolute path of the version 1 JSON document that renames template cards and picker shelves (Chinese only). Re-read on every catalog listing, so edits apply without restart; a missing file means no renames and a malformed one fails the listing. Never modifies template bundles. Omitted disables renaming.'),
   shadowsDir: z.string().default(DEFAULT_SHADOWS_DIR).description('Directory of the pinned hat-ps-shadow-v2.5 bundle. Defaults to the packaged shadows/hat-ps-shadow-v2.5 directory. Runtime reads this path, never process.cwd().'),
   activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
   perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
@@ -351,6 +361,7 @@ export interface ResolvedConfig {
   readonly gatewayUserId: string
   readonly templatesDir: string
   readonly templateReview: TemplateReviewConfig | undefined
+  readonly templateNamesFile: string | undefined
   readonly shadowsDir: string
   readonly activeFolders: number
   readonly perFolderCutouts: number
@@ -434,6 +445,9 @@ function resolveConfig(config: Config): ResolvedConfig {
       throw new Error('product-pipeline: templateReview requires explicit private sourceRoot, detailRoot and templatesDir without testMode')
     }
   }
+  if (config.templateNamesFile !== undefined && !path.isAbsolute(config.templateNamesFile)) {
+    throw new Error('product-pipeline: templateNamesFile must be an absolute path')
+  }
   const cloudMainModel = config.cloudMainModel ?? 'gpt-image-2-vip'
   // gpt-image-2-vip is pixel-dimension only: it needs a size tier and accepts only the medium compute tier.
   const vipDefaults = cloudMainModel === 'gpt-image-2-vip'
@@ -474,6 +488,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     gatewayUserId: config.gatewayUserId ?? DEFAULT_GATEWAY_USER_ID,
     templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
     templateReview: review === undefined ? undefined : Object.freeze({ ...review }),
+    templateNamesFile: config.templateNamesFile,
     shadowsDir: config.shadowsDir ?? DEFAULT_SHADOWS_DIR,
     activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
     perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
@@ -1099,13 +1114,17 @@ export class ProductPipeline extends Service {
 
   /**
    * List verified templates with localized labels, a card image, and page-ordered sample images.
+   * When `templateNamesFile` is configured, its Chinese template names replace `name.zh` and its
+   * shelf names appear as `shelfName`; the file is re-read on every call and bundles are untouched.
    * @param _request - empty catalog request.
-   * @returns choices or a template validation failure.
+   * @returns choices, or a template validation failure including an unusable names file.
    */
   @Remote('listTemplates')
   async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult> {
     try {
-      return success({ templates: await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId) })
+      const templates = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId)
+      const namesFile = this.resolved.templateNamesFile
+      return success({ templates: namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile)) })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
     }

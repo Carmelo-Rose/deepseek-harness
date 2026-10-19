@@ -31,7 +31,7 @@
 <a id="account-and-administration-routes"></a>
 ## 账号与管理路由
 
-账号 Client 读取 `GET /__gw/whoami`，响应为 `{ name, displayName, console }`，并通过 `POST /__gw/logout` 退出登录。其管理入口导航到 `/__gw/admin`；独立 Gateway 将该入口重定向到 Console。业务管理员角色不会创建 Console 管理员或管理会话。
+账号 Client 读取 `GET /__gw/whoami`，响应为 `{ name, displayName, console }`，并通过 `POST /__gw/logout` 退出登录。其管理入口在新标签页打开 `/__gw/admin`；独立 Gateway 将该入口重定向到 Console。业务管理员角色不会创建 Console 管理员或管理会话。
 
 Gateway 独占业务用户、登录链接、生成角色 overlay、设置和业务管理审计。Console 在本地 SQLite 中独占管理员账号、可撤销会话和运维历史。其服务端为发往 `127.0.0.1:9091/internal/admin/v1` 的请求签名；浏览器不能获得服务凭据。Gateway 管理租户进程，ConsoleAgent 管理 Gateway 服务。
 

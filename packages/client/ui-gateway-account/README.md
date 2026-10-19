@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-gateway-account` shows the gateway account in the sidebar's Settings seat. It reads `GET /__gw/whoami` and offers Settings, the management link when `console` is true, and sign out. The standalone Baoluo deployment mounts it through its tenant overlay. The management link opens Console, whose independent administrator accounts govern operations access. Without a gateway response, the ordinary Settings trigger remains available. No runtime invariant companion is published.
+`dsh-client-ui-gateway-account` shows the gateway account in the sidebar's Settings seat. It reads `GET /__gw/whoami` and offers Settings, the management link when `console` is true, and sign out. The standalone Baoluo deployment mounts it through its tenant overlay. The management link opens Console in a new tab, whose independent administrator accounts govern operations access. Without a gateway response, the ordinary Settings trigger remains available. No runtime invariant companion is published.
 
 ## Table of Contents
 

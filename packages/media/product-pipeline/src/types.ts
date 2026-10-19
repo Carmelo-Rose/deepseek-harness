@@ -90,6 +90,12 @@ export interface ProductTemplateChoice {
   readonly brand: ProductTemplateTaxon
   /** Product category shelf this template belongs to. */
   readonly category: ProductTemplateTaxon
+  /**
+   * Operator-chosen Chinese heading for this template's `brand`/`category` shelf.
+   * Present only when the deployment's template-names document renames the shelf;
+   * absent means the picker composes the heading from `brand` and `category`.
+   */
+  readonly shelfName?: { readonly zh: string }
   /** Deliverable branches this template serves; other ranges are refused. */
   readonly supportedRanges: readonly ProductPipelineRange[]
   /** Card thumbnail, as a JPEG or PNG data URL. */

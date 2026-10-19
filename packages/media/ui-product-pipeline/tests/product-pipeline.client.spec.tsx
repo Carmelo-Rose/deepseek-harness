@@ -16,7 +16,7 @@ import type {
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
 import { apply, inject } from '../src/client/index.ts'
-import { zh } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { productSetUserMessage } from '../src/client/prompt.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
 
@@ -24,14 +24,22 @@ import { createProductPipelineStore } from '../src/client/store.ts'
 // through to its echo the way the locale service's lookup chain does.
 const templates: Readonly<Record<string, string>> = zh
 
-/** Locale mock resolving the zh dictionary, with parameter interpolation. */
-const t: TranslateNS<'productPipeline'> = (key, params = {}) => {
-  let text = templates[key] ?? key
-  for (const [name, value] of Object.entries(params)) {
-    text = text.replace(`{${name}}`, String(value))
+/**
+ * Locale mock resolving one dictionary, with parameter interpolation.
+ * @param dictionary - strings to resolve against.
+ * @returns the translate function a bench binds.
+ */
+function translator(dictionary: Readonly<Record<string, string>>): TranslateNS<'productPipeline'> {
+  return (key, params = {}) => {
+    let text = dictionary[key] ?? key
+    for (const [name, value] of Object.entries(params)) {
+      text = text.replace(`{${name}}`, String(value))
+    }
+    return text
   }
-  return text
 }
+
+const t = translator(templates)
 
 const TOOLS: readonly ComposerTool[] = [{ id: 'product-pipeline', label: '商品套图' }]
 
@@ -113,6 +121,8 @@ interface ChipOverrides {
   parameterHistory?: ProductPipelineChipProps['parameterHistory']
   saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
+  /** Dictionary the bench resolves strings against; defaults to zh. */
+  dictionary?: Readonly<Record<string, string>>
   getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
   /** Defaults to a Host that never answers, which keeps the drive-only panel. */
   capabilities?: ProductPipelineChipProps['capabilities']
@@ -135,6 +145,7 @@ function renderChip(over: ChipOverrides = {}) {
     seed,
     listCandidates = vi.fn(async () => CATALOG),
     listTemplates = vi.fn(async () => TEMPLATES),
+    dictionary,
     getCachedCandidates = () => CATALOG,
     parameterHistory = vi.fn(async () => []),
     saveParameters = vi.fn(),
@@ -183,7 +194,7 @@ function renderChip(over: ChipOverrides = {}) {
         setFocus(id)
         setFocusedId(id)
       },
-      t,
+      t: dictionary === undefined ? t : translator(dictionary),
     } satisfies ProductPipelineChipProps
     return <ProductPipelineChip {...props} />
   }
@@ -580,6 +591,27 @@ describe('ProductPipelineChip', () => {
     expect(screen.getByRole('radio', { name: /^彩虹型麦/ })).toBeTruthy()
     fireEvent.click(radio('整套'))
     expect(radio('年轻人群25-40')).toHaveProperty('disabled', false)
+  })
+
+  it('headlines a renamed shelf in Chinese only and leaves the other shelves composed', async () => {
+    const renamed = TEMPLATES.map(template => template.category.id === 'it-cap'
+      ? { ...template, shelfName: { zh: '型麦-IT街头帽' } } : template)
+    const chinese = renderChip({ listTemplates: vi.fn(async () => renamed) })
+    openPanel()
+    fireEvent.click(radio('详情图'))
+
+    expect(await screen.findByText('型麦-IT街头帽')).toBeTruthy()
+    // The original composed heading is replaced, not shown beside the override.
+    expect(screen.queryByText('型麦-IT棒球帽')).toBeNull()
+    expect(screen.getByText('型麦-围巾')).toBeTruthy()
+    chinese.view.unmount()
+
+    renderChip({ listTemplates: vi.fn(async () => renamed), dictionary: en })
+    fireEvent.click(screen.getByRole('button', { name: en['chip.open.aria'] }))
+    fireEvent.click(radio(en['range.images']))
+
+    expect(await screen.findByText('SHOMARNE IT baseball cap')).toBeTruthy()
+    expect(screen.queryByText('型麦-IT街头帽')).toBeNull()
   })
 
   it('keeps 主图＋SKU template-free and never asks for the catalog', () => {

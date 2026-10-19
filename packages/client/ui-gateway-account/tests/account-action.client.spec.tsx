@@ -60,6 +60,17 @@ it.each([en, zh])('shows the signed-in person with the admin entry their role ea
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+it('opens the admin console in a new tab and leaves the workspace page where it is', async () => {
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  serveWhoami({ name: 'alice', displayName: '', console: true })
+  mount(en, { wide: true, openSettings: vi.fn() })
+  fireEvent.click(await screen.findByRole('button', { name: `${en.account}: alice` }))
+  fireEvent.click(screen.getByRole('menuitem', { name: en.console }))
+  // Document-relative, so a mount prefix in front of the gateway still reaches /__gw/admin; noopener keeps the tab unrelated.
+  expect(open).toHaveBeenCalledExactlyOnceWith('__gw/admin', '_blank', 'noopener')
+  expect(screen.queryByRole('menu')).toBeNull()
+})
+
 it('falls back to the login name, keeps it in the rail title, and hides entries a non-admin cannot use', async () => {
   serveWhoami({ name: 'bob', displayName: '', console: false })
   mount(en, { wide: false, openSettings: vi.fn() })

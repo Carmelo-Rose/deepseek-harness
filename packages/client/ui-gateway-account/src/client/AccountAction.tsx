@@ -134,7 +134,7 @@ export function AccountAction({ wide, openSettings, t }: AccountActionProps) {
         {t('settings')}
       </MenuItemButton>
       {account.console && (
-        <MenuItemButton icon={<IconShieldOutlineRegular />} onSelect={() => { window.location.assign(CONSOLE_ROUTE) }}>
+        <MenuItemButton icon={<IconShieldOutlineRegular />} onSelect={() => { close(); window.open(CONSOLE_ROUTE, '_blank', 'noopener') }}>
           {t('console')}
         </MenuItemButton>
       )}
