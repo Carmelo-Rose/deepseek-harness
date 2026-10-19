@@ -1,0 +1,287 @@
+{
+  "version": "scarf-fairwhale-v1",
+  "supportedRanges": [
+    "images"
+  ],
+  "category": "scarf",
+  "categoryLabel": "围巾",
+  "promptProductFacts": true,
+  "productLock": "参考图1是固定摄影母版，仅提供人物、服装、场景、围法、折叠及光影；参考图2及以后当前实拍是围巾颜色、图案、织纹、厚度、布边和流苏的唯一依据。按修图方式替换围巾，其余保持母版原位。不可根据原稿推断当前商品品牌、材质、尺寸或性能。",
+  "framingRule": "保留原页相机、人物和围巾摆法；禁止复制实拍商品图的平铺造型。页面文字和标识由固定叠图提供，不在照片中重画。",
+  "negative": "不要保留中性灰或原稿蓝灰格纹，不改变脸、手、服装、背景和围巾摆法，不添加当前实拍中不存在的织唛、水印或未经确认的商品参数。",
+  "looks": [
+    {
+      "id": "A",
+      "text": "低饱和秋冬商业棚拍；人物、服装、场景、光线按每页固定摄影母版。"
+    }
+  ],
+  "modelSlots": {
+    "01": {
+      "framing": "双人胸像；女模戴黑帽穿驼色大衣，男模戴眼镜穿黑色大衣、手扶镜腿；两人的围巾均换成同一当前商品，保留各自颈圈、交叠和垂坠位置。不得遗漏其中一条。",
+      "person": true,
+      "color": "distributed",
+      "master": {
+        "asset": "master-01.png",
+        "role": "person",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1223,
+        "background": "#ffffff",
+        "overlay": "overlay-01.png"
+      }
+    },
+    "02": {
+      "framing": "黑色大衣眼镜男模的四分之三胸像；保留右侧人物与左侧留白。围巾绕颈两圈、前方一条宽尾直垂，取景位置与母版一致。",
+      "person": true,
+      "color": "distributed",
+      "master": {
+        "asset": "master-02.png",
+        "role": "person",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1085,
+        "background": "#ffffff",
+        "overlay": "overlay-02.png"
+      }
+    },
+    "03": {
+      "framing": "黑色棒球帽、米白大衣女模；保留回望表情、右肩包带和抓包带的手。围巾颈圈蓬松交叠、两条尾幅垂在胸前，保留原有位置，右侧英文不可擦除。",
+      "person": true,
+      "color": "distributed",
+      "master": {
+        "asset": "master-03.png",
+        "role": "person",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1084,
+        "background": "#ffffff",
+        "overlay": "overlay-03.png"
+      }
+    },
+    "04": {
+      "framing": "棒球帽眼镜男模、米白羽绒服；保留正面胸像，围巾交叠绕颈，两段尾幅在前胸并列，原页头保留。",
+      "person": true,
+      "color": "distributed",
+      "master": {
+        "asset": "master-04.png",
+        "role": "person",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1328,
+        "background": "#ffffff",
+        "overlay": "overlay-04.png"
+      }
+    },
+    "05": {
+      "framing": "黑色大衣眼镜男模、正面胸像；保留头发、脸、镜框、相机位置和双尾高低关系，尾幅及流苏全部留在原来取景内。",
+      "person": true,
+      "color": "distributed",
+      "master": {
+        "asset": "master-05.png",
+        "role": "person",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1196,
+        "background": "#ffffff",
+        "overlay": "overlay-05.png"
+      }
+    },
+    "06": {
+      "framing": "流苏微距；保留面料由左上斜向右下展开、流苏垂在白底上的近景与原光向。流苏粗细、长度和配色取当前实拍，不复制中性母版的长毛绒。",
+      "person": false,
+      "color": "hero",
+      "master": {
+        "asset": "master-06.png",
+        "role": "pose",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1052,
+        "background": "#ffffff",
+        "overlay": "overlay-06.png"
+      }
+    },
+    "07": {
+      "framing": "收边微距；保留两道斜向交错卷筒折边、卷口位置及暗部，织纹、厚度、边缘工艺按当前商品实拍，不虚构不可见缝线。",
+      "person": false,
+      "color": "hero",
+      "master": {
+        "asset": "master-07.png",
+        "role": "pose",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 850,
+        "background": "#ffffff",
+        "overlay": "overlay-07.png"
+      }
+    },
+    "08": {
+      "framing": "面料微距；保留中央旋涡中心、周围褶皱层次与光影，格纹沿褶皱自然转折，织纹按当前商品实拍，不画成原稿灰蓝粗格。",
+      "person": false,
+      "color": "hero",
+      "master": {
+        "asset": "master-08.png",
+        "role": "pose",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 865,
+        "background": "#ffffff",
+        "overlay": "overlay-08.png"
+      }
+    }
+  },
+  "pages": {
+    "10": {
+      "title": {
+        "chinese": "围巾展示",
+        "english": "SCARF DISPLAY"
+      }
+    },
+    "11": {
+      "title": {
+        "chinese": "匠心细节",
+        "english": "PARTICULARS"
+      },
+      "caption": {
+        "headline": "织物纹理",
+        "english": "FABRIC DETAIL",
+        "sub": "细节展示"
+      }
+    }
+  },
+  "fixedSlots": {},
+  "detail": {
+    "outputFormat": "png",
+    "listed": false,
+    "name": {
+      "zh": "马克华菲·围巾（待验收）",
+      "en": "Mark Fairwhale · Scarf (Review)"
+    },
+    "description": {
+      "zh": "八张原稿照片与五项参数卡；替换边缘及微距细节待真实试样验收",
+      "en": "Eight original photographs and five parameter fields; edges and macro details await real-sample review."
+    },
+    "release": "beta",
+    "taxonomy": {
+      "brand": {
+        "id": "mark-fairwhale",
+        "zh": "马克华菲",
+        "en": "Mark Fairwhale",
+        "order": 4
+      },
+      "category": {
+        "id": "scarf",
+        "zh": "围巾",
+        "en": "Scarf",
+        "order": 1
+      }
+    },
+    "order": 0,
+    "preview": "preview.jpg",
+    "parameterPage": {
+      "alwaysPresent": true,
+      "artwork": {
+        "asset": "parameter-09.png",
+        "layout": {
+          "left": 470,
+          "top": 245,
+          "width": 240,
+          "rowHeight": 43,
+          "fontSize": 28
+        }
+      }
+    },
+    "slots": [
+      [
+        "01",
+        790,
+        1223,
+        "model"
+      ],
+      [
+        "02",
+        790,
+        1085,
+        "model"
+      ],
+      [
+        "03",
+        790,
+        1084,
+        "model"
+      ],
+      [
+        "04",
+        790,
+        1328,
+        "model"
+      ],
+      [
+        "05",
+        790,
+        1196,
+        "model"
+      ],
+      [
+        "06",
+        790,
+        1052,
+        "model"
+      ],
+      [
+        "07",
+        790,
+        850,
+        "model"
+      ],
+      [
+        "08",
+        790,
+        865,
+        "model"
+      ],
+      [
+        "09",
+        790,
+        730,
+        "parameters"
+      ]
+    ],
+    "photography": "沿用 Excel 原稿的柔和棚拍、人物及微距构图；产品外观来自当前实拍。",
+    "frame": {
+      "margin": 0,
+      "background": "#ffffff"
+    }
+  }
+}

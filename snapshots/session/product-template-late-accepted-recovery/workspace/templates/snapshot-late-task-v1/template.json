@@ -1,0 +1,92 @@
+{
+  "version": "snapshot-late-task-v1",
+  "supportedRanges": [
+    "images"
+  ],
+  "category": "cap",
+  "categoryLabel": "帽子",
+  "productLock": "参考图中的商品是本次生成的唯一权威。必须逐一保留：商品的颜色与色调、图案与刺绣的形状和位置、所有文字内容与字体样式、版型轮廓、走线与拼接、五金配件的形状与颜色。不得简化、不得替换为素色或无图案的版本、不得改写或重新生成任何文字与图案。参考图中不清晰之处保持原样，不要臆造细节。场景描述只用于约束姿态、构图、穿搭与光线，不得改变商品本身，也不得复制任何真实人物的相貌身份。",
+  "framingRule": "竖构图，成年模特正常佩戴原图帽子。以下本页取景指令决定相机距离、人物朝向和画面裁切，必须严格执行，不可统一生成正面胸像。",
+  "negative": "不要让模特手持、抱着、挂在手臂上或摆放该商品，它必须是被佩戴的状态；不要出现第二件同类商品；不要生成参考图以外的文字、logo 或水印；不要墨镜遮挡面部；不要用手或头发遮挡本页需要展示的商品部位；不要出现畸变的手指。",
+  "looks": [
+    {
+      "id": "A",
+      "text": "浅灰到暖白棚景，柔和自然光感，日常生活气息的街头人像。成年东亚女模特，长发或编发，穿白色背心、针织衫或牛仔外套，自然妆容，姿态随性。"
+    },
+    {
+      "id": "B",
+      "text": "浅灰到暖白棚景，柔和自然光感，日常生活气息的街头人像。成年东亚男模特，短发，穿黑色夹克、白T或深色卫衣，表情克制。"
+    },
+    {
+      "id": "C",
+      "text": "浅灰到暖白棚景，柔和自然光感，日常生活气息的街头人像。成年东亚女模特，长发，穿低饱和红棕或藏蓝上衣，配细项链等小配饰，自然妆容。"
+    }
+  ],
+  "modelSlots": {
+    "01": {
+      "person": true,
+      "framing": "封面近景：画面从帽顶上方到胸口。模特低头约15度侧脸看镜头，帽檐与正面刺绣清晰可见。"
+    }
+  },
+  "pages": {
+    "10": {
+      "title": {
+        "chinese": "平铺展示",
+        "english": "TILED DISPLAY"
+      }
+    },
+    "11": {
+      "title": {
+        "chinese": "细节展示",
+        "english": "DETAIL PRESENTATION"
+      },
+      "caption": {
+        "headline": "升级面料",
+        "english": "Upgraded fabric",
+        "sub": "立体刺绣工艺"
+      }
+    }
+  },
+  "fixedSlots": {},
+  "detail": {
+    "name": {
+      "zh": "延迟恢复测试",
+      "en": "Late recovery test"
+    },
+    "description": {
+      "zh": "仅用于记录会话恢复测试。",
+      "en": "One-page snapshot recovery fixture."
+    },
+    "taxonomy": {
+      "brand": {
+        "id": "shomarne",
+        "zh": "型麦",
+        "en": "SHOMARNE",
+        "order": 0
+      },
+      "category": {
+        "id": "cap",
+        "zh": "棒球帽",
+        "en": "Baseball cap",
+        "order": 0
+      }
+    },
+    "order": 0,
+    "preview": "preview.jpg",
+    "slots": [
+      [
+        "01",
+        790,
+        1243,
+        "model"
+      ]
+    ],
+    "photography": "浅灰到暖白棚景，柔和自然光感，低饱和日常色调，清晰的街头电商人像，严格遵照本页取景距离。Natural skin and fabric texture, no text or watermarks.",
+    "frame": {
+      "margin": 34,
+      "background": "#ffffff"
+    },
+    "listed": false,
+    "release": "beta"
+  }
+}

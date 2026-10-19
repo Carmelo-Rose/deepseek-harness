@@ -928,14 +928,73 @@ describe('durable asynchronous collection', () => {
     expect(generateBodies(fetchMock)).toHaveLength(0)
   })
 
-  it('does not extend an expired original deadline when resuming', async () => {
-    const fetchMock = vi.fn()
+  it('collects a completed accepted task with one final query after the original deadline', async () => {
+    const requestedIds: (string | null)[] = []
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/result')) {
+        requestedIds.push(url.searchParams.get('id'))
+        return jsonResponse(directResult('https://cdn.example/late-completed.png'))
+      }
+      return pngResponse()
+    })
     vi.stubGlobal('fetch', fetchMock)
     const snapshot = await ctx.imageGeneration.resume({ taskId: 'expired-task', model: 'gpt-image-2.5' }, {
       deadline: Date.now() - 1,
     }).result
-    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: 'expired-task', errorCode: 'deadline-exceeded' })
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(snapshot.slots[0]?.status).toBe('succeeded')
+    expect(snapshot.slots[0]?.image).toBeDefined()
+    expect(requestedIds).toEqual(['expired-task'])
+    expect(generateBodies(fetchMock)).toHaveLength(0)
+  })
+
+  it.each([
+    { outcome: 'pending', errorCode: 'deadline-exceeded', response: () => jsonResponse({ status: 'processing' }) },
+    { outcome: 'non-JSON', errorCode: 'deadline-exceeded', response: () => new Response('not json') },
+    { outcome: 'HTTP failure', errorCode: 'deadline-exceeded', response: () => new Response('temporarily unavailable', { status: 503 }) },
+    { outcome: 'HTTP 401', errorCode: 'query-auth-failed', response: () => new Response('unauthorized', { status: 401 }) },
+    { outcome: 'HTTP 403', errorCode: 'query-auth-failed', response: () => new Response('forbidden', { status: 403 }) },
+    { outcome: 'network failure', errorCode: 'deadline-exceeded', response: () => Promise.reject(new Error('network disconnected')) },
+  ])('fails an expired accepted task after one $outcome result query and retains its id', async ({ outcome, errorCode, response }) => {
+    const requestedIds: (string | null)[] = []
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      requestedIds.push(new URL(String(input)).searchParams.get('id'))
+      return await response()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.resume({ taskId: `expired-${outcome}`, model: 'gpt-image-2.5' }, {
+      deadline: Date.now() - 1,
+    }).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: `expired-${outcome}`, errorCode })
+    expect(snapshot.slots[0]?.error).toContain('原收取时限')
+    expect(requestedIds).toEqual([`expired-${outcome}`])
+    expect(generateBodies(fetchMock)).toHaveLength(0)
+  })
+
+  it('rejects an expired resume when hard cancellation aborts its final query', async () => {
+    const controller = new AbortController()
+    const requestedIds: (string | null)[] = []
+    let markQueryStarted!: () => void
+    const queryStarted = new Promise<void>((resolve) => { markQueryStarted = resolve })
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      requestedIds.push(new URL(String(input)).searchParams.get('id'))
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'))
+        }, { once: true })
+        markQueryStarted()
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = ctx.imageGeneration.resume({ taskId: 'expired-cancelled', model: 'gpt-image-2.5' }, {
+      deadline: Date.now() - 1,
+      signal: controller.signal,
+    }).result
+    await queryStarted
+    controller.abort(new Error('caller cancelled'))
+    await expect(result).rejects.toThrow('caller cancelled')
+    expect(requestedIds).toEqual(['expired-cancelled'])
+    expect(generateBodies(fetchMock)).toHaveLength(0)
   })
 
   it('bounds a hanging result download by the original deadline and retains its task id', async () => {

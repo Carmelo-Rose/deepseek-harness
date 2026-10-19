@@ -47,7 +47,7 @@ Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路
 
 云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2.5`）请求一张标准 1:1 图，保存为 800×800 PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
 
-新生成前，账号须允许该型号且剩余额度足以覆盖所有待提交原图。实际成功图片按幂等计量操作扣量，恢复不会对同一结果重复扣量。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。恢复不会重置截止时间；失败或取消后仍保留已交付文件的哈希记录。
+新生成前，账号须允许该型号且剩余额度足以覆盖所有待提交原图。实际成功图片按幂等计量操作扣量，恢复不会对同一结果重复扣量。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。时限不会重置；失败或取消后仍保留已交付文件的哈希记录。
 
 原所属会话可在重启后通过 `job_output` 再次读取终态商品结果。持久读取标记不会移除结果；完成通知在交付到 Session 后另行确认。
 
@@ -79,7 +79,9 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 
 仅 Host 可配置的 `templateReview` 准入一个未签署审核元数据、未公开列出、`beta` 状态且 workflow id 不以 `managed-` 开头的候选。必须显式配置绝对路径的私有 `sourceRoot`、`detailRoot` 和 `templatesDir`；拒绝包内正式目录和 `testMode`。正常商品请求与参数表单保持不变。候选请求通过持久任务 `start` 发起，并显式设置 `range: images`。首次 `onlySlots` 可把真实部分页保留在私有恢复存储中；完整模板的所有页面齐全后才替换 `images/`。采样不会安装模板或批准审核。
 
-`templateReview` 必填 `workflowId`、稳定的 `campaignId`、`paidLimit` 和 `priorPaidSubmissions`。持久预算跨候选修订计算既有提交、失败和结果未知的请求。已受理任务恢复原任务，不重新提交；受理结果未知时阻止再次提交。审核页生成失败后不自动重试；已保留的生成照片可复用于本地合成。完成实样验收仍要求真实抠图和生图供应商可达。
+`templateReview` 必填 `workflowId`、稳定的 `campaignId`、`paidLimit` 和 `priorPaidSubmissions`。持久预算跨候选修订计算既有提交、失败和结果未知的请求。仅清单变化时，若 workflow、顺序一致的原图哈希、可选 `sampleKey` 和完整供应商请求哈希相同，就复用最新匹配样图；当前精确键优先。复用不新增预算预留，失败或未知样图仍为终态。供应商输入或原图变化会新增预留。已受理任务恢复原任务，不重新提交。原收取时限过后，恢复只查询一次结果，并以新的配置时限约束图片下载；结果仍在等待或无法确认时保留任务 ID 并失败，不继续轮询。审核页生成失败后不自动重试。完成实样验收仍要求真实抠图和生图供应商可达。
+
+仓库专用的[马克华菲围巾审核覆盖层](../../../examples/web-cordis/product-pipeline-fairwhale-scarf.cordis.yml)通过正常商品套图选择器提供[九页未签署候选](../../../examples/product-template-review/templates/scarf-fairwhale-v1/template.json)。将 `PRODUCT_REVIEW_SOURCE_ROOT` 和 `PRODUCT_REVIEW_DETAIL_ROOT` 设为绝对路径的私有目录，`PRODUCT_REVIEW_TEMPLATES_DIR` 指向当前检出的 `examples/product-template-review/templates`，再运行 `pnpm dsh web --patch examples/web-cordis/product-pipeline-fairwhale-scarf.cordis.yml`。选择“马克华菲·围巾（待验收）”和详情图，五项参数均可留空。隔离活动在此前 27 次直接 ImageGen 调用之外允许新增 16 次提交；[审核记录](../../../examples/product-template-review/scarf-fairwhale-review.json)保留边缘、细节真实性和固定商品声明的未决项。候选不进入正式目录或发布包，仍须真实试样和人工验收。
 
 型麦／围巾货架提供 `scarf-original-v1`（围巾·原模特）和 `scarf-new-model-v1`（围巾·新模特），均仅支持 `images`。每套按顺序发布十三页：六张模特页分配商品配色，摆拍及五张细节页统一使用主配色。原模特页保留人物母版；新模特页根据商品参考选择协调的服装、发型与围法，遵循逐页取景范围，不固定原款穿搭，也不保证跨页人物身份一致。第 07 页按已选业务规则逐字节复制 62607059 参考页，所有货号均保留该页现有货号、材质和尺寸。空白母版仅提供构图，花纹、织纹、标牌与流苏以商品照片为准，看不清的细节需要人工验收。
 
