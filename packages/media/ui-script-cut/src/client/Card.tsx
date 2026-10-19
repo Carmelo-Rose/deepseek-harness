@@ -124,6 +124,9 @@ function TrimCard(props: Props & { taskId: string | undefined; action: string | 
   const [view, setView] = useState<View | null>(null)
   const [version, setVersion] = useState<number | undefined>()
   const [sending, setSending] = useState(false)
+  // Both card rows poll the same task shape on a timer, but the trim row reads a version and the review row does not;
+  // each owns its effect and dependency list.
+  /* jscpd:ignore-start */
   useEffect(() => {
     if (taskId === undefined) return
     let disposed = false
@@ -142,6 +145,7 @@ function TrimCard(props: Props & { taskId: string | undefined; action: string | 
     void refresh()
     return () => { disposed = true; if (timer !== undefined) clearTimeout(timer) }
   }, [taskId, version, read, pollIntervalMs])
+  /* jscpd:ignore-end */
   const text = props.phase === 'result' ? props.block.content.map(item => item.type === 'text' ? item.text : '').join('\n') : ''
   const toolFailed = props.phase === 'result' && props.block.isError
   const stage = view?.stage

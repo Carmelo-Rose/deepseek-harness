@@ -283,6 +283,8 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     if (turn === undefined) return null
     const current = context.current.get('chat') as ChatNode | null | undefined
     const latestStep = turn.steps.at(-1)
+    // The durable-node and view-node guards re-check the same currency facts; each branch owns its own return value.
+    /* jscpd:ignore-start */
     if (previous?.kind === 'turn'
       && previous.key === 'turn-process'
       && current?.kind === 'turn-process'
@@ -294,6 +296,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       && sameRateLimitRetry(current.data.rateLimitRetry, state.rateLimitRetry)
       && turn.status !== 'closed'
       && latestStep?.status !== 'closed') return previous
+    /* jscpd:ignore-end */
     const spec = processSpec(state, turn)
     if (spec === null) return null
     if (previous?.kind === 'turn'

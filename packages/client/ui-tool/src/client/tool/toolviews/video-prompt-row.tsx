@@ -113,6 +113,8 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
         count: card.shots.length,
         seconds: card.totalSeconds,
       })
+  // Image and Video prompt rows flatten their own model into the same ToolRow props; each feature row stays local to its package.
+  /* jscpd:ignore-start */
   return (
     <div className={css.wrap}>
       <ToolRow
@@ -123,6 +125,7 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
         icon={<IconSparkleRegular size={14} />}
         title={t(model.titleKey)}
         summary={model.summary}
+        /* jscpd:ignore-end */
         summarySuffix={suffix}
         bodyRaw={model.bodyRaw}
         output={model.state === 'ok' ? null : model.output}

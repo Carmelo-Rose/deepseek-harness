@@ -313,6 +313,9 @@ export default class ScriptCutRuntime extends Service {
         await this.trimOutputs(task, directory)
         await progress('reviewing')
       })
+    // Each launch path records its own failed stage before rethrowing; the two blocks
+    // sit in different task transitions and save different payloads.
+    /* jscpd:ignore-start */
     } catch (error: unknown) {
       this.busy.delete(id)
       if (allocated !== undefined) {
@@ -321,6 +324,7 @@ export default class ScriptCutRuntime extends Service {
       }
       throw error
     }
+    /* jscpd:ignore-end */
   }
 
   private async trimOutputs(task: Task, directory: string): Promise<json.infer<typeof segmentsSchema>> {

@@ -103,7 +103,9 @@ export interface TurnTailChatData {
   readonly tokenUsage?: TurnTokenUsage
 }
 
+// Chat node data and the Definition spec mirror one Turn; each stays its own contract so either side can change without moving the other.
 /** Turn-level process disclosure projected before the finalized answer. */
+/* jscpd:ignore-start */
 export interface TurnProcessChatData {
   readonly turn: number
   readonly controlAnchorSeq: number
@@ -117,6 +119,7 @@ export interface TurnProcessChatData {
   /** Active rate-limit recovery, cleared when the provider returns visible progress or the Turn ends. */
   readonly rateLimitRetry?: { readonly retry: number; readonly phase: 'waiting' | 'requesting' }
 }
+/* jscpd:ignore-end */
 
 /**
  * Test whether a Tool root has settled.

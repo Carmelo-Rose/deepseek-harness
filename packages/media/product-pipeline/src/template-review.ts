@@ -32,6 +32,9 @@ export interface TemplateReviewContext {
 }
 
 const hashSchema = z.string().regex(/^[0-9a-f]{64}$/u)
+// Both files shape an ImageAttachmentRef, but template-review enforces .strict() on originalDimensions while cloud-main does not;
+// merging either schema would change validation.
+/* jscpd:ignore-start */
 const imageSchema = z.object({
   attachmentId: z.string().min(1).transform(value => AttachmentId(value)),
   mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
@@ -43,6 +46,7 @@ const imageSchema = z.object({
   ...(image.name === undefined ? {} : { name: image.name }),
   ...(image.originalDimensions === undefined ? {} : { originalDimensions: image.originalDimensions }),
 }))
+/* jscpd:ignore-end */
 const resultSchema = z.object({
   image: imageSchema, model: z.string().min(1), attempt: z.number().int().nonnegative(), stopped: z.boolean(),
   taskId: z.string().min(1).optional(), imageSize: z.enum(IMAGE_SIZES).optional(),
