@@ -2936,15 +2936,21 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:131`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:136`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
   /** Main renderer resolved before admission; defaults to cloud. */
   mainBackend?: 'cloud' | 'comfyui'
-  /** Cloud generator model; defaults to the approved gpt-image-2.5 trial. */
+  /** Cloud generator model; defaults to gpt-image-2-vip, the vendor's HD route. */
   cloudMainModel?: string
+  /** Vendor size tier; defaults to 2K for gpt-image-2-vip and is omitted for models without an HD tier. */
+  cloudMainImageSize?: '1K' | '2K' | '4K'
+  /** Vendor compute-quality tier; defaults to medium for gpt-image-2-vip (its only legal tier) and is omitted otherwise. */
+  cloudMainQuality?: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  /** Square delivery edge in pixels; defaults to 1440. */
+  cloudMainOutputSize?: number
   /** Cloud prompt revision persisted with every task. */
   cloudMainPromptVersion?: string
   /** Complete product-neutral refinement prompt. */

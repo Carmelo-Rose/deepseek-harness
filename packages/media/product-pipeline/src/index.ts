@@ -136,8 +136,14 @@ const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
 export interface Config {
   /** Main renderer resolved before admission; defaults to cloud. */
   mainBackend?: 'cloud' | 'comfyui'
-  /** Cloud generator model; defaults to the approved gpt-image-2.5 trial. */
+  /** Cloud generator model; defaults to gpt-image-2-vip, the vendor's HD route. */
   cloudMainModel?: string
+  /** Vendor size tier; defaults to 2K for gpt-image-2-vip and is omitted for models without an HD tier. */
+  cloudMainImageSize?: '1K' | '2K' | '4K'
+  /** Vendor compute-quality tier; defaults to medium for gpt-image-2-vip (its only legal tier) and is omitted otherwise. */
+  cloudMainQuality?: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  /** Square delivery edge in pixels; defaults to 1440. */
+  cloudMainOutputSize?: number
   /** Cloud prompt revision persisted with every task. */
   cloudMainPromptVersion?: string
   /** Complete product-neutral refinement prompt. */
@@ -268,7 +274,10 @@ export interface Config {
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
   mainBackend: z.union(['cloud', 'comfyui']).default('cloud').description('Default main-image renderer; SKU stays local.'),
-  cloudMainModel: z.string().min(1).default('gpt-image-2.5').description('Cloud main-image model.'),
+  cloudMainModel: z.string().min(1).default('gpt-image-2-vip').description('Cloud main-image model.'),
+  cloudMainImageSize: z.union(['1K', '2K', '4K']).description('Vendor size tier; defaults to 2K for gpt-image-2-vip.'),
+  cloudMainQuality: z.union(['auto', 'low', 'medium', 'high', 'xhigh', 'max']).description('Vendor compute-quality tier; defaults to medium for gpt-image-2-vip.'),
+  cloudMainOutputSize: z.number().step(1).min(256).max(4096).default(1440).description('Square cloud main delivery edge in pixels.'),
   cloudMainPromptVersion: z.string().min(1).default('cloud-reference-v1').description('Frozen cloud prompt revision.'),
   cloudMainPrompt: z.string().min(1).default(CLOUD_MAIN_PRODUCT_PROMPT).description('Product-neutral cloud refinement prompt.'),
   cloudMainHatPrompt: z.string().min(1).default(CLOUD_MAIN_HAT_PROMPT).description('Approved hat cloud refinement prompt.'),
@@ -425,10 +434,18 @@ function resolveConfig(config: Config): ResolvedConfig {
       throw new Error('product-pipeline: templateReview requires explicit private sourceRoot, detailRoot and templatesDir without testMode')
     }
   }
+  const cloudMainModel = config.cloudMainModel ?? 'gpt-image-2-vip'
+  // gpt-image-2-vip is pixel-dimension only: it needs a size tier and accepts only the medium compute tier.
+  const vipDefaults = cloudMainModel === 'gpt-image-2-vip'
+  const cloudMainImageSize = config.cloudMainImageSize ?? (vipDefaults ? '2K' : undefined)
+  const cloudMainQuality = config.cloudMainQuality ?? (vipDefaults ? 'medium' : undefined)
   return {
     mainBackend: config.mainBackend ?? 'cloud',
     cloudMain: {
-      model: config.cloudMainModel ?? 'gpt-image-2.5',
+      model: cloudMainModel,
+      ...(cloudMainImageSize === undefined ? {} : { imageSize: cloudMainImageSize }),
+      ...(cloudMainQuality === undefined ? {} : { quality: cloudMainQuality }),
+      outputSize: config.cloudMainOutputSize ?? 1440,
       promptVersion: config.cloudMainPromptVersion ?? 'cloud-reference-v1',
       prompt: config.cloudMainPrompt ?? CLOUD_MAIN_PRODUCT_PROMPT,
       concurrency: config.cloudMainConcurrency ?? 2,

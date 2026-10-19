@@ -425,7 +425,8 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       stagingRoot: run.stagingRoot,
       ...run.detailFolder === undefined ? {} : { publishedRoot: run.detailFolder },
       warnings: [
-        ...(preparation === undefined ? [] : await preparation.then(result => result.classification.warnings, () => [])),
+        ...(preparation === undefined ? [] : await preparation.then(
+          result => [...result.warnings, ...result.classification.warnings], () => [])),
         ...mainWarnings,
         ...imageWarnings,
         ...failedMain.map(item => `main ${item.name} failed: ${item.reason}`),

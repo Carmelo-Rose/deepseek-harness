@@ -45,7 +45,7 @@ kind: "package-reference"
 
 Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
 
-云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2.5`）请求一张标准 1:1 图，保存为 800×800 PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
+云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2-vip`，`cloudMainImageSize` 2K 档）请求一张 1:1 图，保存为 `cloudMainOutputSize`（默认 1440×1440）PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
 
 新生成前，账号须允许该型号且剩余额度足以覆盖所有待提交原图。实际成功图片按幂等计量操作扣量，恢复不会对同一结果重复扣量。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。时限不会重置；失败或取消后仍保留已交付文件的哈希记录。
 
@@ -103,7 +103,10 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `maxUploadBytes` | `52428800` | 单张上传上限（字节，50 MiB）。 |
 | `maxUploadFiles` | `60` | 一批上传最多接受的原图张数。 |
 | `mainBackend` | `cloud` | 默认主图路线：cloud 或 comfyui。 |
-| `cloudMainModel` | `gpt-image-2.5` | 云端主图厂商型号。 |
+| `cloudMainModel` | `gpt-image-2-vip` | 云端主图厂商型号。 |
+| `cloudMainImageSize` | `gpt-image-2-vip` 为 `2K`，其他型号不设 | 每次新云端主图请求携带的厂商尺寸档（`1K`/`2K`/`4K`）。 |
+| `cloudMainQuality` | `gpt-image-2-vip` 为 `medium`，其他型号不设 | 每次新云端主图请求携带的厂商算力档。 |
+| `cloudMainOutputSize` | `1440` | 云端主图保存 PNG 的正方形边长（像素）。 |
 | `cloudMainPromptVersion` | `cloud-reference-v1` | 持久保存的云端提示词版本。 |
 | `cloudMainPrompt / cloudMainHatPrompt` | packaged prompts | 通用商品与帽子精修提示词。 |
 | `cloudMainConcurrency` | `2` | 云端主图并发槽数，最大 8。 |

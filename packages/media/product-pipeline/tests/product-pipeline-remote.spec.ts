@@ -478,13 +478,13 @@ describe('productPipeline uploads', () => {
     root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
     const driveOnly = await mount({ sourceRoot: root, detailRoot: root })
     expect(driveOnly.ctx.productPipeline.capabilities({})).toEqual({ upload: null, downloadRoute: 'api/product-pipeline/download',
-      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5' })
+      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip' })
     expect(driveOnly.ctx.productPipeline.delivery).toBe('path')
     await driveOnly.fiber.dispose()
 
     const mounted = await uploadHost()
     expect(mounted.ctx.productPipeline.capabilities({})).toEqual({
-      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5',
+      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip',
       upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 52_428_800, maxFiles: 3 },
       downloadRoute: 'api/product-pipeline/download',
     })

@@ -124,6 +124,17 @@ describe('cloud original selection and refinement', () => {
     expect(f.consume).toHaveBeenCalledTimes(1)
   })
 
+  it('sends the configured HD tier and quality and delivers the configured edge', async () => {
+    const f = await fixture()
+    const config = { ...f.cloud.config, model: 'gpt-image-2-vip', imageSize: '2K', quality: 'medium', outputSize: 1440 } as const
+    const result = await f.run({ config })
+    expect(result.failedMain).toEqual([])
+    expect(f.generate.mock.calls[0]?.[0]).toMatchObject({
+      model: 'gpt-image-2-vip', aspectRatio: '1:1', imageSize: '2K', quality: 'medium',
+    })
+    await expect(sharp(join(f.root, 'stage', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440, format: 'png' })
+  })
+
   it('requires explicit onlyMain selection for unknowns and still refuses known detail crops', async () => {
     const f = await fixture(['uncertain'])
     const classify: CloudMainRun['classify'] = async () => ({ kind: 'unknown', confidence: 0.3, reason: 'obscured' })

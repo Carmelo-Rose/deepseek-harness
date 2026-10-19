@@ -18,13 +18,14 @@ const SQUARE_SKU_FILL_RATIO = 0.94
 
 /**
  * Flatten source pixels onto white using the cutout as alpha. Atomically replaces its JPEG master.
- * @param sourcePath - original raster; composition is rejected if the cutout size differs.
+ * @param source - original raster path, or its bytes already read once (preferred on network drives: the
+ *   several decodes below must not re-read a flaky share); composition is rejected if the cutout size differs.
  * @param cutout - RGBA cutout or standalone grayscale matte, same pixel size as the source.
  * @param output - JPEG path for the classification-safe master.
  * @returns RGBA foreground (source RGB + cutout alpha) for later SKU/main consumers.
  */
-export async function composeWhiteMaster(sourcePath: string, cutout: Buffer, output: string): Promise<Buffer> {
-  const [sourceMeta, cutoutMeta] = await Promise.all([sharp(sourcePath).metadata(), sharp(cutout).metadata()])
+export async function composeWhiteMaster(source: string | Uint8Array, cutout: Buffer, output: string): Promise<Buffer> {
+  const [sourceMeta, cutoutMeta] = await Promise.all([sharp(source).metadata(), sharp(cutout).metadata()])
   if (sourceMeta.width < 1 || sourceMeta.height < 1) {
     throw new Error('product-pipeline: cannot read source image size')
   }
@@ -32,7 +33,7 @@ export async function composeWhiteMaster(sourcePath: string, cutout: Buffer, out
     throw new Error('product-pipeline: cutout size does not match the source; composition refused')
   }
   const [sourceRgb, alpha] = await Promise.all([
-    sharp(sourcePath).removeAlpha().toColorspace('srgb').toBuffer(),
+    sharp(source).removeAlpha().toColorspace('srgb').toBuffer(),
     cutoutMeta.hasAlpha
       ? sharp(cutout).extractChannel('alpha').toBuffer()
       : sharp(cutout).toColorspace('b-w').toBuffer(),

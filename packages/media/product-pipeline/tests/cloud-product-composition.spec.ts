@@ -104,10 +104,10 @@ describe('cloud product REAL Loader composition', () => {
     const output = await f.execute(ctx, owner, 'job_output', { job_id: value.jobId })
     expect(output.isError).toBe(false)
     expect(text(output)).toContain('主图已完成')
-    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800, format: 'png' })
+    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440, format: 'png' })
     expect(await readFile(join(f.originals, 'rear.png'))).toEqual(f.original)
     expect(f.generated).toHaveLength(1)
-    expect(f.generated[0]).toMatchObject({ model: 'gpt-image-2.5', aspectRatio: '1:1', replyType: 'async' })
+    expect(f.generated[0]).toMatchObject({ model: 'gpt-image-2-vip', aspectRatio: '2048x2048', quality: 'medium', replyType: 'async' })
     expect(f.requests.every(url => !url.includes('/upload/image') && !url.includes('/jobs'))).toBe(true)
     expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result).toContain('主图已完成')
     const domain = ctx.storageDomain.get('product_jobs')
@@ -150,7 +150,7 @@ describe('cloud product REAL Loader composition', () => {
     expect(started.isError).toBe(false)
     const value = started.value as { jobId: string }
     expect(await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)).toMatchObject({ status: 'completed', detail: 'partial-success' })
-    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800 })
+    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440 })
     expect(f.generated).toHaveLength(1)
     const output = await f.execute(ctx, owner, 'job_output', { job_id: value.jobId })
     expect(text(output)).toContain('主图已完成')
@@ -225,7 +225,7 @@ describe('cloud product REAL Loader composition', () => {
     await vi.waitFor(() => { expect(restored.jobs.get(JobId(value.jobId), owner.id).status).toBe('completed') })
     expect(f.generated).toHaveLength(1)
     expect(f.requests.filter(url => url.includes('/v1/api/result'))).toHaveLength(polls)
-    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800 })
+    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440 })
     expect(restored.jobs.pendingCompletions(owner.id)).toHaveLength(1)
     const resumed = (await restored.agents.resume({ resumeSessionId: owner.id, agentOptions: { provider: 'product-test', model: 'idle' } })).agent
     await vi.waitFor(() => { expect(resumed.inbox.nextStep).toHaveLength(1) })
@@ -270,7 +270,7 @@ describe('cloud product REAL Loader composition', () => {
     expect(retained.status).toBe('running')
     expect(retained.cloud['rear']?.state).toBe('written')
     expect(retained.published).toEqual([])
-    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800 })
+    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440 })
     expect(owner.session.snapshotEvents().some(event => event.type === 'productPipeline/job-settled')).toBe(false)
     const polls = f.requests.filter(url => url.includes('/v1/api/result')).length
     await ctx.fiber.dispose()
@@ -347,7 +347,7 @@ describe('cloud product REAL Loader composition', () => {
     await vi.waitFor(() => { expect(restored.jobs.get(JobId(value.jobId), owner.id).status).toBe('completed') })
     expect(f.generated).toHaveLength(1)
     expect(f.requests.filter(url => url.includes('/v1/api/result'))).toHaveLength(polls)
-    await expect(sharp(join(destination, 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800 })
+    await expect(sharp(join(destination, 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440 })
   })
 
   it('retains SKU staging after an accepted Comfy prompt cannot commit and never repeats that POST on restart', async () => {
@@ -492,6 +492,6 @@ describe('cloud product REAL Loader composition', () => {
     await vi.waitFor(() => {
       expect(currentOwner.session.snapshotEvents().filter(event => event.type === 'productPipeline/job-settled')).toHaveLength(1)
     })
-    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800 })
+    await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440 })
   })
 })

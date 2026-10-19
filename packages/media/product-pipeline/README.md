@@ -45,7 +45,7 @@ Installed `managed-*` bundles and their acceptance records remain readable. The 
 
 On a Host with a Connection, the kernel mounts authenticated download and optional upload routes. `GET|HEAD /api/product-pipeline/download?relativePath=` streams the product's published `主图/`, `SKU/`, `images/`, and top-level files as a stored ZIP; recovery records, publish stages, and backups are excluded, and an unpublished product answers 404. With `uploadFolder` set, `POST /api/product-pipeline/upload?code=&uploadId=&name=` streams one JPG/JPEG/PNG into the hidden batch folder `<code>/.upload-<uploadId>/`; oversized files are cut off with 413 and leave nothing behind. Route errors name validation reasons only, never Host paths.
 
-Cloud main admits each original attachment before classification. Only whole-product photographs proceed automatically; detail photographs are excluded, and uncertain sources require explicit `onlyMain` confirmation. Source hashes and classifier identity cache the decision. Each eligible source requests one standard 1:1 image from `cloudMainModel` (default `gpt-image-2.5`), saves an 800×800 PNG, and requires visual acceptance of shadow, logo, seams, texture, colour, and silhouette. Generative refinement does not guarantee pixel identity. Required Session events retain the actual model, prompt, source hash, and attachment before model use; settlement records branch results and verified publications.
+Cloud main admits each original attachment before classification. Only whole-product photographs proceed automatically; detail photographs are excluded, and uncertain sources require explicit `onlyMain` confirmation. Source hashes and classifier identity cache the decision. Each eligible source requests one 1:1 image from `cloudMainModel` (default `gpt-image-2-vip` at the `cloudMainImageSize` 2K tier), saves a `cloudMainOutputSize` (default 1440×1440) PNG, and requires visual acceptance of shadow, logo, seams, texture, colour, and silhouette. Generative refinement does not guarantee pixel identity. Required Session events retain the actual model, prompt, source hash, and attachment before model use; settlement records branch results and verified publications.
 
 Before new generation, the account must allow the model and have quota for every pending source. Actual successful images use an idempotent metering operation; recovery does not charge the same output again. Async task IDs are committed before polling. Lost acceptance without a task ID becomes unknown and requires checking the original vendor task before manual retry. ComfyUI recovery reuses known prompt IDs; missing queue and history become unknown. Deadlines never restart, and published output hashes remain available after failure or cancellation.
 
@@ -103,7 +103,10 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `maxUploadBytes` | `52428800` | Per-file upload ceiling in bytes (50 MiB). |
 | `maxUploadFiles` | `60` | Originals accepted in one uploaded batch. |
 | `mainBackend` | `cloud` | Default main route: cloud or comfyui. |
-| `cloudMainModel` | `gpt-image-2.5` | Cloud main vendor model. |
+| `cloudMainModel` | `gpt-image-2-vip` | Cloud main vendor model. |
+| `cloudMainImageSize` | `2K` for `gpt-image-2-vip`, otherwise unset | Vendor size tier (`1K`/`2K`/`4K`) sent with each new cloud main request. |
+| `cloudMainQuality` | `medium` for `gpt-image-2-vip`, otherwise unset | Vendor compute-quality tier sent with each new cloud main request. |
+| `cloudMainOutputSize` | `1440` | Square edge in pixels of the saved cloud main PNG. |
 | `cloudMainPromptVersion` | `cloud-reference-v1` | Frozen cloud prompt identity. |
 | `cloudMainPrompt / cloudMainHatPrompt` | packaged prompts | General and hat refinement instructions. |
 | `cloudMainConcurrency` | `2` | Concurrent cloud main slots; maximum 8. |

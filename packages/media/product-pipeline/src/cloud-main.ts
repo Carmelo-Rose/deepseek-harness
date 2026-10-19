@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { ImageGenerationService, ImageGenerationRun } from '@deepseek-ai/dsh-image-generation'
+import type { ImageGenerationService, ImageGenerationRun, ImageQuality, ImageSize } from '@deepseek-ai/dsh-image-generation'
 import type { AngleVisionConfig } from './vision-angle.ts'
 import type { MainRecord, FailedMainFrame } from './main.ts'
 import { selectMainSourceStems } from './main.ts'
@@ -116,6 +116,12 @@ export interface CloudMainClassificationCache {
 /** Deployment-resolved cloud choices, frozen by the owning product job. */
 export interface CloudMainConfig {
   readonly model: string
+  /** Vendor size tier sent with new generate requests; omitted for models without an HD tier. */
+  readonly imageSize?: ImageSize | undefined
+  /** Vendor compute-quality tier sent with new generate requests; omitted sends none. */
+  readonly quality?: ImageQuality | undefined
+  /** Square delivery edge in pixels; jobs frozen before this field existed keep 800. */
+  readonly outputSize?: number | undefined
   readonly promptVersion: string
   readonly prompt: string
   readonly concurrency: number
@@ -478,8 +484,12 @@ export async function runCloudMainBranch(input: CloudMainRun & {
           })
           checkpoint = await saveCheckpoint({ ...checkpoint, state: 'submitting' })
           input.assertOwnerActive?.()
+          // Size and quality belong to the model the checkpoint froze; a config edited mid-job must not mix them.
+          const sameModel = checkpoint.model === config.model
           run = input.vendor.generate({
             prompt: checkpoint.prompt, model: checkpoint.model, aspectRatio: '1:1',
+            ...(sameModel && config.imageSize !== undefined ? { imageSize: config.imageSize } : {}),
+            ...(sameModel && config.quality !== undefined ? { quality: config.quality } : {}),
             variants: 1, referenceImages: [checkpoint.sourceAttachment],
             replyType: 'async', maxAttempts: 1,
           }, options)
@@ -530,8 +540,9 @@ export async function runCloudMainBranch(input: CloudMainRun & {
       await committed('successful image quota for ' + source.name, async () => { await input.consume?.(source.stem, source.hash) })
       const native = image
       const stored = await committed('result attachment read for ' + source.name, async () => await input.attachments.readImage(native, signal))
+      const edge = config.outputSize ?? 800
       const png = await sharp(stored.data).rotate().flatten({ background: '#ffffff' })
-        .resize(800, 800, { fit: 'contain', background: '#ffffff' }).png().toBuffer()
+        .resize(edge, edge, { fit: 'contain', background: '#ffffff' }).png().toBuffer()
       await readOriginal(source)
       const fileName = source.stem + '.png'
       await committed('cloud staged PNG for ' + source.name,
