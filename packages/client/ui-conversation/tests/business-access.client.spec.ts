@@ -9,7 +9,7 @@ const account = (role: unknown, console = false) => new Response(JSON.stringify(
 describe('Gateway business developer access', () => {
   it('fails closed until an authenticated business admin role arrives, without trusting Console access', async () => {
     let answer!: (response: Response) => void
-    const fetcher = vi.fn(() => new Promise<Response>(resolve => { answer = resolve }))
+    const fetcher = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve }))
     const access = new BusinessDeveloperAccess(fetcher)
     expect(access.allowed.getSnapshot()).toBe(false)
     const pending = access.refresh()
@@ -33,7 +33,7 @@ describe('Gateway business developer access', () => {
 
   it('ignores an older admin response after a newer member answer', async () => {
     const answers: Array<(response: Response) => void> = []
-    const access = new BusinessDeveloperAccess(() => new Promise<Response>(resolve => { answers.push(resolve) }))
+    const access = new BusinessDeveloperAccess(() => new Promise<Response>((resolve) => { answers.push(resolve) }))
     const old = access.refresh()
     const current = access.refresh()
     answers[1]?.(account('member'))
@@ -44,9 +44,10 @@ describe('Gateway business developer access', () => {
   })
 
   it('retains standalone controls but closes on a Gateway identity failure', async () => {
-    const standalone = new BusinessDeveloperAccess(async input => input === '__gw/whoami'
-      ? new Response('<html></html>', { headers: { 'content-type': 'text/html' } })
-      : new Response('<html></html>', { headers: { 'content-type': 'text/html' } }))
+    // A standalone Web app serves HTML on both identity routes, so one response covers them.
+    const standalone = new BusinessDeveloperAccess(async () => new Response('<html></html>', {
+      headers: { 'content-type': 'text/html' },
+    }))
     await standalone.refresh()
     expect(standalone.allowed.getSnapshot()).toBe(true)
 

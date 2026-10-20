@@ -12,6 +12,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * A standalone Web app has no Gateway identity routes and keeps its controls.
  */
 export class BusinessDeveloperAccess {
+  /** Whether developer-only Conversation controls may render; false until an admin or standalone answer arrives. */
   readonly allowed = createSnapshotStore<boolean>(false)
   private pending: AbortController | undefined
 

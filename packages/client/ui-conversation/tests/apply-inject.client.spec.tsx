@@ -4,7 +4,7 @@ import { $getRoot, $isTextNode, PASTE_COMMAND } from 'lexical'
 import { createUserTextFixture } from './user-text-component-fixture.client.tsx'
 import { registerComposerKeymap } from '../src/client/input/editor/keymap.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { CommandContribution, CommandUiContract } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { ISession, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -27,6 +27,8 @@ usePinnedBrowserLanguages('zh-CN')
 
 const ROOT = 'root-1' as SessionId
 
+afterEach(() => { vi.unstubAllGlobals() })
+
 type ConversationInstance = ReturnType<ReturnType<typeof createConversationStore>['create']>
 type ConversationActions = ConversationInstance['actions']
 
@@ -39,6 +41,10 @@ function sessionFakeFor() {
 }
 
 async function bench() {
+  // Developer-only Views and Inspect controls render only for an authenticated business admin.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ name: 'tester', role: 'admin' }), {
+    headers: { 'content-type': 'application/json' },
+  })))
   const runtime = await SlotTestRuntime.create()
   const rootUpload = vi.fn(() => Promise.resolve({
     ok: true as const,
