@@ -86,6 +86,7 @@ export type {
   PiAiProviderProfile,
   PiAiReasoningEfforts,
   PiAiThinkingFormat,
+  PromptCacheKeyMode,
   ResolvedPiAiProviderProfile,
 } from './config.ts'
 export { recordKeyFor } from './auth.ts'

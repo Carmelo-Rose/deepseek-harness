@@ -9,7 +9,7 @@ import type {
   SaveImageAttachment,
   StoredImageAttachment,
 } from '@deepseek-ai/dsh-attachment'
-import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createSystemMessage, createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
@@ -151,6 +151,48 @@ describe('PiAiAdapter provider routing', () => {
     })
     expect(server.requests[0]).not.toHaveProperty('dsh_session_log')
     expect(server.requests[0]).not.toHaveProperty('dsh_plugin_packages')
+  })
+
+  describe('promptCacheKey', () => {
+    const tool = (name: string) => ({ name, description: name, parameters: { type: 'object', properties: {} } })
+    const turn = (text: string, tools = [tool('read')]) => ({
+      model: 'deepseek-flash',
+      // A fresh system message per call carries a fresh id, like a new session.
+      messages: [createSystemMessage('You are an agent.'), createUserMessage({
+        content: [{ type: 'text', text }],
+        source: { kind: 'model', provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      })],
+      tools,
+      sessionId: `session-${text}` as never,
+    })
+
+    it('sends nothing unless the profile asks', async () => {
+      const server = await mockServer([{ events: textEvents }])
+      const ctx = await harness(server.url)
+      await assemble(ctx, turn('a'))
+      expect(server.requests[0]).not.toHaveProperty('prompt_cache_key')
+    })
+
+    it('derives one key from the system prompt and tools, shared across sessions', async () => {
+      const server = await mockServer([{ events: textEvents }, { events: textEvents }, { events: textEvents }])
+      const ctx = await harness(server.url, { promptCacheKey: 'prefix' })
+      await assemble(ctx, turn('a'))
+      await assemble(ctx, turn('b'))
+      await assemble(ctx, turn('c', [tool('read'), tool('write')]))
+
+      const [first, second, changed] = server.requests.map(request => (request as { prompt_cache_key?: string }).prompt_cache_key)
+      expect(first).toMatch(/^dsh-[0-9a-f]{32}$/)
+      expect(second).toBe(first)
+      expect(changed).toMatch(/^dsh-[0-9a-f]{32}$/)
+      expect(changed).not.toBe(first)
+    })
+
+    it('keys by session when asked to', async () => {
+      const server = await mockServer([{ events: textEvents }])
+      const ctx = await harness(server.url, { promptCacheKey: 'session' })
+      await assemble(ctx, turn('a'))
+      expect(server.requests[0]).toMatchObject({ prompt_cache_key: 'session-a' })
+    })
   })
 
   it('uses a dynamic request effort and reports unsupported efforts before network I/O', async () => {

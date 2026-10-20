@@ -2140,7 +2140,7 @@ export interface Config extends ProtocolConfig {
 
 - `inject`: `llm`
 - `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/llm/llm-pi-ai/src/config.ts:233`](../packages/llm/llm-pi-ai/src/config.ts)
+- `source`: [`packages/llm/llm-pi-ai/src/config.ts:247`](../packages/llm/llm-pi-ai/src/config.ts)
 
 ```ts config-catalog
 /** Plugin configuration: the provider routes this instance owns. */
@@ -2221,6 +2221,17 @@ export interface PiAiProviderProfile {
   thinkingBudgets?: ThinkingBudgets
   /** Prompt-cache retention preference. */
   cacheRetention?: CacheRetention
+  /**
+   * Send a stable `prompt_cache_key` on `openai-completions` requests so a
+   * gateway that routes by it (Volcengine Ark's implicit cache) can send
+   * requests that share a prefix to the instance already holding it.
+   * `prefix` derives the key from the system prompt and tool declarations, so
+   * every new session of one agent shape reuses the prefix an earlier session
+   * warmed — the cold first request of a fresh session otherwise recomputes
+   * the whole prefix on a random instance. `session` keys by Harness session
+   * instead, keeping each conversation on its own instance. Omitted sends none.
+   */
+  promptCacheKey?: PromptCacheKeyMode
   /** Streaming transport preference. */
   transport?: Transport
   /** HTTP/provider SDK timeout in milliseconds. */
@@ -2391,6 +2402,9 @@ export interface PiAiCompatProfile {
 
 /** One request modality a pi-ai model may accept. */
 export type PiAiModality = Model<Api>['input'][number]
+
+/** What a route derives its `prompt_cache_key` routing hint from. */
+export type PromptCacheKeyMode = 'prefix' | 'session'
 
 /**
  * Selectable reasoning efforts for one model: each key is a level the model
