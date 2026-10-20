@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ShortcutCommandId, ShortcutFixedCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { UiConversation } from './conversation/assembly.ts'
+import { BusinessDeveloperAccess } from './business-access.ts'
 import { UserText, PlainUserText, SessionReference } from './user-text/UserText.tsx'
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
 import { collapseWhitespaceRule, trimWhitespaceRule } from './user-text/whitespace-rules.ts'
@@ -177,10 +178,16 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   // Schemastery's field default is materialized before Cordis calls apply.
   const maxConcurrentFileUploads = config.maxConcurrentFileUploads as number
   const workspaceNavigation = ctx.get('uiWorkspace') as unknown as WorkspaceNavigation
+  const businessAccess = new BusinessDeveloperAccess()
+  ctx.effect(() => {
+    void businessAccess.refresh()
+    const disposeReset = ctx.on('connection/reset', () => { void businessAccess.refresh() })
+    return () => { disposeReset(); businessAccess.dispose() }
+  }, 'ui-conversation: Gateway business access')
   const uiConversation = new UiConversation(ctx, sessions, {
     maxConcurrentReads: config.maxConcurrentImageReads ?? DEFAULT_MAX_CONCURRENT_IMAGE_READS,
     originalBudgetBytes: config.originalImageBudgetBytes ?? DEFAULT_ORIGINAL_IMAGE_BUDGET_BYTES,
-  })
+  }, businessAccess.allowed)
   uiConversation.userText.register(sessionReferenceRule)
   uiConversation.userText.register(collapseWhitespaceRule)
   uiConversation.userText.register(trimWhitespaceRule)
@@ -231,7 +238,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     for (const entry of slots.entries('conversation.view')) {
       /* v8 ignore next -- list registration validates id at load. */
       if (entry.options.id === undefined) continue
-      if (!ctx.configForms.developerTools.enabled.getSnapshot() && entry.options.id === TRAJECTORY_VIEW_ID) continue
+      if (entry.options.id === TRAJECTORY_VIEW_ID
+        && (!businessAccess.allowed.getSnapshot() || !ctx.configForms.developerTools.enabled.getSnapshot())) continue
       tabs.push({
         id: entry.options.id,
         label: resolveSlotLabel(entry.options.label) ?? entry.options.id,
@@ -270,7 +278,9 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     const disposeViews = slots.subscribe('conversation.view', refreshViews)
     const disposeLocale = ctx.locale.subscribe(refreshViews)
     const disposeDeveloperTools = ctx.configForms.developerTools.enabled.subscribe(refreshViews)
+    const disposeBusinessAccess = businessAccess.allowed.subscribe(refreshViews)
     return () => {
+      disposeBusinessAccess()
       disposeDeveloperTools()
       disposeLocale()
       disposeViews()

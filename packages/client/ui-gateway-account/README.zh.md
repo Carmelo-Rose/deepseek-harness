@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-gateway-account` 在侧边栏的设置席位显示网关账号。它读取 `GET /__gw/whoami`，提供设置、`console` 为 true 时显示的管理入口，以及退出登录。独立 Baoluo 部署通过自己的租户 overlay 挂载它。管理入口在新标签页打开 Console，运维权限由 Console 的独立管理员账号决定。网关尚未应答时，仍提供原本的设置触发按钮。不发布运行时不变量配套包。
+`dsh-client-ui-gateway-account` 在侧边栏的设置席位显示网关账号。它读取 `GET /__gw/whoami`，其中 `role` 是有效业务角色，并提供设置、`console` 为 true 时显示的管理入口，以及退出登录。独立 Baoluo 部署通过自己的租户 overlay 挂载它。管理入口在新标签页打开 Console，运维权限由 Console 的独立管理员账号决定。网关尚未应答时，仍提供原本的设置触发按钮。不发布运行时不变量配套包。
 
 ## 目录
 

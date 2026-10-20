@@ -40,7 +40,7 @@ export type { OpenPathActionProps, OpenPathInjected } from './OpenPathAction.tsx
 export type { OpenPathEmptyActionProps } from './OpenPathEmptyAction.tsx'
 
 /** Required services: sessions, layout selection, the slot registry, copy, Remote calls, and shortcuts. */
-export const inject = ['sessions', 'slots', 'locale', 'remote', 'remote.session', 'shortcuts', 'layout']
+export const inject = ['sessions', 'slots', 'locale', 'remote', 'remote.session', 'shortcuts', 'layout', 'uiConversation']
 
 /**
  * Client plugin body: register dictionaries, workspace directory controls, and
@@ -71,6 +71,7 @@ export function apply(ctx: ClientContext): void {
     },
     regions: ['page', 'editable'], modals: [],
     resolve: () => {
+      if (!ctx.uiConversation.developerAccess.getSnapshot()) return { status: 'blocked', reason: t('shortcut.unavailable') }
       if (controller.operation.getSnapshot().phase === 'busy') return { status: 'blocked', reason: t('shortcut.busy') }
       const selected = target()
       if (selected === undefined) return { status: 'blocked', reason: t('shortcut.unavailable') }
@@ -87,6 +88,7 @@ export function apply(ctx: ClientContext): void {
       openInAppChoice: controller.choice,
       openInAppLaunch: controller.operation,
       shortcuts: ctx.shortcuts.catalog,
+      developerAccess: ctx.uiConversation.developerAccess,
     },
     launch: (appId, path) => controller.launch(appId, path),
     choose: (appId) => { controller.choose(appId) },

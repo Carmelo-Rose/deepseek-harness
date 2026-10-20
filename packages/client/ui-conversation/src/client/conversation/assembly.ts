@@ -202,11 +202,13 @@ export class UiConversation extends Service {
    * @param ctx - owning Client context.
    * @param sessions - Session Controller object layer.
    * @param imageLimits - durable image read concurrency and full-resolution retention budget.
+   * @param developerAccess - current Gateway business-admin visibility; absent outside the Web assembly.
    */
   constructor(
     ctx: Context,
     private readonly sessions: ISessions,
     imageLimits: HistoricalImageLimits,
+    readonly developerAccess: ObservableSnapshot<boolean> = createSnapshotStore<boolean>(false),
   ) {
     super(ctx, 'uiConversation')
     this.events = new ConversationEventRegistry(ctx)

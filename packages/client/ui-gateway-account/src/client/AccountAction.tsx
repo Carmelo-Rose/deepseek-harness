@@ -22,6 +22,8 @@ export interface GatewayAccount {
   name: string
   /** Human name; '' when the admin never set one. */
   displayName: string
+  /** Effective business role; absent on an older Gateway response. */
+  role?: string
   /** Whether this user may open the admin console. */
   console: boolean
 }

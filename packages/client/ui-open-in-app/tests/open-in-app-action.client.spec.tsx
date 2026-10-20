@@ -28,6 +28,7 @@ function bench(over: {
   absolutePath?: string
   shortcuts?: readonly ShortcutCatalogEntry[]
   launch?: (appId: string, path: string) => Promise<void>
+  developerAccess?: boolean
 } = {}): Bench {
   const apps = createSnapshotStore<readonly string[] | null>(over.apps ?? null)
   const choice = createSnapshotStore<string>(over.choice ?? '')
@@ -44,6 +45,7 @@ function bench(over: {
     useOpenInAppChoice: bindSnapshotSelector(choice),
     useOpenInAppLaunch: bindSnapshotSelector(controller.operation),
     useShortcuts: bindSnapshotSelector(createSnapshotStore(over.shortcuts ?? [])),
+    useDeveloperAccess: bindSnapshotSelector(createSnapshotStore(over.developerAccess ?? true)),
     launch,
     choose,
     iconUrl: (appId: string) => `open-in-app/icon/${appId}`,
@@ -53,6 +55,10 @@ function bench(over: {
 }
 
 describe('OpenInAppAction visibility', () => {
+  it('hides directory launch controls when business developer access is absent', () => {
+    const { container } = render(<OpenInAppAction {...bench({ apps: ['finder'], developerAccess: false }).props} />)
+    expect(container.innerHTML).toBe('')
+  })
   it('advertises the configured workspace accelerator', () => {
     render(<OpenInAppAction {...bench({ apps: ['finder'], absolutePath: '/w', shortcuts: [{
       id: 'workspace.openLocal' as ShortcutCommandId, label: 'Open', aliases: [], binding: null,
