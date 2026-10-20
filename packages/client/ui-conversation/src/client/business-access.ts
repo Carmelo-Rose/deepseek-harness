@@ -13,7 +13,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export class BusinessDeveloperAccess {
   readonly allowed = createSnapshotStore<boolean>(false)
-  private pending?: AbortController
+  private pending: AbortController | undefined
 
   constructor(private readonly fetcher: Fetch = (input, init) => fetch(input, init)) {}
 
