@@ -41,6 +41,8 @@ kind: "package-reference"
 
 「商品套图」选择器列出 `templatesDir` 中通过校验的模板包，默认使用包内模板。自定义目录提供完整目录；如需继续使用内置模板，也需将其完整模板目录放入其中。选择模板、确认当前商品的五项参数后，通过正常商品套图流程生成。新增固定母版模板通过仓库模板包制作；素材准备与视觉验收见[模板 skill](../../../.agents/skills/dsh-add-product-set-template/SKILL.md)。
 
+`hat-fairwhale-v1` 显示在常规模板中，`scarf-fairwhale-experimental-v1` 显示在 **Beta 实验模板**中。两套均通过 `images` 提供九页详情，保留原稿，并始终输出允许五项值留空的参数卡。各自的 `operator-release.json` 记录操作方的上架决定，不代表新增实际运行样张。实验围巾仍需核对边缘、微距细节和商品声明；使用前应对照实际商品检查生成页面。
+
 无需改动模板包即可覆盖显示名称（模板包的 `template.json` 受 `manifest.json` 的 sha256 约束）。将 `templateNamesFile` 设为版本 1 JSON 文档的绝对路径：`{ "version": 1, "templates": { "<workflowId>": { "zh": "…" } }, "shelves": { "<brandId>/<categoryId>": { "zh": "…" } } }`。`listTemplates` 每次调用都会重新读取，修改后无需重启即生效：模板条目替换 `name.zh`，货架条目成为该品牌与品类的中文 `shelfName` 标题（`brand` 与 `category` 保持模板包声明的值）。英文名称从不被覆盖，指向不存在的模板或货架的条目会被忽略。文件不存在表示没有覆盖。文件无法读取、不是 JSON 或不符合版本 1 结构（包括出现未知字段）时，目录列表会以可操作的提示失败，而不是悄悄列出原名称；修复或删除该文件即可恢复。
 
 已安装的 `managed-*` 模板包及其验收记录仍可读取。选择器列出 `.managed-active.json` 指定的版本；保留的旧版本仍可由运行中任务按 `workflowId` 加载。托管 PNG 模板校验已验收的模型、提示词哈希、素材哈希与固定像素；已有 JPEG 模板沿用原格式。更换模型、提示词或素材后，需要重新通过实际运行样张与视觉验收，才能安装新版本。直接生图样张不代表商品套图流程已经通过验收。

@@ -1,0 +1,285 @@
+{
+  "version": "hat-fairwhale-v1",
+  "supportedRanges": [
+    "images"
+  ],
+  "category": "hat",
+  "categoryLabel": "帽子",
+  "promptProductFacts": true,
+  "productLock": "仅将母版中的中性帽子区域替换为当前商品实拍所示帽子。保留原模特身份、面部、头部朝向、姿势、头发、服装、背景、光线、品牌标识及全部固定文案；固定版面由原稿叠图保留。当前商品实拍是帽型、帽冠、帽檐、颜色、材质纹理、缝线及标牌的唯一依据；不复制母版针织、罗纹、翻边或护耳，不补造实拍没有的结构。按真实帽型处理帽檐、头发、耳朵和手指的前后遮挡，帽子边缘自然连续。原帽移除后露出的区域补全自然头发、肤色或背景，不残留灰色布条、旧护耳或第二层帽子。实际生产仅适用于已确认符合原稿全部卖点的马克华菲帽款；其他品牌或帽款仅用于换帽效果测试。",
+  "framingRule": "固定母版局部修图。仅修改商品区域，保留姿态、边缘和光影。",
+  "negative": "不要改变构图、文字、logo、商品以外的像素；不要编造商品宣传内容。",
+  "looks": [
+    {
+      "id": "A",
+      "text": "原稿浅灰白影棚、柔和漫射光与低饱和服装配色；保留原页人物、取景和固定文案"
+    }
+  ],
+  "modelSlots": {
+    "01": {
+      "framing": "情侣封面：保持男女模特的身份、表情、头部朝向、前后关系、服装和原构图；两人分别佩戴当前商品，依据实拍帽型重建帽冠和帽檐，处理头发与脸部遮挡。 原有双眼和眉毛全部固定在叠图中，不得移动或在旧帽区域内再生成一组眉眼。新帽边缘必须接合原有头发和原有脸部；旧帽移除后露出的洞内区域只补自然黑色头发与背景，不补画第二层脸或额头。",
+      "master": {
+        "asset": "master-01.png",
+        "role": "hat",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1226,
+        "background": "#ffffff",
+        "fit": "cover",
+        "overlay": "overlay-01.png"
+      }
+    },
+    "02": {
+      "framing": "男模卖点：保持原男模侧脸、视线、服装及大幅近景构图；按当前帽子实拍替换整顶帽，帽檐方向随头部朝向自然延伸，保留耳朵和脸。",
+      "master": {
+        "asset": "master-02.png",
+        "role": "hat",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1084,
+        "background": "#ffffff",
+        "fit": "cover",
+        "overlay": "overlay-02.png"
+      }
+    },
+    "03": {
+      "framing": "女模卖点：保持原女模的侧脸、发型、视线、服装和原取景；按当前实拍替换帽型及材质，帽檐与额头、头发自然衔接。",
+      "master": {
+        "asset": "master-03.png",
+        "role": "hat",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1081,
+        "background": "#ffffff",
+        "fit": "cover",
+        "overlay": "overlay-03.png"
+      }
+    },
+    "05": {
+      "framing": "男模展示：保持原男模身份、头部角度、躯干、服装与留白；当前商品自然佩戴，保留可见耳朵与脸部，按实拍呈现帽冠、帽檐和标牌。",
+      "master": {
+        "asset": "master-05.png",
+        "role": "hat",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1339,
+        "background": "#ffffff",
+        "fit": "cover",
+        "overlay": "overlay-05.png"
+      }
+    },
+    "06": {
+      "framing": "佩戴近景：保留原模特脸部、双手位置、手指和戒指；按当前实拍帽型替换商品，双手与帽檐的前后遮挡准确，不生成多余手指。",
+      "master": {
+        "asset": "master-06.png",
+        "role": "hat",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1205,
+        "background": "#ffffff",
+        "fit": "cover",
+        "overlay": "overlay-06.png"
+      }
+    },
+    "07": {
+      "framing": "面料细节：保留照片区位置和微距尺度，用当前商品真实面料、针脚、缝线或纹理替换原帽面细节；非针织商品不得生成示例罗纹。",
+      "master": {
+        "asset": "master-07.png",
+        "role": "hat",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 1010,
+        "background": "#ffffff",
+        "fit": "cover",
+        "overlay": "overlay-07.png"
+      }
+    },
+    "08": {
+      "framing": "帽顶细节：保留帽顶局部照片的取景和面积，以当前商品实拍重建帽顶结构与缝线；棒球帽呈现真实分片帽冠，不复制示例针织收针结构。",
+      "master": {
+        "asset": "master-08.png",
+        "role": "hat",
+        "padToAspectRatio": true
+      },
+      "photo": {
+        "left": 0,
+        "top": 0,
+        "width": 790,
+        "height": 879,
+        "background": "#ffffff",
+        "fit": "cover",
+        "overlay": "overlay-08.png"
+      }
+    }
+  },
+  "pages": {
+    "10": {
+      "title": {
+        "chinese": "商品细节",
+        "english": "DETAILS"
+      }
+    },
+    "11": {
+      "title": {
+        "chinese": "商品展示",
+        "english": "PRODUCT"
+      },
+      "caption": {
+        "headline": "商品展示",
+        "english": "PRODUCT",
+        "sub": "商品详情"
+      }
+    }
+  },
+  "fixedSlots": {},
+  "detail": {
+    "name": {
+      "zh": "马克华菲·帽子",
+      "en": "Mark Fairwhale · Hats"
+    },
+    "description": {
+      "zh": "保留原人物、品牌与版式，替换当前商品；全部配色同页展示，参数未填留空",
+      "en": "Original models and layout, actual product colourways, and an editable parameter card"
+    },
+    "release": "stable",
+    "listed": true,
+    "outputFormat": "png",
+    "tiledPages": {
+      "04": {
+        "artwork": "tiled-04.png",
+        "area": {
+          "left": 40,
+          "top": 170,
+          "width": 710,
+          "height": 555
+        },
+        "gapX": 18,
+        "gapY": 18
+      }
+    },
+    "parameterPage": {
+      "alwaysPresent": true,
+      "artwork": {
+        "asset": "parameter-09.png",
+        "layout": {
+          "left": 468,
+          "top": 245,
+          "width": 260,
+          "rowHeight": 43,
+          "fontSize": 28
+        }
+      }
+    },
+    "taxonomy": {
+      "brand": {
+        "id": "mark-fairwhale",
+        "zh": "马克华菲",
+        "en": "Mark Fairwhale",
+        "order": 4
+      },
+      "category": {
+        "id": "hat",
+        "zh": "帽子",
+        "en": "Hats",
+        "order": 0
+      }
+    },
+    "order": 0,
+    "preview": "preview.jpg",
+    "slots": [
+      [
+        "01",
+        790,
+        1226,
+        "model"
+      ],
+      [
+        "02",
+        790,
+        1084,
+        "model"
+      ],
+      [
+        "03",
+        790,
+        1081,
+        "model"
+      ],
+      [
+        "04",
+        790,
+        735,
+        "tiled"
+      ],
+      [
+        "05",
+        790,
+        1339,
+        "model"
+      ],
+      [
+        "06",
+        790,
+        1205,
+        "model"
+      ],
+      [
+        "07",
+        790,
+        1010,
+        "model"
+      ],
+      [
+        "08",
+        790,
+        879,
+        "model"
+      ],
+      [
+        "09",
+        790,
+        730,
+        "parameters"
+      ]
+    ],
+    "photography": "原稿浅灰白影棚、柔和漫射光与低饱和服装配色；保留原页人物、取景和固定文案",
+    "frame": {
+      "margin": 0,
+      "background": "#ffffff"
+    }
+  },
+  "approvedModel": "gpt-image-2",
+  "approvedPromptHashes": {
+    "01": "584897fd5890bd924150a8144b1b9f20ea8188a97b0665dbf472e4351ab9516e",
+    "02": "2756039365c007e0a80b1b8adfd917c36a903d3a1ca111514b134ee589a1fc94",
+    "03": "88333a2d3df32c91e8698b7eb546d7d000625edd55e891605df517dd3a073b6f",
+    "05": "d212909fb071f5222e98da3687a8b03f55f304f65e451c4175a4ae1902c34180",
+    "06": "120a0bf3b74e5bee09cc776c37ba1f17430d79d44bb9e5ac85cb5a32b7be3115",
+    "07": "0be9cadb63b6611ebe426e917e6743c261d7839b99e961fb5105838bc06a066c",
+    "08": "1d6192cf8edc2f0f0406a99eb8709442ac88b8d9f08b99454d948fabffebc20b"
+  }
+}
