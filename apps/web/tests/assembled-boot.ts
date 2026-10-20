@@ -25,7 +25,7 @@ import {
 // A stale id lets the release dialog open and fails the assembled snapshots.
 // import { bundledLatestConfirmedId } from '../../../packages/client/ui-release-notes/src/client/notes.ts'
 // import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
-const BUNDLED_LATEST_CONFIRMED_ID = '2026-10-14'
+const BUNDLED_LATEST_CONFIRMED_ID = '2026-10-20'
 const RELEASE_NOTES_BROWSER_SEEN_KEY = 'dsh.release-notes.seen.v1'
 
 interface AssembledPlugin extends WebBootEntry {

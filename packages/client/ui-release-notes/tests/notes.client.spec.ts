@@ -1,4 +1,4 @@
-/** Release-note file parsing and bundled 2026-10-14 copy. */
+/** Release-note file parsing and the bundled confirmed copy. */
 import { expect, it } from 'vitest'
 import {
   bundledLatestConfirmedId, bundledReleaseNotes, latestConfirmedId, noteLanguage, noteText, parseReleaseNotes,
@@ -22,9 +22,26 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-14 notes in Chinese and English', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-14')
+it('ships the confirmed 2026-10-20 and 2026-10-14 notes in Chinese and English', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-10-20')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-10-20',
+    confirmed: true,
+    features: [
+      item('商品套图新增「皮卡围巾」九页详情和参数卡模板。', 'Product image sets add a nine-page Pierre Cardin scarf detail template with a parameter card.'),
+      item('模板可以在管理台改名，选模板时看到的就是新名字。', 'Templates can be renamed in the admin console, and the picker shows the new names.'),
+    ],
+    improvements: [
+      item('商品套图里搜索商品编码，现在会查遍所有业务文件夹。', 'Searching product codes in product image sets now covers every business folder.'),
+      item('模板的放大预览可以按页序翻看样图。', 'The enlarged template preview lets you page through the sample images in order.'),
+      item('图片生成可以自选并记住同时出图的参考模型；「存为灵感模板」成功后会提示，并能直接查看新卡片。', 'Image generation lets you pick and remember the reference models that render alongside. After Save as inspiration template succeeds, a notice lets you open the new card.'),
+    ],
+    fixes: [
+      item('围巾商品图的接缝和生成超时问题已修复。', 'Fixed visible seams and generation timeouts in scarf product images.'),
+      item('商品套图的主图不再因为账号没开通默认出图模型而失败。', 'Main images in product image sets no longer fail because the account lacks access to the default image model.'),
+      item('保存灵感模板后，新卡片的定位和展示更稳定。', 'The new card is revealed more reliably after saving an inspiration template.'),
+    ],
+  }, {
     id: '2026-10-14',
     confirmed: true,
     features: [
