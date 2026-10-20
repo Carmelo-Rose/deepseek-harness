@@ -12,7 +12,7 @@ Two model-facing tools screen 1688 supplier catalogs and direct product links fo
 ## Summary
 
 
-Orchestrate two external CLIs and one vision model into a single screening pass. `alibaba_catalog` without a `category` returns the page's category list so the model can ask which to screen; with one it returns the collected offers and their downloaded main-image paths. `dewu_sourcing_run` screens those offers strictly one at a time, judging each through the Dewu bridge and a vision model: a rank means the product already sells on Dewu, `null` means the offer qualifies, and anything unanswerable is recorded as failed. The report is rewritten after every offer; a rerun resumes from `state.json`. Mount it only where both bridges live.
+Orchestrate two external CLIs and one vision model into one screening pass. `alibaba_catalog` without a `category` returns the page's category list so the model can ask which to screen; with one it returns the collected offers and their downloaded main-image paths. `dewu_sourcing_run` screens those offers strictly one at a time, judging each through the Dewu bridge and a vision model: a rank means the product already sells on Dewu, `null` means the offer qualifies, and anything unanswerable is recorded as failed. The report is rewritten after every offer; a rerun resumes from `state.json`. Mount it only where both bridges live.
 
 ## Table of Contents
 
