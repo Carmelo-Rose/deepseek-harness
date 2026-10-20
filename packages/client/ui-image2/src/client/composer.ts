@@ -325,14 +325,21 @@ export function apply(ctx: Context): void {
     })
   }
 
+  // A dock refresh started before a save can answer after the save's own
+  // reread. Applying that older list drops the card View is about to locate.
+  let templateRead = 0
   /**
    * Re-read the Host's saved templates and card arrangement into the shared
    * cache. Every mutation runs this, so the chip menu and the track answer the
-   * same way the moment one lands.
-   * @returns nothing, once the cache holds the Host's answer.
+   * same way the moment one lands. A response that started before a newer read
+   * is discarded, including a failed one.
+   * @returns nothing. A stale response returns without writing; the newest
+   * failed read rejects.
    */
   const refreshTemplates = async (): Promise<void> => {
+    const read = ++templateRead
     const result = await ctx.remote.image2.listTemplates({})
+    if (read !== templateRead) return
     if (!result.ok) throw new Error(result.error.code)
     savedTemplates.actions.load({
       items: result.value.value.items,

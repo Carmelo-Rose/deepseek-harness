@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconCheckCircleOutlineRegular } from './icons/index.tsx'
 import css from './Toast.module.css'
@@ -34,9 +34,11 @@ const FADE_MS = 1000
  * each renders its plain-text `prefix` (a connective like 或) followed by its
  * localized `label` as blue clickable text, flowing after `text` as one
  * sentence. Each press is the owner's to handle (e.g. undo the reported
- * change, then unmount the toast). The banner surface stays click-through —
- * only the action text takes the pointer. Each action is a native button, so
- * Tab reaches it and Enter activates it.
+ * change, then unmount the toast). Without `bannerActivates`, the banner
+ * surface stays click-through and only the action text takes the pointer.
+ * Each action is a native button, so Tab reaches it and Enter activates it.
+ * The action box includes padding around the glyphs, so a press that misses
+ * the ink still hits the button.
  * @param props.live - `alert` (the default) interrupts with `role="alert"`.
  * `status` announces politely with `role="status"` and `aria-live="polite"`,
  * for a success notice that must not interrupt the reader.
@@ -44,16 +46,23 @@ const FADE_MS = 1000
  * @param props.anchor - optional element whose horizontal center the banner
  * follows (e.g. the composer card, so the banner centers over the chat column
  * rather than the whole window); omitted, it centers on the viewport.
+ * @param props.bannerActivates - when true and there is exactly one action, a
+ * press on the banner runs that action and the banner accepts pointer events.
+ * A press on the action button still runs it once. Several actions ignore this
+ * flag and stay click-through except for their own labels.
  * @param props.onDone - called once the fade completes; unmount the toast here.
  * @returns the floating banner.
  */
-export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, live = 'alert', onDone }: {
+export function Toast({
+  text, icon, tone, anchor, holdMs = HOLD_MS, actions, bannerActivates = false, live = 'alert', onDone,
+}: {
   text: string
   icon?: ReactNode
   tone?: 'success'
   anchor?: HTMLElement | null
   holdMs?: number
   actions?: readonly { label: string; prefix?: string; onClick: () => void }[]
+  bannerActivates?: boolean
   live?: 'alert' | 'status'
   onDone: () => void
 }) {
@@ -77,11 +86,20 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, liv
     window.addEventListener('resize', measure)
     return () => { window.removeEventListener('resize', measure) }
   }, [anchor])
+  const soleAction = bannerActivates && actions?.length === 1 ? actions[0] : undefined
   return createPortal(
     <div
       className={css.toast}
       role={live === 'status' ? 'status' : 'alert'}
+      data-banner-action={soleAction !== undefined || undefined}
       {...live === 'status' ? { 'aria-live': 'polite' as const } : {}}
+      {...soleAction === undefined ? {} : {
+        onClick: (event: MouseEvent<HTMLDivElement>) => {
+          const target = event.target
+          if (target instanceof Element && target.closest('button') !== null) return
+          soleAction.onClick()
+        },
+      }}
       style={{
         ...left === null ? {} : { left },
         '--dsh-toast-hold': `${String(holdMs)}ms`,
