@@ -20,7 +20,7 @@ export interface Config {
   baseURL: Volatile<string | undefined>
   /** Deployment thinking policy; `disabled` limits every conversation request to `off`. */
   thinking: Volatile<'enabled' | 'disabled' | undefined>
-  /** Default thinking effort (default `high`); `off` disables thinking per request. */
+  /** Default thinking effort; falls back to $DEEPSEEK_REASONING_EFFORT, then `high`. `off` disables thinking per request. */
   reasoningEffort: Volatile<'off' | 'low' | 'high' | 'max' | undefined>
   /** Default per-request output cap (default 256,000); a model's own cap and explicit request values win. */
   maxTokens: Volatile<number>
@@ -116,6 +116,29 @@ export const PUBLIC_BASE_URL = 'https://api.deepseek.com/anthropic'
 
 /** Environment variable naming this provider's endpoint, honored only from trusted layers. */
 const BASE_URL_ENV = 'DEEPSEEK_BASE_URL'
+
+/** Environment variable supplying the default thinking effort when config omits one. */
+const REASONING_EFFORT_ENV = 'DEEPSEEK_REASONING_EFFORT'
+
+const REASONING_EFFORTS: readonly string[] = ['off', 'low', 'high', 'max']
+
+/**
+ * Read the environment's default thinking effort. Explicit config outranks it,
+ * and a `thinking: disabled` policy ignores it rather than failing the load,
+ * so one launcher-wide value cannot stop a deployment that pins thinking off.
+ * @param config - raw plugin config or resolved settings snapshot.
+ * @param environment - this run's environment layers.
+ * @returns the effort, or undefined when config or policy decides it or the variable is unset.
+ */
+function environmentReasoningEffort(config: Options, environment: LaunchEnvironmentSnapshot | undefined): Options['reasoningEffort'] {
+  if (config.reasoningEffort !== undefined || config.thinking === 'disabled') return undefined
+  const value = environment?.get(REASONING_EFFORT_ENV)?.value
+  if (value === undefined || value === '') return undefined
+  if (!REASONING_EFFORTS.includes(value)) {
+    throw new Error(`llm-deepseek: $${REASONING_EFFORT_ENV} must be off, low, high, or max; got ${JSON.stringify(value)}`)
+  }
+  return value as Options['reasoningEffort']
+}
 
 /** Complete protocol settings captured for one request operation. */
 export type ResolvedDeepSeekOptions = DeepSeekConnectionOptions
@@ -306,7 +329,7 @@ export function resolveAdapterOptions(config: Options, environment?: LaunchEnvir
     baseURL,
     defaults: {
       thinking: config.thinking,
-      reasoningEffort: config.reasoningEffort,
+      reasoningEffort: config.reasoningEffort ?? environmentReasoningEffort(config, environment),
     },
     maxTokens: config.maxTokens ?? DEFAULT_MAX_TOKENS,
     defaultContextWindow: config.defaultContextWindow ?? DEFAULT_CONTEXT_WINDOW,

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createDeveloperMessage, createUserMessage, createAssistantMessage, createMessage, createSystemMessage, createToolResultMessage, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions, ImageBlock, Message, RequestMessage, RequestUserInput } from '@deepseek-ai/dsh-llm'
 import { AttachmentId, ImageVariantId } from '@deepseek-ai/dsh-attachment'
+import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import type { ImageAttachmentRef, RequestImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { resolveAdapterOptions } from '../src/config.ts'
 import { modelInfo } from '../src/model-info.ts'
@@ -444,6 +445,22 @@ describe('validated configuration', () => {
     expect(modelInfo(inHistoryTools, 'deepseek-official', 'custom').toolUpdate).toBeUndefined()
     expect(modelInfo(resolveAdapterOptions({ thinking: 'disabled' }), 'deepseek-official', MODEL).reasoning?.efforts).toMatchObject([{ id: 'off', name: 'Off' }])
     expect(resolveAdapterOptions({ baseURL: 'https://example.com/anthropic///' }).baseURL).toBe('https://example.com/anthropic///')
+  })
+
+  it('defaults reasoning effort from $DEEPSEEK_REASONING_EFFORT below explicit config and a thinking-disabled policy', () => {
+    const env = (value: string) => createLaunchEnvironmentSnapshot([{ source: 'process', values: { DEEPSEEK_REASONING_EFFORT: value } }])
+    const low = resolveAdapterOptions({}, env('low'))
+    expect(low.defaults.reasoningEffort).toBe('low')
+    expect(modelInfo(low, 'deepseek-official', MODEL).reasoning?.defaultEffort).toBe('low')
+    expect(serialize(options(), low, [user()], new Map(), () => undefined).output_config).toEqual({ effort: 'low' })
+    expect(serialize(options(), resolveAdapterOptions({}, env('off')), [user()], new Map(), () => undefined).thinking).toEqual({ type: 'disabled' })
+    // A request's own effort and an explicit entry value both outrank the launcher-wide default.
+    expect(serialize(options({ reasoningEffort: ReasoningEffortId('max') }), low, [user()], new Map(), () => undefined).output_config).toEqual({ effort: 'max' })
+    expect(resolveAdapterOptions({ reasoningEffort: 'max' }, env('low')).defaults.reasoningEffort).toBe('max')
+    // A deployment that pins thinking off ignores the variable instead of failing to load.
+    expect(resolveAdapterOptions({ thinking: 'disabled' }, env('high')).defaults.reasoningEffort).toBeUndefined()
+    expect(resolveAdapterOptions({}, env('')).defaults.reasoningEffort).toBeUndefined()
+    expect(() => resolveAdapterOptions({}, env('medium'))).toThrow(/DEEPSEEK_REASONING_EFFORT/)
   })
   it.each([
     { thinking: 'disabled', reasoningEffort: 'high' }, { models: [{ id: '' }] },
