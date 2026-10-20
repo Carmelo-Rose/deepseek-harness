@@ -2948,7 +2948,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:137`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:135`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3078,11 +3078,11 @@ export interface Config {
   timeoutMs?: number
   /** When true, classify main angles through Ark vision when filename/manual tokens are absent. Defaults to true. */
   angleVisionEnabled?: boolean
-  /** Ark OpenAI-compatible base URL. Defaults to `https://ark.cn-beijing.volces.com/api/v3`. */
+  /** OpenAI-compatible vision base URL. Defaults to `https://api.deepseek.com`. */
   angleVisionBaseUrl?: string
-  /** Ark vision model id. Defaults to `doubao-seed-2.0-lite`. */
+  /** Vision model id. Defaults to `deepseek-flash`. */
   angleVisionModel?: string
-  /** Environment variable holding the Ark API key. Defaults to `ARK_API_KEY`. */
+  /** Environment variable holding the vision API key. Defaults to `DEEPSEEK_API_KEY`. */
   angleVisionApiKeyEnv?: string
   /** Minimum vision confidence before V2.5 compose. Defaults to 0.7. */
   angleVisionMinConfidence?: number

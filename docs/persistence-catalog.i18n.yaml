@@ -180,20 +180,20 @@
   en: 336a4a4d0ed9c524
   zh: 336a4a4d0ed9c524
 /session-persistence-event-catalog/events/productpipeline/productpipeline-cloud-input-log-only:
-  en: 3caa7a257b1a63e6
-  zh: b2e0d6b07c0513cf
+  en: f90f9e536ffd0cd0
+  zh: c30612f2c99cd9a8
 /session-persistence-event-catalog/events/productpipeline/productpipeline-job-end-log-only:
-  en: db604d8a110840f5
-  zh: 6b0392b5f8b00fa5
+  en: 98650c21ece07855
+  zh: b259dc9a9458d3da
 /session-persistence-event-catalog/events/productpipeline/productpipeline-job-settled-log-only:
-  en: 7ab564a0f25ed555
-  zh: b9b40566cc055494
+  en: 53b1fa6a64eedb12
+  zh: 95b3a4662f667ad2
 /session-persistence-event-catalog/events/productpipeline/productpipeline-job-start-log-only:
-  en: bab87858bab05466
-  zh: e77c4c1b0131f3cb
+  en: de02ea31cf89a56f
+  zh: 490ebe9230b3f4b1
 /session-persistence-event-catalog/events/productpipeline/productpipeline-main-plan-log-only:
-  en: 5785216112396226
-  zh: 9fbb52bcd419bacb
+  en: cda2edc7c2b2cda8
+  zh: 9679ea5b0598e50d
 /session-persistence-event-catalog/events/request:
   en: a8df82440ebdf5f8
   zh: a8df82440ebdf5f8
@@ -1503,23 +1503,23 @@
   en: 2feb2caca6b9f700
   zh: 544f22fcce4437cf
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinecloudinputeventdata:
-  en: 76599aba85c7f030
-  zh: 0358df063a30127b
+  en: f2822dce06cb7eac
+  zh: 0afd7d8678d45960
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinejobendeventdata:
-  en: f4f7a35d1767aa89
-  zh: 51ef6df4147a2f6f
+  en: a061b61e10051430
+  zh: 5d809b0e7d8aac81
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinejobsettledeventdata:
-  en: ebf38618992f9e82
-  zh: a8e3bf7a9fd4c37f
+  en: 655b8c69900b488d
+  zh: 3bcb7fde93100da6
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinejobstarteventdata:
-  en: 37171a0f085fc47f
-  zh: 73f37d97bf4c8a23
+  en: 9a22ff4fb4d636d8
+  zh: a0731ad90fb18592
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinejobstatus:
-  en: 989aa8aba51ce375
-  zh: ccf9327a5ae6c758
+  en: 0db080fa9057a451
+  zh: 5b52e38a9ead2ccb
 /session-persistence-event-catalog/resolved-persistence-types/productpipelinemainplaneventdata:
-  en: 4b187e30ddaf7e65
-  zh: 6e64b2dfc34f0a2b
+  en: 217d48cb88133d6f
+  zh: 8d12f89b77b54c0c
 /session-persistence-event-catalog/resolved-persistence-types/ptcdispatcheventdata:
   en: 81e66c5a07e17dd6
   zh: 0ecf3cfceba14d2b
@@ -1863,8 +1863,8 @@
   en: d1fe15938f9a26fd
   zh: 9be4ee36d217bba5
 /session-persistence-event-catalog/resolved-persistence-types/branch-failedsources-status:
-  en: 5f63d84f0cc50e74
-  zh: 55be17a4fa77b08f
+  en: 991996a3acdbce0e
+  zh: e40aa7b22cd098d2
 /session-persistence-event-catalog/resolved-persistence-types/branch-failedsources-status~2:
   en: a0640295d46c6464
   zh: aa1a2acba3ca418b
