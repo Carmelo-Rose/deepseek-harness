@@ -133,6 +133,10 @@
       "sha256": "4d2a9c1a1c53692528d1d8ea83a4db11fb9b8dfccf53963d6208cb46385264c8",
       "kind": "asset"
     },
+    "source-map.json": {
+      "sha256": "a28eb679a6506fc08eccaca166d99e5dc5340be78112b5d1cfaf5939d8f2330f",
+      "kind": "asset"
+    },
     "template.json": {
       "sha256": "a8b7b518161d745fa0b01fd6fa4dda4dabf7e187c4732f13e1e2c2a24a110e13",
       "kind": "template"

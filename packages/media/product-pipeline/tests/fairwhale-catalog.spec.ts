@@ -1,11 +1,66 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import sharp from 'sharp'
 import { EMPTY_PRODUCT_PARAMETERS, layoutProductParameters } from '../src/parameters.ts'
 import { listProductTemplates, loadProductTemplate, validateTemplateBundle } from '../src/template.ts'
 
 const root = fileURLToPath(new URL('../templates/', import.meta.url))
+
+it('maps all nine Fairwhale hat pages to their workbook anchors and original wording', async () => {
+  const bundle = join(root, 'hat-fairwhale-v1')
+  const manifest = await validateTemplateBundle(bundle, 'hat-fairwhale-v1')
+  const template = await loadProductTemplate(bundle)
+  const digest = (data: Buffer | string): string => createHash('sha256').update(data).digest('hex')
+  const bytes = await readFile(join(bundle, 'source-map.json'))
+  const source = JSON.parse(bytes.toString('utf8')) as {
+    pages: Array<{
+      slot: string
+      imageCell: string
+      promptCell: string | null
+      relationshipId: string
+      mediaPart: string
+      anchor: { col: number; row: number }
+      asset: string
+      width: number
+      height: number
+      kind: string
+      sha256: string
+      originalSha256: string
+      originalPrompt: string | null
+      promptSha256: string | null
+    }>
+  }
+  expect(manifest.files['source-map.json']?.sha256).toBe(digest(bytes))
+  expect(source).toMatchObject({ workbook: '平面AI模版提示词库2.xlsx',
+    workbookSha256: '6c5546470d6debf136d009f320ced56a755567c1baeec46bcb387a705371b72b',
+    sheet: '周强', row: 2, template: '7.马克华菲-帽子',
+    worksheetPart: 'xl/worksheets/sheet1.xml', drawingPart: 'xl/drawings/drawing1.xml' })
+  expect(source.pages.map(page => [page.slot, page.width, page.height, page.kind])).toEqual(template.detail?.slots)
+  const media = [5, 10, 16, 12, 7, 1, 3, 14, 9]
+  expect(source.pages).toHaveLength(media.length)
+  for (const [index, page] of source.pages.entries()) {
+    const col = 3 + index * 2
+    expect(page).toMatchObject({ slot: String(index + 1).padStart(2, '0'),
+      imageCell: `${String.fromCharCode(65 + col)}2`,
+      promptCell: index === 8 ? null : `${String.fromCharCode(66 + col)}2`,
+      relationshipId: `rId${media[index]}`, mediaPart: `xl/media/image${media[index]}.jpeg`,
+      anchor: { col, row: 1 }, asset: `source-${page.slot}.png` })
+    const asset = await readFile(join(bundle, page.asset))
+    expect(page.sha256).toBe(digest(asset))
+    expect(page.originalSha256).toMatch(/^[\da-f]{64}$/u)
+    expect(await sharp(asset).metadata()).toMatchObject({ width: page.width, height: page.height })
+    if (index === 8) {
+      expect([page.originalPrompt, page.promptSha256]).toEqual([null, null])
+    } else {
+      expect(page.originalPrompt).toBeTypeOf('string')
+      expect(page.originalPrompt?.length).toBeGreaterThan(0)
+      expect(page.promptSha256).toBe(digest(page.originalPrompt!))
+    }
+  }
+})
 
 it.each([
   ['hat-fairwhale-v1', 'stable', 7],
