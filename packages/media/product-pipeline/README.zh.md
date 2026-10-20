@@ -142,6 +142,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `angleVisionApiKeyEnv` | `DEEPSEEK_API_KEY` | 存放 DeepSeek API Key 的环境变量名。 |
 | `angleVisionMinConfidence` | `0.7` | 视觉置信度低于此值时保留 WhiteField V1。 |
 | `angleVisionTimeoutMs` | `30000` | 单帧视觉调用超时（毫秒）。 |
+| `angleVisionDisableThinking` | `false` | 在完整商品与帽子部位分类请求中发送 `thinking: {type: "disabled"}`。使用 `deepseek-flash` 等 DeepSeek 推理模型时应开启，否则思考会耗尽 `cloudMainSourceVisionMaxTokens` 而返回空答复。 |
 | `angleReferenceRoot` | 省略 | `slot1`–`slot6` 角度参考库根目录（如 `…/测试222`）；设置后启用本地 prototype 匹配。 |
 | `anglePrototypeEnabled` | `true` | 是否在视觉分类之前用参考库做 prototype 匹配。 |
 | `anglePrototypeMinMargin` | `0.02` | top1 与 top2 原型余弦差距低于此值时改调视觉分类。 |

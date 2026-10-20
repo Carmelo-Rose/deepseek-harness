@@ -3090,6 +3090,8 @@ export interface Config {
   angleVisionMinConfidence?: number
   /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
   angleVisionTimeoutMs?: number
+  /** Send `thinking: {type: 'disabled'}` on the whole-product and hat-part classifier requests. Defaults to false; turn on for DeepSeek reasoning models. */
+  angleVisionDisableThinking?: boolean
   /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
   anglePrototypeEnabled?: boolean
   /** Absolute path to `slot1`–`slot6` reference folders (e.g. `…/测试222`). */

@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { z } from 'zod'
-import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
+import { requestClassifierCompletion } from './classifier-completion.ts'
 import type { CloudMainRun } from './cloud-main.ts'
 import type { PreparedArticleSource } from './prepare.ts'
 import { resolveAngleVisionApiKey } from './vision-angle.ts'
@@ -14,9 +14,6 @@ const PARTS = ['brim', 'front', 'strap', 'crown'] as const
 const decisionSchema = z.object({
   part: z.enum([...PARTS, 'unknown']), confidence: z.number().min(0).max(1),
 }).strict()
-const responseSchema = z.object({
-  choices: z.array(z.object({ message: z.object({ content: z.unknown().optional() }) })),
-})
 const INSTRUCTION = '你是帽子商品细节部位分类器。判断照片主要展示的部位，只输出JSON：{"part":"brim|front|strap|crown|unknown","confidence":0.0}。brim：帽檐面料、帽檐边缘或帽檐走线特写；front：帽子正面刺绣、Logo或装饰特写；strap：帽后调节带、扣具或后开口特写；crown：帽顶纽扣、顶部拼片或顶缝特写。按主要拍摄部位选择，不因图中顺带出现其他部位而改变分类。内衬、标签、完整商品照或无法可靠判断时选unknown。'
 const USER_TEXT = '识别这张帽子细节照片主要展示的部位。'
 
@@ -70,31 +67,15 @@ export async function orderHatDetails(
       kind: 'classification', model: config.model, prompt: INSTRUCTION + '\n\n' + USER_TEXT,
     })
     cloud.assertOwnerActive?.()
-    let response: Response
-    let body: unknown
-    try {
-      response = await fetch(config.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
-        method: 'POST', redirect: 'error',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
-        body: JSON.stringify({ model: config.model, max_tokens: cloud.config.sourceVisionMaxTokens, messages: [
-          { role: 'system', content: INSTRUCTION },
-          { role: 'user', content: [
-            { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.toString('base64') } },
-            { type: 'text', text: USER_TEXT },
-          ] },
-        ] }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),
-      })
-      if (!response.ok) throw new DetailOrderFailure(candidate.source.name + ': HTTP ' + String(response.status))
-      body = await response.json()
-    } catch (error: unknown) {
-      signal.throwIfAborted()
-      if (error instanceof DetailOrderFailure) throw error
-      throw new DetailOrderFailure(candidate.source.name + ': ' + (error instanceof Error ? error.message : String(error)), { cause: error })
-    }
-    const envelope = responseSchema.safeParse(body)
-    if (!envelope.success) throw new DetailOrderFailure(candidate.source.name + ': invalid response')
-    const text = openAiContentText(envelope.data.choices[0]?.message.content).trim()
+    const completion = await requestClassifierCompletion(config, apiKey, cloud.config.sourceVisionMaxTokens, [
+      { role: 'system', content: INSTRUCTION },
+      { role: 'user', content: [
+        { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.toString('base64') } },
+        { type: 'text', text: USER_TEXT },
+      ] },
+    ], signal)
+    if ('failure' in completion) throw new DetailOrderFailure(candidate.source.name + ': vision ' + completion.failure)
+    const text = completion.text
     let value: unknown
     try {
       value = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))

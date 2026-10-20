@@ -38,6 +38,8 @@
         angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'deepseek-flash'
         angleVisionApiKeyEnv: DEEPSEEK_API_KEY
         angleVisionTimeoutMs: !!js Number(process.env.PRODUCT_ANGLE_VISION_TIMEOUT_MS || 90000)
+        # deepseek-flash thinks by default and the reasoning eats the 256-token classifier budget.
+        angleVisionDisableThinking: true
         angleReferenceRoot: !!js process.env.PRODUCT_ANGLE_REFERENCE_ROOT
     - id: tool-product-pipeline
       name: '@deepseek-ai/dsh-tool-product-pipeline'
