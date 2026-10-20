@@ -38,6 +38,7 @@ interface TurnProcessState {
   readonly toolCallCount: number
   readonly subagentCount: number
   readonly rateLimitRetry: { readonly retry: number; readonly phase: 'waiting' | 'requesting' } | undefined
+  readonly awaitingModelSince: number | undefined
 }
 
 type ConversationEvent = Parameters<ConversationNodeDefinition['match']>[0]
@@ -106,6 +107,7 @@ function fallbackState(context: ConversationNodeContext<TurnProcessState>): Turn
     toolCallCount: 0,
     subagentCount: 0,
     rateLimitRetry: undefined,
+    awaitingModelSince: undefined,
   }
   for (const match of context.matches) state = updateProcessState(state, match.event)
   return state
@@ -147,6 +149,7 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
       inlineReasoning: false,
       ...counts,
       ...state.rateLimitRetry === undefined ? {} : { rateLimitRetry: state.rateLimitRetry },
+      ...state.awaitingModelSince === undefined ? {} : { awaitingModelSince: state.awaitingModelSince },
     }
   }
   const inlineReasoning = answer.blocks.some(block => block.kind === 'reasoning' && block.text.trim() !== '')
@@ -169,6 +172,7 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
     inlineReasoning,
     ...counts,
     ...state.rateLimitRetry === undefined ? {} : { rateLimitRetry: state.rateLimitRetry },
+    ...state.awaitingModelSince === undefined ? {} : { awaitingModelSince: state.awaitingModelSince },
   }
 }
 
@@ -177,6 +181,22 @@ function sameRateLimitRetry(
   right: TurnProcessState['rateLimitRetry'] | TurnProcessSpec['rateLimitRetry'],
 ): boolean {
   return left?.retry === right?.retry && left?.phase === right?.phase
+}
+
+/**
+ * Track how long the open model request has gone without any response bytes. Any streamed
+ * chunk counts — reasoning included — so a model that is thinking never reads as stalled.
+ */
+function updateAwaitingModel(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
+  let since = state.awaitingModelSince
+  if (event.type === 'step/start' || event.type === 'llm/retry-started') since = event.time
+  else if ((event.type === 'assistant/live-chunk' && event.data.chunk.type !== 'usage')
+    || event.type === 'assistant/message'
+    || event.type === 'tool/call'
+    || event.type === 'llm/retry'
+    || event.type === 'step/end'
+    || event.type === 'turn/end') since = undefined
+  return since === state.awaitingModelSince ? state : { ...state, awaitingModelSince: since }
 }
 
 function updateProcessState(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
@@ -198,6 +218,7 @@ function updateProcessState(state: TurnProcessState, event: ConversationEvent): 
   if (visibleAssistantEvent(event) || event.type === 'tool/call') {
     current = { ...current, rateLimitRetry: undefined }
   }
+  current = updateAwaitingModel(current, event)
   if (event.type === 'assistant/message'
     && event.surfaceOp === 'append'
     && hasAssistantReplyContent(toAssistantBlocks(event.data.message.content))) {
@@ -265,6 +286,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       toolCallCount: 0,
       subagentCount: 0,
       rateLimitRetry: undefined,
+      awaitingModelSince: undefined,
     }
   },
   update: (context, match) => updateProcessState(context.state, match.event),
@@ -294,6 +316,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       && current.data.toolCallCount === state.toolCallCount
       && current.data.subagentCount === state.subagentCount
       && sameRateLimitRetry(current.data.rateLimitRetry, state.rateLimitRetry)
+      && current.data.awaitingModelSince === state.awaitingModelSince
       && turn.status !== 'closed'
       && latestStep?.status !== 'closed') return previous
     /* jscpd:ignore-end */
@@ -324,6 +347,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       && current.data.toolCallCount === state.toolCallCount
       && current.data.subagentCount === state.subagentCount
       && sameRateLimitRetry(current.data.rateLimitRetry, state.rateLimitRetry)
+      && current.data.awaitingModelSince === state.awaitingModelSince
       && turn.status !== 'closed'
       && turn.steps.at(-1)?.status !== 'closed'
       && current.location === (context.start?.location ?? context.matches[0]?.location)) return current

@@ -17,6 +17,12 @@ export interface TurnProcessSpec {
   readonly subagentCount: number
   /** Active rate-limit recovery, cleared when the provider returns visible progress or the Turn ends. */
   readonly rateLimitRetry?: { readonly retry: number; readonly phase: 'waiting' | 'requesting' }
+  /**
+   * Host time the open model request was sent while nothing has streamed back yet: set by
+   * `step/start` or `llm/retry-started`, cleared by the first live chunk, message, Tool call,
+   * scheduled retry, or boundary close.
+   */
+  readonly awaitingModelSince?: number
 }
 
 /**
@@ -53,6 +59,7 @@ export function sameTurnProcessSpec(left: TurnProcessSpec, right: TurnProcessSpe
     && left.subagentCount === right.subagentCount
     && left.rateLimitRetry?.retry === right.rateLimitRetry?.retry
     && left.rateLimitRetry?.phase === right.rateLimitRetry?.phase
+    && left.awaitingModelSince === right.awaitingModelSince
 }
 
 /**
