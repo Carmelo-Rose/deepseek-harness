@@ -126,6 +126,38 @@ describe('automatic hat detail order', () => {
     await expect(orderHatDetails(candidates, cloud, new AbortController().signal)).rejects.toThrow('name x_1 through x_4')
   })
 
+  it('sends thinking:disabled only when the classifier config opts in', async () => {
+    const { candidates, cloud } = await fixture(['crown'])
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(typeof init.body === 'string' ? init.body : '{}'))
+      return Response.json({ choices: [{ message: { content: '{"part":"crown","confidence":0.95}' } }] })
+    }))
+    await orderHatDetails(candidates, cloud, new AbortController().signal).catch(() => undefined)
+    await orderHatDetails(candidates, {
+      ...cloud, config: { ...cloud.config, classifier: { ...cloud.config.classifier, disableThinking: true } },
+    }, new AbortController().signal).catch(() => undefined)
+    expect(bodies[0]).not.toHaveProperty('thinking')
+    expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 321 })
+  })
+
+  it('retries a token-exhausted empty answer once, then names the token limit instead of bad JSON', async () => {
+    const { candidates, cloud } = await fixture(['crown'])
+    const truncated = () => Response.json({ choices: [{ message: { content: '' }, finish_reason: 'length' }] })
+    const fetch = vi.fn()
+      .mockImplementationOnce(async () => truncated())
+      .mockImplementationOnce(async () => Response.json({ choices: [{ message: { content: '{"part":"crown","confidence":0.95}' } }] }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(orderHatDetails(candidates, cloud, new AbortController().signal)).rejects.toThrow('missing reliable brim')
+    expect(fetch).toHaveBeenCalledTimes(2)
+    fetch.mockReset().mockImplementation(async () => truncated())
+    const failure: unknown = await orderHatDetails(candidates, cloud, new AbortController().signal).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(DetailOrderFailure)
+    expect((failure as Error).message).toContain('crown.jpg: vision ran out of tokens before answering')
+    expect((failure as Error).message).not.toContain('invalid JSON')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it('requires enabled vision and authoritative credentials before submitting', async () => {
     const { candidates, cloud } = await fixture()
     const fetch = vision([])
