@@ -39,6 +39,9 @@
         {
           "zh": "保存灵感模板后，新卡片的定位和展示更稳定。",
           "en": "The new card is revealed more reliably after saving an inspiration template."
+        },
+        {
+          "zh": "商品套图：主图不再偶尔少几张，详情图不再因识别偶尔没结果而整套失败。"
         }
       ]
     },
