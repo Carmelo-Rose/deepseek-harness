@@ -31,7 +31,7 @@ The managed Workspace provider uses separate `workspaces`, `scratch`, and `retir
 <a id="account-and-administration-routes"></a>
 ## Account and administration routes
 
-The account Client reads `GET /__gw/whoami`, which returns `{ name, displayName, console }`, and signs out through `POST /__gw/logout`. Its management entry opens `/__gw/admin` in a new tab; the standalone Gateway redirects that entry to Console. A business administrator role does not create a Console administrator or management session.
+The account Client reads `GET /__gw/whoami`, which returns `{ name, displayName, role, console }` with a server-resolved business `role`, and signs out through `POST /__gw/logout`. Its management entry opens `/__gw/admin` in a new tab; the standalone Gateway redirects that entry to Console. A business administrator role does not create a Console administrator or management session.
 
 Gateway owns business users, login links, generated role overlays, settings, and business administration audit. Console owns administrator accounts, revocable sessions, and operation history in local SQLite. Its server signs requests to `127.0.0.1:9091/internal/admin/v1`; the browser never receives the service credential. Gateway controls tenant processes; ConsoleAgent controls the Gateway service.
 

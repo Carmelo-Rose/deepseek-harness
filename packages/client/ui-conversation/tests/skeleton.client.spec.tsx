@@ -432,6 +432,13 @@ describe('Hero chrome', () => {
 })
 
 describe('ConversationRoot resident composer', () => {
+  it('keeps the chat visible without a tab row when role filtering leaves only chat', () => {
+    const b = mount(sessionSnapshotOf(), undefined, undefined, { viewTabs: [{ id: 'chat', label: 'Chat' }] })
+    act(() => { b.store.actions.setView('trajectory') })
+    expect(b.view.queryByRole('tablist')).toBeNull()
+    expect(b.view.getByTestId('view-chat')).toBeTruthy()
+    expect(b.view.container.querySelector('[data-conversation-tabs]')).toBeNull()
+  })
   it('keeps global header navigation without selecting a Session', () => {
     const b = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined })
     expect(b.view.container.querySelector('header')).not.toBeNull()

@@ -30,7 +30,7 @@ export function DefaultConversationViews({
   }, [inputActions])
 
   if (session.blank && conversationPhase(session, conversation) === 'blank') return null
-  const viewId = view ?? active?.id
+  const viewId = view !== undefined && tabs.some(tab => tab.id === view) ? view : active?.id
   return (
     <div className={css.viewArea}>
       {viewId !== undefined && renderSlot('conversation.view', {

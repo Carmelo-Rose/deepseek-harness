@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
 } from '@deepseek-ai/dsh-client-test-runtime'
@@ -11,8 +11,12 @@ import { apply, inject, type ViewTab } from '@deepseek-ai/dsh-client-ui-conversa
 usePinnedBrowserLanguages('zh-CN')
 
 const SID = 'session-1' as SessionId
+afterEach(() => { vi.unstubAllGlobals() })
 
-async function bench(options: { declareConversation?: boolean } = {}) {
+async function bench(options: { declareConversation?: boolean; role?: string; console?: boolean } = {}) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+    name: 'tester', role: options.role ?? 'admin', console: options.console ?? false,
+  }), { headers: { 'content-type': 'application/json' } })))
   const runtime = await SlotTestRuntime.create()
   const developerTools = createSnapshotStore(true)
   runtime.ctx.provide('uiWorkspace', {
@@ -56,6 +60,17 @@ describe('target-neutral Conversation apply wiring', () => {
     expect(source.getSnapshot().map(tab => tab.id)).toEqual(['chat', 'probe'])
     b.developerTools.set(true)
     expect(source.getSnapshot().map(tab => tab.id)).toEqual(['chat', 'trajectory', 'probe'])
+    await b.runtime.dispose()
+  })
+  it('keeps the Trajectory View hidden for members even with developer tools enabled and Console access', async () => {
+    const b = await bench({ role: 'member', console: true })
+    const header = b.runtime.slots.entries('conversation.session.header')[0]!
+    const source = (header.inject!() as { hooks: { conversationViews: ObservableSnapshot<readonly ViewTab[]> } }).hooks.conversationViews
+    for (const id of ['chat', 'trajectory']) {
+      b.runtime.slots.register({ name: 'conversation.view', id, label: id }, (() => null) as never)
+    }
+    await vi.waitFor(() => { expect(source.getSnapshot().map(tab => tab.id)).toEqual(['chat']) })
+    expect(b.runtime.ctx.uiConversation.developerAccess.getSnapshot()).toBe(false)
     await b.runtime.dispose()
   })
   it('waits for the layout-owned conversation declaration before registering its subtree', async () => {
