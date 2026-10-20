@@ -31,6 +31,14 @@
         {
           "zh": "围巾商品图的接缝和生成超时问题已修复。",
           "en": "Fixed visible seams and generation timeouts in scarf product images."
+        },
+        {
+          "zh": "商品套图的主图不再因为账号没开通默认出图模型而失败。",
+          "en": "Main images in product image sets no longer fail because the account lacks access to the default image model."
+        },
+        {
+          "zh": "保存灵感模板后，新卡片的定位和展示更稳定。",
+          "en": "The new card is revealed more reliably after saving an inspiration template."
         }
       ]
     },
