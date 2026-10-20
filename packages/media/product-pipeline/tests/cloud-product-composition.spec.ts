@@ -34,7 +34,7 @@ async function fixture() {
   const original = await sharp({ create: { width: 160, height: 120, channels: 3, background: '#253350' } }).png().toBuffer()
   await writeFile(join(originals, 'rear.png'), original)
   const native = await sharp({ create: { width: 1254, height: 1254, channels: 3, background: '#ffffff' } }).png().toBuffer()
-  vi.stubEnv('ARK_API_KEY', 'test-vision-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', 'test-vision-key')
   vi.stubEnv('DSH_TEST_CLOUD_IMAGE_API_KEY', 'test-image-key')
   const generated: unknown[] = []
   const requests: string[] = []
