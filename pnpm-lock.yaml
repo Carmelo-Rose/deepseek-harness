@@ -12570,15 +12570,9 @@ importers:
       '@deepseek-ai/dsh-credentials':
         specifier: workspace:*
         version: link:../../credentials/credentials
-      '@deepseek-ai/dsh-entitlement-policy':
-        specifier: workspace:*
-        version: link:../../interaction/entitlement-policy
       '@deepseek-ai/dsh-image-generation':
         specifier: workspace:*
         version: link:../image-generation
-      '@deepseek-ai/dsh-image2-mode':
-        specifier: workspace:*
-        version: link:../image2-mode
       '@deepseek-ai/dsh-jobs':
         specifier: workspace:*
         version: link:../../jobs/jobs

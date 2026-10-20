@@ -39,9 +39,7 @@ import { renderProductSetJobOutput } from './job-output.ts'
 import { listSourceImages } from './prepare.ts'
 import { productJobSettlementProjection } from './job-projection.ts'
 import { ProductJobStateFailure, ProductPipelineStateFailure } from './job-state-error.ts'
-import type { EntitlementCharge, EntitlementOperationId } from '@deepseek-ai/dsh-entitlement-policy'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import { IMAGE2_MODEL_CHOICES } from '@deepseek-ai/dsh-image2-mode/types'
 import type { JobId } from '@deepseek-ai/dsh-jobs'
 import {
   assertProductCode, assertUploadId, commitUploadedOriginals, DEFAULT_MAX_UPLOAD_BYTES, DEFAULT_MAX_UPLOAD_FILES,
@@ -721,9 +719,6 @@ export class ProductPipeline extends Service {
     })
     this.folders = new ProductFolderGate(this.resolved.activeFolders)
     this.registerRoutes()
-    this.ctx.inject(['entitlementPolicy'], (scope) => {
-      scope.effect(() => scope.entitlementPolicy.declare('image2.model', IMAGE2_MODEL_CHOICES), 'productPipeline.modelEntitlement')
-    })
     this.ctx.inject(['storageDomain'], (storageCtx) => {
       this.storageContext = storageCtx
       this.storageClosed = false
@@ -1181,8 +1176,6 @@ export class ProductPipeline extends Service {
     const owner = record?.owner ?? initiator?.id
     const operationId = record?.id ?? randomUUID()
     const cloudConfig = record?.cloudConfig ?? this.cloudConfig(request)
-    const charges: readonly EntitlementCharge[] = [{ key: 'image2.model', value: cloudConfig.model }]
-    const policy = this.ctx.get('entitlementPolicy')
     const cloudMain: CloudMainRun = {
       config: cloudConfig, vendor: this.ctx.imageGeneration, attachments: this.ctx.attachments, deadline,
       assertOwnerActive: () => { if (record !== undefined) this.assertOwnerActive(record) },
@@ -1206,19 +1199,8 @@ export class ProductPipeline extends Service {
             () => jobs.domain.table('classifications').put(hash + ':' + key, classification)),
         },
       }),
-      consume: async (stem, hash) => {
-        const receipt = (this.resolved.gatewayWorkspaceId + ':' + operationId + ':' + stem + ':' + hash) as EntitlementOperationId
-        await this.persistJobState(record?.id, () => policy?.consumeOnce(receipt, charges, 1))
-      },
       onPlan: async (plan) => {
         if (record !== undefined) this.assertOwnerActive(record)
-        if (plan.pending > 0) {
-          if (policy !== undefined && !policy.allowedOf('image2.model').some(model => model === cloudConfig.model)) {
-            throw new Error('product-pipeline: selected cloud model is unavailable on this account')
-          }
-          const denial = policy?.check(charges, plan.pending)
-          if (denial !== undefined) throw new Error(denial.message)
-        }
         if (record !== undefined && jobs !== undefined) {
           await this.persistJobState(record.id, () => jobs.update(record.id, current => ({ ...current, plan })))
         }
@@ -1231,13 +1213,6 @@ export class ProductPipeline extends Service {
       onModelInput: async (input) => {
         if (record !== undefined) this.assertOwnerActive(record)
         if (owner === undefined) throw new Error('product-pipeline: cloud generation requires an owner Session')
-        if (input.kind === 'generation') {
-          if (policy !== undefined && !policy.allowedOf('image2.model').some(model => model === cloudConfig.model)) {
-            throw new Error('product-pipeline: selected cloud model is unavailable on this account')
-          }
-          const denial = policy?.check(charges, 1)
-          if (denial !== undefined) throw new Error(denial.message)
-        }
         const session = await this.waitForOwner(owner, signal)
         session.append('productPipeline/cloud-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
         await this.flushOwnerSession(session, record?.id)

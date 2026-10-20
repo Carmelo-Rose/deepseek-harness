@@ -48,13 +48,7 @@
       "path": "../../jobs/jobs"
     },
     {
-      "path": "../../interaction/entitlement-policy"
-    },
-    {
       "path": "../../session/session-projection"
-    },
-    {
-      "path": "../../media/image2-mode"
     },
     {
       "path": "../../core/agent"
