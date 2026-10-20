@@ -90,8 +90,8 @@ export function SaveTemplateDialog({ open, draft, loadImage, onSave, onClose, t 
       open={open}
       onClose={onClose}
       title={t('template.save.title')}
-      description={t('template.save.description')}
       closeLabel={t('template.save.close')}
+      className={css.dialog}
       footer={(
         <div className={css.footer}>
           <Button size="sm" variant="outline" onClick={onClose}>{t('template.save.cancel')}</Button>
@@ -116,7 +116,6 @@ export function SaveTemplateDialog({ open, draft, loadImage, onSave, onClose, t 
             }}
           />
         </label>
-        <p className={css.prompt}>{prompt}</p>
         {error !== null && <p className={css.error} role="alert">{error}</p>}
       </div>
     </Modal>

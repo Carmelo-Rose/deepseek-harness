@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -82,6 +82,8 @@ export function Image2Dock({
   const subjectPanelOpen = useSubjectPanel(open => open)
   const saved = useSavedTemplates(state => state)
   const reveal = useTemplateReveal(current => current)
+  const revealTimer = useRef<number | null>(null)
+  const revealSeq = useRef<number | null>(reveal?.seq ?? null)
   const [subjectHistory, setSubjectHistory] = useState<readonly Image2HistoryPick[]>([])
   // View scrolls the track when it is showing, and opens Manage templates when
   // the track is folded. Folding after the first generation is unchanged.
@@ -89,9 +91,21 @@ export function Image2Dock({
   useEffect(() => {
     if (reveal === null || !active) return
     if (!trackVisible) actions.setTemplatesOpen(true)
-    const timer = window.setTimeout(() => { clearTemplateReveal() }, IMAGE2_SAVED_TEMPLATE_HIGHLIGHT_MS)
-    return () => { window.clearTimeout(timer) }
-  }, [reveal, active, trackVisible, actions, clearTemplateReveal])
+  }, [reveal, active, trackVisible, actions])
+
+  useEffect(() => { revealSeq.current = reveal?.seq ?? null }, [reveal])
+
+  const acknowledgeReveal = useCallback((seq: number) => {
+    if (revealTimer.current !== null) window.clearTimeout(revealTimer.current)
+    revealTimer.current = window.setTimeout(() => {
+      revealTimer.current = null
+      if (revealSeq.current === seq) clearTemplateReveal()
+    }, IMAGE2_SAVED_TEMPLATE_HIGHLIGHT_MS)
+  }, [clearTemplateReveal])
+
+  useEffect(() => () => {
+    if (revealTimer.current !== null) window.clearTimeout(revealTimer.current)
+  }, [])
 
   const refresh = useCallback(() => {
     void refreshTemplates().catch(() => {
@@ -197,6 +211,8 @@ export function Image2Dock({
             loadImage={loadImage}
             label={t('control.template')}
             highlightId={reveal?.id}
+            highlightSeq={reveal?.seq}
+            onLocated={acknowledgeReveal}
             t={t}
           />
         </section>
@@ -209,6 +225,8 @@ export function Image2Dock({
         verbs={templateVerbs}
         onChanged={refresh}
         highlightId={reveal?.id}
+        highlightSeq={reveal?.seq}
+        onLocated={acknowledgeReveal}
         t={t}
       />
       <Image2HistoryDialog
