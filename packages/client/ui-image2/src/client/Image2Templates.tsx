@@ -63,15 +63,16 @@ function scrollImage2Template(
   root: ParentNode,
   attribute: 'data-image2-template-card' | 'data-image2-template-row',
   id: string,
-): void {
+): boolean {
   const target = Array.from(root.querySelectorAll(`[${attribute}]`))
     .find(element => element.getAttribute(attribute) === id)
-  if (target === undefined) return
+  if (target === undefined) return false
   target.scrollIntoView({
     block: 'nearest',
     inline: 'nearest',
     behavior: image2PrefersReducedMotion() ? 'auto' : 'smooth',
   })
+  return true
 }
 
 /** Host verbs behind the saved half of the template track. */
@@ -240,7 +241,7 @@ export function TemplateCardThumb({ card, loadImage, className }: {
  * @returns the horizontal card track.
  */
 export function Image2TemplateTrack({
-  cards, activeId, onApply, onReorder, loadImage, label, highlightId, t,
+  cards, activeId, onApply, onReorder, loadImage, label, highlightId, highlightSeq, onLocated, t,
 }: {
   cards: readonly Image2TemplateCard[]
   activeId: string | null
@@ -250,6 +251,10 @@ export function Image2TemplateTrack({
   label: string
   /** Card to scroll into view and emphasize; omitted or undefined, the track rests. */
   highlightId?: string | undefined
+  /** Sequence of the pending locate request. */
+  highlightSeq?: number | undefined
+  /** Acknowledge that the requested card exists and has been scrolled into view. */
+  onLocated?: (seq: number) => void
   t: TranslateNS<'image2'>
 }) {
   const drag = useCardDrag(cards, onReorder)
@@ -270,8 +275,10 @@ export function Image2TemplateTrack({
     const root = trackRef.current
     /* v8 ignore next -- the track element is committed before this effect */
     if (root === null) return
-    scrollImage2Template(root, 'data-image2-template-card', highlightId)
-  }, [highlightId, cards])
+    if (scrollImage2Template(root, 'data-image2-template-card', highlightId) && highlightSeq !== undefined) {
+      onLocated?.(highlightSeq)
+    }
+  }, [highlightId, highlightSeq, cards, onLocated])
 
   useEffect(() => {
     const el = trackRef.current
@@ -462,7 +469,7 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
  * @returns the dialog; the Modal renders nothing while closed.
  */
 export function Image2TemplatesDialog({
-  open, onClose, cards, onApply, verbs, onChanged, highlightId, t,
+  open, onClose, cards, onApply, verbs, onChanged, highlightId, highlightSeq, onLocated, t,
 }: {
   open: boolean
   onClose: () => void
@@ -473,6 +480,10 @@ export function Image2TemplatesDialog({
   onChanged: () => void
   /** Row to scroll into view and emphasize; omitted or undefined, no row is emphasized. */
   highlightId?: string | undefined
+  /** Sequence of the pending locate request. */
+  highlightSeq?: number | undefined
+  /** Acknowledge that the requested row exists and has been scrolled into view. */
+  onLocated?: (seq: number) => void
   t: TranslateNS<'image2'>
 }) {
   const drag = useCardDrag(cards, (ids) => {
@@ -484,8 +495,10 @@ export function Image2TemplatesDialog({
     const root = listRef.current
     /* v8 ignore next -- the list is committed while the dialog is open */
     if (root === null) return
-    scrollImage2Template(root, 'data-image2-template-row', highlightId)
-  }, [highlightId, open, cards])
+    if (scrollImage2Template(root, 'data-image2-template-row', highlightId) && highlightSeq !== undefined) {
+      onLocated?.(highlightSeq)
+    }
+  }, [highlightId, highlightSeq, open, cards, onLocated])
   return (
     <Modal
       open={open}

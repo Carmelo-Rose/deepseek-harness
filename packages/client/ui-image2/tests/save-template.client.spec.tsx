@@ -105,6 +105,8 @@ describe('SaveTemplateDialog', () => {
     )
     const name = screen.getByLabelText('模板名称') as HTMLInputElement
     expect(name.value).toBe('夜间直闪')
+    expect(screen.queryByText('把这次的提示词和参数存成模板，之后一键复用。')).toBeNull()
+    expect(screen.queryByText('夜间直闪\n第二行')).toBeNull()
     await waitFor(() => { expect(loadImage).toHaveBeenCalledWith(thumbnail, 'display') })
     fireEvent.keyDown(name, { key: 'Enter' })
     await waitFor(() => { expect(onSave).toHaveBeenCalledWith('夜间直闪') })
@@ -427,6 +429,7 @@ function renderDock(options: {
   active?: boolean
 }) {
   const store = createImage2Store().create(`locate-${++nextDockScope}`)
+  const focus = createSnapshotStore<string | null>(options.active === false ? null : 'image2')
   if (options.generated) store.actions.markGenerated()
   const saved = {
     id: 's-new' as Image2SavedTemplateId,
@@ -439,7 +442,7 @@ function renderDock(options: {
     session: { blank: options.blank },
     useStore: bindSnapshotSelector(store),
     actions: store.actions,
-    useToolFocus: bindSnapshotSelector(createSnapshotStore<string | null>(options.active === false ? null : 'image2')),
+    useToolFocus: bindSnapshotSelector(focus),
     useSubjectPanel: bindSnapshotSelector(createSnapshotStore(false)),
     useSavedTemplates: bindSnapshotSelector(createSnapshotStore({
       items: [saved], order: ['s-new'], loaded: true,
@@ -462,7 +465,7 @@ function renderDock(options: {
     attachImages: async () => undefined,
     t,
   } as Image2DockProps} />)
-  return { store, unmount: view.unmount.bind(view) }
+  return { store, focus, unmount: view.unmount.bind(view) }
 }
 
 function motion(reduced: boolean) {
@@ -599,6 +602,33 @@ describe('locating a just-saved template', () => {
     expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
+  it('keeps a locate request pending until the saved card is rendered', () => {
+    const onLocated = vi.fn()
+    const card = image2TemplateCards({
+      saved: [{
+        id: 's-new' as Image2SavedTemplateId, createdAt: 1, title: '猫片', prompt: '一只猫',
+      }],
+      order: ['s-new'],
+      t,
+    })
+    const props = {
+      activeId: null,
+      onApply: vi.fn(),
+      onReorder: vi.fn(),
+      loadImage: async () => 'blob:x',
+      label: '生成模板',
+      highlightId: 's-new',
+      highlightSeq: 7,
+      onLocated,
+      t,
+    }
+    const view = render(<Image2TemplateTrack {...props} cards={[]} />)
+    expect(onLocated).not.toHaveBeenCalled()
+    view.rerender(<Image2TemplateTrack {...props} cards={card} />)
+    expect(onLocated).toHaveBeenCalledWith(7)
+    expect(scrollIntoView).toHaveBeenCalled()
+  })
+
   it('drops the emphasis when the highlight window ends, and not after the dock unmounts', () => {
     vi.useFakeTimers()
     const source = createImage2TemplateSaveNotice()
@@ -621,5 +651,11 @@ describe('locating a just-saved template', () => {
     act(() => { source.requestReveal('s-new') })
     expect(dock.store.getSnapshot().templatesOpen).toBe(false)
     expect(document.querySelector('[data-image2-template-row]')).toBeNull()
+    expect(source.hooks.templateReveal.getSnapshot()).not.toBeNull()
+
+    act(() => { dock.focus.set('image2') })
+    expect(dock.store.getSnapshot().templatesOpen).toBe(true)
+    expect(document.querySelector('[data-image2-template-row="s-new"]')).not.toBeNull()
+    expect(scrollIntoView).toHaveBeenCalled()
   })
 })
