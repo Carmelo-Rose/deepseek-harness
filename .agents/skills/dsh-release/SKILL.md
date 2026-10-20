@@ -15,13 +15,33 @@ description: 把 DeepSeek_Harness 的某个提交发布到 AILAB 服务机的正
 3. **重启网关只能用户在 Baoluo Console 里点。** 我没有也不该用管理员登录态。
 4. 只读核对不需要放行，可以随时跑。
 
+## 正式配置：每次发布保留
+
+正式配置属于部署，不随 DSH 默认配置启用。发布前从正在运行的 `tenant-runner` 确认网关策略目录，核对 `D:\hyk_sort\dsh-lan\config\gateway.config.yaml` 的 `harness.repoRoot` 与 Baoluo Console 项目文件中 `dsh-gateway` 的 `cwd`；候选目录名不能代表当前线上选择。
+
+正式网关的 `tenant.cordis.patch.yml` 保留以下覆盖；基础 Web composition 已挂载 `ui-feature-request`，此处启用同一个插件：
+
+```yaml
+- id: ui-feature-request
+  config:
+    enabled: true
+    repository: Carmelo-Rose/deepseek-harness
+    credentialRef: GITHUB_FEATURE_REQUEST_TOKEN
+```
+
+`GITHUB_FEATURE_REQUEST_TOKEN` 由 `D:\hyk_sort\dsh-lan\config\runtime.env` 提供，启动网关时加载并传给租户后端。仓库只记录凭据引用，密钥值留在服务机；检查凭据存在和目标仓库读取结果时不得输出密钥。仅复制上述 YAML 而缺少凭据，入口仍会隐藏。插件的配置与失败处理见 [ui-feature-request](../../../packages/client/ui-feature-request/README.md)。
+
+封印前核对候选网关包含上述覆盖、既有共享及角色策略得到保留、正式启动环境包含该凭据引用。安装后的商品套图目录必须包含 `hat-fairwhale-v1`（正式）与 `scarf-fairwhale-experimental-v1`（Beta），并通过模板清单与资源校验。网关策略有改动时创建新的网关目录，与候选 runtime 一起封印，再切换 Console 的 `cwd` 和 `harness.repoRoot`。
+
+重启后用 `smoke` 成员账号核对帽子位于正式区、围巾位于 Beta 区、两者预览能加载，以及“提需求”入口和表单可用。检查入口不提交真实 GitHub Issue，也不触发付费出图；完整生成或真实提交需要对应的明确任务授权。
+
 ## A. 发布（只在用户下了发布命令后做）
 
 1. 确认要发的提交（默认当前分支 HEAD）。服务机没有 GitHub 凭据，代码要 bundle + scp 到服务机 `D:\hyk_sort\apps\dsh-dev`（脚本 `dev-apply.ps1`、`dev-head.ps1`）。先看 `dsh-dev` 的 HEAD 和 `D:\hyk_sort\releases\` 里是否已经有这个提交的候选目录（名字形如 `baoluo-dsh-runtime-<日期>-dev<sha>`），有且装好就复用，不要重建。
 2. 构建 → 安装 → 校验（都在 `C:\Users\AILAB\dsh-tmp\`）：`cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>`、`cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>`、`node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级。安装如果被中断，必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。
-3. **封印（必做）**：网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
+3. **封印（必做）**：先完成上面的正式配置核对。网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
    在构建克隆目录里运行：`node --import tsx/esm C:\Users\AILAB\dsh-tmp\seal-cand.mjs <克隆目录> <候选 release 目录> <网关策略目录>`，
-   或直接跑包装脚本 `seal-run.ps1`（里面的目录是写死的，换版本要改）。网关策略目录 = 当前线上网关所在目录（`D:\hyk_sort\releases\baoluo-gateway-*` 里最新的、`tenant-runner` 命令行里能看到那个）。
+   或直接跑包装脚本 `seal-run.ps1`（里面的目录是写死的，换版本要改）。网关策略目录取自运行中 `tenant-runner` 的命令行；策略需要修改时使用核对过的新候选网关目录。
    封印后用 `node scripts\verify-management.mjs <rt> <gw> D:\hyk_sort\dsh-lan\config\gateway.config.yaml` 对线上配置再校验一次。封印后不要再改候选目录或网关策略文件。
 4. 切换：`switch-repo-root.ps1 -To <候选 release 目录>`（自动备份配置，只改 `harness.repoRoot`）。**配置改完在重启前不生效，但网关意外退出会拉起新版，所以马上通知用户重启。**
 5. 停下，告诉用户：在 Baoluo Console 重启 `dsh-gateway`（先停，确认 9090/9091 释放，再启动），并给出回滚方式（把 `repoRoot` 改回上一个 release，再重启）。
