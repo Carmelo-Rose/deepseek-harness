@@ -13,7 +13,9 @@
   name: '@deepseek-ai/dsh-tool-image-to-prompt'
   config:
     toolFeature: image_to_prompt
-    apiKeyEnv: ARK_API_KEY
+    apiKeyEnv: DASHSCOPE_API_KEY
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    model: !!js process.env.IMAGE_VISION_MODEL || 'qwen3.8-omni-flash'
 
 - id: tool-video-to-prompt
   name: '@deepseek-ai/dsh-tool-video-to-prompt'
