@@ -502,11 +502,11 @@ export function ProductPipelinePanel({
       for (const template of choices) {
         const next = `${template.brand.id}|${template.category.id}`
         if (next !== shelf) {
-          rows.push(
-            <p key={`shelf-${next}`} className={css.shelf}>
-              {t('template.group', { brand: template.brand[language], category: template.category[language] })}
-            </p>,
-          )
+          // An operator-renamed shelf is Chinese-only; English keeps the composed brand-and-category heading.
+          const heading = language === 'zh' && template.shelfName !== undefined
+            ? template.shelfName.zh
+            : t('template.group', { brand: template.brand[language], category: template.category[language] })
+          rows.push(<p key={`shelf-${next}`} className={css.shelf}>{heading}</p>)
           shelf = next
         }
         rows.push(card(template))

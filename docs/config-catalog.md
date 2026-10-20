@@ -2934,7 +2934,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:136`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:137`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3031,6 +3031,14 @@ export interface Config {
    * `process.cwd()`.
    */
   templatesDir?: string
+  /**
+   * Absolute path of the version 1 JSON document that renames template cards
+   * and picker shelves (Chinese only). Read on every catalog listing, so edits
+   * apply without a restart. A missing file means no renames; an unreadable or
+   * malformed one fails the listing. Template bundles are never modified.
+   * Omitted disables renaming.
+   */
+  templateNamesFile?: string
   /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
   templateReview?: TemplateReviewConfig | undefined
   /**

@@ -100,22 +100,28 @@ it('opens Settings from the menu and closes the menu', async () => {
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it('routes the console row to navigation and the sign-out row to a POST form', async () => {
+it('routes the console row to a new tab and the sign-out row to a POST form', async () => {
   const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
   vi.stubGlobal('fetch', vi.fn(async () => answer({ console: true })))
   const props = launcherProps(en)
   render(<AccountAction {...props} />)
   await signedIn(props)
-  // Both rows navigate away in a browser, so only the Settings row asserts closure: jsdom keeps the menu open.
+  // The console opens beside the workspace, so the row closes the menu; sign-out navigates away, so jsdom keeps its menu open.
   fireEvent.click(screen.getByRole('menuitem', { name: en.console }))
+  expect(open).toHaveBeenCalledExactlyOnceWith('__gw/admin', '_blank', 'noopener')
+  expect(screen.queryByRole('menu')).toBeNull()
   expect(props.openSettings).not.toHaveBeenCalled()
   expect(submit).not.toHaveBeenCalled()
+  await signedIn(props)
   fireEvent.click(screen.getByRole('menuitem', { name: en.signOut }))
   expect(submit).toHaveBeenCalledOnce()
+  expect(open).toHaveBeenCalledOnce()
   const form = document.querySelector('form')
   expect(form?.getAttribute('method')).toBe('post')
   expect(form?.getAttribute('action')).toBe('__gw/logout')
   submit.mockRestore()
+  open.mockRestore()
 })
 
 it('maps the same login name to one avatar color and a different name to another', async () => {

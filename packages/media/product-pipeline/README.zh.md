@@ -30,7 +30,7 @@ kind: "package-reference"
 | `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。`onlyMain` 接受由非空源文件名词干组成的数组；省略或传入空数组会选择全部原图，其他值在准入前拒绝。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录或所选目录不可用时响亮失败。 |
-| `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的 JPEG 或 PNG 样图 data URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。 |
+| `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的 JPEG 或 PNG 样图 data URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
 | `templateUsage({})` | 返回当前配置租户的模板启动次数、首次／最近使用时间（Unix 毫秒）和目录可用状态，按次数降序排列。当前未使用的模板次数为零、时间为 null；移除模板后仍保留次数。 |
 | `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由及已配置的上传控件和上限。 |
 | `commitUpload(request)` | 把一批已上传文件整体替换为 `<uploadFolder>/<货号>/原图/`，返回可直接选中的商品路径。批次为空、超限、有重名 stem，或该货号正在本 Host 生成时拒绝，且不动现有原图。 |
@@ -40,6 +40,8 @@ kind: "package-reference"
 ## 已安装的详情模板
 
 「商品套图」选择器列出 `templatesDir` 中通过校验的模板包，默认使用包内模板。自定义目录提供完整目录；如需继续使用内置模板，也需将其完整模板目录放入其中。选择模板、确认当前商品的五项参数后，通过正常商品套图流程生成。新增固定母版模板通过仓库模板包制作；素材准备与视觉验收见[模板 skill](../../../.agents/skills/dsh-add-product-set-template/SKILL.md)。
+
+无需改动模板包即可覆盖显示名称（模板包的 `template.json` 受 `manifest.json` 的 sha256 约束）。将 `templateNamesFile` 设为版本 1 JSON 文档的绝对路径：`{ "version": 1, "templates": { "<workflowId>": { "zh": "…" } }, "shelves": { "<brandId>/<categoryId>": { "zh": "…" } } }`。`listTemplates` 每次调用都会重新读取，修改后无需重启即生效：模板条目替换 `name.zh`，货架条目成为该品牌与品类的中文 `shelfName` 标题（`brand` 与 `category` 保持模板包声明的值）。英文名称从不被覆盖，指向不存在的模板或货架的条目会被忽略。文件不存在表示没有覆盖。文件无法读取、不是 JSON 或不符合版本 1 结构（包括出现未知字段）时，目录列表会以可操作的提示失败，而不是悄悄列出原名称；修复或删除该文件即可恢复。
 
 已安装的 `managed-*` 模板包及其验收记录仍可读取。选择器列出 `.managed-active.json` 指定的版本；保留的旧版本仍可由运行中任务按 `workflowId` 加载。托管 PNG 模板校验已验收的模型、提示词哈希、素材哈希与固定像素；已有 JPEG 模板沿用原格式。更换模型、提示词或素材后，需要重新通过实际运行样张与视觉验收，才能安装新版本。直接生图样张不代表商品套图流程已经通过验收。
 
@@ -122,6 +124,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `gatewayWorkspaceId` | `deepseek-harness` | 每个网关请求随 `x-workbench-workspace-id` 发送的租户 id。 |
 | `gatewayUserId` | `product-pipeline` | 每个网关请求随 `x-workbench-user-id` 发送的租户 id。 |
 | `templatesDir` | 包内 `templates/` | 按 `workflowId` 索引的模板包目录。运行时读该路径，绝不使用 `process.cwd()`。 |
+| `templateNamesFile` | 省略 | 版本 1 JSON 文档的绝对路径，用于重命名模板卡片与选择器货架（仅中文）。每次 `listTemplates` 调用都会重新读取；文件不存在表示没有重命名，格式错误则目录列表失败。从不修改模板包。 |
 | `templateReview` | 省略 | Host 私有候选采样，必填 `workflowId`、`campaignId`、`paidLimit` 和 `priorPaidSubmissions`；要求显式隔离根目录。 |
 | `shadowsDir` | 包内 `shadows/hat-ps-shadow-v2.5/` | 钉死的标定阴影包。运行时读该路径，绝不使用 `process.cwd()`。包缺失或哈希不匹配时在首次主图合成失败，随后每帧写入 WhiteField V1 字节并记录 `fallbackReason`。 |
 | `activeFolders` | `4` | 并发商品文件夹数；上限 4。 |

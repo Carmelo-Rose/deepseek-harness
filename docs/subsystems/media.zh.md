@@ -461,8 +461,10 @@ downloadHref(relativePath: string): string
 
 /**
  * List verified templates with localized labels, a card image, and page-ordered sample images.
+ * When `templateNamesFile` is configured, its Chinese template names replace `name.zh` and its
+ * shelf names appear as `shelfName`; the file is re-read on every call and bundles are untouched.
  * @param _request - empty catalog request.
- * @returns choices or a template validation failure.
+ * @returns choices, or a template validation failure including an unusable names file.
  */
 @Remote('listTemplates') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>
 
