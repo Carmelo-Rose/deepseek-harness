@@ -101,7 +101,7 @@ beforeEach(() => {
   judgeReplies = []
   callNumber = 0
   stubJudge()
-  vi.stubEnv('ARK_API_KEY', 'test-ark-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', 'test-ark-key')
 })
 
 afterEach(async () => {

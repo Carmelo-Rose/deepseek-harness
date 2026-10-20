@@ -136,16 +136,16 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `paidSlotsEnabled` | `true` | 是否生成付费详情槽。设为 `false` 时即使挂了 `imageGeneration` 供应商也跳过 images 分支，适合无 MONO_IMAGE 凭证的运行。 |
 | `testMode` | `false` | 在已解析的输出目录写入 `TEST_RESULT.txt` 并返回成功；不调用 ComfyUI、`product_cutout` 或 `imageGeneration`。仅用于测试。 |
 | `timeoutMs` | `3600000` | 整轮预算（毫秒）。覆盖多张 Comfy + 抠图 + 付费槽。不是 Workbench 单张付费槽的 5 分钟。 |
-| `angleVisionEnabled` | `true` | 无文件名角度标注时是否调用 Ark 视觉分类。 |
-| `angleVisionBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | Ark OpenAI 兼容端点（自动追加 `/chat/completions`）。 |
-| `angleVisionModel` | `doubao-seed-2.0-lite` | 主图角度视觉模型。 |
-| `angleVisionApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API Key 的环境变量名。 |
+| `angleVisionEnabled` | `true` | 无文件名角度标注时是否调用 DeepSeek 视觉分类。 |
+| `angleVisionBaseUrl` | `https://api.deepseek.com` | OpenAI 兼容端点（自动追加 `/chat/completions`）。 |
+| `angleVisionModel` | `deepseek-flash` | 主图角度视觉模型。 |
+| `angleVisionApiKeyEnv` | `DEEPSEEK_API_KEY` | 存放 DeepSeek API Key 的环境变量名。 |
 | `angleVisionMinConfidence` | `0.7` | 视觉置信度低于此值时保留 WhiteField V1。 |
 | `angleVisionTimeoutMs` | `30000` | 单帧视觉调用超时（毫秒）。 |
 | `angleReferenceRoot` | 省略 | `slot1`–`slot6` 角度参考库根目录（如 `…/测试222`）；设置后启用本地 prototype 匹配。 |
-| `anglePrototypeEnabled` | `true` | 是否在 Ark 之前用参考库做 prototype 匹配。 |
-| `anglePrototypeMinMargin` | `0.02` | top1 与 top2 原型余弦差距低于此值时改调 Ark。 |
-| `anglePrototypeMinSimilarity` | `0.75` | top1 原型余弦相似度低于此值时改调 Ark。 |
+| `anglePrototypeEnabled` | `true` | 是否在视觉分类之前用参考库做 prototype 匹配。 |
+| `anglePrototypeMinMargin` | `0.02` | top1 与 top2 原型余弦差距低于此值时改调视觉分类。 |
+| `anglePrototypeMinSimilarity` | `0.75` | top1 原型余弦相似度低于此值时改调视觉分类。 |
 
 ```yaml
 - id: product-pipeline

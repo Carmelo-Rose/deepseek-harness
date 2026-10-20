@@ -7,12 +7,12 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-两个面向模型的工具用来从 1688 供应商目录和商品详情链接里筛出得物上还没人卖的款。`alibaba_catalog` 经外部 `catalog.mjs` 命令行读取工厂页或商品目录页，该命令行通过 CDP 附着到一台已被人工登录 1688 的 Chrome。`dewu_sourcing_run` 把混合来源作为一个 `ctx.jobs` 任务跑：解析商品 → 每个商品一次 `dewu-bridge` 以图搜图 → 每个商品一次 Ark 视觉判定 → 报告文件落盘。实验性且私有：它服务于同机承载两个桥接仓库、USB 手机与已登录浏览器的局域网部署。
+两个面向模型的工具用来从 1688 供应商目录和商品详情链接里筛出得物上还没人卖的款。`alibaba_catalog` 经外部 `catalog.mjs` 命令行读取工厂页或商品目录页，该命令行通过 CDP 附着到一台已被人工登录 1688 的 Chrome。`dewu_sourcing_run` 把混合来源作为一个 `ctx.jobs` 任务跑：解析商品 → 每个商品一次 `dewu-bridge` 以图搜图 → 每个商品一次 视觉判定 → 报告文件落盘。实验性且私有：它服务于同机承载两个桥接仓库、USB 手机与已登录浏览器的局域网部署。
 
 ## 概述
 
 
-把两个外部 CLI 与一个视觉模型编排成一次筛选流程。不带 `category` 的 `alibaba_catalog` 返回该页的类目列表，便于模型询问要筛哪个类目；带上类目时返回采集到的报价及其已下载的主图路径。`dewu_sourcing_run` 随后严格逐个筛选这些报价，经得物桥接与 Ark 逐个判定：有排名说明该商品已在得物在售，`null` 说明这条报价合格，答不上来的记为失败而不是算作合格。报告在每条报价后重写，同一 URL 与类目重跑会从 `state.json` 续跑。只在同时托管两套桥接的机器上挂载它。
+把两个外部 CLI 与一个视觉模型编排成一次筛选流程。不带 `category` 的 `alibaba_catalog` 返回该页的类目列表，便于模型询问要筛哪个类目；带上类目时返回采集到的报价及其已下载的主图路径。`dewu_sourcing_run` 随后严格逐个筛选这些报价，经得物桥接与视觉模型逐个判定：有排名说明该商品已在得物在售，`null` 说明这条报价合格，答不上来的记为失败而不是算作合格。报告在每条报价后重写，同一 URL 与类目重跑会从 `state.json` 续跑。只在同时托管两套桥接的机器上挂载它。
 
 ## 目录
 
@@ -50,11 +50,11 @@ kind: "package-reference"
 | `dewu` | （桥接包自身的默认值） | 逐个搜款时原样复用的 `dsh-experimental-tool-dewu-bridge` 配置：`bridgeRoot`、`python`、`waitTimeoutSec`、`lockWaitMs`、`lockRetryMs`。 |
 | `devices` | `[]` | 并行筛款的 adb serial 列表，一部手机一个工人。空列表则单工人且不传 `--serial`（bridge.py 的第一台在线设备）。空白或重复项在加载时失败。 |
 | `qualifiedRechecks` | `1` | 一个商品要记成 `无同款`，还需要多少台**其他**手机也没搜到同款。得物以图搜图每台手机、每次搜的结果都不一样，一次没搜到不能算数。上限是 `devices.length - 1`；只有一台手机时不复核。复核中任意一台命中就记 `有同款`；需要复核的手机都停了则记 `筛选异常`，下次重跑会重新筛。 |
-| `judgeModel` | `doubao-seed-2.0-lite` | 判定同款的 Ark 视觉模型。 |
-| `judgeApiKeyEnv` | `ARK_API_KEY` | 存放 Ark API key 的环境变量；未设置时整批在第一次搜款前就明确失败。 |
-| `judgeBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | 兼容 OpenAI 的 Ark base URL。 |
+| `judgeModel` | `deepseek-flash` | 判定同款的 视觉模型。 |
+| `judgeApiKeyEnv` | `DEEPSEEK_API_KEY` | 存放 判定用 API key 的环境变量；未设置时整批在第一次搜款前就明确失败。 |
+| `judgeBaseUrl` | `https://api.deepseek.com` | 兼容 OpenAI 的判定 base URL。 |
 | `judgeTimeoutMs` | `30000` | 每次判定请求的预算。 |
-| `judgeReasoningEffort` | `low` | 发给思考型判定模型的 `reasoning_effort`；空则不发。doubao-seed 不限思考时个别商品要 100 秒以上，`low` 几秒出结果、结论一致。 |
+| `judgeReasoningEffort` | （空） | 发给思考型判定模型的 `reasoning_effort`；空则不发。doubao-seed 不限思考时个别商品要 100 秒以上，`low` 几秒出结果、结论一致。 |
 | `judgeAttempts` | `2` | 每个商品的判定总尝试次数；超时、网络错误、429、5xx 会重试。 |
 | `defaultLimit` | `3` | 调用未传 `limit` 时每批筛的商品数。 |
 | `searchGapMs` | `5000` | 两次搜款之间的基础间隔；实际按 ±40% 抖动。 |
@@ -68,7 +68,7 @@ kind: "package-reference"
   config:
     aliBridgeRoot: !!js process.env.ALI_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\ali-bridge'
     cdpEndpoint: !!js process.env.ALI_BRIDGE_CDP || 'http://127.0.0.1:9222'
-    judgeApiKeyEnv: ARK_API_KEY
+    judgeApiKeyEnv: DEEPSEEK_API_KEY
     dewu:
       bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
 ```
@@ -111,7 +111,7 @@ schema 不变时前缀稳定。`defaultLimit` 与 `timeoutMs` 会出现在渲染
 
 #### 模型看到的内容
 
-`alibaba_catalog` 在品类模式下以中文文本返回品类行，并以「问用户要筛哪个品类」的明确指示结尾；在商品模式下逐行返回商品序号与 1688 链接。`dewu_sourcing_run` 只返回已启动的 job id 和等待完成通知的指示。整批跑完后经 `job_output` 到达模型的是一行统计——无同款/有同款/筛选异常数、本次列出与跳过的商品数、`report.csv` 的绝对路径——以及整批提前停止时说明风控原因的第二行，再加一份**无同款清单**：最多十个无同款商品，每款一对 markdown 主图（`![标题](主图绝对路径)`）与 `[标题](1688链接)`。Web 聊天里这些主图以长边不超过 160px 的缩略图展示，点击可放大。工具描述要求模型把这份清单原样写进回复，而不是改成只有标题、没有图和链接的表格。目录侧失败（带截图的风控、连不上浏览器、缺 Ark key）以 `Error: <消息>` 与 `isError` 呈现，会话模型可以解释并停下。
+`alibaba_catalog` 在品类模式下以中文文本返回品类行，并以「问用户要筛哪个品类」的明确指示结尾；在商品模式下逐行返回商品序号与 1688 链接。`dewu_sourcing_run` 只返回已启动的 job id 和等待完成通知的指示。整批跑完后经 `job_output` 到达模型的是一行统计——无同款/有同款/筛选异常数、本次列出与跳过的商品数、`report.csv` 的绝对路径——以及整批提前停止时说明风控原因的第二行，再加一份**无同款清单**：最多十个无同款商品，每款一对 markdown 主图（`![标题](主图绝对路径)`）与 `[标题](1688链接)`。Web 聊天里这些主图以长边不超过 160px 的缩略图展示，点击可放大。工具描述要求模型把这份清单原样写进回复，而不是改成只有标题、没有图和链接的表格。目录侧失败（带截图的风控、连不上浏览器、缺判定 key）以 `Error: <消息>` 与 `isError` 呈现，会话模型可以解释并停下。
 
 #### Token 影响
 
@@ -139,8 +139,8 @@ schema 不变时前缀稳定。`defaultLimit` 与 `timeoutMs` 会出现在渲染
 <details>
 <summary>维护者的工作上下文 — 点击展开</summary>
 
-两个命令行都保持独立目录树：本包只以 `--json` 调用它们，从不解析其人读输出，并且复用 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch`、`readManifest`、`parseBridgeJsonLine` 与 `BridgeCliError`，不重新实现退出码契约。`catalog.mjs offers --json --cdp <endpoint>` 必须从 stdin 接受 `{ "urls": [...] }`，并返回与 `list` 相同的 `run_id` / `out_dir` / `catalog` 字段。`bridge.py` 必须把 Top5 裁到 `top5/rank<N>.jpg` 并在 manifest 里写出这些裁图路径，因为判定比的是图而不是标题。测试为两个命令行各起一个 JavaScript 替身并打桩 `fetch` 顶掉 Ark，因此整个循环无需手机、浏览器与 key 即可复现；端到端验证需要部署机器。
+两个命令行都保持独立目录树：本包只以 `--json` 调用它们，从不解析其人读输出，并且复用 `dsh-experimental-tool-dewu-bridge` 的 `runBridgeSearch`、`readManifest`、`parseBridgeJsonLine` 与 `BridgeCliError`，不重新实现退出码契约。`catalog.mjs offers --json --cdp <endpoint>` 必须从 stdin 接受 `{ "urls": [...] }`，并返回与 `list` 相同的 `run_id` / `out_dir` / `catalog` 字段。`bridge.py` 必须把 Top5 裁到 `top5/rank<N>.jpg` 并在 manifest 里写出这些裁图路径，因为判定比的是图而不是标题。测试为两个命令行各起一个 JavaScript 替身并打桩 `fetch` 顶掉判定端点，因此整个循环无需手机、浏览器与 key 即可复现；端到端验证需要部署机器。
 
-不发布运行时不变式伴生入口；这些工具的副作用——两个外部 CLI 子进程、Ark HTTP 判定，以及单次运行目录下的报告文件——各自由对应的服务或外部代码树拥有，工具与 job registry 自身的契约除外。
+不发布运行时不变式伴生入口；这些工具的副作用——两个外部 CLI 子进程、视觉 HTTP 判定，以及单次运行目录下的报告文件——各自由对应的服务或外部代码树拥有，工具与 job registry 自身的契约除外。
 
 </details>

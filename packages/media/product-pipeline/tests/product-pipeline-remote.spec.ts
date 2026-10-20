@@ -54,7 +54,7 @@ async function blockedCloud(sourceRoot: string, relativePath = 'sku-1') {
   const release = Promise.withResolvers<undefined>()
   const polling = Promise.withResolvers<undefined>()
   let signal: AbortSignal | null | undefined
-  vi.stubEnv('ARK_API_KEY', 'test-vision-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', 'test-vision-key')
   vi.stubEnv('DSH_TEST_CLOUD_IMAGE_API_KEY', 'test-image-key')
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input)

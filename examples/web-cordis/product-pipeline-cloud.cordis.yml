@@ -34,9 +34,9 @@
         paidSlotsEnabled: !!js process.env.PRODUCT_PAID_SLOTS_ENABLED !== 'false'
         testMode: !!js process.env.PRODUCT_PIPELINE_TEST_MODE === 'true'
         angleVisionEnabled: !!js process.env.PRODUCT_ANGLE_VISION_ENABLED !== 'false'
-        angleVisionBaseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-2.0-lite'
-        angleVisionApiKeyEnv: ARK_API_KEY
+        angleVisionBaseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://api.deepseek.com'
+        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'deepseek-flash'
+        angleVisionApiKeyEnv: DEEPSEEK_API_KEY
         angleVisionTimeoutMs: !!js Number(process.env.PRODUCT_ANGLE_VISION_TIMEOUT_MS || 90000)
         angleReferenceRoot: !!js process.env.PRODUCT_ANGLE_REFERENCE_ROOT
     - id: tool-product-pipeline

@@ -7,12 +7,12 @@ import sharp from 'sharp'
 import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
 import type { ResolvedProductAngle } from './angle-resolve.ts'
 
-/** OpenAI-compatible Ark endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
-export const DEFAULT_ANGLE_VISION_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3'
+/** OpenAI-compatible DeepSeek endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
+export const DEFAULT_ANGLE_VISION_BASE_URL = 'https://api.deepseek.com'
 /** Vision model used when cordis.yml omits `angleVisionModel`. */
-export const DEFAULT_ANGLE_VISION_MODEL = 'doubao-seed-2.0-lite'
-/** Environment variable holding the Ark API key. */
-export const DEFAULT_ANGLE_VISION_API_KEY_ENV = 'ARK_API_KEY'
+export const DEFAULT_ANGLE_VISION_MODEL = 'deepseek-flash'
+/** Environment variable holding the DeepSeek API key. */
+export const DEFAULT_ANGLE_VISION_API_KEY_ENV = 'DEEPSEEK_API_KEY'
 /** Default per-frame vision call budget in milliseconds. */
 export const DEFAULT_ANGLE_VISION_TIMEOUT_MS = 30_000
 /** Longest edge sent to Ark vision; larger `原图` bytes are downscaled first. */
@@ -74,7 +74,7 @@ export function resolveAngleVisionApiKey(config: AngleVisionConfig): string | un
   return value !== undefined && value.length > 0 ? value : undefined
 }
 
-/** Cordis plugin config fields backed by `PRODUCT_ANGLE_VISION_*` and `ARK_API_KEY`. */
+/** Cordis plugin config fields backed by `PRODUCT_ANGLE_VISION_*` and `DEEPSEEK_API_KEY`. */
 export interface AngleVisionPluginConfigFromEnv {
   angleVisionEnabled: boolean
   angleVisionBaseUrl?: string
@@ -257,6 +257,7 @@ async function requestAngleVision(
   const body = JSON.stringify({
     model: config.model,
     max_tokens: prompt.maxTokens,
+    thinking: { type: 'disabled' },
     messages: [
       { role: 'system', content: prompt.instruction },
       {

@@ -15,22 +15,24 @@
 
 # Reverse prompting and per-frame angle classification own separate model
 # selections because their latency and output requirements differ.
+# 图片/视频反推走 DashScope qwen3.8-omni-flash（视频需支持 video_url 输入）；
+# 角度识别与得物判同款走 DeepSeek deepseek-flash。
 - id: tool-image-to-prompt
   name: '@deepseek-ai/dsh-tool-image-to-prompt'
   config:
     toolFeature: image_to_prompt
-    apiKeyEnv: ARK_API_KEY
-    baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-    model: !!js process.env.PRODUCT_PROMPT_VISION_MODEL || 'doubao-seed-evolving'
+    apiKeyEnv: DASHSCOPE_API_KEY
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    model: !!js process.env.IMAGE_VISION_MODEL || 'qwen3.8-omni-flash'
 
-# The deployment must verify that its plan permits video_url input.
+# Video reverse prompting: DashScope qwen3.8-omni-flash accepts video_url input.
 - id: tool-video-to-prompt
   name: '@deepseek-ai/dsh-tool-video-to-prompt'
   config:
     toolFeature: video_to_prompt
-    apiKeyEnv: ARK_API_KEY
-    baseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-    model: doubao-seed-2.0-lite
+    apiKeyEnv: DASHSCOPE_API_KEY
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    model: qwen3.8-omni-flash
 
 - insert:
     - id: product-pipeline
@@ -56,9 +58,9 @@
         paidSlotsEnabled: !!js process.env.PRODUCT_PAID_SLOTS_ENABLED !== 'false'
         testMode: !!js process.env.PRODUCT_PIPELINE_TEST_MODE === 'true'
         angleVisionEnabled: !!js process.env.PRODUCT_ANGLE_VISION_ENABLED !== 'false'
-        angleVisionBaseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'doubao-seed-2.0-lite'
-        angleVisionApiKeyEnv: ARK_API_KEY
+        angleVisionBaseUrl: !!js process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://api.deepseek.com'
+        angleVisionModel: !!js process.env.PRODUCT_ANGLE_VISION_MODEL || 'deepseek-flash'
+        angleVisionApiKeyEnv: DEEPSEEK_API_KEY
         angleVisionTimeoutMs: !!js Number(process.env.PRODUCT_ANGLE_VISION_TIMEOUT_MS || 90000)
         angleReferenceRoot: !!js process.env.PRODUCT_ANGLE_REFERENCE_ROOT
         anglePrototypeEnabled: !!js process.env.PRODUCT_ANGLE_PROTOTYPE_ENABLED !== 'false'
@@ -86,9 +88,9 @@
         # Host 跑在 session 0（没桌面），直接拉起的 Chrome 看不见、没法登录。
         # 改走服务机上 /RU AILAB /IT 的交互式计划任务，Chrome 落到桌面。
         chromeStartTask: !!js process.env.ALI_BRIDGE_CHROME_TASK ?? 'DSH Chrome 1688 CDP'
-        judgeApiKeyEnv: ARK_API_KEY
-        judgeBaseUrl: !!js process.env.DEWU_JUDGE_BASE_URL || 'https://ark.cn-beijing.volces.com/api/plan/v3'
-        judgeModel: !!js process.env.DEWU_JUDGE_MODEL || 'doubao-seed-evolving'
+        judgeApiKeyEnv: DEEPSEEK_API_KEY
+        judgeBaseUrl: !!js process.env.DEWU_JUDGE_BASE_URL || 'https://api.deepseek.com'
+        judgeModel: !!js process.env.DEWU_JUDGE_MODEL || 'deepseek-flash'
         judgeTimeoutMs: !!js Number(process.env.DEWU_JUDGE_TIMEOUT_MS || 90000)
         devices: !!js (process.env.DEWU_SERIALS || '').split(',').map(s => s.trim()).filter(Boolean)
         dewu:

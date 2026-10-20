@@ -136,16 +136,16 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `paidSlotsEnabled` | `true` | Generate paid detail slots. Set false to skip the images branch even when an `imageGeneration` vendor is mounted, e.g. when no MONO_IMAGE credential exists. |
 | `testMode` | `false` | Writes `TEST_RESULT.txt` under the resolved output folder and returns success without calling ComfyUI, `product_cutout`, or `imageGeneration`. Test-only. |
 | `timeoutMs` | `3600000` | Whole-run budget (ms). Covers multi-frame Comfy + cutout + paid slots. Not the Workbench 5-minute single paid-slot value. |
-| `angleVisionEnabled` | `true` | Whether to call the Ark vision classifier when a filename carries no angle label. |
-| `angleVisionBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | Ark OpenAI-compatible endpoint (`/chat/completions` appended automatically). |
-| `angleVisionModel` | `doubao-seed-2.0-lite` | Main-image angle vision model. |
-| `angleVisionApiKeyEnv` | `ARK_API_KEY` | Environment variable holding the Ark API key. |
+| `angleVisionEnabled` | `true` | Whether to call the DeepSeek vision classifier when a filename carries no angle label. |
+| `angleVisionBaseUrl` | `https://api.deepseek.com` | OpenAI-compatible endpoint (`/chat/completions` appended automatically). |
+| `angleVisionModel` | `deepseek-flash` | Main-image angle vision model. |
+| `angleVisionApiKeyEnv` | `DEEPSEEK_API_KEY` | Environment variable holding the DeepSeek API key. |
 | `angleVisionMinConfidence` | `0.7` | Keep WhiteField V1 below this vision confidence. |
 | `angleVisionTimeoutMs` | `30000` | Per-frame vision call timeout (ms). |
 | `angleReferenceRoot` | omitted | Root of `slot1`–`slot6` reference folders (e.g. `…/测试222`); enables local prototype matching when set. |
-| `anglePrototypeEnabled` | `true` | Whether to prototype-match before Ark vision. |
-| `anglePrototypeMinMargin` | `0.02` | Minimum top1−top2 cosine margin before falling through to Ark. |
-| `anglePrototypeMinSimilarity` | `0.75` | Minimum top1 cosine similarity before falling through to Ark. |
+| `anglePrototypeEnabled` | `true` | Whether to prototype-match before vision. |
+| `anglePrototypeMinMargin` | `0.02` | Minimum top1−top2 cosine margin before falling through to vision. |
+| `anglePrototypeMinSimilarity` | `0.75` | Minimum top1 cosine similarity before falling through to vision. |
 
 ```yaml
 - id: product-pipeline

@@ -99,7 +99,7 @@ beforeEach(async () => {
   judgeCalls = 0
   vi.mocked(warmUpAdbServer).mockClear()
   stubJudge()
-  vi.stubEnv('ARK_API_KEY', 'test-ark-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', 'test-ark-key')
   ctx = new Context()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -246,9 +246,9 @@ describe('runSourcing risk control', () => {
     await expect(screen()).rejects.toThrow(/没有可解析的 JSON 结果行/)
   })
 
-  it('fails loud when the Ark key is unset', async () => {
-    vi.stubEnv('ARK_API_KEY', '')
-    await expect(screen()).rejects.toThrow(/ARK_API_KEY/)
+  it('fails loud when the judge key is unset', async () => {
+    vi.stubEnv('DEEPSEEK_API_KEY', '')
+    await expect(screen()).rejects.toThrow(/DEEPSEEK_API_KEY/)
   })
 })
 

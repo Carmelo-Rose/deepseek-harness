@@ -168,7 +168,7 @@ export async function judgeSameProduct(
   const body = JSON.stringify({
     model: settings.model,
     max_tokens: 128,
-    ...effort.length > 0 ? { reasoning_effort: effort } : {},
+    ...effort.length > 0 ? { reasoning_effort: effort } : { thinking: { type: 'disabled' } },
     messages: [
       { role: 'system', content: JUDGE_INSTRUCTION },
       { role: 'user', content },

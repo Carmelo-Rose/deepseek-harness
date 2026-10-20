@@ -31,7 +31,7 @@ it('admits one concurrent product request at owner limit one, then recovers reje
   await writeFile(join(originals, 'rear.png'), await sharp({ create: {
     width: 160, height: 120, channels: 3, background: '#253350',
   } }).png().toBuffer())
-  vi.stubEnv('ARK_API_KEY', 'test-vision-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', 'test-vision-key')
   vi.stubEnv('DSH_TEST_CLOUD_IMAGE_API_KEY', 'test-image-key')
   const polled = Promise.withResolvers<undefined>()
   let generated = 0

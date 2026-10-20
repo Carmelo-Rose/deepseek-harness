@@ -7,12 +7,12 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-Two model-facing tools screen 1688 supplier catalogs and direct product links for products nobody sells on Dewu yet. `alibaba_catalog` reads a factory or catalog page through the external `catalog.mjs` CLI, which attaches over CDP to a Chrome a human already logged into 1688. `dewu_sourcing_run` starts one mixed-source batch as a `ctx.jobs` task: resolve offers → one `dewu-bridge` image search per offer → one Ark vision judgement per offer → report files on disk. Experimental and private: it exists for the LAN deployment whose machine hosts both bridge checkouts, the USB phone, and the logged-in browser.
+Two model-facing tools screen 1688 supplier catalogs and direct product links for products nobody sells on Dewu yet. `alibaba_catalog` reads a factory or catalog page through the external `catalog.mjs` CLI, which attaches over CDP to a Chrome a human already logged into 1688. `dewu_sourcing_run` starts one mixed-source batch as a `ctx.jobs` task: resolve offers → one `dewu-bridge` image search per offer → one vision judgement per offer → report files on disk. Experimental and private: it exists for the LAN deployment whose machine hosts both bridge checkouts, the USB phone, and the logged-in browser.
 
 ## Summary
 
 
-Orchestrate two external CLIs and one vision model into a single screening pass. `alibaba_catalog` without a `category` returns the page's category list so the model can ask which to screen; with one it returns the collected offers and their downloaded main-image paths. `dewu_sourcing_run` screens those offers strictly one at a time, judging each through the Dewu bridge and Ark: a rank means the product already sells on Dewu, `null` means the offer qualifies, and anything unanswerable is recorded as failed. The report is rewritten after every offer; a rerun resumes from `state.json`. Mount it only where both bridges live.
+Orchestrate two external CLIs and one vision model into a single screening pass. `alibaba_catalog` without a `category` returns the page's category list so the model can ask which to screen; with one it returns the collected offers and their downloaded main-image paths. `dewu_sourcing_run` screens those offers strictly one at a time, judging each through the Dewu bridge and a vision model: a rank means the product already sells on Dewu, `null` means the offer qualifies, and anything unanswerable is recorded as failed. The report is rewritten after every offer; a rerun resumes from `state.json`. Mount it only where both bridges live.
 
 ## Table of Contents
 
@@ -50,11 +50,11 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
 | `dewu` | (the bridge package's own defaults) | `dsh-experimental-tool-dewu-bridge` config reused verbatim for every per-offer search: `bridgeRoot`, `python`, `waitTimeoutSec`, `lockWaitMs`, `lockRetryMs`. |
 | `devices` | `[]` | adb serials to screen in parallel, one worker per phone. Empty uses a single worker with no `--serial` (bridge.py's first online device). Duplicate or blank entries fail at load. |
 | `qualifiedRechecks` | `1` | How many *other* phones must also find no match before an offer is recorded as `无同款`. Dewu's image search returns different results per phone and per search, so one empty-handed search is not proof. Capped at `devices.length - 1`; a single phone never rechecks. Any recheck that matches turns the offer into `有同款`; a recheck whose remaining phones were stopped records `筛选异常` so a re-run screens it again. |
-| `judgeModel` | `doubao-seed-2.0-lite` | Ark vision model deciding same-product identity. |
-| `judgeApiKeyEnv` | `ARK_API_KEY` | Environment variable holding the Ark API key; a run fails loud before its first search when it is unset. |
-| `judgeBaseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible Ark base URL. |
+| `judgeModel` | `deepseek-flash` | Vision model deciding same-product identity. |
+| `judgeApiKeyEnv` | `DEEPSEEK_API_KEY` | Environment variable holding the judge API key; a run fails loud before its first search when it is unset. |
+| `judgeBaseUrl` | `https://api.deepseek.com` | OpenAI-compatible judge base URL. |
 | `judgeTimeoutMs` | `30000` | Budget for each judgement request attempt. |
-| `judgeReasoningEffort` | `low` | `reasoning_effort` sent to a thinking judge model; empty sends none. Unbounded thinking on doubao-seed took 100 s+ on some offers; `low` answers in seconds with the same verdicts. |
+| `judgeReasoningEffort` | (empty) | `reasoning_effort` sent to a thinking judge model; empty sends none. Unbounded thinking on doubao-seed took 100 s+ on some offers; `low` answers in seconds with the same verdicts. |
 | `judgeAttempts` | `2` | Total judgement attempts per offer; a timeout, transport error, 429, or 5xx is retried. |
 | `defaultLimit` | `3` | Offers screened per run when the call omits `limit`. |
 | `searchGapMs` | `5000` | Base delay between two Dewu searches; the run jitters it by ±40%. |
@@ -68,7 +68,7 @@ Orchestrate two external CLIs and one vision model into a single screening pass.
   config:
     aliBridgeRoot: !!js process.env.ALI_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\ali-bridge'
     cdpEndpoint: !!js process.env.ALI_BRIDGE_CDP || 'http://127.0.0.1:9222'
-    judgeApiKeyEnv: ARK_API_KEY
+    judgeApiKeyEnv: DEEPSEEK_API_KEY
     dewu:
       bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
 ```
@@ -111,7 +111,7 @@ Prefix-stable while the schemas are unchanged. `defaultLimit` and `timeoutMs` ap
 
 #### What the model sees
 
-`alibaba_catalog` in category mode returns the category rows as Chinese text ending in an explicit instruction to ask the user which category to screen; in offer mode it returns one numbered line per offer with its 1688 link. `dewu_sourcing_run` returns only the started job id and the instruction to wait for the completion notice. The finished batch reaches the model through `job_output` as one statistics line — qualified / matched / failed counts, how many offers were listed and skipped, and the absolute `report.csv` path — plus a second line naming the risk-control reason when the batch stopped early, then a **无同款清单**: up to ten qualified offers as markdown images (`![title](absolute-main-image-path)`) paired with `[title](1688-url)` links. Web chat shows those images as 160px-capped thumbnails that open a lightbox on click. The tool description tells the model to paste that gallery into the assistant reply rather than inventing a title-only table. Catalog failures (risk control with a screenshot, an unreachable browser, a missing Ark key) surface as `Error: <message>` with `isError`, so the session model may explain and stop.
+`alibaba_catalog` in category mode returns the category rows as Chinese text ending in an explicit instruction to ask the user which category to screen; in offer mode it returns one numbered line per offer with its 1688 link. `dewu_sourcing_run` returns only the started job id and the instruction to wait for the completion notice. The finished batch reaches the model through `job_output` as one statistics line — qualified / matched / failed counts, how many offers were listed and skipped, and the absolute `report.csv` path — plus a second line naming the risk-control reason when the batch stopped early, then a **无同款清单**: up to ten qualified offers as markdown images (`![title](absolute-main-image-path)`) paired with `[title](1688-url)` links. Web chat shows those images as 160px-capped thumbnails that open a lightbox on click. The tool description tells the model to paste that gallery into the assistant reply rather than inventing a title-only table. Catalog failures (risk control with a screenshot, an unreachable browser, a missing judge key) surface as `Error: <message>` with `isError`, so the session model may explain and stop.
 
 #### Token effect
 
@@ -139,8 +139,8 @@ Append-only; results follow the reusable request prefix and do not invalidate ex
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Both CLIs stay independent trees: this package only spawns them with `--json` and never parses their human output, and it reuses `runBridgeSearch`, `readManifest`, `parseBridgeJsonLine`, and `BridgeCliError` from `dsh-experimental-tool-dewu-bridge` instead of re-implementing the exit-code contract. `catalog.mjs offers --json --cdp <endpoint>` must accept `{ "urls": [...] }` on stdin and return the same `run_id` / `out_dir` / `catalog` fields as `list`. `bridge.py` must crop Top5 into `top5/rank<N>.jpg` and name those crops in the manifest, because the judgement compares images, not titles. Tests spawn JavaScript stubs for both CLIs and stub `fetch` for Ark, so the whole loop replays without a phone, a browser, or a key; end-to-end verification requires the deployment machine.
+Both CLIs stay independent trees: this package only spawns them with `--json` and never parses their human output, and it reuses `runBridgeSearch`, `readManifest`, `parseBridgeJsonLine`, and `BridgeCliError` from `dsh-experimental-tool-dewu-bridge` instead of re-implementing the exit-code contract. `catalog.mjs offers --json --cdp <endpoint>` must accept `{ "urls": [...] }` on stdin and return the same `run_id` / `out_dir` / `catalog` fields as `list`. `bridge.py` must crop Top5 into `top5/rank<N>.jpg` and name those crops in the manifest, because the judgement compares images, not titles. Tests spawn JavaScript stubs for both CLIs and stub `fetch` for the judge endpoint, so the whole loop replays without a phone, a browser, or a key; end-to-end verification requires the deployment machine.
 
-No runtime invariant companion is published; the tools' side effects — two external CLI subprocesses, the Ark HTTP judgement, and report files under one run directory — are each owned by their own service or by the external tree, beyond the tool and job registries' own contracts.
+No runtime invariant companion is published; the tools' side effects — two external CLI subprocesses, the vision HTTP judgement, and report files under one run directory — are each owned by their own service or by the external tree, beyond the tool and job registries' own contracts.
 
 </details>
