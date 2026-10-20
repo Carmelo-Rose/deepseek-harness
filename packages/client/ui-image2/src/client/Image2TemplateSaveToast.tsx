@@ -36,6 +36,8 @@ export type Image2TemplateSaveToastProps = PropsRuntime<'shell.overlay'>
 /**
  * The current save-success notice, or nothing while none is showing.
  * View locates the new card and dismisses the notice.
+ * A press anywhere on the notice does the same locate: the word is only two
+ * glyphs, and a press that misses them would otherwise hit the page.
  * @param props - the notice hook, View, dismissal, and the locale seat.
  * @returns the banner, or null.
  */
@@ -50,6 +52,7 @@ export function Image2TemplateSaveToast({
       text={t('template.save.saved', { title: notice.title })}
       tone="success"
       live="status"
+      bannerActivates
       actions={[{
         label: t('template.save.view'),
         onClick: () => {

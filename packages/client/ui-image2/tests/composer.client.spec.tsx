@@ -2658,6 +2658,77 @@ describe('composer inject closures', () => {
     expect(toast.hooks.savedNotice.getSnapshot()).toMatchObject({ id: 's2', title: '猫片' })
   })
 
+  it('drops a template list that answers after a newer read', async () => {
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    type TemplateList = {
+      ok: true
+      value: { ok: true; value: { items: readonly { id: string }[]; order: { ids: readonly string[] } } }
+    }
+    let releaseStale: (value: TemplateList) => void = () => undefined
+    const stale = new Promise<TemplateList>((resolve) => { releaseStale = resolve })
+    const saved = { id: 's-new', createdAt: 2, title: '新的', prompt: '猫' }
+    const fresh = {
+      ok: true as const,
+      value: { ok: true as const, value: { items: [saved], order: { ids: ['s-new'] } } },
+    }
+    const listTemplates = vi.fn()
+      .mockImplementationOnce(() => stale)
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { ok: true, value: { items: [saved], order: { ids: ['s-new'] } } },
+      })
+      .mockResolvedValueOnce(fresh)
+    const saveTemplate = vi.fn(async () => ({
+      ok: true,
+      value: { ok: true, value: saved },
+    }))
+    const setTemplateOrder = vi.fn(async () => ({
+      ok: true,
+      value: { ok: true, value: { ids: ['s-new'] } },
+    }))
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() } },
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
+        registerSubmitInterceptor: vi.fn(),
+        serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(),
+        releaseDraftAttachments: vi.fn(),
+        resolveImage: vi.fn(),
+        createDrafts: vi.fn(),
+        resolveDraftAttachments: () => [],
+        input: { for: vi.fn() },
+      },
+      ...fakeRoot(),
+      remote: {
+        $on: () => () => undefined,
+        image2: { listTemplates, saveTemplate, setTemplateOrder },
+      },
+      sessions: { scope: vi.fn() },
+      locale: { bind: () => t },
+    } as never)
+    const dock = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0]
+      ?.inject?.('s1') as {
+      refreshTemplates: () => Promise<void>
+      saveTemplate: (input: { title: string; prompt: string }) => Promise<void>
+      hooks: { savedTemplates: { getSnapshot: () => { items: readonly { id: string }[] } } }
+    }
+    const first = dock.refreshTemplates()
+    await dock.saveTemplate({ title: '新的', prompt: '猫' })
+    expect(dock.hooks.savedTemplates.getSnapshot().items.map(item => item.id)).toEqual(['s-new'])
+    releaseStale({
+      ok: true,
+      value: { ok: true, value: { items: [], order: { ids: [] } } },
+    })
+    await first
+    expect(dock.hooks.savedTemplates.getSnapshot().items.map(item => item.id)).toEqual(['s-new'])
+  })
+
   /**
    * Mount the composer with one vendor-read stub and return the chip seat's
    * observation source plus the catalog-notification trigger.

@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Toast } from '../src/Toast.tsx'
+
+const toastCss = readFileSync(fileURLToPath(new URL('../src/Toast.module.css', import.meta.url)), 'utf8')
 
 afterEach(cleanup)
 
@@ -133,6 +137,60 @@ describe('Toast', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('runs the only action from a banner press, and still once from its button', () => {
+    vi.useFakeTimers()
+    try {
+      const viewAction = vi.fn()
+      const view = render(
+        <Toast
+          text="已存为灵感模板「猫片」"
+          tone="success"
+          live="status"
+          bannerActivates
+          actions={[{ label: '查看', onClick: viewAction }]}
+          onDone={vi.fn()}
+        />,
+      )
+      const banner = view.getByRole('status')
+      expect(banner.getAttribute('data-banner-action')).toBe('true')
+      fireEvent.click(banner)
+      expect(viewAction).toHaveBeenCalledTimes(1)
+      fireEvent.click(view.getByRole('button', { name: '查看' }))
+      expect(viewAction).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves a banner with several actions click-through', () => {
+    vi.useFakeTimers()
+    try {
+      const view = render(
+        <Toast
+          text="会话已归档"
+          bannerActivates
+          actions={[
+            { label: '撤销', onClick: vi.fn() },
+            { label: '筛选', onClick: vi.fn() },
+          ]}
+          onDone={vi.fn()}
+        />,
+      )
+      expect(view.getByRole('alert').hasAttribute('data-banner-action')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives an action a box larger than its glyphs, and opts the banner into pointer events', () => {
+    const action = /\.action \{([^}]*)\}/.exec(toastCss)?.[1] ?? ''
+    expect(action).toContain('display: inline-block')
+    expect(action).toContain('padding: 6px 4px')
+    expect(action).not.toContain('display: inline;')
+    const banner = /\.toast\[data-banner-action\] \{([^}]*)\}/.exec(toastCss)?.[1] ?? ''
+    expect(banner).toContain('pointer-events: auto')
   })
 
   it('renders without an icon and cancels its timer on unmount', () => {

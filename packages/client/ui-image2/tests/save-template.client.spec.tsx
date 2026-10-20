@@ -256,6 +256,7 @@ describe('createImage2SavedTemplatesStore', () => {
 })
 
 const scrollIntoView = vi.fn()
+const scrollTo = vi.fn()
 
 function renderNotice(source: Image2TemplateSaveNoticeSource, dictionary: typeof zh | typeof en = zh) {
   const useSavedNotice = bindSnapshotSelector(source.hooks.savedNotice)
@@ -374,7 +375,7 @@ describe('save success notice', () => {
     view.focus()
     expect(document.activeElement).toBe(view)
     fireEvent.click(view)
-    expect(source.hooks.templateReveal.getSnapshot()).toMatchObject({ id: 'saved-1' })
+    expect(source.hooks.templateReveal.getSnapshot()).toMatchObject({ id: 'saved-1', seq: 2 })
     await waitFor(() => { expect(screen.queryByRole('status')).toBeNull() })
 
     const job = render(<Image2JobNode {...jobProps(saveTemplate)} />)
@@ -468,6 +469,24 @@ function renderDock(options: {
   return { store, focus, unmount: view.unmount.bind(view) }
 }
 
+function domRect(left: number, right: number): DOMRect {
+  return {
+    x: left, y: 0, left, top: 0, right, bottom: 48,
+    width: right - left, height: 48, toJSON: () => ({}),
+  } as DOMRect
+}
+
+/** Report one saved card outside a 320px track, then restore layout reads. */
+function stubCardBox(box: { left: number; right: number }): () => void {
+  const previous = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    if (this.getAttribute('data-image2-template-card') === 's-new') return domRect(box.left, box.right)
+    if (this.hasAttribute('data-image2-template-track')) return domRect(0, 320)
+    return domRect(0, 0)
+  }
+  return () => { HTMLElement.prototype.getBoundingClientRect = previous }
+}
+
 function motion(reduced: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: reduced && query === '(prefers-reduced-motion: reduce)',
@@ -480,10 +499,22 @@ function motion(reduced: boolean) {
   }))
 }
 
+describe('save success notice presses', () => {
+  it('locates when the press lands on the notice and not only on 查看', () => {
+    const source = createImage2TemplateSaveNotice()
+    source.report({ id: 'saved-1', title: '猫片' })
+    renderNotice(source)
+    fireEvent.click(screen.getByRole('status'))
+    expect(source.hooks.templateReveal.getSnapshot()).toMatchObject({ id: 'saved-1', seq: 2 })
+  })
+})
+
 describe('locating a just-saved template', () => {
   beforeEach(() => {
     scrollIntoView.mockClear()
+    scrollTo.mockClear()
     Element.prototype.scrollIntoView = scrollIntoView
+    HTMLElement.prototype.scrollTo = scrollTo
   })
 
   afterEach(() => {
@@ -501,9 +532,33 @@ describe('locating a just-saved template', () => {
     expect(card?.className.split(' ')).toContain(templateCss.flash)
     expect(card?.textContent).toContain('我的模板')
     expect(scrollIntoView).toHaveBeenCalledWith({
-      block: 'nearest', inline: 'nearest', behavior: 'smooth',
+      block: 'nearest', inline: 'nearest', behavior: 'auto',
     })
+    expect(scrollTo).not.toHaveBeenCalled()
     expect(dock.store.getSnapshot().templatesOpen).toBe(false)
+  })
+
+  it('pulls a snapped-back card into the track from either side', () => {
+    motion(false)
+    const restore = stubCardBox({ left: -180, right: -12 })
+    try {
+      const source = createImage2TemplateSaveNotice()
+      renderDock({ source, blank: true, generated: false })
+      act(() => { source.requestReveal('s-new') })
+      expect(scrollTo).toHaveBeenCalledWith({ left: -180, top: 0, behavior: 'auto' })
+    } finally {
+      restore()
+    }
+    scrollTo.mockClear()
+    const restoreRight = stubCardBox({ left: 900, right: 1068 })
+    try {
+      const source = createImage2TemplateSaveNotice()
+      renderDock({ source, blank: true, generated: false })
+      act(() => { source.requestReveal('s-new') })
+      expect(scrollTo).toHaveBeenCalledWith({ left: 748, top: 0, behavior: 'auto' })
+    } finally {
+      restoreRight()
+    }
   })
 
   it('opens Manage templates on the new row when the track is folded', () => {
@@ -518,8 +573,9 @@ describe('locating a just-saved template', () => {
     expect(row?.textContent).toContain('猫片')
     expect(row?.textContent).toContain('我的模板')
     expect(scrollIntoView).toHaveBeenCalledWith({
-      block: 'nearest', inline: 'nearest', behavior: 'smooth',
+      block: 'nearest', inline: 'nearest', behavior: 'auto',
     })
+    expect(scrollTo).not.toHaveBeenCalled()
   })
 
   it('does not flash when reduced motion is requested, and still scrolls', () => {

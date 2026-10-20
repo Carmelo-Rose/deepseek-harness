@@ -53,26 +53,44 @@ function highlightProps(on: boolean, base: string): {
 }
 
 /**
- * Scroll one just-saved card into view. Reduced motion scrolls without a
- * smooth animation.
+ * Scroll one just-saved card into view.
+ * The track uses horizontal scroll-snap. A smooth `scrollIntoView` can be
+ * snapped back to the previous card, so the function scrolls instantly and,
+ * when the card is still outside the track, sets the track's scroll offset.
  * @param root - the track or the manage list that contains the card.
  * @param attribute - the card or row's identifying attribute.
  * @param id - the saved template to locate.
+ * @returns false when that card is not in `root`.
  */
 function scrollImage2Template(
-  root: ParentNode,
+  root: HTMLElement,
   attribute: 'data-image2-template-card' | 'data-image2-template-row',
   id: string,
 ): boolean {
   const target = Array.from(root.querySelectorAll(`[${attribute}]`))
     .find(element => element.getAttribute(attribute) === id)
   if (target === undefined) return false
-  target.scrollIntoView({
-    block: 'nearest',
-    inline: 'nearest',
-    behavior: image2PrefersReducedMotion() ? 'auto' : 'smooth',
-  })
+  target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' })
+  if (attribute === 'data-image2-template-card') pullCardIntoTrack(root, target)
   return true
+}
+
+/**
+ * Move the track when snap left the card outside it.
+ * `scrollIntoView` has already run; this only corrects a remaining overflow.
+ * @param track - the horizontal card scroller.
+ * @param card - the card that should be visible.
+ */
+function pullCardIntoTrack(track: HTMLElement, card: Element): void {
+  const trackBox = track.getBoundingClientRect()
+  const cardBox = card.getBoundingClientRect()
+  const delta = cardBox.left < trackBox.left
+    ? cardBox.left - trackBox.left
+    : cardBox.right > trackBox.right
+      ? cardBox.right - trackBox.right
+      : 0
+  if (delta === 0) return
+  track.scrollTo({ left: track.scrollLeft + delta, top: track.scrollTop, behavior: 'auto' })
 }
 
 /** Host verbs behind the saved half of the template track. */

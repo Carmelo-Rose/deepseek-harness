@@ -10,7 +10,7 @@
   /* Above the 1000 the image lightbox backdrop uses: a failure reported while
      a preview is open must stay readable. */
   z-index: 1100;
-  /* Announcements never intercept clicks. */
+  /* Default announcements stay click-through. [data-banner-action] opts one in. */
   pointer-events: none;
   display: flex;
   align-items: center;
@@ -52,20 +52,31 @@
   min-width: 0;
 }
 
+/* Opt-in: one action owns presses on the banner, not only presses on its label.
+   The default banner stays click-through so a notice does not cover the page. */
+.toast[data-banner-action] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 .action {
-  display: inline;
-  padding: 0;
+  /* `inline` hit-tests the glyphs only. On a click-through banner, a press
+     beside the word falls through to the page and the action never runs. */
+  display: inline-block;
+  position: relative;
+  z-index: 1;
+  padding: 6px 4px;
+  margin: -6px 2px;
   border: 0;
   background: none;
   /* deepseek-400, brightened at the designer's request, reads as the action
      against the always-dark toast surface without an underline. */
   color: var(--dsw-static-deepseek-400);
   font: inherit;
+  line-height: inherit;
   cursor: pointer;
-  /* Breathing room where the action text meets the surrounding copy. */
-  margin-inline: 3px;
-  /* The banner surface stays click-through (`pointer-events: none` above);
-     only its action text takes the pointer. */
+  /* The banner surface stays click-through (`pointer-events: none` above)
+     unless it opts into banner activation; the action box always takes the pointer. */
   pointer-events: auto;
 }
 
