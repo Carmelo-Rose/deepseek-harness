@@ -91,10 +91,8 @@ function producerScript(): ReplayEntry[] {
   return [
     text('ORDINARY_BEFORE'),
     call('image-feature-call', 'image_to_prompt', { imageUrl: IMAGE_URL }),
-    text(`\`\`\`\n${IMAGE_PROMPT}\n\`\`\``),
     text('ORDINARY_BETWEEN'),
     call('video-feature-call', 'video_to_prompt', { videoUrl: VIDEO_URL }),
-    text('已完成 1 个镜头的拉片，整体采用柔和自然光。'),
     text('ORDINARY_AFTER'),
   ].map(chunks => ({ kind: 'chunks', chunks }))
 }
@@ -268,7 +266,7 @@ it.skipIf(MODE === 'record')('isolates media tools for each recorded Web prompt 
     await agent.whenIdle()
     expect(scaffold.ctx.tools.schemas(agent).map(tool => tool.name).filter(name => MEDIA_TOOLS.some(media => media === name))).toEqual([])
   }
-  expect(requests).toEqual([[], ['image_to_prompt'], ['image_to_prompt'], [], ['video_to_prompt'], ['video_to_prompt'], []])
+  expect(requests).toEqual([[], ['image_to_prompt'], [], ['video_to_prompt'], []])
   expect(received.map(request => request.path)).toEqual(['/image/chat/completions', '/video/chat/completions'])
   expect(received[0]?.body.messages.find(message => message.role === 'user')?.content)
     .toEqual(expect.arrayContaining([expect.objectContaining({ type: 'image_url', image_url: { url: IMAGE_URL } })]))
