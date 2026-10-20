@@ -137,7 +137,9 @@
       name: '@deepseek-ai/dsh-tool-image-to-prompt'
       config:
         toolFeature: image_to_prompt
-        apiKeyEnv: ARK_API_KEY
+        baseUrl: !!js process.env.VIDEO_VISION_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+        model: !!js process.env.IMAGE_VISION_MODEL || process.env.VIDEO_VISION_MODEL || 'qwen3.8-omni-flash'
+        apiKeyEnv: DASHSCOPE_API_KEY
 
     # The analysis service also supplies video reference remakes; its model
     # tool remains dormant until a video reverse-prompt request is claimed.
@@ -146,7 +148,7 @@
       config:
         toolFeature: video_to_prompt
         baseUrl: !!js process.env.VIDEO_VISION_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
-        model: !!js process.env.VIDEO_VISION_MODEL || 'qwen3.5-omni-plus'
+        model: !!js process.env.VIDEO_VISION_MODEL || 'qwen3.8-omni-flash'
         apiKeyEnv: DASHSCOPE_API_KEY
         supportsAudio: !!js process.env.VIDEO_VISION_SUPPORTS_AUDIO !== 'false'
 
