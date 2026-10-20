@@ -95,6 +95,9 @@ export type {
   PiAiThinkingFormat,
 } from './catalog.ts'
 
+/** What a route derives its `prompt_cache_key` routing hint from. */
+export type PromptCacheKeyMode = 'prefix' | 'session'
+
 /** Configuration for one pi-ai provider route; the `providers` dict key IS the route. */
 export interface PiAiProviderProfile {
   /** Credential reference (environment-variable name) resolved per request through `ctx.credentials`. */
@@ -163,6 +166,17 @@ export interface PiAiProviderProfile {
   thinkingBudgets?: ThinkingBudgets
   /** Prompt-cache retention preference. */
   cacheRetention?: CacheRetention
+  /**
+   * Send a stable `prompt_cache_key` on `openai-completions` requests so a
+   * gateway that routes by it (Volcengine Ark's implicit cache) can send
+   * requests that share a prefix to the instance already holding it.
+   * `prefix` derives the key from the system prompt and tool declarations, so
+   * every new session of one agent shape reuses the prefix an earlier session
+   * warmed — the cold first request of a fresh session otherwise recomputes
+   * the whole prefix on a random instance. `session` keys by Harness session
+   * instead, keeping each conversation on its own instance. Omitted sends none.
+   */
+  promptCacheKey?: PromptCacheKeyMode
   /** Streaming transport preference. */
   transport?: Transport
   /** HTTP/provider SDK timeout in milliseconds. */
@@ -349,6 +363,7 @@ const profile = z.object({
   reasoning: z.union(THINKING_LEVELS),
   thinkingBudgets,
   cacheRetention: z.union(['none', 'short', 'long']),
+  promptCacheKey: z.union(['prefix', 'session']),
   transport: z.union(['sse', 'websocket', 'websocket-cached', 'auto']),
   timeoutMs: z.natural(),
   websocketConnectTimeoutMs: z.natural(),

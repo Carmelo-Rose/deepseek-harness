@@ -26,6 +26,7 @@
  * @module dsh-llm-pi-ai/adapter
  */
 
+import { createHash } from 'node:crypto'
 import type {
   Api,
   AuthContext,
@@ -71,6 +72,43 @@ const ANTHROPIC_TOOL_UPDATE_PLACEHOLDER: ToolSchema = {
   name: 'DeferredToolPlaceholder',
   description: 'Reserved placeholder that keeps deferred tool loading active; never call this tool.',
   parameters: { type: 'object', properties: {} },
+}
+
+/**
+ * The `prompt_cache_key` routing hint for one request, or undefined when the
+ * profile asks for none.
+ *
+ * `prefix` hashes what the provider caches first — the leading system prompt
+ * text and the tool declarations — and nothing session-specific: message ids
+ * differ per session, so only content is hashed. Two sessions of the same
+ * agent shape therefore carry the same key and reach the instance that already
+ * holds their shared prefix; a different prompt or tool set carries a different
+ * key by construction.
+ */
+function promptCacheKeyOf(
+  mode: ResolvedPiAiProviderProfile['promptCacheKey'],
+  options: GenerateOptions,
+  model: Model<Api>,
+): string | undefined {
+  if (mode === 'session') return options.sessionId === undefined ? undefined : String(options.sessionId)
+  if (mode !== 'prefix') return undefined
+  const system: unknown[] = []
+  for (const message of options.messages) {
+    if (message.role !== 'system') break
+    system.push(message.content)
+  }
+  const digest = createHash('sha256')
+    .update(JSON.stringify([model.provider, model.id, options.system ?? null, system, options.tools ?? []]))
+    .digest('hex')
+  return `dsh-${digest.slice(0, 32)}`
+}
+
+/** Add the routing hint to a Chat Completions payload that does not already carry one. */
+function withPromptCacheKey(payload: unknown, key: string): unknown {
+  // pi-ai writes the field as an explicit `undefined` when it sets none.
+  if (typeof payload !== 'object' || payload === null) return undefined
+  if ((payload as { prompt_cache_key?: unknown }).prompt_cache_key !== undefined) return undefined
+  return { ...payload, prompt_cache_key: key }
 }
 
 /** One resolution's frozen view: the profiles and the collection built from them. */
@@ -368,6 +406,9 @@ export class PiAiAdapter extends LlmAdapter {
     const profile = this.profileOf(snapshot, options.provider)
     const model = this.modelOf(snapshot, options.provider, options.model)
     const updates = conversationUpdates(model)
+    const promptCacheKey = model.api === 'openai-completions'
+      ? promptCacheKeyOf(profile.promptCacheKey, options, model)
+      : undefined
     // pi-ai collapses Anthropic tool updates without an initially active declaration.
     const tools = options.tools ?? []
     const needsPlaceholder = model.api === 'anthropic-messages' && updates.toolUpdate === 'in-history'
@@ -421,6 +462,10 @@ export class PiAiAdapter extends LlmAdapter {
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
+        ...promptCacheKey === undefined ? {} : {
+          // Only Chat Completions carries it here; pi-ai already keys the other protocols itself.
+          onPayload: (payload: unknown) => withPromptCacheKey(payload, promptCacheKey),
+        },
         signal: watchdog.signal,
         // Profile headers are deployment-owned; attribution names are
         // Harness-owned and therefore win collisions.
