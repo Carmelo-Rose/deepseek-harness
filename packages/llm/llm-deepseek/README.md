@@ -56,7 +56,7 @@ A request selects the route with `provider: deepseek-official`; the model id pas
 |---|---|---|
 | `baseURL` | `https://api.deepseek.com/anthropic` | Explicit value, then `$DEEPSEEK_BASE_URL`, then the official root |
 | `thinking` | `enabled` | Deployment policy; `disabled` locks every request to `off` |
-| `reasoningEffort` | `high` | Default effort: `off`, `low`, `high`, or `max` |
+| `reasoningEffort` | `high` | Default effort: `off`, `low`, `high`, or `max`; explicit value, then `$DEEPSEEK_REASONING_EFFORT`, then `high` |
 | `maxTokens` | `256,000` | Per-request output cap; a model's own cap and explicit request values win |
 | `defaultContextWindow` | `1,000,000` | Capacity fallback for models without an exact value |
 | `models` | V4.1 Flash + V4 Pro | Advisory catalog shown by discovery consumers |
@@ -100,7 +100,7 @@ Cached ids are scoped by endpoint and credential, refreshed before expiry, inval
 
 Files mode bounds retained request versions by `maxRequestFilesBytes` and `maxImagesPerRequest`; inline fallback has its own base64 budget. Both remove an oldest prefix in configured byte or count quanta. Each omitted image gets its own model-visible placeholder with its display name or attachment id and, when available, normalized dimensions, media type, and current read-only path. The stepped high-watermark policy avoids rewriting an old request prefix after every new image.
 
-`reasoningEffort` selects the advertised default. Exact-model metadata lists `off`, `low`, `high`, and `max` in increasing effort order with selection guidance when deployment policy permits thinking. `low`, `high`, and `max` enable thinking and serialize as `output_config.effort`, while adapter-owned `off` sends `thinking.type: disabled` instead. An unsupported value fails with `UNSUPPORTED_REASONING_EFFORT` before network I/O, and `thinking: disabled` rejects any non-`off` effort at plugin load. The adapter forwards an explicit `temperature`; DeepSeek accepts it with thinking enabled but ignores its value in that mode.
+`reasoningEffort` selects the advertised default. Exact-model metadata lists `off`, `low`, `high`, and `max` in increasing effort order with selection guidance when deployment policy permits thinking. `low`, `high`, and `max` enable thinking and serialize as `output_config.effort`, while adapter-owned `off` sends `thinking.type: disabled` instead. An unsupported value fails with `UNSUPPORTED_REASONING_EFFORT` before network I/O, and `thinking: disabled` rejects any non-`off` effort at plugin load. Without a configured `reasoningEffort`, `$DEEPSEEK_REASONING_EFFORT` from any environment layer supplies the default; a value outside the four efforts fails at plugin load, and `thinking: disabled` ignores the variable. A launcher can therefore set one effort for many profiles without rewriting their entries. Because the result is the adapter default, conversations that never chose an effort follow it on their next request, while an explicit session or entry selection keeps its own. The adapter forwards an explicit `temperature`; DeepSeek accepts it with thinking enabled but ignores its value in that mode.
 
 ### Dynamic configuration
 
