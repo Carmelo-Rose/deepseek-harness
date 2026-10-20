@@ -76,7 +76,8 @@ export async function orderHatDetails(
       response = await fetch(config.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
         method: 'POST', redirect: 'error',
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
-        body: JSON.stringify({ model: config.model, max_tokens: cloud.config.sourceVisionMaxTokens, messages: [
+        body: JSON.stringify({ model: config.model, max_tokens: cloud.config.sourceVisionMaxTokens,
+          ...(config.disableThinking === true ? { thinking: { type: 'disabled' } } : {}), messages: [
           { role: 'system', content: INSTRUCTION },
           { role: 'user', content: [
             { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.toString('base64') } },

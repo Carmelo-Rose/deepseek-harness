@@ -142,6 +142,7 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `angleVisionApiKeyEnv` | `DEEPSEEK_API_KEY` | Environment variable holding the DeepSeek API key. |
 | `angleVisionMinConfidence` | `0.7` | Keep WhiteField V1 below this vision confidence. |
 | `angleVisionTimeoutMs` | `30000` | Per-frame vision call timeout (ms). |
+| `angleVisionDisableThinking` | `false` | Send `thinking: {type: "disabled"}` on whole-product and hat-part classifier requests. Turn on for DeepSeek reasoning models such as `deepseek-flash`, whose reasoning otherwise consumes `cloudMainSourceVisionMaxTokens` and leaves an empty answer. |
 | `angleReferenceRoot` | omitted | Root of `slot1`–`slot6` reference folders (e.g. `…/测试222`); enables local prototype matching when set. |
 | `anglePrototypeEnabled` | `true` | Whether to prototype-match before vision. |
 | `anglePrototypeMinMargin` | `0.02` | Minimum top1−top2 cosine margin before falling through to vision. |

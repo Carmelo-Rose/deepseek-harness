@@ -27,6 +27,49 @@ describe('cloud full/detail source vision', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('sends thinking:disabled only when the config opts in', async () => {
+    vi.stubEnv(config.apiKeyEnv, 'test-key')
+    const bodies: unknown[] = []
+    const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'))
+      return Response.json({ choices: [{ message: { content: '{"kind":"full","confidence":0.95,"reason":"完整"}' } }] })
+    })
+    vi.stubGlobal('fetch', fetch)
+    const signal = new AbortController().signal
+    await classifyCloudMainSource(config, Buffer.from('reference'), signal, 256, 'image/jpeg')
+    await classifyCloudMainSource({ ...config, disableThinking: true }, Buffer.from('reference'), signal, 256, 'image/jpeg')
+    expect(bodies[0]).not.toHaveProperty('thinking')
+    expect(bodies[1]).toMatchObject({ thinking: { type: 'disabled' }, max_tokens: 256 })
+  })
+
+  it('retries once when the token budget ran out before any content', async () => {
+    vi.stubEnv(config.apiKeyEnv, 'test-key')
+    const truncated = () => Response.json({ choices: [{ message: { content: '' }, finish_reason: 'length' }] })
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(truncated())
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"kind":"full","confidence":0.9,"reason":"完整"}' }, finish_reason: 'stop' }] }))
+    vi.stubGlobal('fetch', fetch)
+    const signal = new AbortController().signal
+    await expect(classifyCloudMainSource(config, Buffer.from('reference'), signal, 256, 'image/jpeg'))
+      .resolves.toMatchObject({ kind: 'full' })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    fetch.mockClear().mockImplementation(async () => truncated())
+    const result = await classifyCloudMainSource(config, Buffer.from('reference'), signal, 256, 'image/jpeg')
+    expect(result).toMatchObject({ kind: 'unknown', confidence: 0 })
+    expect(result.reason).toContain('ran out of tokens before answering')
+    expect(result.reason).not.toContain('invalid classification JSON')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not retry an empty answer that was not cut off by the token limit', async () => {
+    vi.stubEnv(config.apiKeyEnv, 'test-key')
+    const fetch = vi.fn(async () => Response.json({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }))
+    vi.stubGlobal('fetch', fetch)
+    const result = await classifyCloudMainSource(config, Buffer.from('reference'), new AbortController().signal, 256, 'image/jpeg')
+    expect(result.reason).toContain('invalid classification JSON')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps detail crops excluded and converts low-confidence decisions to manual selection', async () => {
     vi.stubEnv(config.apiKeyEnv, 'test-key')
     const fetch = vi.fn().mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"kind":"detail","confidence":0.9,"reason":"局部刺绣"}' } }] }))

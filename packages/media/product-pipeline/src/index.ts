@@ -268,6 +268,8 @@ export interface Config {
   angleVisionMinConfidence?: number
   /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
   angleVisionTimeoutMs?: number
+  /** Send `thinking: {type: 'disabled'}` on the whole-product and hat-part classifier requests. Defaults to false; turn on for DeepSeek reasoning models. */
+  angleVisionDisableThinking?: boolean
   /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
   anglePrototypeEnabled?: boolean
   /** Absolute path to `slot1`–`slot6` reference folders (e.g. `…/测试222`). */
@@ -332,6 +334,7 @@ export const Config: Schema<Config> = z.object({
   angleVisionApiKeyEnv: z.string().default(DEFAULT_ANGLE_VISION_API_KEY_ENV).description('Environment variable holding the Ark API key.'),
   angleVisionMinConfidence: z.number().min(0).max(1).default(DEFAULT_ANGLE_VISION_MIN_CONFIDENCE).description('Minimum vision confidence before V2.5 compose.'),
   angleVisionTimeoutMs: z.number().step(1).min(1).default(DEFAULT_ANGLE_VISION_TIMEOUT_MS).description('Per-frame vision call budget in milliseconds.'),
+  angleVisionDisableThinking: z.boolean().default(false).description('Send thinking:{type:disabled} on the whole-product and hat-part classifier requests so a reasoning model cannot spend the response-token budget before answering.'),
   anglePrototypeEnabled: z.boolean().default(true).description('When true, match unannotated frames against angleReferenceRoot before Ark vision.'),
   angleReferenceRoot: z.string().description('Absolute path to slot1–slot6 reference folders. No default: prototype matching stays disabled until set.'),
   anglePrototypeMinMargin: z.number().min(0).default(DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN).description('Minimum top1−top2 prototype cosine margin before Ark vision.'),
@@ -502,6 +505,7 @@ function resolveConfig(config: Config): ResolvedConfig {
       apiKeyEnv: config.angleVisionApiKeyEnv ?? DEFAULT_ANGLE_VISION_API_KEY_ENV,
       minConfidence: config.angleVisionMinConfidence ?? DEFAULT_ANGLE_VISION_MIN_CONFIDENCE,
       timeoutMs: config.angleVisionTimeoutMs ?? DEFAULT_ANGLE_VISION_TIMEOUT_MS,
+      disableThinking: config.angleVisionDisableThinking ?? false,
     },
     anglePrototype: resolveAnglePrototypeConfig({
       anglePrototypeEnabled: config.anglePrototypeEnabled,
