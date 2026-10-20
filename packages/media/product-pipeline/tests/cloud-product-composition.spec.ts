@@ -166,7 +166,7 @@ describe('cloud product REAL Loader composition', () => {
   it('marks main-only all-failed as failed through both Remote and job_output', async () => {
     const f = await fixture()
     f.mode('failed')
-    const ctx = await f.boot()
+    const ctx = await f.boot({ cloudMainFailedTaskRetries: 0 })
     const owner = await f.owner(ctx)
     const started = await ctx.productPipeline.start({ sessionId: owner.id, relativePath: 'p1', workflowId: 'product-main', range: 'main' })
     if (!started.ok) throw new Error('expected Remote admission')
@@ -180,6 +180,19 @@ describe('cloud product REAL Loader composition', () => {
           { branch: 'sku', status: 'not-selected' }, { branch: 'images', status: 'not-selected' }] })
     })
     expect(f.generated).toHaveLength(1)
+  })
+
+  it('submits a replacement task for each vendor failure up to the retry limit before settling failed', async () => {
+    const f = await fixture()
+    f.mode('failed')
+    const ctx = await f.boot({ cloudMainFailedTaskRetries: 1, cloudMainFailedTaskRetryDelayMs: 0 })
+    const owner = await f.owner(ctx)
+    const started = await ctx.productPipeline.start({ sessionId: owner.id, relativePath: 'p1', workflowId: 'product-main', range: 'main' })
+    if (!started.ok) throw new Error('expected Remote admission')
+    expect((await ctx.jobs.wait(JobId(started.value.jobId), 10_000, owner.id)).status).toBe('failed')
+    const output = await f.execute(ctx, owner, 'job_output', { job_id: started.value.jobId })
+    expect(text(output)).toContain('主图失败 1 张')
+    expect(f.generated).toHaveLength(2)
   })
 
   it('generates with a model an entitlement policy would refuse, and never consults the policy', async () => {

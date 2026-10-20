@@ -582,6 +582,7 @@ describe('imageGeneration error classification', () => {
     expect(snapshot.slots[0]?.errorSource).toBe('vendor')
     expect(snapshot.slots[0]?.error).toBe('图片生成请求被供应商拒绝（HTTP 422）')
     expect(snapshot.slots[0]?.errorDetail).toBe('invalid aspect ratio')
+    expect(snapshot.slots[0]?.errorRaw).toBe('{"error":"invalid aspect ratio"}')
   })
 
   it('classifies a non-JSON HTTP failure as vendor with no detail', async () => {
@@ -593,6 +594,7 @@ describe('imageGeneration error classification', () => {
     expect(snapshot.slots[0]?.errorSource).toBe('vendor')
     expect(snapshot.slots[0]?.error).toBe('图片生成服务返回 HTTP 503')
     expect(snapshot.slots[0]?.errorDetail).toBeUndefined()
+    expect(snapshot.slots[0]?.errorRaw).toBeUndefined()
   })
 
   it('classifies an unreachable generate endpoint as vendor', async () => {
@@ -1157,5 +1159,34 @@ describe('imageGeneration high-definition sizing', () => {
       imageSize: '8K' as never,
     }).result).rejects.toThrow(/imageSize must be one of 1K \/ 2K \/ 4K/u)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('imageGeneration raw vendor failure body', () => {
+  const FAILED_BODY = '{"status":"failed","error":"excessive system load"}'
+
+  it('keeps the raw body of a task the vendor declares failed beside its extracted message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
+      ? jsonResponse({ id: 'failed-task' }) : jsonResponse({ status: 'failed', error: 'excessive system load' })))
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async', maxAttempts: 1 }).result
+    expect(snapshot.slots[0]).toMatchObject({
+      status: 'failed', taskId: 'failed-task', errorCode: 'vendor-task-failed',
+      errorDetail: 'excessive system load', errorRaw: FAILED_BODY,
+    })
+  })
+
+  it('truncates an oversized raw failure body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
+      ? jsonResponse({ id: 'long-task' }) : jsonResponse({ status: 'failed', error: 'x'.repeat(3_000) })))
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async', maxAttempts: 1 }).result
+    const raw = snapshot.slots[0]?.errorRaw
+    expect(raw).toHaveLength(2_001)
+    expect(raw?.endsWith('…')).toBe(true)
+  })
+
+  it('keeps the raw body of a resumed task the vendor declares failed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ status: 'failed', error: 'excessive system load' })))
+    const snapshot = await ctx.imageGeneration.resume({ taskId: 'task-9', model: 'gpt-image-2.5' }).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: 'task-9', errorRaw: FAILED_BODY })
   })
 })

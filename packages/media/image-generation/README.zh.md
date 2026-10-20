@@ -36,6 +36,8 @@ kind: "package-reference"
 
 每个槽位最多提交 `maxAttempts` 次厂商请求；单次请求可以覆盖 `maxAttempts` 和 `replyType`，不改变服务配置。厂商返回任务 ID 后，轮询或下载失败都不会再次提交 generate 请求。正常轮询使用 `pollIntervalMs`；瞬时传输、HTTP 或无效响应失败会退避，最长间隔为 `pollBackoffMaxMs`。generate、轮询、响应体读取和下载共用一个截止时间。软取消阻止下一次提交或尚未启动的槽位，已经接单的任务继续完成。结果字节经 `ctx.attachments.saveImage` 提交，使用独立的保存重试循环；超出附件准入限制的图片按准入错误判定该槽失败。
 
+厂商导致失败的槽位，把厂商自己的消息保存在 `errorDetail`，并把厂商返回的原始 JSON 失败体（截断到 2000 个代码单元）保存在 `errorRaw`；HTTP 拒绝和厂商报告为 `failed` 的任务都适用。厂商返回非 JSON 响应体或失败来自本地时，不存在 `errorRaw`。
+
 `./slot-result` 子路径导出 `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)`，供消费方先判定槽失败后投影错误字段。它会省略不存在的厂商详情字段，且不持有可变状态。
 
 新生成在加载参考图或提交供应商之前，将解析后的模型和基础 URL 传入 `image-generation/admit` waterfall。准入拒绝会使运行结果拒绝兑现，不发送生成请求；每个监听器通过 `next()` 委托。[`grsai-model-status`](../grsai-model-status/README.zh.md)可选地使用此钩子阻止公告维护的线路。`resume` 收集已有供应商任务，不经过新生成准入。

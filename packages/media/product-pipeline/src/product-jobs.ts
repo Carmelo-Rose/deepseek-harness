@@ -26,6 +26,8 @@ const cloudConfigSchema = z.object({
   imageSize: z.enum(['1K', '2K', '4K']).optional(),
   quality: z.enum(['auto', 'low', 'medium', 'high', 'xhigh', 'max']).optional(),
   outputSize: z.number().int().positive().optional(),
+  failedTaskRetries: z.number().int().nonnegative().optional(),
+  failedTaskRetryDelayMs: z.number().int().nonnegative().optional(),
   referenceMaxEdge: z.number().int().positive(), referenceJpegQuality: z.number().int().min(1).max(100),
   sourceVisionMaxTokens: z.number().int().positive(), classificationVersion: z.string(),
   classifier: z.object({ enabled: z.boolean(), baseUrl: z.string(), model: z.string(), apiKeyEnv: z.string(),

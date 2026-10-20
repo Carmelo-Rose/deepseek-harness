@@ -51,7 +51,7 @@ Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路
 
 云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2-vip`，`cloudMainImageSize` 2K 档）请求一张 1:1 图，保存为 `cloudMainOutputSize`（默认 1440×1440）PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
 
-商品套图不受账号模型白名单和每日图片额度限制：Host 不查询 `entitlementPolicy`，云端生成器接受的任何型号都可以配置。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。时限不会重置；失败或取消后仍保留已交付文件的哈希记录。
+商品套图不受账号模型白名单和每日图片额度限制：Host 不查询 `entitlementPolicy`，云端生成器接受的任何型号都可以配置。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。厂商自己把已接单任务报告为失败时，该原图在 `cloudMainFailedTaskRetryDelayMs` 之后最多获得 `cloudMainFailedTaskRetries` 个替换任务；每个替换任务都重复新提交的所有者检查、模型输入日志和检查点，等待会超过作业时限时不再启动替换任务。每个失败任务连同厂商消息和原始 JSON 失败体保存在检查点的 `failureLog`，最终失败会报告已重试次数。这些字段出现之前冻结的作业从不重试。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。时限不会重置；失败或取消后仍保留已交付文件的哈希记录。
 
 原所属会话可在重启后通过 `job_output` 再次读取终态商品结果。持久读取标记不会移除结果；完成通知在交付到 Session 后另行确认。
 
@@ -111,6 +111,8 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `cloudMainImageSize` | `gpt-image-2-vip` 为 `2K`，其他型号不设 | 每次新云端主图请求携带的厂商尺寸档（`1K`/`2K`/`4K`）。 |
 | `cloudMainQuality` | `gpt-image-2-vip` 为 `medium`，其他型号不设 | 每次新云端主图请求携带的厂商算力档。 |
 | `cloudMainOutputSize` | `1440` | 云端主图保存 PNG 的正方形边长（像素）。 |
+| `cloudMainFailedTaskRetries` | `2` | 厂商把已接单任务报告为失败后，每张原图最多再提交的新云端任务数；`0` 关闭重试。 |
+| `cloudMainFailedTaskRetryDelayMs` | `10000` | 每次此类重试前的等待毫秒数。 |
 | `cloudMainPromptVersion` | `cloud-reference-v1` | 持久保存的云端提示词版本。 |
 | `cloudMainPrompt / cloudMainHatPrompt` | packaged prompts | 通用商品与帽子精修提示词。 |
 | `cloudMainConcurrency` | `2` | 云端主图并发槽数，最大 8。 |

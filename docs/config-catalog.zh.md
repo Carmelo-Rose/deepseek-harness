@@ -2965,6 +2965,10 @@ export interface Config {
   cloudMainQuality?: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
   /** Square delivery edge in pixels; defaults to 1440. */
   cloudMainOutputSize?: number
+  /** New cloud tasks submitted per original after the vendor reports one as failed; defaults to 2, 0 disables the retry. */
+  cloudMainFailedTaskRetries?: number
+  /** Wait in milliseconds before each such retry; defaults to 10000. */
+  cloudMainFailedTaskRetryDelayMs?: number
   /** Cloud prompt revision persisted with every task. */
   cloudMainPromptVersion?: string
   /** Complete product-neutral refinement prompt. */

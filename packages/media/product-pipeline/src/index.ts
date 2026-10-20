@@ -143,6 +143,10 @@ export interface Config {
   cloudMainQuality?: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
   /** Square delivery edge in pixels; defaults to 1440. */
   cloudMainOutputSize?: number
+  /** New cloud tasks submitted per original after the vendor reports one as failed; defaults to 2, 0 disables the retry. */
+  cloudMainFailedTaskRetries?: number
+  /** Wait in milliseconds before each such retry; defaults to 10000. */
+  cloudMainFailedTaskRetryDelayMs?: number
   /** Cloud prompt revision persisted with every task. */
   cloudMainPromptVersion?: string
   /** Complete product-neutral refinement prompt. */
@@ -290,6 +294,8 @@ export const Config: Schema<Config> = z.object({
   cloudMainImageSize: z.union(['1K', '2K', '4K']).description('Vendor size tier; defaults to 2K for gpt-image-2-vip.'),
   cloudMainQuality: z.union(['auto', 'low', 'medium', 'high', 'xhigh', 'max']).description('Vendor compute-quality tier; defaults to medium for gpt-image-2-vip.'),
   cloudMainOutputSize: z.number().step(1).min(256).max(4096).default(1440).description('Square cloud main delivery edge in pixels.'),
+  cloudMainFailedTaskRetries: z.number().step(1).min(0).max(5).default(2).description('New cloud tasks per original after the vendor reports one failed; 0 disables the retry.'),
+  cloudMainFailedTaskRetryDelayMs: z.number().step(1).min(0).max(300_000).default(10_000).description('Wait in milliseconds before each failed-task retry.'),
   cloudMainPromptVersion: z.string().min(1).default('cloud-reference-v1').description('Frozen cloud prompt revision.'),
   cloudMainPrompt: z.string().min(1).default(CLOUD_MAIN_PRODUCT_PROMPT).description('Product-neutral cloud refinement prompt.'),
   cloudMainHatPrompt: z.string().min(1).default(CLOUD_MAIN_HAT_PROMPT).description('Approved hat cloud refinement prompt.'),
@@ -464,6 +470,8 @@ function resolveConfig(config: Config): ResolvedConfig {
       ...(cloudMainImageSize === undefined ? {} : { imageSize: cloudMainImageSize }),
       ...(cloudMainQuality === undefined ? {} : { quality: cloudMainQuality }),
       outputSize: config.cloudMainOutputSize ?? 1440,
+      failedTaskRetries: config.cloudMainFailedTaskRetries ?? 2,
+      failedTaskRetryDelayMs: config.cloudMainFailedTaskRetryDelayMs ?? 10_000,
       promptVersion: config.cloudMainPromptVersion ?? 'cloud-reference-v1',
       prompt: config.cloudMainPrompt ?? CLOUD_MAIN_PRODUCT_PROMPT,
       concurrency: config.cloudMainConcurrency ?? 2,

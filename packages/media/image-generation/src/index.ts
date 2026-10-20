@@ -266,6 +266,8 @@ export interface ImageGenerationSlot {
   errorSource?: ImageGenerationErrorSource
   /** The vendor's own raw rejection text, present only when its response body carried one. */
   errorDetail?: string
+  /** The vendor's raw failure response body as JSON, truncated to 2000 UTF-16 code units; present only when the vendor answered with a JSON body. */
+  errorRaw?: string
   /** Machine-readable failure identity; an unknown submission must not be automatically re-submitted. */
   errorCode?: ImageGenerationErrorCode
   /**
@@ -455,10 +457,12 @@ function callerAbortError(signal: AbortSignal): Error {
  */
 class VendorFailure extends Error {
   readonly detail?: string
-  constructor(message: string, detail?: string, readonly code: ImageGenerationErrorCode = 'vendor-rejected') {
+  readonly raw?: string
+  constructor(message: string, detail?: string, readonly code: ImageGenerationErrorCode = 'vendor-rejected', raw?: string) {
     super(message)
     this.name = 'VendorFailure'
     if (detail !== undefined) this.detail = detail
+    if (raw !== undefined) this.raw = raw
   }
 }
 
@@ -487,6 +491,7 @@ interface ClassifiedFailure {
   readonly message: string
   readonly source: ImageGenerationErrorSource
   readonly detail?: string
+  readonly raw?: string
   readonly code?: ImageGenerationErrorCode
 }
 
@@ -500,7 +505,11 @@ interface ClassifiedFailure {
  */
 function classifyFailure(error: unknown): ClassifiedFailure {
   if (error instanceof VendorFailure) {
-    return { message: error.message, source: 'vendor', code: error.code, ...error.detail === undefined ? {} : { detail: error.detail } }
+    return {
+      message: error.message, source: 'vendor', code: error.code,
+      ...error.detail === undefined ? {} : { detail: error.detail },
+      ...error.raw === undefined ? {} : { raw: error.raw },
+    }
   }
   if (error instanceof TaskCheckpointFailure) return { message: error.message, source: 'local', code: 'task-checkpoint-failed' }
   return { message: error instanceof Error ? error.message : String(error), source: 'local' }
@@ -593,6 +602,19 @@ function extractTaskId(data: Record<string, unknown>): string | undefined {
 /** Extract the vendor's own rejection text from an error response body, across its documented field spellings. */
 function extractVendorErrorMessage(data: Record<string, unknown>): string | undefined {
   return stringAt(data, 'error') ?? stringAt(data, 'message') ?? nestedString(data, 'error', 'message')
+}
+
+/** Longest raw vendor failure body kept on a slot, in UTF-16 code units. */
+const RAW_FAILURE_LIMIT = 2000
+
+/**
+ * Keep one vendor failure response body verbatim for diagnosis, bounded in size.
+ * @param data - parsed JSON object the vendor answered with.
+ * @returns its JSON text, cut at 2000 UTF-16 code units with a trailing `…` when longer.
+ */
+function rawVendorBody(data: Record<string, unknown>): string {
+  const text = JSON.stringify(data)
+  return text.length <= RAW_FAILURE_LIMIT ? text : `${text.slice(0, RAW_FAILURE_LIMIT)}…`
 }
 
 /** Substrings that mark a vendor rejection as a content-safety block, matched case-insensitively. */
@@ -890,6 +912,7 @@ export class ImageGenerationService extends Service {
     delete slot.error
     delete slot.errorSource
     delete slot.errorDetail
+    delete slot.errorRaw
     delete slot.errorCode
   }
 
@@ -902,6 +925,8 @@ export class ImageGenerationService extends Service {
     else delete slot.errorCode
     if (failure.detail !== undefined) slot.errorDetail = failure.detail
     else delete slot.errorDetail
+    if (failure.raw !== undefined) slot.errorRaw = failure.raw
+    else delete slot.errorRaw
   }
 
   /** Drive one slot through vendor attempts and persistence to a terminal state. */
@@ -1046,7 +1071,8 @@ export class ImageGenerationService extends Service {
     }
     if (!response.ok || data === null) {
       const vendorMessage = data === null ? undefined : extractVendorErrorMessage(data)
-      throw new VendorFailure(vendorFailureMessage(response.status, vendorMessage), vendorMessage)
+      throw new VendorFailure(vendorFailureMessage(response.status, vendorMessage), vendorMessage, 'vendor-rejected',
+        data === null ? undefined : rawVendorBody(data))
     }
     const taskId = extractTaskId(data)
     if (taskId !== undefined) await onTask(taskId)
@@ -1103,7 +1129,7 @@ export class ImageGenerationService extends Service {
       }
       if (response.ok && result?.status === 'failed') {
         const detail = extractVendorErrorMessage(result)
-        throw new VendorFailure(detail ?? '图片生成任务失败', detail, 'vendor-task-failed')
+        throw new VendorFailure(detail ?? '图片生成任务失败', detail, 'vendor-task-failed', rawVendorBody(result))
       }
       if (!response.ok || result === null) {
         if (once) break

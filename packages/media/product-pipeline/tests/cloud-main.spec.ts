@@ -8,7 +8,7 @@ import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type {
   ImageGenerationRequest, ImageGenerationResumeRequest, ImageGenerationRunOptions,
-  ImageGenerationRun, ImageGenerationSnapshot,
+  ImageGenerationRun, ImageGenerationSlot, ImageGenerationSnapshot,
 } from '@deepseek-ai/dsh-image-generation'
 import {
   CLOUD_MAIN_HAT_PROMPT, cloudMainCheckpointSchema, runCloudMainBranch,
@@ -422,5 +422,153 @@ describe('durable cloud storage faults', () => {
     expect(f.generate).toHaveBeenCalledTimes(1)
     expect(f.resume).not.toHaveBeenCalled()
     expect(charges.size).toBe(1)
+  })
+})
+
+describe('cloud failed task retries', () => {
+  const RAW = '{"status":"failed","error":"generate failed"}'
+
+  const failed = (taskId: string, patch: Partial<ImageGenerationSlot> = {}): ImageGenerationSnapshot => ({
+    slots: [{
+      index: 0, status: 'failed', attempt: 1, taskId, error: 'generate failed', errorSource: 'vendor',
+      errorCode: 'vendor-task-failed', errorDetail: 'generate failed', errorRaw: RAW, ...patch,
+    }],
+    succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+  })
+
+  /** Generate stub: each call accepts `task-N` and then settles as the matching outcome; later calls succeed. */
+  function scripted(f: Awaited<ReturnType<typeof fixture>>, outcomes: readonly (ImageGenerationSnapshot | 'ok')[]) {
+    let call = 0
+    return vi.fn((_request: ImageGenerationRequest, options?: ImageGenerationRunOptions): ImageGenerationRun => {
+      const outcome = outcomes[call] ?? 'ok'
+      call += 1
+      const taskId = `task-${String(call)}`
+      return {
+        result: Promise.resolve().then(async (): Promise<ImageGenerationSnapshot> => {
+          await options?.onTaskAccepted?.({ slotIndex: 0, taskId, model: 'gpt-image-2.5', deadline: f.deadline })
+          if (outcome !== 'ok') return outcome
+          return { slots: [{ index: 0, status: 'succeeded', attempt: 1, image: f.output, taskId }], succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5' }
+        }),
+        cancel() {},
+      }
+    })
+  }
+
+  const retrying = (f: Awaited<ReturnType<typeof fixture>>, generate: ReturnType<typeof scripted>, retries: number, delay = 0) => ({
+    config: { ...f.cloud.config, failedTaskRetries: retries, failedTaskRetryDelayMs: delay },
+    vendor: { generate, resume: f.resume },
+  })
+
+  it('submits a replacement task after the vendor declares one failed and keeps the vendor answer', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [failed('task-1')])
+    const assertOwnerActive = vi.fn()
+    const result = await f.run({ ...retrying(f, generate, 1), assertOwnerActive })
+    expect(result.failedMain).toEqual([])
+    expect(result.records[0]).toMatchObject({ stem: 'rear', attempts: 2, taskId: 'task-2' })
+    expect(generate).toHaveBeenCalledTimes(2)
+    expect(f.onModelInput).toHaveBeenCalledTimes(3)
+    expect(assertOwnerActive).toHaveBeenCalledTimes(3)
+    expect(f.consume).toHaveBeenCalledTimes(1)
+    const checkpoint = f.saved.get('rear')
+    expect(checkpoint).toMatchObject({
+      state: 'published', attempts: 2,
+      failureLog: [{
+        attempt: 1, taskId: 'task-1', error: 'generate failed', errorSource: 'vendor', errorCode: 'vendor-task-failed',
+        errorDetail: 'generate failed', errorRaw: RAW,
+      }],
+    })
+    expect(checkpoint).not.toHaveProperty('reason')
+  })
+
+  it('reports the retry count with the vendor reason once the retries are spent', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [failed('task-1'), failed('task-2'), failed('task-3'), 'ok'])
+    const result = await f.run(retrying(f, generate, 2))
+    expect(generate).toHaveBeenCalledTimes(3)
+    expect(result.records).toEqual([])
+    expect(result.failedMain[0]).toMatchObject({ stem: 'rear', reasonCode: 'generation-failed' })
+    expect(result.failedMain[0]?.reason).toBe('generate failed（云端已自动重试 2 次仍失败）')
+    const checkpoint = f.saved.get('rear')
+    expect(checkpoint).toMatchObject({ state: 'failed', taskId: 'task-3', reason: 'generate failed' })
+    expect(checkpoint?.failureLog?.map(item => [item.attempt, item.taskId, item.errorRaw])).toEqual([
+      [1, 'task-1', RAW], [2, 'task-2', RAW], [3, 'task-3', RAW],
+    ])
+    expect(f.consume).not.toHaveBeenCalled()
+  })
+
+  it('does not retry when the frozen config has no retry budget, but still keeps the vendor answer', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [failed('task-1'), 'ok'])
+    const result = await f.run({ vendor: { generate, resume: f.resume } })
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(result.failedMain[0]?.reason).toBe('generate failed')
+    expect(f.saved.get('rear')).toMatchObject({ state: 'failed', failureLog: [{ attempt: 1, errorRaw: RAW }] })
+  })
+
+  it('does not retry a failure the vendor did not declare as a failed task', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [failed('task-1', { errorCode: 'deadline-exceeded', error: 'deadline passed' }), 'ok'])
+    const result = await f.run(retrying(f, generate, 2))
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(result.failedMain[0]?.reason).toBe('deadline passed')
+    expect(f.saved.get('rear')).toMatchObject({ state: 'accepted', taskId: 'task-1', failureLog: [{ errorCode: 'deadline-exceeded' }] })
+  })
+
+  it('keeps the vendor reason when the retry delay would pass the job deadline', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [failed('task-1'), 'ok'])
+    const result = await f.run(retrying(f, generate, 2, 700_000))
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(result.failedMain[0]?.reason).toBe('generate failed')
+  })
+
+  it('waits the configured delay before the replacement task', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [failed('task-1')])
+    const started = Date.now()
+    const result = await f.run(retrying(f, generate, 1, 40))
+    expect(result.records).toHaveLength(1)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(35)
+  })
+
+  it('stops the wait for a replacement task when the run is aborted', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [failed('task-1')])
+    const controller = new AbortController()
+    setTimeout(() => { controller.abort(new Error('host stopped')) }, 30)
+    await expect(runCloudMainBranch({
+      ...f.cloud, ...retrying(f, generate, 1, 60_000), originalDir: f.originalDir,
+      stagingRoot: join(f.root, 'stage'), onlyMain: undefined, signal: controller.signal,
+    })).rejects.toThrow('host stopped')
+    expect(generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('replaces an accepted task that fails on resume with a new submission', async () => {
+    const f = await fixture()
+    await f.run()
+    const checkpoint = f.saved.get('rear')!
+    delete checkpoint.resultAttachment
+    delete checkpoint.record
+    checkpoint.state = 'accepted'
+    f.saved.set('rear', checkpoint)
+    f.resume.mockReturnValueOnce({ result: Promise.resolve(failed('task-original')), cancel() {} })
+    const generate = scripted(f, [])
+    const result = await f.run(retrying(f, generate, 1))
+    expect(result.records).toHaveLength(1)
+    expect(f.resume).toHaveBeenCalledTimes(1)
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(f.saved.get('rear')).toMatchObject({ state: 'published', failureLog: [{ attempt: 1, taskId: 'task-original', errorRaw: RAW }] })
+  })
+
+  it('records a failure without a slot as the only failure-log entry', async () => {
+    const f = await fixture()
+    const generate = scripted(f, [{ slots: [], succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5' }])
+    const result = await f.run(retrying(f, generate, 2))
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(result.failedMain[0]?.reason).toBe('cloud task returned no committed image')
+    const entry = f.saved.get('rear')?.failureLog?.[0]
+    expect(entry).toMatchObject({ attempt: 1, error: 'cloud task returned no committed image' })
+    expect(entry).not.toHaveProperty('errorRaw')
   })
 })

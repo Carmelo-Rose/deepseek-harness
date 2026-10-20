@@ -10,7 +10,10 @@ import { z } from 'zod'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { ImageGenerationService, ImageGenerationRun, ImageQuality, ImageSize } from '@deepseek-ai/dsh-image-generation'
+import type {
+  ImageGenerationService, ImageGenerationRun, ImageGenerationSlot, ImageQuality, ImageSize,
+} from '@deepseek-ai/dsh-image-generation'
+import { wait } from './abort.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
 import type { MainRecord, FailedMainFrame } from './main.ts'
 import { selectMainSourceStems } from './main.ts'
@@ -58,6 +61,21 @@ const cloudMainRecordSchema = z.object({
   taskId: z.string().optional(), manualSelection: z.boolean().optional(),
 }).strict()
 
+/** One failed vendor task of an original, kept after a retry replaces it so the vendor's answer stays diagnosable. */
+const cloudMainGenerationFailureSchema = z.object({
+  attempt: z.number().int().positive(),
+  at: z.number().int().nonnegative(),
+  taskId: z.string().min(1).optional(),
+  error: z.string(),
+  errorSource: z.enum(['vendor', 'local']).optional(),
+  errorCode: z.string().optional(),
+  errorDetail: z.string().optional(),
+  errorRaw: z.string().optional(),
+}).strict()
+
+/** Failure of one vendor task, with the vendor's extracted message in `errorDetail` and raw JSON body in `errorRaw`. */
+export type CloudMainGenerationFailure = z.infer<typeof cloudMainGenerationFailureSchema>
+
 /** Validated durable slot state; accepted tasks and saved images are never submitted again. */
 export const cloudMainCheckpointSchema = z.object({
   stem: z.string().min(1), name: z.string().min(1), sourceHash: z.string().min(1),
@@ -72,6 +90,7 @@ export const cloudMainCheckpointSchema = z.object({
   attempts: z.number().int().nonnegative().optional(),
   record: cloudMainRecordSchema.optional(),
   reason: z.string().optional(),
+  failureLog: z.array(cloudMainGenerationFailureSchema).optional(),
   manualSelection: z.boolean().optional(),
 }).strict().superRefine((value, context) => {
   if (value.state !== 'admitted' && value.classification === undefined) {
@@ -122,6 +141,13 @@ export interface CloudMainConfig {
   readonly quality?: ImageQuality | undefined
   /** Square delivery edge in pixels; jobs frozen before this field existed keep 800. */
   readonly outputSize?: number | undefined
+  /**
+   * New tasks submitted per original after the vendor reports one as `failed`; jobs frozen before this
+   * field existed never retry. Each retry passes the owner check and model-input log of a fresh submission.
+   */
+  readonly failedTaskRetries?: number | undefined
+  /** Wait in milliseconds before each such retry; jobs frozen before this field existed use 0. */
+  readonly failedTaskRetryDelayMs?: number | undefined
   readonly promptVersion: string
   readonly prompt: string
   readonly concurrency: number
@@ -208,6 +234,22 @@ function failedFrame(source: SourceImage, error: unknown): FailedMainFrame {
   return { stem: source.stem, name: source.name,
     reason: error instanceof Error ? error.message : String(error),
     reasonCode: error instanceof CloudMainFailure ? error.code : 'generation-failed' }
+}
+
+function generationFailure(
+  attempt: number,
+  slot: ImageGenerationSlot | undefined,
+  error: string,
+  taskId: string | undefined,
+): CloudMainGenerationFailure {
+  return {
+    attempt, at: Date.now(), error,
+    ...(taskId === undefined ? {} : { taskId }),
+    ...(slot?.errorSource === undefined ? {} : { errorSource: slot.errorSource }),
+    ...(slot?.errorCode === undefined ? {} : { errorCode: slot.errorCode }),
+    ...(slot?.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail }),
+    ...(slot?.errorRaw === undefined ? {} : { errorRaw: slot.errorRaw }),
+  }
 }
 
 async function readOriginal(source: SourceImage): Promise<Buffer> {
@@ -441,7 +483,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
         throw new CloudMainFailure('generation-failed', checkpoint.reason ?? 'previous cloud task failed; start an explicit source retry')
       }
       let image = checkpoint.resultAttachment
-      if (image === undefined) {
+      while (image === undefined) {
         signal.throwIfAborted()
         if (Date.now() >= checkpoint.deadline) {
           throw new CloudMainFailure('generation-failed', 'cloud main deadline expired: ' + source.name)
@@ -523,19 +565,38 @@ export async function runCloudMainBranch(input: CloudMainRun & {
             checkpoint = await saveCheckpoint({ ...checkpoint, state: 'unknown', reason })
             throw new CloudMainFailure('submission-outcome-unknown', 'cloud main acceptance is unknown: ' + source.name + '; ' + reason)
           }
+          const failureLog = [...checkpoint.failureLog ?? [],
+            generationFailure((checkpoint.failureLog?.length ?? 0) + 1, slot, reason, taskId)]
+          const retryDelay = config.failedTaskRetryDelayMs ?? 0
+          // Only a task the vendor itself declared failed is replaced; an expired budget keeps the vendor's reason.
+          if (slot?.errorCode === 'vendor-task-failed' && failureLog.length <= (config.failedTaskRetries ?? 0)
+            && Date.now() + retryDelay < checkpoint.deadline) {
+            const next: CloudMainCheckpoint = { ...checkpoint, state: 'classified', failureLog }
+            delete next.taskId
+            delete next.reason
+            checkpoint = await saveCheckpoint(next)
+            await wait(retryDelay, signal)
+            continue
+          }
           checkpoint = await saveCheckpoint({
             ...checkpoint,
             state: taskId === undefined || slot?.errorCode === 'vendor-task-failed' ? 'failed' : 'accepted',
             ...(taskId === undefined ? {} : { taskId }),
             reason,
+            failureLog,
           })
           if (slot?.errorCode === 'query-auth-failed') {
             throw new ProductPipelineStateFailure('accepted cloud task ' + (taskId ?? 'without a confirmed ID')
               + ' query authorization for ' + source.name, reason)
           }
-          throw new CloudMainFailure('generation-failed', reason)
+          const retried = failureLog.length - 1
+          throw new CloudMainFailure('generation-failed',
+            retried === 0 ? reason : reason + '（云端已自动重试 ' + String(retried) + ' 次仍失败）')
         }
-        checkpoint = await saveCheckpoint({ ...checkpoint, state: 'generated', resultAttachment: image, attempts: slot?.attempt ?? 1 })
+        checkpoint = await saveCheckpoint({
+          ...checkpoint, state: 'generated', resultAttachment: image,
+          attempts: (checkpoint.failureLog?.length ?? 0) + (slot?.attempt ?? 1),
+        })
       }
       await committed('successful image quota for ' + source.name, async () => { await input.consume?.(source.stem, source.hash) })
       const native = image
