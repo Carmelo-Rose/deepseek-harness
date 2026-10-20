@@ -43,7 +43,7 @@ Deliverable: an answer with `file:line` citations. No edits.
 Deliverable: a fix, a regression check that failed before it, and the root cause.
 
 1. **Reproduce** on the surface the user saw (CLI, Web, desktop, test). Record the failing observation.
-2. **Find the root cause and its reach.** Trace both sides of the interface, apply [defensive-patterns](../../../docs/defensive-patterns.md) for lifecycle, callback, and disposal bugs, and apply [Blast radius](#blast-radius) to the intended fix. Do not fix a symptom with a guard.
+2. **Find the root cause and its reach.** Trace both sides of the interface, apply [defensive-patterns](../../../docs/defensive-patterns/README.md) for lifecycle, callback, and disposal bugs, and apply [Blast radius](#blast-radius) to the intended fix. Do not fix a symptom with a guard.
 3. **Write the narrowest failing check first** when a cheap local test path exists, and confirm it fails for the intended reason. Otherwise use the closest executable check (targeted script, snapshot comparison, log assertion, browser reproduction) and say why. Prefer no new test to one that relies on mocks, encodes the implementation, or depends on timing ([dsh-ci-test-reliability](../dsh-ci-test-reliability/SKILL.md)). Never weaken an existing assertion to fit the fix.
 4. **Fix** with the smallest production change, rerun the check, and read the real output.
 5. **Report** the failing-before output, the passing-after output, and nearby behavior left unverified; then continue with [Opening a pull request](#opening-a-pull-request).
