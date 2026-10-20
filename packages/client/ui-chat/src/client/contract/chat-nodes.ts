@@ -118,6 +118,8 @@ export interface TurnProcessChatData {
   readonly subagentCount: number
   /** Active rate-limit recovery, cleared when the provider returns visible progress or the Turn ends. */
   readonly rateLimitRetry?: { readonly retry: number; readonly phase: 'waiting' | 'requesting' }
+  /** Host time the open model request was sent while nothing has streamed back yet. */
+  readonly awaitingModelSince?: number
 }
 /* jscpd:ignore-end */
 

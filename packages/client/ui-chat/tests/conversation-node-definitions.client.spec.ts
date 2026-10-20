@@ -2587,6 +2587,32 @@ describe('built-in conversation node Definitions', () => {
     expect(process()?.rateLimitRetry).toBeUndefined()
   })
 
+  it('tracks an open model request until any response chunk arrives', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+    ])
+    const process = () => snapshot(value).timeline.turns.get(1)?.data.get('turn-process')
+    expect(process()?.awaitingModelSince).toBe(1_700_000_000_002)
+
+    value.append(at(3, 'llm/retry', {
+      retryId: 'stalled', turn: 1, step: 1, provider: 'fake', mode: 'normal', policyKey: 'fake-normal',
+      retry: 1, maxRetries: 2, delayMs: 10, failure: { code: 'RATE_LIMIT', message: 'provider busy' },
+    }))
+    value.flush()
+    expect(process()?.awaitingModelSince).toBeUndefined()
+
+    value.append(at(4, 'llm/retry-started', { retryId: 'stalled', turn: 1, step: 1, retry: 1 }))
+    value.flush()
+    expect(process()?.awaitingModelSince).toBe(1_700_000_000_004)
+
+    value.append(at(5, 'assistant/live-chunk', {
+      turn: 1, step: 1, chunk: { type: 'reasoning-delta', index: 0, text: '' },
+    }))
+    value.flush()
+    expect(process()?.awaitingModelSince).toBeUndefined()
+  })
+
   it('fills a landed compaction marker when an older page supplies its summary', () => {
     const value = assembler([
       at(13, 'user/message', {

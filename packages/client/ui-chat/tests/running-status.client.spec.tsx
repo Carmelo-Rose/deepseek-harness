@@ -4,7 +4,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import { RunningStatus } from '../src/client/chat/RunningStatus.tsx'
+import { RunningStatus, SLOW_MODEL_RESPONSE_MS } from '../src/client/chat/RunningStatus.tsx'
 import { zh } from '../src/client/locale.ts'
 
 const t = makeTranslate(zh, commonZh)
@@ -64,6 +64,19 @@ describe('RunningStatus', () => {
     act(() => { vi.advanceTimersByTime(3_000) })
     expect(view.content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
     expect(view.content()?.textContent).not.toContain('-')
+  })
+
+  it('explains a model request that has streamed nothing back for a while', () => {
+    const view = render(<RunningStatus startTime={1_000} awaitingModelSince={2_000} t={t} />)
+    const content = () => view.container.querySelector('[data-chat-running] > :last-child')
+    expect(content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
+    expect(view.container.querySelector('[data-model-slow]')).toBeNull()
+    act(() => { vi.advanceTimersByTime(SLOW_MODEL_RESPONSE_MS) })
+    expect(content()?.textContent).toMatch(/^模型服务响应较慢，已等待 \d+秒，繁忙时会自动重试 ···$/)
+    expect(view.getByRole('status').textContent).toBe('模型服务响应较慢，仍在等待')
+    view.rerender(<RunningStatus startTime={1_000} t={t} />)
+    expect(content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
+    expect(view.container.querySelector('[data-model-slow]')).toBeNull()
   })
 
 })
