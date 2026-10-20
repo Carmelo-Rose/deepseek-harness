@@ -1,6 +1,40 @@
 {
   "versions": [
     {
+      "id": "2026-10-20",
+      "confirmed": true,
+      "features": [
+        {
+          "zh": "商品套图新增「皮卡围巾」九页详情和参数卡模板。",
+          "en": "Product image sets add a nine-page Pierre Cardin scarf detail template with a parameter card."
+        },
+        {
+          "zh": "模板可以在管理台改名，选模板时看到的就是新名字。",
+          "en": "Templates can be renamed in the admin console, and the picker shows the new names."
+        }
+      ],
+      "improvements": [
+        {
+          "zh": "商品套图里搜索商品编码，现在会查遍所有业务文件夹。",
+          "en": "Searching product codes in product image sets now covers every business folder."
+        },
+        {
+          "zh": "模板的放大预览可以按页序翻看样图。",
+          "en": "The enlarged template preview lets you page through the sample images in order."
+        },
+        {
+          "zh": "图片生成可以自选并记住同时出图的参考模型；「存为灵感模板」成功后会提示，并能直接查看新卡片。",
+          "en": "Image generation lets you pick and remember the reference models that render alongside. After Save as inspiration template succeeds, a notice lets you open the new card."
+        }
+      ],
+      "fixes": [
+        {
+          "zh": "围巾商品图的接缝和生成超时问题已修复。",
+          "en": "Fixed visible seams and generation timeouts in scarf product images."
+        }
+      ]
+    },
+    {
       "id": "2026-10-14",
       "confirmed": true,
       "features": [
