@@ -1076,9 +1076,7 @@ flowchart TD
   pkg_product_pipeline --> pkg_attachment
   pkg_product_pipeline --> pkg_brand
   pkg_product_pipeline --> pkg_credentials
-  pkg_product_pipeline --> pkg_entitlement_policy
   pkg_product_pipeline --> pkg_image_generation
-  pkg_product_pipeline --> pkg_image2_mode
   pkg_product_pipeline --> pkg_jobs
   pkg_product_pipeline --> pkg_llm
   pkg_product_pipeline --> pkg_session

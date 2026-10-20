@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -180,6 +180,26 @@ describe('cloud product REAL Loader composition', () => {
           { branch: 'sku', status: 'not-selected' }, { branch: 'images', status: 'not-selected' }] })
     })
     expect(f.generated).toHaveLength(1)
+  })
+
+  it('generates with a model an entitlement policy would refuse, and never consults the policy', async () => {
+    const f = await fixture()
+    const ctx = await f.boot({ cloudMainModel: 'gpt-image-2-vip' })
+    const consulted: string[] = []
+    class RefusingPolicy extends Service {
+      constructor(c: Context) { super(c, 'entitlementPolicy') }
+      declare() { consulted.push('declare'); throw new Error('product sets must not declare entitlements') }
+      check() { consulted.push('check'); throw new Error('product sets must not be allowlisted') }
+      consumeOnce() { consulted.push('consumeOnce'); throw new Error('product sets must not be metered') }
+    }
+    await ctx.plugin(RefusingPolicy)
+    const owner = await f.owner(ctx)
+    const started = await ctx.productPipeline.start({ sessionId: owner.id, relativePath: 'p1', workflowId: 'product-main', range: 'main' })
+    if (!started.ok) throw new Error('expected Remote admission')
+    expect((await ctx.jobs.wait(JobId(started.value.jobId), 10_000, owner.id)).status).toBe('completed')
+    expect(f.generated).toHaveLength(1)
+    expect(JSON.stringify(f.generated[0])).toContain('gpt-image-2-vip')
+    expect(consulted).toEqual([])
   })
 
   it('restores the same failed unknown-submission ID from JSON without another generation', async () => {
