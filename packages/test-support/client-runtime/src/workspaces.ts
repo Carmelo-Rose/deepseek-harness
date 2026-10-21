@@ -81,7 +81,9 @@ export class TestWorkspaces implements IWorkspaces {
       title: input.path,
       path: input.path,
       sessionIds: [],
-    } as unknown as WorkspaceView
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /** List managed adoption candidates (recorded; default empty). */
@@ -143,7 +145,14 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'rename', args: [workspaceId, title] })
     const stub = this.stubs.get('rename')
     if (stub !== undefined) return await (stub(workspaceId, title) as Promise<WorkspaceView>)
-    return { workspaceId, title, path: `/${title}`, sessionIds: [] } as unknown as WorkspaceView
+    return {
+      workspaceId,
+      title,
+      path: `/${title}`,
+      sessionIds: [],
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /**
@@ -176,7 +185,14 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'insertSessionBefore', args: [workspaceId, sessionId, beforeSessionId] })
     const stub = this.stubs.get('insertSessionBefore')
     if (stub !== undefined) return await (stub(workspaceId, sessionId, beforeSessionId) as Promise<WorkspaceView>)
-    return { workspaceId, title: '', path: '', sessionIds: [sessionId] } as unknown as WorkspaceView
+    return {
+      workspaceId,
+      title: '',
+      path: '',
+      sessionIds: [sessionId],
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /**
