@@ -180,6 +180,21 @@ export class TestWorkspaces implements IWorkspaces {
   }
 
   /**
+   * File a session under a workspace (recorded). The default echoes a view of
+   * the target holding the session; stub for list-coupled flows.
+   * @param workspaceId - target workspace.
+   * @param sessionId - session to file.
+   * @param beforeSessionId - anchor; omitted appends.
+   * @returns the target view.
+   */
+  async moveSession(workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId?: SessionId): Promise<WorkspaceView> {
+    this.calls.push({ method: 'moveSession', args: [workspaceId, sessionId, beforeSessionId] })
+    const stub = this.stubs.get('moveSession')
+    if (stub !== undefined) return await (stub(workspaceId, sessionId, beforeSessionId) as Promise<WorkspaceView>)
+    return { workspaceId, title: '', path: '', sessionIds: [sessionId] } as unknown as WorkspaceView
+  }
+
+  /**
    * Archive a session (recorded). The default mirrors the production face's
    * observable effect: the id joins the list state's archive set.
    * @param sessionId - session to archive.

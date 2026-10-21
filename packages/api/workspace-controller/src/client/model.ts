@@ -13,6 +13,8 @@ import type {
   WorkspaceCreateValue,
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
+  WorkspaceMoveSessionRequest,
+  WorkspaceMoveSessionValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
@@ -211,6 +213,28 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
       ...beforeSessionId === undefined ? {} : { beforeSessionId },
     })
     if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * File a Session under a Workspace and merge every returned row, so the
+   * Session leaves its previous group in the same step it joins the new one.
+   * @param workspaceId - target Workspace.
+   * @param sessionId - Session to file.
+   * @param beforeSessionId - anchor in the target; omitted appends.
+   * @returns generated Remote result.
+   */
+  async moveSession(
+    workspaceId: WorkspaceMoveSessionRequest['workspaceId'],
+    sessionId: WorkspaceMoveSessionRequest['sessionId'],
+    beforeSessionId?: WorkspaceMoveSessionRequest['beforeSessionId'],
+  ): Promise<RemoteResult<WorkspaceMoveSessionValue>> {
+    const result = await this.remote.moveSession({
+      workspaceId,
+      sessionId,
+      ...beforeSessionId === undefined ? {} : { beforeSessionId },
+    })
+    if (result.ok) for (const workspace of result.value.workspaces) this.upsert(workspace)
     return result
   }
 

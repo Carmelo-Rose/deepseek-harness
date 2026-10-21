@@ -51,8 +51,14 @@ const workspacePendingMutation = z.discriminatedUnion('operation', [
  * position), so the set never participates in the one-owner accounting
  * invariant. `pinnedSessionIds` is the registry-global pin set in pin order
  * (most recently pinned first); pinning and archival are mutually
- * exclusive, so archiving drops the session's pin. Both session sets are
- * defaulted so records written before the fields parse unchanged.
+ * exclusive, so archiving drops the session's pin. `placements` is the
+ * registry-global manual placement map: a session listed here is shown under
+ * the named workspace instead of the one its header cwd resolves to. It only
+ * re-files the session for grouping; the stored header and the session's real
+ * working directory are untouched. The archive and pin sets are defaulted so
+ * records written before the fields parse unchanged; `placements` is stored
+ * only while non-empty, so media that never used manual placement is
+ * byte-identical to media written before the field existed.
  */
 export const workspaceDomainState = z.object({
   initialized: z.boolean(),
@@ -61,6 +67,8 @@ export const workspaceDomainState = z.object({
   workspaceIds: z.array(workspaceId),
   archivedSessionIds: z.array(sessionId).default([]),
   pinnedSessionIds: z.array(sessionId).default([]),
+  /** Session id → workspace it was manually filed under; absent when no session is placed. */
+  placements: z.record(z.string(), workspaceId).optional(),
   pendingMutation: workspacePendingMutation.optional(),
 })
 

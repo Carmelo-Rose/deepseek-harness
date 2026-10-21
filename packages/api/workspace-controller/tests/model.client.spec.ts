@@ -12,6 +12,8 @@ import type {
   WorkspaceFollowFrame,
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
+  WorkspaceMoveSessionRequest,
+  WorkspaceMoveSessionValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
@@ -89,6 +91,11 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   ) => Promise<RemoteResult<WorkspaceValue>> = request => Promise.resolve(remoteOk({
     workspace: workspace(String(request.workspaceId), [request.sessionId]),
   }))
+  onMoveSession: (
+    request: WorkspaceMoveSessionRequest,
+  ) => Promise<RemoteResult<WorkspaceMoveSessionValue>> = request => Promise.resolve(remoteOk({
+    workspaces: [workspace(String(request.workspaceId), [request.sessionId])],
+  }))
   onArchiveSession: (
     request: WorkspaceArchiveSessionRequest,
   ) => Promise<RemoteResult<WorkspaceArchiveValue>> = request =>
@@ -129,6 +136,11 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   insertSessionBefore(request: WorkspaceInsertSessionBeforeRequest): Promise<RemoteResult<WorkspaceValue>> {
     this.record('insertSessionBefore', request)
     return this.onInsertSessionBefore(request)
+  }
+
+  moveSession(request: WorkspaceMoveSessionRequest): Promise<RemoteResult<WorkspaceMoveSessionValue>> {
+    this.record('moveSession', request)
+    return this.onMoveSession(request)
   }
 
   archiveSession(request: WorkspaceArchiveSessionRequest): Promise<RemoteResult<WorkspaceArchiveValue>> {
@@ -356,6 +368,23 @@ describe('ClientWorkspaceModel', () => {
       method: 'insertSessionBefore',
       request: { workspaceId: 'one', sessionId: 'second' },
     })
+
+    // A filed Session leaves its old group in the same step it joins the new
+    // one: every returned Workspace row is merged, not only the target.
+    remote.onMoveSession = request => Promise.resolve(remoteOk({
+      workspaces: [
+        workspace(String(request.workspaceId), [request.sessionId], '2026-03-01T00:00:00.000Z'),
+        workspace('other', [], '2026-03-01T00:00:00.000Z'),
+      ],
+    }))
+    await expect(model.moveSession(wid('one'), sid('second'), sid('first')))
+      .resolves.toMatchObject({ ok: true })
+    expect(remote.calls).toContainEqual({
+      method: 'moveSession',
+      request: { workspaceId: 'one', sessionId: 'second', beforeSessionId: 'first' },
+    })
+    expect(model.getSnapshot().items.find(item => item.workspaceId === wid('one'))?.sessionIds)
+      .toEqual([sid('second')])
 
     remote.onArchiveSession = () => Promise.resolve(workspaceError(
       new RemoteError('session/not-found', 'missing', { sessionId: sid('missing') }),

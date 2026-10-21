@@ -49,7 +49,7 @@ export class WorkspaceUnknownSessionError extends Error {
    * @param sessionId - The unknown session id.
    * @param verb - The registry operation that named the session.
    */
-  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin') {
+  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin' | 'move') {
     super(`cannot ${verb} session '${sessionId}': live sessions and session persistence hold no such session`)
     this.name = 'WorkspaceUnknownSessionError'
   }
@@ -79,6 +79,17 @@ export class WorkspaceArchivedSessionPinError extends Error {
   constructor(readonly sessionId: SessionId) {
     super(`cannot pin session '${sessionId}': the session is archived`)
     this.name = 'WorkspaceArchivedSessionPinError'
+  }
+}
+
+/** A manual session placement named a target workspace the registry does not hold. */
+export class WorkspaceMoveTargetError extends Error {
+  /**
+   * @param workspaceId - The unknown target workspace id.
+   */
+  constructor(readonly workspaceId: WorkspaceId) {
+    super(`cannot move a session into unknown workspace '${workspaceId}'`)
+    this.name = 'WorkspaceMoveTargetError'
   }
 }
 
@@ -182,7 +193,13 @@ export class WorkspaceRegistry extends Service {
 
   private readonly host: WorkspaceEntityHost = {
     table: () => this.requireTable(),
-    candidateMatches: (id, path) => this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id),
+    candidateMatches: (id, path) => {
+      // A manual placement overrides the header cwd: the session belongs to
+      // the workspace it was filed under and to no other.
+      const placed = this.placementPath(id)
+      if (placed !== undefined) return placed === path
+      return this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id)
+    },
     readSessionHeader: id => this.readSessionHeader(id),
     rememberSessionPath: (id, path) => {
       this.sessionPaths.set(id, path)
@@ -216,6 +233,7 @@ export class WorkspaceRegistry extends Service {
     await this.indexLiveSessions()
     this.validateStoredState(this.requireState())
     this.rebuildEntities()
+    await this.reconcilePlacements()
     this.reportFilteredCandidates()
   }
 
@@ -500,6 +518,90 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * The registry-global manual placement map: sessions shown under a
+   * workspace other than the one their header cwd resolves to.
+   * @returns a detached copy keyed by session id.
+   */
+  get placements(): Readonly<Record<string, WorkspaceId>> {
+    return { ...placementsOf(this.requireState()) }
+  }
+
+  /**
+   * File one session under a workspace by hand, DOM-insertBefore-like: with an
+   * anchor it lands before it, without one it appends. This re-files the
+   * session for grouping only. The stored header, the session log and the
+   * session's real working directory are never touched, so the sandbox
+   * boundary and file tree keep following the original cwd, and the session
+   * may be live. Filing a session under the workspace its cwd already resolves
+   * to removes the placement instead of adding one.
+   *
+   * The placement is committed first and the records follow, so a crash
+   * between the writes leaves a placement the next startup completes
+   * rather than a half-moved account.
+   * @param sessionId - The session to file; live or in session persistence.
+   * @param workspaceId - Target workspace.
+   * @param beforeSessionId - Accounted anchor in the target to land before; omitted appends.
+   * @returns resolution after durability.
+   */
+  moveSession(sessionId: SessionId, workspaceId: WorkspaceId, beforeSessionId?: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      const target = this.entities.get(workspaceId)
+      if (target === undefined) throw new WorkspaceMoveTargetError(workspaceId)
+      if (!(await this.sessionKnown(sessionId))) {
+        throw new WorkspaceUnknownSessionError(sessionId, 'move')
+      }
+      const state = this.requireState()
+      const placements = { ...placementsOf(state) }
+      if (this.sessionPaths.get(sessionId) === target.path) delete placements[sessionId]
+      else placements[sessionId] = workspaceId
+      if (!samePlacements(placementsOf(state), placements)) {
+        await this.setState(withPlacements(state, placements))
+      }
+      await target.adoptSession(sessionId, beforeSessionId)
+      await this.detachFromOthers(sessionId, workspaceId)
+    })
+  }
+
+  /** The canonical path of the workspace a session was manually filed under, when that workspace still exists. */
+  private placementPath(id: SessionId): string | undefined {
+    const placed = this.state?.placements?.[id]
+    return placed === undefined ? undefined : this.entities.get(placed)?.path
+  }
+
+  /** Drop a session's slot from every workspace record except `keep`. */
+  private async detachFromOthers(sessionId: SessionId, keep: WorkspaceId): Promise<void> {
+    for (const entity of this.entities.values()) {
+      if (entity.id === keep) continue
+      const record = this.requireTable().get(entity.id) as WorkspaceRecord
+      if (record.sessionIds.includes(sessionId)) await entity.detachSession(sessionId)
+    }
+  }
+
+  /**
+   * Make the records agree with the placement map after startup: drop a
+   * placement whose workspace or session is gone, and finish any move that
+   * crashed between its placement write and its record writes.
+   */
+  private async reconcilePlacements(): Promise<void> {
+    const state = this.requireState()
+    const kept: Record<string, WorkspaceId> = {}
+    for (const [sessionId, workspaceId] of Object.entries(placementsOf(state))) {
+      if (this.entities.has(workspaceId) && this.headers.has(sessionId as SessionId)) {
+        kept[sessionId] = workspaceId
+      }
+    }
+    if (!samePlacements(placementsOf(state), kept)) await this.setState(withPlacements(state, kept))
+    for (const [sessionId, workspaceId] of Object.entries(kept)) {
+      const id = sessionId as SessionId
+      const target = this.entities.get(workspaceId) as WorkspaceEntity
+      if (!(this.requireTable().get(workspaceId) as WorkspaceRecord).sessionIds.includes(id)) {
+        await target.adoptSession(id)
+      }
+      await this.detachFromOthers(id, workspaceId)
+    }
+  }
+
+  /**
    * Whether a session is live, header-indexed, or present in a fresh
    * persistence listing. Only a definite miss returns false — a failing
    * `sessionPersistence.list()` propagates so storage faults never
@@ -623,13 +725,17 @@ export class WorkspaceRegistry extends Service {
     const entity = this.entities.get(id)
     if (entity === undefined) return false
     const state = this.requireState()
-    const nextState = {
+    // Sessions filed under the deleted workspace lose their placement and fall
+    // back to ungrouped like every other session it accounted.
+    const nextState = withPlacements({
       ...state,
       pendingMutation: undefined,
       initialized: true,
       workspaceIds: state.workspaceIds.filter(workspaceId => workspaceId !== id),
       archivedSessionIds,
-    }
+    }, Object.fromEntries(
+      Object.entries(placementsOf(state)).filter(([, placedId]) => placedId !== id),
+    ))
     await this.setState({
       ...nextState,
       pendingMutation: { operation: 'delete', workspaceId: id },
@@ -769,6 +875,7 @@ export class WorkspaceRegistry extends Service {
         workspaceIds,
         archivedSessionIds: state.archivedSessionIds,
         pinnedSessionIds: state.pinnedSessionIds,
+        ...(state.placements === undefined ? {} : { placements: state.placements }),
       })
     }
     await this.setState({
@@ -776,6 +883,7 @@ export class WorkspaceRegistry extends Service {
       workspaceIds,
       archivedSessionIds: state.archivedSessionIds,
       pinnedSessionIds: state.pinnedSessionIds,
+      ...(state.placements === undefined ? {} : { placements: state.placements }),
     })
   }
 
@@ -810,6 +918,10 @@ export class WorkspaceRegistry extends Service {
       }
       paths.set(record.path, id)
       for (const sessionId of record.sessionIds) {
+        // A slot another workspace holds under a manual placement is stale: a
+        // move that crashed before detaching it. reconcilePlacements removes it.
+        const placed = placementsOf(state)[sessionId]
+        if (placed !== undefined && placed !== id && table.get(placed) !== undefined) continue
         const holder = accounted.get(sessionId)
         if (holder !== undefined) {
           throw new Error(
@@ -943,5 +1055,26 @@ export class WorkspaceRegistry extends Service {
 
 const sameSessionIds = (left: readonly SessionId[], right: readonly SessionId[]): boolean =>
   left.length === right.length && left.every((id, index) => id === right[index])
+
+/** The state's placement map, empty when the field was never written. */
+const placementsOf = (state: WorkspaceDomainState): Readonly<Record<string, WorkspaceId>> =>
+  state.placements ?? {}
+
+/** `state` carrying `placements`, with the field omitted while the map is empty so unused media stays unchanged. */
+function withPlacements(
+  state: WorkspaceDomainState,
+  placements: Readonly<Record<string, WorkspaceId>>,
+): WorkspaceDomainState {
+  const { placements: _previous, ...rest } = state
+  return Object.keys(placements).length === 0 ? rest : { ...rest, placements: { ...placements } }
+}
+
+const samePlacements = (
+  left: Readonly<Record<string, WorkspaceId>>,
+  right: Readonly<Record<string, WorkspaceId>>,
+): boolean => {
+  const keys = Object.keys(left)
+  return keys.length === Object.keys(right).length && keys.every(key => left[key] === right[key])
+}
 
 export default WorkspaceRegistry
