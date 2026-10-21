@@ -645,6 +645,7 @@ export function apply(ctx: Context): void {
       },
       refreshTemplates,
       clearTemplateReveal: templateSaveNotice.clearReveal,
+      takeFocus: () => { focusImage2(sessionId, IMAGE2_TOOL_ID) },
       saveTemplate,
       ...templateVerbs,
       listHistory: async () => {

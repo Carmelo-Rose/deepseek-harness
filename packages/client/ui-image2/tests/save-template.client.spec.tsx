@@ -23,7 +23,7 @@ import { en, zh } from '../src/client/locales.ts'
 import { createImage2Store } from '../src/client/stores.ts'
 import { image2TemplateCards } from '../src/client/template-cards.ts'
 import {
-  createImage2TemplateSaveNotice, type Image2TemplateSaveNoticeSource,
+  createImage2TemplateSaveNotice, IMAGE2_TEMPLATE_REVEAL_PENDING_MS, type Image2TemplateSaveNoticeSource,
 } from '../src/client/template-save-notice.ts'
 
 const t = makeTranslate(zh)
@@ -433,6 +433,8 @@ function renderDock(options: {
 }) {
   const store = createImage2Store().create(`locate-${++nextDockScope}`)
   const focus = createSnapshotStore<string | null>(options.active === false ? null : 'image2')
+  // The injected verb enters Image2 mode for this Session, as the chip's does.
+  const takeFocus = vi.fn(() => { focus.set('image2') })
   if (options.generated) store.actions.markGenerated()
   const saved = {
     id: 's-new' as Image2SavedTemplateId,
@@ -454,6 +456,7 @@ function renderDock(options: {
     })),
     useTemplateReveal: bindSnapshotSelector(options.source.hooks.templateReveal),
     clearTemplateReveal: options.source.clearReveal,
+    takeFocus,
     refreshTemplates: async () => undefined,
     saveTemplate: async () => undefined,
     renameTemplate: async () => undefined,
@@ -470,7 +473,7 @@ function renderDock(options: {
     attachImages: async () => undefined,
     t,
   } as Image2DockProps} />)
-  return { store, focus, unmount: view.unmount.bind(view) }
+  return { store, focus, takeFocus, unmount: view.unmount.bind(view) }
 }
 
 function domRect(left: number, right: number): DOMRect {
@@ -706,18 +709,87 @@ describe('locating a just-saved template', () => {
     expect(source.hooks.templateReveal.getSnapshot()).toBeNull()
   })
 
-  it('ignores View while Image2 does not hold the composer', () => {
-    const source = createImage2TemplateSaveNotice()
-    const dock = renderDock({ source, blank: true, generated: true, active: false })
-    act(() => { source.requestReveal('s-new') })
-    expect(dock.store.getSnapshot().templatesOpen).toBe(false)
-    expect(document.querySelector('[data-image2-template-row]')).toBeNull()
-    expect(source.hooks.templateReveal.getSnapshot()).not.toBeNull()
+  describe('while Image2 does not hold the composer', () => {
+    it('enters Image2 mode and opens Manage templates on the new row when the track is folded', () => {
+      motion(false)
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: false, generated: false, active: false })
+      expect(document.querySelector('[data-image2-template-row]')).toBeNull()
 
-    act(() => { dock.focus.set('image2') })
-    expect(dock.store.getSnapshot().templatesOpen).toBe(true)
-    expect(document.querySelector('[data-image2-template-row="s-new"]')).not.toBeNull()
-    expect(scrollIntoView).toHaveBeenCalled()
+      act(() => { source.requestReveal('s-new') })
+      expect(dock.takeFocus).toHaveBeenCalledTimes(1)
+      expect(dock.focus.getSnapshot()).toBe('image2')
+      expect(dock.store.getSnapshot().templatesOpen).toBe(true)
+      const row = document.querySelector('[data-image2-template-row="s-new"]')
+      expect(row?.getAttribute('data-image2-template-highlight')).toBe('flash')
+      expect(scrollIntoView).toHaveBeenCalled()
+    })
+
+    it('enters Image2 mode and scrolls the track of a blank Session', () => {
+      motion(false)
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: true, generated: false, active: false })
+      expect(document.querySelector('[data-image2-template-track]')).toBeNull()
+
+      act(() => { source.requestReveal('s-new') })
+      expect(dock.takeFocus).toHaveBeenCalledTimes(1)
+      const card = document.querySelector('[data-image2-template-card="s-new"]')
+      expect(card?.getAttribute('data-image2-template-highlight')).toBe('flash')
+      expect(dock.store.getSnapshot().templatesOpen).toBe(false)
+    })
+
+    it('does not touch the composer when Image2 already holds it', () => {
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: false, generated: false })
+      act(() => { source.requestReveal('s-new') })
+      expect(dock.takeFocus).not.toHaveBeenCalled()
+    })
+
+    it('shuts a leftover history dialog once it has entered the mode', () => {
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: true, generated: false, active: false })
+      act(() => { dock.store.actions.setHistoryOpen(true) })
+      act(() => { source.requestReveal('s-new') })
+      expect(dock.store.getSnapshot().historyOpen).toBe(false)
+      expect(screen.queryByRole('dialog', { name: t('history.title') })).toBeNull()
+    })
+  })
+
+  describe('an unanswered View press', () => {
+    const pending = (source: Image2TemplateSaveNoticeSource) => source.hooks.templateReveal.getSnapshot()
+
+    afterEach(() => { vi.useRealTimers() })
+
+    it('is dropped once the pending window ends, so a later Session is not switched', () => {
+      vi.useFakeTimers()
+      const source = createImage2TemplateSaveNotice()
+      source.requestReveal('s-new')
+      vi.advanceTimersByTime(IMAGE2_TEMPLATE_REVEAL_PENDING_MS - 1)
+      expect(pending(source)).not.toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(pending(source)).toBeNull()
+    })
+
+    it('is not dropped early by the timer of an older press', () => {
+      vi.useFakeTimers()
+      const source = createImage2TemplateSaveNotice()
+      source.requestReveal('first')
+      vi.advanceTimersByTime(6_000)
+      source.requestReveal('second')
+      vi.advanceTimersByTime(6_000)
+      expect(pending(source)).toMatchObject({ id: 'second' })
+      vi.advanceTimersByTime(IMAGE2_TEMPLATE_REVEAL_PENDING_MS)
+      expect(pending(source)).toBeNull()
+    })
+
+    it('stops counting once the dock clears the emphasis', () => {
+      vi.useFakeTimers()
+      const source = createImage2TemplateSaveNotice()
+      source.requestReveal('s-new')
+      source.clearReveal()
+      expect(pending(source)).toBeNull()
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 
   describe('with the history dialog open', () => {
@@ -778,18 +850,6 @@ describe('locating a just-saved template', () => {
       expect(scrollIntoView).toHaveBeenCalled()
       act(() => { vi.advanceTimersByTime(1_600) })
       expect(source.hooks.templateReveal.getSnapshot()).toBeNull()
-    })
-
-    it('leaves it alone while Image2 does not hold the composer, then closes it on focus', async () => {
-      const source = createImage2TemplateSaveNotice()
-      const dock = renderDock({ source, blank: true, generated: false, active: false })
-      act(() => { dock.store.actions.setHistoryOpen(true) })
-      act(() => { source.requestReveal('s-new') })
-      expect(dock.store.getSnapshot().historyOpen).toBe(true)
-
-      act(() => { dock.focus.set('image2') })
-      expect(dock.store.getSnapshot().historyOpen).toBe(false)
-      expect(document.querySelector('[data-image2-template-card="s-new"]')).not.toBeNull()
     })
   })
 })

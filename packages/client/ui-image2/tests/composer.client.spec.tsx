@@ -274,6 +274,7 @@ function dockProps(
     attachImages: vi.fn(),
     useTemplateReveal: bindSnapshotSelector(createSnapshotStore<Image2TemplateReveal | null>(null)),
     clearTemplateReveal: () => undefined,
+    takeFocus: () => undefined,
     t,
     ...over,
   }
@@ -2727,6 +2728,38 @@ describe('composer inject closures', () => {
     })
     await first
     expect(dock.hooks.savedTemplates.getSnapshot().items.map(item => item.id)).toEqual(['s-new'])
+  })
+
+  it('lets the dock enter Image2 mode for its own Session, as the chip does', () => {
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    const setFocus = vi.fn()
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() } },
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: setFocus, storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
+        registerSubmitInterceptor: vi.fn(),
+        serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(),
+        releaseDraftAttachments: vi.fn(),
+        resolveImage: vi.fn(),
+        createDrafts: vi.fn(),
+        resolveDraftAttachments: () => [],
+        input: { for: vi.fn() },
+      },
+      ...fakeRoot(),
+      remote: { $on: () => () => undefined, image2: {} },
+      sessions: { scope: vi.fn() },
+      locale: { bind: () => t },
+    } as never)
+    const dock = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0]
+      ?.inject?.('s1') as { takeFocus: () => void }
+    dock.takeFocus()
+    expect(setFocus).toHaveBeenCalledWith('s1', 'image2', { hidesModelSeat: true })
   })
 
   /**

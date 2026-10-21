@@ -35,6 +35,8 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
   refreshTemplates: () => Promise<void>
   /** Drop the locate emphasis for a template the reader just saved. */
   clearTemplateReveal: () => void
+  /** Give Image2 this Session's composer, exactly as picking its chip does. */
+  takeFocus: () => void
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
@@ -69,7 +71,7 @@ export type Image2DockProps =
 export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   useSavedTemplates, refreshTemplates, attachImages, listHistory, setFavorite, deleteJob, saveTemplate,
-  renameTemplate, deleteTemplate, setTemplateOrder, useTemplateReveal, clearTemplateReveal,
+  renameTemplate, deleteTemplate, setTemplateOrder, useTemplateReveal, clearTemplateReveal, takeFocus,
   listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -92,8 +94,21 @@ export function Image2Dock({
   // covers both the track and Manage templates: View closes it so the located
   // card is actually on screen. The dialog is closed unconditionally rather
   // than watched, so a reader who reopens history later is not shut out of it.
+  //
+  // The notice is workspace-wide and names no Session, so the dock in front
+  // answers for its own. When Image2 does not hold the composer (the save came
+  // from the job card of an older conversation) View enters the mode first: the
+  // track and Manage templates live on this dock, which exists only in that
+  // mode, and without it the press would change nothing on screen. Entering
+  // flips `active`, and the same effect then locates the card.
+  const takeFocusRef = useRef(takeFocus)
+  useEffect(() => { takeFocusRef.current = takeFocus }, [takeFocus])
   useEffect(() => {
-    if (reveal === null || !active) return
+    if (reveal === null) return
+    if (!active) {
+      takeFocusRef.current()
+      return
+    }
     actions.setHistoryOpen(false)
     if (!trackVisible) actions.setTemplatesOpen(true)
   }, [reveal, active, trackVisible, actions])
