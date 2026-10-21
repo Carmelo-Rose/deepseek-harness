@@ -1,5 +1,5 @@
 /** Serialized, restart-safe JSONL appends and legacy-compatible fold ordering. */
-import { mkdir, open, readFile, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, readFile, truncate, type FileHandle } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { FeedbackLedgerLine } from './types.ts'
 
@@ -32,7 +32,7 @@ function positionOf(text: string): { id: string; position: Position } {
 }
 
 /** Retain a complete final object; discard only an interrupted, unterminated suffix. */
-async function repairTail(handle: FileHandle): Promise<void> {
+async function repairTail(handle: FileHandle, path: string): Promise<void> {
   const { size } = await handle.stat()
   if (size === 0) return
   let start = size
@@ -55,7 +55,8 @@ async function repairTail(handle: FileHandle): Promise<void> {
     positionOf(suffix.toString('utf8'))
   } catch (_error) {
     // An incomplete final JSON object never constituted a committed ledger row.
-    await handle.truncate(start)
+    // The append-mode handle has no write access on Windows (ftruncate => EPERM), so truncate by path.
+    await truncate(path, start)
     return
   }
   await handle.appendFile('\n', 'utf8')
@@ -80,7 +81,7 @@ export class LedgerFile {
     await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
     const handle = await open(this.path, 'a+', 0o600)
     try {
-      await repairTail(handle)
+      await repairTail(handle, this.path)
       if (this.positions === undefined) {
         this.positions = new Map()
         const text = await readFile(this.path, 'utf8')
