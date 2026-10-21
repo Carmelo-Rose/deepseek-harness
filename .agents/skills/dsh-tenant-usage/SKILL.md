@@ -25,14 +25,25 @@ description: 统计 DSH 各租户的使用情况（会话、消息、轮次、�
 ```bash
 node tenant-usage-report.mjs --tenants <tenantRoot> --out <输出目录> [--since 2026-10-01] [--until 2026-10-21]
 node tenant-usage-report.mjs --home <DSH_HOME> --name <标签> --out <输出目录>
+node tenant-usage-report.mjs --tenants <tenantRoot> --json - --since-days 90
 ```
 
-`--since` / `--until` 按北京时间的自然日计算，两端都包含。`--out` 不能放在被扫描的目录里面。输出：
+`--since` / `--until` 按北京时间的自然日计算，两端都包含。`--since-days N` 表示含今天在内的最近 N 天。`--out` / `--json` 不能放在被扫描的目录里面。`--out` 输出：
 
 - `summary.csv`：每个租户一行，列出各项总量和常用工具 Top5。
 - `features-by-tenant.csv`：租户 × 类别 × 功能的次数和出错数，长表格式，可以直接在 Excel 里做透视表。
 - `features-total.csv`：每个功能的总次数、出错数，以及有多少个租户用过。
-- `report.json`：完整数据，加上 warnings（损坏的帧或行、缺少继承标记的分叉会话）。
+- `daily.csv`：每个租户每天一行的各项计数。
+- `report.json`：和 `--json` 的内容相同，带缩进。
+
+`--json <文件|->` 只输出机器可读的报告（`version: 1`）；用 `-` 时写到标准输出，标准输出里不会有别的内容，进度信息走 stderr。主要字段：
+
+- `tenants[].totals`：各项计数，外加 `activeDays`、`firstActive`、`lastActive`（毫秒时间戳）。
+- `tenants[].features`：`[类别 id, 功能, 次数, 出错]`。类别 id 和中文名的对应关系见 `categories`，例如 `tool` 对应“工具”、`image2Model` 对应“Image2模型”。
+- `tenants[].days[]`：`{ date, active, ...计数, features }`，日期按北京时间。
+- `warnings`：最多 200 条，例如损坏的帧或行、缺少继承标记的分叉会话；总条数在 `warningCount`。
+
+Baoluo Console 的“使用统计”页用的是这个脚本的副本（`console/app/scripts/tenant-usage-report.mjs`），改这里时要同步过去。
 
 ## 在服务机上跑
 
