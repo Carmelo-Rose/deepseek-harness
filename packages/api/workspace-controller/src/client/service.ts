@@ -130,6 +130,19 @@ export interface IWorkspaces {
     sessionId: SessionId,
     beforeSessionId?: SessionId,
   ): Promise<WorkspaceView>
+  /**
+   * File a Session under a Workspace by hand. Only grouping changes: the
+   * Session keeps its stored header and real working directory.
+   * @param workspaceId - Workspace the Session is filed under.
+   * @param sessionId - Session to file.
+   * @param beforeSessionId - anchor Session in the target; omitted appends.
+   * @returns the target Workspace.
+   */
+  moveSession(
+    workspaceId: WorkspaceId,
+    sessionId: SessionId,
+    beforeSessionId?: SessionId,
+  ): Promise<WorkspaceView>
 }
 
 /** Owns the bare Workspace snapshot and Workspace-only commands. */
@@ -219,6 +232,16 @@ export class WorkspaceController extends Service implements IWorkspaces {
     const result = await this.model.insertSessionBefore(workspaceId, sessionId, beforeSessionId)
     if (!result.ok) throw commandError('move', result.error)
     return result.value.workspace
+  }
+
+  async moveSession(
+    workspaceId: WorkspaceId,
+    sessionId: SessionId,
+    beforeSessionId?: SessionId,
+  ): Promise<WorkspaceView> {
+    const result = await this.model.moveSession(workspaceId, sessionId, beforeSessionId)
+    if (!result.ok) throw commandError('move session', result.error)
+    return result.value.workspaces[0] as WorkspaceView
   }
 }
 

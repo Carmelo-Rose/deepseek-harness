@@ -230,6 +230,45 @@ describe('WorkspaceController commands', () => {
     await expect(staleRename).rejects.toMatchObject({ code: 'workspace/not-found' })
   })
 
+  it('files a Session under another Workspace and reports every Workspace that changed', async () => {
+    const { controller, ctx, root } = await harness()
+    const first = await controller.create({ path: stageDir(root, 'move-first') })
+    const second = await controller.create({ path: stageDir(root, 'move-second') })
+    const session = ctx.sessions.create(SessionId('move-session'), { meta: { cwd: first.workspace.path } })
+    const source = ctx.workspaceRegistry.get(first.workspace.workspaceId)
+    if (source === undefined) throw new Error('fixture Workspace disappeared')
+    await source.attachSession(session.id)
+
+    const moved = await controller.moveSession({
+      workspaceId: second.workspace.workspaceId,
+      sessionId: session.id,
+    })
+    // Target first, then each Workspace the Session left.
+    expect(moved.workspaces.map(view => view.workspaceId))
+      .toEqual([second.workspace.workspaceId, first.workspace.workspaceId])
+    expect(moved.workspaces[0]!.sessionIds).toEqual([session.id])
+    expect(moved.workspaces[1]!.sessionIds).toEqual([])
+    // Grouping only: the live Session's own cwd is untouched.
+    expect(ctx.sessions.get(session.id)?.header.cwd).toBe(first.workspace.path)
+
+    await expect(controller.moveSession({
+      workspaceId: second.workspace.workspaceId,
+      sessionId: SessionId('missing-session'),
+    })).rejects.toMatchObject({ code: 'session/not-found', details: { sessionId: 'missing-session' } })
+    await expect(controller.moveSession({
+      workspaceId: 'missing' as WorkspaceId,
+      sessionId: session.id,
+    })).rejects.toMatchObject({ code: 'workspace/not-found' })
+    await expect(controller.moveSession({
+      workspaceId: second.workspace.workspaceId,
+      sessionId: session.id,
+      beforeSessionId: SessionId('missing-anchor'),
+    })).rejects.toMatchObject({
+      code: 'workspace/move-invalid',
+      details: { beforeSessionId: 'missing-anchor' },
+    })
+  })
+
   it('reorders Workspaces and Sessions and archives only known Sessions', async () => {
     const { controller, ctx, root } = await harness()
     const first = await controller.create({ path: stageDir(root, 'first') })

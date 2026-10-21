@@ -8,6 +8,7 @@ import {
   WorkspaceArchivedSessionPinError,
   WorkspaceId,
   WorkspaceMoveInvalidError,
+  WorkspaceMoveTargetError,
   WorkspaceOrderInvalidError,
   WorkspaceUnknownSessionError,
 } from '@deepseek-ai/dsh-workspace'
@@ -22,6 +23,8 @@ import type {
   WorkspaceDeleteValue,
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
+  WorkspaceMoveSessionRequest,
+  WorkspaceMoveSessionValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
@@ -196,6 +199,44 @@ export class WorkspaceCommands {
       if (!(error instanceof WorkspaceOrderInvalidError)) throw error
       throw workspaceNotFound(error.workspaceId)
     }
+  }
+
+  /**
+   * File one known Session under a Workspace by hand. The Session's header and
+   * working directory stay as they are; only grouping changes, so the Session
+   * may be live. The reply carries every Workspace whose Session list changed
+   * so a client never shows the Session in two groups while pushes catch up.
+   * @param request - Target Workspace, Session, and optional anchor identities.
+   * @returns the target Workspace projection followed by each Workspace the Session left.
+   */
+  async moveSession(request: WorkspaceMoveSessionRequest): Promise<WorkspaceMoveSessionValue> {
+    const target = this.requireWorkspace(request.workspaceId)
+    const registry = this.ctx.workspaceRegistry
+    const sources = registry.list().filter(workspace =>
+      workspace.id !== target.id
+      && registry.accountedSessionIds(workspace.id)?.includes(request.sessionId) === true)
+    try {
+      await registry.moveSession(request.sessionId, target.id, request.beforeSessionId)
+    } catch (error) {
+      if (error instanceof WorkspaceUnknownSessionError) {
+        throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId }, { cause: error })
+      }
+      if (error instanceof WorkspaceMoveTargetError) throw workspaceNotFound(request.workspaceId)
+      if (!(error instanceof WorkspaceMoveInvalidError)) throw error
+      throw new RemoteError(
+        'workspace/move-invalid',
+        error.message,
+        {
+          workspaceId: request.workspaceId,
+          sessionId: request.sessionId,
+          ...request.beforeSessionId === undefined
+            ? {}
+            : { beforeSessionId: request.beforeSessionId },
+        },
+        { cause: error },
+      )
+    }
+    return { workspaces: [target, ...sources].map(workspaceView) }
   }
 
   /**

@@ -429,6 +429,14 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('insertSessionBefore') insertSessionBefore(request: WorkspaceInsertSessionBeforeRequest): Promise<WorkspaceValue>
 
 /**
+ * File one known Session under a Workspace by hand, without changing its
+ * stored header or real working directory.
+ * @param request - Target Workspace, Session, and optional anchor identities.
+ * @returns every Workspace whose Session list changed, target first.
+ */
+@Remote('moveSession') moveSession(request: WorkspaceMoveSessionRequest): Promise<WorkspaceMoveSessionValue>
+
+/**
  * Hide one known Session from Workspace grouping surfaces.
  * @param request - Session identity to archive.
  * @returns the complete resulting archive set.
@@ -667,6 +675,25 @@ pinSession(sessionId: SessionId): Promise<void>
  * @returns resolution after durability.
  */
 unpinSession(sessionId: SessionId): Promise<void>
+
+/**
+ * File one session under a workspace by hand, DOM-insertBefore-like: with an
+ * anchor it lands before it, without one it appends. This re-files the
+ * session for grouping only. The stored header, the session log and the
+ * session's real working directory are never touched, so the sandbox
+ * boundary and file tree keep following the original cwd, and the session
+ * may be live. Filing a session under the workspace its cwd already resolves
+ * to removes the placement instead of adding one.
+ *
+ * The placement is committed first and the records follow, so a crash
+ * between the writes leaves a placement the next startup completes
+ * rather than a half-moved account.
+ * @param sessionId - The session to file; live or in session persistence.
+ * @param workspaceId - Target workspace.
+ * @param beforeSessionId - Accounted anchor in the target to land before; omitted appends.
+ * @returns resolution after durability.
+ */
+moveSession(sessionId: SessionId, workspaceId: WorkspaceId, beforeSessionId?: SessionId): Promise<void>
 
 /**
  * Resolve by canonical directory path without creating or mutating a

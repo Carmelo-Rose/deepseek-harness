@@ -135,6 +135,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     deleteWorkspace: vi.fn(async () => {}),
     unarchiveSession: vi.fn(async () => {}),
     insertWorkspaceBefore: vi.fn(async () => {}),
+    moveSession: vi.fn(async () => {}),
     createWorkspace: vi.fn(async () => workspace('created', [])),
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
@@ -2016,6 +2017,52 @@ describe('WorkspaceBrowser', () => {
     fireEvent.dragStart(one, { dataTransfer })
     fireDrag(one, 'drop', 130)
     expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['two', 'one', 'three'])
+  })
+
+  it('files a Session dragged onto another Workspace group and shows it first there', async () => {
+    const sessions = sessionState([summary('one', 3), summary('two', 2), summary('three', 1)])
+    const b = mount({
+      useSessions: hook(sessions),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two']), workspace('beta', ['three'])])),
+    })
+    fireEvent.click(screen.getByText('alpha'))
+    fireEvent.click(screen.getByText('beta'))
+    const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
+    const three = screen.getByText('three').closest('[role="treeitem"]') as HTMLElement
+
+    fireEvent.dragStart(one, { dataTransfer: dragData() })
+    // Hovering a row of another real Workspace targets that whole group, not a row slot.
+    fireDrag(three, 'dragOver', 105)
+    fireDrag(three, 'drop', 105)
+
+    expect(b.props.moveSession).toHaveBeenCalledExactlyOnceWith(wid('beta'), sid('one'))
+    await waitFor(() => {
+      expect(b.store.getSnapshot().sessionOrderByAccount.beta).toEqual(['one', 'three'])
+    })
+    // The Host owns membership: the source group's saved order is not rewritten here.
+    expect(b.props.insertWorkspaceBefore).not.toHaveBeenCalled()
+  })
+
+  it('leaves the order alone when the Host refuses to file the Session', async () => {
+    const sessions = sessionState([summary('one', 3), summary('three', 1)])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const b = mount({
+      useSessions: hook(sessions),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one']), workspace('beta', ['three'])])),
+      moveSession: vi.fn(async () => { throw new Error('refused') }),
+    })
+    fireEvent.click(screen.getByText('alpha'))
+    fireEvent.click(screen.getByText('beta'))
+    const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
+    const three = screen.getByText('three').closest('[role="treeitem"]') as HTMLElement
+
+    fireEvent.dragStart(one, { dataTransfer: dragData() })
+    fireDrag(three, 'dragOver', 105)
+    fireDrag(three, 'drop', 105)
+
+    await waitFor(() => { expect(warn).toHaveBeenCalledWith('session move rejected:', expect.any(Error)) })
+    expect(b.store.getSnapshot().sessionOrderByAccount.beta).toBeUndefined()
+    warn.mockRestore()
   })
 
   it('drags a pinned row by moving its position in the complete Session sequence', () => {

@@ -185,6 +185,24 @@ export interface WorkspaceInsertSessionBeforeRequest {
   readonly beforeSessionId?: SessionId
 }
 
+/**
+ * Manual filing of a Session under a Workspace, DOM-insertBefore-like. The
+ * Session's stored header and real working directory do not change; only the
+ * Workspace grouping does.
+ */
+export interface WorkspaceMoveSessionRequest {
+  /** Workspace the Session is filed under. */
+  readonly workspaceId: WorkspaceId
+  readonly sessionId: SessionId
+  /** Anchor Session in the target Workspace to land before; omitted appends. */
+  readonly beforeSessionId?: SessionId
+}
+
+/** Every Workspace whose Session list changed: the target first, then each Workspace the Session left. */
+export interface WorkspaceMoveSessionValue {
+  readonly workspaces: readonly WorkspaceView[]
+}
+
 /** Session requested for archival from Workspace grouping surfaces. */
 export interface WorkspaceArchiveSessionRequest {
   readonly sessionId: SessionId

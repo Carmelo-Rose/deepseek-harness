@@ -444,6 +444,13 @@
   position: relative;
 }
 
+/* A Session dragged from another group would be filed under this Workspace on drop. */
+.sessionMoveTarget {
+  border-radius: var(--dsw-radius-sm);
+  outline: 1px dashed var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 .groupSection + .groupSection {
   margin-top: 4px;
 }

@@ -273,6 +273,12 @@ export type WorkspaceBrowserInjected = {
    * Omitted anchor appends to the end.
    */
   insertWorkspaceBefore: (workspaceId: WorkspaceId, beforeWorkspaceId?: WorkspaceId) => Promise<void>
+  /**
+   * File a Session under another Workspace by hand. Only grouping changes: the
+   * Session keeps its stored header and real working directory. Resolves on
+   * durability; rejects when the Host refuses.
+   */
+  moveSession: (workspaceId: WorkspaceId, sessionId: SessionId) => Promise<void>
   /** Remove a Session from the registry-global archived set (the search results' restore button). */
   unarchiveSession: (sessionId: SessionId) => Promise<void>
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */

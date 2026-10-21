@@ -4379,6 +4379,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the updated Workspace projection.',
       },
       {
+        signature: '@Remote(\'moveSession\') moveSession(request: WorkspaceMoveSessionRequest): Promise<WorkspaceMoveSessionValue>',
+        description: 'File one known Session under a Workspace by hand, without changing its stored header or real working directory.',
+        parameters: [{ name: 'request', description: 'Target Workspace, Session, and optional anchor identities.' }],
+        returns: 'every Workspace whose Session list changed, target first.',
+      },
+      {
         signature: '@Remote(\'archiveSession\') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue>',
         description: 'Hide one known Session from Workspace grouping surfaces.',
         parameters: [{ name: 'request', description: 'Session identity to archive.' }],
@@ -4523,6 +4529,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'unpinSession(sessionId: SessionId): Promise<void>',
         description: 'Unpin one session durably by dropping it from the registry-global pin set. Unpinning runs no session-existence check because removing an id cannot introduce an unknown one, so an entry whose session is gone still resolves. An id that is not pinned resolves without writing.',
         parameters: [{ name: 'sessionId', description: 'The session to unpin.' }],
+        returns: 'resolution after durability.',
+      },
+      {
+        signature: 'moveSession(sessionId: SessionId, workspaceId: WorkspaceId, beforeSessionId?: SessionId): Promise<void>',
+        description: 'File one session under a workspace by hand, DOM-insertBefore-like: with an anchor it lands before it, without one it appends. This re-files the session for grouping only. The stored header, the session log and the session\'s real working directory are never touched, so the sandbox boundary and file tree keep following the original cwd, and the session may be live. Filing a session under the workspace its cwd already resolves to removes the placement instead of adding one.\n\nThe placement is committed first and the records follow, so a crash between the writes leaves a placement the next startup completes rather than a half-moved account.',
+        parameters: [{ name: 'sessionId', description: 'The session to file; live or in session persistence.' }, { name: 'workspaceId', description: 'Target workspace.' }, { name: 'beforeSessionId', description: 'Accounted anchor in the target to land before; omitted appends.' }],
         returns: 'resolution after durability.',
       },
       {
@@ -6600,7 +6612,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationSlot',
-    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n    errorCode?: ImageGenerationErrorCode;\n    taskId?: string;\n}',
+    declaration: 'export interface ImageGenerationSlot {\n    readonly index: number;\n    status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    attempt: number;\n    image?: ImageAttachmentRef;\n    error?: string;\n    errorSource?: ImageGenerationErrorSource;\n    errorDetail?: string;\n    errorRaw?: string;\n    errorCode?: ImageGenerationErrorCode;\n    taskId?: string;\n}',
   },
   {
     name: 'ImageGenerationSnapshot',
@@ -10137,6 +10149,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceInsertSessionBeforeRequest',
     declaration: 'export interface WorkspaceInsertSessionBeforeRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionId: SessionId;\n    readonly beforeSessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceMoveSessionRequest',
+    declaration: 'export interface WorkspaceMoveSessionRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly sessionId: SessionId;\n    readonly beforeSessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceMoveSessionValue',
+    declaration: 'export interface WorkspaceMoveSessionValue {\n    readonly workspaces: readonly WorkspaceView[];\n}',
   },
   {
     name: 'WorkspaceOrderValue',
