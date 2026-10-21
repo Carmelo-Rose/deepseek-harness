@@ -28,7 +28,7 @@ node tenant-usage-report.mjs --home <DSH_HOME> --name <标签> --out <输出目�
 node tenant-usage-report.mjs --tenants <tenantRoot> --json - --since-days 90
 ```
 
-`--since` / `--until` 按北京时间的自然日计算，两端都包含。`--since-days N` 表示含今天在内的最近 N 天。`--out` / `--json` 不能放在被扫描的目录里面。`--out` 输出：
+`--since` / `--until` 按北京时间的自然日计算，两端都包含。`--since-days N` 表示含今天在内的最近 N 天。`--out` / `--json` 不能放在被扫描的目录里面。`--home` / `--tenants` 指向的目录不存在时直接报错退出（状态码 2），不会给出全零报告。`--out` 输出：
 
 - `summary.csv`：每个租户一行，列出各项总量和常用工具 Top5。
 - `features-by-tenant.csv`：租户 × 类别 × 功能的次数和出错数，长表格式，可以直接在 Excel 里做透视表。
@@ -64,3 +64,4 @@ scp -r AILAB@192.168.1.198:C:/Users/AILAB/tenant-usage-prod D:\workspace\tenant-
 - “工具出错”只统计 `tool/result.isError`，模型自己重试成功的也算一次出错。
 - “模型”按对话轮次计，每轮取该轮使用的请求头模型。
 - 商品套图的“失败”包括厂商侧的失败；失败原因要看 `product_jobs.json` 里每个任务的 `detail` / `result` 字段。
+- `task.json` 的 `createdAt` 缺失或解析不出时间的剪辑任务，照常计入总量和功能表，但不落进 `daily.csv` / `days[]` 的任何一天，也不算活跃天，同时在 `warnings` 里点名；它不受 `--since` / `--until` 影响。所以租户总量可能比按天相加多出一两项。
