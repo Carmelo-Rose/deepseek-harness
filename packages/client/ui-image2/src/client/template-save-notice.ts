@@ -6,7 +6,14 @@
  * its id first in the arrangement. One `shell.overlay` entry renders the
  * notice, so it outlives the naming dialog. View asks the focused Image2 dock
  * to scroll the new card into the track, or to open Manage templates on that
- * row when the track is folded.
+ * row when the track is folded. A save raised from the history dialog leaves
+ * that dialog open over both, so the dock closes it before it locates anything.
+ *
+ * The notice is workspace-wide and names no Session, so View cannot pick one
+ * to hand the composer to. While Image2 does not hold the composer the request
+ * simply waits, and it applies the next time the dock takes focus; switching
+ * the reader's composer tool from a toast would change what their next Send
+ * does.
  */
 
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'

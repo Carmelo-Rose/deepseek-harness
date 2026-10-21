@@ -88,10 +88,18 @@ export function Image2Dock({
   // View scrolls the track when it is showing, and opens Manage templates when
   // the track is folded. Folding after the first generation is unchanged.
   const trackVisible = session.blank && !generated
+  // A save raised from the history dialog leaves that Modal open, and its mask
+  // covers both the track and Manage templates: View closes it so the located
+  // card is actually on screen. The dialog is closed unconditionally rather
+  // than watched, so a reader who reopens history later is not shut out of it.
   useEffect(() => {
     if (reveal === null || !active) return
+    actions.setHistoryOpen(false)
     if (!trackVisible) actions.setTemplatesOpen(true)
   }, [reveal, active, trackVisible, actions])
+  // Scroll, emphasis and the highlight window start only once nothing covers
+  // the card; otherwise the window can run out while the mask is still up.
+  const locate = historyOpen ? null : reveal
 
   useEffect(() => { revealSeq.current = reveal?.seq ?? null }, [reveal])
 
@@ -210,8 +218,8 @@ export function Image2Dock({
             onReorder={(ids) => { void setTemplateOrder(ids).then(refresh) }}
             loadImage={loadImage}
             label={t('control.template')}
-            highlightId={reveal?.id}
-            highlightSeq={reveal?.seq}
+            highlightId={locate?.id}
+            highlightSeq={locate?.seq}
             onLocated={acknowledgeReveal}
             t={t}
           />
@@ -224,8 +232,8 @@ export function Image2Dock({
         onApply={applyCard}
         verbs={templateVerbs}
         onChanged={refresh}
-        highlightId={reveal?.id}
-        highlightSeq={reveal?.seq}
+        highlightId={locate?.id}
+        highlightSeq={locate?.seq}
         onLocated={acknowledgeReveal}
         t={t}
       />

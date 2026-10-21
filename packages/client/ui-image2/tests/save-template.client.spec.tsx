@@ -428,6 +428,8 @@ function renderDock(options: {
   blank: boolean
   generated: boolean
   active?: boolean
+  /** The dock's `setHistoryOpen` does nothing, as if the history dialog could not be shut. */
+  historyStaysOpen?: boolean
 }) {
   const store = createImage2Store().create(`locate-${++nextDockScope}`)
   const focus = createSnapshotStore<string | null>(options.active === false ? null : 'image2')
@@ -442,7 +444,9 @@ function renderDock(options: {
     sessionId: 's1',
     session: { blank: options.blank },
     useStore: bindSnapshotSelector(store),
-    actions: store.actions,
+    actions: options.historyStaysOpen === true
+      ? { ...store.actions, setHistoryOpen: () => undefined }
+      : store.actions,
     useToolFocus: bindSnapshotSelector(focus),
     useSubjectPanel: bindSnapshotSelector(createSnapshotStore(false)),
     useSavedTemplates: bindSnapshotSelector(createSnapshotStore({
@@ -713,5 +717,78 @@ describe('locating a just-saved template', () => {
     expect(dock.store.getSnapshot().templatesOpen).toBe(true)
     expect(document.querySelector('[data-image2-template-row="s-new"]')).not.toBeNull()
     expect(scrollIntoView).toHaveBeenCalled()
+  })
+
+  describe('with the history dialog open', () => {
+    const historyDialog = () => screen.queryByRole('dialog', { name: t('history.title') })
+
+    it('closes it when View arrives, then scrolls and emphasizes the track card', async () => {
+      motion(false)
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: true, generated: false })
+      await act(async () => { dock.store.actions.setHistoryOpen(true) })
+      expect(historyDialog()).not.toBeNull()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+
+      act(() => { source.requestReveal('s-new') })
+      expect(dock.store.getSnapshot().historyOpen).toBe(false)
+      expect(historyDialog()).toBeNull()
+      const card = document.querySelector('[data-image2-template-card="s-new"]')
+      expect(card?.getAttribute('data-image2-template-highlight')).toBe('flash')
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        block: 'nearest', inline: 'nearest', behavior: 'auto',
+      })
+      expect(dock.store.getSnapshot().templatesOpen).toBe(false)
+    })
+
+    it('hands over to Manage templates on the new row when the track is folded', async () => {
+      motion(false)
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: true, generated: true })
+      await act(async () => { dock.store.actions.setHistoryOpen(true) })
+      expect(historyDialog()).not.toBeNull()
+
+      act(() => { source.requestReveal('s-new') })
+      expect(dock.store.getSnapshot().historyOpen).toBe(false)
+      expect(dock.store.getSnapshot().templatesOpen).toBe(true)
+      expect(historyDialog()).toBeNull()
+      expect(screen.getByRole('dialog', { name: t('template.manage.title') })).toBeTruthy()
+      const row = document.querySelector('[data-image2-template-row="s-new"]')
+      expect(row?.getAttribute('data-image2-template-highlight')).toBe('flash')
+    })
+
+    it('starts the highlight window only once the history dialog is gone', () => {
+      vi.useFakeTimers()
+      motion(false)
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: true, generated: false, historyStaysOpen: true })
+      act(() => { dock.store.actions.setHistoryOpen(true) })
+
+      act(() => { source.requestReveal('s-new') })
+      const card = () => document.querySelector('[data-image2-template-card="s-new"]')
+      expect(card()?.getAttribute('data-image2-template-highlight')).toBeNull()
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      // The window has not begun, so waiting behind the mask cannot use it up.
+      act(() => { vi.advanceTimersByTime(5_000) })
+      expect(source.hooks.templateReveal.getSnapshot()).not.toBeNull()
+
+      act(() => { dock.store.actions.setHistoryOpen(false) })
+      expect(card()?.getAttribute('data-image2-template-highlight')).toBe('flash')
+      expect(scrollIntoView).toHaveBeenCalled()
+      act(() => { vi.advanceTimersByTime(1_600) })
+      expect(source.hooks.templateReveal.getSnapshot()).toBeNull()
+    })
+
+    it('leaves it alone while Image2 does not hold the composer, then closes it on focus', async () => {
+      const source = createImage2TemplateSaveNotice()
+      const dock = renderDock({ source, blank: true, generated: false, active: false })
+      act(() => { dock.store.actions.setHistoryOpen(true) })
+      act(() => { source.requestReveal('s-new') })
+      expect(dock.store.getSnapshot().historyOpen).toBe(true)
+
+      act(() => { dock.focus.set('image2') })
+      expect(dock.store.getSnapshot().historyOpen).toBe(false)
+      expect(document.querySelector('[data-image2-template-card="s-new"]')).not.toBeNull()
+    })
   })
 })
