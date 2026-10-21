@@ -29,7 +29,7 @@ const cloudConfigSchema = z.object({
   referenceMaxEdge: z.number().int().positive(), referenceJpegQuality: z.number().int().min(1).max(100),
   sourceVisionMaxTokens: z.number().int().positive(), classificationVersion: z.string(),
   classifier: z.object({ enabled: z.boolean(), baseUrl: z.string(), model: z.string(), apiKeyEnv: z.string(),
-    minConfidence: z.number(), timeoutMs: z.number().int().positive() }).strict(),
+    minConfidence: z.number(), timeoutMs: z.number().int().positive(), disableThinking: z.boolean().optional() }).strict(),
 }).strict()
 
 const settledSchema = z.object({
