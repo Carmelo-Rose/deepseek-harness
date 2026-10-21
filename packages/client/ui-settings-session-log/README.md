@@ -11,8 +11,6 @@ English | [中文](README.zh.md)
 
 Use **Upload Session Log when using the official model API** above the version number in **Settings → General** to control Session-log upload with DeepSeek API requests. The switch shows the accepted Host setting and saves each change immediately. It appears only while the Host exposes the upload setting; read-only clients cannot change it.
 
-In a Gateway workbench the switch follows Conversation's business-admin access (`ctx.uiConversation.developerAccess`). Only a signed-in user whose `GET /__gw/whoami` `role` is `admin` sees it. The switch stays hidden while that read is pending, the role is missing, or the read fails. A page without Gateway identity routes, including standalone Web and desktop, keeps the switch. The Console `console` flag does not show it. Hiding the switch does not write the saved `enabled` value or change the Host default.
-
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -28,6 +26,8 @@ In a Gateway workbench the switch follows Conversation's business-admin access (
 ## Use this package
 
 The Web bundle mounts this companion. Its switch edits the Host plugin's `enabled` field through the shared configuration form. A save failure keeps the accepted value and shows a toast that survives closing Settings. See [Session-log upload](../../session/session-log-deepseek/README.md#configuration) for request timing, resumed uploads, and the separate OpenTelemetry setting.
+
+In a Gateway workbench the switch follows Conversation's business-admin access (`ctx.uiConversation.developerAccess`). Only a signed-in user whose `GET /__gw/whoami` `role` is `admin` sees it. The switch stays hidden while that read is pending, the role is missing, or the read fails. A page without Gateway identity routes, including standalone Web and desktop, keeps the switch. The Console `console` flag does not show it. Hiding the switch does not write the saved `enabled` value or change the Host default.
 
 -----
 

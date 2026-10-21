@@ -11,8 +11,6 @@ kind: "package-reference"
 
 使用**设置 → 通用**中版本号上方的**在使用官方模型 API 时上传 Session Log**开关控制随 DeepSeek API 请求上传会话日志。开关显示 Host 已接受的设置，并立即保存每次修改。仅当 Host 提供上传设置时显示该项；只读客户端无法修改。
 
-在 Gateway 工作台中，该开关跟随对话的业务管理员访问（`ctx.uiConversation.developerAccess`）。只有已登录且 `GET /__gw/whoami` 的 `role` 为 `admin` 的用户能看到它。该读取尚未完成、角色缺失或读取失败时，开关保持隐藏。没有 Gateway 身份路由的页面，包括独立 Web 和桌面端，仍显示该开关。Console 的 `console` 标记不会让它显示。隐藏开关不会写入已保存的 `enabled`，也不会改变 Host 默认值。
-
 ## 目录
 
 - [使用本包](#use-this-package)
@@ -28,6 +26,8 @@ kind: "package-reference"
 ## 使用本包
 
 Web bundle 挂载本配套插件。开关通过共享配置表单修改 Host 插件的 `enabled` 字段。保存失败时保留已接受的值，并显示关闭设置后仍可见的提示。请求生效时机、恢复上传和独立的 OpenTelemetry 设置见[会话日志上传](../../session/session-log-deepseek/README.zh.md#configuration)。
+
+在 Gateway 工作台中，该开关跟随对话的业务管理员访问（`ctx.uiConversation.developerAccess`）。只有已登录且 `GET /__gw/whoami` 的 `role` 为 `admin` 的用户能看到它。该读取尚未完成、角色缺失或读取失败时，开关保持隐藏。没有 Gateway 身份路由的页面，包括独立 Web 和桌面端，仍显示该开关。Console 的 `console` 标记不会让它显示。隐藏开关不会写入已保存的 `enabled`，也不会改变 Host 默认值。
 
 -----
 
