@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 Use **Upload Session Log when using the official model API** above the version number in **Settings → General** to control Session-log upload with DeepSeek API requests. The switch shows the accepted Host setting and saves each change immediately. It appears only while the Host exposes the upload setting; read-only clients cannot change it.
 
+In a Gateway workbench the switch follows Conversation's business-admin access (`ctx.uiConversation.developerAccess`). Only a signed-in user whose `GET /__gw/whoami` `role` is `admin` sees it. The switch stays hidden while that read is pending, the role is missing, or the read fails. A page without Gateway identity routes, including standalone Web and desktop, keeps the switch. The Console `console` flag does not show it. Hiding the switch does not write the saved `enabled` value or change the Host default.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -35,7 +37,7 @@ The Web bundle mounts this companion. Its switch edits the Host plugin's `enable
 <details>
 <summary>Implementation details — click to expand</summary>
 
-The companion contributes a `settings.general.item` row while `session-log-deepseek` is served and a `shell.overlay` toast for mutation outcomes. The shared form owns persistence and reconnect synchronization; the companion owns only pending-write state and localized notices.
+The companion contributes a `settings.general.item` row while `session-log-deepseek` is served and `ctx.uiConversation.developerAccess` is true, and removes that row when the snapshot becomes false. A `shell.overlay` toast reports mutation outcomes and stays registered while the row is hidden. The shared form owns persistence and reconnect synchronization; the companion owns only pending-write state and localized notices.
 
 </details>
 
