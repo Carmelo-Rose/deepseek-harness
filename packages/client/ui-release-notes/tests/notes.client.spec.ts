@@ -40,6 +40,7 @@ it('ships the confirmed 2026-10-20 and 2026-10-14 notes in Chinese and English',
       item('围巾商品图的接缝和生成超时问题已修复。', 'Fixed visible seams and generation timeouts in scarf product images.'),
       item('商品套图的主图不再因为账号没开通默认出图模型而失败。', 'Main images in product image sets no longer fail because the account lacks access to the default image model.'),
       item('保存灵感模板后，新卡片的定位和展示更稳定。', 'The new card is revealed more reliably after saving an inspiration template.'),
+      item('商品套图：主图不再偶尔少几张，详情图不再因识别偶尔没结果而整套失败。', 'Product image sets: main images no longer come up short at random, and detail images no longer fail as a set when recognition occasionally returns no result.'),
     ],
   }, {
     id: '2026-10-14',

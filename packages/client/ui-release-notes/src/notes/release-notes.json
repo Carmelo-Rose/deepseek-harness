@@ -41,7 +41,8 @@
           "en": "The new card is revealed more reliably after saving an inspiration template."
         },
         {
-          "zh": "商品套图：主图不再偶尔少几张，详情图不再因识别偶尔没结果而整套失败。"
+          "zh": "商品套图：主图不再偶尔少几张，详情图不再因识别偶尔没结果而整套失败。",
+          "en": "Product image sets: main images no longer come up short at random, and detail images no longer fail as a set when recognition occasionally returns no result."
         }
       ]
     },
