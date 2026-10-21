@@ -27,7 +27,7 @@ export interface AngleVisionConfig {
   readonly minConfidence: number
   readonly timeoutMs: number
   /** Send `thinking: {type: 'disabled'}` so a reasoning model cannot spend the response-token budget before answering. */
-  readonly disableThinking?: boolean
+  readonly disableThinking?: boolean | undefined
 }
 
 const SLOT_LABELS: Readonly<Record<number, string>> = {
