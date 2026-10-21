@@ -4545,7 +4545,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'ungroupSession(sessionId: SessionId): Promise<void>',
-        description: 'File one session under no workspace by hand, so it shows under Ungrouped even when its cwd resolves to a registered workspace. Like {@link moveSession} this re-files the session for grouping only: the stored header, the session log and the real working directory are untouched and the session may be live. A later `moveSession` into any workspace lifts the mark. Ungrouping an already ungrouped session resolves without writing.\n\nThe mark is committed first and the records follow, so a crash between the writes leaves a mark the next startup completes.',
+        description: 'File one session under no workspace by hand, so it shows under Ungrouped even when its cwd resolves to a registered workspace. Like moveSession this re-files the session for grouping only: the stored header, the session log and the real working directory are untouched and the session may be live. A later `moveSession` into any workspace lifts the mark. Ungrouping an already ungrouped session resolves without writing.\n\nThe mark is committed first and the records follow, so a crash between the writes leaves a mark the next startup completes.',
         parameters: [{ name: 'sessionId', description: 'The session to ungroup; live or in session persistence.' }],
         returns: 'resolution after durability.',
       },
