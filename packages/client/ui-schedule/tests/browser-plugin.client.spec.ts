@@ -1,4 +1,4 @@
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -31,6 +31,11 @@ const Empty = () => null
 /** Raw inject face of an ambient row seat: the shared Host catalog observable. */
 interface SessionCatalogFace {
   readonly hooks: { readonly catalog: HostObservable<unknown> }
+}
+
+/** Publish business-admin access. The service field is typed read-only. */
+function adminAccess(ctx: Context): SnapshotStore<boolean> {
+  return ctx.uiConversation.developerAccess as SnapshotStore<boolean>
 }
 
 function headerEntryIds(ctx: Context): (string | undefined)[] {
@@ -411,6 +416,7 @@ describe('ui-schedule browser half', () => {
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     expect(ctx.slots.entries('main')).toEqual([])
+    adminAccess(ctx).set(true)
     const owner = ctx.slots.register({
       name: 'root',
       children: {
@@ -469,6 +475,36 @@ describe('ui-schedule browser half', () => {
       dispose()
       await fiber.dispose()
       expect(ctx.slots.entries('main')).toEqual([])
+      expect(ctx.slots.entries('sidebar.panellist')).toEqual([])
+      owner()
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('hides the automation sidebar entry until business-admin access is granted', async () => {
+    const ctx = await baseContext()
+    const access = adminAccess(ctx)
+    access.set(false)
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    const owner = ctx.slots.register({
+      name: 'root',
+      children: {
+        main: { kind: 'keyed', scope: 'root' },
+        'sidebar.panellist': { kind: 'list', scope: 'root' },
+      },
+    } as never, Empty)
+    try {
+      expect(ctx.slots.entries('main')).toHaveLength(1)
+      expect(ctx.slots.entries('sidebar.panellist')).toEqual([])
+      access.set(true)
+      expect(ctx.slots.entries('sidebar.panellist')).toHaveLength(1)
+      expect(ctx.slots.entries('sidebar.panellist')[0]!.options.id).toBe('schedules')
+      access.set(false)
+      expect(ctx.slots.entries('sidebar.panellist')).toEqual([])
+      expect(ctx.slots.entries('main')).toHaveLength(1)
+    } finally {
+      await fiber.dispose()
       expect(ctx.slots.entries('sidebar.panellist')).toEqual([])
       owner()
       await ctx.fiber.dispose()
