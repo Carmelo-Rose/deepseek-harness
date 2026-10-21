@@ -143,6 +143,14 @@ export interface IWorkspaces {
     sessionId: SessionId,
     beforeSessionId?: SessionId,
   ): Promise<WorkspaceView>
+  /**
+   * File a Session under no Workspace by hand, so it shows under Ungrouped. Only
+   * grouping changes: the Session keeps its stored header and real working
+   * directory.
+   * @param sessionId - Session to ungroup.
+   * @returns resolution once the Host made the change durable.
+   */
+  ungroupSession(sessionId: SessionId): Promise<void>
 }
 
 /** Owns the bare Workspace snapshot and Workspace-only commands. */
@@ -242,6 +250,11 @@ export class WorkspaceController extends Service implements IWorkspaces {
     const result = await this.model.moveSession(workspaceId, sessionId, beforeSessionId)
     if (!result.ok) throw commandError('move session', result.error)
     return result.value.workspaces[0] as WorkspaceView
+  }
+
+  async ungroupSession(sessionId: SessionId): Promise<void> {
+    const result = await this.model.ungroupSession(sessionId)
+    if (!result.ok) throw commandError('ungroup session', result.error)
   }
 }
 

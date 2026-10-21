@@ -255,7 +255,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
   'useSessionStatus' | 'startSession' | 'startScratchSession' | 'open'
-  | 'insertWorkspaceBefore' | 'moveSession' | 't' | 'usePanelInfo'
+  | 'insertWorkspaceBefore' | 'moveSession' | 'ungroupSession' | 't' | 'usePanelInfo'
 > & PropsRenderSlots<
   | 'sidebar.workspaces.session.menu.item'
   | 'sidebar.workspaces.session.row.action'
@@ -322,7 +322,7 @@ function SessionTree({
   workspaceReady, animationResetKey, usePanelInfo,
   onRenameRequest, onDeleteRequest, onSessionRenameRequest,
   renderSlot,
-  insertWorkspaceBefore, moveSession,
+  insertWorkspaceBefore, moveSession, ungroupSession,
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
   revealSessionId, onSessionRevealed, shortcuts,
@@ -345,6 +345,8 @@ function SessionTree({
   const [workspaceDrag, setWorkspaceDrag] = useState<WorkspaceDragState | null>(null)
   const workspaceDropCommitted = useRef(false)
   const nativeDragActive = drag !== null || workspaceDrag !== null
+  // A Session dragged out of a Workspace may be filed under no Workspace, even when nothing is loose yet.
+  const keepUngroupedTarget = drag !== null && drag.accountKey !== UNGROUPED_KEY
   useNativeDragAcceptance(nativeDragActive)
   const currentGroup = current === undefined || !workspaceReady
     ? undefined
@@ -378,8 +380,9 @@ function SessionTree({
     () => deriveGroups(list, workspaces, rowState, statuses, {
       expandedGroups,
       ungroupedOrder: ungroupedSessionIds,
+      keepUngrouped: keepUngroupedTarget,
     }),
-    [list, workspaces, rowState, statuses, expandedGroups, ungroupedSessionIds],
+    [list, workspaces, rowState, statuses, expandedGroups, ungroupedSessionIds, keepUngroupedTarget],
   )
   useEffect(() => {
     for (let key = revealGroup; key !== undefined; key = parents.get(key)) {
@@ -433,21 +436,27 @@ function SessionTree({
     if (nextOrder !== undefined) setSessionOrder(activeDrag.accountKey, nextOrder)
   }
   /**
-   * File the dragged Session under another real Workspace. Membership is the
-   * Host's; the browser-local order then puts it first in the target group so
-   * it cannot land behind the "show more" fold.
+   * File the dragged Session under another real Workspace, or under no
+   * Workspace when the target is the Ungrouped group. Membership is the Host's;
+   * the browser-local order then puts it first in the target group so it
+   * cannot land behind the "show more" fold.
    */
   const commitSessionMove = (activeDrag: DragState, targetKey: string): void => {
     if (sessionDropCommitted.current) return
     sessionDropCommitted.current = true
     setDrag(null)
+    if (activeDrag.accountKey === targetKey) return
     const target = workspaces.find(workspace => workspace.workspaceId === targetKey)
-    if (target === undefined || activeDrag.accountKey === targetKey) return
+    if (target === undefined && targetKey !== UNGROUPED_KEY) return
     const blankId = groups.find(candidate => candidate.key === targetKey)?.sessions.find(row => row.blank)?.id
-    moveSession(target.workspaceId, activeDrag.sessionId).then(() => {
+    const targetMemberIds = target === undefined ? ungroupedSessionIds : target.sessionIds
+    const filed = target === undefined
+      ? ungroupSession(activeDrag.sessionId)
+      : moveSession(target.workspaceId, activeDrag.sessionId)
+    filed.then(() => {
       setGroupExpanded(targetKey, true)
       setSessionOrder(targetKey, pinCurrentBlank(
-        [activeDrag.sessionId, ...target.sessionIds.filter(id => id !== activeDrag.sessionId)],
+        [activeDrag.sessionId, ...targetMemberIds.filter(id => id !== activeDrag.sessionId)],
         blankId,
       ))
     }).catch((reason: unknown) => {
@@ -500,8 +509,8 @@ function SessionTree({
     const workspaceId = group.workspaceId
     const children = childrenByParent.get(group.key) ?? []
     const compatibleDrag = workspaceDrag !== null && parents.get(workspaceDrag.workspaceId) === parents.get(group.key)
-    // A Session dragged out of its own group may be filed under any other real Workspace.
-    const sessionMoveTarget = drag !== null && workspaceId !== undefined && drag.accountKey !== group.key
+    // A Session dragged out of its own group may be filed under any other real Workspace, or under Ungrouped.
+    const sessionMoveTarget = drag !== null && drag.accountKey !== group.key
     const watermark = sessionWatermarks[group.key] ?? SESSION_WATERMARK_BASE
     const collapsed = watermarkRows(group.sessions, baselines.get(group.key) ?? SESSION_WATERMARK_BASE)
     const visible = watermarkRows(group.sessions, watermark)
@@ -955,6 +964,7 @@ export function WorkspaceBrowser({
   deleteWorkspace,
   insertWorkspaceBefore,
   moveSession,
+  ungroupSession,
   unarchiveSession,
   createWorkspace,
   searchSessions,
@@ -1506,6 +1516,7 @@ export function WorkspaceBrowser({
                 open={guardedOpen}
                 insertWorkspaceBefore={insertWorkspaceBefore}
                 moveSession={moveSession}
+                ungroupSession={ungroupSession}
                 revealSessionId={revealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
                 home={home}

@@ -1491,6 +1491,65 @@ describe('manual session placement', () => {
     expect(a.sessionIds).not.toContain('s1')
   })
 
+  it('ungroups a session so it leaves its native workspace and stays out across restarts', async () => {
+    const { result, pool, sessions, dirA, dirB, a, b } = await twoWorkspaces()
+
+    await result.registry.ungroupSession(SessionId('s1'))
+
+    expect(a.sessionIds).toEqual(['s2'])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(storedState(pool).ungroupedSessionIds).toEqual(['s1'])
+    expect(storedRecord(pool, a.id).sessionIds).toEqual(['s2'])
+    expect(result.open).not.toHaveBeenCalled()
+    // Idempotent: a second call neither duplicates the mark nor fails.
+    await result.registry.ungroupSession(SessionId('s1'))
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+
+    await result.fiber.dispose()
+    const restarted = await harness({ pool, sessions })
+    const a2 = (await restarted.registry.resolveByPath(dirA))!
+    const b2 = (await restarted.registry.resolveByPath(dirB))!
+    expect(a2.sessionIds).not.toContain('s1')
+    expect(b2.sessionIds).not.toContain('s1')
+    expect(b.id).toBe(b2.id)
+  })
+
+  it('ungroups a manually placed session, dropping its placement', async () => {
+    const { result, a, b } = await twoWorkspaces()
+    await result.registry.moveSession(SessionId('s1'), b.id)
+
+    await result.registry.ungroupSession(SessionId('s1'))
+
+    expect(result.registry.placements).toEqual({})
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(a.sessionIds).not.toContain('s1')
+    expect(b.sessionIds).toEqual(['b1'])
+  })
+
+  it('filing an ungrouped session under a workspace lifts the mark, native or not', async () => {
+    const { result, a, b } = await twoWorkspaces()
+    await result.registry.ungroupSession(SessionId('s1'))
+    await result.registry.moveSession(SessionId('s1'), a.id)
+
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+    expect(a.sessionIds).toContain('s1')
+    expect(storedState(result.pool)).not.toHaveProperty('ungroupedSessionIds')
+
+    await result.registry.ungroupSession(SessionId('s1'))
+    await result.registry.moveSession(SessionId('s1'), b.id)
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+    expect(result.registry.placements).toEqual({ s1: b.id })
+    expect(b.sessionIds).toContain('s1')
+    expect(a.sessionIds).not.toContain('s1')
+  })
+
+  it('rejects ungrouping an unknown session without writing', async () => {
+    const { result } = await twoWorkspaces()
+    await expect(result.registry.ungroupSession(SessionId('ghost')))
+      .rejects.toThrow(/cannot ungroup session 'ghost'/)
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+  })
+
   it('finishes a move that crashed after the placement write but before the records followed', async () => {
     const dirA = await makeDir('crash-a')
     const dirB = await makeDir('crash-b')

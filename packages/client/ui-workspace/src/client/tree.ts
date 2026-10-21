@@ -111,6 +111,11 @@ export interface TreeView {
   expandedGroups: readonly string[]
   /** Browser-local order for Sessions without a backing Workspace account. */
   ungroupedOrder?: readonly string[]
+  /**
+   * Keep the Ungrouped group even when it holds no Session, so a Session being
+   * dragged out of its Workspace has somewhere to land.
+   */
+  keepUngrouped?: boolean
 }
 
 interface Group {
@@ -337,6 +342,7 @@ function groupByWorkspace(
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   ungroupedOrder: readonly string[] | undefined,
+  keepUngrouped: boolean,
 ): Group[] {
   const current = mainSessionId(list)
   const groups: Group[] = []
@@ -362,7 +368,7 @@ function groupByWorkspace(
     .map(id => list.byId[id])
     .filter((s): s is SessionSummary =>
       s !== undefined && !accounted.has(s.id) && sessionVisible(s, current, archived, archivedFilter))
-  if (stray.length > 0) {
+  if (stray.length > 0 || keepUngrouped) {
     groups.push(buildGroup(
       UNGROUPED_KEY,
       undefined,
@@ -448,7 +454,7 @@ export function deriveGroups(
     ? undefined
     : owningGroupKey(workspaces, current)
   const groups: GroupNode[] = []
-  for (const g of groupByWorkspace(list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder)) {
+  for (const g of groupByWorkspace(list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder, view.keepUngrouped === true)) {
     const expanded = expandedGroups.has(g.key)
     groups.push({
       key: g.key,

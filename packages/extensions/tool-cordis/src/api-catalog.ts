@@ -4385,6 +4385,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'every Workspace whose Session list changed, target first.',
       },
       {
+        signature: '@Remote(\'ungroupSession\') ungroupSession(request: WorkspaceUngroupSessionRequest): Promise<WorkspaceMoveSessionValue>',
+        description: 'File one known Session under no Workspace by hand, without changing its stored header or real working directory.',
+        parameters: [{ name: 'request', description: 'Session identity to ungroup.' }],
+        returns: 'every Workspace the Session left.',
+      },
+      {
         signature: '@Remote(\'archiveSession\') archiveSession(request: WorkspaceArchiveSessionRequest): Promise<WorkspaceArchiveValue>',
         description: 'Hide one known Session from Workspace grouping surfaces.',
         parameters: [{ name: 'request', description: 'Session identity to archive.' }],
@@ -4535,6 +4541,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'moveSession(sessionId: SessionId, workspaceId: WorkspaceId, beforeSessionId?: SessionId): Promise<void>',
         description: 'File one session under a workspace by hand, DOM-insertBefore-like: with an anchor it lands before it, without one it appends. This re-files the session for grouping only. The stored header, the session log and the session\'s real working directory are never touched, so the sandbox boundary and file tree keep following the original cwd, and the session may be live. Filing a session under the workspace its cwd already resolves to removes the placement instead of adding one.\n\nThe placement is committed first and the records follow, so a crash between the writes leaves a placement the next startup completes rather than a half-moved account.',
         parameters: [{ name: 'sessionId', description: 'The session to file; live or in session persistence.' }, { name: 'workspaceId', description: 'Target workspace.' }, { name: 'beforeSessionId', description: 'Accounted anchor in the target to land before; omitted appends.' }],
+        returns: 'resolution after durability.',
+      },
+      {
+        signature: 'ungroupSession(sessionId: SessionId): Promise<void>',
+        description: 'File one session under no workspace by hand, so it shows under Ungrouped even when its cwd resolves to a registered workspace. Like {@link moveSession} this re-files the session for grouping only: the stored header, the session log and the real working directory are untouched and the session may be live. A later `moveSession` into any workspace lifts the mark. Ungrouping an already ungrouped session resolves without writing.\n\nThe mark is committed first and the records follow, so a crash between the writes leaves a mark the next startup completes.',
+        parameters: [{ name: 'sessionId', description: 'The session to ungroup; live or in session persistence.' }],
         returns: 'resolution after durability.',
       },
       {
@@ -10177,6 +10189,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceUnarchiveSessionRequest',
     declaration: 'export interface WorkspaceUnarchiveSessionRequest {\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceUngroupSessionRequest',
+    declaration: 'export interface WorkspaceUngroupSessionRequest {\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'WorkspaceUnpinSessionRequest',

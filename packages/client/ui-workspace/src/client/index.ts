@@ -277,6 +277,7 @@ export function apply(ctx: Context): void {
       await workspaces.insertBefore(workspaceId, beforeWorkspaceId)
     },
     moveSession: async (workspaceId, sessionId) => { await workspaces.moveSession(workspaceId, sessionId) },
+    ungroupSession: async (sessionId) => { await workspaces.ungroupSession(sessionId) },
     unarchiveSession: async (sessionId) => { await uiWorkspace.unarchiveSession(sessionId) },
     createWorkspace: input => workspaces.create(input),
     requestSearch: shortcutControls.search,

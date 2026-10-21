@@ -136,6 +136,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     unarchiveSession: vi.fn(async () => {}),
     insertWorkspaceBefore: vi.fn(async () => {}),
     moveSession: vi.fn(async () => {}),
+    ungroupSession: vi.fn(async () => {}),
     createWorkspace: vi.fn(async () => workspace('created', [])),
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
@@ -2041,6 +2042,68 @@ describe('WorkspaceBrowser', () => {
     })
     // The Host owns membership: the source group's saved order is not rewritten here.
     expect(b.props.insertWorkspaceBefore).not.toHaveBeenCalled()
+  })
+
+  it('files a Session dragged out of a Workspace under Ungrouped even when nothing is loose yet', async () => {
+    const sessions = sessionState([summary('one', 3), summary('two', 2)])
+    const b = mount({
+      useSessions: hook(sessions),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two'])])),
+    })
+    fireEvent.click(screen.getByText('alpha'))
+    // No loose Session: the Ungrouped group does not exist until a drag offers it.
+    expect(screen.queryByText('未分组')).toBeNull()
+    const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
+
+    fireEvent.dragStart(one, { dataTransfer: dragData() })
+    const ungrouped = screen.getByText('未分组')
+    fireDrag(ungrouped, 'dragOver', 105)
+    fireDrag(ungrouped, 'drop', 105)
+
+    expect(b.props.ungroupSession).toHaveBeenCalledExactlyOnceWith(sid('one'))
+    expect(b.props.moveSession).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(b.store.getSnapshot().sessionOrderByAccount['']).toEqual(['one'])
+    })
+    // The empty target goes away with the drag.
+    expect(screen.queryByText('未分组')).toBeNull()
+  })
+
+  it('does not offer Ungrouped as a drop target to a Session already loose', () => {
+    const sessions = sessionState([summary('one', 3), summary('loose', 1)])
+    const b = mount({
+      useSessions: hook(sessions),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one'])])),
+    })
+    fireEvent.click(screen.getByText('alpha'))
+    fireEvent.click(screen.getByText('未分组'))
+    const loose = screen.getByText('loose').closest('[role="treeitem"]') as HTMLElement
+
+    fireEvent.dragStart(loose, { dataTransfer: dragData() })
+    fireDrag(screen.getByText('未分组'), 'drop', 105)
+
+    expect(b.props.ungroupSession).not.toHaveBeenCalled()
+  })
+
+  it('leaves the order alone when the Host refuses to ungroup the Session', async () => {
+    const sessions = sessionState([summary('one', 3)])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const b = mount({
+      useSessions: hook(sessions),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one'])])),
+      ungroupSession: vi.fn(async () => { throw new Error('refused') }),
+    })
+    fireEvent.click(screen.getByText('alpha'))
+    const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
+
+    fireEvent.dragStart(one, { dataTransfer: dragData() })
+    const ungrouped = screen.getByText('未分组')
+    fireDrag(ungrouped, 'dragOver', 105)
+    fireDrag(ungrouped, 'drop', 105)
+
+    await waitFor(() => { expect(warn).toHaveBeenCalledWith('session move rejected:', expect.any(Error)) })
+    expect(b.store.getSnapshot().sessionOrderByAccount['']).toBeUndefined()
+    warn.mockRestore()
   })
 
   it('leaves the order alone when the Host refuses to file the Session', async () => {

@@ -28,6 +28,7 @@ import type {
   WorkspacePinValue,
   WorkspaceRenameRequest,
   WorkspaceUnarchiveSessionRequest,
+  WorkspaceUngroupSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
   ManagedWorkspaceCreateRequest,
@@ -196,6 +197,17 @@ export class WorkspaceController extends TypertRemoteService {
   @Remote('moveSession')
   moveSession(request: WorkspaceMoveSessionRequest): Promise<WorkspaceMoveSessionValue> {
     return this.commands.moveSession(request)
+  }
+
+  /**
+   * File one known Session under no Workspace by hand, without changing its
+   * stored header or real working directory.
+   * @param request - Session identity to ungroup.
+   * @returns every Workspace the Session left.
+   */
+  @Remote('ungroupSession')
+  ungroupSession(request: WorkspaceUngroupSessionRequest): Promise<WorkspaceMoveSessionValue> {
+    return this.commands.ungroupSession(request)
   }
 
   /**

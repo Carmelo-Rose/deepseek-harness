@@ -19,6 +19,7 @@ import type {
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceUnarchiveSessionRequest,
+  WorkspaceUngroupSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
   WorkspaceId,
@@ -234,6 +235,19 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
       sessionId,
       ...beforeSessionId === undefined ? {} : { beforeSessionId },
     })
+    if (result.ok) for (const workspace of result.value.workspaces) this.upsert(workspace)
+    return result
+  }
+
+  /**
+   * File one Session under no Workspace and install every Workspace it left.
+   * @param sessionId - Session to ungroup.
+   * @returns generated Remote result.
+   */
+  async ungroupSession(
+    sessionId: WorkspaceUngroupSessionRequest['sessionId'],
+  ): Promise<RemoteResult<WorkspaceMoveSessionValue>> {
+    const result = await this.remote.ungroupSession({ sessionId })
     if (result.ok) for (const workspace of result.value.workspaces) this.upsert(workspace)
     return result
   }

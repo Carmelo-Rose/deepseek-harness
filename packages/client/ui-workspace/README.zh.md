@@ -39,7 +39,7 @@ kind: "package-reference"
 
 当前选中的空白**新会话**保留临时首位且无法拖拽；首条提示词落地后，它成为可拖拽的普通行，在手动排序中保留该位置，在最近更新中按当前时间戳排列。折叠分组的拖拽使用目标 Session 身份，并保持来源行可见。真实 Workspace、Ungrouped 与单列表的 Session 显示顺序都保留在浏览器本地；Workspace 分组的拖拽顺序仍由 Host 持久化。
 
-把 Session 从所在分组拖到另一个真实 Workspace 分组上，会把它归入那个分组。只改变分组：Host 通过 `workspaces.moveSession` 记录一条手动归属，Session 自身的日志头、工作目录、沙箱边界和文件树都不变，所以 Session 可以归在其工作目录并不在其中的 Workspace 下。之后该 Session 排在目标分组已保存顺序的最前，并像任何拖拽一样切换到手动排序；被拒绝的移动不改变任何状态。把 Session 拖回其工作目录所属的 Workspace 会移除这条归属。「未分组」不能作为落点，空白行不能被拖拽。
+把 Session 从所在分组拖到另一个真实 Workspace 分组上，会把它归入那个分组。只改变分组：Host 通过 `workspaces.moveSession` 记录一条手动归属，Session 自身的日志头、工作目录、沙箱边界和文件树都不变，所以 Session 可以归在其工作目录并不在其中的 Workspace 下。之后该 Session 排在目标分组已保存顺序的最前，并像任何拖拽一样切换到手动排序；被拒绝的移动不改变任何状态。把 Session 拖回其工作目录所属的 Workspace 会移除这条归属。拖动来自某个 Workspace 的 Session 时，「未分组」会作为落点出现，即使此时没有任何游离的 Session；放到其上会调用 `workspaces.ungroupSession`，把该 Session 归入“无 Workspace”（同样只改变分组），并排到未分组保存顺序的最前。已在「未分组」中的 Session 没有这个落点，空白行不能被拖拽。
 
 ### 工作区层级
 

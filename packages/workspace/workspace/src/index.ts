@@ -49,7 +49,7 @@ export class WorkspaceUnknownSessionError extends Error {
    * @param sessionId - The unknown session id.
    * @param verb - The registry operation that named the session.
    */
-  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin' | 'move') {
+  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin' | 'move' | 'ungroup') {
     super(`cannot ${verb} session '${sessionId}': live sessions and session persistence hold no such session`)
     this.name = 'WorkspaceUnknownSessionError'
   }
@@ -194,6 +194,8 @@ export class WorkspaceRegistry extends Service {
   private readonly host: WorkspaceEntityHost = {
     table: () => this.requireTable(),
     candidateMatches: (id, path) => {
+      // A session filed under no workspace belongs to none, whatever its cwd says.
+      if (this.state?.ungroupedSessionIds?.includes(id) === true) return false
       // A manual placement overrides the header cwd: the session belongs to
       // the workspace it was filed under and to no other.
       const placed = this.placementPath(id)
@@ -555,11 +557,49 @@ export class WorkspaceRegistry extends Service {
       const placements = this.sessionPaths.get(sessionId) === target.path
         ? unplaced
         : { ...unplaced, [sessionId]: workspaceId }
-      if (!samePlacements(placementsOf(state), placements)) {
-        await this.setState(withPlacements(state, placements))
+      const ungrouped = ungroupedOf(state).filter(id => id !== sessionId)
+      if (!samePlacements(placementsOf(state), placements) || ungrouped.length !== ungroupedOf(state).length) {
+        await this.setState(withUngrouped(withPlacements(state, placements), ungrouped))
       }
       await target.adoptSession(sessionId, beforeSessionId)
       await this.detachFromOthers(sessionId, workspaceId)
+    })
+  }
+
+  /**
+   * The registry-global set of sessions filed under no workspace by hand, in
+   * the order they were ungrouped.
+   * @returns a detached copy.
+   */
+  get ungroupedSessionIds(): readonly SessionId[] {
+    return [...ungroupedOf(this.requireState())]
+  }
+
+  /**
+   * File one session under no workspace by hand, so it shows under Ungrouped
+   * even when its cwd resolves to a registered workspace. Like
+   * {@link moveSession} this re-files the session for grouping only: the stored
+   * header, the session log and the real working directory are untouched and
+   * the session may be live. A later `moveSession` into any workspace lifts the
+   * mark. Ungrouping an already ungrouped session resolves without writing.
+   *
+   * The mark is committed first and the records follow, so a crash between the
+   * writes leaves a mark the next startup completes.
+   * @param sessionId - The session to ungroup; live or in session persistence.
+   * @returns resolution after durability.
+   */
+  ungroupSession(sessionId: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      if (!(await this.sessionKnown(sessionId))) {
+        throw new WorkspaceUnknownSessionError(sessionId, 'ungroup')
+      }
+      const state = this.requireState()
+      const { [sessionId]: _placed, ...unplaced } = placementsOf(state)
+      const ungrouped = ungroupedOf(state).includes(sessionId) ? ungroupedOf(state) : [...ungroupedOf(state), sessionId]
+      if (!samePlacements(placementsOf(state), unplaced) || ungrouped.length !== ungroupedOf(state).length) {
+        await this.setState(withUngrouped(withPlacements(state, unplaced), ungrouped))
+      }
+      await this.detachFromOthers(sessionId)
     })
   }
 
@@ -569,8 +609,8 @@ export class WorkspaceRegistry extends Service {
     return placed === undefined ? undefined : this.entities.get(placed)?.path
   }
 
-  /** Drop a session's slot from every workspace record except `keep`. */
-  private async detachFromOthers(sessionId: SessionId, keep: WorkspaceId): Promise<void> {
+  /** Drop a session's slot from every workspace record except `keep`, when one is given. */
+  private async detachFromOthers(sessionId: SessionId, keep?: WorkspaceId): Promise<void> {
     for (const entity of this.entities.values()) {
       if (entity.id === keep) continue
       const record = this.requireTable().get(entity.id) as WorkspaceRecord
@@ -579,9 +619,10 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
-   * Make the records agree with the placement map after startup: drop a
-   * placement whose workspace or session is gone, and finish any move that
-   * crashed between its placement write and its record writes.
+   * Make the records agree with the placement map and the ungrouped set after
+   * startup: drop a placement whose workspace or session is gone, drop an
+   * ungrouped mark whose session is gone, and finish any move that crashed
+   * between its placement write and its record writes.
    */
   private async reconcilePlacements(): Promise<void> {
     const state = this.requireState()
@@ -591,7 +632,11 @@ export class WorkspaceRegistry extends Service {
         kept[sessionId] = workspaceId
       }
     }
-    if (!samePlacements(placementsOf(state), kept)) await this.setState(withPlacements(state, kept))
+    const keptUngrouped = ungroupedOf(state).filter(id => this.headers.has(id))
+    if (!samePlacements(placementsOf(state), kept) || keptUngrouped.length !== ungroupedOf(state).length) {
+      await this.setState(withUngrouped(withPlacements(state, kept), keptUngrouped))
+    }
+    for (const id of keptUngrouped) await this.detachFromOthers(id)
     for (const [sessionId, workspaceId] of Object.entries(kept)) {
       const id = sessionId as SessionId
       const target = this.entities.get(workspaceId) as WorkspaceEntity
@@ -877,6 +922,7 @@ export class WorkspaceRegistry extends Service {
         archivedSessionIds: state.archivedSessionIds,
         pinnedSessionIds: state.pinnedSessionIds,
         ...(state.placements === undefined ? {} : { placements: state.placements }),
+        ...(state.ungroupedSessionIds === undefined ? {} : { ungroupedSessionIds: state.ungroupedSessionIds }),
       })
     }
     await this.setState({
@@ -885,6 +931,7 @@ export class WorkspaceRegistry extends Service {
       archivedSessionIds: state.archivedSessionIds,
       pinnedSessionIds: state.pinnedSessionIds,
       ...(state.placements === undefined ? {} : { placements: state.placements }),
+      ...(state.ungroupedSessionIds === undefined ? {} : { ungroupedSessionIds: state.ungroupedSessionIds }),
     })
   }
 
@@ -1068,6 +1115,19 @@ function withPlacements(
 ): WorkspaceDomainState {
   const { placements: _previous, ...rest } = state
   return Object.keys(placements).length === 0 ? rest : { ...rest, placements: { ...placements } }
+}
+
+/** The state's ungrouped set, empty when the field was never written. */
+const ungroupedOf = (state: WorkspaceDomainState): readonly SessionId[] =>
+  state.ungroupedSessionIds ?? []
+
+/** `state` carrying `ungrouped`, with the field omitted while the set is empty so unused media stays unchanged. */
+function withUngrouped(
+  state: WorkspaceDomainState,
+  ungrouped: readonly SessionId[],
+): WorkspaceDomainState {
+  const { ungroupedSessionIds: _previous, ...rest } = state
+  return ungrouped.length === 0 ? rest : { ...rest, ungroupedSessionIds: [...ungrouped] }
 }
 
 const samePlacements = (

@@ -59,6 +59,10 @@ const workspacePendingMutation = z.discriminatedUnion('operation', [
  * records written before the fields parse unchanged; `placements` is stored
  * only while non-empty, so media that never used manual placement is
  * byte-identical to media written before the field existed.
+ * `ungroupedSessionIds` is the other half of manual placement: a session listed
+ * there is shown under no workspace even when its header cwd resolves to one.
+ * It is stored only while non-empty for the same reason, and a session is
+ * never in both maps.
  */
 export const workspaceDomainState = z.object({
   initialized: z.boolean(),
@@ -69,6 +73,8 @@ export const workspaceDomainState = z.object({
   pinnedSessionIds: z.array(sessionId).default([]),
   /** Session id → workspace it was manually filed under; absent when no session is placed. */
   placements: z.record(z.string(), workspaceId).optional(),
+  /** Sessions the user filed under no workspace; absent when none is, and never also placed. */
+  ungroupedSessionIds: z.array(sessionId).optional(),
   pendingMutation: workspacePendingMutation.optional(),
 })
 

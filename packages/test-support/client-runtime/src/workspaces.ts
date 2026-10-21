@@ -218,6 +218,16 @@ export class TestWorkspaces implements IWorkspaces {
   }
 
   /**
+   * File a session under no workspace (recorded).
+   * @param sessionId - Session to ungroup.
+   */
+  async ungroupSession(sessionId: SessionId): Promise<void> {
+    this.calls.push({ method: 'ungroupSession', args: [sessionId] })
+    const stub = this.stubs.get('ungroupSession')
+    if (stub !== undefined) await stub(sessionId)
+  }
+
+  /**
    * Archive a session (recorded). The default mirrors the production face's
    * observable effect: the id joins the list state's archive set.
    * @param sessionId - session to archive.

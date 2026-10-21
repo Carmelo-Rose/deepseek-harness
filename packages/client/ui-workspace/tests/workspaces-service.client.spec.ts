@@ -203,6 +203,7 @@ class FakeWorkspaces implements IWorkspaces {
   declare readonly insertBefore: IWorkspaces['insertBefore']
   declare readonly insertSessionBefore: IWorkspaces['insertSessionBefore']
   declare readonly moveSession: IWorkspaces['moveSession']
+  declare readonly ungroupSession: IWorkspaces['ungroupSession']
   readonly pinCalls: SessionId[] = []
   readonly unpinCalls: SessionId[] = []
   onPin: IWorkspaces['pinSession'] = async (sessionId) => {

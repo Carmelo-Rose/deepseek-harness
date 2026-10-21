@@ -279,6 +279,11 @@ export type WorkspaceBrowserInjected = {
    * durability; rejects when the Host refuses.
    */
   moveSession: (workspaceId: WorkspaceId, sessionId: SessionId) => Promise<void>
+  /**
+   * File a Session under no Workspace by hand, so it shows under Ungrouped.
+   * Only grouping changes. Resolves on durability; rejects when the Host refuses.
+   */
+  ungroupSession: (sessionId: SessionId) => Promise<void>
   /** Remove a Session from the registry-global archived set (the search results' restore button). */
   unarchiveSession: (sessionId: SessionId) => Promise<void>
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */

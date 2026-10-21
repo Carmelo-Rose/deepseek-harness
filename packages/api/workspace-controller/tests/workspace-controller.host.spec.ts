@@ -269,6 +269,26 @@ describe('WorkspaceController commands', () => {
     })
   })
 
+  it('files a Session under no Workspace and reports each Workspace it left', async () => {
+    const { controller, ctx, root } = await harness()
+    const first = await controller.create({ path: stageDir(root, 'ungroup-first') })
+    const session = ctx.sessions.create(SessionId('ungroup-session'), { meta: { cwd: first.workspace.path } })
+    const source = ctx.workspaceRegistry.get(first.workspace.workspaceId)
+    if (source === undefined) throw new Error('fixture Workspace disappeared')
+    await source.attachSession(session.id)
+
+    const left = await controller.ungroupSession({ sessionId: session.id })
+    expect(left.workspaces.map(view => view.workspaceId)).toEqual([first.workspace.workspaceId])
+    expect(left.workspaces[0]!.sessionIds).toEqual([])
+    // Grouping only: the live Session's own cwd is untouched.
+    expect(ctx.sessions.get(session.id)?.header.cwd).toBe(first.workspace.path)
+
+    // Already ungrouped: nothing left, nothing fails.
+    await expect(controller.ungroupSession({ sessionId: session.id })).resolves.toEqual({ workspaces: [] })
+    await expect(controller.ungroupSession({ sessionId: SessionId('missing-session') }))
+      .rejects.toMatchObject({ code: 'session/not-found', details: { sessionId: 'missing-session' } })
+  })
+
   it('reorders Workspaces and Sessions and archives only known Sessions', async () => {
     const { controller, ctx, root } = await harness()
     const first = await controller.create({ path: stageDir(root, 'first') })

@@ -203,6 +203,15 @@ export interface WorkspaceMoveSessionValue {
   readonly workspaces: readonly WorkspaceView[]
 }
 
+/**
+ * Manual filing of a Session under no Workspace. Like the move, only grouping
+ * changes; the reply is a {@link WorkspaceMoveSessionValue} listing each
+ * Workspace the Session left.
+ */
+export interface WorkspaceUngroupSessionRequest {
+  readonly sessionId: SessionId
+}
+
 /** Session requested for archival from Workspace grouping surfaces. */
 export interface WorkspaceArchiveSessionRequest {
   readonly sessionId: SessionId

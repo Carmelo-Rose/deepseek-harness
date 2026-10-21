@@ -30,6 +30,7 @@ import type {
   WorkspacePinValue,
   WorkspaceRenameRequest,
   WorkspaceUnarchiveSessionRequest,
+  WorkspaceUngroupSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
   ManagedWorkspaceCreateRequest,
@@ -226,6 +227,29 @@ export class WorkspaceCommands {
       throw moveInvalid(request, error)
     }
     return { workspaces: [target, ...sources].map(workspaceView) }
+  }
+
+  /**
+   * File one known Session under no Workspace by hand. The Session's header and
+   * working directory stay as they are; only grouping changes, so the Session
+   * may be live. The reply carries every Workspace the Session left so a
+   * client never shows it in two places while pushes catch up.
+   * @param request - Session identity to ungroup.
+   * @returns each Workspace whose Session list lost the Session; empty when it was already ungrouped.
+   */
+  async ungroupSession(request: WorkspaceUngroupSessionRequest): Promise<WorkspaceMoveSessionValue> {
+    const registry = this.ctx.workspaceRegistry
+    const sources = registry.list().filter(workspace =>
+      registry.accountedSessionIds(workspace.id)?.includes(request.sessionId) === true)
+    try {
+      await registry.ungroupSession(request.sessionId)
+    } catch (error) {
+      if (error instanceof WorkspaceUnknownSessionError) {
+        throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId }, { cause: error })
+      }
+      throw error
+    }
+    return { workspaces: sources.map(workspaceView) }
   }
 
   /**

@@ -437,6 +437,14 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('moveSession') moveSession(request: WorkspaceMoveSessionRequest): Promise<WorkspaceMoveSessionValue>
 
 /**
+ * File one known Session under no Workspace by hand, without changing its
+ * stored header or real working directory.
+ * @param request - Session identity to ungroup.
+ * @returns every Workspace the Session left.
+ */
+@Remote('ungroupSession') ungroupSession(request: WorkspaceUngroupSessionRequest): Promise<WorkspaceMoveSessionValue>
+
+/**
  * Hide one known Session from Workspace grouping surfaces.
  * @param request - Session identity to archive.
  * @returns the complete resulting archive set.
@@ -694,6 +702,21 @@ unpinSession(sessionId: SessionId): Promise<void>
  * @returns resolution after durability.
  */
 moveSession(sessionId: SessionId, workspaceId: WorkspaceId, beforeSessionId?: SessionId): Promise<void>
+
+/**
+ * File one session under no workspace by hand, so it shows under Ungrouped
+ * even when its cwd resolves to a registered workspace. Like
+ * {@link moveSession} this re-files the session for grouping only: the stored
+ * header, the session log and the real working directory are untouched and
+ * the session may be live. A later `moveSession` into any workspace lifts the
+ * mark. Ungrouping an already ungrouped session resolves without writing.
+ *
+ * The mark is committed first and the records follow, so a crash between the
+ * writes leaves a mark the next startup completes.
+ * @param sessionId - The session to ungroup; live or in session persistence.
+ * @returns resolution after durability.
+ */
+ungroupSession(sessionId: SessionId): Promise<void>
 
 /**
  * Resolve by canonical directory path without creating or mutating a

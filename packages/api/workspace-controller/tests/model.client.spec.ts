@@ -19,6 +19,7 @@ import type {
   WorkspacePinValue,
   WorkspaceRenameRequest,
   WorkspaceUnarchiveSessionRequest,
+  WorkspaceUngroupSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
   WorkspaceId,
@@ -96,6 +97,9 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   ) => Promise<RemoteResult<WorkspaceMoveSessionValue>> = request => Promise.resolve(remoteOk({
     workspaces: [workspace(String(request.workspaceId), [request.sessionId])],
   }))
+  onUngroupSession: (
+    request: WorkspaceUngroupSessionRequest,
+  ) => Promise<RemoteResult<WorkspaceMoveSessionValue>> = () => Promise.resolve(remoteOk({ workspaces: [] }))
   onArchiveSession: (
     request: WorkspaceArchiveSessionRequest,
   ) => Promise<RemoteResult<WorkspaceArchiveValue>> = request =>
@@ -141,6 +145,11 @@ class FakeWorkspaceRemote implements WorkspaceRemote {
   moveSession(request: WorkspaceMoveSessionRequest): Promise<RemoteResult<WorkspaceMoveSessionValue>> {
     this.record('moveSession', request)
     return this.onMoveSession(request)
+  }
+
+  ungroupSession(request: WorkspaceUngroupSessionRequest): Promise<RemoteResult<WorkspaceMoveSessionValue>> {
+    this.record('ungroupSession', request)
+    return this.onUngroupSession(request)
   }
 
   archiveSession(request: WorkspaceArchiveSessionRequest): Promise<RemoteResult<WorkspaceArchiveValue>> {
@@ -385,6 +394,14 @@ describe('ClientWorkspaceModel', () => {
     })
     expect(model.getSnapshot().items.find(item => item.workspaceId === wid('one'))?.sessionIds)
       .toEqual([sid('second')])
+
+    // Ungrouping installs each Workspace the Session left, so it vanishes from them at once.
+    remote.onUngroupSession = () => Promise.resolve(remoteOk({
+      workspaces: [workspace('one', [], '2026-03-01T00:00:00.000Z')],
+    }))
+    await expect(model.ungroupSession(sid('second'))).resolves.toMatchObject({ ok: true })
+    expect(remote.calls).toContainEqual({ method: 'ungroupSession', request: { sessionId: 'second' } })
+    expect(model.getSnapshot().items.find(item => item.workspaceId === wid('one'))?.sessionIds).toEqual([])
 
     remote.onArchiveSession = () => Promise.resolve(workspaceError(
       new RemoteError('session/not-found', 'missing', { sessionId: sid('missing') }),

@@ -25,6 +25,7 @@ import type {
   WorkspacePinValue,
   WorkspaceRenameRequest,
   WorkspaceUnarchiveSessionRequest,
+  WorkspaceUngroupSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
   WorkspaceView,
@@ -107,6 +108,9 @@ export const workspaceWorld: RemoteTable = {
     }),
     'workspace/moveSession': (request: WorkspaceMoveSessionRequest): RemoteResult<WorkspaceMoveSessionValue> => ok({
       workspaces: [workspace(String(request.workspaceId), { sessionIds: [request.sessionId] })],
+    }),
+    'workspace/ungroupSession': (_request: WorkspaceUngroupSessionRequest): RemoteResult<WorkspaceMoveSessionValue> => ok({
+      workspaces: [],
     }),
     'workspace/archiveSession': (request: WorkspaceArchiveSessionRequest): RemoteResult<WorkspaceArchiveValue> => ok({ archivedSessionIds: [request.sessionId] }),
     'workspace/unarchiveSession': (_request: WorkspaceUnarchiveSessionRequest): RemoteResult<WorkspaceArchiveValue> => ok({ archivedSessionIds: [] }),
