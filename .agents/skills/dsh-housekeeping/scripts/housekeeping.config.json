@@ -1,0 +1,28 @@
+{
+  "repoPath": "D:\\workspace\\DeepSeek_Harness",
+  "workspaceRoot": "D:\\workspace",
+  "baseRef": "refs/remotes/origin/main",
+
+  "protectBranches": ["main", "master", "chore/release-verify-scripts", "chore/housekeeping-skill"],
+  "protectPrefixes": ["sync/upstream-"],
+
+  "staleBranchDays": 14,
+  "worktreeIdleHours": 24,
+  "archiveTagKeepDays": 90,
+
+  "repoWorktreeDirs": [".claude/worktrees", ".worktrees"],
+
+  "cacheDirs": [".playwright-mcp", "dist-exe", "coverage", ".artifacts", ".codex-remote-attachments", "tmp"],
+  "cacheMaxAgeDays": 7,
+
+  "litterPatterns": ["dsh-*.log", "dsh-sync-*", "*.patch", "*.bundle", "carry-*.txt", "dsh-carry-*.txt"],
+  "litterMaxAgeDays": 7,
+  "emptyDirMaxAgeDays": 14,
+  "cloneMaxAgeDays": 14,
+  "trashDirName": "_housekeeping-trash",
+  "trashKeepDays": 30,
+
+  "reportIdleDays": 60,
+  "sizeBudgetSeconds": 150,
+  "skipDirs": ["_housekeeping-trash", "_sync-wt"]
+}
