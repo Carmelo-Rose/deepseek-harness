@@ -16,7 +16,7 @@ export function registerWhileAllowed(
   allowed: ObservableSnapshot<boolean>,
   register: () => () => void,
 ): () => void {
-  let remove = (): void => {}
+  let remove: (() => void) | undefined
   let shown = false
   const sync = (): void => {
     const visible = allowed.getSnapshot()
@@ -26,15 +26,15 @@ export function registerWhileAllowed(
       shown = true
       return
     }
-    remove()
-    remove = () => {}
+    remove?.()
+    remove = undefined
     shown = false
   }
   sync()
   const unsubscribe = allowed.subscribe(sync)
   return () => {
     unsubscribe()
-    remove()
+    remove?.()
   }
 }
 /* jscpd:ignore-end */

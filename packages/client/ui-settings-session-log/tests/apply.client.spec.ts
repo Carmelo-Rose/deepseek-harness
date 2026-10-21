@@ -40,7 +40,7 @@ async function boot(visible: boolean): Promise<Boot> {
 
 function serveUpload(describe: Boot['describe'], enabled = true): void {
   describe.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [{
-    ns: 'session-log-deepseek', schema: {}, value: { enabled }, applies: 'live', secrets: [], revision: 1,
+    ns: 'session-log-deepseek', schema: { type: 'object', dict: { enabled: { type: 'boolean' } } }, value: { enabled }, applies: 'live', secrets: [], revision: 1,
   }] } })
 }
 
