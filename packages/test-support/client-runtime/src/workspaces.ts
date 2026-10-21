@@ -191,7 +191,14 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'moveSession', args: [workspaceId, sessionId, beforeSessionId] })
     const stub = this.stubs.get('moveSession')
     if (stub !== undefined) return await (stub(workspaceId, sessionId, beforeSessionId) as Promise<WorkspaceView>)
-    return { workspaceId, title: '', path: '', sessionIds: [sessionId] } as unknown as WorkspaceView
+    return {
+      workspaceId,
+      title: '',
+      path: '',
+      sessionIds: [sessionId],
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /**
