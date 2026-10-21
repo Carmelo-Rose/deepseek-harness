@@ -477,11 +477,12 @@ function domRect(left: number, right: number): DOMRect {
   return {
     x: left, y: 0, left, top: 0, right, bottom: 48,
     width: right - left, height: 48, toJSON: () => ({}),
-  } as DOMRect
+  }
 }
 
 /** Report one saved card outside a 320px track, then restore layout reads. */
 function stubCardBox(box: { left: number; right: number }): () => void {
+  // oxlint-disable-next-line typescript/unbound-method -- Saved only for exact restoration onto the prototype, never called unbound.
   const previous = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = function () {
     if (this.getAttribute('data-image2-template-card') === 's-new') return domRect(box.left, box.right)

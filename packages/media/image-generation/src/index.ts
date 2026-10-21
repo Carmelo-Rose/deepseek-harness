@@ -266,7 +266,10 @@ export interface ImageGenerationSlot {
   errorSource?: ImageGenerationErrorSource
   /** The vendor's own raw rejection text, present only when its response body carried one. */
   errorDetail?: string
-  /** The vendor's raw failure response body as JSON, truncated to 2000 UTF-16 code units; present only when the vendor answered with a JSON body. */
+  /**
+   * The vendor's raw failure response body as JSON, truncated to 2000 UTF-16 code units;
+   * present only when the vendor answered with a JSON body.
+   */
   errorRaw?: string
   /** Machine-readable failure identity; an unknown submission must not be automatically re-submitted. */
   errorCode?: ImageGenerationErrorCode
