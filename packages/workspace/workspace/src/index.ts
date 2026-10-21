@@ -551,9 +551,10 @@ export class WorkspaceRegistry extends Service {
         throw new WorkspaceUnknownSessionError(sessionId, 'move')
       }
       const state = this.requireState()
-      const placements = { ...placementsOf(state) }
-      if (this.sessionPaths.get(sessionId) === target.path) delete placements[sessionId]
-      else placements[sessionId] = workspaceId
+      const { [sessionId]: _placed, ...unplaced } = placementsOf(state)
+      const placements = this.sessionPaths.get(sessionId) === target.path
+        ? unplaced
+        : { ...unplaced, [sessionId]: workspaceId }
       if (!samePlacements(placementsOf(state), placements)) {
         await this.setState(withPlacements(state, placements))
       }

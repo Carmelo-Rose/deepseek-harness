@@ -551,31 +551,31 @@ function SessionTree({
           css.groupSection,
           workspaceMarker === 'before' && css.workspaceDropBefore,
           workspaceMarker === 'after' && css.workspaceDropAfter,
-          sessionMoveTarget && drag?.overGroup === group.key && css.sessionMoveTarget,
+          sessionMoveTarget && drag.overGroup === group.key && css.sessionMoveTarget,
         )}
         onDragOver={sessionMoveTarget
           ? (e) => {
             e.preventDefault()
             e.stopPropagation()
             e.dataTransfer.dropEffect = 'move'
-            if (drag?.overGroup !== group.key) {
+            if (drag.overGroup !== group.key) {
               setDrag(d => (d === null ? d : { ...d, over: null, overGroup: group.key }))
             }
           }
           : workspaceDrag === null
-          ? undefined
-          : (e) => {
-            e.preventDefault()
-            if (hoverWorkspace === undefined && parents.get(group.key) !== undefined) return
-            e.stopPropagation()
-            if (hoverWorkspace === undefined) {
-              e.dataTransfer.dropEffect = 'none'
-              if (workspaceDrag.over !== null) setWorkspaceDrag({ ...workspaceDrag, over: null })
-            } else {
-              e.dataTransfer.dropEffect = 'move'
-              hoverWorkspace(workspaceGroupHalf(e))
-            }
-          }}
+            ? undefined
+            : (e) => {
+              e.preventDefault()
+              if (hoverWorkspace === undefined && parents.get(group.key) !== undefined) return
+              e.stopPropagation()
+              if (hoverWorkspace === undefined) {
+                e.dataTransfer.dropEffect = 'none'
+                if (workspaceDrag.over !== null) setWorkspaceDrag({ ...workspaceDrag, over: null })
+              } else {
+                e.dataTransfer.dropEffect = 'move'
+                hoverWorkspace(workspaceGroupHalf(e))
+              }
+            }}
         onDrop={sessionMoveTarget
           ? (e) => {
             e.preventDefault()
@@ -583,18 +583,18 @@ function SessionTree({
             commitSessionMove(drag, group.key)
           }
           : workspaceDrag === null
-          ? undefined
-          : (e) => {
-            e.preventDefault()
-            if (dropWorkspace === undefined && parents.get(group.key) !== undefined) return
-            e.stopPropagation()
-            if (dropWorkspace === undefined) {
-              workspaceDropCommitted.current = true
-              setWorkspaceDrag(null)
-            } else {
-              dropWorkspace(workspaceGroupHalf(e))
-            }
-          }}
+            ? undefined
+            : (e) => {
+              e.preventDefault()
+              if (dropWorkspace === undefined && parents.get(group.key) !== undefined) return
+              e.stopPropagation()
+              if (dropWorkspace === undefined) {
+                workspaceDropCommitted.current = true
+                setWorkspaceDrag(null)
+              } else {
+                dropWorkspace(workspaceGroupHalf(e))
+              }
+            }}
       >
         <ProjectRowItem
           newShortcut={shortcuts.find(row => row.id === 'session.new')}
