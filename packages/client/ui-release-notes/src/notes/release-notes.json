@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "id": "2026-10-21",
+      "confirmed": true,
+      "features": [
+        {
+          "zh": "侧边栏里可以把会话拖进别的工作区，也能拖回「未分组」。"
+        }
+      ],
+      "improvements": [],
+      "fixes": [
+        {
+          "zh": "不在图片生成里时点「查看」，也能直接切过去并定位到刚保存的灵感模板。"
+        }
+      ]
+    },
+    {
       "id": "2026-10-20",
       "confirmed": true,
       "features": [

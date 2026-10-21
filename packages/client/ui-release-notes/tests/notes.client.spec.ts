@@ -22,9 +22,19 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-20 and 2026-10-14 notes in Chinese and English', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-20')
+it('ships the confirmed 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-10-21')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-10-21',
+    confirmed: true,
+    features: [
+      item('侧边栏里可以把会话拖进别的工作区，也能拖回「未分组」。'),
+    ],
+    improvements: [],
+    fixes: [
+      item('不在图片生成里时点「查看」，也能直接切过去并定位到刚保存的灵感模板。'),
+    ],
+  }, {
     id: '2026-10-20',
     confirmed: true,
     features: [
