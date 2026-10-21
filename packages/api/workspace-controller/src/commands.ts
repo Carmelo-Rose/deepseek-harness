@@ -223,18 +223,7 @@ export class WorkspaceCommands {
       }
       if (error instanceof WorkspaceMoveTargetError) throw workspaceNotFound(request.workspaceId)
       if (!(error instanceof WorkspaceMoveInvalidError)) throw error
-      throw new RemoteError(
-        'workspace/move-invalid',
-        error.message,
-        {
-          workspaceId: request.workspaceId,
-          sessionId: request.sessionId,
-          ...request.beforeSessionId === undefined
-            ? {}
-            : { beforeSessionId: request.beforeSessionId },
-        },
-        { cause: error },
-      )
+      throw moveInvalid(request, error)
     }
     return { workspaces: [target, ...sources].map(workspaceView) }
   }
@@ -250,18 +239,7 @@ export class WorkspaceCommands {
       await workspace.insertSessionBefore(request.sessionId, request.beforeSessionId)
     } catch (error) {
       if (!(error instanceof WorkspaceMoveInvalidError)) throw error
-      throw new RemoteError(
-        'workspace/move-invalid',
-        error.message,
-        {
-          workspaceId: request.workspaceId,
-          sessionId: request.sessionId,
-          ...request.beforeSessionId === undefined
-            ? {}
-            : { beforeSessionId: request.beforeSessionId },
-        },
-        { cause: error },
-      )
+      throw moveInvalid(request, error)
     }
     return { workspace: workspaceView(workspace) }
   }
@@ -359,6 +337,31 @@ function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not
     'workspace/not-found',
     `Workspace "${workspaceId}" not found`,
     { workspaceId },
+  )
+}
+
+/**
+ * Build the `workspace/move-invalid` failure for one rejected manual-order request,
+ * carrying exactly the identities that request named.
+ * @param request - Workspace, Session, and optional anchor identities.
+ * @param error - Registry rejection whose message is shown to the caller.
+ * @returns the Remote failure with the request identities as details.
+ */
+function moveInvalid(
+  request: WorkspaceMoveSessionRequest | WorkspaceInsertSessionBeforeRequest,
+  error: WorkspaceMoveInvalidError,
+): RemoteError<'workspace/move-invalid'> {
+  return new RemoteError(
+    'workspace/move-invalid',
+    error.message,
+    {
+      workspaceId: request.workspaceId,
+      sessionId: request.sessionId,
+      ...request.beforeSessionId === undefined
+        ? {}
+        : { beforeSessionId: request.beforeSessionId },
+    },
+    { cause: error },
   )
 }
 
