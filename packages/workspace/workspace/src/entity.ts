@@ -154,6 +154,8 @@ export class WorkspaceEntity implements Workspace {
    * style: with an anchor it lands before it, without one it appends. Only the
    * registry calls this, after recording the manual placement that makes
    * `candidateMatches` accept the id; the entity never decides placement itself.
+   * @param sessionId - Session to file under this workspace, its cwd left unchecked.
+   * @param beforeSessionId - Accounted anchor to land before; omitting appends at the end.
    */
   async adoptSession(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void> {
     await this.mutate((record) => {
