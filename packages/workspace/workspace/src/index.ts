@@ -228,7 +228,10 @@ export class WorkspaceRegistry extends Service {
       const headers = await this.listStoredHeaders()
       await this.replaceHeaderIndex(headers)
       await this.bootstrap(headers)
-    } else if (this.table.size > 0) {
+    } else if (this.table.size > 0 || ungroupedOf(this.requireState()).length > 0) {
+      // An empty workspace table still needs persisted headers when ungrouped
+      // marks exist. Otherwise reconcile would treat every non-live session as
+      // gone and delete its mark.
       await this.replaceHeaderIndex(await this.listStoredHeaders())
     }
 
@@ -621,8 +624,9 @@ export class WorkspaceRegistry extends Service {
   /**
    * Make the records agree with the placement map and the ungrouped set after
    * startup: drop a placement whose workspace or session is gone, drop an
-   * ungrouped mark whose session is gone, and finish any move that crashed
-   * between its placement write and its record writes.
+   * ungrouped mark whose session is gone, finish any move that crashed
+   * between its placement write and its record writes, and detach every
+   * session the ungrouped set named, including one left in several records.
    */
   private async reconcilePlacements(): Promise<void> {
     const state = this.requireState()
@@ -632,11 +636,15 @@ export class WorkspaceRegistry extends Service {
         kept[sessionId] = workspaceId
       }
     }
-    const keptUngrouped = ungroupedOf(state).filter(id => this.headers.has(id))
-    if (!samePlacements(placementsOf(state), kept) || keptUngrouped.length !== ungroupedOf(state).length) {
+    const listedUngrouped = ungroupedOf(state)
+    const keptUngrouped = listedUngrouped.filter(id => this.headers.has(id))
+    if (!samePlacements(placementsOf(state), kept) || keptUngrouped.length !== listedUngrouped.length) {
       await this.setState(withUngrouped(withPlacements(state, kept), keptUngrouped))
     }
-    for (const id of keptUngrouped) await this.detachFromOthers(id)
+    // Detach the original set, not only the marks that survive. A vanished
+    // session loses its mark above; its leftover slots must still go, or the
+    // next startup sees duplicate accounts and no mark to exempt them.
+    for (const id of listedUngrouped) await this.detachFromOthers(id)
     for (const [sessionId, workspaceId] of Object.entries(kept)) {
       const id = sessionId as SessionId
       const target = this.entities.get(workspaceId) as WorkspaceEntity
@@ -956,6 +964,10 @@ export class WorkspaceRegistry extends Service {
 
     const paths = new Map<string, WorkspaceId>()
     const accounted = new Map<SessionId, WorkspaceId>()
+    // Ungroup writes the mark before detaching records, so a crash can leave
+    // the id in one or more records. Those slots are not owners; startup
+    // detaches them after this check.
+    const ungrouped = new Set(ungroupedOf(state))
     for (const [id, record] of table.entries()) {
       const pathHolder = paths.get(record.path)
       if (pathHolder !== undefined) {
@@ -966,6 +978,7 @@ export class WorkspaceRegistry extends Service {
       }
       paths.set(record.path, id)
       for (const sessionId of record.sessionIds) {
+        if (ungrouped.has(sessionId)) continue
         // A slot another workspace holds under a manual placement is stale: a
         // move that crashed before detaching it. reconcilePlacements removes it.
         const placed = placementsOf(state)[sessionId]
