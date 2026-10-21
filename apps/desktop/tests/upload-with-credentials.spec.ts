@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, delimiter, join } from 'node:path'
@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { resolveCredentialUploadEnvironment } from '../scripts/upload-target.ts'
 
 const execute = promisify(execFile)
+// The launcher only needs Windows PowerShell 5.1, so hosts without PowerShell 7 fall back to the inbox shell.
+const shell = process.platform === 'win32' && spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', 'exit 0']).error === undefined ? 'pwsh' : 'powershell'
 const launcher = fileURLToPath(new URL('../scripts/upload-with-credentials.ps1', import.meta.url))
 const roots: string[] = []
 const quote = (value: string): string => `'${value.replaceAll("'", "''")}'`
@@ -49,6 +51,7 @@ async function check(mode: 'valid' | 'plaintext' | 'blank' | 'missing' | 'upload
   `
   const script = `
     $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
     ${setup}
     $env:DOWNLOAD_PROD_COS_SECRET_ID = 'parent-sentinel'
     $env:DOWNLOAD_TEST_COS_SECRET_KEY = 'unrelated-test-key'
@@ -67,7 +70,7 @@ async function check(mode: 'valid' | 'plaintext' | 'blank' | 'missing' | 'upload
   const pathKey = Object.keys(env).find(name => name.toLowerCase() === 'path') ?? 'PATH'
   env[pathKey] = `${dirname(process.execPath)}${delimiter}${env[pathKey] ?? ''}`
   try {
-    const result = await execute('pwsh', [
+    const result = await execute(shell, [
       '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
     ], { env, timeout: 30_000 })
     return { code: 0, output: result.stdout + result.stderr }
