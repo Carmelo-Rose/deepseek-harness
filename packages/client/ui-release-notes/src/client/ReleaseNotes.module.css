@@ -90,7 +90,7 @@
   flex-direction: column;
   margin-top: 8px;
   padding-top: 14px;
-  border-top: 1px solid var(--dsw-alias-border-l2);
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .historyHeading {
@@ -100,7 +100,7 @@
 }
 
 .historyDay + .historyDay {
-  border-top: 1px solid var(--dsw-alias-border-l2);
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .historyToggle {
