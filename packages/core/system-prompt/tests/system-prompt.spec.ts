@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createVolatile, updateVolatile } from '@deepseek-ai/cosmokit'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt, {
   AssembleContext, PromptAssembly, renderContextSections, renderContextSnapshot, renderPrompt,
@@ -32,27 +33,46 @@ function contributed(assembly: PromptAssembly): PromptAssembly['sections'] {
   return assembly.sections.filter(section => !BUILT_IN.includes(section.name))
 }
 
-describe('SystemPrompt', () => {
-  it('defaults to existing answer guidance and keeps concise preference independent of tool schemas', async () => {
-    const contexts: Context[] = []
-    try {
-      const defaultsContext = new Context()
-      contexts.push(defaultsContext)
-      await defaultsContext.plugin(SystemPrompt, { interactionPreference: 'default' })
-      defaultsContext.systemPrompt.tools(() => ({ schemas: [{ name: 'keep_available', description: 'Existing tool', parameters: {} }] }))
-      const defaults = await defaultsContext.systemPrompt.assemble()
-      expect(renderPrompt(defaults)).not.toContain('Prefer direct answers')
+const CONCISE_ANSWER_STYLE = [
+  'Answer concisely.',
+  'Put the conclusion in the first sentence.',
+  'Use the shortest form that still completes the task: a few sentences or a short list, not a multi-section guide.',
+  'Include a step, fact, or caveat only when the user needs it to act or when safety requires it.',
+  'Do not restate the question or repeat a point.',
+].join(' ')
 
-      const conciseContext = new Context()
-      contexts.push(conciseContext)
-      expect(SystemPrompt.Config({ interactionPreference: 'concise' }).interactionPreference?.get()).toBe('concise')
-      await conciseContext.plugin(SystemPrompt, { interactionPreference: 'concise' })
-      conciseContext.systemPrompt.tools(() => ({ schemas: [{ name: 'keep_available', description: 'Existing tool', parameters: {} }] }))
-      const concise = await conciseContext.systemPrompt.assemble()
-      expect(renderPrompt(concise)).toContain('Prefer direct answers: lead with the conclusion')
+describe('SystemPrompt', () => {
+  it('omits answer style by default and appends the concise instruction last, including after a complete section', async () => {
+    const ctx = new Context()
+    try {
+      expect(SystemPrompt.Config({}).interactionPreference?.get()).toBe('default')
+      const fiber = await ctx.plugin(SystemPrompt, { interactionPreference: 'default', personaPrefix: 'You are DeepSeek Harness.' })
+      ctx.systemPrompt.tools(() => ({ schemas: [{ name: 'keep_available', description: 'Existing tool', parameters: {} }] }))
+      const defaults = await ctx.systemPrompt.assemble()
+      expect(renderPrompt(defaults)).toBe(`${IDENTITY}\n\nYou are DeepSeek Harness.`)
+      expect(renderPrompt(defaults)).not.toContain(CONCISE_ANSWER_STYLE)
+
+      // A settings write commits this volatile reference in place; the next assemble reads it.
+      updateVolatile(fiber.config.interactionPreference, createVolatile('concise'))
+      const concise = await ctx.systemPrompt.assemble()
+      const rendered = renderPrompt(concise)
+      expect(rendered.startsWith(`${IDENTITY}\n\nYou are DeepSeek Harness.\n\n`)).toBe(true)
+      expect(rendered.endsWith(CONCISE_ANSWER_STYLE)).toBe(true)
+      expect(concise.sections.at(-1)).toEqual({ name: 'harness:interaction-preference', text: CONCISE_ANSWER_STYLE })
       expect(concise.tools).toEqual(defaults.tools)
+
+      ctx.systemPrompt.section({ name: 'sealed', order: 10, text: 'Only this.', complete: true })
+      const sealed = await ctx.systemPrompt.assemble()
+      expect(renderPrompt(sealed)).toBe(`Only this.\n\n${CONCISE_ANSWER_STYLE}`)
+      expect(sealed.sections.map(section => section.name)).toEqual(['sealed', 'harness:interaction-preference'])
+      expect(sealed.tools).toEqual(defaults.tools)
+
+      updateVolatile(fiber.config.interactionPreference, createVolatile('default'))
+      const restored = await ctx.systemPrompt.assemble()
+      expect(renderPrompt(restored)).toBe('Only this.')
+      expect(restored.sections).toEqual([{ name: 'sealed', text: 'Only this.' }])
     } finally {
-      await Promise.all(contexts.map(context => context.fiber.dispose()))
+      await ctx.fiber.dispose()
     }
   })
 

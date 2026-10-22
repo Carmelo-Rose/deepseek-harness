@@ -23,7 +23,8 @@ declare module '@deepseek-ai/cordis' {
      * A supplied signal controls only this explicit assembly request and must not
      * be retained to control later turns. A registered complete section is
      * restored after this waterfall, so listeners cannot add to or replace
-     * that scope's system prompt.
+     * that scope's system prompt. The registry then appends the concise
+     * answer-style section when that preference is selected.
      * @param assembly - the mutable assembly built from registered providers.
      * @param context - the caller's per-assembly context.
      * @mode waterfall
@@ -69,7 +70,8 @@ export interface PromptSection {
   /**
    * Treat this contribution as the complete system prompt. Assembly still
    * runs the cooperative waterfall so tools, contexts, and variables can be
-   * resolved, then restores this exact section as the sole prompt section.
+   * resolved, then restores this exact section. When concise answer style is
+   * selected, that section is appended after it; every other section is omitted.
    * More than one effective complete section makes assembly fail.
    */
   readonly complete?: boolean
@@ -191,6 +193,18 @@ export const PERSONA_PREFIX_SECTION = 'deployment:persona-prefix'
 
 /** Deployment persona suffix section name shared by global and scoped contributions. */
 export const PERSONA_SUFFIX_SECTION = 'deployment:persona-suffix'
+
+/** Tenant answer-style section. Concise text is moved to the end of the delivered prompt. */
+const INTERACTION_PREFERENCE_SECTION = 'harness:interaction-preference'
+
+/** Model-facing instruction for `interactionPreference: 'concise'`. One paragraph, delivered last. */
+const CONCISE_ANSWER_STYLE = [
+  'Answer concisely.',
+  'Put the conclusion in the first sentence.',
+  'Use the shortest form that still completes the task: a few sentences or a short list, not a multi-section guide.',
+  'Include a step, fact, or caveat only when the user needs it to act or when safety requires it.',
+  'Do not restate the question or repeat a point.',
+].join(' ')
 
 /** Valid variable names: how they are written between the braces. */
 const VARIABLE_NAME = /^[a-z][a-z0-9_]*$/
@@ -448,10 +462,12 @@ export class SystemPrompt extends Service {
     () => { this.ctx.emit('system-prompt/change') },
   )
   private readonly toolOrder: string[] | undefined
+  private readonly interactionPreference: Config['interactionPreference']
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'systemPrompt')
     this.toolOrder = validateToolOrder(config.toolOrder)
+    this.interactionPreference = config.interactionPreference
     // Keep harness-owned openers independent of the selected loop plugin.
     if (config.includeHarnessIdentity ?? true) {
       this.section({
@@ -472,11 +488,9 @@ export class SystemPrompt extends Service {
       text: config.personaSuffix ?? '',
     })
     this.section({
-      name: 'harness:interaction-preference',
+      name: INTERACTION_PREFERENCE_SECTION,
       order: this.getSectionOrder('PLAN_POLICY') - 1,
-      text: () => config.interactionPreference?.get() === 'concise'
-        ? 'Prefer direct answers: lead with the conclusion and omit unnecessary framing or repetition. Preserve key information, complete every requested task, and include necessary safety guidance and material caveats.'
-        : '',
+      text: () => this.conciseAnswerStyle(),
     })
     if (!(config.includeRuntimeContext ?? true)) this.suppressRuntimeContext()
   }
@@ -616,11 +630,34 @@ export class SystemPrompt extends Service {
   }
 
   /**
+   * The concise instruction, or `''` when the tenant keeps the default.
+   * @returns model-facing answer-style text for this assembly.
+   */
+  private conciseAnswerStyle(): string {
+    return this.interactionPreference?.get() === 'concise' ? CONCISE_ANSWER_STYLE : ''
+  }
+
+  /**
+   * Place a selected concise instruction last, including after a complete section.
+   * Default returns the sections unchanged.
+   * @param sections - post-waterfall sections, already reduced when one complete section is effective.
+   * @returns the sections {@link renderPrompt} delivers to the model.
+   */
+  private deliverAnswerStyle(sections: AssembledSection[]): AssembledSection[] {
+    const text = this.conciseAnswerStyle()
+    if (text.length === 0) return sections
+    return [
+      ...sections.filter(section => section.name !== INTERACTION_PREFERENCE_SECTION),
+      { name: INTERACTION_PREFERENCE_SECTION, text },
+    ]
+  }
+
+  /**
    * Assemble global and scoped providers, detach tool parameters, apply
    * canonical ordering, then run the assembly waterfall. Scoped sections and
    * variables shadow globals. The returned waterfall value is authoritative
-   * except that an effective complete section is restored afterwards as the
-   * sole prompt section.
+   * except that an effective complete section is restored afterwards and a
+   * selected concise answer-style section is placed last.
    * @param context - the optional scope and plugin-defined assembly fields.
    * @returns the post-waterfall assembly with any complete prompt enforced.
    */
@@ -692,11 +729,14 @@ export class SystemPrompt extends Service {
       scopeTarget(this, scope), 'system-prompt/assemble', assembly, context,
       () => Promise.resolve(assembly),
     )
-    if (completeSection === undefined && !runtimeContextSuppressed) return transformed
+    const sections = this.deliverAnswerStyle(
+      completeSection === undefined ? transformed.sections : [completeSection],
+    )
+    if (completeSection === undefined && !runtimeContextSuppressed) return { ...transformed, sections }
     const requiredContexts = new Set([...contextByName.values()].filter(entry => entry.required === true).map(entry => entry.name))
     return {
       ...transformed,
-      sections: completeSection === undefined ? transformed.sections : [completeSection],
+      sections,
       contexts: runtimeContextSuppressed ? transformed.contexts.filter(entry => requiredContexts.has(entry.name)) : transformed.contexts,
     }
   }
