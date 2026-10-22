@@ -1,8 +1,4 @@
-# Product inspection is optional and keeps shared-drive access read-only.
-- id: tool-jobs
-  name: '@deepseek-ai/dsh-tool-jobs'
-  disabled: false
-
+# Web Agent presets own job completion delivery; keep one controller per Agent.
 - insert:
     - id: product-compliance
       name: '@deepseek-ai/dsh-product-compliance'

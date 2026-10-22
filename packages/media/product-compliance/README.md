@@ -23,7 +23,7 @@ Check batches of product materials or Taobao/Tmall listings and retain a report 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the service with its [Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml). The [user guide](../../../docs/user/guide/product-compliance.md) covers intake and reports. Existing Agent, attachment, jobs and storage-domain services are required; the optional tool and UI packages use this same service.
+Mount the service with its [Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml). The [user guide](../../../docs/user/guide/product-compliance.md) covers intake and reports. Existing Agent, attachment, jobs and storage-domain services are required; the optional tool and UI packages use this same service. The receiving Agent needs one tool-jobs controller; shipped Web presets already provide it. Avoid mounting a second controller on the Host, which duplicates completion notices.
 
 | Field | Default | Meaning |
 |---|---|---|
