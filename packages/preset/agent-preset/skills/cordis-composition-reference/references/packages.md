@@ -343,15 +343,18 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-image2-mode` | no | Image2 composer-mode Host Remote: generate/regenerate over the shared kernel, collage panel splitting, ignorable session job events, workspace-level history, and saved inspiration templates |
 | `@deepseek-ai/dsh-media-upload` | yes | Service Definition for the media-upload capability seam: bytes to a URL a vendor can fetch |
 | `@deepseek-ai/dsh-media-upload-tos` | yes | Volcengine TOS provider for the media-upload seam: signed PUT plus a short-lived presigned URL |
+| `@deepseek-ai/dsh-product-compliance` | yes | Product listing and material compliance inspection, evidence reports, and isolated Taobao login |
 | `@deepseek-ai/dsh-product-pipeline` | yes | Host kernel for cloud main images, local SKU, paid detail slots, and recoverable publication |
 | `@deepseek-ai/dsh-script-cut` | yes | Local script-based action selection, persistent cut versions and review media |
 | `@deepseek-ai/dsh-tool-generate-image` | yes | Model-facing generate_image tool: image generation through the shared image-generation kernel over the MONO_IMAGE vendor |
 | `@deepseek-ai/dsh-tool-generate-video` | yes | Model-facing generate_video tool backed by MiniMax H3 with durable MP4 attachments |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | yes | Model-facing image_to_prompt tool: reverse-engineers an image URL into a text-to-image prompt through a configurable vision API |
+| `@deepseek-ai/dsh-tool-product-compliance` | yes | Start product compliance batches and query retained evidence without repeating detection |
 | `@deepseek-ai/dsh-tool-product-pipeline` | yes | Model-facing product_set tool over ctx.productPipeline |
 | `@deepseek-ai/dsh-tool-script-cut` | no | Select source actions against a script or trim pauses and retakes from spoken video |
 | `@deepseek-ai/dsh-tool-video-to-prompt` | yes | Model-facing video_to_prompt tool: reverse-engineers a video into a shot breakdown, style summary, and reusable video-generation prompt through a configurable omni API |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | no | Web composer chip that prepares a reverse-image prompt for the image_to_prompt tool |
+| `@deepseek-ai/dsh-ui-product-compliance` | no | Product compliance intake, evidence reports, and private browser login controls |
 | `@deepseek-ai/dsh-ui-product-pipeline` | no | Web conversation entry for product-set background jobs |
 | `@deepseek-ai/dsh-ui-script-cut` | no | Script-cut intake, trim result card and native review |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | no | Web composer chip that prepares a reverse-video request for the video_to_prompt tool |

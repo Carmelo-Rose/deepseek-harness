@@ -1,0 +1,93 @@
+---
+description: "按名创内容规范检查商品文案、图片和淘宝链接，保留证据并明确列出未检测内容。"
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-product-compliance
+
+[English](README.md) | 中文
+
+## 概述
+
+批量检查商品素材或淘宝／天猫链接，保留报告及原始证据。MINISO 和名创优品是允许出现的自有品牌，其他内容规则仍适用。缺少价格、审批、参数或授权依据的项目保持待核验。检测不会修改原素材或商品链接。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [进一步阅读](#further-exploration)
+- [Model Experience](#model-experience)
+- [已知限制与待办](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+通过 [Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml) 挂载服务。[用户指南](../../../docs/user/guide/product-compliance.zh.md) 介绍素材导入和报告。需要已有 Agent、附件、后台任务及 storage-domain 服务；可选工具和界面包共用本服务。
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `roots` | `[]` | 稳定来源 id、标签和私有 Host 目录；共享盘不可用不影响插件启动。 |
+| `visionBaseUrl` | `https://api.deepseek.com` | OpenAI 兼容端点，调用时追加 `/chat/completions`。 |
+| `visionModel` | `deepseek-flash` | 图片识别和结合商品上下文判断所用模型。 |
+| `visionApiKeyEnv` | `DEEPSEEK_API_KEY` | 通过凭据服务解析的引用；未挂载凭据服务时读取环境变量。 |
+| `browserProfileDir` | 省略 | 检测浏览器专用的租户私有绝对目录；采集链接时必须配置。 |
+| `limits` | Loader 默认值 | 文件数、商品数、字节、文本、像素及图片重叠分块限制。 |
+
+全部字段见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-product-compliance)。所有 Remote 操作按 Agent 寻址。上传回执和会话附件只在接收 Agent 下解析；报告及证据读取还需匹配报告所属的原始会话。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+<details>
+<summary>实现细节 — 点击展开</summary>
+
+上传、安全 ZIP 展开和共享盘只读快照共用素材解析器。原始文件与模型图片分块保存为不可变附件。同批图片识别可以复用，每个商品仍结合自己的上下文单独判断。报告保存在 `product_compliance` 存储域。实际模型输入先写入并刷新会话，再发送请求；原始答复单独保留。打开存储时发现的运行中报告标为中断；继续只检查未完成商品，并保留已提交结果。
+
+租户私有 Chromium 保存登录状态，同一时间只供一个报告使用。人工登录采用临时二进制画面与枚举输入操作；密码、验证码、Cookie 和登录截图不进入检测事件、附件和报告。来源导航与浏览器下载拒绝访问私有网络地址。
+
+</details>
+
+<a id="further-exploration"></a>
+## 进一步阅读
+
+- [媒体子系统](../../../docs/subsystems/media.zh.md) — 所属包族。
+- [检测工具](../tool-product-compliance/README.zh.md) — 提交和追问查询。
+- [检测界面](../ui-product-compliance/README.zh.md) — 导入、证据和登录操作。
+- [后台任务](../../jobs/jobs/README.zh.md) — 进度、取消和归属。
+
+<a id="model-experience"></a>
+## Model Experience
+
+### 外部检测请求
+
+#### What the model sees
+
+配置的检测模型收到版本化内容规则，以及所选商品文字或图片分块。`productCompliance/model-input` 和 `productCompliance/model-output` 记录这些外部调用，不作为普通会话消息。登录交互不进入模型请求。主会话模型通过[检测工具](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-compliance)读取结果。
+
+#### Token effect
+
+图片识别与逐商品判断分别产生模型调用。同批重复图片复用识别结果，商品判断仍各自执行。
+
+#### KV Cache effect
+
+同一规则版本的指令保持稳定。商品文字、识别结果及图片分块随请求变化。
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- 不检测 Word、PDF、旧版 XLS 和表格内嵌图片；缺失或不支持的内容明确列出。
+- 真实淘宝访问及共享盘权限需在目标部署验收；来源受限或不完整时不会标成覆盖完整。
+- 首版直接使用视觉模型，不依赖服务机 OCR。Logo 标准及内部审批、授权记录需要另行提供，才能作确定核验。
+- 浏览器资料属于租户私有部署数据；不能让多个租户 Host 共用，也不能放进发布目录。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护上下文 — 点击展开</summary>
+
+本地测试使用真实 Loader 组合和 Chromium，并提供合成的平台响应；这些测试不能证明真实淘宝可用。
+
+</details>

@@ -2942,6 +2942,79 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-plugin-package-inventory-deepseek -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-product-compliance -->
+<a id="deepseek-aidsh-product-compliance"></a>
+
+## `@deepseek-ai/dsh-product-compliance`
+
+- `inject`: `agents` · `attachments` · `sessions` · `jobs` · `storageDomain`
+- `source`: [`packages/media/product-compliance/src/config.ts:17`](../packages/media/product-compliance/src/config.ts)
+
+```ts config-catalog
+/** Deployment choices; unavailable shared drives do not prevent activation. */
+export interface Config {
+  /** Read-only source folders; missing or disconnected folders remain visible as unavailable. */
+  roots: ComplianceRoot[]
+  /** OpenAI-compatible model base URL, without the chat/completions suffix. */
+  visionBaseUrl: string
+  /** Provider model name shared by recognition and contextual assessment. */
+  visionModel: string
+  /** Secret reference resolved for each execution, never written into its report. */
+  visionApiKeyEnv: string
+  /** Upper bound for one model call and browser collection, in milliseconds. */
+  visionTimeoutMs: number
+  /** Maximum completion tokens for one recognition or assessment answer. */
+  visionMaxTokens: number
+  /** Absolute tenant-private browser profile outside the release tree; required for link intake. */
+  browserProfileDir?: string
+  /** Installed Chromium channel, such as chrome or msedge. */
+  browserChannel: string
+  /** Explicit installed browser executable when the channel cannot locate it. */
+  browserExecutablePath?: string
+  /** Bounded wait for dynamically loaded listing content, in milliseconds. */
+  browserSettleMs: number
+  /** Idle lifetime of a manual login control lease, in milliseconds. */
+  browserControlLeaseMs: number
+  /** Admission and image-tiling budgets shared by every intake route. */
+  limits: ComplianceLimits
+}
+
+/** A read-only directory visible under a stable, non-path identifier. */
+export interface ComplianceRoot {
+  /** Stable source name accepted by browser and tool requests. */
+  readonly id: string
+  /** Operator-facing source label. */
+  readonly label: string
+  /** Host directory available to this tenant's process; never sent to browsers. */
+  readonly path: string
+}
+
+/** A bounded intake or model limit exposed by deployment configuration. */
+export interface ComplianceLimits {
+  /** Maximum products admitted by one batch. */
+  readonly maxProducts: number
+  /** Maximum files after archive expansion. */
+  readonly maxFiles: number
+  /** Maximum encoded bytes read for one material file. */
+  readonly maxFileBytes: number
+  /** Maximum admitted material bytes across the batch. */
+  readonly maxTotalBytes: number
+  /** Maximum expanded bytes declared and produced by one ZIP or XLSX. */
+  readonly maxArchiveBytes: number
+  /** Maximum retained text characters and contextual model input. */
+  readonly maxTextCharacters: number
+  /** Maximum decoded pixels admitted from one original image. */
+  readonly maxImagePixels: number
+  /** Maximum original-pixel width of one recognition tile. */
+  readonly tileWidth: number
+  /** Maximum original-pixel height of one recognition tile. */
+  readonly tileHeight: number
+  /** Shared original pixels between adjacent recognition tiles. */
+  readonly tileOverlap: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-product-compliance -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-product-pipeline -->
 <a id="deepseek-aidsh-product-pipeline"></a>
 
@@ -4685,6 +4758,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-present -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-product-compliance -->
+<a id="deepseek-aidsh-tool-product-compliance"></a>
+
+## `@deepseek-ai/dsh-tool-product-compliance`
+
+- `inject`: `tools` · `productCompliance`
+- `source`: [`packages/media/tool-product-compliance/src/index.ts:15`](../packages/media/tool-product-compliance/src/index.ts)
+
+```ts config-catalog
+/** Complete model-facing output budget. */
+export interface Config {
+  /** Maximum UTF-8 bytes in the complete report projection, including omission metadata. */
+  maxReportBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-product-compliance -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-product-pipeline -->
 <a id="deepseek-aidsh-tool-product-pipeline"></a>
 
@@ -5571,6 +5661,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-tool-subagent-control` | `tools` · `subagents` | [`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts) |
 | `@deepseek-ai/dsh-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | — | [`packages/media/ui-image-to-prompt/src/index.ts`](../packages/media/ui-image-to-prompt/src/index.ts) |
+| `@deepseek-ai/dsh-ui-product-compliance` | — | [`packages/media/ui-product-compliance/src/index.ts`](../packages/media/ui-product-compliance/src/index.ts) |
 | `@deepseek-ai/dsh-ui-product-pipeline` | — | [`packages/media/ui-product-pipeline/src/index.ts`](../packages/media/ui-product-pipeline/src/index.ts) |
 | `@deepseek-ai/dsh-ui-script-cut` | — | [`packages/media/ui-script-cut/src/index.ts`](../packages/media/ui-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | — | [`packages/media/ui-video-to-prompt/src/index.ts`](../packages/media/ui-video-to-prompt/src/index.ts) |

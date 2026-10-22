@@ -1,0 +1,285 @@
+/** One intake form for links, loose materials, archives, and read-only drives. */
+import { useEffect, useId, useRef, useState } from 'react'
+import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Modal, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {
+  ComplianceCapabilities, ComplianceDirectory, ComplianceGrouping, CompliancePart, ComplianceProduct,
+  CompliancePublished, ComplianceReportId, ComplianceSource, ComplianceStartRequest, ComplianceUpload,
+} from '@deepseek-ai/dsh-product-compliance/types'
+import { ComplianceActionError, type ComplianceApi } from './api.ts'
+import { droppedFiles, FileCountLimitError, mergeFiles, selectedFiles, type PendingFile } from './files.ts'
+import css from './compliance.module.css'
+
+type Copy = PropsLocale<'productCompliance'>
+type SourceKind = 'links' | 'materials' | 'drives'
+
+/** Explicit inputs and outcomes; the component owns only unsent form state. */
+export interface IntakePanelProps extends Copy {
+  readonly sessionId: SessionId
+  readonly open: boolean
+  readonly api: ComplianceApi
+  readonly onClose: () => void
+  readonly openReport: (reportId: ComplianceReportId) => void
+  readonly notify: (message: string) => void
+}
+
+const PARTS: readonly CompliancePart[] = ['unclassified', 'title', 'main', 'sku', 'detail']
+
+/**
+ * Render the source picker and an explicit grouping preview before detection.
+ * @param props - Session-bound queries, navigation, and localized copy.
+ * @returns the shared modal, mounted only while visible.
+ */
+export function IntakePanel({ sessionId, open, api, onClose, openReport, notify, t }: IntakePanelProps) {
+  const id = useId()
+  const [kind, setKind] = useState<SourceKind>('links')
+  const [links, setLinks] = useState('')
+  const [text, setText] = useState('')
+  const [name, setName] = useState('')
+  const [files, setFiles] = useState<readonly PendingFile[]>([])
+  const [grouping, setGrouping] = useState<ComplianceGrouping>('single')
+  const [overrides, setOverrides] = useState<Readonly<Record<string, CompliancePart>>>({})
+  const [confirmed, setConfirmed] = useState(false)
+  const [products, setProducts] = useState<readonly ComplianceProduct[] | null>(null)
+  const [capabilities, setCapabilities] = useState<ComplianceCapabilities | null>(null)
+  const [history, setHistory] = useState<readonly CompliancePublished[]>([])
+  const [rootId, setRootId] = useState('')
+  const [directory, setDirectory] = useState<ComplianceDirectory | null>(null)
+  const [directoryLoading, setDirectoryLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [browseError, setBrowseError] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+  const receipts = useRef(new Map<File, ComplianceUpload>())
+  const operation = useRef<AbortController | null>(null)
+  const browseOperation = useRef<AbortController | null>(null)
+  const operations = useRef({ api, notify, openReport })
+  operations.current = { api, notify, openReport }
+
+  useEffect(() => {
+    if (!open) return
+    const abort = new AbortController()
+    setLoadError(false)
+    void Promise.all([
+      operations.current.api.capabilities(sessionId, abort.signal),
+      operations.current.api.list(sessionId, abort.signal),
+    ]).then(([next, reports]) => {
+      if (abort.signal.aborted) return
+      setCapabilities(next)
+      setHistory(reports)
+    }, () => { if (!abort.signal.aborted) setLoadError(true) })
+    return () => { abort.abort() }
+  }, [open, refresh, sessionId])
+
+  useEffect(() => () => {
+    operation.current?.abort()
+    browseOperation.current?.abort()
+  }, [])
+
+  const invalidate = (): void => {
+    setProducts(null)
+    setConfirmed(false)
+    setOverrides({})
+  }
+  const addFiles = (incoming: readonly PendingFile[]): void => {
+    if (capabilities === null) { notify(t('failed')); return }
+    const merged = mergeFiles(files, incoming)
+    if (merged.length > capabilities.limits.maxFiles) { notify(t('tooManyFiles')); return }
+    if (merged.some(item => item.file.size > capabilities.limits.maxFileBytes)
+      || merged.reduce((total, item) => total + item.file.size, 0) > capabilities.limits.maxTotalBytes) {
+      notify(t('tooLarge'))
+      return
+    }
+    if (merged.length < files.length + incoming.length) notify(t('fileDuplicate'))
+    setFiles(merged)
+    invalidate()
+  }
+
+  const browse = async (nextRoot: string, relativePath: string): Promise<void> => {
+    browseOperation.current?.abort()
+    const abort = new AbortController()
+    browseOperation.current = abort
+    setDirectoryLoading(true)
+    setBrowseError(false)
+    try {
+      const next = await api.browse(sessionId, { rootId: nextRoot, relativePath }, abort.signal)
+      if (abort.signal.aborted) return
+      setRootId(nextRoot)
+      setDirectory(next)
+      invalidate()
+    } catch (error) {
+      // Directory errors retain the previous listing and offer a retry.
+      void error
+      if (!abort.signal.aborted) setBrowseError(true)
+    } finally {
+      if (!abort.signal.aborted) setDirectoryLoading(false)
+    }
+  }
+
+  const request = async (signal: AbortSignal): Promise<ComplianceStartRequest> => {
+    let source: ComplianceSource
+    if (kind === 'links') {
+      source = { kind: 'links', urls: links.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
+    } else if (kind === 'drives') {
+      if (rootId === '' || directory === null) throw new Error('root-required')
+      source = { kind: 'drive', rootId, relativePath: directory.relativePath, grouping }
+    } else {
+      const uploads: ComplianceUpload[] = []
+      for (const [index, item] of files.entries()) {
+        signal.throwIfAborted()
+        let upload = receipts.current.get(item.file)
+        if (upload === undefined) {
+          setUploadProgress({ current: index + 1, total: files.length })
+          upload = await api.upload(sessionId, item.file, item.relativePath, signal)
+          receipts.current.set(item.file, upload)
+        }
+        uploads.push(upload)
+      }
+      source = { kind: 'materials', files: uploads, grouping, ...text.trim() === '' ? {} : { text }, ...name.trim() === '' ? {} : { name: name.trim() } }
+    }
+    return { source, partOverrides: Object.entries(overrides).map(([relativePath, part]) => ({ relativePath, part })) }
+  }
+
+  const run = async (start: boolean): Promise<void> => {
+    if (busy) return
+    const abort = new AbortController()
+    operation.current = abort
+    setBusy(true)
+    try {
+      const input = await request(abort.signal)
+      if (start) {
+        const started = await api.start(sessionId, input, abort.signal)
+        if (!abort.signal.aborted) {
+          openReport(started.reportId)
+          onClose()
+        }
+      } else {
+        const prepared = await api.prepare(sessionId, input, abort.signal)
+        if (!abort.signal.aborted) { setProducts(prepared.products); setConfirmed(false) }
+      }
+    } catch (error) {
+      // Intake failures never discard the selected source or its completed uploads.
+      if (!abort.signal.aborted) notify(error instanceof ComplianceActionError ? error.message : t('operationFailed'))
+    } finally {
+      if (operation.current === abort) operation.current = null
+      setBusy(false)
+      setUploadProgress(null)
+    }
+  }
+
+  const hasSource = kind === 'links' ? links.trim() !== '' : kind === 'drives' ? directory !== null && rootId !== '' : files.length > 0 || text.trim() !== ''
+  const groupingReady = kind === 'links' || (products !== null && confirmed)
+  const selectedRoot = capabilities?.roots.find(root => root.id === rootId)
+
+  return <Modal open={open} onClose={() => { if (!busy) onClose() }} title={t('title')} closeLabel={t('close')}
+    description={t('description')} className={css.intakeModal} contentClassName={css.modalContent}
+    footer={<div className={css.actions}>
+      {uploadProgress !== null && <span role="status">{t('uploading', uploadProgress)}</span>}
+      {busy ? <Button onClick={() => { operation.current?.abort() }}>{t('cancel')}</Button>
+        : <Button onClick={onClose}>{t('close')}</Button>}
+      <Button variant="outline" disabled={!hasSource || busy} onClick={() => { void run(false) }}>{t('preview')}</Button>
+      <Button variant="primary" disabled={!hasSource || !groupingReady || busy} onClick={() => { void run(true) }}>{t('start')}</Button>
+    </div>}>
+    <div className={css.intake} aria-busy={busy}>
+      <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { setKind(next); invalidate() }} items={[
+        { value: 'links', label: t('links'), id: `${id}-links`, panelId: `${id}-links-panel` },
+        { value: 'materials', label: t('materials'), id: `${id}-materials`, panelId: `${id}-materials-panel` },
+        { value: 'drives', label: t('drives'), id: `${id}-drives`, panelId: `${id}-drives-panel` },
+      ]} />
+      {loadError && <div className={css.notice} role="alert">{t('failed')} <Button size="sm" onClick={() => { setRefresh(value => value + 1) }}>{t('retry')}</Button></div>}
+      <fieldset className={css.fields} disabled={busy}>
+        {kind === 'links' && <div role="tabpanel" id={`${id}-links-panel`} aria-labelledby={`${id}-links`}>
+          <label className={css.field}>{t('linksLabel')}<textarea rows={6} value={links} placeholder={t('linksHint')}
+            onChange={(event) => { setLinks(event.target.value); invalidate() }} /></label>
+        </div>}
+        {kind === 'materials' && <div role="tabpanel" id={`${id}-materials-panel`} aria-labelledby={`${id}-materials`} className={css.fields}>
+          <label className={css.field}>{t('nameLabel')}<input value={name} placeholder={t('nameHint')} onChange={(event) => { setName(event.target.value); invalidate() }} /></label>
+          <div className={css.dropZone} tabIndex={0} role="group" aria-label={t('drop')}
+            onDragOver={(event) => { if (!busy) event.preventDefault() }}
+            onDrop={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              if (busy || capabilities === null) return
+              void droppedFiles(event.dataTransfer, capabilities.limits.maxFiles).then(addFiles, (error: unknown) => {
+                notify(t(error instanceof FileCountLimitError ? 'tooManyFiles' : 'fileReadFailed'))
+              })
+            }}
+            onPaste={(event) => {
+              const pasted = selectedFiles(event.clipboardData.files)
+              if (pasted.length === 0 || busy) return
+              event.preventDefault()
+              event.stopPropagation()
+              addFiles(pasted)
+            }}>
+            <p>{t('drop')}</p><small>{t('formats')}</small>
+            <div className={css.actions}>
+              <Button variant="outline" onClick={() => { fileInput.current?.click() }}>{t('selectFiles')}</Button>
+              <Button variant="outline" onClick={() => { folderInput.current?.click() }}>{t('selectFolder')}</Button>
+            </div>
+            <input ref={fileInput} type="file" multiple hidden onChange={(event) => { addFiles(selectedFiles(event.target.files ?? [])); event.target.value = '' }} />
+            <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={(event) => { addFiles(selectedFiles(event.target.files ?? [])); event.target.value = '' }} />
+          </div>
+          {files.length > 0 && <div className={css.fileList}>
+            <div className={css.actions}><span>{t('filesCount', { count: files.length })}</span><Button size="sm" onClick={() => { setFiles([]); invalidate() }}>{t('clearFiles')}</Button></div>
+            <ul>{files.map(item => <li key={item.relativePath}>
+              <span className={css.path}>{item.relativePath}</span>
+              <button type="button" aria-label={t('removeFile', { name: item.relativePath })} onClick={() => { setFiles(current => current.filter(value => value !== item)); invalidate() }}><IconCloseOutlineRegular size={14} /></button>
+            </li>)}</ul>
+          </div>}
+          <label className={css.field}>{t('textLabel')}<textarea rows={4} value={text} placeholder={t('textHint')}
+            onChange={(event) => { setText(event.target.value); invalidate() }} /></label>
+        </div>}
+        {kind === 'drives' && <div role="tabpanel" id={`${id}-drives-panel`} aria-labelledby={`${id}-drives`} className={css.fields}>
+          <div className={css.actions}><span className={css.hint}>{t('driveHint')}</span><Button size="sm" onClick={() => {
+            setRefresh(value => value + 1)
+            if (rootId !== '' && directory !== null) void browse(rootId, directory.relativePath)
+          }}>{t('refresh')}</Button></div>
+          {capabilities === null ? <div className={css.loading} role="status" aria-label={t('loading')}><IconLoadingOutlineRegular className={css.spinner} /></div>
+            : capabilities.roots.length === 0 ? <p className={css.hint}>{t('rootsEmpty')}</p>
+              : <div className={css.rootList}>{capabilities.roots.map(root => <Button key={root.id} variant={root.id === rootId ? 'outline' : 'ghost'} disabled={!root.available}
+                onClick={() => { void browse(root.id, '') }}>{root.label} <span className={css.hint}>{t(root.available ? 'online' : 'offline')}</span></Button>)}</div>}
+          {browseError && <p role="alert" className={css.notice}>{t('failed')}</p>}
+          {directoryLoading && <div className={css.loading} role="status" aria-label={t('loading')}><IconLoadingOutlineRegular className={css.spinner} /></div>}
+          {directory !== null && <div className={css.directory} aria-label={t('chooseFolder')}>
+            <div className={css.actions}><span className={css.path}>{selectedRoot?.label}/{directory.relativePath}</span>
+              {directory.relativePath !== '' && <Button size="sm" onClick={() => { void browse(rootId, directory.relativePath.split('/').slice(0, -1).join('/')) }}>{t('parentFolder')}</Button>}</div>
+            {directory.entries.length === 0 ? <p className={css.hint}>{t('folderEmpty')}</p> : <ul>{directory.entries.map(entry => <li key={entry.relativePath}>
+              {entry.directory ? <button type="button" onClick={() => { void browse(rootId, entry.relativePath) }}>{entry.name}/</button> : <span>{entry.name}</span>}
+            </li>)}</ul>}
+          </div>}
+        </div>}
+        {kind !== 'links' && <fieldset className={css.grouping}><legend>{t('grouping')}</legend>
+          {(['single', 'subfolders'] as const).map(value => <label key={value}><input type="radio" name={`${id}-grouping`} value={value} checked={grouping === value}
+            onChange={() => { setGrouping(value); invalidate() }} />{t(value)}</label>)}
+          <small className={css.hint}>{t('groupingHint')}</small>
+        </fieldset>}
+      </fieldset>
+      {products !== null && <section className={css.preview} aria-label={t('previewTitle')}>
+        <h3>{t('previewTitle')}</h3>
+        <p className={css.hint}>{t('previewCount', { products: products.length, files: products.reduce((count, product) => count + product.assets.length, 0) })}</p>
+        {products.map(product => <details key={product.id} open><summary>{product.name}</summary>
+          <ul>{product.assets.map(asset => <li key={asset.id} className={css.previewAsset}>
+            <span className={css.path}>{asset.relativePath}</span>
+            <select aria-label={`${t('part')}: ${asset.relativePath}`} disabled={busy} value={overrides[asset.relativePath] ?? asset.part}
+              onChange={(event) => {
+                const part = PARTS.find(value => value === event.target.value)
+                if (part !== undefined) { setOverrides(current => ({ ...current, [asset.relativePath]: part })); setConfirmed(false) }
+              }}>{PARTS.map(part => <option key={part} value={part}>{t(`part.${part}`)}</option>)}</select>
+            {asset.unavailableReason !== undefined && <small className={css.hint}>{asset.unavailableReason}</small>}
+          </li>)}</ul>
+        </details>)}
+        {kind !== 'links' && <label className={css.confirm}><input type="checkbox" checked={confirmed} disabled={busy || products.length === 0} onChange={(event) => { setConfirmed(event.target.checked) }} />{t('confirmGrouping')}</label>}
+      </section>}
+      <details className={css.history}><summary>{t('history')}</summary>
+        {history.length === 0 ? <p className={css.hint}>{t('historyEmpty')}</p> : <ul>{history.map(report => <li key={report.reportId}>
+          <span>{t('cardSummary', { products: report.products, findings: report.findings })} · {t(`state.${report.state}`)}</span>
+          <Button size="sm" onClick={() => { openReport(report.reportId); onClose() }}>{t('openReport')}</Button>
+        </li>)}</ul>}
+      </details>
+    </div>
+  </Modal>
+}

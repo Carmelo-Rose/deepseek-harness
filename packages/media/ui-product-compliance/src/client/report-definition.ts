@@ -1,0 +1,29 @@
+/** Fold publication changes into one permanent Chat card per inspection report. */
+import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { CompliancePublished } from '@deepseek-ai/dsh-product-compliance/types'
+
+declare module '@deepseek-ai/dsh-client-ui-chat/client' {
+  interface ChatNodeDataMap {
+    /** A published report summary, updated by its later lifecycle records. */
+    'product-compliance': CompliancePublished
+  }
+}
+
+/** One report identity remains one card across waiting, cancellation, and completion. */
+export const reportDefinition: ConversationNodeDefinition<CompliancePublished> = {
+  kind: 'product-compliance', target: 'chat',
+  match: event => event.type === 'productCompliance/report-published' ? { id: event.data.reportId, role: 'start' } : null,
+  start: (_context, match) => {
+    if (match.event.type !== 'productCompliance/report-published') throw new Error('compliance: unexpected publication')
+    return match.event.data
+  },
+  update: (context, match) => match.event.type === 'productCompliance/report-published' ? match.event.data : context.state,
+  buildViewNode: (context): ChatConversationViewNode | null => {
+    if (context.start === undefined || context.state === undefined) return null
+    return {
+      key: context.key, kind: 'product-compliance', id: context.id, target: 'chat', anchorSeq: context.start.event.seq,
+      location: context.start.location, visibility: 'visible', data: context.state,
+    }
+  },
+}

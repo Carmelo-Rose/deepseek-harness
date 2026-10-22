@@ -997,6 +997,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns product-set orchestration over image-generation: template presets, per-angle shadow and cutout jobs, and persisted pipeline results returned as the terminal remote snapshot.',
   },
   {
+    key: 'productCompliance',
+    pkg: 'product-compliance',
+    title: 'Product-compliance Host Remote',
+    mode: 'core',
+    consumers: ['tool-product-compliance', 'ui-product-compliance'],
+    note: 'Snapshots selected product materials, records model exchanges, and retains Session-owned reports shared by inspection tools and Web controls.',
+  },
+  {
     key: 'cordisInspect',
     pkg: 'cordis-host-runner',
     title: 'Dynamic Cordis inspect registry',

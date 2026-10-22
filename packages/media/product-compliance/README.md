@@ -1,0 +1,93 @@
+---
+description: "Inspect product copy, images and Taobao listings against the MINISO content checklist, retaining evidence and explicit unchecked content."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-product-compliance
+
+English | [中文](README.zh.md)
+
+## Summary
+
+Check batches of product materials or Taobao/Tmall listings and retain a report with the original evidence. MINISO and 名创优品 are allowed house-brand names; other content rules still apply. Missing price, approval, parameter or authorization records remain pending verification. Inspection never changes the source material or the listing.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Further Exploration](#further-exploration)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount the service with its [Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml). The [user guide](../../../docs/user/guide/product-compliance.md) covers intake and reports. Existing Agent, attachment, jobs and storage-domain services are required; the optional tool and UI packages use this same service.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `roots` | `[]` | Stable source ids and labels with private Host directory paths; unavailable drives do not block activation. |
+| `visionBaseUrl` | `https://api.deepseek.com` | OpenAI-compatible endpoint; `/chat/completions` is appended. |
+| `visionModel` | `deepseek-flash` | Model used for image recognition and contextual assessment. |
+| `visionApiKeyEnv` | `DEEPSEEK_API_KEY` | Credential reference resolved through the configured credential provider, or environment when none is mounted. |
+| `browserProfileDir` | omitted | Absolute, tenant-private directory reserved for the inspection browser; required for listing collection. |
+| `limits` | Loader defaults | Bounded files, products, bytes, text, pixels and overlapping image tiles. |
+
+See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-product-compliance) for all fields. Every Remote operation is Agent-scoped. Upload receipts and Session attachments are resolved only under that receiving Agent; report and evidence reads additionally require the report's original Session.
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
+
+Uploads, safe ZIP expansion and read-only source snapshots share one material parser. Raw source files and model image tiles are immutable attachments. Recognition is reused within one batch; each product receives its own contextual assessment. Reports live in the `product_compliance` storage domain. Exact model inputs are flushed to the Session before transmission, and original responses are retained separately. Running reports found when storage opens become interrupted; continuation checks unfinished products without replacing committed results.
+
+The tenant-private Chromium context retains login state across tasks. Only one report holds it at a time. Manual login uses transient binary frames and enumerated input operations; passwords, verification codes, cookies and login screenshots are excluded from inspection events, attachments and reports. Source navigation and browser downloads reject private-network destinations.
+
+</details>
+
+<a id="further-exploration"></a>
+## Further Exploration
+
+- [Media subsystem](../../../docs/subsystems/media.md) — owning package family.
+- [Inspection tools](../tool-product-compliance/README.md) — submission and follow-up queries.
+- [Inspection UI](../ui-product-compliance/README.md) — intake, evidence and login controls.
+- [Background jobs](../../jobs/jobs/README.md) — progress, cancellation and ownership.
+
+<a id="model-experience"></a>
+## Model Experience
+
+### External inspection requests
+
+#### What the model sees
+
+The configured inspection model receives versioned content rules and only the selected product text or image tiles. `productCompliance/model-input` and `productCompliance/model-output` retain those external exchanges; they do not become ordinary conversation messages. Login interactions never enter these requests. The main conversation model receives results through the [inspection tools](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-compliance).
+
+#### Token effect
+
+Image recognition and per-product assessment incur separate model calls. Repeated images in one batch reuse recognition; product-specific assessment remains separate.
+
+#### KV Cache effect
+
+Rule instructions stay stable within one recorded rule version. Product text, recognition results and image tiles vary between requests.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- Word, PDF, legacy XLS and spreadsheet drawings are not inspected; their absence or unsupported content is reported explicitly.
+- Real Taobao access and mapped-drive permissions require acceptance on the target deployment. A restricted or incomplete listing never receives a complete-coverage result.
+- The initial engine uses direct vision rather than the service machine's OCR. Logo standards and internal approval or authorization records must be supplied separately for definitive verification.
+- Browser profiles are tenant-private deployment data. Do not point multiple tenant Hosts at one profile or place profiles inside release directories.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+Local fixture tests exercise real Loader composition and Chromium with synthetic platform responses; they do not establish real Taobao availability.
+
+</details>

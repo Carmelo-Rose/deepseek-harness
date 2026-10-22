@@ -1,0 +1,705 @@
+/** Session-owned product inspection, immutable evidence, and interactive collection. */
+import { randomUUID } from 'node:crypto'
+import { basename, isAbsolute } from 'node:path'
+import type { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
+import type {} from '@deepseek-ai/dsh-client-file-upload'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
+import type { Session } from '@deepseek-ai/dsh-session'
+import type { Domain } from '@deepseek-ai/dsh-storage-domain'
+import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { z } from 'zod'
+import { Config, validateConfig } from './config.ts'
+import { complianceDomain, complianceQuerySchema, complianceStartSchema } from './schema.ts'
+import { browseComplianceSource, containedDirectory, safeRelativePath, snapshotComplianceSource, ComplianceSourceError } from './sources.ts'
+import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from './materials.ts'
+import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
+import { RULES_VERSION } from './rules.ts'
+import { exportComplianceExcel } from './excel.ts'
+import { TaobaoCollector } from './taobao.ts'
+import type {
+  ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
+  ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
+  ComplianceProductId, CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
+  ComplianceReportRequest, ComplianceStarted, ComplianceStartRequest,
+} from './types.ts'
+
+export { Config } from './config.ts'
+export type { ComplianceRoot } from './config.ts'
+export type * from './types.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Session-owned inspection and evidence service. */
+    productCompliance: ProductCompliance
+  }
+}
+declare module '@deepseek-ai/dsh-jobs' {
+  interface JobKindMap { productCompliance: 'product-compliance' }
+}
+declare module '@deepseek-ai/dsh-session/types' {
+  interface SessionEventMap {
+    /**
+     * Exact external-model input, committed before transmission; credentials are excluded.
+     * @param data - report, product, and reconstructable inspection request.
+     */
+    'productCompliance/model-input': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly input: ComplianceModelInput }
+    /**
+     * Retained external-model answer associated with its preceding input.
+     * @param data - report, product, input identity, and original response text.
+     */
+    'productCompliance/model-output': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly inputId: string; readonly raw: string }
+  }
+}
+
+interface Execution {
+  readonly controller: AbortController
+  readonly done: Promise<JobOutcome>
+  readonly jobId: string
+}
+
+const reportRequest = z.object({ reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict()
+const browseRequest = z.object({ rootId: z.string().min(1), relativePath: z.string() }).strict()
+const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
+
+/**
+ * Summary used by both the model-free conversation card and report history.
+ * @param report - committed report snapshot.
+ * @returns stable report identity and visible counts.
+ */
+export function summarizeComplianceReport(report: ComplianceReport): CompliancePublished {
+  return {
+    reportId: report.id, state: report.state, products: report.products.length,
+    findings: report.products.reduce((total, product) => total + product.findings.length, 0),
+  }
+}
+
+/** Shared business service for direct Web interactions and model-facing tools. */
+export class ProductCompliance extends TypertRemoteService {
+  /** Resources retained until all owned work and browser contexts close. */
+  static inject = ['agents', 'attachments', 'sessions', 'jobs', 'storageDomain']
+  /** Loader validator for source roots, model settings, and resource limits. */
+  static Config = Config
+
+  private readonly settings: Config
+  private domain: Promise<Domain<typeof complianceDomain>> | undefined
+  private readonly active = new Map<ComplianceReportId, Execution>()
+  private collector: TaobaoCollector | undefined
+  private browserOwner: ComplianceReportId | undefined
+  private closing = false
+  private readonly lifetime = new AbortController()
+  private readonly starts = new Map<string, Promise<ComplianceStarted>>()
+  private readonly controls = new Map<ComplianceReportId, Promise<void>>()
+
+  /**
+   * @param ctx - Host services supplying Agent ownership, jobs, storage, and attachments.
+   * @param config - Loader-resolved deployment settings.
+   */
+  constructor(ctx: Context, config: Config) {
+    super(ctx, 'productCompliance')
+    this.settings = validateConfig(config)
+    if (config.browserProfileDir !== undefined && !isAbsolute(config.browserProfileDir)) {
+      throw new Error('product-compliance: browserProfileDir must be an absolute, tenant-private directory')
+    }
+    ctx.effect(() => async () => {
+      this.closing = true
+      this.lifetime.abort(new Error('Inspection Host stopped'))
+      await Promise.allSettled([...this.starts.values(), ...this.controls.values()])
+      const executions = [...this.active.values()]
+      for (const execution of executions) execution.controller.abort(new Error('Inspection Host stopped'))
+      await Promise.all(executions.map(execution => execution.done))
+      await this.collector?.close()
+      await this.domain?.then(domain => domain.close())
+    }, 'product-compliance: owned tasks, browser, and report storage')
+  }
+
+  /**
+   * Probe configured roots on each request so a reconnected drive becomes available immediately.
+   * @param agent - receiving Agent resolved by the Gateway.
+   * @param _request - empty request.
+   * @returns source labels, current availability, and intake limits.
+   */
+  @Remote('capabilities')
+  async capabilities(agent: Agent, _request: {}): Promise<ComplianceCapabilities> {
+    this.assertAgent(agent)
+    const roots = await Promise.all(this.settings.roots.map(async (root) => {
+      const available = await containedDirectory(root, '').then(() => true, () => false)
+      return { id: root.id, label: root.label, available }
+    }))
+    return { roots, limits: this.settings.limits, rulesVersion: RULES_VERSION }
+  }
+
+  /**
+   * Browse one configured read-only source.
+   * @param agent - receiving Agent.
+   * @param request - source id and relative folder.
+   * @returns directory entries without Host paths.
+   */
+  @Remote('browse')
+  async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory> {
+    this.assertAgent(agent)
+    const parsed = browseRequest.parse(request)
+    const root = this.settings.roots.find(root => root.id === parsed.rootId)
+    if (root === undefined) throw invalid('Unknown material source')
+    try { return await browseComplianceSource(root, parsed.relativePath) }
+    catch (error) { throw sourceFailure(error) }
+  }
+
+  /**
+   * Resolve upload authority and show the exact product grouping without invoking a model.
+   * @param agent - receiving Agent.
+   * @param request - selected source and operator-confirmed section overrides.
+   * @param signal - caller cancellation.
+   * @returns normalized products with explicit uninspected files.
+   */
+  @Remote('prepare')
+  async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }> {
+    this.assertAgent(agent)
+    signal = AbortSignal.any([signal, this.lifetime.signal])
+    signal.throwIfAborted()
+    const parsed = complianceStartSchema.parse(request)
+    const source = parsed.source
+    const limits = this.settings.limits
+    if (source.kind === 'links') {
+      if (source.urls.length > limits.maxProducts) throw invalid('Too many product links in this batch')
+      const urls = [...new Set(source.urls.map(url => url.trim()).filter(Boolean))]
+      if (urls.length === 0) throw invalid('Add at least one product link')
+      return { products: urls.map((url, index) => ({
+        id: `product-${index + 1}` as ComplianceProductId, name: `商品 ${index + 1}`, sourceUrl: url,
+        state: 'queued', assets: [], findings: [], coverage: [],
+      })) }
+    }
+    let files: ComplianceMaterialFile[]
+    let text: string | undefined
+    let name: string | undefined
+    if (source.kind === 'drive') {
+      const root = this.settings.roots.find(root => root.id === source.rootId)
+      if (root === undefined) throw invalid('Unknown material source')
+      try {
+        files = await snapshotComplianceSource(root, source.relativePath, limits,
+          (data, name, signal) => this.ctx.attachments.saveFileStream({ data, name, signal }), signal)
+      } catch (error) { throw sourceFailure(error) }
+      name = basename(source.relativePath) || root.label
+    } else if (source.kind === 'session') {
+      files = await this.sessionFiles(agent.session, source.attachmentIds, signal)
+      text = source.text
+      name = source.name
+    } else {
+      if (source.files.length > limits.maxFiles) throw invalid('Too many uploaded files')
+      const uploads = this.ctx.get('fileUploads')
+      if (source.files.length > 0 && uploads === undefined) throw invalid('File uploads are not configured on this Host')
+      files = source.files.map((upload) => {
+        const file = uploads?.resolve(agent, upload.receiptId)
+        if (file === undefined) throw invalid('An uploaded file is unavailable or belongs to another Session; upload it again')
+        return { relativePath: safeRelativePath(upload.relativePath), file, ...(upload.part === undefined ? {} : { part: upload.part }) }
+      })
+      text = source.text
+      name = source.name
+    }
+    if (text !== undefined && text.trim() !== '') {
+      if (text.length > limits.maxTextCharacters) throw invalid('Pasted text exceeds the configured limit')
+      signal.throwIfAborted()
+      const file = await this.ctx.attachments.saveFile({ data: new TextEncoder().encode(text), name: '粘贴文案.txt' })
+      files.push({ relativePath: '粘贴文案.txt', file, part: 'unclassified' })
+    }
+    if (files.length === 0) throw invalid('Select material files or enter product copy')
+    const products = await prepareMaterials(files, source.grouping, this.io(), limits, signal)
+    if (products.length > limits.maxProducts) throw invalid('Too many products in this batch; select a smaller folder')
+    const overrides = new Map(parsed.partOverrides?.map(item => [item.relativePath, item.part]))
+    const paths = new Set(products.flatMap(product => product.assets.map(asset => asset.relativePath)))
+    for (const path of overrides.keys()) if (!paths.has(path)) throw invalid('A section override does not match an imported file')
+    return { products: products.map((product) => {
+      const assets = product.assets.map(asset => ({ ...asset, part: overrides.get(asset.relativePath) ?? asset.part }))
+      return { ...product,
+        ...(source.grouping === 'single' && name !== undefined && name.trim() !== '' ? { name } : {}),
+        assets, coverage: materialCoverage(assets),
+      }
+    }) }
+  }
+
+  /**
+   * Freeze intake before admitting one Session-owned background task.
+   * @param agent - receiving Agent.
+   * @param request - normalized source selection.
+   * @param signal - preadmission cancellation.
+   * @returns stable report and background job ids.
+   */
+  @Remote('start')
+  async start(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<ComplianceStarted> {
+    this.assertAgent(agent)
+    const parsed = complianceStartSchema.parse(request)
+    const key = `${agent.id}:${JSON.stringify(parsed)}`
+    const existing = this.starts.get(key)
+    if (existing !== undefined) return existing
+    const pending = (async (): Promise<ComplianceStarted> => {
+      const { products } = await this.prepare(agent, parsed, signal)
+      signal.throwIfAborted()
+      this.assertAgent(agent)
+      if (products.some(product => product.sourceUrl !== undefined)) {
+        if (this.browserOwner !== undefined) throw unavailable('Another batch is using the Taobao browser; finish or cancel it first', 'browser-busy')
+        this.browser()
+      }
+      await this.modelKey()
+      const now = Date.now()
+      const report: ComplianceReport = {
+        version: 1, id: randomUUID() as ComplianceReportId, owner: agent.session.id,
+        createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: this.settings.visionModel,
+        state: 'running', products,
+      }
+      return await this.control(report.id, async () => await this.launch(agent, report))
+    })()
+    this.starts.set(key, pending)
+    try { return await pending }
+    finally { if (this.starts.get(key) === pending) this.starts.delete(key) }
+  }
+
+  /**
+   * Read only a report owned by the receiving Session; optional filters do not call the model.
+   * @param agent - receiving Agent.
+   * @param request - report and optional product/rule selectors.
+   * @returns persisted evidence and coverage.
+   */
+  @Remote('report')
+  async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport> {
+    this.assertAgent(agent)
+    const parsed = complianceQuerySchema.parse(request)
+    const report = await this.ownedReport(agent, parsed.reportId)
+    return {
+      ...report,
+      products: report.products.filter(product => parsed.productId === undefined || product.id === parsed.productId).map(product => ({
+        ...product, findings: product.findings.filter(finding => parsed.ruleId === undefined || finding.ruleId === parsed.ruleId),
+      })),
+    }
+  }
+
+  /**
+   * List this Session's reports without exposing another Session's existence.
+   * @param agent - receiving Agent.
+   * @param _request - empty request.
+   * @returns newest report summaries first.
+   */
+  @Remote('list')
+  async list(agent: Agent, _request: {}): Promise<readonly CompliancePublished[]> {
+    this.assertAgent(agent)
+    const reports = [...(await this.storage()).table('reports').entries()].map(([, report]) => report)
+      .filter(report => report.owner === agent.session.id).sort((a, b) => b.createdAt - a.createdAt)
+    return reports.map(summarizeComplianceReport)
+  }
+
+  /**
+   * Cancel an owned batch and retain every committed result.
+   * @param agent - receiving Agent.
+   * @param request - owned report id.
+   * @returns whether a live or waiting batch was cancelled.
+   */
+  @Remote('cancel')
+  async cancel(agent: Agent, request: ComplianceReportRequest): Promise<{ cancelled: boolean }> {
+    const id = reportRequest.parse(request).reportId
+    return await this.control(id, async () => {
+      const report = await this.ownedReport(agent, id)
+      const execution = this.active.get(report.id)
+      if (execution !== undefined) {
+        execution.controller.abort(new Error('Inspection cancelled'))
+        await execution.done
+        return { cancelled: true }
+      }
+      if (!['awaiting-user', 'interrupted', 'failed'].includes(report.state)) return { cancelled: false }
+      await this.saveAndPublish(agent.session, { ...report, state: 'cancelled', updatedAt: Date.now() })
+      await this.releaseBrowser(report.id)
+      return { cancelled: true }
+    })
+  }
+
+  /**
+   * Continue only unfinished products after manual verification or interruption.
+   * @param agent - receiving Agent.
+   * @param request - report to continue.
+   * @returns the same report id and a new background execution id.
+   */
+  @Remote('resume')
+  async resume(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceStarted> {
+    const id = reportRequest.parse(request).reportId
+    return await this.control(id, async () => {
+      const report = await this.ownedReport(agent, id)
+      const execution = this.active.get(report.id)
+      if (execution !== undefined) return { reportId: report.id, jobId: execution.jobId }
+      if (!['awaiting-user', 'interrupted', 'cancelled', 'failed'].includes(report.state)) throw invalid('This report has no interrupted task to continue')
+      if (report.rulesVersion !== RULES_VERSION) throw unavailable('Inspection rules changed; start a new report using the current rules', 'report-configuration')
+      if (report.model !== this.settings.visionModel) throw unavailable('Inspection model changed; start a new report using the current model', 'report-configuration')
+      if (report.products.some(product => product.sourceUrl !== undefined)) {
+        if (this.browserOwner !== undefined && this.browserOwner !== report.id) throw unavailable('Another batch is using the Taobao browser', 'browser-busy')
+        this.browser()
+      }
+      await this.modelKey()
+      this.assertAgent(agent)
+      return await this.launch(agent, { ...report, state: 'running', updatedAt: Date.now() })
+    })
+  }
+
+  /**
+   * Export a real Excel workbook from an owned report.
+   * @param agent - receiving Agent.
+   * @param request - owned report id.
+   * @returns temporary workbook bytes and a display filename.
+   */
+  @Remote('exportReport')
+  async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }> {
+    const report = await this.ownedReport(agent, reportRequest.parse(request).reportId)
+    return { data: await exportComplianceExcel(report), name: `商品违禁检测-${report.id}.xlsx` }
+  }
+
+  /**
+   * Read original evidence only after checking report and Session ownership.
+   * @param agent - receiving Agent.
+   * @param request - report and evidence asset ids.
+   * @param signal - caller cancellation.
+   * @returns immutable source bytes with their admitted media type.
+   */
+  @Remote('asset')
+  async asset(
+    agent: Agent, request: ComplianceReportRequest & { readonly assetId: ComplianceAssetId }, signal: AbortSignal,
+  ): Promise<{ data: Uint8Array; mediaType: string; name: string }> {
+    const report = await this.ownedReport(agent, reportRequest.parse({ reportId: request.reportId }).reportId)
+    const asset = report.products.flatMap(product => product.assets).find(asset => asset.id === request.assetId)
+    if (asset?.file === undefined) throw invalid('Evidence file is unavailable')
+    const data = await this.io().readFile(asset.file, signal)
+    return { data, mediaType: asset.mediaType ?? 'application/octet-stream', name: asset.file.name }
+  }
+
+  /**
+   * Acquire temporary control of this report's waiting browser.
+   * @param agent - receiving Agent.
+   * @param request - waiting report.
+   * @returns a short-lived control lease.
+   */
+  @Remote('takeControl')
+  async takeControl(agent: Agent, request: ComplianceReportRequest): Promise<{ controlId: ComplianceControlId }> {
+    const report = await this.ownedReport(agent, reportRequest.parse(request).reportId)
+    if (report.state !== 'awaiting-user') throw invalid('This batch is not waiting for browser verification')
+    return await this.browser().takeControl(report.id)
+  }
+
+  /**
+   * Read one transient login frame; the bytes never enter attachment storage.
+   * @param agent - receiving Agent.
+   * @param request - report and live control lease.
+   * @returns temporary JPEG frame.
+   */
+  @Remote('browserFrame')
+  async browserFrame(agent: Agent, request: ComplianceControlRequest): Promise<ComplianceBrowserFrame> {
+    const parsed = controlRequest.parse(request)
+    await this.ownedReport(agent, parsed.reportId)
+    return await this.browser().frame(parsed.reportId, parsed.controlId)
+  }
+
+  /**
+   * Forward one ephemeral input action without recording its contents or original errors.
+   * @param agent - receiving Agent.
+   * @param request - owned browser lease and input action.
+   * @returns acknowledgement only.
+   */
+  @Remote('browserInput')
+  async browserInput(
+    agent: Agent, request: ComplianceControlRequest & { readonly action: ComplianceBrowserAction },
+  ): Promise<{ ok: true }> {
+    const parsed = controlRequest.parse({ reportId: request.reportId, controlId: request.controlId })
+    await this.ownedReport(agent, parsed.reportId)
+    await this.browser().input(parsed.reportId, parsed.controlId, request.action)
+    return { ok: true }
+  }
+
+  /**
+   * Close the operator's control lease without signing out of Taobao.
+   * @param agent - receiving Agent.
+   * @param request - owned report and lease.
+   * @returns acknowledgement only.
+   */
+  @Remote('releaseControl')
+  async releaseControl(agent: Agent, request: ComplianceControlRequest): Promise<{ ok: true }> {
+    const parsed = controlRequest.parse(request)
+    await this.ownedReport(agent, parsed.reportId)
+    await this.browser().releaseControl(parsed.reportId, parsed.controlId)
+    return { ok: true }
+  }
+
+  /**
+   * Sign out of the tenant-private inspection browser after all batches release it.
+   * @param agent - receiving Agent.
+   * @param _request - empty request.
+   * @returns acknowledgement after the profile has been removed.
+   */
+  @Remote('logout')
+  async logout(agent: Agent, _request: {}): Promise<{ ok: true }> {
+    this.assertAgent(agent)
+    if (this.browserOwner !== undefined) throw invalid('Finish or cancel the active Taobao batch before signing out')
+    await this.browser().logout()
+    return { ok: true }
+  }
+
+  private assertAgent(agent: Agent): void {
+    if (this.closing || this.ctx.agents.get(agent.id) !== agent) throw invalid('The receiving Session is no longer active')
+  }
+
+  private async storage(): Promise<Domain<typeof complianceDomain>> {
+    this.lifetime.signal.throwIfAborted()
+    this.domain ??= this.ctx.storageDomain.open(complianceDomain).then(async (domain) => {
+      try {
+        for (const [id, report] of domain.table('reports').entries()) {
+          if (report.state === 'running') await domain.table('reports').put(id, { ...report, state: 'interrupted', updatedAt: Date.now() })
+        }
+        return domain
+      } catch (error) {
+        await domain.close()
+        throw error
+      }
+    })
+    const domain = await this.domain
+    this.lifetime.signal.throwIfAborted()
+    return domain
+  }
+
+  private async ownedReport(agent: Agent, id: ComplianceReportId): Promise<ComplianceReport> {
+    this.assertAgent(agent)
+    const storage = await this.storage()
+    const report = storage.table('reports').get(id)
+    if (report === undefined || report.owner !== agent.session.id) throw invalid('Report is unavailable in this Session')
+    return report
+  }
+
+  private io(): ComplianceMaterialIO {
+    return {
+      readFile: async (ref, signal) => {
+        signal = AbortSignal.any([signal, this.lifetime.signal])
+        signal.throwIfAborted()
+        if (ref.bytes > this.settings.limits.maxFileBytes) throw invalid('Evidence file exceeds the configured size limit')
+        const chunks: Uint8Array[] = []
+        let bytes = 0
+        for await (const chunk of this.ctx.attachments.readFileStream(ref, signal)) {
+          bytes += chunk.byteLength
+          if (bytes > this.settings.limits.maxFileBytes) throw invalid('Evidence file exceeds the configured size limit')
+          chunks.push(chunk)
+        }
+        return Buffer.concat(chunks)
+      },
+      saveFile: (data, name) => {
+        this.lifetime.signal.throwIfAborted()
+        return this.ctx.attachments.saveFile({ data, name })
+      },
+    }
+  }
+
+  private async sessionFiles(session: Session, ids: readonly AttachmentId[], signal: AbortSignal): Promise<ComplianceMaterialFile[]> {
+    if (ids.length > this.settings.limits.maxFiles) throw invalid('Too many Session attachments')
+    const files = new Map<AttachmentId, FileAttachmentRef | ImageAttachmentRef>()
+    for (const message of session.deriveMessages()) {
+      if (message.role !== 'user') continue
+      for (const content of message.content) {
+        if (content.type === 'file' || content.type === 'image') files.set(content.attachment.attachmentId, content.attachment)
+      }
+    }
+    const selected: ComplianceMaterialFile[] = []
+    for (const id of ids) {
+      signal.throwIfAborted()
+      const ref = files.get(id)
+      if (ref === undefined) throw invalid('An attachment is not present in this Session')
+      if ('mediaType' in ref) {
+        const image = await this.ctx.attachments.readImage(ref, signal)
+        signal.throwIfAborted()
+        const name = ref.name ?? `${id}.${ref.mediaType.split('/')[1]}`
+        const file = await this.ctx.attachments.saveFile({ data: image.data, name })
+        selected.push({ relativePath: `${selected.length + 1}-${name}`, file })
+      } else selected.push({ relativePath: `${selected.length + 1}-${ref.name}`, file: ref })
+    }
+    return selected
+  }
+
+  private browser(): TaobaoCollector {
+    if (this.collector !== undefined) return this.collector
+    const profileDir = this.settings.browserProfileDir
+    if (profileDir === undefined) throw unavailable('Configure a tenant-private browser profile before checking Taobao links', 'browser-configuration')
+    this.collector = new TaobaoCollector({
+      profileDir, channel: this.settings.browserChannel,
+      ...(this.settings.browserExecutablePath === undefined ? {} : { executablePath: this.settings.browserExecutablePath }),
+      timeoutMs: this.settings.visionTimeoutMs, settleMs: this.settings.browserSettleMs,
+      maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
+      maxImagePixels: this.settings.limits.maxImagePixels,
+      maxAssets: this.settings.limits.maxFiles, controlLeaseMs: this.settings.browserControlLeaseMs,
+    })
+    return this.collector
+  }
+
+  private async modelKey(): Promise<string> {
+    const credentials = this.ctx.get('credentials')
+    const value = credentials === undefined ? process.env[this.settings.visionApiKeyEnv]
+      : (await credentials.resolve(credentialRef(this.settings.visionApiKeyEnv)))?.value
+    if (value === undefined || value.trim() === '') throw unavailable(`Configure the inspection model credential (${this.settings.visionApiKeyEnv})`, 'model-configuration')
+    return value
+  }
+
+  private control<T>(id: ComplianceReportId, operation: () => Promise<T>): Promise<T> {
+    const previous = this.controls.get(id) ?? Promise.resolve()
+    const pending = previous.then(operation)
+    const tail = pending.then(() => {}, () => {})
+    this.controls.set(id, tail)
+    return pending.finally(() => { if (this.controls.get(id) === tail) this.controls.delete(id) })
+  }
+
+  private async launch(agent: Agent, report: ComplianceReport): Promise<ComplianceStarted> {
+    this.assertAgent(agent)
+    const storage = await this.storage()
+    this.assertAgent(agent)
+    if (report.products.some(product => product.sourceUrl !== undefined)) {
+      if (this.browserOwner !== undefined && this.browserOwner !== report.id) throw unavailable('Another batch is using the Taobao browser', 'browser-busy')
+      this.browserOwner = report.id
+    }
+    const controller = new AbortController()
+    let done: Promise<JobOutcome> | undefined
+    let jobId: string
+    try {
+      await storage.table('reports').put(report.id, report)
+      this.assertAgent(agent)
+      await this.publish(agent.session, report)
+      this.assertAgent(agent)
+      jobId = this.ctx.jobs.start({
+        kind: 'product-compliance', label: `商品违禁检测 · ${report.products.length}`, owner: agent.session.id,
+        run: (job) => {
+          done = Promise.resolve().then(async () => await this.run(agent, report.id, controller.signal, job))
+            .catch((error: unknown): JobOutcome => {
+              if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }
+              this.ctx.logger('productCompliance').error('Inspection could not commit its report; retained state requires review', error)
+              return { status: 'failed', detail: 'Report persistence failed; do not treat the report as complete' }
+            }).finally(() => { this.active.delete(report.id) })
+          return { cancel: () => { controller.abort(new Error('Inspection cancelled')) }, done }
+        },
+      })
+    } catch (error) {
+      try {
+        if (!this.closing) {
+          const failure: ComplianceReport = { ...report, state: 'failed', error: 'Background task could not be admitted', updatedAt: Date.now() }
+          await this.saveAndPublish(agent.session, failure)
+        }
+      } finally { await this.releaseBrowser(report.id) }
+      throw error
+    }
+    if (done === undefined) throw new Error('product-compliance: job did not start its producer')
+    this.active.set(report.id, { controller, done, jobId })
+    return { reportId: report.id, jobId }
+  }
+
+  private async run(agent: Agent, id: ComplianceReportId, signal: AbortSignal, job: JobHandle): Promise<JobOutcome> {
+    signal = AbortSignal.any([signal, this.lifetime.signal])
+    const storage = await this.storage()
+    let report = storage.table('reports').get(id)
+    if (report === undefined) return { status: 'failed', detail: 'Inspection report is unavailable' }
+    const cache = new Map<string, ComplianceCachedRecognition>()
+    try {
+      const apiKey = await this.modelKey()
+      for (let index = 0; index < report.products.length; index++) {
+        signal.throwIfAborted()
+        this.assertAgent(agent)
+        let product = report.products[index]
+        if (product === undefined || product.state === 'completed') continue
+        job.updateProgress(`${index + 1}/${report.products.length} · ${product.name}`)
+        product = { ...product, state: 'running' }
+        report = await this.updateProduct(report, index, product)
+        try {
+          if (product.sourceUrl !== undefined) {
+            const collected = await this.browser().collect(id, product.sourceUrl, this.io(), signal)
+            product = { ...product, name: collected.name, sourceUrl: collected.sourceUrl,
+              assets: collected.assets, coverage: collected.coverage }
+            if (collected.requiresLogin) {
+              product = { ...product, state: 'awaiting-user' }
+              report = await this.updateProduct(report, index, product)
+              report = { ...report, state: 'awaiting-user', updatedAt: Date.now() }
+              await this.saveAndPublish(agent.session, report)
+              return { status: 'completed', result: `商品违禁检测报告 ${id} 需要完成淘宝登录或验证；完成后继续该报告，不要重新提交批次。` }
+            }
+          }
+          const productId = product.id
+          const inspected = await inspectProduct(product, {
+            io: this.io(), limits: this.settings.limits, signal, cache,
+            model: { baseUrl: this.settings.visionBaseUrl, apiKey, model: this.settings.visionModel,
+              timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens },
+            beforeModel: async (input) => {
+              signal.throwIfAborted()
+              agent.session.append('productCompliance/model-input', { reportId: id, productId, input })
+              await this.ctx.sessions.flush(agent.session)
+            },
+            afterModel: async (output) => {
+              signal.throwIfAborted()
+              this.lifetime.signal.throwIfAborted()
+              agent.session.append('productCompliance/model-output', { reportId: id, productId, ...output })
+              await this.ctx.sessions.flush(agent.session)
+            },
+          })
+          report = await this.updateProduct(report, index, inspected)
+        } catch (error) {
+          if (signal.aborted) throw error
+          const message = error instanceof ComplianceSourceError ? error.message : 'This product could not be fully inspected; review the unchecked content and retry'
+          report = await this.updateProduct(report, index, {
+            ...product, state: 'failed', error: message,
+            findings: [...product.findings, { id: randomUUID(), ruleId: 'coverage', status: 'unchecked', summary: message,
+              suggestion: '补充素材或解除访问限制后，继续未完成项', evidence: { quote: '', location: product.name } }],
+          })
+        }
+      }
+      const complete = report.products.every(product => product.state === 'completed')
+      report = { ...report, state: complete ? 'completed' : 'failed', updatedAt: Date.now() }
+      await this.saveAndPublish(agent.session, report)
+      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已生成，共 ${report.products.length} 个商品。使用 product_compliance_report 读取问题和未检测项；报告保留不代表全部内容通过。` }
+    } catch (_error) {
+      // Shutdown keeps the last committed result; reopening marks running reports interrupted.
+      if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }
+      const state = signal.aborted ? 'cancelled' : 'failed'
+      report = { ...report, state, updatedAt: Date.now(), ...(state === 'failed' ? { error: 'Inspection stopped before all products were checked' } : {}) }
+      await this.saveAndPublish(agent.session, report)
+      return { status: signal.aborted ? 'killed' : 'failed', detail: signal.aborted ? 'Inspection cancelled; completed results retained' : 'Inspection failed; completed results retained' }
+    } finally {
+      if (!this.closing && report.state !== 'awaiting-user') await this.releaseBrowser(id)
+    }
+  }
+
+  private async updateProduct(report: ComplianceReport, index: number, product: ComplianceProduct): Promise<ComplianceReport> {
+    this.lifetime.signal.throwIfAborted()
+    const products = report.products.map((previous, position) => position === index ? product : previous)
+    const next = { ...report, products, updatedAt: Date.now() }
+    await (await this.storage()).table('reports').put(report.id, next)
+    return next
+  }
+
+  private async saveAndPublish(session: Session, report: ComplianceReport): Promise<void> {
+    this.lifetime.signal.throwIfAborted()
+    await (await this.storage()).table('reports').put(report.id, report)
+    await this.publish(session, report)
+  }
+
+  private async publish(session: Session, report: ComplianceReport): Promise<void> {
+    this.lifetime.signal.throwIfAborted()
+    session.append('productCompliance/report-published', summarizeComplianceReport(report))
+    await this.ctx.sessions.flush(session)
+  }
+
+  private async releaseBrowser(id: ComplianceReportId): Promise<void> {
+    if (this.browserOwner !== id) return
+    await this.collector?.release(id)
+    this.browserOwner = undefined
+  }
+}
+
+function invalid(message: string): RemoteError<'gateway/bad-request'> {
+  return new RemoteError('gateway/bad-request', message, {})
+}
+
+function unavailable(
+  message: string, reason: 'model-configuration' | 'browser-configuration' | 'source-unavailable' | 'browser-busy' | 'report-configuration',
+): RemoteError<'product-compliance/unavailable'> {
+  return new RemoteError('product-compliance/unavailable', message, { reason })
+}
+
+function sourceFailure(error: unknown): RemoteError<'product-compliance/unavailable'> {
+  return unavailable(error instanceof ComplianceSourceError ? error.message : 'Material source could not be read; reconnect it and refresh', 'source-unavailable')
+}
+
+export default ProductCompliance

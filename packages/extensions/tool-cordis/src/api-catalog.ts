@@ -2128,6 +2128,103 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'productCompliance',
+    summary: 'Shared business service for direct Web interactions and model-facing tools.',
+    description: 'Shared business service for direct Web interactions and model-facing tools.',
+    methods: [
+      {
+        signature: '@Remote(\'capabilities\') async capabilities(agent: Agent, _request: {}): Promise<ComplianceCapabilities>',
+        description: 'Probe configured roots on each request so a reconnected drive becomes available immediately.',
+        parameters: [{ name: 'agent', description: 'receiving Agent resolved by the Gateway.' }, { name: '_request', description: 'empty request.' }],
+        returns: 'source labels, current availability, and intake limits.',
+      },
+      {
+        signature: '@Remote(\'browse\') async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory>',
+        description: 'Browse one configured read-only source.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'source id and relative folder.' }],
+        returns: 'directory entries without Host paths.',
+      },
+      {
+        signature: '@Remote(\'prepare\') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>',
+        description: 'Resolve upload authority and show the exact product grouping without invoking a model.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'selected source and operator-confirmed section overrides.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'normalized products with explicit uninspected files.',
+      },
+      {
+        signature: '@Remote(\'start\') async start(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<ComplianceStarted>',
+        description: 'Freeze intake before admitting one Session-owned background task.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'normalized source selection.' }, { name: 'signal', description: 'preadmission cancellation.' }],
+        returns: 'stable report and background job ids.',
+      },
+      {
+        signature: '@Remote(\'report\') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>',
+        description: 'Read only a report owned by the receiving Session; optional filters do not call the model.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report and optional product/rule selectors.' }],
+        returns: 'persisted evidence and coverage.',
+      },
+      {
+        signature: '@Remote(\'list\') async list(agent: Agent, _request: {}): Promise<readonly CompliancePublished[]>',
+        description: 'List this Session\'s reports without exposing another Session\'s existence.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: '_request', description: 'empty request.' }],
+        returns: 'newest report summaries first.',
+      },
+      {
+        signature: '@Remote(\'cancel\') async cancel(agent: Agent, request: ComplianceReportRequest): Promise<{ cancelled: boolean }>',
+        description: 'Cancel an owned batch and retain every committed result.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report id.' }],
+        returns: 'whether a live or waiting batch was cancelled.',
+      },
+      {
+        signature: '@Remote(\'resume\') async resume(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceStarted>',
+        description: 'Continue only unfinished products after manual verification or interruption.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report to continue.' }],
+        returns: 'the same report id and a new background execution id.',
+      },
+      {
+        signature: '@Remote(\'exportReport\') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>',
+        description: 'Export a real Excel workbook from an owned report.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report id.' }],
+        returns: 'temporary workbook bytes and a display filename.',
+      },
+      {
+        signature: '@Remote(\'asset\') async asset( agent: Agent, request: ComplianceReportRequest & { readonly assetId: ComplianceAssetId }, signal: AbortSignal, ): Promise<{ data: Uint8Array; mediaType: string; name: string }>',
+        description: 'Read original evidence only after checking report and Session ownership.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report and evidence asset ids.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'immutable source bytes with their admitted media type.',
+      },
+      {
+        signature: '@Remote(\'takeControl\') async takeControl(agent: Agent, request: ComplianceReportRequest): Promise<{ controlId: ComplianceControlId }>',
+        description: 'Acquire temporary control of this report\'s waiting browser.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'waiting report.' }],
+        returns: 'a short-lived control lease.',
+      },
+      {
+        signature: '@Remote(\'browserFrame\') async browserFrame(agent: Agent, request: ComplianceControlRequest): Promise<ComplianceBrowserFrame>',
+        description: 'Read one transient login frame; the bytes never enter attachment storage.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report and live control lease.' }],
+        returns: 'temporary JPEG frame.',
+      },
+      {
+        signature: '@Remote(\'browserInput\') async browserInput( agent: Agent, request: ComplianceControlRequest & { readonly action: ComplianceBrowserAction }, ): Promise<{ ok: true }>',
+        description: 'Forward one ephemeral input action without recording its contents or original errors.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned browser lease and input action.' }],
+        returns: 'acknowledgement only.',
+      },
+      {
+        signature: '@Remote(\'releaseControl\') async releaseControl(agent: Agent, request: ComplianceControlRequest): Promise<{ ok: true }>',
+        description: 'Close the operator\'s control lease without signing out of Taobao.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report and lease.' }],
+        returns: 'acknowledgement only.',
+      },
+      {
+        signature: '@Remote(\'logout\') async logout(agent: Agent, _request: {}): Promise<{ ok: true }>',
+        description: 'Sign out of the tenant-private inspection browser after all batches release it.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: '_request', description: 'empty request.' }],
+        returns: 'acknowledgement after the profile has been removed.',
+      },
+    ],
+  },
+  {
     key: 'productPipeline',
     summary: 'Product-set kernel.',
     description: 'Product-set kernel. One instance serves Host callers and owns the in-process cutout scheduler plus folder gate. Each `run` still owns its staging directory.',
@@ -5689,6 +5786,118 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CompactionTrigger',
     declaration: 'export type CompactionTrigger = \'pressure\' | \'context-overflow\';',
+  },
+  {
+    name: 'ComplianceAsset',
+    declaration: 'export interface ComplianceAsset {\n    readonly id: ComplianceAssetId;\n    readonly relativePath: string;\n    readonly part: CompliancePart;\n    readonly kind: \'image\' | \'text\' | \'unsupported\';\n    readonly file?: FileAttachmentRef | undefined;\n    readonly mediaType?: string | undefined;\n    readonly sourceUrl?: string | undefined;\n    readonly texts?: readonly ComplianceText[] | undefined;\n    readonly width?: number | undefined;\n    readonly height?: number | undefined;\n    readonly unavailableReason?: string | undefined;\n}',
+  },
+  {
+    name: 'ComplianceAssetId',
+    declaration: 'export type ComplianceAssetId = Branded<\'ComplianceAssetId\'>;',
+  },
+  {
+    name: 'ComplianceBox',
+    declaration: 'export interface ComplianceBox {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'ComplianceBrowserAction',
+    declaration: 'export type ComplianceBrowserAction = {\n    readonly kind: \'move\' | \'down\' | \'up\';\n    readonly x: number;\n    readonly y: number;\n} | {\n    readonly kind: \'wheel\';\n    readonly deltaX: number;\n    readonly deltaY: number;\n} | {\n    readonly kind: \'key\';\n    readonly key: string;\n} | {\n    readonly kind: \'text\';\n    readonly text: string;\n};',
+  },
+  {
+    name: 'ComplianceBrowseRequest',
+    declaration: 'export interface ComplianceBrowseRequest {\n    readonly rootId: string;\n    readonly relativePath: string;\n}',
+  },
+  {
+    name: 'ComplianceBrowserFrame',
+    declaration: 'export interface ComplianceBrowserFrame {\n    readonly data: Uint8Array;\n    readonly width: number;\n    readonly height: number;\n    readonly hostname: string;\n}',
+  },
+  {
+    name: 'ComplianceCapabilities',
+    declaration: 'export interface ComplianceCapabilities {\n    readonly roots: readonly {\n        readonly id: string;\n        readonly label: string;\n        readonly available: boolean;\n    }[];\n    readonly limits: ComplianceLimits;\n    readonly rulesVersion: string;\n}',
+  },
+  {
+    name: 'ComplianceControlId',
+    declaration: 'export type ComplianceControlId = Branded<\'ComplianceControlId\'>;',
+  },
+  {
+    name: 'ComplianceControlRequest',
+    declaration: 'export interface ComplianceControlRequest extends ComplianceReportRequest {\n    readonly controlId: ComplianceControlId;\n}',
+  },
+  {
+    name: 'ComplianceCoverage',
+    declaration: 'export interface ComplianceCoverage {\n    readonly part: Exclude<CompliancePart, \'unclassified\'>;\n    readonly status: \'complete\' | \'partial\' | \'missing\';\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'ComplianceDirectory',
+    declaration: 'export interface ComplianceDirectory {\n    readonly relativePath: string;\n    readonly entries: readonly {\n        readonly name: string;\n        readonly relativePath: string;\n        readonly directory: boolean;\n    }[];\n}',
+  },
+  {
+    name: 'ComplianceFinding',
+    declaration: 'export interface ComplianceFinding {\n    readonly id: string;\n    readonly ruleId: string;\n    readonly status: ComplianceFindingStatus;\n    readonly summary: string;\n    readonly suggestion: string;\n    readonly evidence: {\n        readonly assetId?: ComplianceAssetId | undefined;\n        readonly quote: string;\n        readonly location: string;\n        readonly box?: ComplianceBox | undefined;\n    };\n}',
+  },
+  {
+    name: 'ComplianceFindingStatus',
+    declaration: 'export type ComplianceFindingStatus = \'issue\' | \'suspected\' | \'needs-evidence\' | \'unchecked\';',
+  },
+  {
+    name: 'ComplianceGrouping',
+    declaration: 'export type ComplianceGrouping = \'single\' | \'subfolders\';',
+  },
+  {
+    name: 'ComplianceLimits',
+    declaration: 'export interface ComplianceLimits {\n    readonly maxProducts: number;\n    readonly maxFiles: number;\n    readonly maxFileBytes: number;\n    readonly maxTotalBytes: number;\n    readonly maxArchiveBytes: number;\n    readonly maxTextCharacters: number;\n    readonly maxImagePixels: number;\n    readonly tileWidth: number;\n    readonly tileHeight: number;\n    readonly tileOverlap: number;\n}',
+  },
+  {
+    name: 'CompliancePart',
+    declaration: 'export type CompliancePart = \'title\' | \'main\' | \'sku\' | \'detail\' | \'unclassified\';',
+  },
+  {
+    name: 'ComplianceProduct',
+    declaration: 'export interface ComplianceProduct {\n    readonly id: ComplianceProductId;\n    readonly name: string;\n    readonly sourceUrl?: string | undefined;\n    readonly state: \'queued\' | \'running\' | \'awaiting-user\' | \'completed\' | \'failed\' | \'cancelled\';\n    readonly assets: readonly ComplianceAsset[];\n    readonly coverage: readonly ComplianceCoverage[];\n    readonly findings: readonly ComplianceFinding[];\n    readonly error?: string | undefined;\n}',
+  },
+  {
+    name: 'ComplianceProductId',
+    declaration: 'export type ComplianceProductId = Branded<\'ComplianceProductId\'>;',
+  },
+  {
+    name: 'CompliancePublished',
+    declaration: 'export interface CompliancePublished {\n    readonly reportId: ComplianceReportId;\n    readonly state: ComplianceReport[\'state\'];\n    readonly products: number;\n    readonly findings: number;\n}',
+  },
+  {
+    name: 'ComplianceQueryRequest',
+    declaration: 'export interface ComplianceQueryRequest extends ComplianceReportRequest {\n    readonly productId?: ComplianceProductId | undefined;\n    readonly ruleId?: string | undefined;\n}',
+  },
+  {
+    name: 'ComplianceReport',
+    declaration: 'export interface ComplianceReport {\n    readonly version: 1;\n    readonly id: ComplianceReportId;\n    readonly owner: SessionId;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly rulesVersion: string;\n    readonly model: string;\n    readonly state: \'running\' | \'awaiting-user\' | \'completed\' | \'cancelled\' | \'interrupted\' | \'failed\';\n    readonly products: readonly ComplianceProduct[];\n    readonly error?: string | undefined;\n}',
+  },
+  {
+    name: 'ComplianceReportId',
+    declaration: 'export type ComplianceReportId = Branded<\'ComplianceReportId\'>;',
+  },
+  {
+    name: 'ComplianceReportRequest',
+    declaration: 'export interface ComplianceReportRequest {\n    readonly reportId: ComplianceReportId;\n}',
+  },
+  {
+    name: 'ComplianceSource',
+    declaration: 'export type ComplianceSource = {\n    readonly kind: \'links\';\n    readonly urls: readonly string[];\n} | {\n    readonly kind: \'materials\';\n    readonly files: readonly ComplianceUpload[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n} | {\n    readonly kind: \'session\';\n    readonly attachmentIds: readonly AttachmentId[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n} | {\n    readonly kind: \'drive\';\n    readonly rootId: string;\n    readonly relativePath: string;\n    readonly grouping: ComplianceGrouping;\n};',
+  },
+  {
+    name: 'ComplianceStarted',
+    declaration: 'export interface ComplianceStarted {\n    readonly reportId: ComplianceReportId;\n    readonly jobId: string;\n}',
+  },
+  {
+    name: 'ComplianceStartRequest',
+    declaration: 'export interface ComplianceStartRequest {\n    readonly source: ComplianceSource;\n    readonly partOverrides?: readonly {\n        readonly relativePath: string;\n        readonly part: CompliancePart;\n    }[] | undefined;\n}',
+  },
+  {
+    name: 'ComplianceText',
+    declaration: 'export interface ComplianceText {\n    readonly text: string;\n    readonly location: string;\n}',
+  },
+  {
+    name: 'ComplianceUpload',
+    declaration: 'export interface ComplianceUpload {\n    readonly receiptId: FileUploadReceiptId;\n    readonly relativePath: string;\n    readonly part?: CompliancePart | undefined;\n}',
   },
   {
     name: 'CompositionRowEnablement',

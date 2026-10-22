@@ -1,0 +1,106 @@
+/** Product inspection intake, replayable report cards, and private login controls. */
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { TypertRemoteNamespace, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type {} from '@deepseek-ai/dsh-client-file-upload/client'
+import type { ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
+import productComplianceRemote from '@deepseek-ai/dsh-product-compliance/remote'
+import { ComplianceChip } from './ComplianceChip.tsx'
+import { ReportCard, ReportTitle } from './ReportCard.tsx'
+import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
+import { reportDefinition } from './report-definition.ts'
+import { ComplianceActionError, parseReportAddress, reportAddress, type ComplianceApi } from './api.ts'
+import { reportResource, imageResource } from './report-resource.ts'
+import { prefillQuestion } from './prefill.ts'
+import { zh, en } from './locales.ts'
+
+/** Required browser services; all registrations leave with this plugin fiber. */
+export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation', 'resources', 'fileUpload', 'sidebarRight', 'sidebarRightTabs']
+
+/**
+ * Mount the generated Host face and register intake, reports, and resources.
+ * @param ctx - browser plugin context.
+ * @returns after the generated Remote contribution is available.
+ */
+export async function apply(ctx: Context): Promise<void> {
+  const locale = 'productCompliance'
+  const id = '@deepseek-ai/dsh-ui-product-compliance'
+  ctx.effect(() => ctx.locale.register(locale, { zh, en }), 'product-compliance: locale')
+  const t = ctx.locale.bind(locale)
+  async function value<T>(result: Promise<RemoteResult<T>>, signal?: AbortSignal): Promise<T> {
+    const response = await result
+    signal?.throwIfAborted()
+    if (!response.ok) {
+      throw new ComplianceActionError(response.error.code === 'product-compliance/unavailable'
+        ? t(`error.${response.error.details.reason}`) : t('operationFailed'))
+    }
+    return response.value
+  }
+  await ctx.remote.$mount(productComplianceRemote)
+  const remote = (): TypertRemoteNamespace<'productCompliance'> => ctx.get('remote.productCompliance') as TypertRemoteNamespace<'productCompliance'>
+  const api: ComplianceApi = {
+    capabilities: (session, signal) => value(remote().capabilities(session, {}), signal),
+    browse: (session, request, signal) => value(remote().browse(session, request), signal),
+    prepare: (session, request, signal) => value(remote().prepare(session, request, signal)),
+    start: (session, request, signal) => value(remote().start(session, request, signal)),
+    report: (session, request, signal) => value(remote().report(session, request), signal),
+    list: (session, signal) => value(remote().list(session, {}), signal),
+    cancel: (session, request, signal) => value(remote().cancel(session, request), signal),
+    resume: (session, request, signal) => value(remote().resume(session, request), signal),
+    exportReport: (session, request, signal) => value(remote().exportReport(session, request), signal),
+    asset: (session, request, signal) => value(remote().asset(session, request, signal)),
+    // An admitted lease must reach the caller so closing during acquisition can release it.
+    takeControl: (session, request) => value(remote().takeControl(session, request)),
+    browserFrame: (session, request, signal) => value(remote().browserFrame(session, request), signal),
+    browserInput: (session, request, signal) => value(remote().browserInput(session, request), signal),
+    releaseControl: (session, request, signal) => value(remote().releaseControl(session, request), signal),
+    logout: (session, signal) => value(remote().logout(session, {}), signal),
+    upload: async (session, file, relativePath, signal) => {
+      const result = await ctx.fileUpload.upload(session, file, file.name, signal)
+      if (!result.ok) throw new ComplianceActionError(t('uploadFailed'))
+      return { receiptId: result.value.receiptId, relativePath }
+    },
+  }
+  const open = (sessionId: SessionId, reportId: ComplianceReportId): void => {
+    ctx.sidebarRight.openResourceIn(sessionId, reportAddress(sessionId, reportId))
+  }
+  const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
+    const scope = ctx.sessions.scope(sessionId)
+    if (scope === undefined) return 'occupied'
+    const input = ctx.conversation.input.for(scope)
+    return prefillQuestion(input.state.getSnapshot(), ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot(), text, {
+      setDraft: (value) => { input.setDraft(value) }, focus: () => { input.focus() },
+    })
+  }
+  ctx.effect(() => ctx.resources.register(reportResource(api)), 'product-compliance: report resource')
+  ctx.effect(() => ctx.resources.register(imageResource(api)), 'product-compliance: image resource')
+  ctx.effect(() => ctx.uiConversation.events.register(reportDefinition), 'product-compliance: report node')
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id, kind: 'product-compliance', patterns: ['dsh-resource://product-compliance/**'], priority: 'builtin',
+    canOpen: address => parseReportAddress(address) !== undefined,
+    title: () => t('reportTitle'),
+  }), 'product-compliance: report tab')
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left', id: 'product-compliance', order: 41, locale, label: () => t('title'),
+    inject: (sessionId: SessionId) => ({
+      api, openReport: (reportId: ComplianceReportId) => { open(sessionId, reportId) },
+      setFocus: (focused: string | null) => { ctx.conversation.toolFocus.set(sessionId, focused) },
+      hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
+    }),
+  }, ComplianceChip))
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: 'product-compliance', locale,
+    inject: (sessionId: SessionId) => ({ openReport: (reportId: ComplianceReportId) => { open(sessionId, reportId) } }),
+  }, ReportCard))
+  ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab.title', key: id, locale,
+  }, ReportTitle))
+  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api, prefill }),
+  }, ReportPanel))
+}

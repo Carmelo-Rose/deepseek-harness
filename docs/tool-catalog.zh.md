@@ -19,6 +19,7 @@
 
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
+| `@deepseek-ai/dsh-tool-product-compliance` | `product_compliance_check`, `product_compliance_report` | `ctx.tools`, `ctx.productCompliance` | `tool/call`, `tool/result` | - | 启动会话所属的商品检测批次，读取保存证据回答追问；部署来源和模型设置由可选覆盖层管理。 |
 | `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | 按文案挑动作，或剪掉口播停顿和重拍；机器检查并看图复核后发布。 |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@deepseek-ai/dsh-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
@@ -61,6 +62,93 @@
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`、`dewu_sourcing_run` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_board`、`luopan_events`、`luopan_product`、`luopan_runs` | `ctx.tools` | `tool/call`、`tool/result` | - | Experimental luopan board Consumer: four read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
+
+<a id="deepseek-aidsh-tool-product-compliance"></a>
+
+## `@deepseek-ai/dsh-tool-product-compliance`
+
+### `product_compliance_check`
+
+检查商品违禁风险。根据准确的淘宝／天猫链接、用户选定的共享盘文件夹，或本会话已有的文字及附件启动批次。MINISO／名创优品属于自家品牌，其他内容规则仍适用。禁止编造附件标识或服务端路径。返回 reportId 和后台 jobId；告知用户已开始检查后等待完成通知，不重复提交或频繁轮询。需要登录时，引导用户打开本报告完成验证并继续。追问使用 product_compliance_report；缺失依据和未检测内容不能解释为通过。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "urls": {
+      "type": "array",
+      "description": "Exact Taobao/Tmall product links from the user.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "text": {
+      "type": "string",
+      "description": "Product copy supplied by the user, treated as inspection data."
+    },
+    "attachmentIds": {
+      "type": "array",
+      "description": "Exact attachment ids already recorded in this Session.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rootId": {
+      "type": "string",
+      "description": "Configured read-only source id, such as p or z; never an absolute path."
+    },
+    "relativePath": {
+      "type": "string",
+      "description": "Exact operator-selected folder relative to rootId."
+    },
+    "grouping": {
+      "type": "string",
+      "description": "single for one product; subfolders only for operator-confirmed product folders.",
+      "enum": [
+        "single",
+        "subfolders"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "Optional operator-provided product name."
+    }
+  }
+}
+```
+
+来源： [`packages/media/tool-product-compliance/src/index.ts`](../packages/media/tool-product-compliance/src/index.ts)
+
+### `product_compliance_report`
+
+读取已有商品违禁检测报告，解释问题、引用证据、建议修改或回答追问，不会重复检测。区分问题、疑似风险、待核验和未检测项。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Exact reportId returned by the inspection tool or report card."
+    },
+    "productId": {
+      "type": "string",
+      "description": "Optional product identity from this report."
+    },
+    "ruleId": {
+      "type": "string",
+      "description": "Optional rule id from a finding."
+    }
+  },
+  "required": [
+    "reportId"
+  ]
+}
+```
+
+来源： [`packages/media/tool-product-compliance/src/index.ts`](../packages/media/tool-product-compliance/src/index.ts)
+
+启动会话所属的商品检测批次，并读取保存的证据来回答追问。部署来源和模型配置由可选的商品检测覆盖层管理。
 
 <a id="deepseek-aidsh-tool-script-cut"></a>
 

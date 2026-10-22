@@ -1,0 +1,69 @@
+/** Replayed lifecycle events retain one report card at its original conversation position. */
+import { describe, expect, it } from 'vitest'
+import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session/types'
+import {
+  ConversationNodeAssembler, type ConversationViewDefinition, type ConversationViewNode,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { CompliancePublished, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
+import { reportDefinition } from '../src/client/report-definition.ts'
+import { REPORT } from './fixtures.client.ts'
+
+function publication(seq: number, state: CompliancePublished['state'], reportId = REPORT): SessionEvent<'productCompliance/report-published'> {
+  return {
+    seq: SessionSeq(seq), time: seq, type: 'productCompliance/report-published',
+    data: { reportId, state, products: 2, findings: state === 'completed' ? 3 : 0 },
+  }
+}
+
+function conversation() {
+  const view: ConversationViewDefinition<ConversationViewNode, readonly ConversationViewNode[]> = {
+    target: 'chat',
+    create: () => {
+      let current: readonly ConversationViewNode[] = []
+      return {
+        empty: current,
+        replace: ({ nodes }) => { current = nodes; return current },
+        apply: ({ upserts }) => {
+          const values = new Map(current.map(node => [node.key, node]))
+          for (const node of upserts) values.set(node.key, node)
+          current = [...values.values()]
+          return current
+        },
+      }
+    },
+  }
+  const assembler = new ConversationNodeAssembler(
+    { entries: () => [reportDefinition], fallbackEntry: () => undefined },
+    { entries: () => [view] },
+  )
+  assembler.activateTarget('chat')
+  return assembler
+}
+
+describe('durable report publication', () => {
+  it('replays running, verification, and completed updates into one report identity', () => {
+    const assembler = conversation()
+    assembler.replaceWindow([
+      publication(1, 'running'), publication(2, 'awaiting-user'), publication(3, 'completed'),
+    ].map(event => ({ type: 'event' as const, event })), false)
+    assembler.flush()
+    expect(assembler.snapshot('chat')).toMatchObject([{
+      kind: 'product-compliance', id: REPORT, target: 'chat', anchorSeq: 1,
+      location: { kind: 'session' }, visibility: 'visible', data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 },
+    }])
+  })
+
+  it('updates a cancelled batch in place while keeping another report separate', () => {
+    const assembler = conversation()
+    const other = 'report-two' as ComplianceReportId
+    assembler.replaceWindow([{ type: 'event', event: publication(1, 'running') }], false)
+    assembler.flush()
+    assembler.append({ type: 'event', event: publication(2, 'running', other) })
+    assembler.append({ type: 'event', event: publication(3, 'cancelled') })
+    assembler.flush()
+    const nodes = assembler.snapshot('chat') as readonly ConversationViewNode[]
+    expect(nodes).toHaveLength(2)
+    expect(nodes[0]).toMatchObject({ id: REPORT, anchorSeq: 1, data: { state: 'cancelled' } })
+    expect(nodes[1]).toMatchObject({ id: other, anchorSeq: 2, data: { state: 'running' } })
+  })
+})

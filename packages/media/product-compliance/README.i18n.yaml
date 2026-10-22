@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/media/product-compliance/README.md
+/:
+  en: 363fb0b04993bac9
+  zh: e4330485c91e6946
+/deepseek-ai-dsh-product-compliance:
+  en: 11fc8c81f8b916c9
+  zh: 85f9dd95ce53acaa
+/deepseek-ai-dsh-product-compliance/summary:
+  en: 98c6beebe5ea68a1
+  zh: f458b7eb5871a108
+/deepseek-ai-dsh-product-compliance/table-of-contents:
+  en: 23386452a66b2fbd
+  zh: e4741bd705462417
+/deepseek-ai-dsh-product-compliance/use-this-package:
+  en: db99cc3aaa204d52
+  zh: a16a681a7cf6fdb7
+/deepseek-ai-dsh-product-compliance/understand-the-implementation:
+  en: 5a9b3fb50cdeafbd
+  zh: f6c6b6fee2e956ae
+/deepseek-ai-dsh-product-compliance/further-exploration:
+  en: 0f7303f493eab13b
+  zh: fea3c3798cf90923
+/deepseek-ai-dsh-product-compliance/model-experience:
+  en: 215e7ba838619b7b
+  zh: 215e7ba838619b7b
+/deepseek-ai-dsh-product-compliance/model-experience/external-inspection-requests:
+  en: d35959288ec07993
+  zh: 6febc5c6d7a7734e
+/deepseek-ai-dsh-product-compliance/model-experience/external-inspection-requests/what-the-model-sees:
+  en: 27fff3625dfb9de9
+  zh: 364fd768115b237c
+/deepseek-ai-dsh-product-compliance/model-experience/external-inspection-requests/token-effect:
+  en: ef8cf3502054c474
+  zh: 843e4a83b4fed246
+/deepseek-ai-dsh-product-compliance/model-experience/external-inspection-requests/kv-cache-effect:
+  en: 435c02e2aa5bc4ea
+  zh: 6f7b32de85c24633
+/deepseek-ai-dsh-product-compliance/known-limitations-and-deferred-work:
+  en: 1dfd60a0064501cd
+  zh: 5b72f2ff9ec7d52f
+/deepseek-ai-dsh-product-compliance/known-limitations-and-deferred-work/dev-note:
+  en: 72e28e078f754eaf
+  zh: 2629677c1c86d53b
