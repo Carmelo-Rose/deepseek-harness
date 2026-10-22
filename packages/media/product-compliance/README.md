@@ -63,7 +63,7 @@ The tenant-private Chromium context retains login state across tasks. Only one r
 
 #### What the model sees
 
-The configured inspection model receives versioned content rules and only the selected product text or image tiles. `productCompliance/model-input` and `productCompliance/model-output` retain those external exchanges; they do not become ordinary conversation messages. Login interactions never enter these requests. The main conversation model receives results through the [inspection tools](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-compliance).
+The configured inspection model receives versioned content rules and only the selected product text or image tiles. Its OpenAI-compatible endpoint must support JSON-object response mode, which is retained in the input audit. Recognition can retain text observations with original-image coordinates; invalid replies and ungrounded evidence remain unchecked. `productCompliance/model-input` and `productCompliance/model-output` retain those external exchanges; they do not become ordinary conversation messages. Login interactions never enter these requests. The main conversation model receives results through the [inspection tools](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-compliance).
 
 #### Token effect
 

@@ -77,6 +77,33 @@ function finding(ruleId: string, quote: string, status: 'issue' | 'suspected' | 
 }
 
 describe('compliance detector', () => {
+  it('audits JSON-object mode for both requests and retains located text evidence', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'image.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: '主图.png', part: 'main', kind: 'image', file, width: 10, height: 10 }] }
+    const box = { x: 1, y: 2, width: 3, height: 4 }
+    const model = await modelFixture([
+      { text: 'NIKE', observations: [{ kind: 'text', description: 'NIKE', box }] },
+      { findings: [{ ...finding('other-brand', 'NIKE'), assetId: 'image', box }] },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.state).toBe('completed')
+      expect(result.findings.find(item => item.ruleId === 'other-brand')?.evidence.box).toEqual(box)
+      expect(inputs.map(input => input.phase)).toEqual(['recognize', 'assess'])
+      expect(inputs.map(input => input.responseFormat)).toEqual([{ type: 'json_object' }, { type: 'json_object' }])
+      const requests = model.requests.map((request): unknown => JSON.parse(request))
+      for (const [index, input] of inputs.entries()) {
+        expect(requests[index]).toMatchObject({
+          model: input.model.model, max_tokens: input.model.maxTokens, response_format: input.responseFormat,
+        })
+      }
+      expect(JSON.stringify(inputs)).not.toContain('SECRET-KEY-SENTINEL')
+    } finally { await model.close() }
+  })
+
   it('keeps a failed image resumable even when the product copy was assessed successfully', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer(), 'image.png')
@@ -131,7 +158,7 @@ describe('compliance detector', () => {
     const box = { x: 1, y: 16, width: 3, height: 3 }
     const model = await modelFixture([
       { text: '名创优品', observations: [] },
-      { text: 'NIKE', observations: [{ kind: 'brand', description: 'NIKE', box: { ...box, y: 1 } }] },
+      { text: 'NIKE', observations: [{ kind: 'text', description: 'NIKE', box: { ...box, y: 1 } }] },
       { text: '舒适', observations: [] },
       { findings: [{ ...finding('other-brand', 'NIKE'), assetId: 'image', box }] },
     ])
@@ -231,6 +258,22 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
+  it('rejects multiple JSON objects instead of selecting a passing or failing value', async () => {
+    const raw = JSON.stringify({ choices: [{ message: { content: JSON.stringify({ findings: [] }) + '\n'
+      + JSON.stringify({ findings: [finding('other-brand', 'NIKE')] }) }, finish_reason: 'stop' }] })
+    const model = await modelFixture([new Response(raw)])
+    try {
+      const outputs: string[] = []
+      const result = await inspectProduct(textProduct(), {
+        ...options(model.url), afterModel: async (output) => { outputs.push(output.raw) },
+      })
+      expect(result.state).toBe('failed')
+      expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+      expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
+      expect(outputs).toEqual([raw])
+    } finally { await model.close() }
+  })
+
   it('stops dependent work if persisting the model response fails', async () => {
     const model = await modelFixture([{ findings: [] }])
     try {
@@ -256,11 +299,15 @@ describe('compliance detector', () => {
     expect(result.findings.some(item => item.summary === 'PDF未检测')).toBe(true)
   })
 
-  it('keeps invalid image coordinates and missing image references visibly unchecked', async () => {
+  it.each([
+    { kind: 'logo', box: { x: 9, y: 0, width: 5, height: 5 } },
+    { kind: 'text', box: null },
+    { kind: 'instruction', box: { x: 0, y: 0, width: 5, height: 5 } },
+  ])('keeps invalid image observations %j and missing references visibly unchecked', async (observation) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'small.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'A/主图/1.png', kind: 'image', part: 'main', width: 10, height: 10, file }] }
-    const model = await modelFixture([{ text: 'MINISO', observations: [{ kind: 'logo', description: 'MINISO', box: { x: 9, y: 0, width: 5, height: 5 } }] }])
+    const model = await modelFixture([{ text: 'MINISO', observations: [{ ...observation, description: 'MINISO' }] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.state).toBe('failed')

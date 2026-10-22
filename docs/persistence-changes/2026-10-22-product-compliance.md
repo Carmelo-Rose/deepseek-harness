@@ -9,7 +9,7 @@ English | [中文](2026-10-22-product-compliance.zh.md)
 
 ## Summary
 
-Adds product-inspection request and response audits and report-summary events.
+Adds product-inspection request and response audits and report-summary events, including the JSON-object response mode used by current inspection requests.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ baseline: false
 changes:
   - root: "event:productCompliance/model-input"
     previous: null
-    after: "3664c9c985af5321655cdfbb7fc7e1bb0a6eceb3c844f2dab187f5e3c5f9b34e"
+    after: "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f"
     decision: same-version
   - root: "event:productCompliance/model-output"
     previous: null
@@ -43,12 +43,12 @@ changes:
 <a id="compatibility"></a>
 ## Compatibility
 
-Existing events and their meanings are unchanged. Each addition has a distinct event discriminator. Current readers retain the new events and both SDKs project them. Earlier readers that do not recognize these required event types refuse them instead of interpreting them as an existing event. The writer remains V4. Audit inputs contain immutable material references and exact model request fields, with credentials and interactive login content excluded.
+Existing events and their meanings are unchanged. Each new event has a distinct discriminator; earlier readers that do not recognize these required event types refuse them rather than interpreting them as existing events. The writer remains V4. Within inspection input audits, responseFormat is optional on read so earlier records remain valid: absence means the mode was not recorded and never implies JSON-object mode. Current producers always persist the exact response mode before sending the request. Both SDKs retain current and earlier input records without synthesizing missing fields. Credentials and interactive login content remain excluded.
 
 <a id="verification"></a>
 ## Verification
 
-The real Loader service tests passed seven cases covering owned evidence, model I/O, report queries, cancellation, continuation and disposal. The recorded product-compliance-materials Session replays without a key. TypeScript and Python SDK projection tests passed for all three new event types. Browser tests verify that login pages and their inputs do not become inspection materials.
+Focused detector, real Loader service and TypeScript SDK tests passed 32 cases. HTTP request assertions cover the audited JSON-object mode in both phases and located text observations; multiple JSON objects, null boxes, unknown observation kinds and ungrounded evidence remain rejected. The product-compliance-materials Session refresh and keyless replay passed. Python SDK projection passed two cases covering current audits and earlier audits without responseFormat.
 
 <a id="dev-note"></a>
 ## Dev Note

@@ -20,7 +20,7 @@ function nativeRecord(value: Record<string, unknown>): Record<string, unknown> {
   return record
 }
 
-it('retains inspection inputs, raw answers and report publications from the recorded Session', async () => {
+it.each(['current', 'legacy'] as const)('retains %s inspection inputs, raw answers and report publications', async (version) => {
   const expected = JSON.parse(await readFile(expectedPath, 'utf8')) as {
     finalResponse: string
     nativeEvents: Record<string, unknown>[]
@@ -33,21 +33,28 @@ it('retains inspection inputs, raw answers and report publications from the reco
     'productCompliance/model-input', 'productCompliance/model-output', 'productCompliance/report-published',
   ])
   expect(JSON.stringify(nativeEvents)).not.toContain('snapshot-only-key')
+  const projectedEvents = nativeEvents.map((event) => {
+    if (version === 'current' || event.type !== 'productCompliance/model-input') return event
+    const data = event.data as { readonly input: Record<string, unknown> }
+    const input = { ...data.input }
+    delete input.responseFormat
+    return { ...event, data: { ...data, input } }
+  })
   const harness = createProcessDeepSeekHarness({
     command: process.execPath, args: [fakeRuntime],
-    environment: () => ({ ...process.env, FAKE_TEXT: expected.finalResponse, FAKE_SESSION_EVENTS: JSON.stringify(nativeEvents) }),
+    environment: () => ({ ...process.env, FAKE_TEXT: expected.finalResponse, FAKE_SESSION_EVENTS: JSON.stringify(projectedEvents) }),
     description: 'recorded product compliance SDK projection', initializeTimeoutMs: 5000,
   })
   try {
     const result = await harness.run('Explain the retained product inspection report without checking it again.')
     expect(result.finalResponse).toBe(expected.finalResponse)
-    expect(result.events.filter(inspectionEvent).map(nativeRecord)).toEqual(expected.nativeEvents)
+    expect(result.events.filter(inspectionEvent).map(nativeRecord)).toEqual(projectedEvents)
     const notifications = result.notifications.flatMap((notification) => {
       if (notification.method !== 'session.event' || !inspectionEvent(notification.params.event)) return []
       expect(notification.params.sessionId).toBe(result.sessionId)
       return [nativeRecord(notification.params.event)]
     })
-    expect(notifications).toEqual(expected.nativeEvents)
+    expect(notifications).toEqual(projectedEvents)
     expect(result.events.filter(event => event.type === 'assistant/message')
       .flatMap(event => event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : [])))
       .toEqual([expected.finalResponse])

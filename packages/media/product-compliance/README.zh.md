@@ -63,7 +63,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-配置的检测模型收到版本化内容规则，以及所选商品文字或图片分块。`productCompliance/model-input` 和 `productCompliance/model-output` 记录这些外部调用，不作为普通会话消息。登录交互不进入模型请求。主会话模型通过[检测工具](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-compliance)读取结果。
+配置的检测模型收到版本化内容规则，以及所选商品文字或图片分块。其 OpenAI 兼容端点必须支持 JSON 对象响应模式，该模式会保存在输入审计中。识别结果可保留带原图坐标的文字观察；无效答复和无法定位的证据仍标为未检测。`productCompliance/model-input` 和 `productCompliance/model-output` 记录这些外部调用，不作为普通会话消息。登录交互不进入模型请求。主会话模型通过[检测工具](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-compliance)读取结果。
 
 #### Token effect
 

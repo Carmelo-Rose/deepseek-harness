@@ -14288,7 +14288,7 @@
       "kind": "event",
       "event": "productCompliance/model-input",
       "surface": false,
-      "digest": "3664c9c985af5321655cdfbb7fc7e1bb0a6eceb3c844f2dab187f5e3c5f9b34e",
+      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14302,7 +14302,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 13,
+                "type": 15,
                 "optional": true
               },
               {
@@ -14317,7 +14317,7 @@
               },
               {
                 "name": "type",
-                "type": 14,
+                "type": 16,
                 "optional": false
               }
             ],
@@ -14366,6 +14366,11 @@
                 "name": "phase",
                 "type": 10,
                 "optional": false
+              },
+              {
+                "name": "responseFormat",
+                "type": 13,
+                "optional": true
               },
               {
                 "name": "rulesVersion",
@@ -14505,6 +14510,21 @@
           {
             "kind": "literal",
             "value": "recognize"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "type": 14,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "json_object"
           },
           {
             "kind": "literal",
@@ -27977,13 +27997,6 @@
       ]
     },
     {
-      "digest": "1df43aa81bf6700ec4f8b0692adda02fa31f02af6c2d9c4ea0deac180fb8782c",
-      "names": [],
-      "sources": [
-        "packages/media/product-compliance/src/index.ts:48"
-      ]
-    },
-    {
       "digest": "1e0b0b66b6f0c53fc72e52289d06b4708d776f1ca9df4c86a22bff621d403cf0",
       "names": [],
       "sources": []
@@ -28242,6 +28255,11 @@
       "sources": []
     },
     {
+      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "2da725e554cd89301d829ed9dc45a572c3cd1b93b5e91d0d71f007976d8a0863",
       "names": [],
       "sources": []
@@ -28393,11 +28411,6 @@
     },
     {
       "digest": "35cbebc22bf148b935e0a645160476754d805e3f5574a2d4c8eb58da22527325",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "3664c9c985af5321655cdfbb7fc7e1bb0a6eceb3c844f2dab187f5e3c5f9b34e",
       "names": [],
       "sources": []
     },
@@ -28598,6 +28611,15 @@
       "names": [],
       "sources": [
         "packages/compaction/compaction/src/types.ts:24"
+      ]
+    },
+    {
+      "digest": "3ec92edbbf3b8e9498075a90e688be07a44330e78b8b292a09530ca2a483d2c3",
+      "names": [
+        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
+      ],
+      "sources": [
+        "packages/media/product-compliance/src/detector.ts:45"
       ]
     },
     {
@@ -29391,7 +29413,7 @@
       "digest": "6652af3bbbafc7805f0d06abd14b4aba5c4639337d1d3043c20b158ac2f20355",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:52"
+        "packages/media/product-compliance/src/detector.ts:54"
       ]
     },
     {
@@ -30398,6 +30420,11 @@
       "sources": []
     },
     {
+      "digest": "9e17e1420f514226f4ce662e1a7cf40bf765d04b4f7dc3eec4f3eefc3ee55e6c",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "9e2c06d8653585b33d72d5c1a80da79c8a24a88c284409bca15cc0f0ead5ebfb",
       "names": [],
       "sources": []
@@ -30562,15 +30589,6 @@
       "sources": [
         "packages/core/session/src/types.ts:384",
         "packages/core/tools/src/types.ts:27"
-      ]
-    },
-    {
-      "digest": "a82e1b679dc48c60217277161498abb914463e5acc7fae65dfbac1bbadfbfcb3",
-      "names": [
-        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
-      ],
-      "sources": [
-        "packages/media/product-compliance/src/detector.ts:45"
       ]
     },
     {
@@ -31208,6 +31226,13 @@
       "digest": "c8e6f48878cc2a2f0dc59682280d81f407943fb503f32c64bf9ff3d9393c3eff",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "c8ec3017eb6ea678ea380c08909377f9ca34c70e4542a1fab4231378612eead2",
+      "names": [],
+      "sources": [
+        "packages/media/product-compliance/src/detector.ts:51"
+      ]
     },
     {
       "digest": "c99e20441bf15341e9db54385e558e5c03d21dff2eb1ac08ccbf47c2d8747954",
@@ -31934,6 +31959,13 @@
       ],
       "sources": [
         "packages/llm/llm/src/types.ts:414"
+      ]
+    },
+    {
+      "digest": "f457dc3f5bf8f9cf80a9d3bbf1137cc58dfe5bb2ee2a04b177de5c94fbf53bda",
+      "names": [],
+      "sources": [
+        "packages/media/product-compliance/src/index.ts:48"
       ]
     },
     {

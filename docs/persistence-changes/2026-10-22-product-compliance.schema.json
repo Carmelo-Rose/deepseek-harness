@@ -6,7 +6,7 @@
       "kind": "event",
       "event": "productCompliance/model-input",
       "surface": false,
-      "digest": "3664c9c985af5321655cdfbb7fc7e1bb0a6eceb3c844f2dab187f5e3c5f9b34e",
+      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
       "schema": {
         "root": 0,
         "nodes": [
@@ -20,7 +20,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 13,
+                "type": 15,
                 "optional": true
               },
               {
@@ -35,7 +35,7 @@
               },
               {
                 "name": "type",
-                "type": 14,
+                "type": 16,
                 "optional": false
               }
             ],
@@ -84,6 +84,11 @@
                 "name": "phase",
                 "type": 10,
                 "optional": false
+              },
+              {
+                "name": "responseFormat",
+                "type": 13,
+                "optional": true
               },
               {
                 "name": "rulesVersion",
@@ -223,6 +228,21 @@
           {
             "kind": "literal",
             "value": "recognize"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "type": 14,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "json_object"
           },
           {
             "kind": "literal",

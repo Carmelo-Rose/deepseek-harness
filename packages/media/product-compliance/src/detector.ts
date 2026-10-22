@@ -18,7 +18,7 @@ const boxSchema = z.object({
 const recognitionSchema = z.object({
   text: z.string(),
   observations: z.array(z.object({
-    kind: z.enum(['brand', 'logo', 'person', 'layout', 'other']), description: z.string(), box: boxSchema.optional(),
+    kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']), description: z.string(), box: boxSchema.optional(),
   }).strict()).max(1000),
 }).strict()
 const assessmentSchema = z.object({
@@ -47,6 +47,8 @@ export interface ComplianceModelInput {
   readonly phase: 'recognize' | 'assess'
   readonly rulesVersion: string
   readonly model: { readonly baseUrl: string; readonly model: string; readonly timeoutMs: number; readonly maxTokens: number }
+  /** Earlier audit records omit this field; absence does not imply a response mode. */
+  readonly responseFormat?: { readonly type: 'json_object' } | undefined
   readonly system: string
   readonly userText: string
   readonly images: readonly { readonly file: FileAttachmentRef; readonly mediaType: string; readonly box: ComplianceBox }[]
@@ -147,17 +149,18 @@ async function completion(
 ): Promise<unknown> {
   options.signal.throwIfAborted()
   const { baseUrl, model, timeoutMs, maxTokens } = options.model
-  const input: ComplianceModelInput = {
+  const input = {
     id: randomUUID(), phase, rulesVersion: RULES_VERSION, model: { baseUrl, model, timeoutMs, maxTokens }, system, userText,
+    responseFormat: { type: 'json_object' },
     images: images.map(({ file, mediaType, box }) => ({ file, mediaType, box })),
-  }
+  } satisfies ComplianceModelInput
   try { await options.beforeModel(input) }
   catch (error) { throw new AuditFailure('模型输入未能持久保存，已停止检测', { cause: error }) }
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
   const response = await fetch(baseUrl.replace(/\/+$/u, '') + '/chat/completions', {
     method: 'POST', redirect: 'error', signal,
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + options.model.apiKey },
-    body: JSON.stringify({ model, max_tokens: maxTokens, messages: [
+    body: JSON.stringify({ model, max_tokens: maxTokens, response_format: input.responseFormat, messages: [
       { role: 'system', content: system },
       { role: 'user', content: [
         { type: 'text', text: userText },
