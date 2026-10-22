@@ -558,7 +558,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+3')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 2K' }))

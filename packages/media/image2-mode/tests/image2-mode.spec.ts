@@ -116,7 +116,7 @@ describe('Image2ModeService', () => {
       'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('nano-banana-2.1')).toEqual([
-      'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite',
+      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite',
     ])
   })
 
@@ -1297,7 +1297,7 @@ describe('Image2 regenerate', () => {
     expect(starts[1]?.type === 'image2/job-start' ? starts[1].data.includeReferenceModels : undefined).toBe(true)
   })
 
-  it('converts a legacy Nano Banana 2.1 standard request to 2K and keeps GPT Image 2 as its GPT reference', async () => {
+  it('converts a legacy Nano Banana 2.1 standard request to 2K and calls both GPT references', async () => {
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
       if (!String(input).endsWith('/generate')) return pngResponse()
@@ -1319,18 +1319,19 @@ describe('Image2 regenerate', () => {
     expect(primary).toBeDefined()
     expect(primary?.imageSize).toBe('2K')
     expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual([
-      'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite',
+      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite',
     ])
     expect(bodies.some(body => body.model === 'nano-banana-2')).toBe(false)
     expect(bodies.filter(body => body.model === 'nano-banana-2.1')).toHaveLength(1)
-    expect(bodies.some(body => body.model === 'gpt-image-2.5')).toBe(false)
+    expect(bodies.filter(body => body.model === 'gpt-image-2.5')).toHaveLength(1)
     const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
     expect(start?.type === 'image2/job-start' ? start.data.modelV3 : undefined)
       .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
     expect(start?.type === 'image2/job-start' ? start.data.model : undefined).toBeUndefined()
     expect(start?.type === 'image2/job-start' ? start.data.modelV2 : undefined).toBeUndefined()
-    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModels?.map(item => item.model) : undefined)
-      .toEqual(['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite'])
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModels : undefined).toBeUndefined()
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV2?.map(item => item.model) : undefined)
+      .toEqual(['gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite'])
     expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV3 : undefined).toBeUndefined()
     const listed = await ctx.image2.list({})
     expect(listed.ok && listed.value.items[0]?.model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
