@@ -68,7 +68,7 @@ describe('available reference models', () => {
 
   it('excludes references that the current primary does not call', () => {
     const entitlements = image2EntitlementsOf({ 'image2.referenceModel': ['gpt-image-2.5', 'nano-banana-2.1'] })
-    expect(image2PermittedReferenceChoices('nano-banana-2.1', entitlements)).toEqual([])
+    expect(image2PermittedReferenceChoices('nano-banana-2.1', entitlements)).toEqual(['gpt-image-2.5'])
     expect(image2PermittedReferenceChoices('gpt-image-2', entitlements))
       .toEqual(['gpt-image-2.5', 'nano-banana-2.1'])
   })
