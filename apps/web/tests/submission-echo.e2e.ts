@@ -6,7 +6,7 @@
 // durable user/message replaces the echo without a duplicate. The fixture host
 // echoes the prompt requestId as the durable source's rpcId, so the retirement
 // path here is the production correlation, not a test hook.
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { createAssembledSessionComposer, installAssembledBootEnv, mountAssembledApp } from './assembled-boot.ts'
 
@@ -31,9 +31,12 @@ it('paints the submission echo on the send keystroke and swaps it for the durabl
     clipboardData: { items: [], getData: () => '回显这条消息' },
   })
   await waitFor(() => { expect(composer.textContent).toBe('回显这条消息') })
-  fireEvent.keyDown(composer, { key: 'Enter' })
+  // The submit sink awaits the composer's submit interceptors before it registers the echo, so the echo
+  // lands one task after the keystroke rather than inside it. The async act settles exactly that hop and
+  // returns well before the fixture's durable admission, which is what the echo is meant to precede.
+  await act(async () => { fireEvent.keyDown(composer, { key: 'Enter' }) })
 
-  // Synchronously after the keystroke: the echo bubble is in the flow with
+  // Right after the keystroke settles: the echo bubble is in the flow with
   // the draft text and the object-URL preview, while the prompt has not even
   // been serialized yet (it starts after a paint yield). The composer is
   // already cleared, editable, and free of the rail.

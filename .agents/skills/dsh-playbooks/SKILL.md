@@ -17,6 +17,7 @@ Write host-neutral steps. Where a playbook says "independent reviewer", use the 
 - A measured slowness or resource cost: **Performance**.
 - A transcript, branch, or issue holding another agent's unfinished work: **Pickup**.
 - A request to stop, hand off, or leave work for later: **Pause**.
+- A request to publish a commit to, or verify, the AILAB production gateway (:9090): follow [dsh-release](../dsh-release/SKILL.md) instead of a playbook below; it has its own stop rules and needs the user's explicit release command.
 - A task that is one session of work stays one playbook even if the request sounds like a program. When no playbook fits, state the plan and the evidence you will produce before editing.
 
 Open a task list from the matched playbook before task-specific items. Skip a step only with a one-line reason in the final report.

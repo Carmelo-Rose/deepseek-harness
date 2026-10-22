@@ -22,6 +22,9 @@ it('adds the business skin-texture wording only to packaged person photographs',
     if (!entry.isDirectory()) continue
     await validateTemplateBundle(join(templates, entry.name), entry.name)
     const template = await loadProductTemplate(join(templates, entry.name))
+    // hat-fairwhale-v1 ships with no `person` marks: its approvedPromptHashes cover prompts without the
+    // skin-texture wording. Marking pages 01-03 and 05-06 changes those prompts and needs new prompt
+    // acceptance, so that product decision is tracked in #184 and this records the shipped state.
     const portraits = entry.name === 'hat-fairwhale-v1' ? []
       : entry.name === 'scarf-fairwhale-experimental-v1' ? ['01', '02', '03', '04', '05']
         : entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
@@ -74,7 +77,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
     const brandId = choice.workflowId === 'scarf-universal-v1' ? 'universal'
       : choice.workflowId === 'scarf-pierre-cardin-v1' ? 'pierre-cardin'
-        : ['hat-fairwhale-v1', 'scarf-fairwhale-experimental-v1'].includes(choice.workflowId) ? 'mark-fairwhale' : 'shomarne'
+        : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
     const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
       : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
         : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'

@@ -19,7 +19,12 @@ export async function openBrowserWorker(
   const entry = new URL('./worker.js', import.meta.url)
   // Only explicit model credentials cross in workerData; ambient credentials and proxy settings stay outside.
   const env: NodeJS.ProcessEnv = {}
-  if (process.env.TSX_TSCONFIG_PATH !== undefined) env.TSX_TSCONFIG_PATH = process.env.TSX_TSCONFIG_PATH
+  // The temporary-directory variables hold a location, not credentials. Without them `os.tmpdir()` on Windows
+  // resolves to the relative `undefined\temp` and tsx writes its cache into the working directory.
+  for (const name of ['TSX_TSCONFIG_PATH', 'TEMP', 'TMP', 'TMPDIR'] as const) {
+    const value = process.env[name]
+    if (value !== undefined) env[name] = value
+  }
   let worker: Worker
   /* v8 ignore next 3 -- native.e2e.ts starts the bundled Worker through a plain-Node provider fixture. */
   if (!import.meta.url.endsWith('.ts')) {
