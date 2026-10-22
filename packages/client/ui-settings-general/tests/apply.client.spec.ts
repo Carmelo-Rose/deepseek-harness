@@ -11,7 +11,7 @@ import { ok, type RemoteMock } from '@deepseek-ai/dsh-remote-mock'
 import type { SettingsNamespaceView } from '@deepseek-ai/dsh-settings/types'
 import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import { graphFromRoster } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/roster.ts'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel, type StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@deepseek-ai/dsh-client-locale/src/locale-settings.ts'
 import z from '@deepseek-ai/schemastery'
 import { inject } from '../src/client/index.ts'
@@ -126,8 +126,8 @@ describe('ui-settings-general apply', () => {
     const setEnabled = vi.spyOn(c.ctx.configForms.developerTools, 'setEnabled').mockResolvedValue(undefined)
     await developer.setEnabled(true)
     expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
-    const preferenceRow = c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'interaction-preference')!
-    const preference = (preferenceRow.inject as unknown as () => InteractionPreferenceInjected)()
+    const preferenceRow: Omit<StoredEntry, 'inject'> & { inject?: object | undefined } = c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'interaction-preference')!
+    const preference = (preferenceRow.inject as () => InteractionPreferenceInjected)()
     expect(preference.hooks.preference.getSnapshot().value?.interactionPreference).toBe('default')
     const setPreference = vi.spyOn(c.ctx.configForms.get('system-prompt'), 'set').mockResolvedValue(true)
     await preference.setPreference('concise')
