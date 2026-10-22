@@ -1550,6 +1550,81 @@ describe('manual session placement', () => {
     expect(result.registry.ungroupedSessionIds).toEqual([])
   })
 
+  it('finishes an ungroup that crashed while the session still sat in one record', async () => {
+    const dirA = await makeDir('ungroup-crash-one')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', record(dirA, ['s1'], now)],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa')],
+      ungroupedSessionIds: [SessionId('s1')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dirA, 100)] })
+
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
+    expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(storedState(pool).ungroupedSessionIds).toEqual(['s1'])
+  })
+
+  it('finishes an ungroup that crashed while the session still sat in two records', async () => {
+    const dirA = await makeDir('ungroup-crash-a')
+    const dirB = await makeDir('ungroup-crash-b')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', record(dirA, ['s1'], now)],
+      ['wb', record(dirB, ['b1', 's1'], now)],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa'), WorkspaceId('wb')],
+      ungroupedSessionIds: [SessionId('s1')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dirA, 100), header('b1', dirB, 200)] })
+
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
+    expect(result.registry.get(WorkspaceId('wb'))!.sessionIds).toEqual(['b1'])
+    expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
+    expect(storedRecord(pool, 'wb').sessionIds).toEqual(['b1'])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+  })
+
+  it('keeps a persisted session\'s ungrouped mark when the workspace table is empty', async () => {
+    const dir = await makeDir('empty-ungrouped')
+    const pool = storedPool([], {
+      initialized: true,
+      workspaceIds: [],
+      ungroupedSessionIds: [SessionId('s1'), SessionId('gone')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dir, 100)] })
+
+    expect(result.registry.list()).toEqual([])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(storedState(pool).ungroupedSessionIds).toEqual(['s1'])
+  })
+
+  it('opens media written before ungroupedSessionIds existed and does not add the field', async () => {
+    const dir = await makeDir('pre-ungrouped')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', record(dir, ['s1'], now)],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dir, 100)] })
+
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual(['s1'])
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+    expect(storedState(pool)).not.toHaveProperty('ungroupedSessionIds')
+    // Version stays 2, so a reader from before this field can still open the unit.
+    expect(pool.versions.get('workspace')).toBe(2)
+  })
+
   it('finishes a move that crashed after the placement write but before the records followed', async () => {
     const dirA = await makeDir('crash-a')
     const dirB = await makeDir('crash-b')
