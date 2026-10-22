@@ -19,6 +19,7 @@ export function ReportCard({ node, openReport, t }: PropsRuntime<'conversation.c
   return <section className={css.card} data-product-compliance-report={report.reportId}>
     <div className={css.cardHeading}><IconWarningOutlineRegular size={18} /><strong>{t('reportTitle')}</strong><span className={css.hint}>{t(`state.${report.state}`)}</span></div>
     <p>{t('cardSummary', { products: report.products, findings: report.findings })}</p>
+    <p className={css.hint}>{t('cardHint')}</p>
     <Button variant="outline" size="sm" onClick={() => { openReport(report.reportId) }}>{t('openReport')}</Button>
   </section>
 }

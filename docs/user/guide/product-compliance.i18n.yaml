@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/product-compliance.md
 /check-product-content:
-  en: 568ea3009a0c72f8
-  zh: 77c3bcf434aaa128
+  en: 3d8e347b29a0d225
+  zh: 2c159f5b1522d092
 /check-product-content/import-a-batch:
-  en: 37cb8d0f35fc4d1c
-  zh: 2d4a26307e3305c6
+  en: 0720448e9fd4b698
+  zh: 3607de8eedb13743
 /check-product-content/review-the-result:
-  en: aeeb6921e5ed2d6e
-  zh: b255f794b9c47c77
+  en: 20dc1a1635d77f80
+  zh: 5803f66f778e461b
 /check-product-content/enable-the-plugin:
   en: d52181b6e671b8fe
   zh: 59001c3389583e47

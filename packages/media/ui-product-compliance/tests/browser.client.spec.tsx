@@ -77,7 +77,7 @@ describe('private browser login', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     render(<BrowserLogin sessionId={SESSION} reportId={REPORT} api={api} onClose={vi.fn()} onContinue={vi.fn()} t={t} />)
     await screen.findByRole('img', { name: '淘宝登录页面' })
-    const field = screen.getByRole<HTMLInputElement>('textbox', { name: '向远程页面输入文字' })
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: '向淘宝页面输入文字' })
     fireEvent.change(field, { target: { value: sentinel } })
     fireEvent.click(screen.getByRole('button', { name: '输入到页面' }))
     expect(field.value).toBe('')

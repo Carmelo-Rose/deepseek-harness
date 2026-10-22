@@ -8,7 +8,16 @@
 }
 
 .loginModal { width: min(1080px, 100%); }
-.modalContent { min-height: 0; overflow: auto; padding-right: 4px; }
+.modalContent { min-height: 0; overflow: hidden; }
+.modalContent > :not(:last-child) { flex: none; }
+.modalContent > :last-child { min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.intakeModal > :last-child,
+.loginModal > :last-child { flex: none; }
+.sourceTabs { position: sticky; top: 0; z-index: 1; min-width: 0; padding: 0; margin: 0; border: 0; background: var(--dsw-alias-bg-layer-2); }
+.intakeFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; width: 100%; }
+.intakeFooter > p { flex: 1 1 240px; margin: 0; }
+.intakeFooter > .actions { flex: 1 0 auto; }
+.sourceHint { margin: 0; color: var(--dsw-alias-label-secondary); }
 
 .intake,
 .fields,
@@ -46,6 +55,13 @@
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .actions > span:first-child { margin-right: auto; }
 .hint { color: var(--dsw-alias-label-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.warning { margin: 0; color: var(--dsw-alias-state-warn-label); overflow-wrap: anywhere; }
+.secondaryDetails summary,
+.evidenceDetails summary { cursor: pointer; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.secondaryDetails > :not(summary),
+.evidenceDetails > :not(summary) { margin-top: 12px; }
+.secondaryDetails summary:focus-visible,
+.evidenceDetails summary:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
 .path { overflow-wrap: anywhere; min-width: 0; }
 .notice { color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; margin: 0; }
 .dropZone { border: 1px dashed var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 18px; text-align: center; }
@@ -114,6 +130,19 @@
 .reportHeader h2 { font-size: 16px; line-height: 24px; font-weight: 500; margin: 0; }
 .reportHeader p { margin: 6px 0 0; }
 .reportHeader .actions { margin-left: auto; justify-content: flex-start; }
+.statusPanel { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
+.statusPanel > div:first-child { flex: 1 1 240px; }
+.statusPanel h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500; }
+.statusPanel p { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.summaryCounts { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 0; }
+.summaryCounts > div { display: flex; align-items: baseline; gap: 8px; }
+.summaryCounts dt { font-size: 13px; }
+.summaryCounts dd { margin: 0; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.summaryCounts [data-status='issue'] { color: var(--dsw-alias-state-error-primary); }
+.summaryCounts [data-status='suspected'],
+.summaryCounts [data-status='needs-evidence'],
+.summaryCounts [data-status='unchecked'] { color: var(--dsw-alias-state-warn-label); }
+.report > .hint { margin: 0; }
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .filters label { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .products { display: flex; flex-direction: column; gap: 8px; }
@@ -121,11 +150,13 @@
 .products summary { cursor: pointer; overflow-wrap: anywhere; }
 .products summary .hint { margin-left: 10px; }
 .productName { font-weight: 500; }
+.productSummary { display: block; margin-top: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .productDetails { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.productDetails p { margin: 0; }
 .productDetails .actions { justify-content: flex-start; }
 .productDetails a { color: var(--dsw-alias-link); }
 .coverage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
-.coverage li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 8px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2); }
+.coverage li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; padding: 6px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .coverage li span:first-child { margin-right: auto; }
 .coverage small { width: 100%; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .coverage [data-coverage='missing'],
@@ -133,17 +164,21 @@
 .findings { display: flex; flex-direction: column; gap: 12px; }
 .finding { border-top: 0.5px solid var(--dsw-alias-border-l2); padding: 14px 0 0; }
 .findingHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.findingHeading > .hint { margin-left: auto; }
 .badge { padding: 2px 8px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); }
 .badge[data-status='issue'] { color: var(--dsw-alias-state-error-primary); }
 .badge[data-status='suspected'],
 .badge[data-status='needs-evidence'] { color: var(--dsw-alias-state-warn-label); }
 .finding h4 { font-size: 14px; font-weight: 500; margin: 8px 0 4px; overflow-wrap: anywhere; }
 .finding p { margin: 0; }
-.finding dl { margin: 10px 0 0; }
+.finding dl { margin: 8px 0 0; }
 .finding dt { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 10px; }
 .finding dd { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 4px 0 0; overflow-wrap: anywhere; }
 .finding blockquote { padding: 8px 10px; margin: 0; white-space: pre-wrap; background: var(--dsw-alias-bg-layer-2); }
 .finding dd small { color: var(--dsw-alias-label-secondary); }
+.evidenceActions:empty { display: none; }
+.evidenceActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.evidenceDetails { margin-top: 12px; }
 .browserSurface { width: 100%; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); overflow: hidden; touch-action: none; }
 .browserSurface:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
 .browserSurface img { display: block; width: 100%; height: auto; user-select: none; }

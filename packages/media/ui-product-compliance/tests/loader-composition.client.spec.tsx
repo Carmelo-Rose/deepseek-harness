@@ -12,13 +12,16 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
+import type { FileUploadReceiptId, FileUploadService } from '@deepseek-ai/dsh-client-file-upload/client'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceChip, type ComplianceChipProps, type ComplianceChipInjected } from '../src/client/ComplianceChip.tsx'
+import { ReportCard, type ReportCardActions } from '../src/client/ReportCard.tsx'
 import type { ComplianceApi } from '../src/client/api.ts'
 import * as Client from '../src/client/index.ts'
-import { REPORT, SESSION, capabilities, t } from './fixtures.client.ts'
+import { REPORT, SESSION, capabilities, report, t } from './fixtures.client.ts'
 
 vi.mock('@deepseek-ai/dsh-product-compliance/remote', () => ({ default: {} }))
 
@@ -28,6 +31,7 @@ const SLOTS = 'test-compliance-slots'
 const SERVICES = 'test-compliance-services'
 const UI = '@deepseek-ai/dsh-ui-product-compliance/client'
 type StartCall = (...args: Parameters<ComplianceApi['start']>) => Promise<RemoteResult<ComplianceStarted>>
+type PrepareCall = (...args: Parameters<ComplianceApi['prepare']>) => Promise<RemoteResult<Awaited<ReturnType<ComplianceApi['prepare']>>>>
 
 class RemoteService extends Service {
   readonly mounts = vi.fn()
@@ -42,6 +46,11 @@ async function load() {
   const starts = vi.fn<StartCall>(async () => ({
     ok: true, value: { reportId: REPORT, jobId: 'job-one' },
   }))
+  const prepares = vi.fn<PrepareCall>(async () => ({ ok: true, value: { products: report.products } }))
+  const uploads = vi.fn<FileUploadService['upload']>(async () => ({ ok: true, value: {
+    receiptId: 'generic-receipt' as FileUploadReceiptId,
+    file: { attachmentId: 'stored-attachment' as AttachmentId, name: 'a.png', bytes: 5 },
+  } }))
   const openResource = vi.fn()
   const resources = new Set<string>()
   const definitions = new Set<string>()
@@ -54,14 +63,14 @@ async function load() {
       remote = new RemoteService(ctx)
       ctx.provide('remote.productCompliance', {
         capabilities: vi.fn(async () => ({ ok: true, value: capabilities })),
-        list: vi.fn(async () => ({ ok: true, value: [] })), start: starts,
+        list: vi.fn(async () => ({ ok: true, value: [] })), start: starts, prepare: prepares,
       })
       ctx.provide('sessions', {})
       ctx.provide('locale', { register: () => () => undefined, bind: () => t })
       ctx.provide('conversation', {
         toolFocus: { set: vi.fn(), storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }) },
       })
-      ctx.provide('fileUpload', { upload: vi.fn() })
+      ctx.provide('fileUpload', { upload: uploads })
       ctx.provide('sidebarRight', { openResourceIn: openResource })
       ctx.provide('sidebarRightTabs', { register: (definition: { id: string }) => {
         tabs.add(definition.id)
@@ -103,7 +112,7 @@ async function load() {
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(file).href } })
   await context.loader.await()
   if (remote === undefined) throw new Error('Remote did not mount')
-  return { ctx: context, remote, starts, openResource, resources, definitions, tabs }
+  return { ctx: context, remote, starts, prepares, uploads, openResource, resources, definitions, tabs }
 }
 
 function unused(): never { throw new Error('this surface does not consume that framework seat') }
@@ -122,14 +131,34 @@ const inputActions: InputActions = {
   pruneAttachments: () => undefined, submit: unused,
 }
 
-function chipProps(entry: StoredEntry): ComplianceChipProps {
+function standardSeat() {
   return {
-    sessionId: SESSION, ...injection(entry), useSession: unused, useProjection: unused, useConversation: unused,
+    sessionId: SESSION, useSession: unused, useProjection: unused, useConversation: unused,
     useChat: unused, useTrajectory: unused, useInput: <T,>(select: (state: InputState) => T) => select(input), inputActions,
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
     useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
-    useSessionAccess: () => true, useWorkspaceAccess: () => true, pickAttachments: unused,
+    useSessionAccess: () => true, useWorkspaceAccess: () => true,
+  }
+}
+
+function chipProps(entry: StoredEntry): ComplianceChipProps {
+  return {
+    ...standardSeat(), ...injection(entry), pickAttachments: unused,
     useToolFocus: <T,>(select: (value: string | null) => T) => select(null), t,
+  }
+}
+
+function cardProps(entry: StoredEntry): Parameters<typeof ReportCard>[0] {
+  if (typeof entry.inject !== 'function') throw new Error('missing report Session injection')
+  const face = (entry.inject as (sessionId: SessionId) => Record<string, unknown>)(SESSION)
+  if (typeof face.openReport !== 'function') throw new Error('missing report navigation')
+  return {
+    ...standardSeat(), openReport: face.openReport as ReportCardActions['openReport'], t,
+    node: { key: 'saved-report-node', id: REPORT, kind: 'product-compliance', target: 'chat', anchorSeq: 9,
+      location: { kind: 'session' }, visibility: 'visible',
+      data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 } },
+    openFile: unused, inspectCall: unused, forkAt: unused, loadImage: unused, fileMentions: () => undefined,
+    useTurnData: () => undefined, useDisclosure: unused, useGroupAction: unused,
   }
 }
 
@@ -155,6 +184,51 @@ describe('Loader-composed product compliance UI', () => {
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
     await waitFor(() => { expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`) })
     expect(starts).toHaveBeenCalledWith(SESSION, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] }, partOverrides: [] }, expect.any(AbortSignal))
+  })
+
+  it('uses a generic upload receipt for preview and start while retaining the relative path', async () => {
+    const { ctx, prepares, starts, uploads, openResource } = await load()
+    const entry = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
+    if (entry === undefined) throw new Error('missing intake contribution')
+    render(<ComplianceChip {...chipProps(entry)} />)
+    fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
+    fireEvent.click(screen.getByRole('tab', { name: '公司共享盘' }))
+    await screen.findByRole('button', { name: 'P 暂时无法连接' })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    const image = new File(['image'], 'a.png', { type: 'image/png' })
+    Object.defineProperty(image, 'webkitRelativePath', { value: 'P1/主图/a.png' })
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')
+    if (input === null) throw new Error('file input missing')
+    fireEvent.change(input, { target: { files: [image] } })
+    fireEvent.click(screen.getByRole('button', { name: '预览并确认' }))
+    await screen.findByText('P1')
+    expect(uploads).toHaveBeenCalledWith(SESSION, image, 'a.png', expect.any(AbortSignal))
+    const expected = {
+      source: { kind: 'materials', files: [{ receiptId: 'generic-receipt', relativePath: 'P1/主图/a.png' }], grouping: 'single' },
+      partOverrides: [],
+    }
+    expect(prepares).toHaveBeenCalledWith(SESSION, expected, expect.any(AbortSignal))
+    expect(starts).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: '我已确认商品分组和图片部位' }))
+    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
+    await waitFor(() => { expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`) })
+    expect(starts).toHaveBeenCalledWith(SESSION, expected, expect.any(AbortSignal))
+    expect(uploads).toHaveBeenCalledOnce()
+  })
+
+  it('renders the persisted report summary and navigates within its receiving Session', async () => {
+    const { ctx, starts, prepares, openResource } = await load()
+    const entry = ctx.slots.entries('conversation.chat.node').find(item => item.options.key === 'product-compliance')
+    if (entry === undefined) throw new Error('missing report card contribution')
+    expect(entry.component).toBe(ReportCard)
+    render(<ReportCard {...cardProps(entry)} />)
+    expect(screen.getByText('商品检测报告')).toBeTruthy()
+    expect(screen.getByText('检测完成')).toBeTruthy()
+    expect(screen.getByText('2 个商品 · 3 条检查结果')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
+    expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`)
+    expect(starts).not.toHaveBeenCalled()
+    expect(prepares).not.toHaveBeenCalled()
   })
 
   it('localizes the stable model-configuration reason and retains the batch for retry', async () => {

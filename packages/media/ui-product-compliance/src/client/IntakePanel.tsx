@@ -174,22 +174,30 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   const hasSource = kind === 'links' ? links.trim() !== '' : kind === 'drives' ? directory !== null && rootId !== '' : files.length > 0 || text.trim() !== ''
   const groupingReady = kind === 'links' || (products !== null && confirmed)
   const selectedRoot = capabilities?.roots.find(root => root.id === rootId)
+  const needsPreview = kind !== 'links' && products === null
+  const nextStep = !hasSource ? t(kind === 'links' ? 'nextLinks' : kind === 'drives' ? 'nextDrive' : 'nextMaterials')
+    : needsPreview ? t('nextPreview') : products?.length === 0 ? t('nextEmptyPreview') : !groupingReady ? t('nextConfirm') : t('nextReady')
 
   return <Modal open={open} onClose={() => { if (!busy) onClose() }} title={t('title')} closeLabel={t('close')}
     description={t('description')} className={css.intakeModal} contentClassName={css.modalContent}
-    footer={<div className={css.actions}>
-      {uploadProgress !== null && <span role="status">{t('uploading', uploadProgress)}</span>}
-      {busy ? <Button onClick={() => { operation.current?.abort() }}>{t('cancel')}</Button>
-        : <Button onClick={onClose}>{t('close')}</Button>}
-      <Button variant="outline" disabled={!hasSource || busy} onClick={() => { void run(false) }}>{t('preview')}</Button>
-      <Button variant="primary" disabled={!hasSource || !groupingReady || busy} onClick={() => { void run(true) }}>{t('start')}</Button>
+    footer={<div className={css.intakeFooter}>
+      <p className={css.hint} aria-live="polite">{uploadProgress !== null ? t('uploading', uploadProgress) : busy ? t('starting') : nextStep}</p>
+      <div className={css.actions}>
+        {busy ? <Button onClick={() => { operation.current?.abort() }}>{t('cancel')}</Button>
+          : <Button onClick={onClose}>{t('close')}</Button>}
+        {!needsPreview && <Button variant="outline" disabled={!hasSource || busy} onClick={() => { void run(false) }}>{t(products === null ? 'previewLinks' : 'previewAgain')}</Button>}
+        <Button variant="primary" disabled={!hasSource || busy || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(needsPreview ? 'preview' : 'start')}</Button>
+      </div>
     </div>}>
     <div className={css.intake} aria-busy={busy}>
-      <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { setKind(next); invalidate() }} items={[
-        { value: 'links', label: t('links'), id: `${id}-links`, panelId: `${id}-links-panel` },
-        { value: 'materials', label: t('materials'), id: `${id}-materials`, panelId: `${id}-materials-panel` },
-        { value: 'drives', label: t('drives'), id: `${id}-drives`, panelId: `${id}-drives-panel` },
-      ]} />
+      <fieldset className={css.sourceTabs} disabled={busy}>
+        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { setKind(next); invalidate() } }} items={[
+          { value: 'links', label: t('links'), id: `${id}-links`, panelId: `${id}-links-panel` },
+          { value: 'materials', label: t('materials'), id: `${id}-materials`, panelId: `${id}-materials-panel` },
+          { value: 'drives', label: t('drives'), id: `${id}-drives`, panelId: `${id}-drives-panel` },
+        ]} />
+      </fieldset>
+      <p className={css.sourceHint}>{t(kind === 'materials' ? 'materialsHint' : kind === 'links' ? 'linksSourceHint' : 'driveHint')}</p>
       {loadError && <div className={css.notice} role="alert">{t('failed')} <Button size="sm" onClick={() => { setRefresh(value => value + 1) }}>{t('retry')}</Button></div>}
       <fieldset className={css.fields} disabled={busy}>
         {kind === 'links' && <div role="tabpanel" id={`${id}-links-panel`} aria-labelledby={`${id}-links`}>
@@ -197,7 +205,6 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
             onChange={(event) => { setLinks(event.target.value); invalidate() }} /></label>
         </div>}
         {kind === 'materials' && <div role="tabpanel" id={`${id}-materials-panel`} aria-labelledby={`${id}-materials`} className={css.fields}>
-          <label className={css.field}>{t('nameLabel')}<input value={name} placeholder={t('nameHint')} onChange={(event) => { setName(event.target.value); invalidate() }} /></label>
           <div className={css.dropZone} tabIndex={0} role="group" aria-label={t('drop')}
             onDragOver={(event) => { if (!busy) event.preventDefault() }}
             onDrop={(event) => {
@@ -230,11 +237,14 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
               <button type="button" aria-label={t('removeFile', { name: item.relativePath })} onClick={() => { setFiles(current => current.filter(value => value !== item)); invalidate() }}><IconCloseOutlineRegular size={14} /></button>
             </li>)}</ul>
           </div>}
-          <label className={css.field}>{t('textLabel')}<textarea rows={4} value={text} placeholder={t('textHint')}
+          <label className={css.field}>{t('textLabel')}<textarea rows={3} value={text} placeholder={t('textHint')}
             onChange={(event) => { setText(event.target.value); invalidate() }} /></label>
+          <details className={css.secondaryDetails}><summary>{t('optionalSettings')}</summary>
+            <label className={css.field}>{t('nameLabel')}<input value={name} placeholder={t('nameHint')} onChange={(event) => { setName(event.target.value); invalidate() }} /></label>
+          </details>
         </div>}
         {kind === 'drives' && <div role="tabpanel" id={`${id}-drives-panel`} aria-labelledby={`${id}-drives`} className={css.fields}>
-          <div className={css.actions}><span className={css.hint}>{t('driveHint')}</span><Button size="sm" onClick={() => {
+          <div className={css.actions}><Button size="sm" onClick={() => {
             setRefresh(value => value + 1)
             if (rootId !== '' && directory !== null) void browse(rootId, directory.relativePath)
           }}>{t('refresh')}</Button></div>
@@ -252,7 +262,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
             </li>)}</ul>}
           </div>}
         </div>}
-        {kind !== 'links' && <fieldset className={css.grouping}><legend>{t('grouping')}</legend>
+        {kind !== 'links' && (files.length > 0 || kind === 'drives') && <fieldset className={css.grouping}><legend>{t('grouping')}</legend>
           {(['single', 'subfolders'] as const).map(value => <label key={value}><input type="radio" name={`${id}-grouping`} value={value} checked={grouping === value}
             onChange={() => { setGrouping(value); invalidate() }} />{t(value)}</label>)}
           <small className={css.hint}>{t('groupingHint')}</small>
@@ -261,6 +271,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       {products !== null && <section className={css.preview} aria-label={t('previewTitle')}>
         <h3>{t('previewTitle')}</h3>
         <p className={css.hint}>{t('previewCount', { products: products.length, files: products.reduce((count, product) => count + product.assets.length, 0) })}</p>
+        {products.length === 0 && <p className={css.notice}>{t('nextEmptyPreview')}</p>}
         {products.map(product => <details key={product.id} open><summary>{product.name}</summary>
           <ul>{product.assets.map(asset => <li key={asset.id} className={css.previewAsset}>
             <span className={css.path}>{asset.relativePath}</span>

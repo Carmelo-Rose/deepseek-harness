@@ -1,5 +1,41 @@
 /** Pure report projections used by filters and evidence navigation. */
-import type { ComplianceFinding, ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceFinding, ComplianceFindingStatus, ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComplianceKey } from './locales.ts'
+
+const RULE_LABELS: Readonly<Record<string, ComplianceKey>> = {
+  'other-brand': 'rule.otherBrand', japanese: 'rule.japanese',
+  'vulgar-endorsement': 'rule.endorsement', 'competitor-denigration': 'rule.denigration',
+  'exaggerated-claim': 'rule.exaggerated', 'false-claim': 'rule.falseClaim', 'functional-claim': 'rule.functional',
+  'price-floor': 'rule.price', 'approval-status': 'rule.approval', infringement: 'rule.authorization',
+  'logo-presence-position': 'rule.logoPosition', 'logo-consistency': 'rule.logoConsistency', 'ip-brand-placement': 'rule.ipBrand',
+  'parameter-accuracy': 'rule.parameters', 'parameter-conflict': 'rule.parameterConflict', typo: 'rule.typo',
+  'page-code': 'rule.pageCode', 'model-approval': 'rule.model', 'source-coverage': 'rule.coverage',
+}
+
+/** Four distinct judgments; pending evidence and unchecked material are not detected issues. */
+export type FindingCounts = Record<ComplianceFindingStatus, number>
+
+/**
+ * Count the saved findings without applying the current display filters.
+ * @param findings - complete report or product findings.
+ * @returns separate counts for each judgment.
+ */
+export function findingCounts(findings: readonly ComplianceFinding[]): FindingCounts {
+  const counts: FindingCounts = { issue: 0, suspected: 0, 'needs-evidence': 0, unchecked: 0 }
+  for (const finding of findings) counts[finding.status]++
+  return counts
+}
+
+/**
+ * Name a rule in the merchant's language; raw identifiers remain diagnostic details.
+ * @param ruleId - persisted rule identifier.
+ * @param t - report locale dictionary.
+ * @returns the business label or the generic inspection label.
+ */
+export function ruleLabel(ruleId: string, t: TranslateNS<'productCompliance'>): string {
+  return t(RULE_LABELS[ruleId] ?? 'rule.other')
+}
 
 /** One finding retains its product when displayed in a batch. */
 export interface FindingRow { readonly product: ComplianceProduct; readonly finding: ComplianceFinding }

@@ -31,8 +31,8 @@ export const report: ComplianceReport = {
     id: PRODUCT, name: 'P1', state: 'completed',
     coverage: [{ part: 'title', status: 'complete' }, { part: 'main', status: 'complete' }, { part: 'sku', status: 'missing' }, { part: 'detail', status: 'partial', reason: '详情图片未取全' }],
     assets: [{ id: ASSET, relativePath: 'P1/主图/a.png', part: 'main', kind: 'image', mediaType: 'image/png', width: 1000, height: 1000 }],
-    findings: [{ id: 'finding-one', ruleId: 'foreign-brand', status: 'issue', summary: '发现其他品牌信息', suggestion: '核实并移除无关品牌', evidence: { assetId: ASSET, quote: 'OTHER', location: '图中上方' } },
-      { id: 'finding-two', ruleId: 'authorization', status: 'needs-evidence', summary: '需要授权依据', suggestion: '补充授权证明', evidence: { quote: '', location: '商品资料' } }],
+    findings: [{ id: 'finding-one', ruleId: 'other-brand', status: 'issue', summary: '发现其他品牌信息', suggestion: '核实并移除无关品牌', evidence: { assetId: ASSET, quote: 'OTHER', location: '图中上方' } },
+      { id: 'finding-two', ruleId: 'infringement', status: 'needs-evidence', summary: '需要授权依据', suggestion: '补充授权证明', evidence: { quote: '', location: '商品资料' } }],
   }],
 }
 

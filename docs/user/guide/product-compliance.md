@@ -2,19 +2,19 @@
 
 English | [中文](product-compliance.zh.md)
 
-Open **Product compliance** in the conversation tool row. Choose Taobao links, materials or company drives. Inspection reports keep evidence and distinguish issues, suspected risks, missing records and unchecked content; they do not modify or remove products.
+Open **Product compliance** in the conversation tool row. Choose **Taobao links**, **Images & copy** or **Company drives**. Inspection reports keep evidence and distinguish issues, suspected risks, missing records and unchecked content; they do not modify or remove products.
 
 ## Import a batch
 
 Paste product links one per line. For materials, paste copy or screenshots, select files, select a folder, or upload a ZIP. Supported files are JPG/JPEG/PNG/WebP, TXT/MD, CSV/TSV and XLSX cell text. Word, PDF, XLS and spreadsheet drawings are listed as unchecked.
 
-Preview the grouping before starting. Use one product for a single item, or group first-level product folders separately. Confirm each image's section when its role is unclear. Repeated filenames in different directories keep their original paths.
+For materials and company drives, select **Preview & confirm** before starting. Use one product for a single item, or group first-level product folders separately. Confirm each image's section when its role is unclear, then check the confirmation and start inspection. Repeated filenames in different directories keep their original paths.
 
 Company drives are read by the Host process, rather than the browser's computer. An unavailable P/Z source can be refreshed after that Host regains access. Deployment source roots can be restricted to the folders the company's operators may inspect.
 
 ## Review the result
 
-Open the report card to filter products, rules and findings. Open an image to inspect the original evidence. Price, approval, authorization and real-product parameters remain pending when their records are missing. MINISO and 名创优品 are allowed house-brand names; the remaining content rules still apply.
+Open the report card to see separate batch counts for issues, suspected risks, missing evidence and unchecked content. Filter by product, rule or judgment; expand the evidence to read its original location, or open the original image. Price, approval, authorization and real-product parameters remain pending when their records are missing. MINISO and 名创优品 are allowed house-brand names; the remaining content rules still apply.
 
 Download the Excel workbook for product summaries, detailed findings and unchecked items. The product summary separates the checked-content assessment from missing-evidence and unchecked counts; no issues found in checked content does not mean the entire product passes. **Ask about this report** and **Ask about this product** prepare a conversation question without replacing an existing draft. Follow-up questions read saved results rather than running inspection again.
 

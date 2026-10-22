@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /** Intake preserves directory identity and requires explicit product confirmation. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type { ComplianceApi } from '../src/client/api.ts'
 import { IntakePanel } from '../src/client/IntakePanel.tsx'
 import { mergeFiles, selectedFiles } from '../src/client/files.ts'
-import { SESSION, REPORT, capabilities, makeApi, t } from './fixtures.client.ts'
+import { SESSION, REPORT, capabilities, makeApi, report, t } from './fixtures.client.ts'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -25,17 +25,20 @@ describe('material intake', () => {
     const openReport = vi.fn()
     render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={openReport} notify={vi.fn()} t={t} />)
     await waitFor(() => { expect(api.capabilities).toHaveBeenCalledOnce() })
-    fireEvent.click(screen.getByRole('tab', { name: '素材文件' }))
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
     const file = new File(['image'], 'a.png', { type: 'image/png' })
     Object.defineProperty(file, 'webkitRelativePath', { value: 'P1/主图/a.png' })
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')
     if (input === null) throw new Error('file input missing')
     fireEvent.change(input, { target: { files: [file] } })
     fireEvent.click(screen.getByRole('radio', { name: '一级子文件夹分别作为商品' }))
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '开始检测' }).disabled).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: '预览分组' }))
+    expect(screen.queryByRole('button', { name: '开始检测' })).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '预览并确认' }).disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '预览并确认' }))
     await screen.findByText('P1')
     expect(api.start).not.toHaveBeenCalled()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '开始检测' }).disabled).toBe(true)
+    expect(screen.getByText('请确认下方分组和部位，再勾选确认后开始检测')).toBeTruthy()
     fireEvent.change(screen.getByRole('combobox', { name: '图片或文字的部位: P1/主图/a.png' }), { target: { value: 'detail' } })
     fireEvent.click(screen.getByRole('checkbox', { name: '我已确认商品分组和图片部位' }))
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
@@ -67,9 +70,9 @@ describe('material intake', () => {
   it('checks pasted text without requiring a file upload', async () => {
     const api = makeApi()
     render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t} />)
-    fireEvent.click(screen.getByRole('tab', { name: '素材文件' }))
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
     fireEvent.change(screen.getByRole('textbox', { name: '标题或文案' }), { target: { value: '名创优品 MINISO' } })
-    fireEvent.click(screen.getByRole('button', { name: '预览分组' }))
+    fireEvent.click(screen.getByRole('button', { name: '预览并确认' }))
     await screen.findByText('P1')
     fireEvent.click(screen.getByRole('checkbox', { name: '我已确认商品分组和图片部位' }))
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
@@ -78,11 +81,43 @@ describe('material intake', () => {
     expect(api.start).toHaveBeenCalledWith(SESSION, { source: { kind: 'materials', files: [], grouping: 'single', text: '名创优品 MINISO' }, partOverrides: [] }, expect.any(AbortSignal))
   })
 
+  it('discards a canceled preview that settles late and allows an explicit retry', async () => {
+    type Prepared = Awaited<ReturnType<ComplianceApi['prepare']>>
+    let complete: ((value: Prepared) => void) | undefined
+    const prepare = vi.fn<ComplianceApi['prepare']>(async () => ({ products: report.products }))
+    prepare.mockImplementationOnce(async () => await new Promise<Prepared>((resolve) => { complete = resolve }))
+    const api = makeApi({ prepare })
+    const notify = vi.fn()
+    render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={notify} t={t} />)
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '标题或文案' }), { target: { value: '名创优品 MINISO' } })
+    fireEvent.click(screen.getByRole('button', { name: '预览并确认' }))
+    await waitFor(() => { expect(prepare).toHaveBeenCalledOnce() })
+    const signal = prepare.mock.calls[0]?.[2]
+    if (signal === undefined || complete === undefined) throw new Error('preview did not begin')
+    fireEvent.click(screen.getByRole('tab', { name: '淘宝链接' }))
+    expect(screen.getByRole('tab', { name: '图片与文案' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(signal.aborted).toBe(true)
+    const settle = complete
+    await act(async () => { settle({ products: report.products }); await Promise.resolve() })
+    expect(screen.queryByRole('region', { name: '确认商品与图片部位' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '开始检测' })).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '预览并确认' }).disabled).toBe(false)
+    expect(notify).not.toHaveBeenCalled()
+    expect(api.start).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '预览并确认' }))
+    await screen.findByText('P1')
+    expect(prepare).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '我已确认商品分组和图片部位' }).checked).toBe(false)
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
   it('accepts a pasted screenshot without starting or previewing automatically', async () => {
     const api = makeApi()
     render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t} />)
     await waitFor(() => { expect(api.capabilities).toHaveBeenCalledOnce() })
-    fireEvent.click(screen.getByRole('tab', { name: '素材文件' }))
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
     fireEvent.paste(screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' }), {
       clipboardData: { files: [new File(['image'], 'clipboard.png', { type: 'image/png' })] },
     })
@@ -96,7 +131,7 @@ describe('material intake', () => {
     const notify = vi.fn()
     render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={notify} t={t} />)
     await waitFor(() => { expect(api.capabilities).toHaveBeenCalledOnce() })
-    fireEvent.click(screen.getByRole('tab', { name: '素材文件' }))
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
     const target = screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' })
     fireEvent.paste(target, { clipboardData: { files: [new File(['image'], 'retained.png', { type: 'image/png' })] } })
     fireEvent.drop(target, { dataTransfer: {

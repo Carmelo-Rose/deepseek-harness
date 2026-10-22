@@ -33,11 +33,15 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 
 Open Product compliance in the composer tool row. The material form accepts individual files, whole folders, ZIP files, pasted screenshots, and plain copy. Folder paths distinguish matching filenames. An unreadable folder leaves the existing selection intact. Choose one product for the whole selection or one per first-level folder; preview the products, confirm sections, and explicitly confirm grouping before starting.
 
+Images & copy guides users from adding material to Preview & confirm, then Start inspection after confirmation. The next-step hint explains unavailable actions, and the batch name is optional. The dialog keeps its heading, source selection, and actions available while the material list scrolls.
+
 Unavailable company roots stay disabled; Refresh probes the roots again. Browsing is read only, and the selected folder remains the inspection source rather than becoming a workspace. The report history belongs to the current conversation.
 
 Configuration failures identify the missing inspection service and retain the batch for retry. Host diagnostics are excluded from user-facing messages.
 
 Report cards open a saved right-sidebar report. Product, status, and rule filters work on the saved results. Original images open in the shared lightbox; captured text locations and image coordinates remain beside each finding. Follow-up buttons fill an empty composer with report coordinates and never replace a draft, attachments, or an engaged tool.
+
+The report separates issues, suspected risks, evidence-needed items, and unchecked material in whole-batch counts. Findings use localized business rule names and show suggested actions before expandable evidence. Inspection details retain rule identifiers, model information, refresh, and relevant Taobao sign-out controls. Unfinished reports offer continuation or verification as the next action.
 
 A completed product with no issue or suspected risk shows “No issues found in checked content.” Missing evidence and unchecked items remain listed and counted beside that judgment, which does not imply overall approval. Filters do not change the product judgment or those counts.
 

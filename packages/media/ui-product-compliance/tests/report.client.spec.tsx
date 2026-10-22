@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Report filters and follow-ups never submit a replacement inspection. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
@@ -38,6 +38,65 @@ function evidenceOnlyReport(state: ComplianceProduct['state'] = 'completed'): Co
 }
 
 describe('saved reports', () => {
+  it('keeps whole-batch judgments distinct and uses business rule names in filters', () => {
+    const { useResource } = reportReader(report)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.getByText(`整批共 ${report.products.length} 个商品`)).toBeTruthy()
+    const summary = screen.getByLabelText('整批商品检查汇总')
+    expect(within(summary).getByText('发现问题').parentElement?.textContent).toBe('发现问题1')
+    expect(within(summary).getByText('待核验').parentElement?.textContent).toBe('待核验1')
+    expect(within(summary).getByText('未检测').parentElement?.textContent).toBe('未检测0')
+    const rules = screen.getByRole('combobox', { name: '筛选规则' })
+    expect(within(rules).getByRole('option', { name: '他牌信息' })).toBeTruthy()
+    expect(within(rules).getByRole('option', { name: '侵权与授权资料' })).toBeTruthy()
+    fireEvent.change(rules, { target: { value: 'infringement' } })
+    expect(screen.queryByRole('heading', { name: '发现其他品牌信息' })).toBeNull()
+    expect(within(summary).getByText('发现问题').parentElement?.textContent).toBe('发现问题1')
+    expect(screen.queryByRole('button', { name: '退出淘宝账号' })).toBeNull()
+  })
+
+  it('keeps suggestions visible and expands evidence without duplicating its source path', () => {
+    const saved: ComplianceReport = { ...report, products: report.products.map(product => ({ ...product,
+      findings: product.findings.map(finding => finding.id === 'finding-one' ? { ...finding,
+        evidence: { ...finding.evidence, location: 'P1/主图/a.png · 图中上方' },
+      } : finding),
+    })) }
+    const { useResource } = reportReader(saved)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    const article = screen.getByRole('heading', { name: '发现其他品牌信息' }).closest('article')
+    if (article === null) throw new Error('finding missing')
+    expect(within(article).getByText('核实并移除无关品牌')).toBeTruthy()
+    expect(within(article).getByRole('button', { name: '查看原图' })).toBeTruthy()
+    const evidence = article.querySelector('details')
+    expect(evidence?.open).toBe(false)
+    fireEvent.click(within(article).getByText('查看证据与位置'))
+    expect(evidence?.open).toBe(true)
+    expect(within(article).getAllByText('P1/主图/a.png', { exact: false })).toHaveLength(1)
+    expect(within(article).getByText('规则编号：other-brand')).toBeTruthy()
+    const model = screen.getByText(/^检测模型 test-vision/)
+    expect(model.closest('details')?.open).toBe(false)
+    fireEvent.click(screen.getByText('检测详情'))
+    expect(model.closest('details')?.open).toBe(true)
+  })
+
+  it('announces background task state and its next action without expanding diagnostics', () => {
+    const api = makeApi()
+    const prefill = vi.fn(() => 'filled' as const)
+    const running = reportReader({ ...report, state: 'running' })
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={prefill} useResource={running.useResource} t={t} />)
+    expect(screen.getByRole('status').textContent).toContain('检测中')
+    const failed = reportReader({ ...report, state: 'failed', error: '保存的诊断详情' })
+    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={prefill} useResource={failed.useResource} t={t} />)
+    expect(screen.getByRole('status').textContent).toContain('检测失败')
+    expect(screen.getByRole('status').textContent).not.toContain('保存的诊断详情')
+    expect(screen.getByText('保存的诊断详情').closest('details')?.open).toBe(false)
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
   it('shows a completed checked-content judgment while retaining pending evidence and unchecked counts', () => {
     const { useResource } = reportReader(evidenceOnlyReport())
     const api = makeApi()
@@ -82,7 +141,7 @@ describe('saved reports', () => {
   })
 
   it('combines product, status, and rule filters and retains pending evidence separately', () => {
-    expect(filteredFindings(report, PRODUCT, 'issue', 'foreign-brand').map(row => row.finding.id)).toEqual(['finding-one'])
+    expect(filteredFindings(report, PRODUCT, 'issue', 'other-brand').map(row => row.finding.id)).toEqual(['finding-one'])
     expect(filteredFindings(report, PRODUCT, 'needs-evidence', '').map(row => row.finding.id)).toEqual(['finding-two'])
     expect(filteredFindings(report, 'missing-product', '', '')).toEqual([])
     expect(productUrl('javascript:alert(1)')).toBeUndefined()
@@ -166,10 +225,13 @@ describe('saved reports', () => {
   })
 
   it('requires a confirmation before signing out of the tenant browser', async () => {
-    const { useResource } = reportReader(report)
+    const { useResource } = reportReader({ ...report, products: report.products.map(product => ({
+      ...product, sourceUrl: 'https://item.taobao.com/item.htm?id=123',
+    })) })
     const api = makeApi()
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getByText('检测详情'))
     fireEvent.click(screen.getByRole('button', { name: '退出淘宝账号' }))
     expect(api.logout).not.toHaveBeenCalled()
     const dialog = screen.getByRole('dialog', { name: '退出淘宝账号' })
