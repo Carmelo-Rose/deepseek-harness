@@ -206,7 +206,14 @@
 .group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+}
+
+/* Column flex stretches this child; the pill stays as wide as its label. */
+.groupTag {
+  align-self: flex-start;
+  justify-self: start;
+  width: fit-content;
 }
 
 .list {

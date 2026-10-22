@@ -162,7 +162,7 @@ function NoteSections({ note, language, t }: {
         if (items.length === 0) return null
         return (
           <section key={group} className={css.group}>
-            <Tag tone={groupTone(group)}>{t(`group.${group}`)}</Tag>
+            <Tag tone={groupTone(group)} className={css.groupTag}>{t(`group.${group}`)}</Tag>
             <ul className={css.list}>
               {items.map((item, index) => <li key={index}>{noteText(item, language)}</li>)}
             </ul>

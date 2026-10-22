@@ -113,6 +113,10 @@ it('shows the bundled note once for each browser and gateway account', async () 
   expectGroupTone('新功能', 'success', 1)
   expect(screen.queryByText('改进')).toBeNull()
   expectGroupTone('修复', 'warning', 1)
+  const groupTag = css.groupTag
+  if (groupTag === undefined) throw new Error('release notes test: groupTag class missing')
+  expect(screen.getByText('新功能').classList.contains(groupTag)).toBe(true)
+  expect(screen.getByText('修复').classList.contains(groupTag)).toBe(true)
   expect(screen.getByText('侧边栏里可以把会话拖进别的工作区，也能拖回「未分组」。')).toBeTruthy()
   first.locale.setLocale('en')
   await waitFor(() => { expect(dialog('October 21, 2026 update')).toBeTruthy() })
@@ -227,6 +231,9 @@ it('shows only the latest confirmed note, then lists every confirmed note from s
   expect(stylesheet).toMatch(/\.historyContent > :last-child\s*\{[^}]*overflow:\s*auto;/)
   expect(stylesheet).toMatch(/\.mark\s*\{[^}]*border-width:\s*6px 5px 0;/)
   expect(stylesheet).toMatch(/\.markOpen\s*\{[^}]*border-width:\s*0 5px 6px;/)
+  expect(stylesheet).toMatch(/\.group\s*\{[^}]*gap:\s*8px;/)
+  expect(stylesheet).toMatch(/\.groupTag\s*\{[^}]*align-self:\s*flex-start;/)
+  expect(stylesheet).toMatch(/\.groupTag\s*\{[^}]*width:\s*fit-content;/)
 })
 
 it('shows the English changelog headline and collapsed counts', async () => {
