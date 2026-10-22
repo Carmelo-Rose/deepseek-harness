@@ -41,7 +41,7 @@ type RowProps = PropsRuntime<'settings.general.item'> & PropsStore<Store>
 const GROUPS: readonly ReleaseNoteGroup[] = ['features', 'improvements', 'fixes']
 
 /**
- * Palette for one change group in the startup dialog.
+ * Shared palette for a change group. The startup dialog and the settings list both use it.
  * Features are green, fixes are amber, and improvements stay the neutral gray tag.
  * @param group - which list the heading names.
  * @returns the existing tag tone for that group.
@@ -102,7 +102,7 @@ function NoteItems({ note, language, t }: {
       {note.headline !== undefined && <h3 className={css.headline}>{noteText(note.headline, language)}</h3>}
       {GROUPS.map(group => note[group].map((item, index) => (
         <div key={`${group}-${index}`} className={css.item}>
-          <span className={group === 'features' ? css.tagFeature : css.tag}>{t(`group.${group}`)}</span>
+          <Tag tone={groupTone(group)}>{t(`group.${group}`)}</Tag>
           <p className={css.sentence}>{noteText(item, language)}</p>
         </div>
       )))}
