@@ -75,7 +75,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 4. 切换：`switch-repo-root.ps1 -To <候选 release 目录>`（自动备份配置，只改 `harness.repoRoot`）。**配置改完在重启前不生效，但网关意外退出会拉起新版，所以马上通知用户重启。**
 5. 停下，告诉用户：在 Baoluo Console 重启 `dsh-gateway`（先停，确认 9090/9091 释放，再启动），并给出回滚方式（把 `repoRoot` 改回上一个 release，再重启）。
 
-### 常规发布的坑（2026-10-21 main `e9daf9b`，全程约 15 分钟 + 重启）
+### 常规发布的坑（2026-10-21 常规发布，全程约 15 分钟 + 重启）
 
 - **更新日志会被测试锁死**：`ui-release-notes/tests/notes.client.spec.ts` 和 `overlay.client.spec.tsx` 写死了最新条目的 id 和文案，加新条目必须同步改这两个测试，再跑 `npx vitest run packages/client/ui-release-notes`。三个分组都是必填数组，没内容就写 `[]`（界面上空组不显示标题）。用户偏好：只写中文；「不要哪一条」是指删掉那一条，不是删掉整个分组。
 - **更新日志不在前端入口文件里**：在 `node_modules\@deepseek-ai\dsh-client-ui-release-notes\lib\client.js`，所以新包的入口 `index-*.js` 文件名和线上一样是正常的；核实时搜这个文件里的日期。
