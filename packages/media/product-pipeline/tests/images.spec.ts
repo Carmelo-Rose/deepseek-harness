@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
 import type { ImageGenerationRequest, ImageGenerationRun } from '@deepseek-ai/dsh-image-generation'
 import type { SourceClassification, SourceMetric } from '../src/classify.ts'
 import { runImagesBranch } from '../src/images.ts'
@@ -65,6 +66,59 @@ async function modelFixture() {
 }
 
 describe('private template samples', () => {
+  it('adds only same-colour macro references to explicitly non-person photographs', async () => {
+    const { input, root, generate } = await modelFixture()
+    const macro = join(root, 'macro.png')
+    const macroMaster = join(root, 'macro-master.png')
+    const other = join(root, 'other.png')
+    const otherMacro = join(root, 'other-macro.png')
+    const macroBytes = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#334455' } }).png().toBuffer()
+    const otherBytes = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#00cc88' } }).png().toBuffer()
+    await writeFile(macro, macroBytes)
+    await writeFile(macroMaster, otherBytes)
+    await writeFile(other, otherBytes)
+    await writeFile(otherMacro, otherBytes)
+    const prepared = input.prepared[0]!
+    const otherMetric: SourceMetric = { ...prepared.metric, lab: [50, 80, 80] }
+    const otherFrame = { path: other, metric: otherMetric }
+    const classification: SourceClassification = {
+      colors: [...input.classification.colors, { rank: 1, lab: otherMetric.lab, members: [otherFrame], representative: otherFrame }],
+      details: [{ path: macroMaster, metric: prepared.metric }, { path: otherMacro, metric: otherMetric }], warnings: [],
+    }
+    const result = await runImagesBranch({ ...input, classification,
+      prepared: [...input.prepared,
+        { ...prepared, master: other, metric: otherMetric, source: { ...prepared.source, path: other } },
+        { ...prepared, master: macroMaster, source: { ...prepared.source, path: macro } }],
+      template: { ...input.template, modelSlots: {
+        '01': { framing: 'Portrait.', person: true },
+        '02': { framing: 'Fabric detail.', person: false, color: 'hero', master: { asset: 'product.png', role: 'pose' } },
+      } },
+    })
+    expect(result.failedSlots).toEqual([])
+    expect(generate.mock.calls[0]?.[0].referenceImages).toHaveLength(1)
+    const references = generate.mock.calls[1]?.[0].referenceImages
+    expect(references).toHaveLength(3)
+    const expectedMacro = await sharp(macroBytes).jpeg({ quality: 90 }).toBuffer()
+    expect(references?.[2]).toBe(`data:image/jpeg;base64,${expectedMacro.toString('base64')}`)
+  })
+
+  it('keeps appended macro references within the vendor limit', async () => {
+    const { input, root, generate } = await modelFixture()
+    const prepared = input.prepared[0]!
+    const details = []
+    for (let index = 0; index < MAX_REFERENCE_IMAGES; index++) {
+      const path = join(root, `macro-${index}.png`)
+      await writeFile(path, prepared.foreground)
+      details.push({ path, metric: prepared.metric })
+    }
+    await runImagesBranch({ ...input, onlySlots: ['02'], classification: { ...input.classification, details },
+      template: { ...input.template, modelSlots: { '02': {
+        framing: 'Fabric detail.', person: false, master: { asset: 'product.png', role: 'pose' },
+      } } },
+    })
+    expect(generate.mock.calls[0]?.[0].referenceImages).toHaveLength(MAX_REFERENCE_IMAGES)
+  })
+
   it.each([false, true])('attempts an unavailable photograph once only in review mode (%s)', async (review) => {
     const { input, generate, readImage } = await modelFixture()
     generate.mockImplementation(() => ({ cancel() {}, result: Promise.reject(new Error('vendor unavailable')) }))

@@ -53,9 +53,9 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 `GITHUB_FEATURE_REQUEST_TOKEN` 由 `D:\hyk_sort\dsh-lan\config\runtime.env` 提供，启动网关时加载并传给租户后端。仓库只记录凭据引用，密钥值留在服务机；检查凭据存在和目标仓库读取结果时不得输出密钥。仅复制上述 YAML 而缺少凭据，入口仍会隐藏。插件的配置与失败处理见 [ui-feature-request](../../../packages/client/ui-feature-request/README.md)。
 
-封印前核对候选网关包含上述覆盖、既有共享及角色策略得到保留、正式启动环境包含该凭据引用。安装后的商品套图目录必须包含 `hat-fairwhale-v1`（正式）与 `scarf-fairwhale-experimental-v1`（Beta），并通过模板清单与资源校验。网关策略有改动时创建新的网关目录，与候选 runtime 一起封印，再切换 Console 的 `cwd` 和 `harness.repoRoot`。
+封印前核对候选网关包含上述覆盖、既有共享及角色策略得到保留、正式启动环境包含该凭据引用。安装后的商品套图目录必须包含 `hat-fairwhale-v1`（正式）与 `scarf-fairwhale-v2`（正式）；旧 `scarf-fairwhale-experimental-v1` 保留供历史任务调用但不列入选择器，并通过模板清单与资源校验。网关策略有改动时创建新的网关目录，与候选 runtime 一起封印，再切换 Console 的 `cwd` 和 `harness.repoRoot`。
 
-重启后用 `smoke` 成员账号核对帽子位于正式区、围巾位于 Beta 区、两者预览能加载，以及“提需求”入口和表单可用。检查入口不提交真实 GitHub Issue，也不触发付费出图；完整生成或真实提交需要对应的明确任务授权。（这一项目前没有脚本覆盖，需要人工或另写探针。）
+重启后用 `smoke` 成员账号核对帽子位于正式区、围巾位于正式区、两者九张预览能加载，以及“提需求”入口和表单可用。检查入口不提交真实 GitHub Issue，也不触发付费出图；完整生成或真实提交需要对应的明确任务授权。（这一项目前没有脚本覆盖，需要人工或另写探针。）
 
 ## A. 发布（只在用户下了发布命令后做）
 
