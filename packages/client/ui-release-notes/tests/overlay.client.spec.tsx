@@ -103,13 +103,13 @@ it('shows the bundled note once for each browser and gateway account', async () 
   expect(hostApply).not.toThrow()
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
   const first = await mounted(true)
-  await waitFor(() => { expect(dialog('2026-10-21 更新')).toBeTruthy() })
+  await waitFor(() => { expect(dialog('2026 年 10 月 21 日 更新')).toBeTruthy() })
   expect(screen.getByRole('heading', { name: '新功能' })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: '改进' })).toBeNull()
   expect(screen.getByRole('heading', { name: '修复' })).toBeTruthy()
   expect(screen.getByText('侧边栏里可以把会话拖进别的工作区，也能拖回「未分组」。')).toBeTruthy()
   first.locale.setLocale('en')
-  await waitFor(() => { expect(dialog('2026-10-21 update')).toBeTruthy() })
+  await waitFor(() => { expect(dialog('October 21, 2026 update')).toBeTruthy() })
   // The 10-21 entry has no English, so the English dialog shows the Chinese sentence.
   expect(screen.getByText('不在图片生成里时点「查看」，也能直接切过去并定位到刚保存的灵感模板。')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: en.acknowledge }))
@@ -122,7 +122,7 @@ it('shows the bundled note once for each browser and gateway account', async () 
 
   vi.mocked(fetch).mockResolvedValue(Response.json({ name: '李', displayName: '李', console: false }))
   await mounted(true)
-  await waitFor(() => { expect(dialog('2026-10-21 更新')).toBeTruthy() })
+  await waitFor(() => { expect(dialog('2026 年 10 月 21 日 更新')).toBeTruthy() })
   fireEvent.click(screen.getByRole('button', { name: zh.acknowledge }))
   expect(localStorage.getItem(seenStorageKey({ kind: 'account', name: '李' }))).toBe('2026-10-21')
   expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe('2026-10-21')
@@ -145,7 +145,7 @@ it.each([
 
 it('shows only the latest confirmed note, then lists every confirmed note from settings', async () => {
   await mounted(false, [older, hidden, middle, quiet, latest])
-  await waitFor(() => { expect(dialog(`${latest.id} 更新`)).toBeTruthy() })
+  await waitFor(() => { expect(dialog('2026 年 10 月 14 日 更新')).toBeTruthy() })
   expect(screen.queryByText('更早的功能')).toBeNull()
   expect(screen.queryByText('未确认的功能')).toBeNull()
   expect(screen.queryByText(latest.headline?.zh ?? '')).toBeNull()
@@ -158,7 +158,9 @@ it('shows only the latest confirmed note, then lists every confirmed note from s
   const frame = title.parentElement?.parentElement
   const body = frame?.lastElementChild
   const acknowledge = screen.getByRole('button', { name: zh.acknowledge })
-  expect(frame?.classList.contains(css.historyContent)).toBe(true)
+  const historyContent = css.historyContent
+  if (historyContent === undefined) throw new Error('release notes test: historyContent class missing')
+  expect(frame?.classList.contains(historyContent)).toBe(true)
   expect(body?.contains(title)).toBe(false)
   expect(body?.contains(acknowledge)).toBe(false)
   expect(body?.textContent).toContain('新的功能')
@@ -183,8 +185,16 @@ it('shows only the latest confirmed note, then lists every confirmed note from s
   expect(screen.queryByText('更早的功能')).toBeNull()
   expect(screen.queryByText('中间功能一')).toBeNull()
   expect(screen.queryByText('未确认的功能')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /2026 年 10 月 7 日/ }))
-  expect(screen.getByRole('button', { name: /2026 年 10 月 7 日/ }).getAttribute('aria-expanded')).toBe('true')
+  const mark = css.mark
+  const markOpen = css.markOpen
+  if (mark === undefined || markOpen === undefined) throw new Error('release notes test: disclosure mark class missing')
+  const middleRow = screen.getByRole('button', { name: /2026 年 10 月 7 日/ })
+  expect(middleRow.querySelector(`.${mark}`)).toBeTruthy()
+  expect(middleRow.querySelector(`.${markOpen}`)).toBeNull()
+  fireEvent.click(middleRow)
+  expect(middleRow.getAttribute('aria-expanded')).toBe('true')
+  expect(middleRow.querySelector(`.${markOpen}`)).toBeTruthy()
+  expect(middleRow.querySelector(`.${mark}`)).toBeNull()
   expect(screen.getByRole('heading', { name: middle.headline?.zh ?? '' })).toBeTruthy()
   expect(screen.getByText('中间功能一')).toBeTruthy()
   expect(screen.getByText('中间功能二')).toBeTruthy()
@@ -201,6 +211,8 @@ it('shows only the latest confirmed note, then lists every confirmed note from s
   const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/client/ReleaseNotes.module.css'), 'utf8')
   expect(stylesheet).toMatch(/\.historyContent\s*\{[^}]*overflow:\s*hidden;/)
   expect(stylesheet).toMatch(/\.historyContent > :last-child\s*\{[^}]*overflow:\s*auto;/)
+  expect(stylesheet).toMatch(/\.mark\s*\{[^}]*border-width:\s*6px 5px 0;/)
+  expect(stylesheet).toMatch(/\.markOpen\s*\{[^}]*border-width:\s*0 5px 6px;/)
 })
 
 it('shows the English changelog headline and collapsed counts', async () => {
@@ -224,7 +236,7 @@ it('shows the English changelog headline and collapsed counts', async () => {
 
 it('falls back to Chinese sentences and shows an empty changelog when nothing is confirmed', async () => {
   const english = await mounted(false, [older], 'en', async () => ({ scope: { kind: 'browser' }, prompt: true }))
-  await waitFor(() => { expect(dialog('2026-10-01 update')).toBeTruthy() })
+  await waitFor(() => { expect(dialog('October 1, 2026 update')).toBeTruthy() })
   expect(screen.getByRole('heading', { name: en['group.fixes'] })).toBeTruthy()
   expect(screen.getByText('只有中文的修复')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: en.acknowledge }))
@@ -248,11 +260,11 @@ it('falls back to Chinese sentences and shows an empty changelog when nothing is
 it.each(['acknowledge', 'escape', 'mask'] as const)('records the seen id when the latest note closes by %s', async (mode) => {
   const scope: ReleaseNoteScope = { kind: 'account', name: 'ada' }
   await mounted(false, [latest], 'zh', async () => ({ scope, prompt: true }))
-  await waitFor(() => { expect(dialog('2026-10-14 更新')).toBeTruthy() })
+  await waitFor(() => { expect(dialog('2026 年 10 月 14 日 更新')).toBeTruthy() })
   if (mode === 'acknowledge') fireEvent.click(screen.getByRole('button', { name: zh.acknowledge }))
   if (mode === 'escape') fireEvent.keyDown(document, { key: 'Escape' })
   if (mode === 'mask') {
-    const mask = dialog('2026-10-14 更新').parentElement?.querySelector('[aria-hidden="true"]')
+    const mask = dialog('2026 年 10 月 14 日 更新').parentElement?.querySelector('[aria-hidden="true"]')
     if (!(mask instanceof HTMLElement)) throw new Error('release notes test: mask missing')
     fireEvent.click(mask)
   }

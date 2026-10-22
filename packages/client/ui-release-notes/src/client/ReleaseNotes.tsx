@@ -1,9 +1,7 @@
 /** Startup release-note dialog and the General settings changelog. */
 import { useEffect, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import {
-  Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, Modal,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -126,9 +124,7 @@ function HistoryDay({ note, language, t }: {
           <span className={css.historyDate}>{formatReleaseDate(note.id, language, t)}</span>
           {summary !== undefined && <span className={css.historyCount}>{summary}</span>}
         </span>
-        {open
-          ? <IconChevronUpOutlineRegular size={14} className={css.chevron} />
-          : <IconChevronDownOutlineRegular size={14} className={css.chevron} />}
+        <span className={open ? css.markOpen : css.mark} aria-hidden="true" />
       </button>
       {open && <NoteItems note={note} language={language} t={t} />}
     </div>
@@ -186,7 +182,7 @@ function PromptDialog({ target, language, remember, acknowledge, t }: {
     acknowledge()
   }
   return (
-    <Modal open title={t('promptTitle', { date: target.note.id })} closeLabel={t('close')} onClose={dismiss}
+    <Modal open title={t('promptTitle', { date: formatReleaseDate(target.note.id, language, t) })} closeLabel={t('close')} onClose={dismiss}
       className={css.dialog} contentClassName={css.content}
       footer={<Button variant="primary" data-modal-autofocus onClick={dismiss}>{t('acknowledge')}</Button>}>
       <NoteSections note={target.note} language={language} t={t} />

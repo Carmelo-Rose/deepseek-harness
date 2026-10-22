@@ -158,9 +158,22 @@
   font: var(--dsw-font-xxs-12);
 }
 
-.chevron {
+.mark,
+.markOpen {
   flex: none;
-  color: var(--dsw-alias-label-secondary);
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-color: var(--dsw-alias-label-secondary) transparent transparent;
+}
+
+.mark {
+  border-width: 6px 5px 0;
+}
+
+.markOpen {
+  border-width: 0 5px 6px;
+  border-color: transparent transparent var(--dsw-alias-label-secondary);
 }
 
 .row {
