@@ -1,6 +1,6 @@
 /** Keep existing web tests from seeing the first-open release-note dialog. */
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { chromium, type Browser } from 'playwright'
 
 // Mirror the Client key so this Host test does not pull its project into the build graph.
@@ -29,7 +29,10 @@ function latestConfirmedId(value: unknown): string {
   return id
 }
 
-const notes: unknown = JSON.parse(readFileSync(fileURLToPath(new URL('../../../packages/client/ui-release-notes/src/notes/release-notes.json', import.meta.url)), 'utf8'))
+// Not `new URL('<relative literal>', import.meta.url)`: a test file that selects jsdom is transformed in
+// Vite's web mode, which rewrites that pattern into a site URL (`http://localhost:3000/…`), so
+// fileURLToPath throws "The URL must be of scheme file" before any test is collected.
+const notes: unknown = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../packages/client/ui-release-notes/src/notes/release-notes.json'), 'utf8'))
 const seenId = latestConfirmedId(notes)
 const script = `(() => { const key = ${JSON.stringify(RELEASE_NOTES_BROWSER_SEEN_KEY)}; const id = ${JSON.stringify(seenId)}; try { if (localStorage.getItem(key) === null) localStorage.setItem(key, id) } catch (error) { void error } })()`
 
