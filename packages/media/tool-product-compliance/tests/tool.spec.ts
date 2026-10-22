@@ -61,7 +61,9 @@ beforeEach(async () => {
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(SchemaInspection)
-  inspection = ctx.get('productCompliance') as SchemaInspection
+  const service = ctx.get('productCompliance')
+  if (!(service instanceof SchemaInspection)) throw new Error('Inspection fixture did not mount')
+  inspection = service
   fiber = await ctx.plugin(ToolPlugin, { maxReportBytes: MAX_REPORT_BYTES })
 })
 
