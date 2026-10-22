@@ -12,6 +12,153 @@
   overflow: auto;
 }
 
+.historyDialog.historyDialog {
+  width: min(520px, 100%);
+  max-height: 100%;
+  min-height: 0;
+}
+
+.historyContent {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The modal body is the only scroller. The title row and the footer stay outside it. */
+.historyContent > :last-child {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  --dsh-scrollbar-track-margin: 8px;
+}
+
+.latest {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.latestMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date {
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+}
+
+.latestBadge {
+  padding: 1px 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-state-success-tertiary);
+  color: var(--dsw-alias-state-success-primary);
+  font: var(--dsw-font-xxs-strong-12);
+}
+
+.headline {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-base-strong-16);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sentence {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-s-14);
+  overflow-wrap: anywhere;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.historyHeading {
+  margin: 0 0 4px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-s-strong-14);
+}
+
+.historyDay + .historyDay {
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.historyToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.historyToggle:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.historyLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.historyDate {
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-s-14);
+}
+
+.historyCount {
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xxs-12);
+}
+
+.mark,
+.markOpen {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-color: var(--dsw-alias-label-secondary) transparent transparent;
+}
+
+.mark {
+  border-width: 6px 5px 0;
+}
+
+.markOpen {
+  border-width: 0 5px 6px;
+  border-color: transparent transparent var(--dsw-alias-label-secondary);
+}
+
 .row {
   margin-top: -12px;
   padding: 0 0 16px;
@@ -59,15 +206,18 @@
 .group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 
-.heading {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 20px;
+.group + .group {
+  margin-top: 14px;
+}
+
+/* Column flex stretches this child; the pill stays as wide as its label. */
+.groupTag {
+  align-self: flex-start;
+  justify-self: start;
+  width: fit-content;
 }
 
 .list {

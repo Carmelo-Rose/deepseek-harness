@@ -109,9 +109,18 @@ it('rejects a notes file that cannot be shown safely', () => {
     notes([{ ...version('2026-10-14'), features: [{ zh: '  ' }] }]),
     notes([{ ...version('2026-10-14'), features: [{ zh: 1 }] }]),
     notes([{ ...version('2026-10-14'), features: [{ zh: '中文', en: 1 }] }]),
+    notes([{ ...version('2026-10-14'), headline: null }]),
+    notes([{ ...version('2026-10-14'), headline: { zh: '  ' } }]),
+    notes([{ ...version('2026-10-14'), headline: { en: 'Title' } }]),
+    notes([{ ...version('2026-10-14'), headline: { zh: '标题', extra: true } }]),
     notes([version('2026-10-14'), version('2026-10-14')]),
   ]
   for (const value of failures) expect(() => parseReleaseNotes(value)).toThrow(/^release notes: /)
   const parsed: ReleaseNote[] = parseReleaseNotes(notes([version('2026-10-14', false)]))
   expect(parsed[0]?.confirmed).toBe(false)
+  expect(parseReleaseNotes(notes([version('2026-10-14')]))[0]?.headline).toBeUndefined()
+  expect(parseReleaseNotes(notes([{ ...version('2026-10-14'), headline: { zh: '标题', en: '  ' } }]))[0]?.headline)
+    .toEqual({ zh: '标题' })
+  expect(parseReleaseNotes(notes([{ ...version('2026-10-14'), headline: { zh: '标题', en: 'Title' } }]))[0]?.headline)
+    .toEqual({ zh: '标题', en: 'Title' })
 })
