@@ -4214,6 +4214,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-system-prompt`
 
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/core/system-prompt/src/index.ts:258`](../packages/core/system-prompt/src/index.ts)
 
 ```ts config-catalog
@@ -4233,6 +4234,8 @@ export interface Config {
    * section shadows it; `{{variable}}` references are strict. Defaults to empty.
    */
   personaSuffix?: string
+  /** Tenant-wide answer presentation preference; it does not change available tools. */
+  interactionPreference?: Volatile<'default' | 'concise'>
   /**
    * Model-facing tool names in order, with {@link TOOL_ORDER_REST} exactly once.
    * Invalid fields fail at load and unknown names fail at assembly; known names

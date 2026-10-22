@@ -13,8 +13,10 @@ import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-clie
 import { graphFromRoster } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/roster.ts'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@deepseek-ai/dsh-client-locale/src/locale-settings.ts'
+import z from '@deepseek-ai/schemastery'
 import { inject } from '../src/client/index.ts'
 import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
+import type { InteractionPreferenceInjected } from '../src/client/InteractionPreferenceRow.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
@@ -51,9 +53,20 @@ function localeView(preference: string, revision = 0): SettingsNamespaceView {
   }
 }
 
+/** Host view for the tenant-level answer preference owned by SystemPrompt. */
+function promptView(interactionPreference: 'default' | 'concise' = 'default'): SettingsNamespaceView {
+  const schema = z.object({ interactionPreference: z.union(['default', 'concise']).default('default').volatile() })
+  return {
+    ns: 'system-prompt',
+    schema: JSON.parse(JSON.stringify(schema.toJSON())) as SettingsNamespaceView['schema'],
+    value: { interactionPreference },
+    autoGenerate: false, applies: 'live', secrets: [], revision: 0,
+  }
+}
+
 async function client(mock: RemoteMock, start: () => Promise<TestClient>, hasDocument = false) {
   const settings = mock.remote.settings
-  settings.describe.mockResolvedValue(ok({ writable: true, hasDocument, namespaces: [localeView('zh')] }))
+  settings.describe.mockResolvedValue(ok({ writable: true, hasDocument, namespaces: [localeView('zh'), promptView()] }))
   const c = await start()
   // The locale adopts the Host preference once the describe mirror holds the document.
   await c.ctx.configForms.describe().ensure()
@@ -104,7 +117,7 @@ describe('ui-settings-general apply', () => {
     expect(generalLabel(c)).toBe('通用设置')
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
     // The shared developer-tool control belongs to General; onboarding remains feature-owned.
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'interaction-preference', 'current-version'])
     expect(c.ctx.slots.entries('settings.onboarding').filter(row => row.locale === NS)).toEqual([])
     const developerRow = c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'developer-tools')!
     const developer = (developerRow.inject as unknown as () => DeveloperToolsRowInjected)()
@@ -113,6 +126,12 @@ describe('ui-settings-general apply', () => {
     const setEnabled = vi.spyOn(c.ctx.configForms.developerTools, 'setEnabled').mockResolvedValue(undefined)
     await developer.setEnabled(true)
     expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
+    const preferenceRow = c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'interaction-preference')!
+    const preference = (preferenceRow.inject as unknown as () => InteractionPreferenceInjected)()
+    expect(preference.hooks.preference.getSnapshot().value?.interactionPreference).toBe('default')
+    const setPreference = vi.spyOn(c.ctx.configForms.get('system-prompt'), 'set').mockResolvedValue(true)
+    await preference.setPreference('concise')
+    expect(setPreference).toHaveBeenCalledExactlyOnceWith('interactionPreference', 'concise')
     const { controller, hooks } = actionInjectedOf(c)
     expect(controller.store.getSnapshot().status).toBe('idle')
     expect(hooks.snapshot).toBe(controller.store)
@@ -139,7 +158,7 @@ describe('ui-settings-general apply', () => {
       expect(settings.mutate.mock.calls).toEqual([
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'en' }], 0],
       ])
-      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces).toEqual([english])
+      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces?.filter(namespace => namespace.ns === 'locale')).toEqual([english])
     })
     await c.unload(SELF)
     await c.flush()
@@ -163,7 +182,7 @@ describe('ui-settings-general apply', () => {
     })
     expect(generalLabel(c)).toBe('General')
     await vi.waitFor(() => {
-      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces).toEqual([english])
+      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces?.filter(namespace => namespace.ns === 'locale')).toEqual([english])
     })
     c.ctx.locale.setLocale('zh')
     expect(generalLabel(c)).toBe('通用设置')
@@ -172,7 +191,7 @@ describe('ui-settings-general apply', () => {
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'en' }], 0],
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'zh' }], 1],
       ])
-      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces).toEqual([chinese])
+      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces?.filter(namespace => namespace.ns === 'locale')).toEqual([chinese])
     })
   })
 
@@ -253,7 +272,7 @@ describe('ui-settings-general apply', () => {
       expect(ownEntries(c, name)[0]).not.toBe(before[index])
     })
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'interaction-preference', 'current-version'])
     // The recovered registrations still ride the locale path.
     const english = localeView('en', 1)
     const chinese = localeView('zh', 2)
@@ -267,7 +286,7 @@ describe('ui-settings-general apply', () => {
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'en' }], 0],
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'zh' }], 1],
       ])
-      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces).toEqual([chinese])
+      expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces?.filter(namespace => namespace.ns === 'locale')).toEqual([chinese])
     })
   })
 
