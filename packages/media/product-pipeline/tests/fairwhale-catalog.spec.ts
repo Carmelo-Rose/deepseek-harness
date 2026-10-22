@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import sharp from 'sharp'
 import { EMPTY_PRODUCT_PARAMETERS, layoutProductParameters } from '../src/parameters.ts'
-import { listProductTemplates, loadProductTemplate, validateTemplateBundle } from '../src/template.ts'
+import { buildModelPrompt, listProductTemplates, loadProductTemplate, validateTemplateBundle } from '../src/template.ts'
 
 const root = fileURLToPath(new URL('../templates/', import.meta.url))
 
@@ -75,7 +75,7 @@ it('maps all nine Fairwhale hat pages to their workbook anchors and original wor
 
 it.each([
   ['hat-fairwhale-v1', 'stable', 7],
-  ['scarf-fairwhale-experimental-v1', 'beta', 8],
+  ['scarf-fairwhale-v2', 'stable', 8],
 ] as const)('lists %s in its release group with a mandatory blank parameter card', async (id, release, paidCount) => {
   await validateTemplateBundle(join(root, id), id)
   const templates = await listProductTemplates(root)
@@ -96,5 +96,45 @@ it.each([
   expect(layoutProductParameters({ ...EMPTY_PRODUCT_PARAMETERS, material: '长'.repeat(100) },
     page[1], page[2], true, parameters.layout).ok).toBe(false)
   const record: unknown = JSON.parse(await readFile(join(root, id, 'operator-release.json'), 'utf8'))
-  expect(record).toMatchObject({ workflowId: id, channel: release, realPipelineSamplesRerun: false })
+  expect(record).toMatchObject({ workflowId: id, channel: release, realPipelineSamplesRerun: id === 'scarf-fairwhale-v2' })
+})
+
+it('replaces the scarf Beta shelf entry while retaining its callable bundle', async () => {
+  const oldId = 'scarf-fairwhale-experimental-v1'
+  await validateTemplateBundle(join(root, oldId), oldId)
+  const legacy = await loadProductTemplate(join(root, oldId))
+  expect(legacy.detail?.slots).toHaveLength(9)
+  expect((await listProductTemplates(root)).some(template => template.workflowId === oldId)).toBe(false)
+})
+
+it('pins the stable scarf prompts to two generated samples per page and exposes all nine previews', async () => {
+  const id = 'scarf-fairwhale-v2'
+  const template = await loadProductTemplate(join(root, id))
+  const record = JSON.parse(await readFile(join(root, id, 'operator-release.json'), 'utf8')) as {
+    promptEvidence: Array<{
+      slot: string
+      promptSha256: string
+      samples: Array<{ model: string; requestHash: string; imageSha256: string }>
+    }>
+  }
+  const slots = template.detail!.slots.filter(slot => slot[3] === 'model')
+  expect(record.promptEvidence.map(page => page.slot)).toEqual(slots.map(slot => slot[0]))
+  for (const [slot, width, height] of slots) {
+    const hash = createHash('sha256').update(buildModelPrompt(template, slot, 0, width, height)).digest('hex')
+    const evidence = record.promptEvidence.find(page => page.slot === slot)!
+    expect(evidence.promptSha256).toBe(hash)
+    expect(template.approvedPromptHashes?.[slot]).toBe(hash)
+    expect(evidence.samples).toHaveLength(2)
+    for (const sample of evidence.samples) {
+      expect(sample.model).toBe('gpt-image-2')
+      expect(sample.requestHash).toMatch(/^[a-f0-9]{64}$/u)
+      expect(sample.imageSha256).toMatch(/^[a-f0-9]{64}$/u)
+    }
+  }
+  const choice = (await listProductTemplates(root)).find(item => item.workflowId === id)!
+  expect(choice.previews).toHaveLength(9)
+  for (const [index, preview] of choice.previews.entries()) {
+    const bytes = await readFile(join(root, id, `preview-${String(index + 1).padStart(2, '0')}.jpg`))
+    expect(preview).toBe(`data:image/jpeg;base64,${bytes.toString('base64')}`)
+  }
 })

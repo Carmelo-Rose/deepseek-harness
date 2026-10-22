@@ -26,7 +26,7 @@ it('adds the business skin-texture wording only to packaged person photographs',
     // skin-texture wording. Marking pages 01-03 and 05-06 changes those prompts and needs new prompt
     // acceptance, so that product decision is tracked in #184 and this records the shipped state.
     const portraits = entry.name === 'hat-fairwhale-v1' ? []
-      : entry.name === 'scarf-fairwhale-experimental-v1' ? ['01', '02', '03', '04', '05']
+      : entry.name.startsWith('scarf-fairwhale-') ? ['01', '02', '03', '04', '05']
         : entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
           : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
             : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
@@ -64,14 +64,15 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'scarf-universal-v1': [9, 1],
     'scarf-pierre-cardin-v1': [9, 1],
     'hat-fairwhale-v1': [7, 2],
-    'scarf-fairwhale-experimental-v1': [8, 1],
+    'scarf-fairwhale-v2': [8, 1],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
     .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'],
       ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾'],
-      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'], ['hat-fairwhale-v1', '马克华菲·帽子', '帽子']])
+      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'], ['hat-fairwhale-v1', '马克华菲·帽子', '帽子'],
+      ['scarf-fairwhale-v2', '马克华菲·围巾', '围巾']])
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
@@ -83,9 +84,8 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
         : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
-    const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1'].includes(choice.workflowId) ? 9
-      : choice.workflowId === 'scarf-fairwhale-experimental-v1' ? 8
-        : choice.workflowId === 'hat-it-street-style-v1' ? 6 : 1
+    const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
+      : choice.workflowId === 'hat-it-street-style-v1' ? 6 : 1
     expect(choice.previews).toHaveLength(sampleCount)
     expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
       .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)

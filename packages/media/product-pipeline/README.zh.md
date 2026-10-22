@@ -41,7 +41,7 @@ kind: "package-reference"
 
 「商品套图」选择器列出 `templatesDir` 中通过校验的模板包，默认使用包内模板。自定义目录提供完整目录；如需继续使用内置模板，也需将其完整模板目录放入其中。选择模板、确认当前商品的五项参数后，通过正常商品套图流程生成。新增固定母版模板通过仓库模板包制作；素材准备与视觉验收见[模板 skill](../../../.agents/skills/dsh-add-product-set-template/SKILL.md)。
 
-`hat-fairwhale-v1` 显示在常规模板中，`scarf-fairwhale-experimental-v1` 显示在 **Beta 实验模板**中。两套均通过 `images` 提供九页详情，保留原稿，并始终输出允许五项值留空的参数卡。帽子的大图预览按顺序展示八页工作簿原图和空白参数卡，用于说明模板版式，不代表换品生成样张。帽子的 `source-map.json` 记录工作簿「周强」第 2 行的 D2–T2 图片锚点、八段相邻原始提示词、源图尺寸，以及工作簿、JPEG 和包内 PNG 的哈希。原始提示词仅留档，运行时提示词仍由 `template.json` 定义。各自的 `operator-release.json` 记录操作方的上架决定，不代表新增实际运行样张。实验围巾仍需核对边缘、微距细节和商品声明；使用前应对照实际商品检查生成页面。
+`hat-fairwhale-v1` 与 `scarf-fairwhale-v2` 显示在常规模板中。两套均通过 `images` 提供九页详情，并始终输出允许五项值留空的参数卡。旧版 `scarf-fairwhale-experimental-v1` 仍可供历史任务调用，但不再显示在选择器中。帽子的九张大图预览展示工作簿原稿；围巾的预览展示换品生成样张。帽子的 `source-map.json` 记录工作簿「周强」第 2 行、D2–T2 图片锚点、原始提示词、尺寸及源文件哈希。运行时提示词仍由 `template.json` 定义。围巾的 `operator-release.json` 记录操作方的正式上架授权、两套完整九页运行、对应 ZIP 检查及精确提示词哈希。这些记录不代表人工逐页验收或实物工艺核实：正反面收边近照和实际马克华菲商品声明仍待核实。
 
 无需改动模板包即可覆盖显示名称（模板包的 `template.json` 受 `manifest.json` 的 sha256 约束）。将 `templateNamesFile` 设为版本 1 JSON 文档的绝对路径：`{ "version": 1, "templates": { "<workflowId>": { "zh": "…" } }, "shelves": { "<brandId>/<categoryId>": { "zh": "…" } } }`。`listTemplates` 每次调用都会重新读取，修改后无需重启即生效：模板条目替换 `name.zh`，货架条目成为该品牌与品类的中文 `shelfName` 标题（`brand` 与 `category` 保持模板包声明的值）。英文名称从不被覆盖，指向不存在的模板或货架的条目会被忽略。文件不存在表示没有覆盖。文件无法读取、不是 JSON 或不符合版本 1 结构（包括出现未知字段）时，目录列表会以可操作的提示失败，而不是悄悄列出原名称；修复或删除该文件即可恢复。
 
