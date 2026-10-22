@@ -73,6 +73,16 @@ export const halve = (n: number): number => n / 2
 `))).toEqual([])
   })
 
+  it('ignores the undocumented probe files the oxlint contract spec writes while the gate runs', () => {
+    const probe = 'export function reads(): void {}\n'
+    expect(collectExportJsdocViolations(fixture({
+      'oxlint-contract-7dbcc10d-e209-401d-97aa-aeb6a505c1c5.ts': probe,
+    }))).toEqual([])
+    // Only that exact name prefix is skipped: the same body under any other name is still flagged.
+    expect(collectExportJsdocViolations(fixture({ 'reads.ts': probe })))
+      .toEqual([expect.stringMatching(/exported function 'reads' .* has no JSDoc\./)])
+  })
+
   it('flags an exported function with no JSDoc at all', () => {
     expect(collectExportJsdocViolations(make(
       'export function bare(): void {}\n',
