@@ -331,7 +331,7 @@ export function gatesForMode(selected: Mode): Gate[] {
     case 'node-compat':
       return nodeCompatGates()
     case 'check-all':
-      return [
+      return afterOxlintContract([
         pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
         pnpmScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
         pnpmScript('client-domain-graph', 'verify-client-domain-graph', { label: 'client domain graph' }),
@@ -358,7 +358,7 @@ export function gatesForMode(selected: Mode): Gate[] {
           docTypecheckScript: 'doc-typecheck:contracts-ready',
         }),
         pnpmScript('module-graph', 'verify-module-graph', { label: 'module graph' }),
-      ]
+      ])
     case 'hygiene':
       return [
         ...hygieneLeafGates(),
@@ -370,6 +370,20 @@ export function gatesForMode(selected: Mode): Gate[] {
     case 'doc-quick':
       return docQuickLeafGates()
   }
+}
+
+/**
+ * The oxlint contract writes `oxlint-contract-<uuid>` probes into package
+ * source, test, script and website trees for several minutes and deletes them
+ * afterwards. A gate that enumerates those trees meanwhile either reads a probe
+ * (export jsdoc) or lists one the contract then deletes (ENOENT in client UI
+ * i18n), so every gate settles behind it. `test` is the exception: it is the
+ * longest gate by far, and vitest reads only the files its specs name.
+ */
+function afterOxlintContract(gates: Gate[]): Gate[] {
+  return gates.map(gate => gate.id === 'oxlint-contract' || gate.id === 'test'
+    ? gate
+    : { ...gate, after: [...new Set([...gate.after ?? [], 'oxlint-contract'])] })
 }
 
 function ciSharedStaticGates(): Gate[] {

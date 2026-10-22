@@ -278,6 +278,19 @@ describe('gate graph validation', () => {
     expect(byId.get('test')?.env).toEqual({ DSH_OXLINT_CONTRACT_ISOLATED: '1' })
   })
 
+  it('settles every check-all gate behind the oxlint contract except the contract and the long test gate', () => {
+    const subject = withPnpmEntrypoint(() => gatesForMode('check-all'))
+    // The contract's probes live in source trees that the other gates enumerate.
+    const unordered = subject
+      .filter(gate => gate.id !== 'oxlint-contract' && gate.id !== 'test')
+      .filter(gate => !(gate.after ?? []).includes('oxlint-contract'))
+      .map(gate => gate.id)
+
+    expect(unordered).toEqual([])
+    expect(subject.find(gate => gate.id === 'test')?.after ?? []).not.toContain('oxlint-contract')
+    expect(subject.find(gate => gate.id === 'oxlint-contract')?.after).toBeUndefined()
+  })
+
   it('uses the internal CI benchmark runner without changing the public benchmark scripts', () => {
     const subject = withPnpmEntrypoint(() => gatesForMode('ci-bench'))
     const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
