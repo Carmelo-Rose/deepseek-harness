@@ -5,6 +5,7 @@ import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
+import { OXLINT_CONTRACT_ISOLATED_ENV, OXLINT_CONTRACT_SPEC } from './scripts/isolated-oxlint-contract.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
 
@@ -139,9 +140,15 @@ const coverageExemptRaw = process.env[COVERAGE_EXEMPT_ENV]
 if (coverageExemptRaw !== undefined && coverageExemptRaw !== '' && coverageExemptRaw !== '1') {
   throw new Error(`vitest config: ${COVERAGE_EXEMPT_ENV} must be '1' or unset, got ${JSON.stringify(coverageExemptRaw)}.`)
 }
-const coverageExemptExcludes = coverageExemptRaw === '1'
-  ? coverageExemptHeavySuites.map(suite => suite.exclude)
-  : []
+const oxlintContractIsolatedRaw = process.env[OXLINT_CONTRACT_ISOLATED_ENV]
+if (oxlintContractIsolatedRaw !== undefined && oxlintContractIsolatedRaw !== '' && oxlintContractIsolatedRaw !== '1') {
+  throw new Error(`vitest config: ${OXLINT_CONTRACT_ISOLATED_ENV} must be '1' or unset, got ${JSON.stringify(oxlintContractIsolatedRaw)}.`)
+}
+const coverageExemptExcludes = [
+  ...coverageExemptRaw === '1' ? coverageExemptHeavySuites.map(suite => suite.exclude) : [],
+  // An aggregate that runs the contract as its own gate keeps it out of the general run.
+  ...oxlintContractIsolatedRaw === '1' ? [OXLINT_CONTRACT_SPEC] : [],
+]
 
 const coveragePartitionRaw = process.env[COVERAGE_PARTITION_MODE_ENV]
 if (coveragePartitionRaw !== undefined && coveragePartitionRaw !== '' && coveragePartitionRaw !== '1') {

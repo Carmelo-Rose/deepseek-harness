@@ -264,6 +264,20 @@ describe('gate graph validation', () => {
     await expect(runGates(subject, subject.length, execute)).resolves.toHaveLength(subject.length)
   })
 
+  it('runs the oxlint contract alone and starts check-all build only after it settles', () => {
+    const subject = withPnpmEntrypoint(() => gatesForMode('check-all'))
+    const byId = new Map(subject.map(gate => [gate.id, gate]))
+
+    // Its probes sit in tsconfig.host.json include globs, so build's Host
+    // aggregate check must not enumerate them while the spec can still delete them.
+    expect(byId.get('oxlint-contract')?.args).toEqual([
+      '/private/pnpm.cjs', 'exec', 'vitest', 'run', 'scripts/oxlint-contract.spec.ts',
+    ])
+    expect(byId.get('build')?.after).toEqual(['oxlint-contract'])
+    // The spec must not also run inside `test`, where it would race build again.
+    expect(byId.get('test')?.env).toEqual({ DSH_OXLINT_CONTRACT_ISOLATED: '1' })
+  })
+
   it('uses the internal CI benchmark runner without changing the public benchmark scripts', () => {
     const subject = withPnpmEntrypoint(() => gatesForMode('ci-bench'))
     const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {

@@ -125,6 +125,16 @@ it('preserves the explicit source tsconfig for its Worker', async () => {
   expect(await runtime.execute('tabs', { action: 'list' })).toMatchObject({ env: { TSX_TSCONFIG_PATH: '/fixture/tsconfig.json' } })
 })
 
+it('gives its Worker the temporary directory so os.tmpdir() never turns relative', async () => {
+  vi.stubEnv('TEMP', '/fixture/temp')
+  vi.stubEnv('TMP', '/fixture/tmp')
+  vi.stubEnv('TMPDIR', '/fixture/tmpdir')
+  const runtime = await open()
+  expect(await runtime.execute('tabs', { action: 'list' })).toMatchObject({
+    env: { TEMP: '/fixture/temp', TMP: '/fixture/tmp', TMPDIR: '/fixture/tmpdir' },
+  })
+})
+
 it('waits for the active extension request to drain after cancellation', async () => {
   const runtime = await open()
   const worker = state.workers[0]!
