@@ -232,6 +232,7 @@ it('shows only the latest confirmed note, then lists every confirmed note from s
   expect(stylesheet).toMatch(/\.mark\s*\{[^}]*border-width:\s*6px 5px 0;/)
   expect(stylesheet).toMatch(/\.markOpen\s*\{[^}]*border-width:\s*0 5px 6px;/)
   expect(stylesheet).toMatch(/\.group\s*\{[^}]*gap:\s*8px;/)
+  expect(stylesheet).toMatch(/\.group \+ \.group\s*\{[^}]*margin-top:\s*14px;/)
   expect(stylesheet).toMatch(/\.groupTag\s*\{[^}]*align-self:\s*flex-start;/)
   expect(stylesheet).toMatch(/\.groupTag\s*\{[^}]*width:\s*fit-content;/)
 })

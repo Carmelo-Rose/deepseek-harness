@@ -209,6 +209,10 @@
   gap: 8px;
 }
 
+.group + .group {
+  margin-top: 14px;
+}
+
 /* Column flex stretches this child; the pill stays as wide as its label. */
 .groupTag {
   align-self: flex-start;
