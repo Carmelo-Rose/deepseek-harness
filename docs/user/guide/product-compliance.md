@@ -2,7 +2,7 @@
 
 English | [中文](product-compliance.zh.md)
 
-Open **Product compliance** in the conversation tool row. Choose **Taobao links**, **Images & copy** or **Company drives**. Inspection reports keep evidence and distinguish issues, suspected risks, missing records and unchecked content; they do not modify or remove products.
+Open **Product compliance** in the conversation tool row. Choose **Taobao links**, **Images & copy** or **Shared drives**. Inspection reports keep evidence and distinguish issues, suspected risks, missing records and unchecked content; they do not modify or remove products.
 
 ## Import a batch
 

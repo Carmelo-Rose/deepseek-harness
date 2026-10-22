@@ -3,7 +3,7 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/product-compliance.md
 /check-product-content:
-  en: 3d8e347b29a0d225
+  en: 54a882d34f4d6393
   zh: 2c159f5b1522d092
 /check-product-content/import-a-batch:
   en: 0720448e9fd4b698

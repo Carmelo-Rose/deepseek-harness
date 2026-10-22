@@ -74,6 +74,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
   const counts = findingCounts(report.products.flatMap(product => product.findings))
   const rules = [...new Set(report.products.flatMap(product => product.findings.map(finding => finding.ruleId)))]
   const active = report.state === 'running' || report.state === 'awaiting-user'
+  const awaitingResults = active && report.products.every(product => product.findings.length === 0)
   const hasUnfinished = report.products.some(product => product.state !== 'completed')
   const hasTaobao = report.state === 'awaiting-user' || report.products.some((product) => {
     const source = productUrl(product.sourceUrl)
@@ -143,7 +144,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
     </section>
     <section className={css.findings} aria-label={t('findings')}>
       <h3>{t('findings')}</h3>
-      {findings.length === 0 ? <p className={css.hint}>{t('noMatches')}</p> : findings.map(({ product, finding }) => {
+      {findings.length === 0 ? <p className={css.hint}>{t(awaitingResults ? 'pendingResults' : 'noMatches')}</p> : findings.map(({ product, finding }) => {
         const asset = finding.evidence.assetId === undefined ? undefined
           : product.assets.find(value => value.id === finding.evidence.assetId)
         const separatePath = asset !== undefined && !finding.evidence.location.includes(asset.relativePath)

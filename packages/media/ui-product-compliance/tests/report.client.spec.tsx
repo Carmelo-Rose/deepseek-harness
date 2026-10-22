@@ -97,6 +97,25 @@ describe('saved reports', () => {
     expect(api.start).not.toHaveBeenCalled()
   })
 
+  it.each(['running', 'awaiting-user'] as const)('explains pending empty results for a %s batch and preserves completed filter-empty copy', (state) => {
+    const api = makeApi()
+    const prefill = vi.fn(() => 'filled' as const)
+    const pending = reportReader({ ...report, state, products: report.products.map(product => ({ ...product, state, findings: [] })) })
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={prefill} useResource={pending.useResource} t={t} />)
+    expect(screen.getByText('检查结果将陆续显示，请按上方提示继续')).toBeTruthy()
+    expect(screen.queryByText('没有符合筛选条件的结果')).toBeNull()
+    expect(screen.queryByText('已检内容未发现问题')).toBeNull()
+    expect(screen.getByText('部分素材尚未取得，请展开“素材与采集范围”核对并补齐')).toBeTruthy()
+    const completed = reportReader(report)
+    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={prefill} useResource={completed.useResource} t={t} />)
+    fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'unchecked' } })
+    expect(screen.getByText('没有符合筛选条件的结果')).toBeTruthy()
+    expect(screen.queryByText('检查结果将陆续显示，请按上方提示继续')).toBeNull()
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
   it('shows a completed checked-content judgment while retaining pending evidence and unchecked counts', () => {
     const { useResource } = reportReader(evidenceOnlyReport())
     const api = makeApi()
