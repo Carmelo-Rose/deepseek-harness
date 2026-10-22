@@ -21,7 +21,7 @@ import type {
   ImageGenerationRunOptions,
 } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
-import { allocateModelSlots, cropToProduct, measureColorPresence } from './classify.ts'
+import { allocateModelSlots, cropToProduct, deltaE, measureColorPresence } from './classify.ts'
 import type { RelativeBox, SourceClassification } from './classify.ts'
 import { applyBrandMark, renderDetailPresentation, renderTiledDisplay } from './layouts.ts'
 import type { PreparedArticleSource, SourceImage } from './prepare.ts'
@@ -273,6 +273,7 @@ export async function runImagesBranch(input: {
             template: input.template,
             templateRoot: input.templateRoot,
             color,
+            classification,
             slot,
             signal,
             imageGeneration: input.imageGeneration,
@@ -418,6 +419,7 @@ async function requestModelPhotograph(input: {
   readonly template: ProductTemplate
   readonly templateRoot: string
   readonly color: SourceClassification['colors'][number]
+  readonly classification: SourceClassification
   readonly slot: DetailSlot
   readonly signal: AbortSignal
   readonly imageGeneration: ImageSlotVendor
@@ -440,11 +442,16 @@ async function requestModelPhotograph(input: {
   )
   const productSources = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
   if (productSources.length < 1) throw new Error('product-pipeline: model slot is missing product references')
+  const macroSources = design?.person === false ? input.classification.details.filter((detail) => {
+    const nearest = input.classification.colors.reduce((first, second) =>
+      deltaE(detail.metric.lab, first.lab) <= deltaE(detail.metric.lab, second.lab) ? first : second)
+    return nearest.rank === input.color.rank
+  }) : []
   const masterPaths = input.identityPath !== undefined ? [input.identityPath]
     : design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
   const referenceSources: { file: string; box?: RelativeBox }[] = [
     ...masterPaths.map(file => ({ file })),
-    ...productSources.map(member => ({
+    ...[...productSources, ...macroSources].map(member => ({
       file: input.masterToOriginal.get(member.path) ?? member.path,
       ...(design?.cropProductReferences === true ? { box: member.metric.box } : {}),
     })),

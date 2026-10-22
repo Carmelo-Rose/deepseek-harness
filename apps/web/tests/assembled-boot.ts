@@ -20,12 +20,12 @@ import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
 import {
   createAssembledRemote, type AssembledRemote, type AssembledRemoteOptions,
 } from './assembled-remote.ts'
+import { BUNDLED_LATEST_CONFIRMED_ID } from './release-notes-latest-id.ts'
 
-// Mirror the Client values so this Host test does not pull their project into its build graph.
-// A stale id lets the release dialog open and fails the assembled snapshots.
-// import { bundledLatestConfirmedId } from '../../../packages/client/ui-release-notes/src/client/notes.ts'
+// Mirror the Client key so this Host test does not pull its project into its build graph.
+// The seen id is read from the bundled notes file: a stale id lets the release dialog open and fails the
+// assembled snapshots, and a hand-written copy goes stale with every release entry.
 // import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
-const BUNDLED_LATEST_CONFIRMED_ID = '2026-10-20'
 const RELEASE_NOTES_BROWSER_SEEN_KEY = 'dsh.release-notes.seen.v1'
 
 interface AssembledPlugin extends WebBootEntry {
@@ -204,6 +204,24 @@ let unmount: (() => Promise<void>) | undefined
 let mountedRemote: RemoteMock | undefined
 
 /**
+ * Answer the Gateway identity probes the way a standalone Web app does: no `__gw` routes exist, so the
+ * conversation's developer-only controls (Trajectory, Settings tools) stay available. Without an answer
+ * the probe throws, the controls fail closed, and every scenario that opens one cannot find it.
+ * @param delegate - the fetch every other request still goes through.
+ * @returns a fetch that answers the two identity routes with 404.
+ */
+function standaloneGatewayFetch(delegate: typeof fetch | undefined): typeof fetch {
+  return (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (/(^|\/)__gw\/(whoami|status)$/u.test(url)) {
+      return Promise.resolve(new Response('Not Found', { status: 404 }))
+    }
+    if (delegate === undefined) return Promise.reject(new TypeError(`assembled boot: no fetch for ${url}`))
+    return delegate(input, init)
+  }
+}
+
+/**
  * Register the per-test jsdom setup and teardown the assembled boot needs:
  * English pinned before boot so role/text locators stay deterministic across
  * localized component migrations (the newEnglishPage e2e convention), the
@@ -238,6 +256,7 @@ export function installAssembledBootEnv(): void {
     document.title = 'DeepSeek Harness'
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     vi.stubGlobal('EventSource', EventSourceStub)
+    vi.stubGlobal('fetch', standaloneGatewayFetch(typeof fetch === 'function' ? fetch : undefined))
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
       setTimeout(() => { callback(0) }, 0) as unknown as number)
     vi.stubGlobal('cancelAnimationFrame', (id: number) => { clearTimeout(id) })
