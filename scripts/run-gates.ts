@@ -12,6 +12,7 @@ import { performance } from 'node:perf_hooks'
 import { CLIENT_BUILD_PROFILE_SELECTOR } from './client-build-environment.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './coverage-exempt.ts'
 import { COVERAGE_PARTITIONS_ENV, parseCoveragePartitionCount } from './coverage-partitions.ts'
+import { OXLINT_CONTRACT_ISOLATED_ENV, OXLINT_CONTRACT_SPEC } from './isolated-oxlint-contract.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism, describeDefaultParallelism } from './parallelism.ts'
 import { pnpmInvocation } from './pnpm-invocation.ts'
 
@@ -334,13 +335,21 @@ export function gatesForMode(selected: Mode): Gate[] {
         pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
         pnpmScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
         pnpmScript('client-domain-graph', 'verify-client-domain-graph', { label: 'client domain graph' }),
-        pnpmScript('test', 'test'),
+        // The oxlint contract writes probe files into directories that
+        // tsconfig.host.json includes, so it owns a gate of its own and `build`
+        // (whose Host aggregate check enumerates those globs) starts only after
+        // it settles; otherwise tsc can list a probe the contract then deletes
+        // and report TS6053. `test` skips the spec so it never runs twice.
+        pnpmExec('oxlint-contract', ['vitest', 'run', OXLINT_CONTRACT_SPEC], {
+          label: 'oxlint executable contract',
+        }),
+        pnpmScript('test', 'test', { env: { [OXLINT_CONTRACT_ISOLATED_ENV]: '1' } }),
         pnpmScript('approval-policy', 'test:approval-policy', { label: 'Weighted approval policy' }),
         pnpmScript('issue-management', 'test:issue-management', { label: 'Issue management policy' }),
         pnpmScript('duplication', 'duplication'),
         snapshotGate(),
         expectedOutputGate(),
-        pnpmScript('build', 'build'),
+        pnpmScript('build', 'build', { after: ['oxlint-contract'] }),
         pnpmScript('build:web', 'build:web'),
         ...hygieneLeafGates({ artifactNeeds: ['build'] }),
         ...docSyncLeafGates({
