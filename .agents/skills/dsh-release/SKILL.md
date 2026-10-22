@@ -23,7 +23,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 | 目录 | 内容 | 是否只读 |
 |---|---|---|
 | `scripts/verify/` | 重启后核对：`release-check.ps1`、`smoke-page.ps1`（+`.mjs`、`smoke-expect.json`）、`scan-tenants.mjs`、`latest-spawn.mjs`、`smoke-func.mjs`、`scan-product-jobs.mjs`、`scan-classifier.mjs`、`scan-templates.mjs`、`classifier-real.mjs` | 只读；`smoke-func --paid` 与 `classifier-real` 会调用外部接口，前者生图计费 |
-| `scripts/release/` | 发布：`dev-apply.ps1`、`dev-head.ps1 -Installed <提交>`（只读，看 `dsh-dev` 比已装候选多了什么）、`cand-build.ps1`、`cand-install.ps1`、`cand-pack.mts`、`cand-assemble.mjs`（bundle 1.0.1，`cand-install.ps1` 调用的旧版）、`cand-assemble-fb.mjs`（bundle 1.0.2，含 feedback-ledger，2026-10-20 起线上用的版本）、`pin-vitest.cjs`、`cand-verify.mjs`、`seal-cand.mjs`、`seal-run.ps1 -Src -Rt -Gw [-LiveRt]`、`switch-repo-root.ps1` | **写操作，需要用户的发布命令**（`dev-head.ps1` 除外） |
+| `scripts/release/` | 发布：`dev-apply.ps1`、`dev-head.ps1 -Installed <提交>`（只读，看 `dsh-dev` 比已装候选多了什么）、`cand-build.ps1`、`cand-install.ps1`、`cand-pack.mts`、`cand-assemble.mjs`（`cand-install.ps1` 调用；bundle 版本沿用线上 bundle 自己的版本，安装脚本自动找线上 `tarballs\` 里唯一的 `baoluo-deployment-bundle-*.tgz`，2026-10-21 起不再写死 1.0.1）、`cand-assemble-fb.mjs`（含 feedback-ledger 的另一条装配路径，热修包装脚本 `rel-install` 用）、`pin-vitest.cjs`、`cand-verify.mjs`、`seal-cand.mjs`、`seal-run.ps1 -Src -Rt -Gw [-LiveRt]`、`switch-repo-root.ps1` | **写操作，需要用户的发布命令**（`dev-head.ps1` 除外） |
 | `scripts/release/examples/` | 2026-10-20 热修发布的三个包装脚本（`rel-install.example.ps1`、`overlay.example.ps1`、`switch.example.ps1`）。里面的 release 名和提交号都是 `<...>` 占位符，复制后改成本次的值；占位符没改完脚本会拒绝运行 | 写操作 |
 | `scripts/real-run/` | 商品套图真实出图工具（`pset-*`），见下文「商品套图真实出图」 | **会发起真实任务、会为已有用户生成一次性登录链接，只在用户点名时用** |
 
@@ -60,6 +60,12 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 ## A. 发布（只在用户下了发布命令后做）
 
 0. **更新日志核对（构建前必做）**：更新日志是打进客户端 bundle 的 `packages/client/ui-release-notes/src/notes/release-notes.json`，不跟服务器走，发布后再补就得再发一次。先看该文件里最新的已确认 `id` 是否覆盖本次发布（通常 = 发布当天日期，且条目包含上次发布之后的用户可见改动）。没覆盖就：按上次条目之后已合并的 PR 起草新条目，规则 = 每版 3–5 条、分「新功能 / 改进 / 修复」、大白话只写用户看得到的业务功能（不写 PR 号和实现）、`confirmed: true`；`en` 可省（schema 里是可选项，缺省回退中文）。把草稿给用户确认，确认后写进该文件并随发布提交一起构建。没有用户确认不要写入，也不要跳过这一步直接构建。
+   - **探针跟着功能走（同一份 PR 清单顺手过三个问题）**：核对脚本里「没有会直接报错」的部分不怕，「没有也照样 PASS」的部分才危险。所以对上次发布以来合并的每个 PR 问一遍，并把答案写成一行记进本次发布记录（例如「新入口：无 / 新上游或新 key：无 / 新必填配置：无」），这样「没检查」和「检查了没有」能看出区别：
+     1. **有没有新增或改名的入口？** 有 → 改 `scripts/verify/smoke-expect.json`，并同步到服务机。否则新入口消失了 `smoke-page` 也照样 PASS。
+     2. **有没有新接的上游或新 key（生图、视频、识别等厂商）？** 有 → 给 `scripts/verify/smoke-func.mjs` 加探针。否则 key 过期了照样 PASS。
+     3. **有没有新的必填配置项？** 有 → 给 `scripts/verify/scan-tenants.mjs` 加不变量。否则某个租户配错了查不出来。
+     改入口清单、探针或不变量的改动，和这次功能放在同一个 PR/提交里最好。
+   - 反过来，探针**失败**的那类（入口被删/改名、上游被换掉）会直接报错，到时改清单或探针即可，不用预先排查。
 1. 确认要发的提交（默认当前分支 HEAD）。**发布前先查线上漏掉的热修**：`git cherry -v <新提交> <线上 release 的提交>`，标 `+` 的是「线上有、新提交没有」的提交，直接从 main 打包会把它们弄丢（2026-10-14 的 image2 回归就是这样）。服务机没有 GitHub 凭据，代码要 bundle + scp 到服务机 `D:\hyk_sort\apps\dsh-dev`（脚本 `dev-apply.ps1`、`dev-head.ps1`）。先看 `dsh-dev` 的 HEAD 和 `D:\hyk_sort\releases\` 里是否已经有这个提交的候选目录（名字形如 `baoluo-dsh-runtime-<日期>-dev<sha>`），有且装好就复用，不要重建。
 2. 构建 → 安装 → 校验（都在 `C:\Users\AILAB\dsh-tmp\`）：`cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>`、`cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>`、`node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级；长任务用后台执行。安装如果被中断，必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。`npm` 在安装时报 `null (reading 'children')`，是种子 lock 里丢了嵌套的 vitest，给 `overrides` 钉住线上 runtime 的 vitest 版本。
 3. **封印（必做）**：先完成上面的正式配置核对。网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
@@ -68,6 +74,15 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
    封印后用 `node scripts\verify-management.mjs <rt> <gw> D:\hyk_sort\dsh-lan\config\gateway.config.yaml` 对线上配置再校验一次。封印后不要再改候选目录或网关策略文件。
 4. 切换：`switch-repo-root.ps1 -To <候选 release 目录>`（自动备份配置，只改 `harness.repoRoot`）。**配置改完在重启前不生效，但网关意外退出会拉起新版，所以马上通知用户重启。**
 5. 停下，告诉用户：在 Baoluo Console 重启 `dsh-gateway`（先停，确认 9090/9091 释放，再启动），并给出回滚方式（把 `repoRoot` 改回上一个 release，再重启）。
+
+### 常规发布的坑（2026-10-21 main `e9daf9b`，全程约 15 分钟 + 重启）
+
+- **更新日志会被测试锁死**：`ui-release-notes/tests/notes.client.spec.ts` 和 `overlay.client.spec.tsx` 写死了最新条目的 id 和文案，加新条目必须同步改这两个测试，再跑 `npx vitest run packages/client/ui-release-notes`。三个分组都是必填数组，没内容就写 `[]`（界面上空组不显示标题）。用户偏好：只写中文；「不要哪一条」是指删掉那一条，不是删掉整个分组。
+- **更新日志不在前端入口文件里**：在 `node_modules\@deepseek-ai\dsh-client-ui-release-notes\lib\client.js`，所以新包的入口 `index-*.js` 文件名和线上一样是正常的；核实时搜这个文件里的日期。
+- **cand-install 每次都会踩 vitest 坑**（10-20、10-21 连续两次）：npm 报 `Cannot read properties of null (reading 'children')`。release 目录里只剩 `package.json`、lock、`tarballs`，没有 `node_modules` 时，写一个续装脚本（`pin-vitest.cjs` → `npm install` → `cand-verify.mjs`）改写死的名字续装，约 2 分钟。`npm warn allow-scripts 6 packages` 历次都有，不是新问题。
+- **先看线上有没有别人挂着没重启的发布**：`release-check` 输出的 `repoRoot` 如果不是 9090 进程启动时的那一套、封印报 `file changed after export`、租户后端在 "another release"，多半是另一个会话已经切好但没重启。10-21 碰到的是另一套网关目录（Console `projects.yaml` 的 `dsh-gateway` cwd 已指过去，runtime 只是上一版的复制品）。这种情况新 runtime 要**对着 Console 里配的那个网关目录**封印，不是当前进程用的那个，并告诉用户这次重启会两套一起生效。
+- **防护钩子**：本机写出的脚本只要出现 `dsh-lan` 字样就会被拦，只读命令也一样。封印只碰 `releases\`，脚本里不要写配置路径；`verify-management` 对线上配置的校验和 `switch-repo-root` 等用户放行后一起跑（放行 30 分钟有效，被拦就停下等用户，不要拆字符串绕过）。
+- **回滚要分层说清楚**：只退 runtime = `switch-repo-root.ps1 -To <上一个 runtime release>`；如果这次重启同时带上了别的会话切好的网关目录，要连网关一起退，还得把 Console 里 `dsh-gateway` 的 cwd 改回上一个网关目录，runtime 也改回与之配套的那个。具体目录名以 `release-check.ps1` 当时输出和发布记录为准，不要抄旧的。
 
 ### 热修发布（只送几个修复提交，不带 main 上还没发过的提交）
 
@@ -91,6 +106,8 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 6. `node scan-classifier.mjs --days=3`：真实任务里整品识别的 `classified / unknown / badJson` 计数，**`badJson` > 0 就要汇报**。
 
 网关启动时间取 9090 监听进程的 `StartTime`（服务机本地时间，换算成 UTC 再传给 `--since`/`--release`）。
+
+**子代理可以做的**（用户 2026-10-20 定：能省就用）：构建核对脚本、调研新探针时，只读的代码查证可以并行派 Haiku（`Explore` 型），每个只查一个具体问题，brief 里写清文件范围和「不要运行、不要碰服务机、不要打印密钥」。**子代理的结论只是线索，关键点必须自己对着代码核实**（10-20 实例：一份报告漏了 `generatePath` 是配置项，一份说详情能只出 1 页其实只在测试 harness 里成立，两份对同一件事结论相反）。
 
 商品套图真实出图（主图+SKU、详情图）**不在每次发布的固定流程里**：花钱、占 GPU、产物落在待审目录，只在用户点名要跑时做。
 

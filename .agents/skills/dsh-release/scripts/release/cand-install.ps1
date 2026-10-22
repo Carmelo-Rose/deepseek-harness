@@ -28,8 +28,10 @@ try {
   Step 'pack dsh + vendor + native workspace' { & "$Work\node_modules\.bin\tsx.cmd" "$tmp\cand-pack.mts" "$Rel\tarballs" }
 } finally { Pop-Location }
 
+$liveBundle = @(Get-ChildItem "$LiveRel\tarballs" -Filter 'baoluo-deployment-bundle-*.tgz')
+if ($liveBundle.Count -ne 1) { throw "expected exactly one deployment bundle in $LiveRel\tarballs, found $($liveBundle.Count)" }
 Step 'assemble package.json + bundle + seeded lock' {
-  node "$tmp\cand-assemble.mjs" $Rel "$LiveRel\tarballs\baoluo-deployment-bundle-1.0.1.tgz" "$LiveRel\package-lock.json"
+  node "$tmp\cand-assemble.mjs" $Rel $liveBundle[0].FullName "$LiveRel\package-lock.json"
 }
 
 Push-Location $Rel

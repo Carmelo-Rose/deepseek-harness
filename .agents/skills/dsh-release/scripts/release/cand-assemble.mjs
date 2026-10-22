@@ -24,13 +24,14 @@ function run(command, args, cwd) {
 }
 
 // 1. the deployment bundle
-const BUNDLE_VERSION = '1.0.1'
 const scratch = mkdtempSync(join(tmpdir(), 'cand-bundle-'))
 try {
   cpSync(resolve(liveBundleArg), join(scratch, 'live.tgz'))
   run('tar', ['-xzf', 'live.tgz'], scratch)
   const manifestPath = join(scratch, 'package', 'package.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  // keep the live bundle's own version: only its business-package pins change, and a hardcoded number went stale (1.0.1 -> 1.0.2)
+  const BUNDLE_VERSION = manifest.version
   for (const name of Object.keys(manifest.dependencies ?? {})) {
     const next = versionOf.get(name)
     if (next === undefined) throw new Error(`bundle depends on ${name}, which this checkout does not pack`)
