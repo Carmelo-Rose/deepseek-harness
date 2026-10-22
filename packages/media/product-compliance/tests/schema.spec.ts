@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { complianceAssetSchema, complianceQuerySchema, complianceReportSchema, complianceStartSchema } from '../src/schema.ts'
+
+describe('compliance wire and durable parsing', () => {
+  it('retains uploaded receipt identities and confirmed sections without accepting Host paths', () => {
+    expect(complianceStartSchema.parse({ source: { kind: 'materials', grouping: 'subfolders', text: '名创', name: '样品',
+      files: [{ receiptId: 'receipt', relativePath: 'A/1.png', part: 'main' }] }, partOverrides: [{ relativePath: 'A/1.png', part: 'detail' }] }))
+      .toMatchObject({ source: { files: [{ receiptId: 'receipt', relativePath: 'A/1.png' }] } })
+    expect(complianceStartSchema.safeParse({ source: { kind: 'drive', rootId: 'p', relativePath: '', grouping: 'single', path: '/private' } }).success).toBe(false)
+    expect(complianceQuerySchema.safeParse({ reportId: 'bad-id', owner: 'other-session' }).success).toBe(false)
+    expect(complianceStartSchema.parse({ source: { kind: 'session', attachmentIds: ['image'], grouping: 'single' } }).source.kind).toBe('session')
+    expect(complianceQuerySchema.parse({ reportId: '07e95adc-6199-4ff8-8548-690058d7515f', productId: 'product' }).productId).toBe('product')
+  })
+
+  it('reads located persisted findings and refuses unknown persisted fields', () => {
+    const asset = complianceAssetSchema.parse({ id: 'image', kind: 'image', part: 'main', relativePath: 'A/1.png',
+      file: { attachmentId: 'attachment', name: '1.png', bytes: 12 }, width: 1, height: 1 })
+    const report = { version: 1, id: '07e95adc-6199-4ff8-8548-690058d7515f', owner: 'session', createdAt: 1, updatedAt: 2,
+      rulesVersion: 'test', model: 'fixture', state: 'completed', products: [{ id: 'product', name: 'A', state: 'completed',
+        assets: [asset], coverage: [{ part: 'main', status: 'complete' }], findings: [{ id: 'finding', ruleId: 'other-brand',
+          status: 'suspected', summary: '待核验', suggestion: '复核', evidence: { assetId: 'image', quote: '其他品牌', location: 'A/1.png',
+            box: { x: 0, y: 0, width: 1, height: 1 } } }] }] }
+    expect(complianceReportSchema.parse(report).products[0]?.findings[0]?.evidence.assetId).toBe('image')
+    expect(complianceReportSchema.safeParse({ ...report, secret: 'not retained' }).success).toBe(false)
+  })
+})

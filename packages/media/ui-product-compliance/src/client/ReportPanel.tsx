@@ -1,5 +1,5 @@
 /** Resource-backed report reading, original evidence, and user-triggered follow-ups. */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button, IconLoadingOutlineRegular, ImageLightbox, Modal, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
@@ -42,6 +42,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
   const [status, setStatus] = useState('')
   const [ruleId, setRuleId] = useState('')
   const [pending, setPending] = useState(false)
+  const mutation = useRef(false)
   const [loginOpen, setLoginOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [preview, setPreview] = useState<ComplianceAssetId | null>(null)
@@ -50,7 +51,8 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
   const report = resource.value
   const notify = (text: string): void => { setNotice(current => ({ seq: (current?.seq ?? 0) + 1, text })) }
   const run = async (operation: () => Promise<void>): Promise<void> => {
-    if (pending) return
+    if (mutation.current) return
+    mutation.current = true
     setPending(true)
     try {
       await operation()
@@ -58,7 +60,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
     } catch (error) {
       // Failed controls retain the complete saved report on screen.
       notify(error instanceof ComplianceActionError ? error.message : t('operationFailed'))
-    } finally { setPending(false) }
+    } finally { mutation.current = false; setPending(false) }
   }
   const ask = (text: string): void => { if (prefill(sessionId, text) === 'occupied') notify(t('draftOccupied')) }
 
@@ -81,7 +83,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
     return source !== undefined && /(?:^|\.)(?:taobao|tmall)\.com$/.test(new URL(source).hostname)
   })
   const nextAction = report.state === 'running' ? t('progressHint') : report.state === 'awaiting-user' ? t('loginNext')
-    : hasUnfinished ? t('unfinishedHint') : counts.issue + counts.suspected > 0 ? t('reviewNext') : t('evidenceNext')
+    : hasUnfinished ? t('unfinishedHint') : null
 
   return <section className={css.report} aria-busy={pending}>
     <header className={css.reportHeader}>
@@ -95,7 +97,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
       </div>
     </header>
     <section className={css.statusPanel} aria-label={t(`state.${report.state}`)}>
-      <div role="status" aria-atomic="true"><h3>{t(`state.${report.state}`)}</h3><p>{nextAction}</p></div>
+      <div role="status" aria-atomic="true"><h3>{t(`state.${report.state}`)}</h3>{nextAction !== null && <p>{nextAction}</p>}</div>
       <div className={css.actions}>
         {report.state === 'awaiting-user' && <Button variant="primary" size="sm" disabled={pending} onClick={() => { setLoginOpen(true) }}>{t('login')}</Button>}
         {!active && hasUnfinished && <Button variant="primary" size="sm" disabled={pending} onClick={() => { void run(async () => { await api.resume(sessionId, { reportId }) }) }}>{t('resume')}</Button>}
@@ -122,8 +124,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
           <summary><span className={css.productName}>{product.name}</span><span className={css.hint}>{t(`state.${product.state}`)}</span>
             <span className={css.productSummary}>{t('productCounts', { issue: productCounts.issue, suspected: productCounts.suspected, pending: productCounts['needs-evidence'], unchecked: productCounts.unchecked })}</span></summary>
           <div className={css.productDetails}>
-            {checkedClean && <p className={css.hint}><span>{t('noFindings')}</span><br />
-              <span>{t('checkedScope', { pending: productCounts['needs-evidence'], unchecked: productCounts.unchecked })}</span></p>}
+            {checkedClean && <p className={css.hint}>{t('noFindings')}</p>}
             {incomplete && <p className={css.warning}>{t('incompleteCoverage')}</p>}
             <div className={css.actions}>{source !== undefined && <a href={source} target="_blank" rel="noreferrer">{t('source')}</a>}
               <Button size="sm" onClick={() => { ask(t('promptProduct', { reportId, productId: product.id, name: product.name })) }}>{t('askProduct')}</Button></div>

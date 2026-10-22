@@ -4,8 +4,8 @@ import sharp from 'sharp'
 import ExcelJS from 'exceljs'
 import { strToU8, zipSync } from 'fflate'
 import type { AttachmentId, FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
-import { normalizeMaterialPath, prepareMaterials, type ComplianceMaterialIO } from '../src/materials.ts'
-import type { ComplianceLimits, ComplianceMaterialFile } from '../src/types.ts'
+import { materialCoverage, normalizeMaterialPath, prepareMaterials, type ComplianceMaterialIO } from '../src/materials.ts'
+import type { ComplianceAssetId, ComplianceLimits, ComplianceMaterialFile } from '../src/types.ts'
 
 const limits: ComplianceLimits = {
   maxProducts: 10, maxFiles: 100, maxFileBytes: 1_000_000, maxTotalBytes: 5_000_000,
@@ -200,6 +200,96 @@ describe('product compliance material intake', () => {
       { ...fixture.io, saveFile: async () => { throw new Error('/private/host/secret-path') } }, limits, signal())
     expect(failed?.assets[0]?.unavailableReason).not.toContain('/private/')
     expect(failed?.assets[0]?.unavailableReason).toContain('文件存储失败')
+  })
+
+  it('retains UTF-16BE lines, blank-cell locations, inferred SKU roles and oriented JPEG dimensions', async () => {
+    const fixture = memoryFiles()
+    const text = Buffer.from('\ufeff名创\n\n正文', 'utf16le').swap16()
+    const image = await sharp({ create: { width: 8, height: 12, channels: 3, background: 'white' } }).jpeg().withMetadata({ orientation: 6 }).toBuffer()
+    const products = await prepareMaterials([await fixture.file('sku/1.jpg', image), await fixture.file('文案.md', text)], 'subfolders', fixture.io, limits, signal())
+    expect(products.map(product => product.name)).toEqual(['sku', '根目录素材'])
+    expect(products[0]?.assets[0]).toMatchObject({ part: 'sku', width: 12, height: 8, mediaType: 'image/jpeg' })
+    expect(products[1]?.assets[0]?.texts).toEqual([{ text: '名创', location: 'L1' }, { text: '正文', location: 'L3' }])
+    expect(normalizeMaterialPath('A//text.txt')).toBe('A/text.txt')
+  })
+
+  it('reads workbook cells without omissions and rejects expanded internal members above their budget', async () => {
+    const fixture = memoryFiles()
+    const workbook = new ExcelJS.Workbook()
+    workbook.addWorksheet('参数').getCell('A1').value = '棉'.repeat(2000)
+    const data = new Uint8Array(await workbook.xlsx.writeBuffer())
+    const file = await fixture.file('参数.xlsx', data)
+    const [readable] = await prepareMaterials([file], 'single', fixture.io, limits, signal())
+    expect(readable?.assets[0]?.texts?.[0]?.location).toBe('参数!A1')
+    expect(readable?.assets[0]?.unavailableReason).toBeUndefined()
+    const [limited] = await prepareMaterials([file], 'single', fixture.io, { ...limits, maxTextCharacters: 100 }, signal())
+    expect(limited?.assets[0]?.unavailableReason).toBe('文字内容超限')
+    const [internal] = await prepareMaterials([file], 'single', fixture.io, { ...limits, maxFileBytes: data.length }, signal())
+    expect(internal?.assets[0]?.kind).toBe('unsupported')
+  })
+
+  it('does not trust a file reference byte count and rejects a non-raster payload using an image suffix', async () => {
+    const fixture = memoryFiles()
+    const input = await fixture.file('text.txt', strToU8('longer than declared'))
+    const [product] = await prepareMaterials([{ ...input, file: { ...input.file!, bytes: 1 } }], 'single', fixture.io, { ...limits, maxFileBytes: 5 }, signal())
+    expect(product?.assets[0]?.unavailableReason).toBe('文件大小超限')
+    const gif = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).gif().toBuffer()
+    const [wrongType] = await prepareMaterials([await fixture.file('fake.png', gif)], 'single', fixture.io, limits, signal())
+    expect(wrongType?.assets[0]?.kind).toBe('unsupported')
+  })
+
+  it('preserves archive parent paths and roles while skipping directory-only entries', async () => {
+    const fixture = memoryFiles()
+    const archive = zipSync({ 'A/': new Uint8Array(), 'A/text.txt': strToU8('正文'), 'A/nested.zip': strToU8('ignored') })
+    const input = await fixture.file('batch/选取.zip', archive)
+    const [product] = await prepareMaterials([{ ...input, part: 'detail' }], 'single', fixture.io, limits, signal())
+    expect(product?.assets.map(asset => asset.relativePath)).toEqual(['batch/A/text.txt', 'batch/A/nested.zip'])
+    expect(product?.assets.every(asset => asset.part === 'detail')).toBe(true)
+    expect(product?.coverage.find(item => item.part === 'detail')?.status).toBe('partial')
+    const [large] = await prepareMaterials([{ relativePath: 'large.zip', file: { attachmentId: 'large' as AttachmentId, name: 'large.zip', bytes: limits.maxFileBytes + 1 } }], 'single', fixture.io, limits, signal())
+    expect(large?.assets[0]?.unavailableReason).toBe('ZIP文件大小超限')
+  })
+
+  it('stops a batch when expanded files exhaust file or total admission limits', async () => {
+    const fixture = memoryFiles()
+    const files = [await fixture.file('one.zip', zipSync({ 'a.txt': strToU8('a') })), await fixture.file('two.zip', zipSync({ 'b.txt': strToU8('b') }))]
+    await expect(prepareMaterials(files, 'single', fixture.io, { ...limits, maxFiles: 2, maxTotalBytes: files.reduce((sum, file) => sum + file.file!.bytes, 0) }, signal())).resolves.toHaveLength(1)
+    const archive = await fixture.file('files.zip', zipSync({ 'a.txt': strToU8('a'.repeat(300)), 'b.txt': strToU8('b'.repeat(300)) }))
+    await expect(prepareMaterials([archive], 'single', fixture.io, { ...limits, maxTotalBytes: 500 }, signal())).rejects.toThrow('总大小超限')
+  })
+
+  it.each(['missing-end', 'disk', 'disk-start', 'count', 'zip64', 'count-limit', 'directory-length', 'central-signature', 'central-short', 'name-length', 'duplicate', 'extra-directory', 'local-name', 'unfinished', 'short-size', 'compression'] as const)('rejects ZIP structure defect %s before treating its contents as checked', async (defect) => {
+    const fixture = memoryFiles()
+    let archive = Buffer.from(zipSync({ 'a.txt': strToU8('payload'), 'b.txt': strToU8('second') }))
+    const central = archive.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
+    const end = archive.length - 22
+    if (defect === 'missing-end') archive = archive.subarray(0, end)
+    if (defect === 'disk') archive.writeUInt16LE(1, end + 4)
+    if (defect === 'disk-start') archive.writeUInt16LE(1, end + 6)
+    if (defect === 'count') archive.writeUInt16LE(1, end + 8)
+    if (defect === 'zip64') { archive.writeUInt16LE(0xffff, end + 8); archive.writeUInt16LE(0xffff, end + 10) }
+    if (defect === 'directory-length') archive.writeUInt32LE(1, end + 12)
+    if (defect === 'central-signature') archive[central] = 0
+    if (defect === 'central-short') { archive.writeUInt32LE(10, end + 12); archive.writeUInt32LE(end - 10, end + 16) }
+    if (defect === 'name-length') archive.writeUInt16LE(0xffff, central + 28)
+    if (defect === 'duplicate') { const second = archive.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), central + 4); archive.write('a.txt', second + 46) }
+    if (defect === 'extra-directory') { archive.writeUInt16LE(1, end + 8); archive.writeUInt16LE(1, end + 10) }
+    if (defect === 'local-name') archive.write('c.txt', 30)
+    if (defect === 'unfinished') { archive[0] = 0; archive[archive.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), 4)] = 0 }
+    if (defect === 'short-size') archive.writeUInt32LE(100, central + 24)
+    if (defect === 'compression') archive.writeUInt16LE(99, 8)
+    const [product] = await prepareMaterials([await fixture.file('broken.zip', archive)], 'single', fixture.io,
+      { ...limits, maxFiles: defect === 'count-limit' ? 1 : limits.maxFiles }, signal())
+    expect(product?.assets.at(-1)?.kind).toBe('unsupported')
+    expect(product?.findings.at(-1)?.status).toBe('unchecked')
+  })
+
+  it('distinguishes wholly missing, partial and complete confirmed sections', () => {
+    const asset = { id: 'a' as ComplianceAssetId, relativePath: 'main.png', kind: 'image' as const, part: 'main' as const }
+    expect(materialCoverage([asset]).find(item => item.part === 'main')?.status).toBe('complete')
+    expect(materialCoverage([asset, { ...asset, id: 'b' as ComplianceAssetId, kind: 'unsupported' }]).find(item => item.part === 'main')?.status).toBe('partial')
+    expect(materialCoverage([{ ...asset, unavailableReason: '部分文字未读取' }]).find(item => item.part === 'main')?.status).toBe('partial')
+    expect(materialCoverage([]).every(item => item.status === 'missing')).toBe(true)
   })
 })
 

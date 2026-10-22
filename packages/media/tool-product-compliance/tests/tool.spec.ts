@@ -78,6 +78,16 @@ describe('product_compliance_check schema', () => {
     expect(schema).toBeDefined()
     expect(ctx.tools.schemas().map(schema => schema.name)).toContain('product_compliance_report')
   })
+
+  it.each([
+    ['product_compliance_check', '商品违禁检测'], ['product_compliance_report', '检测报告'],
+  ])('presents %s as a compact card with its rendered result', (name, title) => {
+    const tool = ctx.tools.get(name)
+    const content = [{ type: 'text' as const, text: '报告内容' }]
+    const args = name === 'product_compliance_report' ? { reportId: REPORT } : {}
+    expect(tool?.presentCall?.(args)).toMatchObject({ card: 'generic', title })
+    expect(tool?.presentResult?.(args, { content, isError: false })).toEqual({ card: 'generic', title, content })
+  })
 })
 
 describe('product_compliance_check is HMR-safe', () => {
@@ -92,6 +102,12 @@ describe('product_compliance_check is HMR-safe', () => {
 })
 
 describe('product_compliance_report saved output', () => {
+  it('omits an oversized product while retaining its total count', async () => {
+    inspection.report.mockResolvedValue(savedReport([{ ...product(1, []), name: '商品'.repeat(2000) }]))
+    const output = projection(await execute('product_compliance_report', { reportId: REPORT }))
+    expect(output.value).toMatchObject({ totalProducts: 1, truncated: true, products: [] })
+    expect(Buffer.byteLength(output.text, 'utf8')).toBeLessThanOrEqual(MAX_REPORT_BYTES)
+  })
   it('counts UTF-8 bytes including truncation metadata for a single oversized finding', async () => {
     const quote = '功能证明🧣'.repeat(100)
     inspection.report.mockResolvedValue(savedReport([product(1, [finding('large-finding', quote)])]))
@@ -149,6 +165,17 @@ describe('product_compliance_report saved output', () => {
 
 describe('product compliance request ownership and sources', () => {
   it.each([
+    { args: { rootId: 'p', relativePath: '商品' }, source: { kind: 'drive', rootId: 'p', relativePath: '商品', grouping: 'single' } },
+    { args: { rootId: 'z', relativePath: '', grouping: 'subfolders' }, source: { kind: 'drive', rootId: 'z', relativePath: '', grouping: 'subfolders' } },
+    { args: { text: 'MINISO' }, source: { kind: 'session', attachmentIds: [], grouping: 'single', text: 'MINISO' } },
+    { args: { attachmentIds: ['owned-image'], name: '棉帽', grouping: 'subfolders' }, source: { kind: 'session', attachmentIds: ['owned-image'], grouping: 'subfolders', name: '棉帽' } },
+  ])('forwards the selected source and explicit grouping ($args)', async ({ args, source }) => {
+    expect(await execute('product_compliance_check', args)).toMatchObject({ isError: false })
+    expect(inspection.start).toHaveBeenCalledWith(owner, { source }, expect.any(AbortSignal))
+  })
+
+  it.each([
+    {},
     { urls: ['https://item.taobao.com/item.htm?id=123'], text: '素材' },
     { urls: ['https://item.taobao.com/item.htm?id=123'], rootId: 'p', relativePath: '商品' },
     { attachmentIds: ['attachment-one'], rootId: 'z', relativePath: '商品' },

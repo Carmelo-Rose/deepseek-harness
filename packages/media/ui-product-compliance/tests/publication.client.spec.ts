@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session/types'
 import {
-  ConversationNodeAssembler, type ConversationViewDefinition, type ConversationViewNode,
+  ConversationNodeAssembler, type ConversationNodeContext, type ConversationStartMatch,
+  type ConversationViewDefinition, type ConversationViewNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { CompliancePublished, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { reportDefinition } from '../src/client/report-definition.ts'
@@ -66,4 +67,18 @@ describe('durable report publication', () => {
     expect(nodes[0]).toMatchObject({ id: REPORT, anchorSeq: 1, data: { state: 'cancelled' } })
     expect(nodes[1]).toMatchObject({ id: other, anchorSeq: 2, data: { state: 'running' } })
   })
+  it('ignores unrelated events and withholds incomplete report contexts', () => {
+    const unrelated: SessionEvent<'turn/start'> = { seq: SessionSeq(1), time: 1, type: 'turn/start', data: { turn: 1 } }
+    const match: ConversationStartMatch = { event: unrelated, role: 'start', location: { kind: 'session' } }
+    const context: ConversationNodeContext<CompliancePublished> = { key: 'report', kind: 'product-compliance', id: REPORT,
+      matches: [], start: undefined, state: undefined, current: new Map(),
+    }
+    expect(reportDefinition.match(unrelated)).toBeNull()
+    expect(reportDefinition.buildViewNode?.(context)).toBeNull()
+    expect(reportDefinition.buildViewNode?.({ ...context, start: match })).toBeNull()
+    expect(() => reportDefinition.start(context, match, { previous: () => undefined })).toThrow('unexpected publication')
+    const state = publication(2, 'completed').data
+    expect(reportDefinition.update({ ...context, state }, match)).toBe(state)
+  })
+
 })

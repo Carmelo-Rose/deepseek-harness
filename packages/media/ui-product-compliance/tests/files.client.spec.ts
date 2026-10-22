@@ -38,7 +38,7 @@ describe('directory drops', () => {
       [directory('P1', [[fileEntry('same.png', first)]])],
       [directory('P2', [[fileEntry('same.png', second)]])],
     ])
-    expect(await droppedFiles(transfer([root, null]), 10)).toEqual([
+    expect(await droppedFiles(transfer([null, root]), 10)).toEqual([
       { file: first, relativePath: 'batch/P1/same.png' },
       { file: second, relativePath: 'batch/P2/same.png' },
     ])
@@ -66,4 +66,10 @@ describe('directory drops', () => {
     const root = directory('batch', [[fileEntry('broken.png', new File([], 'broken.png'), new DOMException('unreadable', 'NotReadableError'))]])
     await expect(droppedFiles(transfer([root]), 10)).rejects.toThrow('unreadable')
   })
+  it('retains valid files around entries that expose neither native entry type', async () => {
+    const unknown = { name: 'unsupported', isFile: false, isDirectory: false } as FileSystemEntry
+    const root = directory('batch', [[unknown, fileEntry('ok.png', new File([], 'ok.png'))]])
+    expect((await droppedFiles(transfer([root]), 10)).map(item => item.relativePath)).toEqual(['batch/ok.png'])
+  })
+
 })

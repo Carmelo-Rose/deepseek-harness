@@ -426,9 +426,10 @@ Shared business service for direct Web interactions and model-facing tools.
 
 /**
  * Read only a report owned by the receiving Session; optional filters do not call the model.
+ * Running rows without a live execution or admission are exposed as interrupted.
  * @param agent - receiving Agent.
  * @param request - report and optional product/rule selectors.
- * @returns persisted evidence and coverage.
+ * @returns persisted evidence and coverage with the current execution state.
  */
 @Remote('report') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>
 

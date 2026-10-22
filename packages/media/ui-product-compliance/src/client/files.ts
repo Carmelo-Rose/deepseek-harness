@@ -57,6 +57,9 @@ export async function droppedFiles(transfer: DataTransfer, maxFiles: number): Pr
       for (const child of batch) await visit(child, `${relativePath}/`)
     }
   }
-  for (const entry of entries) if (entry !== null) await visit(entry, '')
+  for (const entry of entries) {
+    if (entry === null) continue
+    await visit(entry, '')
+  }
   return output
 }

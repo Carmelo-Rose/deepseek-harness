@@ -34,7 +34,7 @@ Mount the service with its [Web overlay](../../../apps/cli/config/examples/produ
 | `browserProfileDir` | omitted | Absolute, tenant-private directory reserved for the inspection browser; required for listing collection. |
 | `limits` | Loader defaults | Bounded files, products, bytes, text, pixels and overlapping image tiles. |
 
-See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-product-compliance) for all fields. Every Remote operation is Agent-scoped. Upload receipts and Session attachments are resolved only under that receiving Agent; report and evidence reads additionally require the report's original Session.
+See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-product-compliance) for all fields. Every Remote operation is Agent-scoped. Upload receipts and Session attachments are resolved only under that receiving Agent; report and evidence reads additionally require the report's original Session. Unnamed Session images receive a safe display filename while retaining their attachment identity.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -42,9 +42,9 @@ See the generated [configuration catalog](../../../docs/config-catalog.md#deepse
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-Uploads, safe ZIP expansion and read-only source snapshots share one material parser. Raw source files and model image tiles are immutable attachments. Recognition is reused within one batch; each product receives its own contextual assessment. Reports live in the `product_compliance` storage domain. Exact model inputs are flushed to the Session before transmission, and original responses are retained separately. Running reports found when storage opens become interrupted; continuation checks unfinished products without replacing committed results.
+Uploads, safe ZIP expansion and read-only source snapshots share one material parser. Raw source files and model image tiles are immutable attachments. Recognition is reused within one batch; each product receives its own contextual assessment. Reports live in the `product_compliance` storage domain. Exact model inputs are flushed to the Session before transmission, and original responses are retained separately. Reports without a live execution or admission appear interrupted, including after storage recovers; continuation checks unfinished products without replacing committed results. Cancellation during admission prevents the background job from starting.
 
-The tenant-private Chromium context retains login state across tasks. Only one report holds it at a time. Manual login uses transient binary frames and enumerated input operations; passwords, verification codes, cookies and login screenshots are excluded from inspection events, attachments and reports. Source navigation and browser downloads reject private-network destinations.
+The tenant-private Chromium context retains login state across tasks. Only one report holds it at a time. Control acquisition and input finish before that report releases the browser. Manual login uses transient binary frames and enumerated input operations; passwords, verification codes, cookies and login screenshots are excluded from inspection events, attachments and reports. Source navigation and browser downloads reject private-network destinations.
 
 </details>
 

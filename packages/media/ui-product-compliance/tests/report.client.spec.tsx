@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /** Report filters and follow-ups never submit a replacement inspection. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
 import { prefillQuestion } from '../src/client/prefill.ts'
-import { filteredFindings, productUrl } from '../src/client/report-view.ts'
-import { parseReportAddress, reportAddress } from '../src/client/api.ts'
+import { filteredFindings, productUrl, ruleLabel } from '../src/client/report-view.ts'
+import { ComplianceActionError, parseReportAddress, reportAddress } from '../src/client/api.ts'
 import { ASSET, PRODUCT, REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 import { imageAddress } from '../src/client/report-resource.ts'
 
@@ -19,7 +19,8 @@ function reportReader(value: ComplianceReport | undefined, status: ResourceSnaps
   function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
   function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
     reads(address)
-    return { status, value, failure: undefined }
+    return { status: address.includes('product-compliance-asset') ? 'failed' : status,
+      value: address.includes('product-compliance-asset') ? undefined : value, failure: undefined }
   }
   return { useResource, reads }
 }
@@ -122,7 +123,8 @@ describe('saved reports', () => {
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(screen.getByText('已检内容未发现问题')).toBeTruthy()
-    expect(screen.getByText('已检结果不代表整体通过；待核验 3 项，未检测 1 项。')).toBeTruthy()
+    expect(screen.getByText('待核验需补证，未检测需补查；不代表整体通过')).toBeTruthy()
+    expect(screen.getByText('问题 0 · 疑似 0 · 待核验 3 · 未检测 1')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'price-floor待核验' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'approval-status待核验' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'parameter-accuracy待核验' })).toBeTruthy()
@@ -130,7 +132,8 @@ describe('saved reports', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'unchecked' } })
     expect(screen.queryByRole('heading', { name: 'price-floor待核验' })).toBeNull()
     expect(screen.getByText('已检内容未发现问题')).toBeTruthy()
-    expect(screen.getByText('已检结果不代表整体通过；待核验 3 项，未检测 1 项。')).toBeTruthy()
+    expect(screen.getByText('待核验需补证，未检测需补查；不代表整体通过')).toBeTruthy()
+    expect(screen.getByText('问题 0 · 疑似 0 · 待核验 3 · 未检测 1')).toBeTruthy()
     expect(api.start).not.toHaveBeenCalled()
   })
 
@@ -163,6 +166,8 @@ describe('saved reports', () => {
     expect(filteredFindings(report, PRODUCT, 'issue', 'other-brand').map(row => row.finding.id)).toEqual(['finding-one'])
     expect(filteredFindings(report, PRODUCT, 'needs-evidence', '').map(row => row.finding.id)).toEqual(['finding-two'])
     expect(filteredFindings(report, 'missing-product', '', '')).toEqual([])
+    expect(productUrl('not a URL')).toBeUndefined()
+    expect(ruleLabel('future-rule', t)).toBe('其他内容检查')
     expect(productUrl('javascript:alert(1)')).toBeUndefined()
     expect(productUrl('https://user:secret@example.com/')).toBeUndefined()
     expect(productUrl('https://item.taobao.com/item.htm?id=123')).toBe('https://item.taobao.com/item.htm?id=123')
@@ -314,6 +319,105 @@ describe('saved reports', () => {
     expect(api.start).not.toHaveBeenCalled()
   })
 
+
+  it('shows loading, product filtering, and saved source failures without losing image evidence', async () => {
+    const first = report.products[0]!
+    const second = { ...first, id: 'second-product' as typeof first.id, name: 'P2', findings: [] }
+    const saved = { ...report, products: [{ ...first, error: '读取失败详情',
+      assets: first.assets.map(asset => ({ ...asset, unavailableReason: '原图未取得' })),
+      findings: first.findings.map(finding => ({ ...finding,
+        evidence: { ...finding.evidence, box: { x: 1, y: 2, width: 3, height: 4 } },
+      })),
+    }, second] }
+    const api = makeApi(), prefill = vi.fn(() => 'filled' as const)
+    const loading = reportReader(undefined, 'loading')
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={prefill} useResource={loading.useResource} t={t} />)
+    expect(screen.getByRole('status', { name: '正在读取' })).toBeTruthy()
+    const reader = reportReader(saved)
+    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={prefill} useResource={reader.useResource} t={t} />)
+    fireEvent.change(screen.getByRole('combobox', { name: '筛选商品' }), { target: { value: second.id } })
+    expect(screen.queryByText('发现其他品牌信息')).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: '筛选商品' }), { target: { value: first.id } })
+    fireEvent.click(screen.getByText('素材与采集范围'))
+    expect(screen.getByText('原图未取得')).toBeTruthy()
+    fireEvent.click(screen.getByText('查看失败详情'))
+    expect(screen.getByText('读取失败详情')).toBeTruthy()
+    fireEvent.click(screen.getAllByText('查看证据与位置')[0]!)
+    expect(screen.getAllByText('原图位置：x 1，y 2，宽 3，高 4').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getAllByRole('button', { name: '查看原图' }).at(-1)!)
+    expect(screen.getByRole('alert').textContent).toContain('原图读取失败，请重试')
+    fireEvent.click(screen.getByRole('button', { name: '关闭原图' }))
+    fireEvent.click(screen.getByText('检测详情'))
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
+    expect(reader.reads).toHaveBeenCalledWith(reportAddress(SESSION, REPORT) + '?refresh=1')
+  })
+
+  it('keeps the evidence loading state visible until its source becomes available', () => {
+    const reads = vi.fn()
+    function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
+    function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
+      reads(address)
+      return { status: 'loading', value: address.includes('product-compliance-asset') ? undefined : report, failure: undefined }
+    }
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getAllByRole('button', { name: '查看原图' }).at(-1)!)
+    expect(screen.getByRole('status', { name: '正在读取' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '关闭原图' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('contains a localized control error and lets its notice expire', async () => {
+    const reader = reportReader({ ...report, state: 'running' })
+    const api = makeApi({ cancel: vi.fn().mockRejectedValue(new ComplianceActionError('本地操作提示')) })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByRole('button', { name: '停止检测' }))
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByText('本地操作提示')).toBeTruthy()
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(screen.queryByText('本地操作提示')).toBeNull()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('cancels sign-out from either dialog control without changing the tenant browser', () => {
+    const reader = reportReader({ ...report, products: report.products.map(product => ({ ...product, sourceUrl: 'https://item.taobao.com/item.htm?id=1' })) })
+    const api = makeApi()
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
+    fireEvent.click(screen.getByText('检测详情'))
+    fireEvent.click(screen.getByRole('button', { name: '退出淘宝账号' }))
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    fireEvent.click(screen.getByRole('button', { name: '退出淘宝账号' }))
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(api.logout).not.toHaveBeenCalled()
+  })
+
+  it('closes verification without resuming, and resumes only after a later completed verification', async () => {
+    const reader = reportReader({ ...report, state: 'awaiting-user' })
+    const api = makeApi({ takeControl: vi.fn(async () => ({ controlId: 'control' as import('@deepseek-ai/dsh-product-compliance/types').ComplianceControlId })),
+      browserFrame: vi.fn(async () => ({ data: new Uint8Array([1]), width: 100, height: 100, hostname: 'taobao.com' })),
+      releaseControl: vi.fn(async () => ({ ok: true as const })),
+    })
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL(): string { return 'blob:verification' }
+      static override revokeObjectURL(): void {}
+    })
+    try {
+      render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
+      fireEvent.click(screen.getByRole('button', { name: '完成淘宝登录或验证' }))
+      await screen.findByRole('img', { name: '淘宝登录页面' })
+      fireEvent.click(screen.getAllByRole('button', { name: '关闭' })[0]!)
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+      expect(api.resume).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: '完成淘宝登录或验证' }))
+      await screen.findByRole('img', { name: '淘宝登录页面' })
+      fireEvent.click(screen.getByRole('button', { name: '已完成验证，继续检测' }))
+      await waitFor(() => { expect(api.resume).toHaveBeenCalledWith(SESSION, { reportId: REPORT }) })
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it.each([
     { draft: 'existing draft', attachmentIds: [], phase: 'plain' as const, focus: null },
     { draft: '', attachmentIds: ['image' as never], phase: 'plain' as const, focus: null },
@@ -337,4 +441,16 @@ describe('saved reports', () => {
     expect(parseReportAddress('dsh-resource://product-compliance/session/%2fetc%2fpasswd')).toBeUndefined()
     expect(parseReportAddress('dsh-resource://product-compliance/session/%')).toBeUndefined()
   })
+  it('admits one report mutation before React commits the disabled controls', async () => {
+    let finish: ((value: { cancelled: boolean }) => void) | undefined
+    const api = makeApi({ cancel: vi.fn(async () => await new Promise<{ cancelled: boolean }>((resolve) => { finish = resolve })) })
+    const reader = reportReader({ ...report, state: 'running' })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
+    const button = screen.getByRole('button', { name: '停止检测' })
+    await act(async () => { button.click(); button.click(); await Promise.resolve() })
+    expect(api.cancel).toHaveBeenCalledOnce()
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => { finish?.({ cancelled: true }) })
+  })
+
 })

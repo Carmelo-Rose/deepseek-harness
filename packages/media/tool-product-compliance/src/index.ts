@@ -121,6 +121,5 @@ function modelReport(report: ComplianceReport, maximum: number): string {
       if (!fits()) { value.findings.pop(); result.truncated = true; break }
     }
   }
-  while (!fits() && products.length > 0) { products.pop(); result.truncated = true }
   return JSON.stringify(result)
 }

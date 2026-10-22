@@ -72,8 +72,8 @@ export function imageResource(api: Pick<ComplianceApi, 'asset'>): ResourceProvid
         const url = new URL(address)
         const parts = url.pathname.split('/').filter(Boolean)
         if (url.protocol !== 'dsh-resource:' || url.hostname !== 'product-compliance-asset' || parts.length !== 3) throw new Error('invalid-address')
-        const target = parseReportAddress(`dsh-resource://product-compliance/${parts[0] ?? ''}/${parts[1] ?? ''}`)
-        const assetId = parts[2] === undefined ? '' : decodeURIComponent(parts[2])
+        const target = parseReportAddress(`dsh-resource://product-compliance/${parts[0]}/${parts[1]}`)
+        const assetId = decodeURIComponent(parts[2] as string)
         if (target === undefined || !/^[\w-]{1,200}$/.test(assetId)) throw new Error('invalid-address')
         const asset = await api.asset(target.sessionId, { reportId: target.reportId, assetId: assetId as ComplianceAssetId }, signal)
         if (signal.aborted) return

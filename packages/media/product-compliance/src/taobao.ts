@@ -134,7 +134,9 @@ export class TaobaoCollector {
       throw new TaobaoCollectorError('browser-operation')
     }).finally(() => {
       this.capture = false
-      if (this.collection === pending) { this.collection = undefined; this.collectionAbort = undefined; this.operationSignal = undefined }
+      this.collection = undefined
+      this.collectionAbort = undefined
+      this.operationSignal = undefined
     })
     this.collection = pending
     return pending
@@ -150,18 +152,21 @@ export class TaobaoCollector {
     if (this.collection !== undefined || this.controlPending > 0 || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
     const id = randomUUID() as ComplianceControlId
     this.lease = { id, expiresAt: Date.now() + this.options.controlLeaseMs }
-    try {
-      const page = await this.currentPage()
-      await page.mouse.up()
-      this.generation += 1
-      this.totalBytes = 0
-      this.budgetExceeded = false
-      return { controlId: id }
-    } catch (error) {
-      if (this.activeControl?.id === id) this.lease = undefined
-      if (error instanceof TaobaoCollectorError) throw error
-      throw new TaobaoCollectorError('browser-operation')
-    }
+    return this.enqueueControl(async () => {
+      try {
+        const page = await this.currentPage()
+        await page.mouse.up()
+        this.assertControl(reportId, id)
+        this.generation += 1
+        this.totalBytes = 0
+        this.budgetExceeded = false
+        return { controlId: id }
+      } catch (error) {
+        if (this.activeControl?.id === id) this.lease = undefined
+        if (error instanceof TaobaoCollectorError) throw error
+        throw new TaobaoCollectorError('browser-operation')
+      }
+    })
   }
 
   /**
@@ -265,7 +270,7 @@ export class TaobaoCollector {
       await this.stopContext()
       await this.assertProfile()
       await rm(this.options.profileDir, { recursive: true, force: true })
-    })().finally(() => { if (this.signingOut === pending) this.signingOut = undefined })
+    })().finally(() => { this.signingOut = undefined })
     this.signingOut = pending
     return pending
   }
@@ -393,7 +398,7 @@ export class TaobaoCollector {
       }
       const contentType = result.headers['content-type'] ?? ''
       if (this.capture && result.status >= 200 && result.status < 300) {
-        if (contentType.startsWith('image/') && this.images.size < this.options.maxAssets) this.images.set(url.toString(), { body: result.body, mediaType: contentType.split(';')[0] ?? '' })
+        if (contentType.startsWith('image/') && this.images.size < this.options.maxAssets) this.images.set(url.toString(), { body: result.body, mediaType: contentType.replace(/;.*$/u, '') })
         else if (this.payloads.length < this.options.maxAssets) {
           const text = decodeTaobaoText(result.body, contentType)
           if (text !== undefined) {
@@ -533,7 +538,7 @@ export class TaobaoCollector {
         continue
       }
       if (response.status < 200 || response.status >= 300 || !response.headers['content-type']?.startsWith('image/')) throw new TaobaoCollectorError('browser-operation')
-      return { body: response.body, mediaType: response.headers['content-type'].split(';')[0] ?? '' }
+      return { body: response.body, mediaType: response.headers['content-type'].replace(/;.*$/u, '') }
     }
     throw new TaobaoCollectorError('browser-operation')
   }

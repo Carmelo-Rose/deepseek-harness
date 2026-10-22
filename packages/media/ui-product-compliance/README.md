@@ -33,7 +33,7 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 
 Open Product compliance in the composer tool row. The material form accepts individual files, whole folders, ZIP files, pasted screenshots, and plain copy. Folder paths distinguish matching filenames. An unreadable folder leaves the existing selection intact. Choose one product for the whole selection or one per first-level folder; preview the products, confirm sections, and explicitly confirm grouping before starting.
 
-Images & copy guides users from adding material to Preview & confirm, then Start inspection after confirmation. The next-step hint explains unavailable actions, and the batch name is optional. The dialog keeps its heading, source selection, and actions available while the material list scrolls.
+Images & copy guides users from adding material to Preview & confirm, then Start inspection after confirmation. Unavailable actions show a short reason; the optional batch name stays collapsed. The dialog keeps its heading, source selection, and actions available while the material list scrolls.
 
 Unavailable company roots stay disabled; Refresh probes the roots again. Browsing is read only, and the selected folder remains the inspection source rather than becoming a workspace. The report history belongs to the current conversation.
 
@@ -43,7 +43,7 @@ Report cards open a saved right-sidebar report. Product, status, and rule filter
 
 The report separates issues, suspected risks, evidence-needed items, and unchecked material in whole-batch counts. Findings use localized business rule names and show suggested actions before expandable evidence. Inspection details retain rule identifiers, model information, refresh, and relevant Taobao sign-out controls. Unfinished reports offer continuation or verification as the next action.
 
-A completed product with no issue or suspected risk shows “No issues found in checked content.” Missing evidence and unchecked items remain listed and counted beside that judgment, which does not imply overall approval. Filters do not change the product judgment or those counts.
+A completed product with no issue or suspected risk shows “No issues found in checked content.” Missing evidence and unchecked items remain listed and counted in the product summary. The report states that these results do not imply overall approval. Filters do not change the product judgment or those counts.
 
 A report waiting for Taobao verification opens a temporary server-browser window. Mouse, drag, scroll, keys, and pasted text address that leased page. Completing verification releases browser control before continuing collection. Closing the window stops new input and releases the lease; screenshots and typed values are not uploaded as materials.
 

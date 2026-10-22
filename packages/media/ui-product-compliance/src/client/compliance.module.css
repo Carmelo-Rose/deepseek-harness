@@ -17,8 +17,8 @@
 .sourceTabs [role='tab'] { padding-inline: 4px; white-space: nowrap; font-weight: 500; }
 .intakeFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; width: 100%; }
 .intakeFooter > p { flex: 1 1 240px; margin: 0; }
+.intakeFooter > p:empty { display: none; }
 .intakeFooter > .actions { flex: 1 0 auto; }
-.sourceHint { margin: 0; color: var(--dsw-alias-label-secondary); }
 
 .intake,
 .fields,

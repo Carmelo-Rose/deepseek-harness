@@ -142,9 +142,9 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
     inputSettlement.current = drain()
   }
 
-  const point = (event: { clientX: number; clientY: number }): { x: number; y: number } | undefined => {
-    const bounds = image.current?.getBoundingClientRect()
-    return frame === null || bounds === undefined ? undefined : browserPoint({ x: event.clientX, y: event.clientY }, bounds, frame)
+  const point = (event: { clientX: number; clientY: number }, viewport: Pick<ComplianceBrowserFrame, 'width' | 'height'>): { x: number; y: number } | undefined => {
+    const screenshot = image.current as HTMLImageElement
+    return browserPoint({ x: event.clientX, y: event.clientY }, screenshot.getBoundingClientRect(), viewport)
   }
 
   const enterText = (): void => {
@@ -193,20 +193,20 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
           <small>{t('loginHost', { host: frame.hostname })}</small>
           <div ref={surface} className={css.browserSurface} tabIndex={0} role="application" aria-label={t('loginSurface')}
             onPointerDown={(event) => {
-              const next = point(event)
+              const next = point(event, frame)
               if (next === undefined) return
               event.preventDefault()
               event.currentTarget.focus()
               event.currentTarget.setPointerCapture(event.pointerId)
               enqueue({ kind: 'down', ...next })
             }}
-            onPointerMove={(event) => { const next = point(event); if (next !== undefined && event.buttons !== 0) enqueue({ kind: 'move', ...next }) }}
+            onPointerMove={(event) => { const next = point(event, frame); if (next !== undefined && event.buttons !== 0) enqueue({ kind: 'move', ...next }) }}
             onPointerUp={(event) => {
-              const next = point(event)
+              const next = point(event, frame)
               if (next !== undefined) enqueue({ kind: 'up', ...next })
               if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
             }}
-            onPointerCancel={(event) => { const next = point(event); if (next !== undefined) enqueue({ kind: 'up', ...next }) }}
+            onPointerCancel={(event) => { const next = point(event, frame); if (next !== undefined) enqueue({ kind: 'up', ...next }) }}
             onWheel={(event) => { event.preventDefault(); enqueue({ kind: 'wheel', deltaX: event.deltaX, deltaY: event.deltaY }) }}
             onPaste={(event) => { const text = event.clipboardData.getData('text/plain'); if (text !== '') { event.preventDefault(); enqueue({ kind: 'text', text }) } }}
             onKeyDown={(event) => {

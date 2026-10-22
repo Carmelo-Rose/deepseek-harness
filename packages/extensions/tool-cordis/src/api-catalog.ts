@@ -2158,9 +2158,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'report\') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>',
-        description: 'Read only a report owned by the receiving Session; optional filters do not call the model.',
+        description: 'Read only a report owned by the receiving Session; optional filters do not call the model. Running rows without a live execution or admission are exposed as interrupted.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report and optional product/rule selectors.' }],
-        returns: 'persisted evidence and coverage.',
+        returns: 'persisted evidence and coverage with the current execution state.',
       },
       {
         signature: '@Remote(\'list\') async list(agent: Agent, _request: {}): Promise<readonly CompliancePublished[]>',

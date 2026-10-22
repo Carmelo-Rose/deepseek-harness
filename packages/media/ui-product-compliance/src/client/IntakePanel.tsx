@@ -27,6 +27,18 @@ export interface IntakePanelProps extends Copy {
 const PARTS: readonly CompliancePart[] = ['unclassified', 'title', 'main', 'sku', 'detail']
 
 /**
+ * Construct a drive source only after both its root and folder are selected.
+ * @param rootId - capability-owned drive identifier.
+ * @param directory - the most recently selected authorized folder.
+ * @param grouping - confirmed product grouping mode.
+ * @returns the read-only drive source; missing selection throws before starting work.
+ */
+export function driveSource(rootId: string, directory: ComplianceDirectory | null, grouping: ComplianceGrouping): ComplianceSource {
+  if (rootId === '' || directory === null) throw new Error('root-required')
+  return { kind: 'drive', rootId, relativePath: directory.relativePath, grouping }
+}
+
+/**
  * Render the source picker and an explicit grouping preview before detection.
  * @param props - Session-bound queries, navigation, and localized copy.
  * @returns the shared modal, mounted only while visible.
@@ -125,8 +137,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
     if (kind === 'links') {
       source = { kind: 'links', urls: links.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
     } else if (kind === 'drives') {
-      if (rootId === '' || directory === null) throw new Error('root-required')
-      source = { kind: 'drive', rootId, relativePath: directory.relativePath, grouping }
+      source = driveSource(rootId, directory, grouping)
     } else {
       const uploads: ComplianceUpload[] = []
       for (const [index, item] of files.entries()) {
@@ -145,7 +156,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   }
 
   const run = async (start: boolean): Promise<void> => {
-    if (busy) return
+    if (operation.current !== null) return
     const abort = new AbortController()
     operation.current = abort
     setBusy(true)
@@ -165,7 +176,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       // Intake failures never discard the selected source or its completed uploads.
       if (!abort.signal.aborted) notify(error instanceof ComplianceActionError ? error.message : t('operationFailed'))
     } finally {
-      if (operation.current === abort) operation.current = null
+      operation.current = null
       setBusy(false)
       setUploadProgress(null)
     }
@@ -176,10 +187,10 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   const selectedRoot = capabilities?.roots.find(root => root.id === rootId)
   const needsPreview = kind !== 'links' && products === null
   const nextStep = !hasSource ? t(kind === 'links' ? 'nextLinks' : kind === 'drives' ? 'nextDrive' : 'nextMaterials')
-    : needsPreview ? t('nextPreview') : products?.length === 0 ? t('nextEmptyPreview') : !groupingReady ? t('nextConfirm') : t('nextReady')
+    : products?.length === 0 ? t('nextEmptyPreview') : !needsPreview && !groupingReady ? t('nextConfirm') : null
 
   return <Modal open={open} onClose={() => { if (!busy) onClose() }} title={t('title')} closeLabel={t('close')}
-    description={t('description')} className={css.intakeModal} contentClassName={css.modalContent}
+    className={css.intakeModal} contentClassName={css.modalContent}
     footer={<div className={css.intakeFooter}>
       <p className={css.hint} aria-live="polite">{uploadProgress !== null ? t('uploading', uploadProgress) : busy ? t('starting') : nextStep}</p>
       <div className={css.actions}>
@@ -197,7 +208,6 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
           { value: 'drives', label: t('drives'), id: `${id}-drives`, panelId: `${id}-drives-panel` },
         ]} />
       </fieldset>
-      <p className={css.sourceHint}>{t(kind === 'materials' ? 'materialsHint' : kind === 'links' ? 'linksSourceHint' : 'driveHint')}</p>
       {loadError && <div className={css.notice} role="alert">{t('failed')} <Button size="sm" onClick={() => { setRefresh(value => value + 1) }}>{t('retry')}</Button></div>}
       <fieldset className={css.fields} disabled={busy}>
         {kind === 'links' && <div role="tabpanel" id={`${id}-links-panel`} aria-labelledby={`${id}-links`}>
@@ -244,6 +254,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
           </details>
         </div>}
         {kind === 'drives' && <div role="tabpanel" id={`${id}-drives-panel`} aria-labelledby={`${id}-drives`} className={css.fields}>
+          <p className={css.hint}>{t('driveHint')}</p>
           <div className={css.actions}><Button size="sm" onClick={() => {
             setRefresh(value => value + 1)
             if (rootId !== '' && directory !== null) void browse(rootId, directory.relativePath)
@@ -265,7 +276,6 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
         {kind !== 'links' && (files.length > 0 || kind === 'drives') && <fieldset className={css.grouping}><legend>{t('grouping')}</legend>
           {(['single', 'subfolders'] as const).map(value => <label key={value}><input type="radio" name={`${id}-grouping`} value={value} checked={grouping === value}
             onChange={() => { setGrouping(value); invalidate() }} />{t(value)}</label>)}
-          <small className={css.hint}>{t('groupingHint')}</small>
         </fieldset>}
       </fieldset>
       {products !== null && <section className={css.preview} aria-label={t('previewTitle')}>
@@ -277,8 +287,9 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
             <span className={css.path}>{asset.relativePath}</span>
             <select aria-label={`${t('part')}: ${asset.relativePath}`} disabled={busy} value={overrides[asset.relativePath] ?? asset.part}
               onChange={(event) => {
-                const part = PARTS.find(value => value === event.target.value)
-                if (part !== undefined) { setOverrides(current => ({ ...current, [asset.relativePath]: part })); setConfirmed(false) }
+                const part = event.target.value as CompliancePart
+                setOverrides(current => ({ ...current, [asset.relativePath]: part }))
+                setConfirmed(false)
               }}>{PARTS.map(part => <option key={part} value={part}>{t(`part.${part}`)}</option>)}</select>
             {asset.unavailableReason !== undefined && <small className={css.hint}>{asset.unavailableReason}</small>}
           </li>)}</ul>

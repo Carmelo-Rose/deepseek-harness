@@ -24,6 +24,7 @@ describe('report resources', () => {
     const stream = reportResource(api).open('https://example.com/report', { signal: new AbortController().signal })[Symbol.asyncIterator]()
     expect((await stream.next()).value).toMatchObject({ ok: false })
     expect(api.report).not.toHaveBeenCalled()
+    expect((await stream.next()).done).toBe(true)
   })
 
   it('refreshes a waiting report until the saved batch completes, then stops polling', async () => {
@@ -138,4 +139,41 @@ describe('report resources', () => {
       else Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor)
     }
   })
+  it('contains errors settling after cancellation without yielding a failure', async () => {
+    const abort = new AbortController()
+    const api = makeApi({ report: vi.fn(async () => { abort.abort(); throw new Error('private') }),
+      asset: vi.fn(async () => { throw new Error('private') }) })
+    const stream = reportResource(api).open(reportAddress(SESSION, REPORT), { signal: abort.signal })[Symbol.asyncIterator]()
+    expect((await stream.next()).done).toBe(true)
+    const image = imageResource(api).open(imageAddress([SESSION, REPORT], ASSET), { signal: abort.signal })[Symbol.asyncIterator]()
+    expect((await image.next()).done).toBe(true)
+  })
+
+  it('rejects invalid ownership coordinates in an otherwise valid image address', async () => {
+    const api = makeApi()
+    const stream = imageResource(api).open('dsh-resource://product-compliance-asset/%2f/report/asset', {
+      signal: new AbortController().signal,
+    })[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toMatchObject({ ok: false })
+    expect(api.asset).not.toHaveBeenCalled()
+  })
+
+  it('releases an image subscriber that was already awaiting cancellation', async () => {
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL(): string { return 'blob:waiting-image' }
+      static override revokeObjectURL = revoke
+    })
+    const abort = new AbortController()
+    try {
+      const api = makeApi({ asset: vi.fn(async () => ({ data: new Uint8Array([1]), mediaType: 'image/jpeg', name: 'a.jpg' })) })
+      const stream = imageResource(api).open(imageAddress([SESSION, REPORT], ASSET), { signal: abort.signal })[Symbol.asyncIterator]()
+      expect((await stream.next()).value).toMatchObject({ ok: true })
+      const released = stream.next()
+      abort.abort()
+      expect((await released).done).toBe(true)
+      expect(revoke).toHaveBeenCalledWith('blob:waiting-image')
+    } finally { vi.unstubAllGlobals() }
+  })
+
 })

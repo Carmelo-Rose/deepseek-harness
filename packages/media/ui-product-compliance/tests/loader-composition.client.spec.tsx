@@ -4,11 +4,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
+import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -18,10 +20,13 @@ import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol
 import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceChip, type ComplianceChipProps, type ComplianceChipInjected } from '../src/client/ComplianceChip.tsx'
-import { ReportCard, type ReportCardActions } from '../src/client/ReportCard.tsx'
+import { ReportPanel } from '../src/client/ReportPanel.tsx'
+import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import { ReportCard, ReportTitle, type ReportCardActions } from '../src/client/ReportCard.tsx'
 import type { ComplianceApi } from '../src/client/api.ts'
 import * as Client from '../src/client/index.ts'
-import { REPORT, SESSION, capabilities, report, t } from './fixtures.client.ts'
+import * as Host from '../src/index.ts'
+import { REPORT, SESSION, ASSET, capabilities, report, t } from './fixtures.client.ts'
 
 vi.mock('@deepseek-ai/dsh-product-compliance/remote', () => ({ default: {} }))
 
@@ -52,9 +57,25 @@ async function load() {
     file: { attachmentId: 'stored-attachment' as AttachmentId, name: 'a.png', bytes: 5 },
   } }))
   const openResource = vi.fn()
+  const scope = vi.fn<() => { id: SessionId } | undefined>(() => ({ id: SESSION }))
+  const composer = { state: { getSnapshot: () => input }, setDraft: vi.fn(), focus: vi.fn() }
+  const calls = {
+    browse: vi.fn(async (_session: SessionId) => ({ ok: true, value: { relativePath: '', entries: [] } })),
+    report: vi.fn(async (_session: SessionId) => ({ ok: true, value: report })),
+    cancel: vi.fn(async (_session: SessionId) => ({ ok: true, value: { cancelled: true } })),
+    resume: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reportId: REPORT, jobId: 'job-resume' } })),
+    exportReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), name: 'report.xlsx' } })),
+    asset: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), mediaType: 'image/png', name: 'a.png' } })),
+    takeControl: vi.fn(async (_session: SessionId) => ({ ok: true, value: { controlId: 'control' } })),
+    browserFrame: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), width: 100, height: 100, hostname: 'taobao.com' } })),
+    browserInput: vi.fn(async (_session: SessionId) => ({ ok: true, value: { ok: true } })),
+    releaseControl: vi.fn(async (_session: SessionId) => ({ ok: true, value: { ok: true } })),
+    logout: vi.fn(async (_session: SessionId) => ({ ok: true, value: { ok: true } })),
+  }
   const resources = new Set<string>()
   const definitions = new Set<string>()
   const tabs = new Set<string>()
+  const tabDefinitions = new Map<string, { canOpen: (address: string) => boolean; title: () => string }>()
   let remote: RemoteService | undefined
   const slots = { name: SLOTS, apply(ctx: Context): void { ctx.plugin(SlotRegistry) } }
   const services = {
@@ -63,17 +84,19 @@ async function load() {
       remote = new RemoteService(ctx)
       ctx.provide('remote.productCompliance', {
         capabilities: vi.fn(async () => ({ ok: true, value: capabilities })),
-        list: vi.fn(async () => ({ ok: true, value: [] })), start: starts, prepare: prepares,
+        list: vi.fn(async () => ({ ok: true, value: [] })), start: starts, prepare: prepares, ...calls,
       })
-      ctx.provide('sessions', {})
+      ctx.provide('sessions', { scope })
       ctx.provide('locale', { register: () => () => undefined, bind: () => t })
       ctx.provide('conversation', {
+        input: { for: () => composer },
         toolFocus: { set: vi.fn(), storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }) },
       })
       ctx.provide('fileUpload', { upload: uploads })
       ctx.provide('sidebarRight', { openResourceIn: openResource })
-      ctx.provide('sidebarRightTabs', { register: (definition: { id: string }) => {
+      ctx.provide('sidebarRightTabs', { register: (definition: { id: string; canOpen: (address: string) => boolean; title: () => string }) => {
         tabs.add(definition.id)
+        tabDefinitions.set(definition.id, definition)
         return () => { tabs.delete(definition.id) }
       } })
       ctx.provide('uiConversation', { events: { register: (definition: { kind: string }) => {
@@ -112,7 +135,8 @@ async function load() {
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(file).href } })
   await context.loader.await()
   if (remote === undefined) throw new Error('Remote did not mount')
-  return { ctx: context, remote, starts, prepares, uploads, openResource, resources, definitions, tabs }
+  return { ctx: context, remote, starts, prepares, uploads, openResource, resources, definitions, tabs,
+    calls, scope, composer, tabDefinitions }
 }
 
 function unused(): never { throw new Error('this surface does not consume that framework seat') }
@@ -261,6 +285,94 @@ describe('Loader-composed product compliance UI', () => {
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
     await screen.findByText('操作没有完成，请稍后重试')
     expect(document.body.textContent).not.toContain('private-unclassified-error')
+  })
+
+  it('wires every report and private browser operation to its Session and preserves upload failures', async () => {
+    const { ctx, calls, uploads, scope, composer, tabDefinitions } = await load()
+    const tab = tabDefinitions.get('@deepseek-ai/dsh-ui-product-compliance')
+    expect(tab?.canOpen(`dsh-resource://product-compliance/${SESSION}/${REPORT}`)).toBe(true)
+    expect(tab?.canOpen('https://example.com')).toBe(false)
+    expect(tab?.title()).toBe('商品检测报告')
+    render(<ReportTitle {...standardSeat()} useTabInfo={unused} t={t} />)
+    expect(screen.getByText('商品检测报告')).toBeTruthy()
+    Host.apply(ctx)
+    expect(Host.name).toBe('ui-product-compliance')
+    const entry = ctx.slots.entries('conversation.input.left')[0]
+    if (entry === undefined) throw new Error('missing intake')
+    const label = entry.options.label
+    expect(typeof label === 'function' ? label() : label).toBe('商品违禁检测')
+    const { api, setFocus } = injection(entry)
+    setFocus('product-compliance')
+    const target = { reportId: REPORT }
+    const control = await api.takeControl(SESSION, target)
+    const leased = { ...target, ...control }
+    await api.browse(SESSION, { rootId: 'p', relativePath: '' })
+    await api.report(SESSION, target)
+    await api.cancel(SESSION, target)
+    await api.resume(SESSION, target)
+    await api.exportReport(SESSION, target)
+    await api.asset(SESSION, { ...target, assetId: ASSET })
+    await api.browserFrame(SESSION, leased)
+    await api.browserInput(SESSION, { ...leased, action: { kind: 'text', text: 'private' } })
+    await api.releaseControl(SESSION, leased)
+    await api.logout(SESSION)
+    for (const call of Object.values(calls)) expect(call.mock.calls[0]?.[0]).toBe(SESSION)
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(api.report(SESSION, target, aborted.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    uploads.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private', {}) })
+    await expect(api.upload(SESSION, new File([], 'a.png'), 'P/a.png', new AbortController().signal)).rejects.toThrow('文件上传没有完成')
+    const panel = ctx.slots.entries('sidebar.right.pane.tab')[0]
+    if (panel === undefined || typeof panel.inject !== 'function') throw new Error('missing panel')
+    const actions = (panel.inject as () => { prefill: (id: SessionId, text: string) => string })()
+    expect(actions.prefill(SESSION, 'question')).toBe('filled')
+    expect(composer.setDraft).toHaveBeenCalledWith('question')
+    scope.mockReturnValueOnce(undefined)
+    expect(actions.prefill(SESSION, 'question')).toBe('occupied')
+  })
+
+  it('closes an active tool entry and dismisses its owned error notice', async () => {
+    const { ctx, starts } = await load()
+    starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private', {}) })
+    const entry = ctx.slots.entries('conversation.input.left')[0]!
+    const props = chipProps(entry)
+    props.useToolFocus = select => select('product-compliance')
+    render(<ComplianceChip {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
+    try {
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByText('操作没有完成，请稍后重试')).toBeTruthy()
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(screen.queryByText('操作没有完成，请稍后重试')).toBeNull()
+    }
+    finally { vi.useRealTimers() }
+    fireEvent.click(screen.getAllByRole('button', { name: '关闭' })[0]!)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('reads an owned report tab and rejects a foreign tab address', async () => {
+    const { ctx } = await load()
+    const entry = ctx.slots.entries('conversation.input.left')[0]!
+    const { api } = injection(entry)
+    const tabInfo: ReturnType<Parameters<typeof ReportPanel>[0]['useTabInfo']> = {
+      sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane' as PaneId },
+      tab: { id: 'tab' as TabId, kind: 'product-compliance', contentId: 'report', title: 'report', visible: true,
+        signal: new AbortController().signal, navigation: { address: 'https://example.com', params: undefined, revision: 0 },
+        actions: { bindCommands: () => () => undefined, openResource: unused, openTab: unused, close: unused },
+      },
+    }
+    function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
+    function useResource(_address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> { return { status: 'live', value: report, failure: undefined } }
+    const props = { ...standardSeat(), api, prefill: () => 'filled' as const, useTabInfo: () => tabInfo, t }
+    const view = render(<ReportPanel {...props} />)
+    expect(screen.getByRole('alert')).toBeTruthy()
+    view.rerender(<ReportPanel {...props} useTabInfo={() => ({ ...tabInfo,
+      tab: { ...tabInfo.tab, navigation: { ...tabInfo.tab.navigation, address: `dsh-resource://product-compliance/${SESSION}/${REPORT}` } },
+    })} useResource={useResource} />)
+    expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
   })
 
   it('removes intake, report cards, resources, and tab ownership on unload', async () => {

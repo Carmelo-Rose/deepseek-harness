@@ -1,0 +1,414 @@
+/** Enumerated browser operations and capture failures remain isolated from real accounts. */
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import sharp from 'sharp'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ComplianceBrowserAction, ComplianceReportId } from '../src/types.ts'
+import { TaobaoCollector, type TaobaoCollectorOptions } from '../src/taobao.ts'
+import type { TaobaoDom } from '../src/taobao-parse.ts'
+import type { TaobaoTransportRequest, TaobaoTransportResponse } from '../src/taobao-policy.ts'
+
+const launch = vi.hoisted(() => vi.fn())
+vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: launch } }))
+const report = 'fixture-report' as ComplianceReportId
+const source = 'https://item.taobao.com/item.htm?id=123456'
+const emptyDom: TaobaoDom = { title: '', itemId: '', main: [], sku: [], detail: [], detailText: '', payloads: [], challenge: false, truncated: false }
+type RouteRequest = { url: string; body?: Buffer; method?: string }
+function fakeBrowser() {
+  let currentUrl = source
+  let dom: TaobaoDom = { ...emptyDom, title: '样品' }
+  let routeHandler: ((entry: ReturnType<typeof route>) => Promise<void>) | undefined
+  let socketHandler: ((socket: { close: () => Promise<void> }) => void) | undefined
+  let pageHandler: ((incoming: typeof page) => void) | undefined
+  let dialogHandler: ((dialog: { dismiss: () => Promise<void> }) => void) | undefined
+  const mainFrame = { url: () => currentUrl }
+  const page = {
+    url: () => currentUrl, isClosed: vi.fn(() => false), close: vi.fn(async () => {}), screenshot: vi.fn(async () => Buffer.from('jpeg-frame')),
+    mouse: { move: vi.fn(async () => {}), down: vi.fn(async () => {}), up: vi.fn(async () => {}), wheel: vi.fn(async () => {}) },
+    keyboard: { press: vi.fn(async () => {}), insertText: vi.fn(async () => {}) },
+    goto: vi.fn(async (url: string) => { currentUrl = url }), waitForLoadState: vi.fn(async () => {}),
+    evaluate: vi.fn(async (expression: string): Promise<unknown> => expression.includes('const limit =') ? dom : expression.includes('before === scrollY') ? true : undefined),
+    frames: vi.fn((): object[] => [mainFrame]), mainFrame: () => mainFrame,
+    on: (_event: string, callback: NonNullable<typeof dialogHandler>) => { dialogHandler = callback },
+  }
+  const context = {
+    route: vi.fn(async (_pattern: string, callback: NonNullable<typeof routeHandler>) => { routeHandler = callback }),
+    routeWebSocket: vi.fn(async (_pattern: string, callback: NonNullable<typeof socketHandler>) => { socketHandler = callback }),
+    on: (_event: string, callback: NonNullable<typeof pageHandler>) => { pageHandler = callback },
+    newPage: vi.fn(async () => { pageHandler?.(page); return page }), pages: vi.fn(() => [page]), close: vi.fn(async () => {}), cookies: vi.fn(async () => [{ name: 'test', value: 'value' }]),
+  }
+  function route(input: RouteRequest) {
+    return {
+      request: () => ({ url: () => input.url, postDataBuffer: () => input.body ?? null,
+        method: () => input.method ?? 'GET', allHeaders: async () => ({ accept: '*/*' }) }),
+      fulfill: vi.fn(async (_value: object) => {}), abort: vi.fn(async (_reason: string) => {}),
+    }
+  }
+  return {
+    page, context, route, setDom: (next: TaobaoDom) => { dom = next }, setUrl: (url: string) => { currentUrl = url },
+    send: async (input: RouteRequest) => { const item = route(input); await routeHandler?.(item); return item },
+    socket: () => socketHandler, dialog: () => dialogHandler,
+  }
+}
+let root: string
+let browser: ReturnType<typeof fakeBrowser>
+let collector: TaobaoCollector
+let settings: TaobaoCollectorOptions
+let transport: ReturnType<typeof vi.fn<(request: TaobaoTransportRequest) => Promise<TaobaoTransportResponse>>>
+const io = { saveFile: vi.fn(async (_data: Uint8Array, name: string) => ({ attachmentId: 'attachment' as import('@deepseek-ai/dsh-attachment/types').FileAttachmentRef['attachmentId'], name, bytes: 1 })) }
+const collect = (url = source, signal = new AbortController().signal) => collector.collect(report, url, io, signal)
+const reply = (body = '', contentType = 'text/html', status = 200): TaobaoTransportResponse => ({ status, headers: { 'content-type': contentType }, body: Buffer.from(body) })
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-taobao-unit-'))
+  browser = fakeBrowser()
+  launch.mockReset().mockResolvedValue(browser.context)
+  settings = { profileDir: join(root, 'profile'), channel: 'chrome', timeoutMs: 30_000, settleMs: 1,
+    maxFileBytes: 100_000, maxTotalBytes: 200_000, maxImagePixels: 100_000, maxAssets: 20, controlLeaseMs: 1000 }
+  transport = vi.fn(async () => reply())
+  collector = new TaobaoCollector(settings, transport)
+  io.saveFile.mockClear()
+})
+afterEach(async () => {
+  await collector.close()
+  await rm(root, { recursive: true, force: true })
+  vi.restoreAllMocks()
+})
+
+async function login() {
+  browser.setDom({ ...emptyDom, challenge: true })
+  await collect()
+  return (await collector.takeControl(report)).controlId
+}
+
+describe('Taobao human control lifecycle', () => {
+  it('releases unused collectors and retains a marked profile across repeated close', async () => {
+    await collector.release(report)
+    await collect()
+    const close = collector.close()
+    expect(collector.close()).toBe(close)
+    await close
+    expect(await readFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'utf8')).toBe('dsh-product-compliance-v1\n')
+    expect(() => collect()).toThrow('stopped')
+  })
+  it('rejects concurrent capture and queued controls, then permits a fresh report after release', async () => {
+    const entered = Promise.withResolvers<undefined>(); const done = Promise.withResolvers<undefined>()
+    browser.page.goto.mockImplementationOnce(async () => { entered.resolve(undefined); await done.promise })
+    const pending = collect(); await entered.promise
+    expect(() => collect()).toThrow('Another product')
+    await expect(collector.takeControl(report)).rejects.toMatchObject({ code: 'browser-busy' })
+    done.resolve(undefined); await pending
+    const control = await collector.takeControl(report)
+    const moving = collector.input(report, control.controlId, { kind: 'move', x: 1, y: 1 })
+    expect(() => collect()).toThrow('Another product')
+    await expect(collector.takeControl(report)).rejects.toMatchObject({ code: 'browser-busy' })
+    await moving
+    await collector.releaseControl(report, control.controlId)
+    await collector.release(report)
+    await collector.collect('second' as ComplianceReportId, source, io, new AbortController().signal)
+  })
+  it('joins lease acquisition before releasing its owner and refuses the abandoned lease', async () => {
+    await collect()
+    const entered = Promise.withResolvers<undefined>()
+    const finish = Promise.withResolvers<undefined>()
+    browser.page.mouse.up.mockImplementationOnce(async () => { entered.resolve(undefined); await finish.promise })
+    const acquiring = collector.takeControl(report)
+    await entered.promise
+    const releasing = collector.release(report)
+    finish.resolve(undefined)
+    await expect(acquiring).rejects.toMatchObject({ code: 'control-expired' })
+    await releasing
+  })
+  it('expires a lease without allowing an old client to control the replacement', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    const id = await login()
+    clock.mockReturnValue(2001)
+    await expect(collector.frame(report, id)).rejects.toMatchObject({ code: 'control-expired' })
+    const next = await collector.takeControl(report)
+    await expect(collector.frame(report, id)).rejects.toMatchObject({ code: 'control-expired' })
+    expect((await collector.frame(report, next.controlId)).hostname).toBe('item.taobao.com')
+    await collector.releaseControl(report, next.controlId)
+  })
+  it('contains every wire action error without retaining input in exceptions', async () => {
+    const id = await login()
+    for (const action of [{ kind: 'move', x: -1, y: 0 }, { kind: 'down', x: 0, y: Infinity }, { kind: 'wheel', deltaX: 0, deltaY: 999999 }, { kind: 'text', text: 'p'.repeat(16_385) }, JSON.parse('{"kind":"unknown"}')] as ComplianceBrowserAction[]) await expect(collector.input(report, id, action)).rejects.toMatchObject({ code: 'invalid-input' })
+    browser.page.keyboard.insertText.mockRejectedValueOnce(new Error('private input must not leak'))
+    const error = await collector.input(report, id, { kind: 'text', text: 'private' }).catch((value: unknown) => value)
+    expect(error).toMatchObject({ code: 'browser-operation' }); expect(error).not.toHaveProperty('cause')
+    browser.page.screenshot.mockRejectedValueOnce(new Error('private page must not leak'))
+    await expect(collector.frame(report, id)).rejects.toMatchObject({ code: 'browser-operation' })
+    browser.setUrl('https://private.invalid/')
+    await expect(collector.frame(report, id)).rejects.toMatchObject({ code: 'blocked-network' })
+    await collector.releaseControl(report, id)
+  })
+  it('drops a failed lease and retries after the browser closes its active page', async () => {
+    await collect()
+    browser.page.mouse.up.mockRejectedValueOnce(new Error('mouse disconnected'))
+    await expect(collector.takeControl(report)).rejects.toMatchObject({ code: 'browser-operation' })
+    browser.page.isClosed.mockReturnValue(true)
+    browser.context.pages.mockReturnValue([])
+    const id = (await collector.takeControl(report)).controlId
+    await collector.releaseControl(report, id)
+    browser.page.isClosed.mockReturnValue(true)
+    browser.context.pages.mockReturnValue([browser.page])
+    await collector.takeControl(report)
+  })
+  it('contains context setup failures and retries launch without reusing a failed promise', async () => {
+    browser.context.route.mockRejectedValueOnce(new Error('failed setup'))
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(browser.context.close).toHaveBeenCalledOnce()
+    await collect()
+    const socketClose = vi.fn(async () => { throw new Error('already closed') })
+    browser.socket()?.({ close: socketClose })
+    const dismiss = vi.fn(async () => { throw new Error('dialog disappeared') })
+    browser.dialog()?.({ dismiss })
+    await Promise.resolve()
+    expect(socketClose).toHaveBeenCalledOnce(); expect(dismiss).toHaveBeenCalledOnce()
+    expect(launch.mock.calls[1]?.[1]).toHaveProperty('channel', 'chrome')
+  })
+  it('closes with an active collection and joins an in-flight sign-out', async () => {
+    await collect()
+    const started = Promise.withResolvers<undefined>(); const closed = Promise.withResolvers<undefined>()
+    browser.context.close.mockImplementationOnce(async () => { started.resolve(undefined); await closed.promise })
+    const logout = collector.logout(); await started.promise
+    const close = collector.close(); closed.resolve(undefined)
+    await Promise.all([logout, close])
+    expect(browser.context.close).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Taobao material capture and network containment', () => {
+  it('retains original supported image formats, orientation and partial coverage', async () => {
+    const pixels = sharp({ create: { width: 20, height: 10, channels: 3, background: 'red' } })
+    const files = new Map([
+      ['a.jpg', await pixels.clone().jpeg().withMetadata({ orientation: 6 }).toBuffer()],
+      ['b.webp', await pixels.clone().webp().toBuffer()], ['c.gif', await pixels.clone().gif().toBuffer()],
+      ['d.png', await pixels.clone().png().toBuffer()],
+    ])
+    transport.mockImplementation(async input => ({ status: 200, headers: { 'content-type': 'image/test' }, body: files.get(new URL(input.url).pathname.slice(1)) ?? Buffer.alloc(0) }))
+    browser.setDom({ ...emptyDom, title: '图集', main: [...files.keys()].map(name => ({ url: 'http://img.alicdn.com/' + name, label: '' })) })
+    const result = await collect()
+    expect(result.assets.filter(x => x.kind === 'image').map(x => [x.mediaType, x.width, x.height])).toEqual([['image/jpeg', 10, 20], ['image/webp', 20, 10], ['image/png', 20, 10]])
+    expect(result.assets.filter(x => x.kind === 'unsupported')).toHaveLength(1)
+    expect(result.coverage.find(x => x.part === 'main')?.status).toBe('partial')
+    expect(transport.mock.calls[0]?.[0].headers.cookie).toBe('test=value')
+  })
+  it('follows validated media redirects and refuses loops, non-images and failed statuses', async () => {
+    const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'white' } }).png().toBuffer()
+    browser.setDom({ ...emptyDom, main: ['redirect', 'loop', 'failed', 'text', 'no-type'].map(name => ({ url: 'https://img.alicdn.com/' + name, label: '' })) })
+    transport.mockImplementation(async (input) => {
+      const path = new URL(input.url).pathname
+      if (path === '/redirect' || path === '/loop') return { status: 302, headers: { location: path === '/loop' ? '/loop' : '/image' }, body: Buffer.alloc(0) }
+      if (path === '/image') return { status: 200, headers: { 'content-type': 'image/png;charset=binary' }, body: png }
+      if (path === '/failed') return reply('', 'image/png', 404)
+      if (path === '/text') return reply('text', 'text/plain')
+      return { status: 200, headers: {}, body: Buffer.alloc(0) }
+    })
+    const result = await collect()
+    expect(result.assets.filter(x => x.kind === 'image')).toHaveLength(1)
+    expect(result.assets.filter(x => x.kind === 'unsupported')).toHaveLength(4)
+    expect(transport.mock.calls.filter(([input]) => input.url.endsWith('/loop'))).toHaveLength(10)
+    expect(result.name).toBe('123456')
+  })
+  it('marks truncated assets and exhausted transfer budgets instead of claiming complete checks', async () => {
+    await collector.close()
+    collector = new TaobaoCollector({ ...settings, maxFileBytes: 2, maxTotalBytes: 3 }, transport)
+    browser.setDom({ ...emptyDom, title: '有限图集', truncated: true, main: [{ url: 'https://img.alicdn.com/a', label: '' }, { url: 'https://img.alicdn.com/b', label: '' }, { url: 'https://img.alicdn.com/c', label: '' }] })
+    transport.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png' }, body: new Uint8Array(2) })
+    const result = await collect()
+    expect(result.assets.filter(x => x.kind === 'unsupported')).toHaveLength(4)
+    expect(result.coverage.find(x => x.part === 'title')?.status).toBe('partial')
+    expect(result.assets.some(x => x.unavailableReason?.includes('限制'))).toBe(true)
+  })
+  it('keeps cached browser images and natural product JSON, excluding malformed metadata and authentication HTML', async () => {
+    const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'white' } }).png().toBuffer()
+    transport.mockImplementation(async (input) => {
+      const path = new URL(input.url).pathname
+      if (path === '/a.png') return { status: 200, headers: { 'content-type': 'image/png' }, body: png }
+      if (path === '/detail.json') return reply(JSON.stringify({ item: { title: '网络标题', images: ['https://img.alicdn.com/a.png'] } }), 'application/json')
+      if (path === '/detail-invalid.json') return reply('not JSON', 'application/javascript')
+      if (path === '/desc-encoding') return { status: 200, headers: { 'content-type': 'text/html;charset=invalid' }, body: Buffer.alloc(1) }
+      if (path === '/desc') return reply('<form><input type="password"></form>')
+      return { status: 304, headers: {}, body: Buffer.alloc(0) }
+    })
+    browser.page.goto.mockImplementation(async () => {
+      for (const path of ['/a.png', '/detail.json', '/detail-invalid.json', '/desc-encoding', '/desc', '/not-modified']) await browser.send({ url: 'https://img.alicdn.com' + path })
+    })
+    const result = await collect()
+    expect(result.name).toBe('网络标题')
+    expect(result.assets.filter(x => x.kind === 'image')).toHaveLength(1)
+    expect(transport.mock.calls.filter(([input]) => input.url.endsWith('/a.png'))).toHaveLength(1)
+    await browser.send({ url: 'https://img.alicdn.com/detail.json' })
+    expect(result.coverage.find(x => x.part === 'detail')?.status).toBe('missing')
+  })
+  it('aborts blocked redirects, oversized POSTs and late responses from a released generation', async () => {
+    await collect()
+    transport.mockResolvedValueOnce({ status: 302, headers: { location: 'https://192.168.1.198/private' }, body: Buffer.alloc(0) })
+    expect((await browser.send({ url: source })).abort).toHaveBeenCalledWith('blockedbyclient')
+    expect((await browser.send({ url: source, body: Buffer.alloc(settings.maxFileBytes + 1) })).abort).toHaveBeenCalledWith('blockedbyclient')
+    const entered = Promise.withResolvers<undefined>(); const finish = Promise.withResolvers<TaobaoTransportResponse>()
+    transport.mockImplementationOnce(async () => { entered.resolve(undefined); return finish.promise })
+    const late = browser.send({ url: source }); await entered.promise
+    await collector.release(report)
+    finish.resolve(reply())
+    expect((await late).abort).toHaveBeenCalledWith('aborted')
+  })
+  it('bounds intercepted responses and contains errors from already cancelled routes', async () => {
+    await collector.close()
+    collector = new TaobaoCollector({ ...settings, maxTotalBytes: 1 }, transport)
+    browser.page.goto.mockImplementation(async () => {
+      transport.mockResolvedValueOnce(reply('ab'))
+      expect((await browser.send({ url: source })).abort).toHaveBeenCalledWith('blockedbyclient')
+      transport.mockResolvedValueOnce(reply('a'))
+      await browser.send({ url: source })
+      expect((await browser.send({ url: source })).abort).toHaveBeenCalledWith('blockedbyclient')
+    })
+    expect((await collect()).assets.some(x => x.part === 'unclassified')).toBe(true)
+    const route = browser.route({ url: 'https://private.invalid/' })
+    route.abort.mockRejectedValueOnce(new Error('already gone'))
+    const registered = browser.context.route.mock.calls[0]?.[1]
+    await registered?.(route)
+  })
+  it('handles frame navigation races without treating an invisible login as product content', async () => {
+    const dispose = vi.fn(async () => {})
+    browser.page.frames.mockReturnValue([
+      browser.page.mainFrame(),
+      { url: () => 'https://login.taobao.com/', frameElement: async () => ({ isVisible: async () => false, dispose }) },
+      { url: () => 'https://auth.taobao.com/', frameElement: async () => { throw new Error('frame navigated') } },
+    ])
+    expect((await collect()).requiresLogin).toBe(false)
+    expect(dispose).toHaveBeenCalledTimes(2)
+    browser.page.evaluate.mockImplementation(async expression => expression.includes('const limit =') ? emptyDom : false)
+    browser.page.waitForLoadState.mockRejectedValue(new Error('live polling'))
+    browser.page.goto.mockImplementation(async () => { browser.setUrl('https://detail.tmall.com/item.htm?id=123456') })
+    const result = await collect('https://m.tb.cn/shared')
+    expect(result.sourceUrl).toBe('https://detail.tmall.com/item.htm?id=123456')
+    expect(browser.page.evaluate.mock.calls.filter(([expression]) => expression.includes('before === scrollY'))).toHaveLength(settings.maxAssets + 1)
+  })
+  it('retains a short URL with no known product id and a readable fallback name', async () => {
+    browser.setDom(emptyDom)
+    const result = await collect('https://e.tb.cn/share')
+    expect(result.name).toBe('淘宝商品'); expect(result.sourceUrl).toBe('https://e.tb.cn/share')
+  })
+  it('contains navigation failures and returns caller cancellation during image persistence', async () => {
+    browser.page.goto.mockRejectedValueOnce(new Error('private navigation detail'))
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-operation' })
+    const controller = new AbortController()
+    const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'white' } }).png().toBuffer()
+    browser.setDom({ ...emptyDom, main: [{ url: 'https://img.alicdn.com/a.png', label: '' }] })
+    transport.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png' }, body: png })
+    io.saveFile.mockImplementationOnce(async () => { controller.abort(); throw new Error('storage interrupted') })
+    await expect(collect(source, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
+
+describe('Taobao private profile ownership', () => {
+  it('refuses profile files and symlinked profiles without deleting their targets', async () => {
+    await writeFile(settings.profileDir, 'unrelated file')
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    await rm(settings.profileDir)
+    await symlink(root, settings.profileDir, process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+  })
+  it('retains an invalid marker and refuses account removal from an unmarked profile', async () => {
+    await collect()
+    await writeFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'wrong owner')
+    await expect(collector.logout()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(await readFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'utf8')).toBe('wrong owner')
+  })
+})
+
+describe('Taobao teardown and bounded capture callbacks', () => {
+  it('contains mouse and old-tab close failures during release', async () => {
+    browser.page.close.mockRejectedValueOnce(new Error('old tab already closed'))
+    await collect()
+    const id = (await collector.takeControl(report)).controlId
+    expect(() => collect()).toThrow('Another product')
+    browser.page.mouse.up.mockRejectedValueOnce(new Error('released tab already closed'))
+    await collector.releaseControl(report, id)
+    browser.page.mouse.up.mockRejectedValueOnce(new Error('released tab already closed'))
+    await collector.release(report)
+  })
+  it('drains an active rejected capture before shutting down', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const finish = Promise.withResolvers<undefined>()
+    browser.page.goto.mockImplementationOnce(async () => { entered.resolve(undefined); await finish.promise; throw new Error('page closed') })
+    const pending = collect().catch((error: unknown) => error)
+    await entered.promise
+    const closing = collector.close()
+    finish.resolve(undefined)
+    await closing
+    expect(await pending).toMatchObject({ code: 'browser-operation' })
+    expect(browser.context.close).toHaveBeenCalledOnce()
+  })
+  it('drains a rejected context launch and a failed sign-out without leaking errors', async () => {
+    launch.mockRejectedValueOnce(new Error('browser launch failed'))
+    const pending = collect().catch((error: unknown) => error)
+    await collector.close()
+    expect(await pending).toMatchObject({ code: 'browser-unavailable' })
+    collector = new TaobaoCollector(settings, transport)
+    await collect()
+    await writeFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'invalid marker')
+    const signingOut = collector.logout()
+    const rejecting = expect(signingOut).rejects.toMatchObject({ code: 'browser-unavailable' })
+    await collector.close()
+    await rejecting
+  })
+  it('awaits an aborted page close even when that close is already rejected', async () => {
+    browser.context.pages.mockReturnValue([])
+    browser.page.close.mockRejectedValueOnce(new Error('page was already closed'))
+    const controller = new AbortController()
+    browser.page.goto.mockImplementationOnce(async () => { controller.abort(); throw new Error('cancelled navigation') })
+    await expect(collect(source, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+  it('rejects later downloads when the exact transfer budget has been consumed', async () => {
+    await collector.close()
+    collector = new TaobaoCollector({ ...settings, maxTotalBytes: 2 }, transport)
+    browser.setDom({ ...emptyDom, main: ['a', 'b'].map(name => ({ url: 'https://img.alicdn.com/' + name, label: '' })) })
+    transport.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png' }, body: new Uint8Array(2) })
+    const result = await collect()
+    expect(transport).toHaveBeenCalledOnce()
+    expect(result.assets.filter(x => x.kind === 'unsupported')).toHaveLength(2)
+    expect(result.assets[1]?.unavailableReason).toContain('下载限制')
+  })
+  it('stops caching additional image and metadata responses at the material limit', async () => {
+    await collector.close()
+    collector = new TaobaoCollector({ ...settings, maxAssets: 1 }, transport)
+    transport.mockImplementation(async input => input.url.endsWith('.png') ? reply('png', 'image/png') : reply('{}', 'application/json'))
+    browser.page.goto.mockImplementationOnce(async () => {
+      await browser.send({ url: 'https://img.alicdn.com/a.png' })
+      await browser.send({ url: 'https://img.alicdn.com/b.png' })
+      await browser.send({ url: 'https://h5api.m.taobao.com/detail' })
+      await browser.send({ url: 'https://h5api.m.taobao.com/detail-two' })
+    })
+    await collect()
+    expect(transport).toHaveBeenCalledTimes(4)
+  })
+})
+
+it('awaits a rejected navigation when its report is released', async () => {
+  const entered = Promise.withResolvers<undefined>()
+  const finish = Promise.withResolvers<undefined>()
+  browser.page.goto.mockImplementationOnce(async () => { entered.resolve(undefined); await finish.promise; throw new Error('released navigation') })
+  const pending = collect().catch((error: unknown) => error)
+  await entered.promise
+  const release = collector.release(report)
+  finish.resolve(undefined)
+  await release
+  expect(await pending).toMatchObject({ code: 'browser-operation' })
+})
+
+it('drains a browser launch that fails while human control is opening', async () => {
+  launch.mockRejectedValueOnce(new Error('initial launch unavailable'))
+  await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+  const entered = Promise.withResolvers<undefined>()
+  const context = Promise.withResolvers<never>()
+  launch.mockImplementationOnce(async () => { entered.resolve(undefined); return context.promise })
+  const taking = collector.takeControl(report)
+  const rejected = expect(taking).rejects.toMatchObject({ code: 'browser-unavailable' })
+  await entered.promise
+  const closing = collector.close()
+  context.reject(new Error('launch interrupted'))
+  await Promise.all([rejected, closing])
+})

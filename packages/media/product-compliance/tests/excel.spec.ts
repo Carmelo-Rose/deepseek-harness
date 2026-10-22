@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { exportComplianceExcel } from '../src/excel.ts'
-import type { ComplianceFindingStatus, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
+import type { ComplianceAssetId, ComplianceFindingStatus, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
 
 describe('compliance Excel export', () => {
   it('exports three sheets and retains formula-looking source content as literal strings', async () => {
@@ -66,5 +66,24 @@ describe('compliance Excel export', () => {
     expect(summary?.getCell('G2').value).toBe(3)
     expect(summary?.getCell('H2').value).toBe(0)
     expect(workbook.getWorksheet('问题明细')?.rowCount).toBe(7)
+  })
+
+  it('keeps source links, coverage reasons and bounded literal cells in exported evidence', async () => {
+    const base: ComplianceProduct = { id: 'product' as ComplianceProductId, name: 'A'.repeat(33_000), state: 'completed',
+      sourceUrl: 'https://item.example.test/1', assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'main.png', part: 'main', kind: 'image', sourceUrl: 'https://img.example.test/1' }],
+      coverage: [{ part: 'main', status: 'complete' }, { part: 'detail', status: 'missing', reason: '读取失败' }], findings: [] }
+    const report: ComplianceReport = { version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+      createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: 'test', model: 'fixture', products: [base,
+        { ...base, name: '部分未检测', findings: [{ id: '1', ruleId: 'source-coverage', status: 'unchecked', summary: '未检测', suggestion: '重传', evidence: { assetId: 'image' as ComplianceAssetId, quote: '', location: '主图' } },
+          { id: '2', ruleId: 'source-coverage', status: 'unchecked', summary: '未检测', suggestion: '重传', evidence: { quote: '', location: '详情' } }] }] }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
+    expect(workbook.getWorksheet('商品汇总')?.getCell('A2').text).toHaveLength(32_718)
+    expect(workbook.getWorksheet('商品汇总')?.getCell('C2').text).toBe('已检内容未发现问题')
+    expect(workbook.getWorksheet('商品汇总')?.getCell('C3').text).toBe('部分未检测')
+    expect(workbook.getWorksheet('商品汇总')?.getCell('I2').text).toBe('main: complete\ndetail: missing (读取失败)')
+    expect(workbook.getWorksheet('未检测项')?.getCell('B2').text).toBe('main')
+    expect(workbook.getWorksheet('未检测项')?.getCell('C2').text).toBe('https://img.example.test/1')
+    expect(workbook.getWorksheet('未检测项')?.getCell('C3').text).toBe(base.sourceUrl)
   })
 })

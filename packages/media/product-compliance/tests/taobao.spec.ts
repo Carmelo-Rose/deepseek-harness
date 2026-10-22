@@ -98,3 +98,39 @@ describe('Taobao product payloads', () => {
     expect(data.images).toHaveLength(1)
   })
 })
+
+describe('Taobao incomplete and alternate product payloads', () => {
+  it('keeps DOM-only SKU labels, detail images, page JSON, and the resolved item identity', () => {
+    const parsed = parseTaobaoData([], { ...emptyDom, itemId: '123456', title: '页面标题', sku: [{ url: 'https://img.alicdn.com/sku.webp', label: '红色' }], detail: [{ url: 'https://img.alicdn.com/detail.png', label: '详情' }], detailText: '尺寸说明', payloads: ['{"item":{"itemId":"123456","images":[{"url":"https://img.alicdn.com/main.jpg"}]}}'] }, 100, '')
+    expect(parsed.itemId).toBe('123456')
+    expect(parsed.images.map(x => x.part)).toEqual(['main', 'sku', 'detail'])
+    expect(parsed.texts.map(x => x.text)).toEqual(expect.arrayContaining(['页面标题', '红色', '尺寸说明']))
+  })
+  it('deduplicates text and images while bounding both material and nesting work', () => {
+    const props = { item: { item_id: '123456', itemTitle: '替代标题', images: ['https://img.alicdn.com/a.png', 'https://img.alicdn.com/a.png'] }, desc: '<img data-src="https://img.alicdn.com/d.png"><p>说明</p>' }
+    const parsed = parseTaobaoData([props, props], emptyDom, 100, '')
+    expect(parsed.itemId).toBe('123456')
+    expect(parsed.images).toHaveLength(2)
+    expect(parsed.texts.filter(x => x.text === '说明')).toHaveLength(1)
+    expect(parseTaobaoData([{ skuBase: { props: [{ name: '尺寸', values: ['小号', '大号'] }] } }], emptyDom, 1, '').truncated).toBe(true)
+    const nested = (depth: number): object => depth === 0 ? { leaf: 'value' } : { child: nested(depth - 1) }
+    expect(parseTaobaoData([nested(28)], emptyDom, 5, '').truncated).toBe(true)
+    expect(parseTaobaoData([Array.from({ length: 1102 }, () => null)], emptyDom, 1, '').truncated).toBe(true)
+  })
+  it('handles incomplete item, image and SKU declarations without claiming full capture', () => {
+    const parsed = parseTaobaoData([null, 1, { item: { itemTitle: '无图片声明' } }, { titleVO: { title: '' } }, { item: null, itemInfo: { id: '123456', images: [42] }, titleVO: null, itemTitleVO: { mainTitle: '主标题' }, headImageVO: {}, mainImageVO: { images: ['https://img.alicdn.com/a.png'] }, skuBase: {}, skuBaseVO: { props: [null, { name: '颜色' }, { name: '尺寸', values: ['小号', { name: '大号', imageUrl: 'https://img.alicdn.com/b.png' }, { name: '最大', imgUrl: 'https://img.alicdn.com/c.png' }] }] } }], emptyDom, 100, '123456')
+    expect(parsed.title).toBe('主标题')
+    expect(parsed.complete.sku).toBe(false)
+    expect(parsed.images.map(x => x.url)).toContain('https://img.alicdn.com/c.png')
+    expect(parseTaobaoData([{ itemId: '654321', titleVO: { title: '其他商品' } }], emptyDom, 100, '123456').title).toBe('')
+  })
+  it('flattens parameter positions and bounded nested details but does not turn URLs into text', () => {
+    const nested = (depth: number): object => depth === 0 ? { value: '深层值' } : { child: nested(depth - 1) }
+    const parsed = parseTaobaoData([{ data: { groupProps: [{ 材质: '棉', 空白: null, 数量: 2 }], itemProps: nested(12), props: '参数', desc: '纯文案', descUrl: 'https://desc.alicdn.com/x', description: ['<p>数组详情</p>', 'https://img.alicdn.com/d.png'], skuInfo: { text: 'sku文字', url: 'https://img.alicdn.com/s.png' } } }], emptyDom, 100, '')
+    expect(parsed.texts).toContainEqual({ part: 'detail', text: '棉', location: 'response.data.groupProps[1].材质' })
+    expect(parsed.texts.map(x => x.text)).toEqual(expect.arrayContaining(['2', '参数', '纯文案', '数组详情', 'sku文字']))
+    expect(parsed.texts.some(x => x.text === 'https://desc.alicdn.com/x')).toBe(false)
+    expect(parsed.truncated).toBe(true)
+    expect(parseTaobaoData([{ data: { desc: '<p>详情</p>' } }], emptyDom, 100, '').complete.detail).toBe(true)
+  })
+})

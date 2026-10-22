@@ -135,15 +135,14 @@ type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | Lo
 export const requestTaobaoPinned: TaobaoTransport = async (request) => {
   const url = taobaoNetworkUrl(request.url)
   request.signal.throwIfAborted()
-  let abort = (): void => {}
+  const cancelled = Promise.withResolvers<never>()
+  const abort = (): void => { cancelled.reject(new TaobaoCollectorError('browser-operation')) }
+  request.signal.addEventListener('abort', abort, { once: true })
   let addresses: LookupAddress[]
   try {
     addresses = await Promise.race([
       lookup(url.hostname, { all: true, order: 'verbatim' }),
-      new Promise<never>((_resolve, reject) => {
-        abort = (): void => { reject(new TaobaoCollectorError('browser-operation')) }
-        request.signal.addEventListener('abort', abort, { once: true })
-      }),
+      cancelled.promise,
     ])
   } finally {
     request.signal.removeEventListener('abort', abort)

@@ -320,4 +320,121 @@ describe('compliance detector', () => {
       expect(model.requests).toHaveLength(1)
     } finally { await model.close() }
   })
+
+  it('rejects tile overlap that cannot advance on either image axis', () => {
+    expect(() => complianceImageTiles(10, 10, { ...limits, tileOverlap: 20 })).toThrow('分块重叠')
+    expect(complianceImageTiles(45, 10, limits).map(box => box.x)).toEqual([0, 15, 25])
+  })
+
+  it('keeps unsupported intake observations once and admits text with missing extracted cells visibly', async () => {
+    const unsupported = { id: 'unsupported' as ComplianceAssetId, relativePath: 'old.pdf', part: 'unclassified' as const, kind: 'unsupported' as const, unavailableReason: 'PDF未检测' }
+    const product: ComplianceProduct = { ...textProduct(), assets: [unsupported, { ...unsupported, id: 'unknown' as ComplianceAssetId, relativePath: 'unknown.bin', unavailableReason: undefined },
+      { id: 'empty' as ComplianceAssetId, kind: 'text', part: 'title', relativePath: 'empty.txt' }], findings: [
+      { id: 'kept', ruleId: 'source-coverage', status: 'unchecked', summary: 'PDF未检测', suggestion: '重传', evidence: { assetId: unsupported.id, quote: '', location: 'old.pdf' } },
+      { id: 'stale', ruleId: 'other-brand', status: 'issue', summary: 'stale', suggestion: '复核', evidence: { assetId: unsupported.id, quote: '旧', location: 'old.pdf' } },
+    ] }
+    const model = await modelFixture([{ findings: [{ ...finding('parameter-accuracy', '', 'needs-evidence'), assetId: 'empty' }] }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings.filter(item => item.summary === 'PDF未检测')).toHaveLength(1)
+      expect(result.findings.some(item => item.summary === '不支持该素材格式')).toBe(true)
+      expect(result.findings.some(item => item.id === 'stale')).toBe(false)
+      expect(result.findings.find(item => item.ruleId === 'parameter-accuracy')?.evidence.location).toBe('empty.txt · L1')
+    } finally { await model.close() }
+  })
+
+  it('accepts missing business records without inventing an image or duplicate pending rules', async () => {
+    const candidates = ['price-floor', 'approval-status', 'parameter-accuracy'].map(ruleId => ({ ...finding(ruleId, '', 'needs-evidence'), assetId: null }))
+    const model = await modelFixture([{ findings: candidates }])
+    try {
+      const result = await inspectProduct(textProduct(), options(model.url))
+      expect(result.state).toBe('completed')
+      expect(result.findings).toHaveLength(3)
+      expect(result.findings.every(item => item.evidence.assetId === undefined && item.evidence.location === '商品资料')).toBe(true)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { ...finding('other-brand', 'NIKE'), assetId: null },
+    { ...finding('other-brand', 'NIKE'), assetId: 'unsupported' },
+    { ...finding('other-brand', 'NIKE'), box: { x: 0, y: 0, width: 1, height: 1 } },
+  ])('rejects an unlocated or unchecked evidence reference %j', async (candidate) => {
+    const model = await modelFixture([{ findings: [candidate] }])
+    try {
+      const result = await inspectProduct({ ...textProduct(), assets: [...textProduct().assets,
+        { id: 'unsupported' as ComplianceAssetId, relativePath: 'a.pdf', kind: 'unsupported', part: 'detail' }] }, options(model.url))
+      expect(result.state).toBe('failed')
+      expect(result.findings.some(item => item.status === 'issue')).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('downgrades unconfirmed page placement and logo standards without changing confirmed page issues', async () => {
+    const model = await modelFixture([{ findings: [finding('page-code', 'NIKE'), finding('logo-consistency', 'NIKE')] }, { findings: [finding('page-code', 'NIKE')] }])
+    try {
+      const product = textProduct()
+      const unclassified = await inspectProduct({ ...product, assets: product.assets.map(asset => ({ ...asset, part: 'unclassified' })) }, options(model.url))
+      expect(unclassified.findings.filter(item => ['page-code', 'logo-consistency'].includes(item.ruleId)).map(item => item.status)).toEqual(['suspected', 'suspected'])
+      const confirmed = await inspectProduct(product, options(model.url))
+      expect(confirmed.findings.find(item => item.ruleId === 'page-code')?.status).toBe('issue')
+    } finally { await model.close() }
+  })
+
+  it('rejects product context and provider responses above their independent byte budgets', async () => {
+    const model = await modelFixture([new Response('x'.repeat(100_000))])
+    try {
+      const tooMuch = await inspectProduct(textProduct(), { ...options(model.url), limits: { ...limits, maxTextCharacters: 10 } })
+      expect(tooMuch.state).toBe('failed')
+      expect(model.requests).toHaveLength(0)
+      const oversizedResponse = await inspectProduct(textProduct(), {
+        ...options(model.url), limits: { ...limits, maxTextCharacters: 1000 },
+      })
+      expect(oversizedResponse.state).toBe('failed')
+      expect(model.requests).toHaveLength(1)
+    } finally { await model.close() }
+  })
+
+  it('propagates cancellation that occurs after committing a model input', async () => {
+    const model = await modelFixture([{ findings: [] }])
+    const controller = new AbortController()
+    try {
+      await expect(inspectProduct(textProduct(), { ...options(model.url), signal: controller.signal,
+        beforeModel: async () => { controller.abort(new Error('cancelled after audit')) } })).rejects.toThrow('cancelled after audit')
+      expect(model.requests).toHaveLength(0)
+    } finally { await model.close() }
+  })
+
+  it('accepts observations without boxes and grounds image facts in their descriptions', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'logo', description: 'NIKE' }] }, { findings: [{ ...finding('other-brand', 'NIKE'), assetId: 'image' }] }])
+    try {
+      const result = await inspectProduct({ ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'main.png', kind: 'image', part: 'main', file, width: 10, height: 10 }] }, options(model.url, io))
+      expect(result.state).toBe('completed')
+      expect(result.findings.find(item => item.ruleId === 'other-brand')?.evidence.box).toBeUndefined()
+    } finally { await model.close() }
+  })
+
+  it.each(['missing-observation', 'mismatched-box', 'failed-recognition', 'recognition-text-budget', 'audit-failure'] as const)('contains image checking failure %s', async (defect) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
+    const box = { x: 0, y: 0, width: 2, height: 2 }
+    const model = await modelFixture([
+      defect === 'failed-recognition' ? {} : { text: defect === 'recognition-text-budget' ? 'A'.repeat(100_001) : 'MINISO', observations: [{ kind: 'logo', description: 'MINISO' }] },
+      { findings: [{ ...finding(defect === 'mismatched-box' ? 'logo-presence-position' : 'other-brand',
+        defect === 'mismatched-box' ? 'MINISO' : defect === 'missing-observation' ? 'invented' : 'MINISO NIKE'),
+      assetId: 'image', ...(defect === 'mismatched-box' ? { box } : {}) }] },
+    ])
+    try {
+      const product: ComplianceProduct = { ...textProduct(), assets: [...textProduct().assets,
+        { id: 'image' as ComplianceAssetId, relativePath: 'main.png', kind: 'image', part: 'main', file, width: 10, height: 10 }] }
+      const settings = options(model.url, io)
+      if (defect === 'audit-failure') {
+        await expect(inspectProduct(product, { ...settings, beforeModel: async () => { throw new Error('audit unavailable') } })).rejects.toThrow('输入未能持久保存')
+      } else {
+        const result = await inspectProduct(product, settings)
+        expect(result.state).toBe('failed')
+        expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+      }
+    } finally { await model.close() }
+  })
 })

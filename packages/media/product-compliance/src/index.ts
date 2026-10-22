@@ -206,7 +206,6 @@ export class ProductCompliance extends TypertRemoteService {
     }
     if (files.length === 0) throw invalid('Select material files or enter product copy')
     const products = await prepareMaterials(files, source.grouping, this.io(), limits, signal)
-    if (products.length > limits.maxProducts) throw invalid('Too many products in this batch; select a smaller folder')
     const overrides = new Map(parsed.partOverrides?.map(item => [item.relativePath, item.part]))
     const paths = new Set(products.flatMap(product => product.assets.map(asset => asset.relativePath)))
     for (const path of overrides.keys()) if (!paths.has(path)) throw invalid('A section override does not match an imported file')
@@ -242,24 +241,26 @@ export class ProductCompliance extends TypertRemoteService {
         this.browser()
       }
       await this.modelKey()
+      signal.throwIfAborted()
       const now = Date.now()
       const report: ComplianceReport = {
         version: 1, id: randomUUID() as ComplianceReportId, owner: agent.session.id,
         createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: this.settings.visionModel,
         state: 'running', products,
       }
-      return await this.control(report.id, async () => await this.launch(agent, report))
+      return await this.control(report.id, async () => await this.launch(agent, report, signal))
     })()
     this.starts.set(key, pending)
     try { return await pending }
-    finally { if (this.starts.get(key) === pending) this.starts.delete(key) }
+    finally { this.starts.delete(key) }
   }
 
   /**
    * Read only a report owned by the receiving Session; optional filters do not call the model.
+   * Running rows without a live execution or admission are exposed as interrupted.
    * @param agent - receiving Agent.
    * @param request - report and optional product/rule selectors.
-   * @returns persisted evidence and coverage.
+   * @returns persisted evidence and coverage with the current execution state.
    */
   @Remote('report')
   async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport> {
@@ -285,7 +286,7 @@ export class ProductCompliance extends TypertRemoteService {
     this.assertAgent(agent)
     const reports = [...(await this.storage()).table('reports').entries()].map(([, report]) => report)
       .filter(report => report.owner === agent.session.id).sort((a, b) => b.createdAt - a.createdAt)
-    return reports.map(summarizeComplianceReport)
+    return reports.map(report => summarizeComplianceReport(this.executionState(report)))
   }
 
   /**
@@ -305,7 +306,7 @@ export class ProductCompliance extends TypertRemoteService {
         await execution.done
         return { cancelled: true }
       }
-      if (!['awaiting-user', 'interrupted', 'failed'].includes(report.state)) return { cancelled: false }
+      if (!['running', 'awaiting-user', 'interrupted', 'failed'].includes(report.state)) return { cancelled: false }
       await this.saveAndPublish(agent.session, { ...report, state: 'cancelled', updatedAt: Date.now() })
       await this.releaseBrowser(report.id)
       return { cancelled: true }
@@ -325,7 +326,7 @@ export class ProductCompliance extends TypertRemoteService {
       const report = await this.ownedReport(agent, id)
       const execution = this.active.get(report.id)
       if (execution !== undefined) return { reportId: report.id, jobId: execution.jobId }
-      if (!['awaiting-user', 'interrupted', 'cancelled', 'failed'].includes(report.state)) throw invalid('This report has no interrupted task to continue')
+      if (!['running', 'awaiting-user', 'interrupted', 'cancelled', 'failed'].includes(report.state)) throw invalid('This report has no interrupted task to continue')
       if (report.rulesVersion !== RULES_VERSION) throw unavailable('Inspection rules changed; start a new report using the current rules', 'report-configuration')
       if (report.model !== this.settings.visionModel) throw unavailable('Inspection model changed; start a new report using the current model', 'report-configuration')
       if (report.products.some(product => product.sourceUrl !== undefined)) {
@@ -334,7 +335,7 @@ export class ProductCompliance extends TypertRemoteService {
       }
       await this.modelKey()
       this.assertAgent(agent)
-      return await this.launch(agent, { ...report, state: 'running', updatedAt: Date.now() })
+      return await this.launch(agent, { ...report, state: 'running', updatedAt: Date.now() }, this.lifetime.signal)
     })
   }
 
@@ -465,7 +466,12 @@ export class ProductCompliance extends TypertRemoteService {
     const storage = await this.storage()
     const report = storage.table('reports').get(id)
     if (report === undefined || report.owner !== agent.session.id) throw invalid('Report is unavailable in this Session')
-    return report
+    return this.executionState(report)
+  }
+
+  private executionState(report: ComplianceReport): ComplianceReport {
+    return report.state === 'running' && !this.active.has(report.id) && !this.controls.has(report.id)
+      ? { ...report, state: 'interrupted' } : report
   }
 
   private io(): ComplianceMaterialIO {
@@ -507,7 +513,7 @@ export class ProductCompliance extends TypertRemoteService {
       if ('mediaType' in ref) {
         const image = await this.ctx.attachments.readImage(ref, signal)
         signal.throwIfAborted()
-        const name = ref.name ?? `${id}.${ref.mediaType.split('/')[1]}`
+        const name = ref.name ?? `图片.${ref.mediaType.split('/')[1]}`
         const file = await this.ctx.attachments.saveFile({ data: image.data, name })
         selected.push({ relativePath: `${selected.length + 1}-${name}`, file })
       } else selected.push({ relativePath: `${selected.length + 1}-${ref.name}`, file: ref })
@@ -546,9 +552,12 @@ export class ProductCompliance extends TypertRemoteService {
     return pending.finally(() => { if (this.controls.get(id) === tail) this.controls.delete(id) })
   }
 
-  private async launch(agent: Agent, report: ComplianceReport): Promise<ComplianceStarted> {
+  private async launch(agent: Agent, report: ComplianceReport, signal: AbortSignal): Promise<ComplianceStarted> {
+    signal = AbortSignal.any([signal, this.lifetime.signal])
+    signal.throwIfAborted()
     this.assertAgent(agent)
     const storage = await this.storage()
+    signal.throwIfAborted()
     this.assertAgent(agent)
     if (report.products.some(product => product.sourceUrl !== undefined)) {
       if (this.browserOwner !== undefined && this.browserOwner !== report.id) throw unavailable('Another batch is using the Taobao browser', 'browser-busy')
@@ -559,8 +568,10 @@ export class ProductCompliance extends TypertRemoteService {
     let jobId: string
     try {
       await storage.table('reports').put(report.id, report)
+      signal.throwIfAborted()
       this.assertAgent(agent)
       await this.publish(agent.session, report)
+      signal.throwIfAborted()
       this.assertAgent(agent)
       jobId = this.ctx.jobs.start({
         kind: 'product-compliance', label: `商品违禁检测 · ${report.products.length}`, owner: agent.session.id,
@@ -574,16 +585,17 @@ export class ProductCompliance extends TypertRemoteService {
           return { cancel: () => { controller.abort(new Error('Inspection cancelled')) }, done }
         },
       })
+      if (done === undefined) throw new Error('product-compliance: job did not start its producer')
     } catch (error) {
       try {
         if (!this.closing) {
-          const failure: ComplianceReport = { ...report, state: 'failed', error: 'Background task could not be admitted', updatedAt: Date.now() }
+          const failure: ComplianceReport = { ...report, state: signal.aborted ? 'cancelled' : 'failed',
+            error: signal.aborted ? 'Background task was cancelled before admission' : 'Background task could not be admitted', updatedAt: Date.now() }
           await this.saveAndPublish(agent.session, failure)
         }
       } finally { await this.releaseBrowser(report.id) }
       throw error
     }
-    if (done === undefined) throw new Error('product-compliance: job did not start its producer')
     this.active.set(report.id, { controller, done, jobId })
     return { reportId: report.id, jobId }
   }
@@ -592,7 +604,10 @@ export class ProductCompliance extends TypertRemoteService {
     signal = AbortSignal.any([signal, this.lifetime.signal])
     const storage = await this.storage()
     let report = storage.table('reports').get(id)
-    if (report === undefined) return { status: 'failed', detail: 'Inspection report is unavailable' }
+    if (report === undefined) {
+      await this.releaseBrowser(id)
+      return { status: 'failed', detail: 'Inspection report is unavailable' }
+    }
     const cache = new Map<string, ComplianceCachedRecognition>()
     try {
       const apiKey = await this.modelKey()

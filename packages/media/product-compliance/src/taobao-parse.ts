@@ -221,8 +221,11 @@ export function parseTaobaoData(payloads: readonly unknown[], dom: TaobaoDom, ma
         const flatten = (node: unknown, address: string, level: number): void => {
           if (level > 10) { truncated = true; return }
           if (Array.isArray(node)) node.forEach((entry, index) => { flatten(entry, `${address}[${index + 1}]`, level + 1) })
-          else if (record(node) !== undefined) Object.entries(record(node) ?? {}).forEach(([field, entry]) => { flatten(entry, `${address}.${field}`, level + 1) })
-          else if (text(node) !== '') addText('detail', text(node), address)
+          else {
+            const fields = record(node)
+            if (fields !== undefined) Object.entries(fields).forEach(([field, entry]) => { flatten(entry, `${address}.${field}`, level + 1) })
+            else if (text(node) !== '') addText('detail', text(node), address)
+          }
         }
         flatten(child, location, 0)
       }

@@ -284,7 +284,7 @@ export async function prepareMaterials(
   const groups = new Map<string, ComplianceAsset[]>()
   for (const asset of assets) {
     const path = wrapper === undefined ? asset.relativePath : asset.relativePath.slice(wrapper.length + 1)
-    const name = grouping === 'single' ? wrapper ?? '素材' : path.includes('/') ? path.split('/')[0] ?? '素材' : '根目录素材'
+    const name = grouping === 'single' ? wrapper ?? '素材' : path.includes('/') ? path.slice(0, path.indexOf('/')) : '根目录素材'
     const group = groups.get(name) ?? []
     group.push(asset)
     groups.set(name, group)
@@ -294,11 +294,11 @@ export async function prepareMaterials(
     id: createHash('sha256').update(name).update('\0').update(group.map(asset => asset.id).join('\0')).digest('hex') as ComplianceProductId,
     name, state: 'queued', assets: group,
     coverage: materialCoverage(group),
-    findings: group.filter(asset => asset.unavailableReason !== undefined).map(asset => ({
+    findings: group.flatMap(asset => asset.unavailableReason === undefined ? [] : [{
       id: `${asset.id}:unavailable`, ruleId: 'source-coverage', status: 'unchecked',
-      summary: asset.unavailableReason ?? '内容未检测', suggestion: '补充可读取的原始图片或文字后重新检测',
+      summary: asset.unavailableReason, suggestion: '补充可读取的原始图片或文字后重新检测',
       evidence: { assetId: asset.id, quote: '', location: asset.relativePath },
-    })),
+    }]),
   }))
 }
 
