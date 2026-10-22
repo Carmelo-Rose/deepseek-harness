@@ -4,7 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt, {
   AssembleContext, PromptAssembly, renderContextSections, renderContextSnapshot, renderPrompt,
 } from '../src/index.ts'
-import type { PromptContextOrderName, PromptSectionOrderName } from '../src/index.ts'
+import type { Config, PromptContextOrderName, PromptSectionOrderName } from '../src/index.ts'
 
 /**
  * Every assembly carries the plugin's own built-ins — `harness:identity`
@@ -47,13 +47,14 @@ describe('SystemPrompt', () => {
     try {
       expect(SystemPrompt.Config({}).interactionPreference?.get()).toBe('default')
       const fiber = await ctx.plugin(SystemPrompt, { interactionPreference: 'default', personaPrefix: 'You are DeepSeek Harness.' })
+      const resolved = fiber.config as Required<Pick<Config, 'interactionPreference'>>
       ctx.systemPrompt.tools(() => ({ schemas: [{ name: 'keep_available', description: 'Existing tool', parameters: {} }] }))
       const defaults = await ctx.systemPrompt.assemble()
       expect(renderPrompt(defaults)).toBe(`${IDENTITY}\n\nYou are DeepSeek Harness.`)
       expect(renderPrompt(defaults)).not.toContain(CONCISE_ANSWER_STYLE)
 
       // A settings write commits this volatile reference in place; the next assemble reads it.
-      updateVolatile(fiber.config.interactionPreference, createVolatile('concise'))
+      updateVolatile(resolved.interactionPreference, createVolatile('concise'))
       const concise = await ctx.systemPrompt.assemble()
       const rendered = renderPrompt(concise)
       expect(rendered.startsWith(`${IDENTITY}\n\nYou are DeepSeek Harness.\n\n`)).toBe(true)
@@ -67,7 +68,7 @@ describe('SystemPrompt', () => {
       expect(sealed.sections.map(section => section.name)).toEqual(['sealed', 'harness:interaction-preference'])
       expect(sealed.tools).toEqual(defaults.tools)
 
-      updateVolatile(fiber.config.interactionPreference, createVolatile('default'))
+      updateVolatile(resolved.interactionPreference, createVolatile('default'))
       const restored = await ctx.systemPrompt.assemble()
       expect(renderPrompt(restored)).toBe('Only this.')
       expect(restored.sections).toEqual([{ name: 'sealed', text: 'Only this.' }])
