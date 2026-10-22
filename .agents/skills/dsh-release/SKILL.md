@@ -1,19 +1,41 @@
 ---
 name: dsh-release
-description: 把 DeepSeek_Harness 的某个提交发布到 AILAB 服务机的正式环境（:9090，Baoluo release 目录），并在用户重启网关后自动核对。当用户说"发布正式环境/发布到服务机/上线/切正式/核对线上/验收线上/发完帮我检查"时使用。包含构建、封印、切换 repoRoot、重启后的服务器侧核对和页面核对。
+description: 把 DeepSeek_Harness 的某个提交发布到 AILAB 服务机的正式环境（:9090，Baoluo release 目录），并在用户重启网关后按固定顺序核对。当用户说"发布正式环境/发布到服务机/上线/切正式/核对线上/验收线上/发完帮我检查"时使用。包含构建、封印、切换 repoRoot、重启后的服务器侧核对、页面核对、功能探针和脚本清单。
 ---
 
 # DSH 正式环境发布与核对
 
-线上 :9090 不是 `deepseek-harness` 目录，而是 `D:\hyk_sort\releases\` 下的 Baoluo release 目录。
-`promote-prod.ps1` 已废弃，不要用。连接方式见 `ailab-server` skill。**只用 PowerShell 工具做 ssh/scp**；复杂命令一律「写 .ps1 → scp 上去 → ssh 执行」，不要嵌套引号，不要 `| more`（会卡死）。
+线上 :9090 不是 `deepseek-harness` 目录，而是 `D:\hyk_sort\releases\` 下的 Baoluo release 目录。`promote-prod.ps1` 已废弃，不要用。
+
+服务机 `AILAB@192.168.1.198`（SSH 密钥 `~/.ssh/id_ed25519`）。**ssh/scp 用 PowerShell 执行**；复杂命令一律「写 .ps1 → scp 上去 → ssh 执行」，不要嵌套引号，不要 `| more`（会卡死）。短的只读脚本可以不落盘：转 UTF-16LE base64 后 `ssh … "powershell -NoProfile -EncodedCommand <b64>"`，输出末尾的 `#< CLIXML` 进度噪音忽略即可。
+
+## 脚本在哪里
+
+所有脚本的源码在本目录 `scripts/`，运行位置是服务机 `C:\Users\AILAB\dsh-tmp\`（**平铺，不分子目录**，脚本之间按这个路径互相调用）。改了脚本之后同步到服务机：
+
+```powershell
+Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object { $_.FullName -notmatch '\\examples\\' } |
+  ForEach-Object { scp -i ~/.ssh/id_ed25519 $_.FullName "AILAB@192.168.1.198:C:/Users/AILAB/dsh-tmp/$($_.Name)" }
+```
+
+服务机上的 `.ps1` 必须是**纯 ASCII**（服务机把无 BOM 的 .ps1 当 GBK 读，中文会乱码）；Windows 上的 Node 脚本用 `process.exitCode = …`，不要在有未关闭的 fetch 句柄时调用 `process.exit()`（libuv 断言，退出码 9）。
+
+| 目录 | 内容 | 是否只读 |
+|---|---|---|
+| `scripts/verify/` | 重启后核对：`release-check.ps1`、`smoke-page.ps1`（+`.mjs`、`smoke-expect.json`）、`scan-tenants.mjs`、`latest-spawn.mjs`、`smoke-func.mjs`、`scan-product-jobs.mjs`、`scan-classifier.mjs`、`scan-templates.mjs`、`classifier-real.mjs` | 只读；`smoke-func --paid` 与 `classifier-real` 会调用外部接口，前者生图计费 |
+| `scripts/release/` | 发布：`dev-apply.ps1`、`dev-head.ps1 -Installed <提交>`（只读，看 `dsh-dev` 比已装候选多了什么）、`cand-build.ps1`、`cand-install.ps1`、`cand-pack.mts`、`cand-assemble.mjs`（`cand-install.ps1` 调用；bundle 版本沿用线上 bundle 自己的版本，安装脚本自动找线上 `tarballs\` 里唯一的 `baoluo-deployment-bundle-*.tgz`，2026-10-21 起不再写死 1.0.1）、`cand-assemble-fb.mjs`（含 feedback-ledger 的另一条装配路径，热修包装脚本 `rel-install` 用）、`pin-vitest.cjs`、`cand-verify.mjs`、`seal-cand.mjs`、`seal-run.ps1 -Src -Rt -Gw [-LiveRt]`、`switch-repo-root.ps1` | **写操作，需要用户的发布命令**（`dev-head.ps1` 除外） |
+| `scripts/release/examples/` | 2026-10-20 热修发布的三个包装脚本（`rel-install.example.ps1`、`overlay.example.ps1`、`switch.example.ps1`）。里面的 release 名和提交号都是 `<...>` 占位符，复制后改成本次的值；占位符没改完脚本会拒绝运行 | 写操作 |
+| `scripts/real-run/` | 商品套图真实出图工具（`pset-*`），见下文「商品套图真实出图」 | **会发起真实任务、会为已有用户生成一次性登录链接，只在用户点名时用** |
 
 ## 硬规则
 
 1. 没有用户明确的正式命令，不碰 :9090、`D:\hyk_sort\releases\`、`D:\hyk_sort\dsh-lan`。
-2. 防护钩子会拦截。被拦就让用户在**笔记本**终端执行放行命令（30 分钟有效），不要自己创建或绕过放行文件。
-3. **重启网关只能用户在 Baoluo Console 里点。** 我没有也不该用管理员登录态。
+2. 防护钩子会拦截。被拦就让用户在**自己的终端**执行放行命令（30 分钟有效），不要自己创建或绕过放行文件。
+3. **重启网关只能用户在 Baoluo Console 里点。** Agent 没有也不该使用管理员登录态。
 4. 只读核对不需要放行，可以随时跑。
+5. **任何一步核对 FAIL 就停下汇报，不要自己回滚。** 汇报里给出回滚方式，由用户决定。
+6. 自动模式的权限分类器可能拦下付费请求或真实发送。被拦就停下让用户决定或由用户自己在终端执行，不要换命令绕过。
+7. 密钥只读不印：脚本从 `runtime.env` 取 key，输出里一律替换为 `<redacted>`；自己写的临时命令同样不得输出密钥值。
 
 ## 正式配置：每次发布保留
 
@@ -33,36 +55,108 @@ description: 把 DeepSeek_Harness 的某个提交发布到 AILAB 服务机的正
 
 封印前核对候选网关包含上述覆盖、既有共享及角色策略得到保留、正式启动环境包含该凭据引用。安装后的商品套图目录必须包含 `hat-fairwhale-v1`（正式）与 `scarf-fairwhale-experimental-v1`（Beta），并通过模板清单与资源校验。网关策略有改动时创建新的网关目录，与候选 runtime 一起封印，再切换 Console 的 `cwd` 和 `harness.repoRoot`。
 
-重启后用 `smoke` 成员账号核对帽子位于正式区、围巾位于 Beta 区、两者预览能加载，以及“提需求”入口和表单可用。检查入口不提交真实 GitHub Issue，也不触发付费出图；完整生成或真实提交需要对应的明确任务授权。
+重启后用 `smoke` 成员账号核对帽子位于正式区、围巾位于 Beta 区、两者预览能加载，以及“提需求”入口和表单可用。检查入口不提交真实 GitHub Issue，也不触发付费出图；完整生成或真实提交需要对应的明确任务授权。（这一项目前没有脚本覆盖，需要人工或另写探针。）
 
 ## A. 发布（只在用户下了发布命令后做）
 
-1. 确认要发的提交（默认当前分支 HEAD）。服务机没有 GitHub 凭据，代码要 bundle + scp 到服务机 `D:\hyk_sort\apps\dsh-dev`（脚本 `dev-apply.ps1`、`dev-head.ps1`）。先看 `dsh-dev` 的 HEAD 和 `D:\hyk_sort\releases\` 里是否已经有这个提交的候选目录（名字形如 `baoluo-dsh-runtime-<日期>-dev<sha>`），有且装好就复用，不要重建。
-2. 构建 → 安装 → 校验（都在 `C:\Users\AILAB\dsh-tmp\`）：`cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>`、`cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>`、`node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级。安装如果被中断，必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。
+0. **更新日志核对（构建前必做）**：更新日志是打进客户端 bundle 的 `packages/client/ui-release-notes/src/notes/release-notes.json`，不跟服务器走，发布后再补就得再发一次。先看该文件里最新的已确认 `id` 是否覆盖本次发布（通常 = 发布当天日期，且条目包含上次发布之后的用户可见改动）。没覆盖就：按上次条目之后已合并的 PR 起草新条目，规则 = 每版 3–5 条、分「新功能 / 改进 / 修复」、大白话只写用户看得到的业务功能（不写 PR 号和实现）、`confirmed: true`；`en` 可省（schema 里是可选项，缺省回退中文）。把草稿给用户确认，确认后写进该文件并随发布提交一起构建。没有用户确认不要写入，也不要跳过这一步直接构建。
+   - **探针跟着功能走（同一份 PR 清单顺手过三个问题）**：核对脚本里「没有会直接报错」的部分不怕，「没有也照样 PASS」的部分才危险。所以对上次发布以来合并的每个 PR 问一遍，并把答案写成一行记进本次发布记录（例如「新入口：无 / 新上游或新 key：无 / 新必填配置：无」），这样「没检查」和「检查了没有」能看出区别：
+     1. **有没有新增或改名的入口？** 有 → 改 `scripts/verify/smoke-expect.json`，并同步到服务机。否则新入口消失了 `smoke-page` 也照样 PASS。
+     2. **有没有新接的上游或新 key（生图、视频、识别等厂商）？** 有 → 给 `scripts/verify/smoke-func.mjs` 加探针。否则 key 过期了照样 PASS。
+     3. **有没有新的必填配置项？** 有 → 给 `scripts/verify/scan-tenants.mjs` 加不变量。否则某个租户配错了查不出来。
+     改入口清单、探针或不变量的改动，和这次功能放在同一个 PR/提交里最好。
+   - 反过来，探针**失败**的那类（入口被删/改名、上游被换掉）会直接报错，到时改清单或探针即可，不用预先排查。
+1. 确认要发的提交（默认当前分支 HEAD）。**发布前先查线上漏掉的热修**：`git cherry -v <新提交> <线上 release 的提交>`，标 `+` 的是「线上有、新提交没有」的提交，直接从 main 打包会把它们弄丢（2026-10-14 的 image2 回归就是这样）。服务机没有 GitHub 凭据，代码要 bundle + scp 到服务机 `D:\hyk_sort\apps\dsh-dev`（脚本 `dev-apply.ps1`、`dev-head.ps1`）。先看 `dsh-dev` 的 HEAD 和 `D:\hyk_sort\releases\` 里是否已经有这个提交的候选目录（名字形如 `baoluo-dsh-runtime-<日期>-dev<sha>`），有且装好就复用，不要重建。
+2. 构建 → 安装 → 校验（都在 `C:\Users\AILAB\dsh-tmp\`）：`cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>`、`cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>`、`node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级；长任务用后台执行。安装如果被中断，必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。`npm` 在安装时报 `null (reading 'children')`，是种子 lock 里丢了嵌套的 vitest，给 `overrides` 钉住线上 runtime 的 vitest 版本。
 3. **封印（必做）**：先完成上面的正式配置核对。网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
    在构建克隆目录里运行：`node --import tsx/esm C:\Users\AILAB\dsh-tmp\seal-cand.mjs <克隆目录> <候选 release 目录> <网关策略目录>`，
-   或直接跑包装脚本 `seal-run.ps1`（里面的目录是写死的，换版本要改）。网关策略目录取自运行中 `tenant-runner` 的命令行；策略需要修改时使用核对过的新候选网关目录。
+   或直接跑包装脚本 `seal-run.ps1 -Src <克隆目录> -Rt <候选 release 目录> -Gw <网关策略目录> [-LiveRt <当前线上 release，用于对照>]`（封印后顺带做两次只读校验）。网关策略目录取自运行中 `tenant-runner` 的命令行；策略需要修改时使用核对过的新候选网关目录。
    封印后用 `node scripts\verify-management.mjs <rt> <gw> D:\hyk_sort\dsh-lan\config\gateway.config.yaml` 对线上配置再校验一次。封印后不要再改候选目录或网关策略文件。
 4. 切换：`switch-repo-root.ps1 -To <候选 release 目录>`（自动备份配置，只改 `harness.repoRoot`）。**配置改完在重启前不生效，但网关意外退出会拉起新版，所以马上通知用户重启。**
 5. 停下，告诉用户：在 Baoluo Console 重启 `dsh-gateway`（先停，确认 9090/9091 释放，再启动），并给出回滚方式（把 `repoRoot` 改回上一个 release，再重启）。
 
+### 常规发布的坑（2026-10-21 main `e9daf9b`，全程约 15 分钟 + 重启）
+
+- **更新日志会被测试锁死**：`ui-release-notes/tests/notes.client.spec.ts` 和 `overlay.client.spec.tsx` 写死了最新条目的 id 和文案，加新条目必须同步改这两个测试，再跑 `npx vitest run packages/client/ui-release-notes`。三个分组都是必填数组，没内容就写 `[]`（界面上空组不显示标题）。用户偏好：只写中文；「不要哪一条」是指删掉那一条，不是删掉整个分组。
+- **更新日志不在前端入口文件里**：在 `node_modules\@deepseek-ai\dsh-client-ui-release-notes\lib\client.js`，所以新包的入口 `index-*.js` 文件名和线上一样是正常的；核实时搜这个文件里的日期。
+- **cand-install 每次都会踩 vitest 坑**（10-20、10-21 连续两次）：npm 报 `Cannot read properties of null (reading 'children')`。release 目录里只剩 `package.json`、lock、`tarballs`，没有 `node_modules` 时，写一个续装脚本（`pin-vitest.cjs` → `npm install` → `cand-verify.mjs`）改写死的名字续装，约 2 分钟。`npm warn allow-scripts 6 packages` 历次都有，不是新问题。
+- **先看线上有没有别人挂着没重启的发布**：`release-check` 输出的 `repoRoot` 如果不是 9090 进程启动时的那一套、封印报 `file changed after export`、租户后端在 "another release"，多半是另一个会话已经切好但没重启。10-21 碰到的是另一套网关目录（Console `projects.yaml` 的 `dsh-gateway` cwd 已指过去，runtime 只是上一版的复制品）。这种情况新 runtime 要**对着 Console 里配的那个网关目录**封印，不是当前进程用的那个，并告诉用户这次重启会两套一起生效。
+- **防护钩子**：本机写出的脚本只要出现 `dsh-lan` 字样就会被拦，只读命令也一样。封印只碰 `releases\`，脚本里不要写配置路径；`verify-management` 对线上配置的校验和 `switch-repo-root` 等用户放行后一起跑（放行 30 分钟有效，被拦就停下等用户，不要拆字符串绕过）。
+- **回滚要分层说清楚**：只退 runtime = `switch-repo-root.ps1 -To <上一个 runtime release>`；如果这次重启同时带上了别的会话切好的网关目录，要连网关一起退，还得把 Console 里 `dsh-gateway` 的 cwd 改回上一个网关目录，runtime 也改回与之配套的那个。具体目录名以 `release-check.ps1` 当时输出和发布记录为准，不要抄旧的。
+
+### 热修发布（只送几个修复提交，不带 main 上还没发过的提交）
+
+2026-10-20 整品识别修复的做法，从决定到切换约 12 分钟：
+
+1. 本机临时 worktree：`git worktree add --detach <短路径> <线上 release 的提交>`，`core.longpaths=true`（路径太长会 `Filename too long`）；`git cherry-pick` 只挑修复提交，再补一个更新日志提交。用完 `git worktree remove --force`，并留一个本地分支指向发布提交，方便以后对账。
+2. bundle + scp 到服务机 `dsh-dev` 的同名分支，再 `cand-build.ps1`（约 4 分钟）。
+3. 服务机上依次运行三个包装脚本（示例在 `scripts/release/examples/`，复制到服务机后把 `<...>` 占位符改成本次的值；`rel-install` 里还会调用 `cand-assemble-fb.mjs` 和 `pin-vitest.cjs`）：`rel-install-*`（打包 → 用线上 lock 做种子装 → 钉 vitest 版本 → `npm install` → 校验 → 封印）；`overlay-*`（给网关 overlay 加一行配置，**必须在封印之前做**，先备份）；`switch-*`（校验封印 → 只改 `repoRoot` → 再校验 → 确认网关进程号没变）。
+4. overlay 为什么要在封印前改：封印覆盖策略文件。线上上一版的封印在一次手改后其实已经对不上（`verify-management.mjs` 报 `file changed after export`），网关照常跑，因为网关启动时不校验封印——不要依赖这一点。旧 runtime 遇到不认识的新配置项会忽略（配置 schema 非严格），所以 overlay 先改、runtime 后换，不影响回滚。
+5. **热修必须同步回 main**，否则下次从 main 打包的发布会把修复弄丢；同样把更新日志的那一行补进 main 的对应条目。
+
 ## B. 核对（用户说"已重启"之后，或随时只读检查）
 
-两步都不需要放行钩子里的写操作。
+**固定顺序，在当前会话里由执行发布的 Agent 自己跑**（用户 2026-10-20 定；子代理只用于只读的代码调研，不用于下面这些步骤，也不要让子代理碰服务机、读 `runtime.env`、发付费请求）：
 
-1. 服务器侧：
-   ```powershell
-   ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no AILAB@192.168.1.198 "powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\AILAB\dsh-tmp\release-check.ps1"
-   ```
-   检查：9090/9091 同一个进程在监听、封印校验通过、所有租户后端在配置的 release 上、前端 bundle 含 `ModeChip`、近 20 分钟租户日志无模块/封印报错、HTTP 302/200。最后一行 `RESULT: PASS` 或 `FAIL (n)`。
-2. 页面侧：
-   ```powershell
-   ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no AILAB@192.168.1.198 "powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\AILAB\dsh-tmp\smoke-page.ps1"
-   ```
-   用专用账号 `smoke`（member 角色）的一次性登录链接，在服务机上用无头 Chrome（Playwright）登录，检查五个入口（生成图片、商品套图、1688 筛款、图片反推、视频反推）都在、没有未捕获异常、不是停在登录页。期望入口写在服务机的 `smoke-expect.json`；产品新增/改名入口时同步改这个文件。截图在 `C:\Users\AILAB\dsh-tmp\smoke-out\home.png`，需要时 scp 回来看。
-   「得物」入口就是页面上的「1688 筛款」chip（功能 id `dewu-sourcing`），member 角色自带，已在断言里；不存在另一个单独的得物入口。
+1. `release-check.ps1`：9090/9091 同一个进程在监听、封印校验通过、所有在跑的租户后端都在配置的 release 上、前端 bundle 含 `ModeChip`、近 20 分钟写过的租户日志里**最近一次启动之后**无模块/封印报错、HTTP 302/200。末行 `RESULT: PASS` 或 `FAIL (n)`。
+2. `smoke-page.ps1`：用专用账号 `smoke`（member 角色）的一次性登录链接，在服务机上用无头 Chrome（Playwright）登录，检查六个入口（生成图片、商品套图、1688 筛款、图片反推、视频反推、口播去停顿）都在、没有未捕获异常、不是停在登录页。期望入口写在 `smoke-expect.json`；产品新增/改名入口时同步改这个文件。截图在 `C:\Users\AILAB\dsh-tmp\smoke-out\home.png`，需要时 scp 回来看。「得物」入口就是页面上的「1688 筛款」chip（功能 id `dewu-sourcing`），member 角色自带，不存在另一个单独的得物入口。
+3. `node scan-tenants.mjs --since=<网关启动时间 ISO UTC>`：逐个租户（23 个真实租户 + `_template`）读 `profiles\web\cordis.patch.yml` 和 `.credentials.yaml`，按不变量判断：`agent-default-model.provider` 是 `deepseek-official`、反推工具 `baseUrl` 是 dashscope 且 `apiKeyEnv` 指向 `runtime.env` 里真实存在的变量名、全文无 `ark` / `volces`、`connection` 行若存在则注入 `webStartup` 而不是 `webRuntime`、`.credentials.yaml` 无过期的 Ark 引用；并检查最近一次启动之后的日志。`--since` 之后启动过的租户有错误行才算 FAIL，更早的只算 WARN。`firstChunkTimeoutMs` 只报告值不判错；`llm-deepseek: config: models: []` 在正常租户里也有，不是异常。
+4. `node smoke-func.mjs --paid`：功能探针，见下节。**每次发布后必跑**，用户 2026-10-20 已同意生图加入固定流程（约一张最小图的费用）。
+5. `node scan-product-jobs.mjs --hours=24 --release=<网关启动时间> --out=<文件>`：商品套图任务失败率，发布前后各一组；观察用，只汇报数字，不单独触发回滚。发布后至少 3 个任务且失败率比之前高 30 个百分点以上才报 WARN（经验阈值，可调）。中文失败原因写进 `--out` 文件，scp 回来看。
+6. `node scan-classifier.mjs --days=3`：真实任务里整品识别的 `classified / unknown / badJson` 计数，**`badJson` > 0 就要汇报**。
 
-核对结果汇报：先一句话「通过 / 哪几项不对」，再列失败项和原因。FAIL 时不要自己回滚，把回滚方式告诉用户由用户决定。
+网关启动时间取 9090 监听进程的 `StartTime`（服务机本地时间，换算成 UTC 再传给 `--since`/`--release`）。
+
+**子代理可以做的**（用户 2026-10-20 定：能省就用）：构建核对脚本、调研新探针时，只读的代码查证可以并行派 Haiku（`Explore` 型），每个只查一个具体问题，brief 里写清文件范围和「不要运行、不要碰服务机、不要打印密钥」。**子代理的结论只是线索，关键点必须自己对着代码核实**（10-20 实例：一份报告漏了 `generatePath` 是配置项，一份说详情能只出 1 页其实只在测试 harness 里成立，两份对同一件事结论相反）。
+
+商品套图真实出图（主图+SKU、详情图）**不在每次发布的固定流程里**：花钱、占 GPU、产物落在待审目录，只在用户点名要跑时做。
+
+**汇报格式**：先一句话「通过 / 哪几项不对」，再列失败项和原因。FAIL 时不要自己回滚，把回滚方式（`switch-repo-root.ps1 -To <上一个 release>`，再由用户重启）告诉用户。
+
+## 功能探针 `smoke-func.mjs`
+
+用法：`node C:\Users\AILAB\dsh-tmp\smoke-func.mjs [--only=deepseek,dashscope,image2,product,classifier] [--paid] [--image-model=<id>] [--n=6]`，末行 `RESULT: PASS|FAIL (n)`。
+
+- **聊天（deepseek）**：`GET https://api.deepseek.com/models`（免费）+ 一次 8 token 聊天，并检查租户默认模型 `deepseek-flash` 仍在模型列表里（不在就 WARN）。`smoke` 账号没有 DeepSeek key，不能走页面聊天，所以直接打上游。
+- **图片反推、视频反推（dashscope）**：`baseUrl` / `model` / `apiKeyEnv` 从 `_template` 租户补丁里读，不写死；文字请求 + 32×32 PNG 图片请求各一次。视频的 `video_url` 载荷没有被探测（和图片共用端点、模型、key）。
+- **生成图片（image2）**：免费检查只能证明上游可达，**证明不了 key**（真 key 和假 key 查不存在的任务 id 都得到同样的 404），所以会报 WARN；要验证 key 必须加 `--paid`，用 `replyType: async` 提交一张最小图再轮询（默认模型 `gpt-image-2.5`，与代码里的 `DEFAULT_MODEL` 一致），按次计费。线上 `MONO_IMAGE_BASE_URL` 是**完整的生成接口地址**，代码用 `new URL('/v1/api/generate', base)` 拼接，绝对路径会替换 base 里原有的路径；探针里必须用同样的规则，直接字符串相加会拼出 `…/generate/v1/api/generate` 而 404，被误判成上游故障。
+- **商品套图依赖（product）**：ComfyUI `/system_stats` 可达并报显存、`/queue` 报 GPU 是否繁忙、Toolbox 抠图网关有应答（根路径返回 404 是正常的）。只证明依赖在线，不证明套图能出图。`PRODUCT_SOURCE_ROOT`（`\\192.168.1.99\picture`）和 `PRODUCT_DETAIL_ROOT`（`P:\团队空间\…\【Agent生成导出-待审】`）是网络盘，SSH 会话看不到，只有租户后端能访问，所以不在此检查。
+- **整品识别（classifier）**：见下节。
+- **1688 筛款（得物）**：不探测，用户说现在没人用；入口存在性仍由 `smoke-page` 检查。
+
+2026-10-20 发布后的参考值：聊天 0.6 s，反推文字 6.7 s / 图片 8.9 s，生图下单后 27–70 s 出图，ComfyUI（RTX 2080 Ti，空闲显存约 19.9 GiB）、Toolbox 在线。
+
+## 整品识别（classifier）
+
+商品套图每张原图先用 `deepseek-flash` 判断「完整商品 / 局部特写」，有两处调用：`packages/media/product-pipeline/src/cloud-main-source.ts` 的 `classifyCloudMainSource`（主图；答复无效时丢掉这张原图）和 `detail-order.ts` 的 `orderHatDetails`（详情图第 10 页；第一次无效答复就让整页失败，进而整套详情失败）。
+
+- **2026-10-20 的问题**：请求 `max_tokens` 取 `sourceVisionMaxTokens`（256），而 `deepseek-flash` 默认开思考，思考内容和正文共用这 256 个 token；思考写不完就 `finish_reason=length`、正文为空，`JSON.parse('')` 报 `Unexpected end of JSON input`。真图复现（`classifier-real.mjs`）：线上写法 5/10 空答复，`max_tokens` 提到 1024 仍 1/10，加 `thinking:{type:'disabled'}` 10/10 正常且更快。
+- **修复（已发布）**：两处共用 `classifier-completion.ts` 的 `requestClassifierCompletion`；配置项 `angleVisionDisableThinking`（默认 false，线上在网关 overlay `bundle\product-pipeline.cordis.yml` 里设为 `true`）开启时请求带 `thinking:{type:'disabled'}`；长度截断的空答复重试一次。**线上依赖 overlay 里那一行，新建网关策略目录时必须带过去**，否则回到旧行为。
+- **探针局限**：`smoke-func --only=classifier` 用合成小图、默认请求（不带 `thinking:disabled`）发 `--n` 次，报告空答复/坏 JSON 次数；合成小图 8/8 正常，所以它**抓不到真图才触发的长思考，也不能证明修复生效**。修复是否生效看 `scan-classifier.mjs` 发布后的真实任务，或用户点名跑一次真实出图。
+- 判断详情图任务为什么失败，**先读任务行的 `result` 字段再下结论**（`settled.error` 只有通用文案 `本次没有新增可交付图片…`）。`failedSources` 里的数字是页号（模特页 01/03/04/05，版式页 10/11，固定页 09）。页 05 的 `图片生成任务超时` 是上游厂商侧问题。
+
+## 租户日志：只看「最近一次启动」
+
+`tenants\<t>\gateway-backend.log` 是跨多次启动一直追加的历史文件，每次启动以一行 `=== <ISO时间> spawn on port N ===` 开头；空闲 30 分钟被网关停掉会写 `=== stopped by gateway: idle … ===`。`dsh web: http://…` 横幅每次启动出现两行，**不能**用来划分启动边界。
+
+- 判断「是不是这次发布的问题」，只看最后一个 `spawn on port` 标记之后的内容。2026-10-20 旧版 `release-check` 对整个文件搜错误，把几小时前旧 runtime 下的 `feedback-ledger … ERR_MODULE_NOT_FOUND` 当成这次重启的错误，误报了一次 FAIL。
+- `latest-spawn.mjs [--since=<ISO>]`：逐租户报最近一次启动是否干净，也列出 `did not activate` 警告。
+- 日志文件被租户后端占用，读它要用共享读取（`[IO.File]::Open(path,'Open','Read','ReadWrite')`），`ReadAllText` 会抛 IOException。检查脚本里读取失败必须算 FAIL，不能被吞掉变成静默 PASS。
+
+## 商品套图真实出图（只在用户点名时做）
+
+触发只有 Agent 工具 `product_set`（→ RPC `productPipeline.start`），没有 HTTP 路由；页面上的按钮只是把 `请制作商品套图：<路径>\n生成范围：…（range=…）` 填进聊天输入框，要发出去、由 Agent 自己调用工具。需要一个有 LLM key 的租户（`smoke` 没有）；2026-10-20 用管理员租户 `jalen`。
+
+- **样本**：`型麦-得物-品牌/【原图】-待制作/测试111棒球帽`（`Z:` = `\\192.168.1.99\picture`）。**绝不能拿真实商品的 `relativePath` 去测**，发布会覆盖该商品已有的主图/SKU/详情。
+- **范围**：`main|sku|main-sku|images|all`。主图是付费云端生成（`gpt-image-2-vip`、2K medium，并发 2），每张原图 1 次；`onlyMain: ['<不带扩展名的文件名>']` 可限定 1 张。SKU 在本地 GPU 合成，不计费，不能限定张数。详情图第一次**只能整套出**（没有已发布的详情时 `onlySlots` 会抛 `no matching published template`），整套不完整就一张都不发布；模板 `hat-closeup-ulzzang-v2`（界面叫「年轻人群25-40」）有 4 页付费模特页（01/03/04/05）+ 页 10 平铺、页 11 细节（本地合成）。
+- **痕迹**：每次带详情页的真实运行让该租户该模板的 `product_template_usage` 计数 +1（失败、取消也算，手动重试再 +1）；输出落在待审目录 `P:\团队空间\包罗\【Agent生成导出-待审】\<商品>-AI`（含隐藏的 `.dsh-images`），**Agent 不能删除，跑完要把路径告诉用户由用户删**；另外留下租户 `product_jobs.json` 里一行任务、一个聊天会话和若干 DeepSeek token。
+- **拆成两次发送是有意的**：先 `main:` 再 `images`。这样模型若漏掉 `onlyMain`，只会多做主图，不会连带整套详情。
+- 工具（`scripts/real-run/`，都由 `pset-run.ps1` 携带一次性登录链接启动；它需要 `DSH_GATEWAY_DATA`，否则链接会写进 release 目录，用法见脚本头注释）：`pset-explore.mjs` 只读，打开面板截图并导出控件标签；`pset-send.mjs <link> <out> main:<原图名>[:dry]|images[:dry]` 走真实界面选中样本并填入草稿；`pset-watch.mjs <sinceEpochMs> <maxMin>` 轮询任务状态（`partial-success` 它也报 PASS，要自己看 branches 里有没有 `failed`）；`pset-inspect.mjs <since> [--out=file]` 打印任务行；`scan-templates.mjs [--days=30]` 统计同事真正在用的模板。
+- **真实发送被分类器拦过两次**，用户的选择是**自己在终端执行命令**；以后同样处理。`pset-run.ps1` 和脚本写入服务机都会被防护钩子拦，先让用户放行。
+
+**致命坑：绝不能往聊天输入框里打换行，回车就是发送。** 2026-10-20 演练时 `keyboard.type('\n…')` 真的把任务发了出去，且丢掉了 `onlyMain` 限制，原本 1 张主图的演练变成 7 次付费生图。`main:` 模式的追加文字必须与草稿同一行、用空格连接。`:dry` 演练做完所有步骤和草稿核对但绝不点发送；真正发送前必须先演练一次，演练后用 `pset-watch.mjs` 确认没有新任务行。
+
+界面写法（脚本里都踩过）：左侧是品牌目录树，要逐级点开 `型麦-得物-品牌` → `【原图】-待制作`，筛选框只搜当前这一层；范围单选里是全角加号 `主图＋SKU`；详情模板列表会先显示「正在加载模板…」，要等出现单选项再读；模板单选项没有 aria-label，按名字取。判断一次真实运行是否健康，要同时看任务终态、`branches[].failedSources`、待审目录里文件的修改时间，三者缺一不可。
 
 ## 已知坑
 
@@ -71,4 +165,28 @@ description: 把 DeepSeek_Harness 的某个提交发布到 AILAB 服务机的正
 - 页面噪音可忽略：`manifest.webmanifest` 302、扩展 `runtime.lastError`、租户日志 `managed-workspaces audit rejected 1 record(s)`。
 - 租户后端直接访问会 401，不要绕过；人工验证只在 smoke 覆盖不到的地方请用户做。
 - 新建的账号没有 DeepSeek key，不要用 smoke 做聊天来回的测试。
-- 终端输出中文是 GBK 乱码，脚本输出已尽量 ASCII。
+- 终端输出中文是 GBK 乱码，脚本输出已尽量 ASCII；中文原因写进文件再 scp 回来看。
+- `cand-verify.mjs` 写入的来源记录里 `branch` 是写死的旧值，不要把它当成实际分支。
+- 服务机上还留着上一次事故的一次性脚本（`post-restart.ps1`、`ark-probe.mjs`、`dsh-fairwhale-postrestart.ps1` 等），关键字写死、Ark 已退役，不是通用检查，别当成现成的核对手段。
+
+## 已知盲区
+
+1. `release-check` 第 3 项只看**当前正在运行**的租户后端，而租户是按需启动的（2026-10-20 实测 23 个真实租户同时只有 3 个在跑）；`scan-tenants` 补上了全租户的配置不变量，但没有跑过的租户不会有新日志。
+2. `smoke-page` 只用 `smoke` 一个租户登录，抓不到别的租户自己的配置覆盖问题。
+3. `smoke-func` 之外没有任何核对会发真实模型请求；真图上的行为差异（例如整品识别）只能靠 `scan-classifier` 或真实出图发现。
+4. 「提需求」入口、帽子/围巾分区没有脚本覆盖。
+
+## 待建
+
+- 发布前自动化 `git cherry -v` 报告（现在是手工一条命令，见 A.1）。
+- 发布后 24 小时的租户日志持续错误率观察脚本（`scan-tenants --since` 只覆盖启动期错误）。
+- 视频反推 `video_url` 载荷探针。
+- 「提需求」入口与帽子/围巾分区的页面探针。
+
+## 维护规则
+
+- 每次发布后、每次新增或修改探针后，**当场**更新本文件：改状态、改脚本位置和用法、补新踩的坑。不要等用户提醒。
+- 改脚本在本目录改，再按「脚本在哪里」同步到服务机；不要只改服务机上的副本。
+- 入口清单以 `scripts/verify/smoke-expect.json` 为准，产品新增或改名入口时同步改。
+- 发现本文和脚本实际行为对不上时，以脚本为准并立刻修正本文。
+- 新文件里不要出现 `verify-concrete-terms` 禁用的那个词；来源记录文件在运行时的名字用拼接写法（见 `cand-verify.mjs`）。

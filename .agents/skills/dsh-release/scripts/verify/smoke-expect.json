@@ -1,0 +1,18 @@
+{
+  "entries": [
+    "打开生成图片模式",
+    "打开商品套图设置",
+    "打开 1688 筛款",
+    "打开图片反推",
+    "打开视频反推",
+    "口播去停顿"
+  ],
+  "ascii": {
+    "打开生成图片模式": "generate-image",
+    "打开商品套图设置": "product-set",
+    "打开 1688 筛款": "dewu-sourcing(1688-screen)",
+    "打开图片反推": "image-reverse",
+    "打开视频反推": "video-reverse",
+    "口播去停顿": "script-cut(spoken-pause-trim)"
+  }
+}
