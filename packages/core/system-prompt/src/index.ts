@@ -729,14 +729,14 @@ export class SystemPrompt extends Service {
       scopeTarget(this, scope), 'system-prompt/assemble', assembly, context,
       () => Promise.resolve(assembly),
     )
-    const sections = this.deliverAnswerStyle(
+    const deliveredSections = this.deliverAnswerStyle(
       completeSection === undefined ? transformed.sections : [completeSection],
     )
-    if (completeSection === undefined && !runtimeContextSuppressed) return { ...transformed, sections }
+    if (completeSection === undefined && !runtimeContextSuppressed) return { ...transformed, sections: deliveredSections }
     const requiredContexts = new Set([...contextByName.values()].filter(entry => entry.required === true).map(entry => entry.name))
     return {
       ...transformed,
-      sections,
+      sections: deliveredSections,
       contexts: runtimeContextSuppressed ? transformed.contexts.filter(entry => requiredContexts.has(entry.name)) : transformed.contexts,
     }
   }
