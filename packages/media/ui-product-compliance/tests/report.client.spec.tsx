@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
 import { prefillQuestion } from '../src/client/prefill.ts'
@@ -24,7 +24,63 @@ function reportReader(value: ComplianceReport | undefined, status: ResourceSnaps
   return { useResource, reads }
 }
 
+function evidenceOnlyReport(state: ComplianceProduct['state'] = 'completed'): ComplianceReport {
+  const product = report.products[0]
+  if (product === undefined) throw new Error('fixture product missing')
+  return { ...report, products: [{ ...product, state, findings: [
+    ...['price-floor', 'approval-status', 'parameter-accuracy'].map(ruleId => ({
+      id: ruleId, ruleId, status: 'needs-evidence' as const, summary: `${ruleId}待核验`, suggestion: '补充证明',
+      evidence: { quote: '', location: '商品资料' },
+    })),
+    { id: 'missing-sku', ruleId: 'source-coverage', status: 'unchecked', summary: 'SKU未检测', suggestion: '补充SKU素材',
+      evidence: { quote: '', location: 'SKU素材' } },
+  ] }] }
+}
+
 describe('saved reports', () => {
+  it('shows a completed checked-content judgment while retaining pending evidence and unchecked counts', () => {
+    const { useResource } = reportReader(evidenceOnlyReport())
+    const api = makeApi()
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.getByText('已检内容未发现问题')).toBeTruthy()
+    expect(screen.getByText('已检结果不代表整体通过；待核验 3 项，未检测 1 项。')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'price-floor待核验' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'approval-status待核验' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'parameter-accuracy待核验' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'SKU未检测' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'unchecked' } })
+    expect(screen.queryByRole('heading', { name: 'price-floor待核验' })).toBeNull()
+    expect(screen.getByText('已检内容未发现问题')).toBeTruthy()
+    expect(screen.getByText('已检结果不代表整体通过；待核验 3 项，未检测 1 项。')).toBeTruthy()
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it.each(['queued', 'running', 'awaiting-user', 'failed', 'cancelled'] as const)(
+    'does not show a clean-content judgment for a %s product', (state) => {
+      const { useResource } = reportReader(evidenceOnlyReport(state))
+      render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+        prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+      expect(screen.queryByText('已检内容未发现问题')).toBeNull()
+    },
+  )
+
+  it.each(['issue', 'suspected'] as const)('keeps a %s finding from becoming a clean judgment when filtered out', (status) => {
+    const saved = evidenceOnlyReport()
+    const product = saved.products[0]
+    if (product === undefined) throw new Error('fixture product missing')
+    const { useResource } = reportReader({ ...saved, products: [{ ...product, findings: [...product.findings, {
+      id: 'content-risk', ruleId: 'other-brand', status, summary: '发现其他品牌', suggestion: '核实品牌',
+      evidence: { quote: 'OTHER', location: '主图上方' },
+    }] }] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.queryByText('已检内容未发现问题')).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'needs-evidence' } })
+    expect(screen.queryByRole('heading', { name: '发现其他品牌' })).toBeNull()
+    expect(screen.queryByText('已检内容未发现问题')).toBeNull()
+  })
+
   it('combines product, status, and rule filters and retains pending evidence separately', () => {
     expect(filteredFindings(report, PRODUCT, 'issue', 'foreign-brand').map(row => row.finding.id)).toEqual(['finding-one'])
     expect(filteredFindings(report, PRODUCT, 'needs-evidence', '').map(row => row.finding.id)).toEqual(['finding-two'])

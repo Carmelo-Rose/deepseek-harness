@@ -16,7 +16,7 @@ Company drives are read by the Host process, rather than the browser's computer.
 
 Open the report card to filter products, rules and findings. Open an image to inspect the original evidence. Price, approval, authorization and real-product parameters remain pending when their records are missing. MINISO and 名创优品 are allowed house-brand names; the remaining content rules still apply.
 
-Download the Excel workbook for product summaries, detailed findings and unchecked items. **Ask about this report** and **Ask about this product** prepare a conversation question without replacing an existing draft. Follow-up questions read saved results rather than running inspection again.
+Download the Excel workbook for product summaries, detailed findings and unchecked items. The product summary separates the checked-content assessment from missing-evidence and unchecked counts; no issues found in checked content does not mean the entire product passes. **Ask about this report** and **Ask about this product** prepare a conversation question without replacing an existing draft. Follow-up questions read saved results rather than running inspection again.
 
 If Taobao requests verification, open the report's login window, scan or complete the page's challenge, then continue. Login state belongs to that tenant's inspection browser. Closing its control window does not sign out. Unfinished products can be continued after cancellation or interruption; completed results remain readable.
 

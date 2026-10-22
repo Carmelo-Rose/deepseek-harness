@@ -101,6 +101,10 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
     <section className={css.products} aria-label={t('coverage')}>
       {products.map((product) => {
         const source = productUrl(product.sourceUrl)
+        const checkedClean = product.state === 'completed'
+          && !product.findings.some(finding => finding.status === 'issue' || finding.status === 'suspected')
+        const pendingEvidence = product.findings.filter(finding => finding.status === 'needs-evidence').length
+        const unchecked = product.findings.filter(finding => finding.status === 'unchecked').length
         return <details key={product.id} open={productId !== '' || products.length === 1}>
           <summary><span className={css.productName}>{product.name}</span><span className={css.hint}>{t(`state.${product.state}`)}</span></summary>
           <div className={css.productDetails}>
@@ -115,7 +119,8 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
               {asset.kind === 'image' && <Button size="sm" onClick={() => { setPreview(asset.id) }}>{t('original')}</Button>}
               {asset.unavailableReason !== undefined && <span className={css.notice}>{asset.unavailableReason}</span>}
             </li>)}</ul></details>
-            {product.state === 'completed' && product.findings.length === 0 && <p className={css.hint}>{t('noFindings')}</p>}
+            {checkedClean && <p className={css.hint}><span>{t('noFindings')}</span><br />
+              <span>{t('checkedScope', { pending: pendingEvidence, unchecked })}</span></p>}
           </div>
         </details>
       })}

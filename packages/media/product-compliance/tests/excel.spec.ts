@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { exportComplianceExcel } from '../src/excel.ts'
-import type { ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
+import type { ComplianceFindingStatus, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
 
 describe('compliance Excel export', () => {
   it('exports three sheets and retains formula-looking source content as literal strings', async () => {
@@ -20,8 +20,51 @@ describe('compliance Excel export', () => {
     expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(['商品汇总', '问题明细', '未检测项'])
     expect(workbook.worksheets[0]?.getCell('A2').type).toBe(ExcelJS.ValueType.String)
     expect(workbook.worksheets[0]?.getCell('A2').text).toBe(report.products[0]?.name)
+    expect(workbook.worksheets[0]?.getCell('C2').text).toBe('需处理')
+    expect(workbook.worksheets[0]?.getCell('D2').text).toBe('疑似风险')
+    expect(workbook.worksheets[0]?.getCell('H2').value).toBe(1)
     expect(workbook.worksheets[1]?.getCell('F2').type).toBe(ExcelJS.ValueType.String)
     expect(workbook.worksheets[1]?.getCell('F2').text).toBe('+SUM(A1)')
     expect(workbook.worksheets[2]?.rowCount).toBe(2)
+  })
+
+  it('separates the inspected-content judgment from pending evidence and unfinished work', async () => {
+    const cases: readonly {
+      readonly name: string
+      readonly state: ComplianceProduct['state']
+      readonly statuses: readonly ComplianceFindingStatus[]
+      readonly judgment: string
+    }[] = [
+      { name: '仅缺证明', state: 'completed', statuses: ['needs-evidence', 'needs-evidence', 'needs-evidence'], judgment: '已检内容未发现问题' },
+      { name: '已发现问题', state: 'completed', statuses: ['issue', 'needs-evidence'], judgment: '发现问题' },
+      { name: '疑似风险', state: 'completed', statuses: ['suspected'], judgment: '疑似风险' },
+      { name: '检测失败', state: 'failed', statuses: [], judgment: '检查未完成' },
+      { name: '检测中', state: 'running', statuses: [], judgment: '检查未完成' },
+      { name: '已取消', state: 'cancelled', statuses: [], judgment: '检查未完成' },
+    ]
+    const report: ComplianceReport = {
+      version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+      createdAt: 1, updatedAt: 1, state: 'failed', rulesVersion: 'test', model: 'fixture',
+      products: cases.map((sample, index) => ({
+        id: `product-${index}` as ComplianceProductId, name: sample.name, state: sample.state, assets: [], coverage: [],
+        findings: sample.statuses.map((status, finding) => ({
+          id: `${index}-${finding}`, ruleId: 'fixture', status, summary: '检查观察', suggestion: '补充资料',
+          evidence: { quote: '', location: '商品资料' },
+        })),
+      })),
+    }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
+    const summary = workbook.getWorksheet('商品汇总')
+    expect(summary?.getCell('D1').text).toBe('已检图文判断')
+    for (const [index, sample] of cases.entries()) {
+      expect(summary?.getCell(`D${index + 2}`).text, sample.name).toBe(sample.judgment)
+    }
+    expect(summary?.getCell('C2').text).toBe('待核验')
+    expect(summary?.getCell('E2').value).toBe(0)
+    expect(summary?.getCell('F2').value).toBe(0)
+    expect(summary?.getCell('G2').value).toBe(3)
+    expect(summary?.getCell('H2').value).toBe(0)
+    expect(workbook.getWorksheet('问题明细')?.rowCount).toBe(7)
   })
 })

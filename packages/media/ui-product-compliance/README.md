@@ -39,6 +39,8 @@ Configuration failures identify the missing inspection service and retain the ba
 
 Report cards open a saved right-sidebar report. Product, status, and rule filters work on the saved results. Original images open in the shared lightbox; captured text locations and image coordinates remain beside each finding. Follow-up buttons fill an empty composer with report coordinates and never replace a draft, attachments, or an engaged tool.
 
+A completed product with no issue or suspected risk shows “No issues found in checked content.” Missing evidence and unchecked items remain listed and counted beside that judgment, which does not imply overall approval. Filters do not change the product judgment or those counts.
+
 A report waiting for Taobao verification opens a temporary server-browser window. Mouse, drag, scroll, keys, and pasted text address that leased page. Completing verification releases browser control before continuing collection. Closing the window stops new input and releases the lease; screenshots and typed values are not uploaded as materials.
 
 -----
