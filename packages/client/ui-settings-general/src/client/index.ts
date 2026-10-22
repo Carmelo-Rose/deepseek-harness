@@ -88,7 +88,7 @@ export function apply(ctx: ClientContext): void {
   const interactionPreference = ctx.configForms.get<InteractionPreferenceSettings>('system-prompt')
   const interactionPreferenceInjected = (): InteractionPreferenceInjected => ({
     hooks: { preference: interactionPreference },
-    setPreference: async value => {
+    setPreference: async (value) => {
       if (!await interactionPreference.set('interactionPreference', value)) throw new Error('Preference write was refused')
     },
   })

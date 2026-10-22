@@ -29,9 +29,10 @@ it('persists concise interaction preference per profile, restores it on restart,
     await tenantA.ctx.settings.update('first', { interactionPreference: 'concise' })
     expect(tenantA.ctx.settings.describe().find(row => row.ns === 'first')?.value).toMatchObject({ interactionPreference: 'concise' })
     expect(tenantB.ctx.settings.describe().find(row => row.ns === 'first')?.value).toMatchObject({ interactionPreference: 'default' })
-    expect(parse(readFileSync(tenantA.profile.patchPath, 'utf8'))).toContainEqual(expect.objectContaining({
+    const persisted: Record<string, unknown> = {
       id: 'first', name: 'cordis:probe', config: expect.objectContaining({ interactionPreference: 'concise' }),
-    }))
+    }
+    expect(parse(readFileSync(tenantA.profile.patchPath, 'utf8'))).toContainEqual(persisted)
     await expect(tenantA.ctx.settings.update('first', { interactionPreference: 'terse' })).rejects.toThrow()
 
     await tenantA.ctx.fiber.dispose()
