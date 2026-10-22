@@ -9,6 +9,17 @@ import { listProductTemplates, loadProductTemplate, validateTemplateBundle } fro
 
 const root = fileURLToPath(new URL('../templates/', import.meta.url))
 
+it('provides all nine Fairwhale hat pages in the enlarged preview', async () => {
+  const templates = await listProductTemplates(root)
+  const hat = templates.find(template => template.workflowId === 'hat-fairwhale-v1')
+  expect(hat?.previews).toHaveLength(9)
+  for (let index = 0; index < 9; index++) {
+    const file = index === 0 ? 'preview.jpg' : `preview-${String(index + 1).padStart(2, '0')}.jpg`
+    const bytes = await readFile(join(root, 'hat-fairwhale-v1', file))
+    expect(hat?.previews[index]).toBe(`data:image/jpeg;base64,${bytes.toString('base64')}`)
+  }
+})
+
 it('maps all nine Fairwhale hat pages to their workbook anchors and original wording', async () => {
   const bundle = join(root, 'hat-fairwhale-v1')
   const manifest = await validateTemplateBundle(bundle, 'hat-fairwhale-v1')
