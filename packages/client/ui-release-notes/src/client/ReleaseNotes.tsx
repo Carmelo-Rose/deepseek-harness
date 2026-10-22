@@ -1,7 +1,7 @@
 /** Startup release-note dialog and the General settings changelog. */
 import { useEffect, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -39,6 +39,18 @@ type RowProps = PropsRuntime<'settings.general.item'> & PropsStore<Store>
   & InjectFace<ReleaseNotesInjected> & PropsLocale<'release-notes'>
 
 const GROUPS: readonly ReleaseNoteGroup[] = ['features', 'improvements', 'fixes']
+
+/**
+ * Palette for one change group in the startup dialog.
+ * Features are green, fixes are amber, and improvements stay the neutral gray tag.
+ * @param group - which list the heading names.
+ * @returns the existing tag tone for that group.
+ */
+function groupTone(group: ReleaseNoteGroup): TagTone {
+  if (group === 'features') return 'success'
+  if (group === 'fixes') return 'warning'
+  return 'neutral'
+}
 
 /**
  * Localized calendar date for a release id. An id that is not `YYYY-MM-DD` is shown as written.
@@ -150,7 +162,7 @@ function NoteSections({ note, language, t }: {
         if (items.length === 0) return null
         return (
           <section key={group} className={css.group}>
-            <h4 className={css.heading}>{t(`group.${group}`)}</h4>
+            <Tag tone={groupTone(group)}>{t(`group.${group}`)}</Tag>
             <ul className={css.list}>
               {items.map((item, index) => <li key={index}>{noteText(item, language)}</li>)}
             </ul>
