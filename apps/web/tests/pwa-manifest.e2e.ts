@@ -7,8 +7,9 @@ const DIST_ROOT = fileURLToPath(new URL('../dist', import.meta.url))
 
 it('ships install metadata with the built web application', async () => {
   const index = await readFile(join(DIST_ROOT, 'index.html'), 'utf8')
-  expect(index).toContain('<link rel="manifest" href="/manifest.webmanifest" />')
-  expect(index).toContain('<link rel="icon" type="image/png" href="/baoluo-logo.png" />')
+  // Relative, like `start_url` and `scope` below: the build uses `base: './'` so one output mounts under any directory.
+  expect(index).toContain('<link rel="manifest" href="./manifest.webmanifest" />')
+  expect(index).toContain('<link rel="icon" type="image/png" href="./baoluo-logo.png" />')
 
   const manifest: unknown = JSON.parse(await readFile(join(DIST_ROOT, 'manifest.webmanifest'), 'utf8'))
   // No `id`: a browser resolves an explicit `id` against the start URL's origin,
