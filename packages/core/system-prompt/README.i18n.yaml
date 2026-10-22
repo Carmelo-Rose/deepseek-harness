@@ -18,8 +18,8 @@
   en: 7bea567207cd7e00
   zh: ffc050b05f07ba7f
 /deepseek-ai-dsh-system-prompt/use-this-package/configure-the-prompt:
-  en: 87e28893e6cf58d7
-  zh: 06f476b38c4d2038
+  en: 4197eb9e70cba87e
+  zh: 980d5d65362170e8
 /deepseek-ai-dsh-system-prompt/use-this-package/contribute-a-prompt-section:
   en: 165fecb5329b00b6
   zh: a7c595d1787916c9
@@ -59,6 +59,9 @@
 /deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees:
   en: 0aaabee3a9883eea
   zh: 13e6ead5b455fa30
+/deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees/interaction-preference:
+  en: 619f3e04a27e25ec
+  zh: 0ac70c7b75524b47
 /deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees/harness-identity:
   en: 40effd71cb503319
   zh: 9969356237a4f398

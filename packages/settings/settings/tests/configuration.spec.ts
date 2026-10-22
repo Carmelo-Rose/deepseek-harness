@@ -2,8 +2,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { parse } from 'yaml'
+import { load as parse } from 'js-yaml'
 import z from '@deepseek-ai/schemastery'
+import SystemPrompt from '../../../core/system-prompt/src/index.ts'
 import { configurationFixture as fixture } from './configuration-fixture.ts'
 
 it('persists a model edit, updates the real consumer without remounting, and restores it at restart', async () => {
@@ -17,6 +18,28 @@ it('persists a model edit, updates the real consumer without remounting, and res
   await ctx.fiber.dispose()
   const restored = await start()
   expect(restored.agentDefaultModel.currentSelection()).toEqual({ provider: 'test', model: 'changed' })
+})
+
+it('persists concise interaction preference per profile, restores it on restart, and rejects invalid values', async () => {
+  const options = { schema: SystemPrompt.Config, hmr: false }
+  const tenantA = await fixture(options)
+  const tenantB = await fixture(options)
+  try {
+    expect(tenantA.ctx.settings.describe().find(row => row.ns === 'first')?.value).toMatchObject({ interactionPreference: 'default' })
+    await tenantA.ctx.settings.update('first', { interactionPreference: 'concise' })
+    expect(tenantA.ctx.settings.describe().find(row => row.ns === 'first')?.value).toMatchObject({ interactionPreference: 'concise' })
+    expect(tenantB.ctx.settings.describe().find(row => row.ns === 'first')?.value).toMatchObject({ interactionPreference: 'default' })
+    expect(parse(readFileSync(tenantA.profile.patchPath, 'utf8'))).toContainEqual(expect.objectContaining({
+      id: 'first', name: 'cordis:probe', config: expect.objectContaining({ interactionPreference: 'concise' }),
+    }))
+    await expect(tenantA.ctx.settings.update('first', { interactionPreference: 'terse' })).rejects.toThrow()
+
+    await tenantA.ctx.fiber.dispose()
+    const reopened = await tenantA.start()
+    expect(reopened.settings.describe().find(row => row.ns === 'first')?.value).toMatchObject({ interactionPreference: 'concise' })
+  } finally {
+    await Promise.all([tenantA.ctx.fiber.dispose(), tenantB.ctx.fiber.dispose()])
+  }
 })
 
 it('isolates instances, hides ordinary fields, rejects invalid edits, and redacts secrets', async () => {

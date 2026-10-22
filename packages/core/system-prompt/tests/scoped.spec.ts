@@ -5,7 +5,11 @@ import type { Scope, ScopeKey } from '@deepseek-ai/dsh-scope'
 import SystemPrompt, { TOOL_ORDER_REST, renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { Config, PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 
-async function mount(config: Config = {}): Promise<Context> {
+type ConfigInput = Partial<Omit<Config, 'interactionPreference'>> & {
+  interactionPreference?: 'default' | 'concise'
+}
+
+async function mount(config: ConfigInput = {}): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SystemPrompt, config)
   return ctx

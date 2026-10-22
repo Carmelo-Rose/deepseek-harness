@@ -52,7 +52,9 @@ export interface AgentLoopTestDependenciesOptions {
   /** Mount the real directory owner and a local filesystem for directory-aware tests. */
   readonly workingDirectory?: boolean
   /** Configuration for the system-prompt registry. */
-  readonly systemPrompt?: SystemPromptConfig
+  readonly systemPrompt?: Partial<Omit<SystemPromptConfig, 'interactionPreference'>> & {
+    interactionPreference?: 'default' | 'concise'
+  }
   /** Configuration for the tool registry. */
   readonly tools?: ToolRuntimeConfig
 }

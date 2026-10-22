@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-system-prompt
  */
 
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { AnonymousEntries, NamedEntries, ScopedLayers, scopeTarget } from '@deepseek-ai/dsh-scope'
 import type { ScopeKey, ScopeLayer, Scoped } from '@deepseek-ai/dsh-scope'
@@ -270,12 +270,18 @@ export interface Config {
    * section shadows it; `{{variable}}` references are strict. Defaults to empty.
    */
   personaSuffix?: string
+  /** Tenant-wide answer presentation preference; it does not change available tools. */
+  interactionPreference?: Volatile<'default' | 'concise'>
   /**
    * Model-facing tool names in order, with {@link TOOL_ORDER_REST} exactly once.
    * Invalid fields fail at load and unknown names fail at assembly; known names
    * hidden in one scope may be absent there. Omitted means lexicographic order.
    */
   toolOrder?: string[]
+}
+
+type ConfigInput = Partial<Omit<Config, 'interactionPreference'>> & {
+  interactionPreference?: 'default' | 'concise'
 }
 
 /**
@@ -427,11 +433,12 @@ class PromptLayer implements ScopeLayer {
 
 /** Registry service for the prompt inputs assembled before each model step. */
 export class SystemPrompt extends Service {
-  static Config: z<Config> = z.object({
+  static Config: z<ConfigInput, Config> = z.object({
     includeHarnessIdentity: z.boolean().default(true),
     includeRuntimeContext: z.boolean().default(true),
     personaPrefix: z.string().default(''),
     personaSuffix: z.string().default(''),
+    interactionPreference: z.union(['default', 'concise']).default('default').volatile(),
     // Preserve omission because an explicit empty order lacks the rest marker.
     toolOrder: z.array(z.string()).default(undefined as unknown as string[]),
   })
@@ -463,6 +470,13 @@ export class SystemPrompt extends Service {
       name: PERSONA_SUFFIX_SECTION,
       order: this.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'),
       text: config.personaSuffix ?? '',
+    })
+    this.section({
+      name: 'harness:interaction-preference',
+      order: this.getSectionOrder('PLAN_POLICY') - 1,
+      text: () => config.interactionPreference?.get() === 'concise'
+        ? 'Prefer direct answers: lead with the conclusion and omit unnecessary framing or repetition. Preserve key information, complete every requested task, and include necessary safety guidance and material caveats.'
+        : '',
     })
     if (!(config.includeRuntimeContext ?? true)) this.suppressRuntimeContext()
   }

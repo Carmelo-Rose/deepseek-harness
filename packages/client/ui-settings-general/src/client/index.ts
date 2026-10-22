@@ -37,6 +37,7 @@ import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection } from './GeneralSection.tsx'
 import { CurrentVersionRow } from './CurrentVersionRow.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
+import { InteractionPreferenceRow, type InteractionPreferenceInjected, type InteractionPreferenceSettings } from './InteractionPreferenceRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
 import { SettingsDocumentStore } from './settings-document-store.ts'
@@ -84,6 +85,17 @@ export function apply(ctx: ClientContext): void {
       setEnabled: enabled => ctx.configForms.developerTools.setEnabled(enabled),
     }),
   }, DeveloperToolsRow))
+  const interactionPreference = ctx.configForms.get<InteractionPreferenceSettings>('system-prompt')
+  const interactionPreferenceInjected = (): InteractionPreferenceInjected => ({
+    hooks: { preference: interactionPreference },
+    setPreference: async value => {
+      if (!await interactionPreference.set('interactionPreference', value)) throw new Error('Preference write was refused')
+    },
+  })
+  ctx.effect(() => ctx.configForms.whileServed(['system-prompt'], () => ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item', id: 'interaction-preference', order: 30, locale: NS,
+    inject: interactionPreferenceInjected,
+  }, InteractionPreferenceRow))))
   // Version information follows the core preferences.
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'current-version', order: 100, locale: NS,

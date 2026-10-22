@@ -9,6 +9,8 @@ import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.
 import type { TriggerContentProps } from '../src/client/chrome.tsx'
 import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
 import { DeveloperToolsRow } from '../src/client/DeveloperToolsRow.tsx'
+import { InteractionPreferenceRow, type InteractionPreferenceSettings } from '../src/client/InteractionPreferenceRow.tsx'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SettingsDescribeMirror } from '@deepseek-ai/dsh-client-ui-settings/src/client/settings-mirror.ts'
 import { SettingsDocumentStore } from '../src/client/settings-document-store.ts'
@@ -91,6 +93,23 @@ it('toggles developer tools using the accepted setting and disables duplicate wr
   finish()
   await waitFor(() => { expect(toggle.getAttribute('aria-checked')).toBe('true') })
   expect(toggle.hasAttribute('disabled')).toBe(false)
+})
+
+it('shows only the supported interaction preferences and keeps the accepted choice after a failed save', async () => {
+  const accepted: ConfigFormSnapshot<InteractionPreferenceSettings> = {
+    status: 'ready', value: { interactionPreference: 'default' }, base: undefined,
+    user: undefined, revision: 0, writable: true,
+  }
+  const form = createSnapshotStore(accepted)
+  const setPreference = vi.fn().mockRejectedValue(new Error('write failed'))
+  render(<InteractionPreferenceRow {...kit} t={t} usePreference={bindSnapshotSelector(form)} setPreference={setPreference} />)
+  const select = screen.getByRole('combobox', { name: 'Interaction preference' }) as HTMLSelectElement
+  expect(Array.from(select.options, option => option.textContent)).toEqual(['Default', 'Concise'])
+  expect(select.value).toBe('default')
+  fireEvent.change(select, { target: { value: 'concise' } })
+  expect(setPreference).toHaveBeenCalledWith('concise')
+  await waitFor(() => { expect(screen.getByText(en['interactionPreference.error'])).toBeTruthy() })
+  expect(select.value).toBe('default')
 })
 
 describe('chrome content', () => {
