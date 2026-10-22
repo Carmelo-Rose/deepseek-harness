@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** The latest confirmed note opens once per browser and account; settings lists the rest. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -7,6 +9,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
+import css from '../src/client/ReleaseNotes.module.css'
 import { ReleaseNotesOverlay, ReleaseNotesRow, type ReleaseNotesInjected } from '../src/client/ReleaseNotes.tsx'
 import { RELEASE_NOTES_BROWSER_SEEN_KEY, seenStorageKey, writeSeen } from '../src/client/seen.ts'
 import { createReleaseNotesStore } from '../src/client/store.ts'
@@ -30,8 +33,23 @@ const older: ReleaseNote = {
   improvements: [],
   fixes: [{ zh: '只有中文的修复' }],
 }
+const middle: ReleaseNote = {
+  id: '2026-10-07', confirmed: true,
+  headline: { zh: '中间这一版的标题', en: 'Headline for the middle release' },
+  features: [
+    { zh: '中间功能一', en: 'Middle feature one' },
+    { zh: '中间功能二', en: 'Middle feature two' },
+  ],
+  improvements: [{ zh: '中间改进', en: 'Middle improvement' }],
+  fixes: [],
+}
+const quiet: ReleaseNote = {
+  id: '0draft', confirmed: true,
+  features: [], improvements: [], fixes: [],
+}
 const latest: ReleaseNote = {
   id: '2026-10-14', confirmed: true,
+  headline: { zh: '会话可以拖到别的工作区了', en: 'Sessions can move to another workspace' },
   features: [{ zh: '新的功能', en: 'New feature' }],
   improvements: [{ zh: '一项改进', en: 'One improvement' }],
   fixes: [],
@@ -126,20 +144,82 @@ it.each([
 })
 
 it('shows only the latest confirmed note, then lists every confirmed note from settings', async () => {
-  await mounted(false, [older, hidden, latest])
+  await mounted(false, [older, hidden, middle, quiet, latest])
   await waitFor(() => { expect(dialog(`${latest.id} 更新`)).toBeTruthy() })
   expect(screen.queryByText('更早的功能')).toBeNull()
   expect(screen.queryByText('未确认的功能')).toBeNull()
+  expect(screen.queryByText(latest.headline?.zh ?? '')).toBeNull()
   expect(screen.queryByRole('heading', { name: '修复' })).toBeNull()
   expect(screen.getByText('新的功能')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: zh.acknowledge }))
   fireEvent.click(screen.getByRole('button', { name: zh.entry }))
   const history = dialog(zh.historyTitle)
-  expect(history.textContent?.indexOf('2026-10-14')).toBeLessThan(history.textContent?.indexOf('2026-10-01') ?? -1)
-  expect(screen.getByText('更早的功能')).toBeTruthy()
+  const title = screen.getByRole('heading', { level: 2, name: zh.historyTitle })
+  const frame = title.parentElement?.parentElement
+  const body = frame?.lastElementChild
+  const acknowledge = screen.getByRole('button', { name: zh.acknowledge })
+  expect(frame?.classList.contains(css.historyContent)).toBe(true)
+  expect(body?.contains(title)).toBe(false)
+  expect(body?.contains(acknowledge)).toBe(false)
+  expect(body?.textContent).toContain('新的功能')
+  expect(screen.getByText('2026 年 10 月 14 日')).toBeTruthy()
+  expect(screen.getByText(zh.latest)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: latest.headline?.zh ?? '' })).toBeTruthy()
+  expect(screen.getByText('一项改进')).toBeTruthy()
+  expect(screen.queryByText('1 项修复')).toBeNull()
+  expect(screen.getByRole('heading', { name: zh.historyHeading })).toBeTruthy()
+  expect(screen.getByText('2 项新增 · 1 项改进')).toBeTruthy()
+  expect(screen.queryByText('2 项新增 · 1 项改进 · 0 项修复')).toBeNull()
+  expect(screen.getByText('1 项新增 · 1 项修复')).toBeTruthy()
+  expect(screen.queryByText('1 项新增 · 0 项改进 · 1 项修复')).toBeNull()
+  expect(screen.getByRole('button', { name: '0draft' })).toBeTruthy()
+  expect(screen.queryByText('0 项新增')).toBeNull()
+  expect(history.textContent?.indexOf('2026 年 10 月 14 日'))
+    .toBeLessThan(history.textContent?.indexOf('2026 年 10 月 7 日') ?? -1)
+  expect(history.textContent?.indexOf('2026 年 10 月 7 日'))
+    .toBeLessThan(history.textContent?.indexOf('2026 年 10 月 1 日') ?? -1)
+  expect(history.textContent?.indexOf('2026 年 10 月 1 日'))
+    .toBeLessThan(history.textContent?.indexOf('0draft') ?? -1)
+  expect(screen.queryByText('更早的功能')).toBeNull()
+  expect(screen.queryByText('中间功能一')).toBeNull()
   expect(screen.queryByText('未确认的功能')).toBeNull()
-  fireEvent.click(screen.getAllByRole('button', { name: zh.close })[0]!)
+  fireEvent.click(screen.getByRole('button', { name: /2026 年 10 月 7 日/ }))
+  expect(screen.getByRole('button', { name: /2026 年 10 月 7 日/ }).getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('heading', { name: middle.headline?.zh ?? '' })).toBeTruthy()
+  expect(screen.getByText('中间功能一')).toBeTruthy()
+  expect(screen.getByText('中间功能二')).toBeTruthy()
+  expect(screen.getByText('中间改进')).toBeTruthy()
+  expect(screen.queryByText('更早的功能')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /2026 年 10 月 7 日/ }))
+  expect(screen.queryByText('中间功能一')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /2026 年 10 月 1 日/ }))
+  expect(screen.getByText('更早的功能')).toBeTruthy()
+  expect(screen.getByText('只有中文的修复')).toBeTruthy()
+  fireEvent.click(acknowledge)
   expect(screen.queryByRole('dialog')).toBeNull()
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe('2026-10-14')
+  const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/client/ReleaseNotes.module.css'), 'utf8')
+  expect(stylesheet).toMatch(/\.historyContent\s*\{[^}]*overflow:\s*hidden;/)
+  expect(stylesheet).toMatch(/\.historyContent > :last-child\s*\{[^}]*overflow:\s*auto;/)
+})
+
+it('shows the English changelog headline and collapsed counts', async () => {
+  await mounted(false, [older, latest], 'en', async () => ({ scope: { kind: 'browser' }, prompt: false }))
+  await act(async () => { await Promise.resolve() })
+  fireEvent.click(screen.getByRole('button', { name: en.entry }))
+  expect(dialog(en.historyTitle)).toBeTruthy()
+  expect(screen.getByText('October 14, 2026')).toBeTruthy()
+  expect(screen.getByText(en.latest)).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Sessions can move to another workspace' })).toBeTruthy()
+  expect(screen.getByText(en['group.features'])).toBeTruthy()
+  expect(screen.getByText('New feature')).toBeTruthy()
+  expect(screen.getByText('1 added · 1 fixed')).toBeTruthy()
+  expect(screen.queryByText(/0 improved/)).toBeNull()
+  expect(screen.queryByText('Earlier feature')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /October 1, 2026/ }))
+  expect(screen.getByText('Earlier feature')).toBeTruthy()
+  expect(screen.getByText('只有中文的修复')).toBeTruthy()
+  expect(screen.getByText(en['group.fixes'])).toBeTruthy()
 })
 
 it('falls back to Chinese sentences and shows an empty changelog when nothing is confirmed', async () => {
@@ -148,6 +228,13 @@ it('falls back to Chinese sentences and shows an empty changelog when nothing is
   expect(screen.getByRole('heading', { name: en['group.fixes'] })).toBeTruthy()
   expect(screen.getByText('只有中文的修复')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: en.acknowledge }))
+  fireEvent.click(screen.getByRole('button', { name: en.entry }))
+  expect(screen.getByText('October 1, 2026')).toBeTruthy()
+  expect(screen.getByText(en.latest)).toBeTruthy()
+  expect(screen.getByText(en['group.features'])).toBeTruthy()
+  expect(screen.getByText('Earlier feature')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: en.historyHeading })).toBeNull()
+  expect(screen.getByRole('button', { name: en.acknowledge })).toBeTruthy()
   await english.runtime.dispose()
   runtimes.length = 0
 

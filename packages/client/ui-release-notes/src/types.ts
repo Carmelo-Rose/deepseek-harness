@@ -15,6 +15,11 @@ export interface ReleaseNote {
   readonly id: string
   /** Whether this entry may be shown. */
   readonly confirmed: boolean
+  /**
+   * Optional one-line title for this date.
+   * The changelog shows the date alone when this is absent.
+   */
+  readonly headline?: ReleaseNoteItem
   /** New capabilities. */
   readonly features: readonly ReleaseNoteItem[]
   /** Changes to existing behavior. */

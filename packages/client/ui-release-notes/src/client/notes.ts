@@ -4,7 +4,7 @@ import type { ReleaseNote, ReleaseNoteItem } from '../types.ts'
 
 const GROUPS = ['features', 'improvements', 'fixes'] as const
 const ROOT_KEYS = new Set(['versions'])
-const VERSION_KEYS = new Set(['id', 'confirmed', ...GROUPS])
+const VERSION_KEYS = new Set(['id', 'confirmed', 'headline', ...GROUPS])
 const ITEM_KEYS = new Set(['zh', 'en'])
 const DATE_ID = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -99,9 +99,11 @@ function parseVersion(value: unknown, where: string): ReleaseNote {
   const id = value.id
   if (typeof id !== 'string' || !isReleaseDate(id)) fail(`${where}.id must be a YYYY-MM-DD date`)
   if (typeof value.confirmed !== 'boolean') fail(`${where}.confirmed must be a boolean`)
+  const headline = value.headline === undefined ? undefined : parseItem(value.headline, `${where}.headline`)
   return {
     id,
     confirmed: value.confirmed,
+    ...(headline === undefined ? {} : { headline }),
     features: parseGroup(value.features, `${where}.features`),
     improvements: parseGroup(value.improvements, `${where}.improvements`),
     fixes: parseGroup(value.fixes, `${where}.fixes`),

@@ -47,7 +47,7 @@ Web 包挂载这个插件。之后的发布在说明文件里增加一条已确�
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-说明文件是 `src/notes/release-notes.json`。每个版本有 `YYYY-MM-DD` 形式的 `id`、`confirmed`，以及带 `zh` 和可选 `en` 的 `features`、`improvements`、`fixes` 条目。只有 `confirmed: true` 的记录会显示，id 新的在前。最新已确认记录的日期晚于有效的已读日期时，启动弹窗才显示。通过确认按钮、关闭按钮、Escape 或遮罩关闭时，没有网关账号的页面把该 id 写在 `dsh.release-notes.seen.v1` 下，有账号时写在该键加上编码后的 `GET /__gw/whoami` 登录名；较旧日期不会覆盖较新的已读日期。网关账号查询失败时不自动弹窗，也不写浏览器范围的记录；通用设置里顺序为 101 的行仍可打开完整列表。缺英文句子时显示中文。
+说明文件是 `src/notes/release-notes.json`。每个版本有 `YYYY-MM-DD` 形式的 `id`、`confirmed`、可选的 `headline`（`zh` 和可选 `en`），以及带 `zh` 和可选 `en` 的 `features`、`improvements`、`fixes` 条目。只有 `confirmed: true` 的记录会显示，id 新的在前。最新已确认记录的日期晚于有效的已读日期时，启动弹窗才显示。通过确认按钮、关闭按钮、Escape 或遮罩关闭时，没有网关账号的页面把该 id 写在 `dsh.release-notes.seen.v1` 下，有账号时写在该键加上编码后的 `GET /__gw/whoami` 登录名；较旧日期不会覆盖较新的已读日期。网关账号查询失败时不自动弹窗，也不写浏览器范围的记录；通用设置里顺序为 101 的行仍可打开完整列表。该列表展开最新的已确认版本，文件里有标题时显示标题，并为每条说明标上新功能、改进或修复。更早的版本默认收起，只显示非空分组的条数，点开后才列出当天条目。列表的确认按钮、关闭按钮、Escape 和遮罩会关掉它，且不写入已读 id；只有列表正文滚动。缺英文句子时显示中文。
 
 </details>
 
