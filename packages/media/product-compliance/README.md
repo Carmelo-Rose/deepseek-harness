@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Check batches of product materials or Taobao/Tmall listings and retain a report with the original evidence. MINISO and 名创优品 are allowed house-brand names; other content rules still apply. Missing price, approval, parameter or authorization records remain pending verification. Inspection never changes the source material or the listing.
+Check batches of product materials or Taobao/Tmall listings and retain a report with the original evidence. MINISO and 名创优品 are allowed house-brand names; other content rules still apply. Evidence-backed vulgar promotion can be reported as an issue; missing endorsement authorization remains pending verification. Missing price, approval, parameter or authorization records remain pending verification. Inspection never changes the source material or the listing.
 
 ## Table of Contents
 

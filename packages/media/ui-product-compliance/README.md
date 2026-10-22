@@ -31,7 +31,7 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 - name: '@deepseek-ai/dsh-ui-product-compliance'
 ```
 
-Open Product compliance in the composer tool row. The material form accepts individual files, whole folders, ZIP files, pasted screenshots, and plain copy. Folder paths distinguish matching filenames. An unreadable folder leaves the existing selection intact. Choose one product for the whole selection or one per first-level folder; preview the products, confirm sections, and explicitly confirm grouping before starting.
+Open Product compliance in the composer tool row. The material form accepts individual files, whole folders, ZIP files, pasted screenshots, and plain copy. Folder paths distinguish matching filenames. An unreadable folder leaves the existing selection intact. Folder reads preserve files added while reading; preview and inspection wait for those reads. Clearing the selection or closing the form discards unfinished reads. Choose one product for the whole selection or one per first-level folder; preview the products, confirm sections, and explicitly confirm grouping before starting.
 
 Images & copy guides users from adding material to Preview & confirm, then Start inspection after confirmation. Unavailable actions show a short reason; the optional batch name stays collapsed. The dialog keeps its heading, source selection, and actions available while the material list scrolls.
 

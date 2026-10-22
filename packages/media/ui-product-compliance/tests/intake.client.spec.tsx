@@ -10,6 +10,25 @@ import { SESSION, REPORT, capabilities, makeApi, report, t } from './fixtures.cl
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
+function delayedFolder(name = 'slow') {
+  let complete: FileSystemEntriesCallback | undefined
+  let fail: ErrorCallback | undefined
+  const file = new File(['image'], 'a.png', { type: 'image/png' })
+  const entry = { name: file.name, isFile: true, isDirectory: false,
+    file: (success: FileCallback) => { success(file) },
+  } as FileSystemFileEntry
+  let first = true
+  return {
+    transfer: { items: [{ kind: 'file', webkitGetAsEntry: () => ({ name, isDirectory: true, isFile: false,
+      createReader: () => ({ readEntries: (success: FileSystemEntriesCallback, failure: ErrorCallback) => {
+        if (first) { first = false; complete = success; fail = failure } else success([])
+      } }),
+    }) }], files: [] },
+    finish: () => { if (complete === undefined) throw new Error('directory read has not started'); complete([entry]) },
+    reject: () => { if (fail === undefined) throw new Error('directory read has not started'); fail(new DOMException('unreadable')) },
+  }
+}
+
 describe('material intake', () => {
   it('keeps same-named files in distinct product folders', () => {
     const first = new File(['first'], 'a.png')
@@ -370,6 +389,147 @@ describe('material intake', () => {
     expect(api.start).toHaveBeenCalledOnce()
     expect((button as HTMLButtonElement).disabled).toBe(true)
     await act(async () => { finish?.({ reportId: REPORT, jobId: 'one' }) })
+  })
+
+  it.each(['paste', 'picker'] as const)('merges a late directory import with a concurrent %s selection', async (addition) => {
+    const api = makeApi()
+    render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t} />)
+    await act(async () => { await Promise.resolve() })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    const zone = screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' })
+    const folder = delayedFolder()
+    fireEvent.drop(zone, { dataTransfer: folder.transfer })
+    const file = new File(['new'], 'b.png')
+    if (addition === 'paste') fireEvent.paste(zone, { clipboardData: { files: [file] } })
+    else fireEvent.change(document.querySelector<HTMLInputElement>('input[type="file"]')!, { target: { files: [file] } })
+    await act(async () => { folder.finish() })
+    expect(screen.getByText('slow/a.png')).toBeTruthy()
+    expect(screen.getByText('b.png')).toBeTruthy()
+    expect(screen.getByText('已选择 2 个文件')).toBeTruthy()
+  })
+
+  it('does not restore a directory import after the selected materials are cleared', async () => {
+    const api = makeApi()
+    render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t} />)
+    await act(async () => { await Promise.resolve() })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    const zone = screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' })
+    fireEvent.paste(zone, { clipboardData: { files: [new File(['keep'], 'old.png')] } })
+    const folder = delayedFolder()
+    fireEvent.drop(zone, { dataTransfer: folder.transfer })
+    fireEvent.click(screen.getByRole('button', { name: '清空文件' }))
+    await act(async () => { folder.finish() })
+    expect(screen.queryByText('slow/a.png')).toBeNull()
+    expect(screen.queryByText('old.png')).toBeNull()
+  })
+
+  it('blocks a confirmed start while a newly dropped directory is still reading', async () => {
+    const api = makeApi()
+    render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t} />)
+    await act(async () => { await Promise.resolve() })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '标题或文案' }), { target: { value: '文字' } })
+    fireEvent.click(screen.getByRole('button', { name: '预览并确认' }))
+    await screen.findByText('P1')
+    fireEvent.click(screen.getByRole('checkbox'))
+    const zone = screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' })
+    const folder = delayedFolder()
+    const start = screen.getByRole<HTMLButtonElement>('button', { name: '开始检测' })
+    const preview = screen.getByRole<HTMLButtonElement>('button', { name: '重新预览' })
+    await act(async () => { fireEvent.drop(zone, { dataTransfer: folder.transfer }); start.click(); preview.click() })
+    expect(start.disabled).toBe(true)
+    expect(api.prepare).toHaveBeenCalledOnce()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '重新预览' }).disabled).toBe(true)
+    await act(async () => { folder.finish() })
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it('keeps all concurrent directory imports pending until the final read settles', async () => {
+    const api = makeApi()
+    render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t} />)
+    await act(async () => { await Promise.resolve() })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '标题或文案' }), { target: { value: '文字' } })
+    const zone = screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' })
+    const first = delayedFolder('first'), second = delayedFolder('second')
+    fireEvent.drop(zone, { dataTransfer: first.transfer })
+    fireEvent.drop(zone, { dataTransfer: second.transfer })
+    await act(async () => { first.finish() })
+    expect(screen.getByText('first/a.png')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '预览并确认' }).disabled).toBe(true)
+    expect(screen.getByText('正在读取')).toBeTruthy()
+    await act(async () => { second.finish() })
+    expect(screen.getByText('second/a.png')).toBeTruthy()
+    expect(screen.getByText('已选择 2 个文件')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '预览并确认' }).disabled).toBe(false)
+  })
+
+  it('does not let a discarded directory completion unlock a newer import', async () => {
+    const api = makeApi()
+    render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t} />)
+    await act(async () => { await Promise.resolve() })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    const zone = screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' })
+    fireEvent.paste(zone, { clipboardData: { files: [new File([], 'old.png')] } })
+    const first = delayedFolder('discarded'), second = delayedFolder('retained')
+    fireEvent.drop(zone, { dataTransfer: first.transfer })
+    fireEvent.click(screen.getByRole('button', { name: '清空文件' }))
+    fireEvent.drop(zone, { dataTransfer: second.transfer })
+    fireEvent.change(screen.getByRole('textbox', { name: '标题或文案' }), { target: { value: '文字' } })
+    await act(async () => { first.finish() })
+    expect(screen.queryByText('discarded/a.png')).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '预览并确认' }).disabled).toBe(true)
+    await act(async () => { second.finish() })
+    expect(screen.getByText('retained/a.png')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '预览并确认' }).disabled).toBe(false)
+  })
+
+  it.each(['source', 'close', 'session', 'unmount'] as const)('discards a late directory result after %s changes its owner', async (change) => {
+    const api = makeApi(), notify = vi.fn(), close = vi.fn()
+    const props = { sessionId: SESSION, open: true, api, onClose: close, openReport: vi.fn(), notify, t }
+    const view = render(<IntakePanel {...props} />)
+    await act(async () => { await Promise.resolve() })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    const folder = delayedFolder()
+    fireEvent.drop(screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' }), { dataTransfer: folder.transfer })
+    if (change === 'source') {
+      fireEvent.click(screen.getByRole('tab', { name: '淘宝链接' }))
+      fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    } else if (change === 'close') {
+      fireEvent.click(screen.getAllByRole('button', { name: '关闭' })[1]!)
+      expect(close).toHaveBeenCalledOnce()
+      view.rerender(<IntakePanel {...props} open={false} />)
+      view.rerender(<IntakePanel {...props} />)
+    } else if (change === 'session') view.rerender(<IntakePanel {...props} sessionId={'other-session' as typeof SESSION} />)
+    else view.unmount()
+    await act(async () => { folder.finish() })
+    expect(screen.queryByText('slow/a.png')).toBeNull()
+    expect(notify).not.toHaveBeenCalled()
+    expect(api.prepare).not.toHaveBeenCalled()
+  })
+
+  it('suppresses a discarded directory error and validates late files against the latest selection', async () => {
+    const api = makeApi({ capabilities: vi.fn(async () => ({ ...capabilities, limits: { ...capabilities.limits, maxFiles: 1 } })) })
+    const notify = vi.fn()
+    render(<IntakePanel sessionId={SESSION} open api={api} onClose={vi.fn()} openReport={vi.fn()} notify={notify} t={t} />)
+    await act(async () => { await Promise.resolve() })
+    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
+    const zone = screen.getByRole('group', { name: '拖入图片、文件夹或 ZIP，也可以在这里粘贴截图' })
+    const discarded = delayedFolder('discarded')
+    fireEvent.drop(zone, { dataTransfer: discarded.transfer })
+    fireEvent.paste(zone, { clipboardData: { files: [new File([], 'old.png')] } })
+    fireEvent.click(screen.getByRole('button', { name: '清空文件' }))
+    await act(async () => { discarded.reject() })
+    expect(notify).not.toHaveBeenCalled()
+    const retained = delayedFolder('retained')
+    fireEvent.drop(zone, { dataTransfer: retained.transfer })
+    fireEvent.paste(zone, { clipboardData: { files: [new File([], 'b.png')] } })
+    await act(async () => { retained.finish() })
+    expect(screen.getByText('b.png')).toBeTruthy()
+    expect(screen.queryByText('retained/a.png')).toBeNull()
+    expect(notify).toHaveBeenCalledWith('文件数量超过本批次限制，请减少后重试')
+    expect(screen.queryByText('正在读取')).toBeNull()
   })
 
 })

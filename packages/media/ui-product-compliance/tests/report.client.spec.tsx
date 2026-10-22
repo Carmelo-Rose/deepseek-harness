@@ -168,6 +168,8 @@ describe('saved reports', () => {
     expect(filteredFindings(report, 'missing-product', '', '')).toEqual([])
     expect(productUrl('not a URL')).toBeUndefined()
     expect(ruleLabel('future-rule', t)).toBe('其他内容检查')
+    expect(ruleLabel('vulgar-promotion', t)).toBe('低俗宣传')
+    expect(ruleLabel('vulgar-endorsement', t)).toBe('低俗宣传与代言')
     expect(productUrl('javascript:alert(1)')).toBeUndefined()
     expect(productUrl('https://user:secret@example.com/')).toBeUndefined()
     expect(productUrl('https://item.taobao.com/item.htm?id=123')).toBe('https://item.taobao.com/item.htm?id=123')

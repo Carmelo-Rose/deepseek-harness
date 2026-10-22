@@ -1,7 +1,7 @@
 /** Versioned product-content rules derived from the supplied MINISO inspection sheet. */
 
 /** Rule revision saved with every model input and report. */
-export const RULES_VERSION = 'miniso-content-2026-10-22.1'
+export const RULES_VERSION = 'miniso-content-2026-10-22.2'
 
 /** One authored check and the evidence required for a definitive conclusion. */
 export interface ComplianceRule {
@@ -15,14 +15,14 @@ export interface ComplianceRule {
 export const COMPLIANCE_RULES: readonly ComplianceRule[] = [
   { id: 'other-brand', label: '他牌信息', description: '检查其他品牌文字及Logo；名创、名创优品、MINISO是自有品牌，不属于他牌。出现授权IP并不等于侵权，但仍需按业务规范提示他牌信息。' },
   { id: 'japanese', label: '日文', description: '图文不能出现日文；仅有中日共用汉字时不能确定为日文，应标疑似。' },
-  { id: 'vulgar-endorsement', label: '低俗宣传／代言', description: '检查低俗宣传和代言信息；不能仅凭人像断定违规代言，缺少授权时待核验。', requiredEvidence: 'business-record' },
+  { id: 'vulgar-promotion', label: '低俗宣传', description: '不允许低俗宣传；依据可定位的具体文字或可见内容判断并引用证据，独立于代言授权核验。' },
   { id: 'competitor-denigration', label: '拉踩他牌', description: '检查贬低、拉踩其他品牌的具体表述，引用原文和上下文。' },
   { id: 'exaggerated-claim', label: '夸张／绝对化宣传', description: '检查明显夸张和绝对化用语，结合上下文和适用例外判断；最大尺码、最新批次等词不能机械判违规。' },
   { id: 'false-claim', label: '虚假宣传', description: '检查型号、功能及参数的内部冲突；没有实物或参数依据不能断言宣传虚假。', requiredEvidence: 'business-record' },
   { id: 'functional-claim', label: '功能性宣称', description: '关注抗菌、防螨、荧光增白剂、邻苯二甲酸酯、远红外发热、防水、易去污、防晒、阻燃等宣称；有宣称而缺证明时待核验，不直接认定违法。', requiredEvidence: 'business-record' },
   { id: 'price-floor', label: '价格底线', description: '活动前价格不得低于价格体系活动底价，活动后不得低于吊牌价五折；没有对应价格表及活动条件时待核验。', requiredEvidence: 'business-record' },
   { id: 'approval-status', label: '上架审批', description: '核验审核、签批、封样及内测状态；公开图文不能证明已获批准。', requiredEvidence: 'business-record' },
-  { id: 'infringement', label: '侵权／授权', description: '提示可能需要商标、IP、代言或肖像授权的内容；无授权材料时待核验，不声称已经侵权。', requiredEvidence: 'business-record' },
+  { id: 'infringement', label: '侵权／授权', description: '提示可能需要商标、IP、代言或肖像授权的内容；不能仅凭人像断定存在代言；无授权材料时待核验，不声称已经侵权。', requiredEvidence: 'business-record' },
   { id: 'logo-presence-position', label: '主图Logo', description: '主图应有Logo且统一在左上角；只有确认属于主图的图片适用。无法确定部位或识别是否完整时标疑似。' },
   { id: 'logo-consistency', label: 'Logo版本及大小', description: '主图Logo大小一致，不使用旧Logo、双购物袋、中文购物袋；MINISO不得与笑脸连用。没有批准的Logo标准样本时只报告疑似或可见差异。', requiredEvidence: 'logo-standard' },
   { id: 'ip-brand-placement', label: '第三方IP品牌位置', description: '第三方IP商品详情页不得出现名创信息；主图购物袋Logo须全店统一。仅确认IP商品身份时适用；无法确认身份或全店一致性时待核验。', requiredEvidence: 'business-record' },

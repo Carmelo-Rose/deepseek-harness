@@ -5,7 +5,7 @@ import type { ComplianceKey } from './locales.ts'
 
 const RULE_LABELS: Readonly<Record<string, ComplianceKey>> = {
   'other-brand': 'rule.otherBrand', japanese: 'rule.japanese',
-  'vulgar-endorsement': 'rule.endorsement', 'competitor-denigration': 'rule.denigration',
+  'vulgar-endorsement': 'rule.endorsement', 'vulgar-promotion': 'rule.vulgarity', 'competitor-denigration': 'rule.denigration',
   'exaggerated-claim': 'rule.exaggerated', 'false-claim': 'rule.falseClaim', 'functional-claim': 'rule.functional',
   'price-floor': 'rule.price', 'approval-status': 'rule.approval', infringement: 'rule.authorization',
   'logo-presence-position': 'rule.logoPosition', 'logo-consistency': 'rule.logoConsistency', 'ip-brand-placement': 'rule.ipBrand',

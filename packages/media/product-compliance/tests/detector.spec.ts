@@ -6,6 +6,7 @@ import sharp from 'sharp'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { complianceImageTiles, inspectProduct, type ComplianceDetectorOptions, type ComplianceModelInput } from '../src/detector.ts'
 import type { ComplianceMaterialIO } from '../src/materials.ts'
+import { COMPLIANCE_RULES } from '../src/rules.ts'
 import type { ComplianceAssetId, ComplianceLimits, ComplianceProduct, ComplianceProductId } from '../src/types.ts'
 
 const limits: ComplianceLimits = {
@@ -77,6 +78,26 @@ function finding(ruleId: string, quote: string, status: 'issue' | 'suspected' | 
 }
 
 describe('compliance detector', () => {
+  it('retains an evidenced vulgar-promotion issue while missing endorsement authorization remains pending', async () => {
+    const vulgar = COMPLIANCE_RULES.find(rule => rule.label.startsWith('低俗宣传'))
+    if (vulgar === undefined) throw new Error('Vulgar-promotion rule is missing')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'text' as ComplianceAssetId,
+      relativePath: 'A/标题.txt', part: 'title', kind: 'text', texts: [
+        { text: '低俗宣传示例；某明星代言', location: 'L1' },
+      ] }] }
+    const model = await modelFixture([{ findings: [finding(vulgar.id, '低俗宣传示例'), finding('infringement', '某明星代言')] }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.state).toBe('completed')
+      expect(result.findings.find(item => item.ruleId === vulgar.id)).toMatchObject({
+        status: 'issue', evidence: { quote: '低俗宣传示例', location: 'A/标题.txt · L1' },
+      })
+      expect(result.findings.find(item => item.ruleId === 'infringement')).toMatchObject({
+        status: 'needs-evidence', evidence: { quote: '某明星代言', location: 'A/标题.txt · L1' },
+      })
+    } finally { await model.close() }
+  })
+
   it('audits JSON-object mode for both requests and retains located text evidence', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'image.png')

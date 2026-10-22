@@ -63,14 +63,22 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   const [browseError, setBrowseError] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const receipts = useRef(new Map<File, ComplianceUpload>())
+  const selection = useRef<readonly PendingFile[]>([])
+  const imports = useRef(new Set<symbol>())
   const operation = useRef<AbortController | null>(null)
   const browseOperation = useRef<AbortController | null>(null)
-  const operations = useRef({ api, notify, openReport })
-  operations.current = { api, notify, openReport }
+  const operations = useRef({ api, notify, openReport, capabilities })
+  operations.current = { api, notify, openReport, capabilities }
+
+  useEffect(() => {
+    setImporting(false)
+    return () => { imports.current.clear() }
+  }, [open, sessionId])
 
   useEffect(() => {
     if (!open) return
@@ -97,18 +105,29 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
     setConfirmed(false)
     setOverrides({})
   }
+  const replaceFiles = (next: readonly PendingFile[]): void => {
+    selection.current = next
+    setFiles(next)
+    invalidate()
+  }
+  const discardImports = (): void => {
+    imports.current.clear()
+    setImporting(false)
+  }
+  const close = (): void => { discardImports(); onClose() }
   const addFiles = (incoming: readonly PendingFile[]): void => {
+    const { capabilities } = operations.current
     if (capabilities === null) { notify(t('failed')); return }
-    const merged = mergeFiles(files, incoming)
+    const selected = selection.current
+    const merged = mergeFiles(selected, incoming)
     if (merged.length > capabilities.limits.maxFiles) { notify(t('tooManyFiles')); return }
     if (merged.some(item => item.file.size > capabilities.limits.maxFileBytes)
       || merged.reduce((total, item) => total + item.file.size, 0) > capabilities.limits.maxTotalBytes) {
       notify(t('tooLarge'))
       return
     }
-    if (merged.length < files.length + incoming.length) notify(t('fileDuplicate'))
-    setFiles(merged)
-    invalidate()
+    if (merged.length < selected.length + incoming.length) notify(t('fileDuplicate'))
+    replaceFiles(merged)
   }
 
   const browse = async (nextRoot: string, relativePath: string): Promise<void> => {
@@ -140,11 +159,12 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       source = driveSource(rootId, directory, grouping)
     } else {
       const uploads: ComplianceUpload[] = []
-      for (const [index, item] of files.entries()) {
+      const selected = selection.current
+      for (const [index, item] of selected.entries()) {
         signal.throwIfAborted()
         let upload = receipts.current.get(item.file)
         if (upload === undefined) {
-          setUploadProgress({ current: index + 1, total: files.length })
+          setUploadProgress({ current: index + 1, total: selected.length })
           upload = await api.upload(sessionId, item.file, item.relativePath, signal)
           receipts.current.set(item.file, upload)
         }
@@ -156,7 +176,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   }
 
   const run = async (start: boolean): Promise<void> => {
-    if (operation.current !== null) return
+    if (operation.current !== null || imports.current.size > 0) return
     const abort = new AbortController()
     operation.current = abort
     setBusy(true)
@@ -166,7 +186,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
         const started = await api.start(sessionId, input, abort.signal)
         if (!abort.signal.aborted) {
           openReport(started.reportId)
-          onClose()
+          close()
         }
       } else {
         const prepared = await api.prepare(sessionId, input, abort.signal)
@@ -189,20 +209,20 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   const nextStep = !hasSource ? t(kind === 'links' ? 'nextLinks' : kind === 'drives' ? 'nextDrive' : 'nextMaterials')
     : products?.length === 0 ? t('nextEmptyPreview') : !needsPreview && !groupingReady ? t('nextConfirm') : null
 
-  return <Modal open={open} onClose={() => { if (!busy) onClose() }} title={t('title')} closeLabel={t('close')}
+  return <Modal open={open} onClose={() => { if (!busy) close() }} title={t('title')} closeLabel={t('close')}
     className={css.intakeModal} contentClassName={css.modalContent}
     footer={<div className={css.intakeFooter}>
-      <p className={css.hint} aria-live="polite">{uploadProgress !== null ? t('uploading', uploadProgress) : busy ? t('starting') : nextStep}</p>
+      <p className={css.hint} aria-live="polite">{uploadProgress !== null ? t('uploading', uploadProgress) : busy ? t('starting') : importing ? t('loading') : nextStep}</p>
       <div className={css.actions}>
         {busy ? <Button onClick={() => { operation.current?.abort() }}>{t('cancel')}</Button>
-          : <Button onClick={onClose}>{t('close')}</Button>}
-        {!needsPreview && <Button variant="outline" disabled={!hasSource || busy} onClick={() => { void run(false) }}>{t(products === null ? 'previewLinks' : 'previewAgain')}</Button>}
-        <Button variant="primary" disabled={!hasSource || busy || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(needsPreview ? 'preview' : 'start')}</Button>
+          : <Button onClick={close}>{t('close')}</Button>}
+        {!needsPreview && <Button variant="outline" disabled={!hasSource || busy || importing} onClick={() => { void run(false) }}>{t(products === null ? 'previewLinks' : 'previewAgain')}</Button>}
+        <Button variant="primary" disabled={!hasSource || busy || importing || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(needsPreview ? 'preview' : 'start')}</Button>
       </div>
     </div>}>
-    <div className={css.intake} aria-busy={busy}>
+    <div className={css.intake} aria-busy={busy || importing}>
       <fieldset className={css.sourceTabs} disabled={busy}>
-        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { setKind(next); invalidate() } }} items={[
+        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { discardImports(); setKind(next); invalidate() } }} items={[
           { value: 'links', label: t('links'), id: `${id}-links`, panelId: `${id}-links-panel` },
           { value: 'materials', label: t('materials'), id: `${id}-materials`, panelId: `${id}-materials-panel` },
           { value: 'drives', label: t('drives'), id: `${id}-drives`, panelId: `${id}-drives-panel` },
@@ -221,8 +241,15 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
               event.preventDefault()
               event.stopPropagation()
               if (busy || capabilities === null) return
-              void droppedFiles(event.dataTransfer, capabilities.limits.maxFiles).then(addFiles, (error: unknown) => {
-                notify(t(error instanceof FileCountLimitError ? 'tooManyFiles' : 'fileReadFailed'))
+              const token = Symbol('directory-import')
+              imports.current.add(token)
+              setImporting(true)
+              void droppedFiles(event.dataTransfer, capabilities.limits.maxFiles).then((incoming) => {
+                if (imports.current.has(token)) addFiles(incoming)
+              }, (error: unknown) => {
+                if (imports.current.has(token)) notify(t(error instanceof FileCountLimitError ? 'tooManyFiles' : 'fileReadFailed'))
+              }).finally(() => {
+                if (imports.current.delete(token)) setImporting(imports.current.size > 0)
               })
             }}
             onPaste={(event) => {
@@ -241,10 +268,10 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
             <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={(event) => { addFiles(selectedFiles(event.target.files ?? [])); event.target.value = '' }} />
           </div>
           {files.length > 0 && <div className={css.fileList}>
-            <div className={css.actions}><span>{t('filesCount', { count: files.length })}</span><Button size="sm" onClick={() => { setFiles([]); invalidate() }}>{t('clearFiles')}</Button></div>
+            <div className={css.actions}><span>{t('filesCount', { count: files.length })}</span><Button size="sm" onClick={() => { discardImports(); replaceFiles([]) }}>{t('clearFiles')}</Button></div>
             <ul>{files.map(item => <li key={item.relativePath}>
               <span className={css.path}>{item.relativePath}</span>
-              <button type="button" aria-label={t('removeFile', { name: item.relativePath })} onClick={() => { setFiles(current => current.filter(value => value !== item)); invalidate() }}><IconCloseOutlineRegular size={14} /></button>
+              <button type="button" aria-label={t('removeFile', { name: item.relativePath })} onClick={() => { replaceFiles(selection.current.filter(value => value !== item)) }}><IconCloseOutlineRegular size={14} /></button>
             </li>)}</ul>
           </div>}
           <label className={css.field}>{t('textLabel')}<textarea rows={3} value={text} placeholder={t('textHint')}
@@ -299,7 +326,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       <details className={css.history}><summary>{t('history')}</summary>
         {history.length === 0 ? <p className={css.hint}>{t('historyEmpty')}</p> : <ul>{history.map(report => <li key={report.reportId}>
           <span>{t('cardSummary', { products: report.products, findings: report.findings })} · {t(`state.${report.state}`)}</span>
-          <Button size="sm" onClick={() => { openReport(report.reportId); onClose() }}>{t('openReport')}</Button>
+          <Button size="sm" onClick={() => { openReport(report.reportId); close() }}>{t('openReport')}</Button>
         </li>)}</ul>}
       </details>
     </div>
