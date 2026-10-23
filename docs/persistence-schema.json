@@ -28556,7 +28556,7 @@
       "digest": "37ff65426bcf130f045d3a59ef2a4648eb170cd30280cbd024108a2e9b4401d1",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:68",
+        "packages/media/product-compliance/src/detector.ts:74",
         "packages/web/web-search-deepseek/src/provider.ts:82"
       ]
     },
@@ -29522,7 +29522,7 @@
       "digest": "6652af3bbbafc7805f0d06abd14b4aba5c4639337d1d3043c20b158ac2f20355",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:71"
+        "packages/media/product-compliance/src/detector.ts:77"
       ]
     },
     {
@@ -31357,7 +31357,7 @@
       "digest": "c8ec3017eb6ea678ea380c08909377f9ca34c70e4542a1fab4231378612eead2",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:66"
+        "packages/media/product-compliance/src/detector.ts:72"
       ]
     },
     {

@@ -7877,7 +7877,7 @@ Sources: [`packages/media/product-compliance/src/detector.ts:64`](../packages/me
 
 SHA-256: `6652af3bbbafc7805f0d06abd14b4aba5c4639337d1d3043c20b158ac2f20355`
 
-Sources: [`packages/media/product-compliance/src/detector.ts:71`](../packages/media/product-compliance/src/detector.ts)
+Sources: [`packages/media/product-compliance/src/detector.ts:77`](../packages/media/product-compliance/src/detector.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -10346,7 +10346,7 @@ SHA-256: `ea5d46b20a7c4089249c8e6f094798fee4da0c83242fe600f19e5ac7fc3cdf15`
 
 SHA-256: `37ff65426bcf130f045d3a59ef2a4648eb170cd30280cbd024108a2e9b4401d1`
 
-Sources: [`packages/media/product-compliance/src/detector.ts:68`](../packages/media/product-compliance/src/detector.ts) · [`packages/web/web-search-deepseek/src/provider.ts:82`](../packages/web/web-search-deepseek/src/provider.ts)
+Sources: [`packages/media/product-compliance/src/detector.ts:74`](../packages/media/product-compliance/src/detector.ts) · [`packages/web/web-search-deepseek/src/provider.ts:82`](../packages/web/web-search-deepseek/src/provider.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -10580,7 +10580,7 @@ SHA-256: `edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf`
 
 SHA-256: `c8ec3017eb6ea678ea380c08909377f9ca34c70e4542a1fab4231378612eead2`
 
-Sources: [`packages/media/product-compliance/src/detector.ts:66`](../packages/media/product-compliance/src/detector.ts)
+Sources: [`packages/media/product-compliance/src/detector.ts:72`](../packages/media/product-compliance/src/detector.ts)
 
 | Property | Presence | Type |
 |---|---|---|

@@ -1926,8 +1926,8 @@
   en: bd93f801e6dc2cee
   zh: f553bddc675fb995
 /session-persistence-event-catalog/resolved-persistence-types/box-file-mediatype:
-  en: 081c7b95be20519e
-  zh: c112e5c606b6470e
+  en: 887ac2f102f8ac6f
+  zh: c01d13f02e1c5548
 /session-persistence-event-catalog/resolved-persistence-types/box-file-mediatype~2:
   en: b02670f7dd55e8e9
   zh: d28cc92ccbf741c2
@@ -2508,8 +2508,8 @@
   en: bafcec42c60aedbf
   zh: 07f55ea53551b40b
 /session-persistence-event-catalog/resolved-persistence-types/type-disabled:
-  en: 1eefda31f3d3cc34
-  zh: a88585ad87626986
+  en: 6399ab3810c185da
+  zh: 30b59f1b6f5b2f52
 /session-persistence-event-catalog/resolved-persistence-types/type-feedback-message-delete:
   en: 204561e2311db97e
   zh: 77264396bd5e25c4
@@ -2553,8 +2553,8 @@
   en: fcb6bc5895208d00
   zh: 62866ba9e1b9f83a
 /session-persistence-event-catalog/resolved-persistence-types/type-json-object:
-  en: 3ad8d54327179421
-  zh: 08c7735614d2a4e5
+  en: b08da0010202205b
+  zh: 7b61f529e1d82028
 /session-persistence-event-catalog/resolved-persistence-types/type-llm-retry:
   en: 6d026baeac30a0f1
   zh: 55131683e3d5ed27
