@@ -544,7 +544,7 @@ Shared business service for direct Web interactions and model-facing tools.
  * @param request - live login lease and action.
  * @returns acknowledgement only.
  */
-@Remote('loginInput') async loginInput(agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }): Promise<{ ok: true }>
+@Remote('loginInput') async loginInput( agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }, ): Promise<{ ok: true }>
 
 /**
  * Close the login window and report the resulting account state.

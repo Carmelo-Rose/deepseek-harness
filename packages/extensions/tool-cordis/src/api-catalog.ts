@@ -2241,7 +2241,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'temporary JPEG frame.',
       },
       {
-        signature: '@Remote(\'loginInput\') async loginInput(agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }): Promise<{ ok: true }>',
+        signature: '@Remote(\'loginInput\') async loginInput( agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }, ): Promise<{ ok: true }>',
         description: 'Forward one login input action without recording its contents.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'live login lease and action.' }],
         returns: 'acknowledgement only.',
@@ -5895,7 +5895,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CompliancePublished',
-    declaration: 'export interface CompliancePublished {\n    readonly reportId: ComplianceReportId;\n    readonly state: ComplianceReport[\'state\'];\n    readonly products: number;\n    readonly findings: number;\n    readonly issues?: number;\n    readonly confirm?: number;\n    readonly failedProducts?: number;\n    readonly reason?: string;\n}',
+    declaration: 'export interface CompliancePublished {\n    readonly reportId: ComplianceReportId;\n    readonly state: ComplianceReport[\'state\'];\n    readonly products: number;\n    readonly findings: number;\n    readonly issues?: number;\n    readonly confirm?: number;\n    readonly failedProducts?: number;\n    readonly reason?: string;\n    readonly items?: readonly CompliancePublishedItem[];\n}',
+  },
+  {
+    name: 'CompliancePublishedItem',
+    declaration: 'export interface CompliancePublishedItem {\n    readonly productId: ComplianceProductId;\n    readonly name: string;\n    readonly state: ComplianceProduct[\'state\'];\n    readonly issues: number;\n    readonly confirm: number;\n    readonly reason?: string;\n}',
   },
   {
     name: 'ComplianceQueryRequest',
