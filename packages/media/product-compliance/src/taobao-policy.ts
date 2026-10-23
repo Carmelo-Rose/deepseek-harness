@@ -113,12 +113,13 @@ export type TaobaoTransport = (request: TaobaoTransportRequest) => Promise<Taoba
 /**
  * Classify an address before binding it to the request's connection.
  * @param address - resolved IPv4 or IPv6 address.
+ * @param allowFakeIp - also accept a TUN proxy's fake-ip answers (198.18.0.0/15), which it maps back to the requested host.
  * @returns whether the address is public unicast.
  */
-export function taobaoPublicAddress(address: string): boolean {
+export function taobaoPublicAddress(address: string, allowFakeIp = false): boolean {
   try {
     const parsed = ipaddr.process(address)
-    return parsed.range() === 'unicast'
+    return parsed.range() === 'unicast' || (allowFakeIp && parsed.kind() === 'ipv4' && parsed.range() === 'benchmarking')
   } catch (error) {
     // An invalid resolver answer cannot authorize network access.
     void error
@@ -128,12 +129,25 @@ export function taobaoPublicAddress(address: string): boolean {
 
 type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
 
+/** Deployment choices for the pinned transport. */
+export interface TaobaoTransportOptions {
+  /** Hosts behind a TUN proxy (such as Clash fake-ip) resolve every name into 198.18.0.0/15; accept those answers. */
+  readonly allowFakeIp?: boolean
+}
+
 /**
- * Run one bounded HTTP request with the validated DNS answer pinned to its connection.
- * @param request - one-hop request with a caller deadline and byte budget.
- * @returns response without transparently following redirects.
+ * Build the one-hop transport with the validated DNS answer pinned to its connection.
+ * @param options - deployment DNS policy.
+ * @returns transport that runs one bounded request without transparently following redirects.
  */
-export const requestTaobaoPinned: TaobaoTransport = async (request) => {
+export function createTaobaoTransport(options: TaobaoTransportOptions = {}): TaobaoTransport {
+  return async request => await pinnedRequest(request, options.allowFakeIp === true)
+}
+
+/** Default transport: only public unicast answers. */
+export const requestTaobaoPinned: TaobaoTransport = createTaobaoTransport()
+
+async function pinnedRequest(request: TaobaoTransportRequest, allowFakeIp: boolean): Promise<TaobaoTransportResponse> {
   const url = taobaoNetworkUrl(request.url)
   request.signal.throwIfAborted()
   const cancelled = Promise.withResolvers<never>()
@@ -148,7 +162,7 @@ export const requestTaobaoPinned: TaobaoTransport = async (request) => {
   } finally {
     request.signal.removeEventListener('abort', abort)
   }
-  if (addresses.length === 0 || addresses.some(address => !taobaoPublicAddress(address.address))) throw new TaobaoCollectorError('blocked-network')
+  if (addresses.length === 0 || addresses.some(address => !taobaoPublicAddress(address.address, allowFakeIp))) throw new TaobaoCollectorError('blocked-network')
   // proxy-exempt: each browser request connects only to these validated public addresses.
   const dispatcher = new Agent({ connect: { lookup: (_hostname: string, options: LookupOptions, callback: LookupCallback) => {
     const family = options.family === 'IPv4' ? 4 : options.family === 'IPv6' ? 6 : options.family

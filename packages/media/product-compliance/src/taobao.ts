@@ -10,7 +10,7 @@ import type { ComplianceAsset, ComplianceAssetId, ComplianceBrowserAction, Compl
 import { decodeTaobaoText, parseTaobaoData, parseTaobaoPayload, taobaoChallengeHtml, type TaobaoDom } from './taobao-parse.ts'
 import { normalizeTaobaoUrl, requestTaobaoPinned, taobaoItemId, taobaoNetworkUrl, TaobaoCollectorError, type TaobaoTransport } from './taobao-policy.ts'
 
-export { TaobaoCollectorError, normalizeTaobaoUrl } from './taobao-policy.ts'
+export { TaobaoCollectorError, createTaobaoTransport, normalizeTaobaoUrl } from './taobao-policy.ts'
 
 /** Browser paths, network budgets and human-control lease resolved by deployment. */
 export interface TaobaoCollectorOptions {

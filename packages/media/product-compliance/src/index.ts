@@ -18,7 +18,7 @@ import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from '.
 import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
 import { RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
-import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
+import { createTaobaoTransport, TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
 import type {
   ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
@@ -647,7 +647,7 @@ export class ProductCompliance extends TypertRemoteService {
       maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
       maxImagePixels: this.settings.limits.maxImagePixels,
       maxAssets: this.settings.limits.maxFiles, controlLeaseMs: this.settings.browserControlLeaseMs,
-    })
+    }, createTaobaoTransport({ allowFakeIp: this.settings.browserAllowFakeIp }))
     return this.collector
   }
 

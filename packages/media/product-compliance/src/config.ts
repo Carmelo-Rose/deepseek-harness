@@ -31,6 +31,8 @@ export interface Config {
   browserCdpUrl?: string
   /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
   browserProfileDir?: string
+  /** Accept a TUN proxy's fake-ip DNS answers (198.18.0.0/15) for allow-listed Taobao hosts. */
+  browserAllowFakeIp: boolean
   /** Installed Chromium channel, such as chrome or msedge. */
   browserChannel: string
   /** Explicit installed browser executable when the channel cannot locate it. */
@@ -53,6 +55,7 @@ export const Config: Schema<Config> = z.object({
   visionMaxTokens: z.number().min(256).default(8192),
   browserCdpUrl: z.string(),
   browserProfileDir: z.string(),
+  browserAllowFakeIp: z.boolean().default(false),
   browserChannel: z.string().default('chrome'),
   browserExecutablePath: z.string(),
   browserSettleMs: z.number().min(0).default(3000),

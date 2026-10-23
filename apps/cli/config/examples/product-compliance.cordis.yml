@@ -9,6 +9,8 @@
         visionApiKeyEnv: !!js process.env.PRODUCT_COMPLIANCE_VISION_KEY_ENV || 'DEEPSEEK_API_KEY'
         # One logged-in Chrome on this server shared by every tenant (started with --remote-debugging-port).
         browserCdpUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_CDP_URL || undefined
+        # Set to 1 on hosts whose Clash/TUN proxy answers DNS with fake-ip (198.18.0.0/15).
+        browserAllowFakeIp: !!js process.env.PRODUCT_COMPLIANCE_ALLOW_FAKE_IP === '1'
         # Fallback without a shared Chrome: keep this directory inside this tenant's data, outside every release checkout.
         browserProfileDir: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_DIR || undefined
     - id: tool-product-compliance
