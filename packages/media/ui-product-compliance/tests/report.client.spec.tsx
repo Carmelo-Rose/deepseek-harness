@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ComplianceAssetId, ComplianceControlId, ComplianceProduct, ComplianceProductId, ComplianceReport,
+  ComplianceAssetId, ComplianceControlId, ComplianceProduct, ComplianceProductId, CompliancePublished, ComplianceReport,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
@@ -13,7 +13,7 @@ import {
   assetPosition, checklist, coverageLine, filteredFindings, findingCounts, isRecordPlaceholder, otherFindings, productUrl, ruleLabel,
   uncheckedNotes,
 } from '../src/client/report-view.ts'
-import { cardHeadline } from '../src/client/ReportCard.tsx'
+import { ReportCard, cardHeadline } from '../src/client/ReportCard.tsx'
 import { ComplianceActionError, parseReportAddress, reportAddress } from '../src/client/api.ts'
 import { ASSET, PRODUCT, REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 import { imageAddress } from '../src/client/report-resource.ts'
@@ -69,6 +69,74 @@ function richResource(value: ComplianceReport) {
 function failedReport(error = '商品页面加载超时，请重试'): ComplianceReport {
   return { ...productWith([], 'failed'), state: 'failed', products: report.products.map(product => ({ ...product, state: 'failed', error })) }
 }
+
+function cardNode(data: CompliancePublished): Parameters<typeof ReportCard>[0]['node'] {
+  return { key: 'report-card', id: REPORT, kind: 'product-compliance', target: 'chat', anchorSeq: 9,
+    location: { kind: 'session' }, visibility: 'visible', data }
+}
+
+describe('conversation report card', () => {
+  const item = { productId: PRODUCT, name: '秋冬帽子', state: 'completed' as const, issues: 1, confirm: 2 }
+  const published: CompliancePublished = { reportId: REPORT, state: 'completed', products: 1, findings: 3,
+    issues: 1, confirm: 2, items: [item] }
+
+  it('expands by default, preserves its fold across updates, and opens the chosen product', () => {
+    const openReport = vi.fn()
+    const view = render(<ReportCard node={cardNode(published)} openReport={openReport} t={t} />)
+    expect(screen.getByText('1 个商品 · 1 处要改 · 2 处需确认')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '秋冬帽子 1 处要改 · 2 处需确认' }))
+    expect(openReport).toHaveBeenLastCalledWith(REPORT, PRODUCT)
+    const disclosure = screen.getByRole('button', { name: /商品检测报告/ })
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(disclosure)
+    expect(screen.queryByText('秋冬帽子')).toBeNull()
+    view.rerender(<ReportCard node={cardNode({ ...published, findings: 4 })} openReport={openReport} t={t} />)
+    expect(screen.queryByText('秋冬帽子')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
+    expect(openReport).toHaveBeenLastCalledWith(REPORT)
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.keyDown(disclosure, { key: 'Enter' })
+    expect(screen.getByText('秋冬帽子')).toBeTruthy()
+  })
+
+  it('keeps the first five products compact and reveals all products on request', () => {
+    const items = Array.from({ length: 7 }, (_, index) => ({ ...item, productId: `product-${index}` as ComplianceProductId,
+      name: `商品 ${index + 1}`, issues: 0, confirm: 0 }))
+    render(<ReportCard node={cardNode({ ...published, products: 7, items })} openReport={vi.fn()} t={t} />)
+    expect(screen.getAllByText('没问题')).toHaveLength(5)
+    expect(screen.queryByText('商品 6')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '还有 2 个' }))
+    expect(screen.getByText('商品 7')).toBeTruthy()
+    expect(screen.getAllByText('没问题')).toHaveLength(7)
+    expect(screen.queryByRole('button', { name: '还有 2 个' })).toBeNull()
+  })
+
+  it('shows real progress and distinguishes failed, waiting, and uncertain products', () => {
+    const items: NonNullable<CompliancePublished['items']> = [
+      { ...item, issues: 0 },
+      { ...item, productId: 'failed' as ComplianceProductId, name: '失败商品', state: 'failed', reason: '页面超时' },
+      { ...item, productId: 'waiting' as ComplianceProductId, name: '待登录商品', state: 'awaiting-user' },
+      { ...item, productId: 'queued' as ComplianceProductId, name: '排队商品', state: 'queued' },
+      { ...item, productId: 'running' as ComplianceProductId, name: '检查商品', state: 'running' },
+    ]
+    render(<ReportCard node={cardNode({ ...published, state: 'running', products: 5, items })} openReport={vi.fn()} t={t} />)
+    expect(screen.getByText('检测中 2/5')).toBeTruthy()
+    expect(screen.getByText('没检测成功 · 页面超时')).toBeTruthy()
+    expect(screen.getByText('等待登录淘宝')).toBeTruthy()
+    expect(screen.getByText('2 处需确认')).toBeTruthy()
+    expect(screen.getByText('等待检测')).toBeTruthy()
+  })
+
+  it('renders older publications as a single header with report navigation', () => {
+    const openReport = vi.fn()
+    render(<ReportCard node={cardNode({ reportId: REPORT, state: 'completed', products: 2, findings: 3 })}
+      openReport={openReport} t={t} />)
+    expect(screen.getByText('2 个商品 · 3 条检查结果')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /商品检测报告/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
+    expect(openReport).toHaveBeenCalledWith(REPORT)
+  })
+})
 
 describe('inspection sheet', () => {
   it('states the verdict, the fix with its evidence, and every sheet row', () => {
@@ -362,7 +430,7 @@ describe('inspection sheet', () => {
 
   it('states each card headline from its published counts', () => {
     const base = { reportId: REPORT, products: 2, findings: 3 }
-    expect(cardHeadline({ ...base, state: 'running' }, t)).toEqual({ text: '正在检测 2 个商品，完成后这里会显示结果', failed: false })
+    expect(cardHeadline({ ...base, state: 'running' }, t)).toEqual({ text: '检测中 0/2', failed: false })
     expect(cardHeadline({ ...base, state: 'awaiting-user' }, t)).toEqual({ text: '淘宝要求登录或验证，打开结果扫码后继续', failed: true })
     expect(cardHeadline({ ...base, state: 'cancelled' }, t)).toEqual({ text: '已取消', failed: false })
     expect(cardHeadline({ ...base, state: 'interrupted' }, t)).toEqual({ text: '检测中断了，打开结果可以继续', failed: true })
@@ -371,12 +439,12 @@ describe('inspection sheet', () => {
     expect(cardHeadline({ ...base, state: 'completed', failedProducts: 2, reason: '页面加载超时' }, t))
       .toEqual({ text: '没检测成功：页面加载超时', failed: true })
     expect(cardHeadline({ ...base, state: 'completed' }, t)).toEqual({ text: '2 个商品 · 3 条检查结果', failed: false })
-    expect(cardHeadline({ ...base, state: 'completed', issues: 0, confirm: 0, failedProducts: 0 }, t)).toEqual({ text: '没发现要改的问题', failed: false })
+    expect(cardHeadline({ ...base, state: 'completed', issues: 0, confirm: 0, failedProducts: 0 }, t)).toEqual({ text: '2 个商品 · 0 处要改 · 0 处需确认', failed: false })
     expect(cardHeadline({ ...base, state: 'completed', issues: 1, confirm: 2, failedProducts: 0 }, t))
-      .toEqual({ text: '1 处要改 · 2 处需确认', failed: false })
+      .toEqual({ text: '2 个商品 · 1 处要改 · 2 处需确认', failed: false })
     expect(cardHeadline({ ...base, state: 'completed', issues: 1, confirm: 0, failedProducts: 1 }, t))
-      .toEqual({ text: '1 处要改 · 1 个商品没检测成功', failed: false })
-    expect(cardHeadline({ ...base, state: 'completed', issues: 1, confirm: 0 }, t)).toEqual({ text: '1 处要改', failed: false })
+      .toEqual({ text: '2 个商品 · 1 处要改 · 0 处需确认 · 1 个商品没检测成功', failed: false })
+    expect(cardHeadline({ ...base, state: 'completed', issues: 1, confirm: 0 }, t)).toEqual({ text: '2 个商品 · 1 处要改 · 0 处需确认', failed: false })
   })
 
   it('shows every evidence thumbnail, fallback location, and the sheet original link', async () => {
@@ -414,7 +482,7 @@ describe('inspection sheet', () => {
     const { useResource } = reportReader({ ...report, products: [first, clean] })
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(Array.from(document.querySelectorAll('details'), sheet => sheet.open)).toEqual([true, false])
+    expect(Array.from(document.querySelectorAll<HTMLDetailsElement>('details[data-product]'), sheet => sheet.open)).toEqual([true, false])
   })
 
   it('explains a failed original image without leaving the sheet', async () => {
@@ -480,6 +548,13 @@ describe('inspection sheet', () => {
     const input = { setDraft: vi.fn(), focus: vi.fn() }
     expect(prefillQuestion({ draft: '', attachmentIds: [], phase: 'plain' }, null, 'question', input)).toBe('filled')
     expect(input.setDraft).toHaveBeenCalledWith('question')
+  })
+
+  it('fills a follow-up while the compliance chip remains selected after sending', () => {
+    const input = { setDraft: vi.fn(), focus: vi.fn() }
+    expect(prefillQuestion({ draft: '', attachmentIds: [], phase: 'plain' }, 'product-compliance', 'question', input)).toBe('filled')
+    expect(input.setDraft).toHaveBeenCalledWith('question')
+    expect(input.focus).toHaveBeenCalledOnce()
   })
 
   it('accepts only its owned report address format', () => {

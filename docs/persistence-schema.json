@@ -14656,7 +14656,7 @@
       "kind": "event",
       "event": "productCompliance/report-published",
       "surface": false,
-      "digest": "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf",
+      "digest": "fd74d2e0abb6787baa67aa439a39bffc5dbbfa26cb8076bb99671084edeae897",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14670,7 +14670,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 11,
+                "type": 15,
                 "optional": true
               },
               {
@@ -14685,7 +14685,7 @@
               },
               {
                 "name": "type",
-                "type": 12,
+                "type": 16,
                 "optional": false
               }
             ],
@@ -14715,23 +14715,28 @@
                 "optional": true
               },
               {
+                "name": "items",
+                "type": 3,
+                "optional": true
+              },
+              {
                 "name": "products",
                 "type": 2,
                 "optional": false
               },
               {
                 "name": "reason",
-                "type": 3,
+                "type": 5,
                 "optional": true
               },
               {
                 "name": "reportId",
-                "type": 3,
+                "type": 5,
                 "optional": false
               },
               {
                 "name": "state",
-                "type": 4,
+                "type": 13,
                 "optional": false
               }
             ],
@@ -14742,27 +14747,63 @@
             "type": "number"
           },
           {
+            "kind": "array",
+            "element": 4
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "confirm",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "issues",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "productId",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "state",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "primitive",
             "type": "string"
           },
           {
             "kind": "union",
             "types": [
-              5,
-              6,
               7,
               8,
               9,
-              10
+              10,
+              11,
+              12
             ]
           },
           {
             "kind": "literal",
             "value": "awaiting-user"
-          },
-          {
-            "kind": "literal",
-            "value": "cancelled"
           },
           {
             "kind": "literal",
@@ -14774,11 +14815,30 @@
           },
           {
             "kind": "literal",
-            "value": "interrupted"
+            "value": "queued"
           },
           {
             "kind": "literal",
             "value": "running"
+          },
+          {
+            "kind": "literal",
+            "value": "cancelled"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8,
+              9,
+              11,
+              12,
+              14
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "interrupted"
           },
           {
             "kind": "literal",
@@ -28666,6 +28726,15 @@
       "sources": []
     },
     {
+      "digest": "3f029b1fe81bc13d2245c61bdb11837b1fa46f12b8ced7f1cf2bba30688f5022",
+      "names": [
+        "packages/media/product-compliance/src/types.ts#CompliancePublished"
+      ],
+      "sources": [
+        "packages/media/product-compliance/src/types.ts:179"
+      ]
+    },
+    {
       "digest": "3f74ba74acd10644c1ed6947a411d8088bd2cfac74f61bb8540f96d68e31f004",
       "names": [],
       "sources": []
@@ -29617,11 +29686,6 @@
       ]
     },
     {
-      "digest": "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "6f44f32be9bcd9a8bf075c3b575b06c8ed63446386e5b0995c7b73762e68ddae",
       "names": [],
       "sources": []
@@ -30061,6 +30125,15 @@
       "sources": []
     },
     {
+      "digest": "85af2f6ec771b177649ab483e407d46d57a71fe435a16b1f83de44f71c0a5667",
+      "names": [
+        "packages/media/product-compliance/src/types.ts#CompliancePublishedItem"
+      ],
+      "sources": [
+        "packages/media/product-compliance/src/types.ts:168"
+      ]
+    },
+    {
       "digest": "85d6d96ff884297410ec0026bdacba835f10e56cbcc5a3b9d670739f4aa0494b",
       "names": [],
       "sources": []
@@ -30473,6 +30546,11 @@
       "sources": []
     },
     {
+      "digest": "9e37e24edefe11205f8409807507204256b317067c5c14e7fba47701307c09bf",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "9e41386b3a0c9572b0d63078492ebb3997da7d3a830d44e0259418bd02f4bcb2",
       "names": [],
       "sources": [
@@ -30546,15 +30624,6 @@
       "digest": "a2066bd52f61218ba15b758def2641cc6a8bd3d4a594a488ee4c65be356d7e39",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "a2758eedd8487dba6143514565c47fb079566f3eed7baf3410e0d12310fc76b9",
-      "names": [
-        "packages/media/product-compliance/src/types.ts#CompliancePublished"
-      ],
-      "sources": [
-        "packages/media/product-compliance/src/types.ts:168"
-      ]
     },
     {
       "digest": "a2b49331716ba0a7078b026d145306a70eae64b7313c3e6204bd931e75ec3bb1",
@@ -31135,6 +31204,11 @@
       "sources": []
     },
     {
+      "digest": "bdfe8b56c834ee2556b1f293579ed1593f8d89fa823ed02e36d25ea621afdab8",
+      "names": [],
+      "sources": []
+    },
+    {
       "digest": "be608a856575c011d10f90b08302c773874bbc9e1db89d2af20c4b3b1e9fb5c8",
       "names": [],
       "sources": []
@@ -31575,6 +31649,11 @@
     },
     {
       "digest": "dc8128b0e258b5ac2d49da6c2281f6e1c8009b795866ec9a903782a3e9cc9bed",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "dd16e743389c88399a70157970988f7a271b693c5b9314febb94c566bdcfb734",
       "names": [],
       "sources": []
     },
@@ -32220,6 +32299,11 @@
     },
     {
       "digest": "fd0d91a1f9dd2efb8959bdf5e07f8f0a98b1cdfa38ce8d4732ebde0b44c3abd4",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "fd74d2e0abb6787baa67aa439a39bffc5dbbfa26cb8076bb99671084edeae897",
       "names": [],
       "sources": []
     },

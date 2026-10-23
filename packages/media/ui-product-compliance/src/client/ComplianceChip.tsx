@@ -19,25 +19,25 @@ export interface ComplianceChipInjected {
 export type ComplianceChipProps = PropsRuntime<'conversation.input.left'> & PropsLocale<'productCompliance'> & InjectFace<ComplianceChipInjected>
 
 /**
- * Open a direct inspection form without rewriting the user's composer draft.
+ * Open inspection intake and keep the tool selected when its draft is filled.
  * @param props - composer scope, focus source, and inspection callbacks.
  * @returns the standard mode chip, intake modal, and its longer-lived notice host.
  */
-export function ComplianceChip({ sessionId, api, openReport, setFocus, useToolFocus, t }: ComplianceChipProps) {
+export function ComplianceChip({ sessionId, api, inputActions, openReport, setFocus, useToolFocus, t }: ComplianceChipProps) {
   const focusedId = useToolFocus(value => value)
   const active = focusedId === 'product-compliance'
   // Another composer tool holds the row and renders alone; keep the panel mounted so unsent selections survive.
   const hidden = focusedId !== null && !active
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState<{ seq: number; text: string } | null>(null)
-  const close = (): void => { setOpen(false); if (active) setFocus(null) }
+  const close = (): void => { setOpen(false) }
   return <>
     {!hidden && <ModeChip focused={active}>
       <ModeChip.Segment kind="identity" label={t('title')} icon={<IconWarningOutlineRegular size={16} />}
         tag={t('chip.beta')} onClick={() => { setOpen(true); setFocus('product-compliance') }}>{t('title')}</ModeChip.Segment>
-      {active && <ModeChip.Exit label={t('close')} onClick={close} />}
+      {active && <ModeChip.Exit label={t('close')} onClick={() => { close(); setFocus(null) }} />}
     </ModeChip>}
-    <IntakePanel sessionId={sessionId} open={open} api={api} onClose={close} openReport={openReport} t={t}
+    <IntakePanel sessionId={sessionId} open={open} api={api} inputActions={inputActions} onClose={close} openReport={openReport} t={t}
       notify={(text) => { setNotice(current => ({ seq: (current?.seq ?? 0) + 1, text })) }} />
     {notice !== null && <Toast key={notice.seq} text={notice.text} onDone={() => { setNotice(null) }} />}
   </>

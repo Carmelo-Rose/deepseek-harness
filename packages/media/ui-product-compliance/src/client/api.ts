@@ -2,10 +2,18 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest,
-  ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceDirectory, ComplianceProduct,
+  ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceDirectory, ComplianceProduct, ComplianceProductId,
   CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId, ComplianceReportRequest,
   ComplianceStartRequest, ComplianceStarted, ComplianceUpload,
 } from '@deepseek-ai/dsh-product-compliance/types'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+
+declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
+  interface SidebarRightResourceParamsMap {
+    /** Product selected when opening an inspection report from its conversation card. */
+    'product-compliance': { readonly product?: ComplianceProductId }
+  }
+}
 
 /** Displayable failure whose message comes only from this plugin's locale dictionary. */
 export class ComplianceActionError extends Error {}
@@ -40,7 +48,9 @@ export interface ComplianceApi {
   readonly account: (sessionId: SessionId, signal?: AbortSignal) => Promise<ComplianceAccount>
   readonly loginOpen: (sessionId: SessionId) => Promise<{ controlId: ComplianceControlId }>
   readonly loginFrame: (sessionId: SessionId, controlId: ComplianceControlId, signal?: AbortSignal) => Promise<ComplianceBrowserFrame>
-  readonly loginInput: (sessionId: SessionId, controlId: ComplianceControlId, action: ComplianceBrowserAction, signal?: AbortSignal) => Promise<{ ok: true }>
+  readonly loginInput: (
+    sessionId: SessionId, controlId: ComplianceControlId, action: ComplianceBrowserAction, signal?: AbortSignal,
+  ) => Promise<{ ok: true }>
   readonly loginClose: (sessionId: SessionId, controlId: ComplianceControlId) => Promise<ComplianceAccount>
   readonly upload: (sessionId: SessionId, file: File, relativePath: string, signal: AbortSignal) => Promise<ComplianceUpload>
 }

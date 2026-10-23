@@ -29,12 +29,20 @@ it.each(['current', 'legacy'] as const)('retains %s inspection inputs, raw answe
     .map((line): unknown => JSON.parse(line)).filter(inspectionEvent)
   expect(nativeEvents).toEqual(expected.nativeEvents)
   expect(nativeEvents.map(event => event.type)).toEqual([
-    'productCompliance/report-published', 'productCompliance/model-input', 'productCompliance/model-output',
-    'productCompliance/model-input', 'productCompliance/model-output', 'productCompliance/report-published',
+    'productCompliance/report-published', 'productCompliance/report-published',
+    'productCompliance/model-input', 'productCompliance/model-output',
+    'productCompliance/model-input', 'productCompliance/model-output',
+    'productCompliance/report-published', 'productCompliance/report-published',
   ])
   expect(JSON.stringify(nativeEvents)).not.toContain('snapshot-only-key')
   const projectedEvents = nativeEvents.map((event) => {
-    if (version === 'current' || event.type !== 'productCompliance/model-input') return event
+    if (version === 'current') return event
+    if (event.type === 'productCompliance/report-published') {
+      const data = { ...event.data as Record<string, unknown> }
+      delete data.items
+      return { ...event, data }
+    }
+    if (event.type !== 'productCompliance/model-input') return event
     const data = event.data as { readonly input: Record<string, unknown> }
     const input = { ...data.input }
     delete input.responseFormat

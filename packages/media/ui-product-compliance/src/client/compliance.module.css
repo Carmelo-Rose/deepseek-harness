@@ -73,16 +73,13 @@
 .fileList ul,
 .directory ul,
 .preview ul,
-.assetList,
-.history ul { list-style: none; padding: 0; margin: 8px 0; }
+.assetList { list-style: none; padding: 0; margin: 8px 0; }
 .fileList ul,
 .directory ul { max-height: 180px; overflow: auto; padding-right: 6px; }
 .fileList li,
 .directory li,
-.history li,
 .assetList li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .fileList li > span:first-child,
-.history li > span:first-child,
 .assetList li > span:first-child { flex: 1; }
 .fileList button,
 .directory li button { background: transparent; border: 0; color: var(--dsw-alias-label-primary); font: inherit; cursor: pointer; text-align: left; padding: 4px; }
@@ -103,8 +100,6 @@
 .previewAsset { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: center; gap: 8px; padding: 5px 0; }
 .previewAsset small { grid-column: 1 / -1; }
 .preview select { padding: 5px 6px; }
-.history { border-top: 0.5px solid var(--dsw-alias-border-l1); padding-top: 12px; }
-.history li span { min-width: 0; overflow-wrap: anywhere; }
 .loading { display: flex; align-items: center; justify-content: center; padding: 28px 12px; min-height: 80px; }
 .spinner { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -121,10 +116,18 @@
   font-size: 13px;
   line-height: 20px;
 }
-.cardHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.cardHeading strong { font-weight: 500; }
-.cardHeading .hint { margin-left: auto; }
-.card p { margin: 12px 0; }
+.cardRow { height: auto; min-height: 24px; }
+.cardHeaderContent { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; }
+.cardItems { list-style: none; padding: 0; margin: 8px 0 0; }
+.cardItem { display: flex; align-items: center; width: 100%; gap: 8px; padding: 6px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cardItem:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+.cardItemName { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardItemVerdict { flex: 0 1 auto; min-width: 0; max-width: 70%; overflow-wrap: anywhere; }
+.cardItemVerdict[data-verdict='fix'] { color: var(--dsw-alias-state-error-primary); }
+.cardItemVerdict[data-verdict='confirm'] { color: var(--dsw-alias-state-warn-label); }
+.cardItemVerdict[data-verdict='ok'] { color: var(--dsw-alias-state-success-primary); }
+.cardItemVerdict[data-verdict='failed'],
+.cardItemVerdict[data-verdict='pending'] { color: var(--dsw-alias-label-secondary); }
 .tabTitle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .report { box-sizing: border-box; padding: 18px; height: 100%; overflow: auto; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary); }
 .reportHeader { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
@@ -187,7 +190,6 @@
 
 .account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; padding: 8px 12px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2); }
 .account > span { flex: 1 1 220px; }
-.account[data-account='ready'] { color: var(--dsw-alias-state-success-primary); background: var(--dsw-alias-state-success-tertiary); }
 .account[data-account='login'] { color: var(--dsw-alias-state-warn-label); background: var(--dsw-alias-state-warn-tertiary); }
 .account[data-account='blocked'] { color: var(--dsw-alias-state-error-primary); background: var(--dsw-alias-bg-layer-2); }
 .account .spinner { flex: none; }
@@ -215,6 +217,13 @@
 .thumbEmpty { display: block; width: 100%; height: 100%; }
 .sheet { list-style: none; padding: 0; margin: 0; }
 .sheet li { display: grid; grid-template-columns: 10px minmax(110px, 180px) minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 7px 0; border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.sheet .okRows { display: block; }
+.okRows > details > summary { padding-left: 20px; color: var(--dsw-alias-state-success-primary); }
+.okRows > details > summary:focus-visible,
+.moreFindings > summary:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+.moreFindings > summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
+.moreFindings > :not(summary) { margin-top: 8px; }
+.moreFindings > .findingLine { display: block; }
 .rowMark { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-border-l2); }
 .sheet [data-row='fix'] .rowMark { background: var(--dsw-alias-state-error-primary); }
 .sheet [data-row='confirm'] .rowMark { background: var(--dsw-alias-state-warn-primary); }

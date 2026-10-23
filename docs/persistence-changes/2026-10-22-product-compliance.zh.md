@@ -9,7 +9,7 @@ kind: persistence-change
 
 ## 概述
 
-新增商品检测请求与响应审计事件及报告摘要事件，并记录 JSON 对象响应模式、审计输入中可选的关闭思考标记，以及报告摘要中可选的要改数、需确认数、失败商品数和原因。
+新增商品检测请求与响应审计事件及报告摘要事件，并记录 JSON 对象响应模式、审计输入中可选的关闭思考标记、可选的批次计数与原因，以及可选的逐商品名称、生命周期状态、要改数、需确认数和失败原因。
 
 ## 目录
 
@@ -36,19 +36,19 @@ changes:
     decision: same-version
   - root: "event:productCompliance/report-published"
     previous: null
-    after: "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf"
+    after: "fd74d2e0abb6787baa67aa439a39bffc5dbbfa26cb8076bb99671084edeae897"
     decision: same-version
 ```
 
 <a id="compatibility"></a>
 ## 兼容性
 
-已有记录仍然有效。检测输入审计中的 responseFormat 与 disableThinking 在读取时可缺省：缺失表示未记录该值，绝不推断已使用 JSON 对象模式或已关闭思考。当前写入方在发送请求前保存实际响应模式与思考决策。报告摘要中的新增计数与原因同样可选：缺失表示未记录，不代表检查无问题或整批完成。旧读取方忽略不认识的字段。事件判别字段和写入版本均不变。凭据和人工登录内容仍不进入审计。
+已有记录仍然有效。检测输入审计中的 responseFormat 与 disableThinking 在读取时可缺省：缺失表示未记录该值，绝不推断已使用 JSON 对象模式或已关闭思考。当前写入方在发送请求前保存实际响应模式与思考决策。报告计数、原因和 items 同样可选：缺失表示未记录，不代表检查无问题或整批完成。逐商品 items 保留原商品标识；空的内部资料占位不计入需确认数。旧读取方忽略不认识的字段；当前读取方对没有 items 的发布记录仅显示批次摘要。事件判别字段和写入版本均不变。凭据和人工登录内容仍不进入审计。
 
 <a id="verification"></a>
 ## 验证
 
-pnpm exec vitest run packages/media/product-compliance/tests：280 通过、1 跳过。pnpm exec vitest run packages/media/ui-product-compliance/tests：113 通过。pnpm run build:check：Host 与 Client 聚合检查通过。Detector 断言确认默认不写入此字段，且启用时请求体与持久化输入审计一致。TypeScript SDK 商品检测投影：2 通过。Python SDK 商品检测投影：2 通过。记录后 pnpm run verify-persistence-changes 与 pnpm run verify-config-catalog 通过。
+node node_modules/vitest/vitest.mjs run packages/media/ui-product-compliance/tests/publication.client.spec.ts：4 通过，覆盖没有 items 的发布记录随后接收逐商品进度并保留同一张卡片。product-compliance-materials 录制会话的定向刷新和只读回放各通过一次。TypeScript SDK 商品检测投影：2 通过。Python SDK 商品检测投影：2 通过。两个 SDK 的旧版路径均省略 items。node node_modules/tsx/dist/cli.mjs scripts/persistence-changes.ts --check --json：79 个根类型与 30 条历史记录一致。
 
 <a id="dev-note"></a>
 ## 开发备注

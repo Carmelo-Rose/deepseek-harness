@@ -17,7 +17,8 @@ function renderAll(api: ComplianceApi) {
   const close = vi.fn()
   const openReport = vi.fn()
   const notify = vi.fn()
-  render(<IntakePanel sessionId={SESSION} open api={api} onClose={close} openReport={openReport} notify={notify} t={t}
+  render(<IntakePanel sessionId={SESSION} open api={api} inputActions={{ setDraft: vi.fn() }}
+    onClose={close} openReport={openReport} notify={notify} t={t}
     sources={ALL_SOURCES} />)
   return { close, openReport, notify }
 }
@@ -44,7 +45,8 @@ function fileInput(): HTMLInputElement {
 function pick(files: File[]): void { fireEvent.change(fileInput(), { target: { files } }) }
 
 function panel(api: ComplianceApi, open: boolean) {
-  return <IntakePanel sessionId={SESSION} open={open} api={api} onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t}
+  return <IntakePanel sessionId={SESSION} open={open} api={api} inputActions={{ setDraft: vi.fn() }}
+    onClose={vi.fn()} openReport={vi.fn()} notify={vi.fn()} t={t}
     sources={ALL_SOURCES} />
 }
 
@@ -194,7 +196,7 @@ describe('intake routes beyond pasted links', () => {
     expect(await screen.findByText('图片无法读取')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: t('previewAgain') }))
     await waitFor(() => { expect(screen.getAllByText(t('nextEmptyPreview')).length).toBeGreaterThan(1) })
-    expect((screen.getByLabelText(t('confirmGrouping')) as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByLabelText<HTMLInputElement>(t('confirmGrouping')).disabled).toBe(true)
     expect(screen.getByRole('button', { name: t('previewAgain') })).toBeTruthy()
   })
 

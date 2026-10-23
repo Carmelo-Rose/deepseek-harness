@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -19,6 +19,8 @@ import type { FileUploadReceiptId, FileUploadService } from '@deepseek-ai/dsh-cl
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { complianceUserMessage } from '../src/client/prompt.ts'
+import { ComplianceToolView } from '../src/client/ComplianceToolView.tsx'
 import { ComplianceChip, type ComplianceChipProps, type ComplianceChipInjected } from '../src/client/ComplianceChip.tsx'
 import { ReportPanel } from '../src/client/ReportPanel.tsx'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
@@ -26,7 +28,7 @@ import { ReportCard, ReportTitle, type ReportCardActions } from '../src/client/R
 import type { ComplianceApi } from '../src/client/api.ts'
 import * as Client from '../src/client/index.ts'
 import * as Host from '../src/index.ts'
-import { REPORT, SESSION, ASSET, capabilities, report, t } from './fixtures.client.ts'
+import { REPORT, SESSION, ASSET, PRODUCT, capabilities, report, t } from './fixtures.client.ts'
 
 vi.mock('@deepseek-ai/dsh-product-compliance/remote', () => ({ default: {} }))
 
@@ -115,6 +117,7 @@ async function load() {
       ctx.slots.register({ name: 'root', children: {
         'conversation.input.left': { kind: 'list', scope: 'session' },
         'conversation.chat.node': { kind: 'keyed', scope: 'session' },
+        'tool.call.toolview': { kind: 'keyed', scope: 'session' },
         'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
         'sidebar.right.pane.tab.title': { kind: 'keyed', scope: 'session' },
       } } as never, (() => null) as never)
@@ -154,8 +157,9 @@ function injection(entry: StoredEntry): Omit<ComplianceChipInjected, 'hooks'> {
 }
 
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
+const setDraft = vi.fn()
 const inputActions: InputActions = {
-  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, setDraft: unused,
+  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, setDraft,
   persistDraft: () => undefined, addAttachments: () => false, removeAttachment: () => undefined,
   pruneAttachments: () => undefined, submit: unused,
 }
@@ -182,12 +186,10 @@ function cardProps(entry: StoredEntry): Parameters<typeof ReportCard>[0] {
   const face = (entry.inject as (sessionId: SessionId) => Record<string, unknown>)(SESSION)
   if (typeof face.openReport !== 'function') throw new Error('missing report navigation')
   return {
-    ...standardSeat(), openReport: face.openReport as ReportCardActions['openReport'], t,
+    openReport: face.openReport as ReportCardActions['openReport'], t,
     node: { key: 'saved-report-node', id: REPORT, kind: 'product-compliance', target: 'chat', anchorSeq: 9,
       location: { kind: 'session' }, visibility: 'visible',
       data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 } },
-    openFile: unused, inspectCall: unused, forkAt: unused, loadImage: unused, fileMentions: () => undefined,
-    useTurnData: () => undefined, useDisclosure: unused, useGroupAction: unused,
   }
 }
 
@@ -198,10 +200,11 @@ afterEach(async () => {
   if (directory !== undefined) await rm(directory, { recursive: true, force: true })
   directory = undefined
   vi.restoreAllMocks()
+  setDraft.mockClear()
 })
 
 describe('Loader-composed product compliance UI', () => {
-  it('starts the selected link batch through the scoped Host API and opens its report', async () => {
+  it('fills the selected links into the composer without starting work or opening the report', async () => {
     const { ctx, starts, openResource, remote } = await load()
     const entry = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
     if (entry === undefined) throw new Error('missing intake contribution')
@@ -209,11 +212,15 @@ describe('Loader-composed product compliance UI', () => {
     expect(remote.mounts).toHaveBeenCalledOnce()
     render(<ComplianceChip {...chipProps(entry)} />)
     fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
-    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
-    await waitFor(() => { expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`) })
-    expect(starts).toHaveBeenCalledWith(SESSION, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] }, partOverrides: [] }, expect.any(AbortSignal))
+    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
+    const link = 'https://item.taobao.com/item.htm?id=123'
+    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: link } })
+    fireEvent.click(screen.getByRole('button', { name: '填入对话' }))
+    expect(setDraft).toHaveBeenCalledWith(complianceUserMessage([link]))
+    expect(starts).not.toHaveBeenCalled()
+    expect(openResource).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ctx.slots.entries('tool.call.toolview').find(item => item.options.key === 'product_compliance_check')?.component).toBe(ComplianceToolView)
   })
 
   it('renders the persisted report summary and navigates within its receiving Session', async () => {
@@ -221,48 +228,32 @@ describe('Loader-composed product compliance UI', () => {
     const entry = ctx.slots.entries('conversation.chat.node').find(item => item.options.key === 'product-compliance')
     if (entry === undefined) throw new Error('missing report card contribution')
     expect(entry.component).toBe(ReportCard)
-    render(<ReportCard {...cardProps(entry)} />)
+    const props = cardProps(entry)
+    const view = render(<ReportCard {...props} />)
     expect(screen.getByText('商品检测报告')).toBeTruthy()
-    expect(screen.getByText('整批共 2 个商品')).toBeTruthy()
     expect(screen.getByText('2 个商品 · 3 条检查结果')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '查看结果' }))
-    expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`)
+    fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
+    expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined)
+    view.rerender(<ReportCard {...props} node={{ ...props.node, data: { ...props.node.data,
+      items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0 }],
+    } }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'P1 1 处要改' }))
+    expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
+      { params: { product: PRODUCT } })
     expect(starts).not.toHaveBeenCalled()
     expect(prepares).not.toHaveBeenCalled()
   })
 
-  it('localizes the stable model-configuration reason and retains the batch for retry', async () => {
-    const { ctx, starts, openResource } = await load()
+  it('localizes stable Host failure reasons and hides unclassified diagnostics', async () => {
+    const { ctx, starts } = await load()
+    const entry = ctx.slots.entries('conversation.input.left')[0]!
+    const { api } = injection(entry)
+    const request = { source: { kind: 'links' as const, urls: ['https://item.taobao.com/item.htm?id=123'] }, partOverrides: [] }
     starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('product-compliance/unavailable',
       'private-host-configuration', { reason: 'model-configuration' }) })
-    const entry = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
-    if (entry === undefined) throw new Error('missing intake contribution')
-    render(<ComplianceChip {...chipProps(entry)} />)
-    fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
-    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '商品链接，每行一条' })
-    fireEvent.change(field, { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
-    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
-    await screen.findByText('检测服务尚未配置视觉模型，请联系管理员完成配置后重试')
-    expect(document.body.textContent).not.toContain('private-host-configuration')
-    expect(field.value).toBe('https://item.taobao.com/item.htm?id=123')
-    expect(openResource).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
-    await waitFor(() => { expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`) })
-  })
-
-  it('keeps unclassified Remote diagnostics out of the rendered failure', async () => {
-    const { ctx, starts } = await load()
+    await expect(api.start(SESSION, request)).rejects.toThrow('检测服务尚未配置视觉模型，请联系管理员完成配置后重试')
     starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private-unclassified-error', {}) })
-    const entry = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
-    if (entry === undefined) throw new Error('missing intake contribution')
-    render(<ComplianceChip {...chipProps(entry)} />)
-    fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
-    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
-    await screen.findByText('操作没有完成，请稍后重试')
-    expect(document.body.textContent).not.toContain('private-unclassified-error')
+    await expect(api.start(SESSION, request)).rejects.toThrow('操作没有完成，请稍后重试')
   })
 
   it('wires every report and private browser operation to its Session and preserves upload failures', async () => {
@@ -318,27 +309,20 @@ describe('Loader-composed product compliance UI', () => {
     expect(actions.prefill(SESSION, 'question')).toBe('occupied')
   })
 
-  it('closes an active tool entry and dismisses its owned error notice', async () => {
-    const { ctx, starts } = await load()
-    starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private', {}) })
+  it('keeps the prepared tool selected until its exit control is used', async () => {
+    const { ctx } = await load()
     const entry = ctx.slots.entries('conversation.input.left')[0]!
-    const props = chipProps(entry)
+    const props = { ...chipProps(entry), setFocus: vi.fn() }
     props.useToolFocus = select => select('product-compliance')
     render(<ComplianceChip {...props} />)
     fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
+    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
     fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
-    vi.useFakeTimers()
-    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
-    try {
-      await act(async () => { await Promise.resolve() })
-      expect(screen.getByText('操作没有完成，请稍后重试')).toBeTruthy()
-      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
-      expect(screen.queryByText('操作没有完成，请稍后重试')).toBeNull()
-    }
-    finally { vi.useRealTimers() }
-    fireEvent.click(screen.getAllByRole('button', { name: '关闭' })[0]!)
+    fireEvent.click(screen.getByRole('button', { name: '填入对话' }))
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(props.setFocus).not.toHaveBeenCalledWith(null)
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(props.setFocus).toHaveBeenLastCalledWith(null)
   })
 
   it('reads an owned report tab and rejects a foreign tab address', async () => {
@@ -373,6 +357,7 @@ describe('Loader-composed product compliance UI', () => {
     await entry.fiber.dispose()
     expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
     expect(ctx.slots.entries('conversation.chat.node')).toHaveLength(0)
+    expect(ctx.slots.entries('tool.call.toolview')).toHaveLength(0)
     expect(resources.size).toBe(0)
     expect(definitions.size).toBe(0)
     expect(tabs.size).toBe(0)

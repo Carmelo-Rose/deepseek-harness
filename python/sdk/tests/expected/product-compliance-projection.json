@@ -10,7 +10,37 @@
         "findings": 0,
         "issues": 0,
         "confirm": 0,
-        "failedProducts": 0
+        "failedProducts": 0,
+        "items": [
+          {
+            "productId": "c1911640f6763a8c13e3994099ccc4204304da59dece69fe056f7ce51b2b1ee9",
+            "name": "A",
+            "state": "queued",
+            "issues": 0,
+            "confirm": 0
+          }
+        ]
+      }
+    },
+    {
+      "type": "productCompliance/report-published",
+      "data": {
+        "reportId": "{{id:1}}",
+        "state": "running",
+        "products": 1,
+        "findings": 0,
+        "issues": 0,
+        "confirm": 0,
+        "failedProducts": 0,
+        "items": [
+          {
+            "productId": "c1911640f6763a8c13e3994099ccc4204304da59dece69fe056f7ce51b2b1ee9",
+            "name": "A",
+            "state": "running",
+            "issues": 0,
+            "confirm": 0
+          }
+        ]
       }
     },
     {
@@ -98,12 +128,42 @@
       "type": "productCompliance/report-published",
       "data": {
         "reportId": "{{id:1}}",
+        "state": "running",
+        "products": 1,
+        "findings": 6,
+        "issues": 1,
+        "confirm": 0,
+        "failedProducts": 0,
+        "items": [
+          {
+            "productId": "c1911640f6763a8c13e3994099ccc4204304da59dece69fe056f7ce51b2b1ee9",
+            "name": "A",
+            "state": "completed",
+            "issues": 1,
+            "confirm": 0
+          }
+        ]
+      }
+    },
+    {
+      "type": "productCompliance/report-published",
+      "data": {
+        "reportId": "{{id:1}}",
         "state": "completed",
         "products": 1,
         "findings": 6,
         "issues": 1,
         "confirm": 0,
-        "failedProducts": 0
+        "failedProducts": 0,
+        "items": [
+          {
+            "productId": "c1911640f6763a8c13e3994099ccc4204304da59dece69fe056f7ce51b2b1ee9",
+            "name": "A",
+            "state": "completed",
+            "issues": 1,
+            "confirm": 0
+          }
+        ]
       }
     }
   ]

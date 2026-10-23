@@ -8,9 +8,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
-import type { ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceProductId, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import productComplianceRemote from '@deepseek-ai/dsh-product-compliance/remote'
 import { ComplianceChip } from './ComplianceChip.tsx'
+import { ComplianceToolView } from './ComplianceToolView.tsx'
 import { ReportCard, ReportTitle } from './ReportCard.tsx'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { reportDefinition } from './report-definition.ts'
@@ -71,8 +72,9 @@ export async function apply(ctx: Context): Promise<void> {
       return { receiptId: result.value.receiptId, relativePath }
     },
   }
-  const open = (sessionId: SessionId, reportId: ComplianceReportId): void => {
-    ctx.sidebarRight.openResourceIn(sessionId, reportAddress(sessionId, reportId))
+  const open = (sessionId: SessionId, reportId: ComplianceReportId, productId?: ComplianceProductId): void => {
+    ctx.sidebarRight.openResourceIn(sessionId, reportAddress(sessionId, reportId),
+      productId === undefined ? undefined : { params: { product: productId } })
   }
   const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
     const scope = ctx.sessions.scope(sessionId)
@@ -98,9 +100,14 @@ export async function apply(ctx: Context): Promise<void> {
       hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
     }),
   }, ComplianceChip))
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview', key: 'product_compliance_check', locale,
+  }, ComplianceToolView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'product-compliance', locale,
-    inject: (sessionId: SessionId) => ({ openReport: (reportId: ComplianceReportId) => { open(sessionId, reportId) } }),
+    inject: (sessionId: SessionId) => ({
+      openReport: (reportId: ComplianceReportId, productId?: ComplianceProductId) => { open(sessionId, reportId, productId) },
+    }),
   }, ReportCard))
   ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab.title', key: id, locale,

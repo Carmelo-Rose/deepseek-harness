@@ -67,11 +67,11 @@ Schemas remain stable until the plugin or their definitions change.
 
 #### What the model sees
 
-`product_compliance_check` returns report and job ids and instructs the agent to wait for completion. When a batch pauses for Taobao sign-in, the result asks the agent to mention the scan step in one sentence and not resubmit the batch. A completed result points the user to the chat card and results pane in one sentence instead of repeating the findings. `product_compliance_report` returns bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
+`product_compliance_check` returns report and job ids and instructs the agent to wait for completion. When a batch pauses for Taobao sign-in, the result asks the agent to mention the scan step in one sentence and not resubmit the batch. A completed result includes each product's issue and confirmation counts and its three most frequent rule names with counts, excluding empty internal-record placeholders. The agent summarizes the priority products and main problem categories in one or two sentences; detailed findings remain in the chat card and results pane. `product_compliance_report` returns bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
 
 #### Token effect
 
-Acknowledgements and bounded report reads enter tool history; the UI retains evidence that the model has not requested.
+Acknowledgements, per-product completion summaries and bounded report reads enter tool history; the UI retains evidence that the model has not requested.
 
 #### KV Cache effect
 

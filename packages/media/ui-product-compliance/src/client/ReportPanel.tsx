@@ -1,14 +1,14 @@
 /** Resource-backed report read as the company inspection sheet, with one next action per state. */
-import { createContext, useContext, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Button, IconLoadingOutlineRegular, ImageLightbox, Modal, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { SidebarRightResourceParamsMap } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { imageAddress } from './report-resource.ts'
-import { assetPosition, checklist, coverageLine, otherFindings, productUrl, uncheckedNotes, type ChecklistResult } from './report-view.ts'
+import { assetPosition, checklist, coverageLine, otherFindings, productUrl, sortProducts, uncheckedNotes, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
 import css from './compliance.module.css'
 
@@ -18,7 +18,11 @@ export interface ReportPanelActions {
   readonly prefill: (sessionId: SessionId, text: string) => 'filled' | 'occupied'
 }
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'productCompliance'> & ReportPanelActions
-type ReportBodyProps = Pick<PanelProps, 'useResource' | 't'> & ReportPanelActions & { readonly coordinates: ReportCoordinates }
+type ReportBodyProps = Pick<PanelProps, 'useResource' | 't'> & ReportPanelActions & {
+  readonly coordinates: ReportCoordinates
+  readonly selectedProductId?: ComplianceProductId | undefined
+  readonly navigationRevision?: number
+}
 type Copy = Pick<PanelProps, 't'>
 type Preview = (assetId: ComplianceAssetId) => void
 interface ThumbSource { readonly useResource: PanelProps['useResource']; readonly sessionId: SessionId; readonly reportId: ComplianceReportId }
@@ -30,15 +34,16 @@ const Thumbs = createContext<ThumbSource | null>(null)
  * @returns the report or an invalid-address notice.
  */
 export function ReportPanel(props: PanelProps) {
-  const address = props.useTabInfo().tab.navigation.address
+  const { address, params, revision } = props.useTabInfo().tab.navigation
   const coordinates = parseReportAddress(address)
+  const selected = params as SidebarRightResourceParamsMap['product-compliance'] | undefined
   return coordinates === undefined ? <p role="alert" className={css.notice}>{props.t('unavailable')}</p>
     : <ReportBody key={address} coordinates={coordinates} api={props.api} prefill={props.prefill}
-      useResource={props.useResource} t={props.t} />
+      selectedProductId={selected?.product} navigationRevision={revision} useResource={props.useResource} t={props.t} />
 }
 
 /** Saved reports refresh through the shared resource provider, never a second local copy. */
-export function ReportBody({ coordinates, api, prefill, useResource, t }: ReportBodyProps) {
+export function ReportBody({ coordinates, selectedProductId, navigationRevision, api, prefill, useResource, t }: ReportBodyProps) {
   const { sessionId, reportId } = coordinates
   const [refresh, setRefresh] = useState(0)
   const [pending, setPending] = useState(false)
@@ -84,7 +89,9 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
       </div>
     </header>
     {resource.status === 'failed' && <p role="alert" className={css.notice}>{t('failed')}</p>}
-    {report.products.map(product => <ProductSheet key={product.id} product={product} single={report.products.length === 1} pending={pending}
+    {sortProducts(report.products).map(product => <ProductSheet key={product.id} product={product}
+      single={report.products.length === 1} pending={pending}
+      selected={product.id === selectedProductId} navigationRevision={navigationRevision}
       onResume={resume} onLogin={() => { setLoginOpen(true) }} onPreview={setPreview}
       onAsk={() => { ask(t('promptProduct', { reportId, productId: product.id, name: product.name })) }} t={t} />)}
     {notice !== null && <Toast key={notice.seq} text={notice.text} onDone={() => { setNotice(null) }} />}
@@ -98,15 +105,23 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
 }
 
 /** One product: a verdict line, the problems to fix, then every sheet row. */
-function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, onAsk, t }: Copy & {
+function ProductSheet({ product, single, selected, navigationRevision, pending, onResume, onLogin, onPreview, onAsk, t }: Copy & {
   readonly product: ComplianceProduct
   readonly single: boolean
+  readonly selected: boolean
+  readonly navigationRevision: number | undefined
   readonly pending: boolean
   readonly onResume: () => void
   readonly onLogin: () => void
   readonly onPreview: Preview
   readonly onAsk: () => void
 }) {
+  const sheet = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (!selected || sheet.current === null) return
+    sheet.current.open = true
+    sheet.current.scrollIntoView({ block: 'start' })
+  }, [selected, navigationRevision])
   const rows = checklist(product)
   const fixes = rows.filter(row => row.status === 'fix').flatMap(row => row.findings.filter(finding => finding.status === 'issue'))
   const confirm = rows.filter(row => row.status === 'confirm' || row.status === 'fix')
@@ -115,7 +130,8 @@ function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, 
   const notes = uncheckedNotes(product)
   const covered = coverageLine(product, t)
   const source = productUrl(product.sourceUrl)
-  return <details className={css.productSheet} open={single || product.state !== 'completed' || fixes.length > 0}>
+  const ok = rows.filter(row => row.status === 'ok')
+  return <details ref={sheet} className={css.productSheet} data-product={product.id} open={selected || single || product.state !== 'completed' || fixes.length > 0}>
     <summary><span className={css.productName}>{product.name}</span>
       <Verdict product={product} fixes={fixes.length} confirm={confirm} t={t} /></summary>
     <div className={css.productDetails}>
@@ -129,9 +145,16 @@ function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, 
       </div>}
       {(product.state === 'queued' || product.state === 'running') && <p className={css.hint} role="status">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</p>}
       {product.state === 'completed' && covered !== '' && <p className={css.hint}>{t('coveredLine', { parts: covered })}</p>}
-      {fixes.map(finding => <FixCard key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
+      {rows.flatMap(row => row.findings.slice(0, 2).filter(finding => finding.status === 'issue'))
+        .map(finding => <FixCard key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
       {product.state === 'completed' && <ul className={css.sheet} aria-label={t('sheetTitle')}>
-        {rows.map(row => <SheetRow key={row.row.key} product={product} result={row} onPreview={onPreview} t={t} />)}
+        {rows.filter(row => row.status !== 'ok').map(row => <SheetRow key={row.row.key} product={product}
+          result={row} onPreview={onPreview} t={t} />)}
+        {ok.length > 0 && <li className={css.okRows} data-row="ok-group"><details>
+          <summary>{t('otherRowsOk', { count: ok.length })}</summary>
+          <ul className={css.sheet}>{ok.map(row => <SheetRow key={row.row.key} product={product}
+            result={row} onPreview={onPreview} t={t} />)}</ul>
+        </details></li>}
         {extra.map(finding => <li key={finding.id} data-row={finding.status === 'issue' ? 'fix' : 'confirm'}>
           <span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t('rowOther')}</span>
           <span className={css.rowResult}><FindingLine product={product} finding={finding} onPreview={onPreview} t={t} /></span>
@@ -215,15 +238,23 @@ function SheetRow({ product, result, onPreview, t }: Copy & {
   readonly onPreview: Preview
 }) {
   const { row, status, findings } = result
-  const attention = findings.filter(finding => finding.status !== 'issue')
+  const shown = findings.slice(0, 2)
+  const fixes = shown.filter(finding => finding.status === 'issue').length
+  const attention = shown.filter(finding => finding.status !== 'issue')
   return <li data-row={status}>
     <span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(row.key)}</span>
-    <span className={css.rowResult}>
-      {status === 'fix' && <span>{t('rowFixAbove', { count: findings.length - attention.length })}</span>}
+    <div className={css.rowResult}>
+      {fixes > 0 && <span>{t('rowFixAbove', { count: fixes })}</span>}
       {attention.map(finding => <FindingLine key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
+      {findings.length > 2 && <details className={css.moreFindings}>
+        <summary>{t('moreFindings', { count: findings.length - 2 })}</summary>
+        {findings.slice(2).map(finding => finding.status === 'issue'
+          ? <FixCard key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />
+          : <FindingLine key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
+      </details>}
       {status === 'ok' && t('rowOk')}
       {status === 'record' && t(row.key === 'row.price' ? 'rowRecordPrice' : 'rowRecordApproval')}
-    </span>
+    </div>
   </li>
 }
 

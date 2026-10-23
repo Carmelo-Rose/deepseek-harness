@@ -14,9 +14,9 @@ import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type { KvUnit } from '@deepseek-ai/dsh-storage'
-import type { ComplianceReportId, ComplianceReport, ComplianceControlId, ComplianceAssetId } from '../src/types.ts'
+import type { ComplianceReportId, ComplianceReport, ComplianceControlId, ComplianceAssetId, ComplianceFinding } from '../src/types.ts'
 import { Config } from '../src/config.ts'
-import ProductCompliance, { complianceFailureReason } from '../src/index.ts'
+import ProductCompliance, { complianceFailureReason, summarizeComplianceReport } from '../src/index.ts'
 import { complianceDomain } from '../src/schema.ts'
 import { RULES_VERSION } from '../src/rules.ts'
 import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER, type TaobaoCollection } from '../src/taobao.ts'
@@ -88,6 +88,55 @@ async function model(hold: boolean | number = false, failFirst = false) {
 }
 
 describe('product inspection service through the Loader', () => {
+  it('publishes per-product counts without counting empty internal-record placeholders', () => {
+    const finding = (ruleId: string, status: ComplianceFinding['status'], quote: string): ComplianceFinding => ({
+      id: `${ruleId}:${status}:${quote}`, ruleId, status, summary: ruleId, suggestion: '复核', evidence: { quote, location: '商品资料' },
+    })
+    const report = storedReport(SessionId('summary-owner'), { state: 'failed', products: [
+      { id: 'one' as ComplianceReport['products'][number]['id'], name: '帽子', state: 'completed', assets: [], coverage: [], findings: [
+        finding('other-brand', 'issue', 'NIKE'), finding('japanese', 'suspected', 'かな'),
+        finding('price-floor', 'needs-evidence', ''), finding('approval-status', 'needs-evidence', ''),
+        finding('parameter-accuracy', 'needs-evidence', ''), finding('price-floor', 'needs-evidence', '满59.9包邮'),
+        finding('coverage', 'unchecked', ''),
+      ] },
+      { id: 'two' as ComplianceReport['products'][number]['id'], name: '杯子', state: 'completed', assets: [], coverage: [], findings: [] },
+      { id: 'three' as ComplianceReport['products'][number]['id'], name: '商品 3', state: 'awaiting-user', assets: [], coverage: [], findings: [] },
+      { id: 'four' as ComplianceReport['products'][number]['id'], name: '商品 4', state: 'failed', error: '页面加载超时', assets: [], coverage: [], findings: [] },
+    ] })
+    expect(summarizeComplianceReport(report)).toEqual({
+      reportId: report.id, state: 'failed', products: 4, findings: 7, issues: 1, confirm: 2, failedProducts: 2, reason: '页面加载超时',
+      items: [
+        { productId: 'one', name: '帽子', state: 'completed', issues: 1, confirm: 2 },
+        { productId: 'two', name: '杯子', state: 'completed', issues: 0, confirm: 0 },
+        { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0 },
+        { productId: 'four', name: '商品 4', state: 'failed', issues: 0, confirm: 0, reason: '页面加载超时' },
+      ],
+    })
+  })
+
+  it('returns compact product counts and the three most frequent rule names for the completion reply', async () => {
+    const ctx = await context(await root())
+    const agent = await owner(ctx)
+    const finding = (ruleId: string, status: ComplianceFinding['status'], quote: string, id = ruleId): ComplianceFinding => ({
+      id, ruleId, status, summary: id, suggestion: '复核', evidence: { quote, location: '商品资料' },
+    })
+    const report = storedReport(agent.session.id, { products: [
+      { id: 'one' as ComplianceReport['products'][number]['id'], name: '刺绣帽', state: 'completed', assets: [], coverage: [], findings: [
+        ...[1, 2, 3].map(value => finding('other-brand', 'issue', 'Blow', `brand-${value}`)),
+        ...[1, 2].map(value => finding('japanese', 'suspected', 'かな', `japanese-${value}`)),
+        finding('functional-claim', 'needs-evidence', '抗菌'), finding('typo', 'suspected', '帽孑'),
+        finding('price-floor', 'needs-evidence', ''), finding('approval-status', 'needs-evidence', ''),
+        finding('coverage', 'unchecked', ''),
+      ] },
+      { id: 'two' as ComplianceReport['products'][number]['id'], name: '棉袜', state: 'completed', assets: [], coverage: [], findings: [] },
+    ] })
+    await seedReports(ctx, [report])
+    const started = await ctx.productCompliance.resume(agent, { reportId: report.id })
+    expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('completed')
+    const result = (await ctx.jobs.read(JobId(started.jobId), agent.id)).result
+    expect(result).toBe(`商品违禁检测报告 ${report.id} 已完成，共 2 个商品。\n刺绣帽：3处要改、4处需确认（他牌信息 3处、日文 2处、功能性宣称 1处）\n棉袜：0处要改、0处需确认\n请用一两句话点出重点商品和主要问题类别，不要逐条复述；细节在对话卡片和结果页，用户追问时再用 product_compliance_report 读取。`)
+  })
+
   it('reopens shutdown work as interrupted while retaining each committed product', async () => {
     const endpoint = await model(2)
     const path = await root()
@@ -104,6 +153,8 @@ describe('product inspection service through the Loader', () => {
     }, new AbortController().signal)
     await endpoint.entered
     expect((await ctx.productCompliance.report(agent, { reportId: started.reportId })).products[0]?.state).toBe('completed')
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'productCompliance/report-published').at(-1)?.data)
+      .toMatchObject({ state: 'running', items: [{ state: 'completed' }, { state: 'running' }] })
     await ctx.fiber.dispose()
     endpoint.release()
     const restarted = await context(path, endpoint.baseUrl, roots)
@@ -134,7 +185,9 @@ describe('product inspection service through the Loader', () => {
     expect(endpoint.requests[0]).toContain('棉质帽子')
     expect(first.session.snapshotEvents().filter(event => event.type === 'productCompliance/model-input')).toHaveLength(1)
     expect(first.session.snapshotEvents().filter(event => event.type === 'productCompliance/model-output')).toHaveLength(1)
-    expect(first.session.snapshotEvents().filter(event => event.type === 'productCompliance/report-published').at(-1)?.data).toMatchObject({ reportId: started.reportId, state: 'completed' })
+    expect(first.session.snapshotEvents().filter(event => event.type === 'productCompliance/report-published').at(-1)?.data)
+      .toMatchObject({ reportId: started.reportId, state: 'completed', items: [{ productId: report.products[0]?.id,
+        name: report.products[0]?.name, state: 'completed', issues: 0, confirm: 0 }] })
     await expect(ctx.productCompliance.report(second, { reportId: started.reportId })).rejects.toThrow('unavailable in this Session')
     await expect(ctx.productCompliance.prepare(second, { source: { kind: 'session', attachmentIds: [file.attachmentId], grouping: 'single' } }, new AbortController().signal)).rejects.toThrow('not present in this Session')
     const workbook = await ctx.productCompliance.exportReport(first, { reportId: started.reportId })

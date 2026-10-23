@@ -9,7 +9,7 @@ English | [中文](2026-10-22-product-compliance.zh.md)
 
 ## Summary
 
-Adds product-inspection request and response audit events and report-summary events, including the JSON-object response format, the optional thinking-disable flag on audit inputs, and the optional issue, confirm, failed-product, and reason fields on the report summary.
+Adds product-inspection request and response audit events and report-summary events, including the JSON-object response format, the optional thinking-disable flag on audit inputs, optional batch counts and reasons, and optional per-product names, lifecycle states, issue counts, confirmation counts and failure reasons.
 
 ## Table of Contents
 
@@ -36,19 +36,19 @@ changes:
     decision: same-version
   - root: "event:productCompliance/report-published"
     previous: null
-    after: "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf"
+    after: "fd74d2e0abb6787baa67aa439a39bffc5dbbfa26cb8076bb99671084edeae897"
     decision: same-version
 ```
 
 <a id="compatibility"></a>
 ## Compatibility
 
-Existing records remain valid. Within inspection input audits, responseFormat and disableThinking are optional on read: absence means the value was not recorded and never implies JSON-object mode or enabled thinking. Current producers persist the exact response mode and the thinking decision before sending the request. On report summaries, the new counts and reason are optional: absence means the value was not recorded and never implies a clean result or a completed batch. Earlier readers ignore fields they do not know. No event discriminator or writer version changes. Credentials and interactive login content remain excluded.
+Existing records remain valid. Within inspection input audits, responseFormat and disableThinking are optional on read: absence means the value was not recorded and never implies JSON-object mode or enabled thinking. Current producers persist the exact response mode and the thinking decision before sending the request. Report counts, reasons and items are optional: absence means the value was not recorded and never implies a clean result or a completed batch. Per-product items preserve the original product identity; empty internal-record placeholders do not count as confirmations. Earlier readers ignore fields they do not know; current readers display only the batch summary for publications without items. No event discriminator or writer version changes. Credentials and interactive login content remain excluded.
 
 <a id="verification"></a>
 ## Verification
 
-pnpm exec vitest run packages/media/product-compliance/tests: 280 passed, 1 skipped. pnpm exec vitest run packages/media/ui-product-compliance/tests: 113 passed. pnpm run build:check: host and client aggregates passed. Detector assertions confirm the field is absent by default and that the enabled request body matches its persisted input audit. TypeScript SDK product-compliance projection: 2 passed. Python SDK product-compliance projection: 2 passed. pnpm run verify-persistence-changes and pnpm run verify-config-catalog passed after recording.
+node node_modules/vitest/vitest.mjs run packages/media/ui-product-compliance/tests/publication.client.spec.ts: 4 passed, including an item-less publication followed by per-product progress in one card. The focused product-compliance-materials recorded-session refresh and read-only replay each passed. TypeScript SDK product-compliance projection: 2 passed. Python SDK product-compliance projection: 2 passed. Both SDK legacy paths omit items. node node_modules/tsx/dist/cli.mjs scripts/persistence-changes.ts --check --json: 79 roots match 30 history records.
 
 <a id="dev-note"></a>
 ## Dev Note

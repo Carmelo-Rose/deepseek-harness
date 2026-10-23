@@ -7,7 +7,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { CompliancePublished, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { reportDefinition } from '../src/client/report-definition.ts'
-import { REPORT } from './fixtures.client.ts'
+import { PRODUCT, REPORT } from './fixtures.client.ts'
 
 function publication(seq: number, state: CompliancePublished['state'], reportId = REPORT): SessionEvent<'productCompliance/report-published'> {
   return {
@@ -42,6 +42,19 @@ function conversation() {
 }
 
 describe('durable report publication', () => {
+  it('updates an older item-less card with per-product progress without changing its position', () => {
+    const assembler = conversation()
+    assembler.replaceWindow([{ type: 'event', event: publication(1, 'running') }], false)
+    assembler.flush()
+    const completed = publication(2, 'completed')
+    const items: CompliancePublished['items'] = [{ productId: PRODUCT, name: '商品 A', state: 'completed', issues: 1, confirm: 2 }]
+    assembler.append({ type: 'event', event: { ...completed, data: { ...completed.data, items } } })
+    assembler.flush()
+    expect(assembler.snapshot('chat')).toMatchObject([{
+      id: REPORT, anchorSeq: 1, data: { state: 'completed', items },
+    }])
+  })
+
   it('replays running, verification, and completed updates into one report identity', () => {
     const assembler = conversation()
     assembler.replaceWindow([

@@ -114,8 +114,27 @@ export function isRecordPlaceholder(finding: ComplianceFinding): boolean {
   return RECORD_ONLY_RULES.has(finding.ruleId) && finding.evidence.quote === '' && finding.evidence.assetId === undefined
 }
 
+/**
+ * Put blocked products first, then changes, confirmations, work in progress, and clean results.
+ * @param products - saved products in collection order.
+ * @returns a sorted copy retaining collection order within each priority.
+ */
+export function sortProducts(products: readonly ComplianceProduct[]): ComplianceProduct[] {
+  return products.map((product) => {
+    const findings = product.findings.filter(finding => finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
+    const priority = product.state === 'failed' || product.state === 'awaiting-user' ? 0
+      : findings.some(finding => finding.status === 'issue') ? 1
+        : findings.length > 0 ? 2 : product.state !== 'completed' ? 3 : 4
+    return { product, priority }
+  }).sort((left, right) => left.priority - right.priority).map(item => item.product)
+}
+
 /** One answered sheet row with the observations behind it. */
-export interface ChecklistResult { readonly row: ChecklistRow; readonly status: ChecklistStatus; readonly findings: readonly ComplianceFinding[] }
+export interface ChecklistResult {
+  readonly row: ChecklistRow
+  readonly status: ChecklistStatus
+  readonly findings: readonly ComplianceFinding[]
+}
 
 /**
  * Answer every sheet row for one product.

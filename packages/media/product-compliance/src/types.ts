@@ -164,6 +164,17 @@ export interface ComplianceBrowserFrame {
   readonly height: number
   readonly hostname: string
 }
+/** One product's visible conclusion, without its retained evidence. */
+export interface CompliancePublishedItem {
+  readonly productId: ComplianceProductId
+  readonly name: string
+  readonly state: ComplianceProduct['state']
+  readonly issues: number
+  /** Uncertain findings, excluding empty internal-record placeholders. */
+  readonly confirm: number
+  /** Operator-facing collection or inspection failure. */
+  readonly reason?: string
+}
 /** Published summary retained in the conversation without the full evidence payload. */
 export interface CompliancePublished {
   readonly reportId: ComplianceReportId
@@ -178,6 +189,8 @@ export interface CompliancePublished {
   readonly failedProducts?: number
   /** Operator-facing cause of the first failure. */
   readonly reason?: string
+  /** Per-product conclusions; absent in previously recorded publications. */
+  readonly items?: readonly CompliancePublishedItem[]
 }
 /** Taobao browser readiness shown before a batch starts. */
 export type ComplianceAccount =

@@ -2,14 +2,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Modal, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ComplianceAccount, ComplianceCapabilities, ComplianceDirectory, ComplianceGrouping, CompliancePart, ComplianceProduct,
-  CompliancePublished, ComplianceReportId, ComplianceSource, ComplianceStartRequest, ComplianceUpload,
+  ComplianceReportId, ComplianceSource, ComplianceStartRequest, ComplianceUpload,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, type ComplianceApi } from './api.ts'
 import { droppedFiles, FileCountLimitError, mergeFiles, selectedFiles, type PendingFile } from './files.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
+import { complianceUserMessage } from './prompt.ts'
 import css from './compliance.module.css'
 
 type Copy = PropsLocale<'productCompliance'>
@@ -21,6 +23,7 @@ export interface IntakePanelProps extends Copy {
   readonly sessionId: SessionId
   readonly open: boolean
   readonly api: ComplianceApi
+  readonly inputActions: Pick<InputActions, 'setDraft'>
   readonly onClose: () => void
   readonly openReport: (reportId: ComplianceReportId) => void
   readonly notify: (message: string) => void
@@ -49,7 +52,9 @@ export function driveSource(rootId: string, directory: ComplianceDirectory | nul
  * @param props - Session-bound queries, navigation, and localized copy.
  * @returns the shared modal, mounted only while visible.
  */
-export function IntakePanel({ sessionId, open, api, onClose, openReport, notify, t, sources = DEFAULT_SOURCES }: IntakePanelProps) {
+export function IntakePanel({
+  sessionId, open, api, inputActions, onClose, openReport, notify, t, sources = DEFAULT_SOURCES,
+}: IntakePanelProps) {
   const id = useId()
   const [kind, setKind] = useState<SourceKind>(sources[0])
   const [links, setLinks] = useState('')
@@ -61,7 +66,6 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   const [confirmed, setConfirmed] = useState(false)
   const [products, setProducts] = useState<readonly ComplianceProduct[] | null>(null)
   const [capabilities, setCapabilities] = useState<ComplianceCapabilities | null>(null)
-  const [history, setHistory] = useState<readonly CompliancePublished[]>([])
   const [rootId, setRootId] = useState('')
   const [directory, setDirectory] = useState<ComplianceDirectory | null>(null)
   const [directoryLoading, setDirectoryLoading] = useState(false)
@@ -92,13 +96,9 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
     if (!open) return
     const abort = new AbortController()
     setLoadError(false)
-    void Promise.all([
-      operations.current.api.capabilities(sessionId, abort.signal),
-      operations.current.api.list(sessionId, abort.signal),
-    ]).then(([next, reports]) => {
+    void operations.current.api.capabilities(sessionId, abort.signal).then((next) => {
       if (abort.signal.aborted) return
       setCapabilities(next)
-      setHistory(reports)
     }, () => { if (!abort.signal.aborted) setLoadError(true) })
     setAccount('checking')
     void operations.current.api.account(sessionId, abort.signal).then((next) => {
@@ -189,6 +189,11 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
 
   const run = async (start: boolean): Promise<void> => {
     if (operation.current !== null || imports.current.size > 0) return
+    if (start && kind === 'links') {
+      inputActions.setDraft(complianceUserMessage(links.split(/\r?\n/).map(value => value.trim()).filter(Boolean)))
+      close()
+      return
+    }
     const abort = new AbortController()
     operation.current = abort
     setBusy(true)
@@ -231,7 +236,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
         {busy ? <Button onClick={() => { operation.current?.abort() }}>{t('cancel')}</Button>
           : <Button onClick={close}>{t('close')}</Button>}
         {!needsPreview && kind !== 'links' && <Button variant="outline" disabled={!hasSource || busy || importing} onClick={() => { void run(false) }}>{t('previewAgain')}</Button>}
-        <Button variant="primary" disabled={!hasSource || !accountReady || busy || importing || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(needsPreview ? 'preview' : 'start')}</Button>
+        <Button variant="primary" disabled={!hasSource || !accountReady || busy || importing || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(kind === 'links' ? 'fillConversation' : needsPreview ? 'preview' : 'start')}</Button>
       </div>
     </div>}>
     <div className={css.intake} aria-busy={busy || importing}>
@@ -341,12 +346,6 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
         if (next === undefined) setRefresh(value => value + 1)
         else setAccount(next)
       }} />}
-      <details className={css.history}><summary>{t('history')}</summary>
-        {history.length === 0 ? <p className={css.hint}>{t('historyEmpty')}</p> : <ul>{history.map(report => <li key={report.reportId}>
-          <span>{t('cardSummary', { products: report.products, findings: report.findings })} · {t(`state.${report.state}`)}</span>
-          <Button size="sm" onClick={() => { openReport(report.reportId); close() }}>{t('openReport')}</Button>
-        </li>)}</ul>}
-      </details>
     </div>
   </Modal>
 }
@@ -363,9 +362,7 @@ function AccountBar({ account, busy, onLogin, onRefresh, t }: Copy & {
   readonly onRefresh: () => void
 }) {
   if (account === 'checking') return <p className={css.account} data-account="checking" role="status"><IconLoadingOutlineRegular className={css.spinner} />{t('accountChecking')}</p>
-  if (account.state === 'logged-in') {
-    return <p className={css.account} data-account="ready" role="status">{account.nick === undefined ? t('accountReady') : t('accountReadyNick', { nick: account.nick })}</p>
-  }
+  if (account.state === 'logged-in') return null
   const message = account.state === 'unavailable' ? t(account.reason === 'not-configured' ? 'accountNotConfigured' : 'accountNotRunning')
     : t(account.state === 'busy' ? 'accountBusy' : 'accountLoggedOut')
   return <div className={css.account} data-account={account.state === 'unavailable' ? 'blocked' : 'login'} role="alert">

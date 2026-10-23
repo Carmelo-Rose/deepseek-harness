@@ -374,7 +374,7 @@
       "kind": "event",
       "event": "productCompliance/report-published",
       "surface": false,
-      "digest": "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf",
+      "digest": "fd74d2e0abb6787baa67aa439a39bffc5dbbfa26cb8076bb99671084edeae897",
       "schema": {
         "root": 0,
         "nodes": [
@@ -388,7 +388,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 11,
+                "type": 15,
                 "optional": true
               },
               {
@@ -403,7 +403,7 @@
               },
               {
                 "name": "type",
-                "type": 12,
+                "type": 16,
                 "optional": false
               }
             ],
@@ -433,23 +433,28 @@
                 "optional": true
               },
               {
+                "name": "items",
+                "type": 3,
+                "optional": true
+              },
+              {
                 "name": "products",
                 "type": 2,
                 "optional": false
               },
               {
                 "name": "reason",
-                "type": 3,
+                "type": 5,
                 "optional": true
               },
               {
                 "name": "reportId",
-                "type": 3,
+                "type": 5,
                 "optional": false
               },
               {
                 "name": "state",
-                "type": 4,
+                "type": 13,
                 "optional": false
               }
             ],
@@ -460,27 +465,63 @@
             "type": "number"
           },
           {
+            "kind": "array",
+            "element": 4
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "confirm",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "issues",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "productId",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "state",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
             "kind": "primitive",
             "type": "string"
           },
           {
             "kind": "union",
             "types": [
-              5,
-              6,
               7,
               8,
               9,
-              10
+              10,
+              11,
+              12
             ]
           },
           {
             "kind": "literal",
             "value": "awaiting-user"
-          },
-          {
-            "kind": "literal",
-            "value": "cancelled"
           },
           {
             "kind": "literal",
@@ -492,11 +533,30 @@
           },
           {
             "kind": "literal",
-            "value": "interrupted"
+            "value": "queued"
           },
           {
             "kind": "literal",
             "value": "running"
+          },
+          {
+            "kind": "literal",
+            "value": "cancelled"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8,
+              9,
+              11,
+              12,
+              14
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "interrupted"
           },
           {
             "kind": "literal",

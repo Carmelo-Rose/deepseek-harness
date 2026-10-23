@@ -16,7 +16,7 @@ import { complianceDomain, complianceQuerySchema, complianceStartSchema } from '
 import { browseComplianceSource, containedDirectory, safeRelativePath, snapshotComplianceSource, ComplianceSourceError } from './sources.ts'
 import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from './materials.ts'
 import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
-import { RULES_VERSION } from './rules.ts'
+import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
 import { createTaobaoTransport, TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
 import type {
@@ -74,17 +74,46 @@ const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-
  */
 export function summarizeComplianceReport(report: ComplianceReport): CompliancePublished {
   const findings = report.products.flatMap(product => product.findings)
+  const items = report.products.map(product => ({
+    productId: product.id, name: product.name, state: product.state,
+    ...findingCounts(product.findings),
+    ...(product.error === undefined ? {} : { reason: product.error }),
+  }))
   const failed = report.products.filter(product => product.state === 'failed' || product.state === 'awaiting-user')
   const reason = failed.find(product => product.error !== undefined)?.error ?? report.error
   return {
     reportId: report.id, state: report.state, products: report.products.length,
     findings: findings.length,
-    issues: findings.filter(finding => finding.status === 'issue').length,
-    confirm: findings.filter(finding => (finding.status === 'suspected' || finding.status === 'needs-evidence')
-      && !(RECORD_ONLY_RULES.has(finding.ruleId) && finding.evidence.quote === '')).length,
+    issues: items.reduce((count, item) => count + item.issues, 0),
+    confirm: items.reduce((count, item) => count + item.confirm, 0),
     failedProducts: failed.length,
     ...(reason === undefined ? {} : { reason }),
+    items,
   }
+}
+
+function isConfirmation(finding: ComplianceProduct['findings'][number]): boolean {
+  return (finding.status === 'suspected' || finding.status === 'needs-evidence')
+    && !(RECORD_ONLY_RULES.has(finding.ruleId) && finding.evidence.quote === '')
+}
+
+function findingCounts(findings: ComplianceProduct['findings']): { issues: number; confirm: number } {
+  return { issues: findings.filter(finding => finding.status === 'issue').length,
+    confirm: findings.filter(isConfirmation).length }
+}
+
+function completionSummary(report: ComplianceReport): string {
+  return report.products.map((product) => {
+    const counts = new Map<string, number>()
+    for (const finding of product.findings) {
+      if (finding.status !== 'issue' && !isConfirmation(finding)) continue
+      counts.set(finding.ruleId, (counts.get(finding.ruleId) ?? 0) + 1)
+    }
+    const rules = [...counts].sort((left, right) => right[1] - left[1]).slice(0, 3)
+      .map(([ruleId, count]) => `${COMPLIANCE_RULES.find(rule => rule.id === ruleId)?.label ?? ruleId} ${count}处`)
+    const { issues, confirm } = findingCounts(product.findings)
+    return `${product.name}：${issues}处要改、${confirm}处需确认${rules.length === 0 ? '' : `（${rules.join('、')}）`}${product.error === undefined ? '' : `；未完成：${product.error}`}`
+  }).join('\n')
 }
 
 /**
@@ -528,7 +557,9 @@ export class ProductCompliance extends TypertRemoteService {
    * @returns acknowledgement only.
    */
   @Remote('loginInput')
-  async loginInput(agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }): Promise<{ ok: true }> {
+  async loginInput(
+    agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction },
+  ): Promise<{ ok: true }> {
     this.assertAgent(agent)
     const parsed = loginRequest.parse({ controlId: request.controlId })
     try { await this.browser().input(TAOBAO_LOGIN_OWNER, parsed.controlId, request.action) }
@@ -739,7 +770,7 @@ export class ProductCompliance extends TypertRemoteService {
           findings: previousError === undefined ? product.findings : product.findings.filter(finding =>
             finding.ruleId !== 'coverage' || finding.status !== 'unchecked' || finding.summary !== previousError),
         }
-        report = await this.updateProduct(report, index, product)
+        report = await this.updateProduct(agent.session, report, index, product)
         try {
           if (product.sourceUrl !== undefined) {
             const collected = await this.browser().collect(id, product.sourceUrl, this.io(), signal)
@@ -747,7 +778,7 @@ export class ProductCompliance extends TypertRemoteService {
               assets: collected.assets, coverage: collected.coverage }
             if (collected.requiresLogin) {
               product = { ...product, state: 'awaiting-user' }
-              report = await this.updateProduct(report, index, product)
+              report = await this.updateProduct(agent.session, report, index, product)
               report = { ...report, state: 'awaiting-user', updatedAt: Date.now() }
               await this.saveAndPublish(agent.session, report)
               return { status: 'completed', result: `商品违禁检测报告 ${id} 暂停：淘宝要求登录或验证。用户已在对话卡片和右侧结果页看到“扫码登录”按钮，登录后会自动继续。请只用一句话提醒用户扫码，不要重新提交批次，也不要展开分析。` }
@@ -774,18 +805,18 @@ export class ProductCompliance extends TypertRemoteService {
               await this.ctx.sessions.flush(agent.session)
             },
           })
-          report = await this.updateProduct(report, index, inspected)
+          report = await this.updateProduct(agent.session, report, index, inspected)
         } catch (error) {
           if (signal.aborted) throw error
           const message = complianceFailureReason(error)
           this.ctx.logger('productCompliance').warn(`Product ${product.id} of report ${id} failed: ${message}`, describe(error))
-          report = await this.updateProduct(report, index, { ...product, state: 'failed', error: message })
+          report = await this.updateProduct(agent.session, report, index, { ...product, state: 'failed', error: message })
         }
       }
       const complete = report.products.every(product => product.state === 'completed')
       report = { ...report, state: complete ? 'completed' : 'failed', updatedAt: Date.now() }
       await this.saveAndPublish(agent.session, report)
-      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已完成，共 ${report.products.length} 个商品。结论、要改的问题和失败原因已在对话卡片和右侧结果页展示给用户。请只用一句话告诉用户去看结果，不要复述或分析报告内容；用户追问时再用 product_compliance_report 读取。` }
+      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已完成，共 ${report.products.length} 个商品。\n${completionSummary(report)}\n请用一两句话点出重点商品和主要问题类别，不要逐条复述；细节在对话卡片和结果页，用户追问时再用 product_compliance_report 读取。` }
     } catch (error) {
       // Shutdown keeps the last committed result; reopening marks running reports interrupted.
       if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }
@@ -799,11 +830,14 @@ export class ProductCompliance extends TypertRemoteService {
     }
   }
 
-  private async updateProduct(report: ComplianceReport, index: number, product: ComplianceProduct): Promise<ComplianceReport> {
+  private async updateProduct(
+    session: Session, report: ComplianceReport, index: number, product: ComplianceProduct,
+  ): Promise<ComplianceReport> {
     this.lifetime.signal.throwIfAborted()
     const products = report.products.map((previous, position) => position === index ? product : previous)
     const next = { ...report, products, updatedAt: Date.now() }
     await (await this.storage()).table('reports').put(report.id, next)
+    await this.publish(session, next)
     return next
   }
 

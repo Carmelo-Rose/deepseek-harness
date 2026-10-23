@@ -31,13 +31,17 @@ def test_recorded_inspection_inputs_answers_and_reports_retain_all_fields(tmp_pa
                      if inspection_event(event := json.loads(line))]
     assert native_events == expected["nativeEvents"]
     assert [event["type"] for event in native_events] == [
-        "productCompliance/report-published", "productCompliance/model-input", "productCompliance/model-output",
-        "productCompliance/model-input", "productCompliance/model-output", "productCompliance/report-published",
+        "productCompliance/report-published", "productCompliance/report-published",
+        "productCompliance/model-input", "productCompliance/model-output",
+        "productCompliance/model-input", "productCompliance/model-output",
+        "productCompliance/report-published", "productCompliance/report-published",
     ]
     assert "snapshot-only-key" not in json.dumps(native_events)
     projected_events = json.loads(json.dumps(native_events))
     if legacy:
         for event in projected_events:
+            if event["type"] == "productCompliance/report-published":
+                event["data"].pop("items", None)
             if event["type"] == "productCompliance/model-input":
                 event["data"]["input"].pop("responseFormat", None)
                 event["data"]["input"].pop("thinking", None)

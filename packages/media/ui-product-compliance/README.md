@@ -31,9 +31,9 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 - name: '@deepseek-ai/dsh-ui-product-compliance'
 ```
 
-Open Product compliance in the composer tool row; its chip carries the Beta tag. This version offers Taobao links only: the dialog first shows whether the server's shared Taobao browser is signed in. When it is not, Scan to sign in opens the Taobao login page inside the dialog; checking starts only after sign-in. The material and shared-drive forms stay in the code but are hidden.
+Open Product compliance in the composer tool row; its chip carries the Beta tag. This version offers Taobao links only. Paste one link per line and choose Fill conversation to prepare an editable request, then send it from the composer to start checking. The chip stays selected until its exit control is used. When the shared Taobao browser is signed out, Scan to sign in opens its login page inside the dialog; the fill action stays disabled until sign-in completes. Signed-in account details are hidden. The material and shared-drive forms stay in the code but are hidden.
 
-The report card states the result in one line: how many items to change and to confirm, or why the check failed. The results pane follows the company inspection sheet: each product starts with a verdict and the sections read, items to change show a thumbnail with the marked region, the quoted text, and the fix, and every sheet row then reads change, confirm, OK, compare with internal records, or not checked. Store banners and reviews are out of scope. A failed product shows its cause and Retry; when Taobao asks for verification mid-batch, Scan to sign in continues the batch afterwards. Rule ids, the model, and coordinates stay in the Excel export and the audit records.
+One compact tool row records the submission. The collapsible report card shows batch progress or change and confirmation counts, with a verdict for each product. It starts expanded, shows the first five products, and reveals the rest on demand. Viewing a product opens the results pane at that product; submission leaves the pane closed. The results pane lists failed and login-blocked products first, followed by products needing changes, confirmation, and clean products. Each product starts with a verdict and the sections read; items to change show a marked thumbnail, quoted text, and the fix. Sheet rows show change, confirm, OK, compare with internal records, or not checked. Rows with more than two observations initially show two; OK rows share one expandable summary. Store banners and reviews are out of scope. A failed product shows its cause and Retry; when Taobao asks for verification mid-batch, Scan to sign in continues the batch afterwards. Rule ids, the model, and coordinates stay in the Excel export and the audit records.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -59,19 +59,19 @@ The generated Agent-scoped Remote face supplies all Host operations. The UI reta
 <a id="model-experience"></a>
 ## Model Experience
 
-### Report follow-ups
+### Inspection requests and report follow-ups
 
 #### What the model sees
 
-Only the follow-up the user sends enters the ordinary conversation. It includes `reportId` and optional `productId` and asks the model to read saved results through `product_compliance_report`; viewing results and operating the temporary login page supply no model input. Detection calls belong to the kernel and its tool consumer.
+A sent inspection draft is an ordinary user message with the prefix `请检测以下商品是否违规：` and one product link per line. The model starts the batch through `product_compliance_check`. A sent follow-up includes `reportId` and optional `productId` and asks the model to read saved results through `product_compliance_report`. Filling the draft, viewing results, and operating the temporary login page supply no model input.
 
 #### Token effect
 
-A sent follow-up has the ordinary user-message cost. Opening, filtering, and previewing saved report content starts no model round.
+A sent request or follow-up has the ordinary user-message cost. Opening, filtering, and previewing saved report content starts no model round.
 
 #### KV Cache effect
 
-A sent follow-up appends after the reusable request prefix. Browser interactions do not alter model history.
+A sent request or follow-up appends after the reusable request prefix. Browser interactions do not alter model history.
 
 ## Known Limitations and Deferred Work
 
