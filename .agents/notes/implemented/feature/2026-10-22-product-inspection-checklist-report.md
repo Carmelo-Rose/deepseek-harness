@@ -27,7 +27,7 @@ The saved report is the company inspection sheet, not a list of raw model findin
 
 ## Testing
 
-`packages/media/ui-product-compliance/tests/report.client.spec.tsx` pins the sheet: row answers and their texts, placeholder exclusion, "其他" and unchecked lists, verdict wording for fix-only and confirm-only products, evidence thumbnails with and without boxes, the multi-product open state, and the card headline counts.
+`packages/media/ui-product-compliance/tests/report.client.spec.tsx` pins the sheet: row answers and their texts, placeholder exclusion, "其他" and unchecked lists, verdict wording for fix-only and confirm-only products, overlapping product-status filters, one selected product, keyboard navigation, persistent evidence selection, and the card headline counts.
 
 ## Alternatives considered
 

@@ -51,79 +51,32 @@ describe('sidebar report', () => {
     expect(sortProducts([records, unchecked, observedPrice])).toEqual([observedPrice, records, unchecked])
   })
 
-  it('shows the first two changes for one rule and folds the remaining five', () => {
+  it('keeps every observation reachable from the problem list', () => {
     const value = { ...report, products: [product('seven-changes', 'completed', Array.from({ length: 7 }, (_, index) => finding(`问题${index + 1}`, 'issue')))] }
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'} useResource={reader(value)} t={t} />)
-    const more = screen.getByText('还有 5 条').closest('details')!
-    expect(more.open).toBe(false)
-    expect(screen.getByText('问题1').closest('details')).not.toBe(more)
-    expect(screen.getByText('问题2').closest('details')).not.toBe(more)
-    expect(within(more).getAllByRole('article', { hidden: true })).toHaveLength(5)
-    fireEvent.click(screen.getByText('还有 5 条'))
-    expect(more.open).toBe(true)
+    const findings = screen.getByRole('listbox', { name: '问题列表' })
+    for (let index = 1; index <= 7; index += 1) expect(within(findings).getByRole('option', { name: new RegExp(`问题${index}`) })).toBeTruthy()
+    fireEvent.click(within(findings).getByRole('option', { name: /问题7/ }))
+    expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('问题7')
   })
 
-  it('folds a row with more than two confirmations', () => {
-    const value = { ...report, products: [product('seven-confirmations', 'completed', Array.from({ length: 7 }, (_, index) => finding(`待确认${index + 1}`, 'suspected', 'infringement')))] }
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'} useResource={reader(value)} t={t} />)
-    const more = screen.getByText('还有 5 条').closest('details')!
-    expect(more.open).toBe(false)
-    expect(screen.getByText(/待确认1/).closest('details')).not.toBe(more)
-    expect(within(more).getByText(/待确认3/)).toBeTruthy()
-    fireEvent.click(screen.getByText('还有 5 条'))
-    expect(more.open).toBe(true)
-  })
+  it('reselects the product requested by card navigation', () => {
+    const first = product('first', 'completed', [finding('first-problem', 'issue')])
+    const selected = { ...product(PRODUCT, 'completed', [finding('selected-problem', 'issue')]), name: 'selected' }
+    const value = { ...report, products: [first, selected] }
+    const useResource = reader(value)
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'}
+      selectedProductId={PRODUCT} navigationRevision={1} useResource={useResource} t={t} />)
+    const queue = screen.getByRole('listbox', { name: '商品队列' })
+    expect(within(queue).getByRole('option', { name: /selected/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('option', { name: /selected-problem/ })).toBeTruthy()
 
-  it('shares the first-two limit between changes and confirmations in one row', () => {
-    const mixed = [finding('要改1', 'issue'), finding('确认1', 'suspected'), finding('要改2', 'issue'), finding('确认2', 'needs-evidence')]
-    const value = { ...report, products: [product('mixed', 'completed', mixed)] }
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'} useResource={reader(value)} t={t} />)
-    const more = screen.getByText('还有 2 条').closest('details')!
-    expect(more.open).toBe(false)
-    expect(screen.getByText('要改1').closest('details')).not.toBe(more)
-    expect(screen.getByText(/确认1/).closest('details')).not.toBe(more)
-    expect(within(more).getByText('要改2')).toBeTruthy()
-    expect(within(more).getByText(/确认2/)).toBeTruthy()
-    fireEvent.click(screen.getByText('还有 2 条'))
-    expect(more.open).toBe(true)
-  })
-
-  it('groups clean rows while keeping the internal-record checks visible', () => {
-    const value = { ...report, products: [product('clean', 'completed')] }
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'} useResource={reader(value)} t={t} />)
-    const cleanRows = screen.getByText('其余 15 项没问题').closest('details')!
-    expect(cleanRows.open).toBe(false)
-    expect(screen.getByText('日文').closest('details')).toBe(cleanRows)
-    expect(screen.getByText('价格（破价）').closest('details')).not.toBe(cleanRows)
-    expect(screen.getByText('审核状态（未获准上架）').closest('details')).not.toBe(cleanRows)
-    fireEvent.click(screen.getByText('其余 15 项没问题'))
-    expect(cleanRows.open).toBe(true)
-  })
-
-  it('opens and scrolls to the selected product again on each navigation', () => {
-    const scroll = vi.fn()
-    const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
-    try {
-      const first = product('first', 'completed')
-      const selected = { ...product(PRODUCT, 'completed'), name: 'selected' }
-      const value = { ...report, products: [first, selected] }
-      const useResource = reader(value)
-      const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'}
-        selectedProductId={PRODUCT} navigationRevision={1} useResource={useResource} t={t} />)
-      const selectedSheet = screen.getByText('selected').closest('details')!
-      expect(selectedSheet.open).toBe(true)
-      expect(screen.getByText('first').closest('details')?.open).toBe(false)
-      expect(scroll).toHaveBeenCalledOnce()
-      expect(scroll.mock.instances[0]).toBe(selectedSheet)
-      selectedSheet.open = false
-      view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'}
-        selectedProductId={PRODUCT} navigationRevision={2} useResource={useResource} t={t} />)
-      expect(selectedSheet.open).toBe(true)
-      expect(scroll).toHaveBeenCalledTimes(2)
-    } finally {
-      if (previous === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
-      else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', previous)
-    }
+    fireEvent.click(within(queue).getByRole('option', { name: /first/ }))
+    expect(within(queue).getByRole('option', { name: /first/ }).getAttribute('aria-selected')).toBe('true')
+    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'}
+      selectedProductId={PRODUCT} navigationRevision={2} useResource={useResource} t={t} />)
+    const requested = screen.getByRole('listbox', { name: '商品队列' })
+    expect(within(requested).getByRole('option', { name: /selected/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('option', { name: /selected-problem/ })).toBeTruthy()
   })
 })

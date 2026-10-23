@@ -27,7 +27,7 @@ Status: implemented
 
 ## 测试
 
-`packages/media/ui-product-compliance/tests/report.client.spec.tsx` 固定了检查表的行为：各行结论及其文案、占位项排除、「其他」与未检查列表、仅要改或仅需确认时的结论文案、有无框选区域的证据缩略图、多商品批次的展开状态，以及卡片标题的计数。
+`packages/media/ui-product-compliance/tests/report.client.spec.tsx` 固定了检查表的行为：各行结论及其文案、占位项排除、「其他」与未检查列表、仅要改或仅需确认时的结论文案、可重叠的商品状态筛选、单一当前商品、键盘导航、常驻证据选择，以及卡片标题的计数。
 
 ## 考虑过的替代方案
 
