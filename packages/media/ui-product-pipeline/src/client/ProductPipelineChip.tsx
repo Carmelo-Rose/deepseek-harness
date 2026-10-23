@@ -81,7 +81,7 @@ function failureMessage(reason: unknown): string {
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
   listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
-  setFocus, t,
+  setFocus, registerActivation, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
@@ -112,6 +112,12 @@ export function ProductPipelineChip({
   // Upload and download controls stay hidden until the Host says it offers
   // them, and a Host that cannot answer simply keeps the drive-only panel.
   const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
+  const activate = useCallback(() => {
+    setPanelOpen(true)
+    setFocus(PRODUCT_PIPELINE_TOOL_ID)
+  }, [setFocus])
+
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   const chipRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -353,10 +359,7 @@ export function ProductPipelineChip({
             label={t('chip.open.aria')}
             icon={<IconFolderOpenOutlineRegular />}
             tag={t('chip.beta')}
-            onClick={() => {
-              setPanelOpen(true)
-              setFocus(PRODUCT_PIPELINE_TOOL_ID)
-            }}
+            onClick={activate}
           >
             {summary}
           </ModeChip.Segment>

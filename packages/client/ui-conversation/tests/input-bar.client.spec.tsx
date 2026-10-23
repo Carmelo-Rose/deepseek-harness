@@ -182,7 +182,7 @@ function bench(over?: BenchOptions) {
   const renderSlot = ((key: string, owner: object) => {
     slotCalls.push({ key, owner })
     if (key === 'conversation.input.overlay') return over?.overlay ?? null
-    if (key === 'conversation.input.left') return over?.leftItems ?? null
+    if (key === 'conversation.input.tools') return over?.leftItems ?? null
     if (key === 'conversation.input.right') return over?.rightItems ?? null
     if (key === 'conversation.composer.dock') return over?.footer ?? null
     if (key === 'conversation.input.plan') return over?.planEntry ?? null
@@ -292,7 +292,7 @@ function attachmentOwner(slotCalls: readonly { key: string; owner: unknown }[]):
 function toolRowOwner(slotCalls: readonly { key: string; owner: unknown }[]): ComposerToolOwnerProps {
   for (let i = slotCalls.length - 1; i >= 0; i -= 1) {
     const call = slotCalls[i]
-    if (call?.key === 'conversation.input.left') return call.owner as ComposerToolOwnerProps
+    if (call?.key === 'conversation.input.tools') return call.owner as ComposerToolOwnerProps
   }
   throw new Error('composer tool row was not rendered')
 }
@@ -1877,7 +1877,7 @@ describe('strips and variants', () => {
     expect(view.queryByTestId('ri')).toBeNull()
     expect(view.queryByTestId('me')).toBeNull()
     const keys = new Set(slotCalls.map(c => c.key))
-    expect(keys.has('conversation.input.left')).toBe(true)
+    expect(keys.has('conversation.input.tools')).toBe(true)
     expect(keys.has('conversation.input.right')).toBe(false)
     expect(keys.has('conversation.input.model')).toBe(false)
   })
@@ -1967,7 +1967,7 @@ describe('command launcher chrome and control seats', () => {
     // seat set is the contract).
     expect([...new Set(slotCalls.map(c => c.key))]).toEqual([
       'conversation.input.overlay', 'conversation.input.attachments',
-      'conversation.input.permission', 'conversation.input.plan', 'conversation.input.left',
+      'conversation.input.permission', 'conversation.input.plan', 'conversation.input.tools',
       'conversation.input.right', 'conversation.input.model', 'conversation.input.activity',
       'conversation.composer.dock',
     ])

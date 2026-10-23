@@ -18,13 +18,11 @@
 - text: Deep diving for {{duration}} ···
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Turn on generate-image mode": Generate image
-- button "Open video generation": Generate video Beta
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
-- button "Trim spoken pauses"
-- button "Select model, current DeepSeek-V4-Flash"
+- button "More"
+- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Stop generating"
 - button "1 turns 1 steps · {{throughput}} tok/s": 1 turns 1 steps{{throughput}} tok/s
 - button "7.9K tok · Cache hit 0%": 7.9K tokCache hit 0%

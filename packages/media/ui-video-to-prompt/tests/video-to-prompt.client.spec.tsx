@@ -93,6 +93,7 @@ const standard = {
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
+  registerActivation: () => () => undefined,
 }
 
 /** Boot the production browser entry through a test-only Loader composition. */
@@ -191,11 +192,13 @@ function mountChip(): {
   submit: ReturnType<typeof vi.fn>
   setFocus: ReturnType<typeof vi.fn>
   pickAttachments: ReturnType<typeof vi.fn>
+  activate: () => void
 } {
   const setDraft = vi.fn()
   const submit = vi.fn()
   const setFocus = vi.fn()
   const pickAttachments = vi.fn()
+  let activate: (() => void) | undefined
   function Harness() {
     const [focusedId, setFocusedId] = useState<string | null>(null)
     const props = {
@@ -208,19 +211,21 @@ function mountChip(): {
         setFocus(id)
         setFocusedId(id)
       },
+      registerActivation: (callback: () => void) => { activate = callback; return () => { activate = undefined } },
       t,
     } satisfies VideoToPromptChipProps
     return <VideoToPromptChip {...props} />
   }
   render(<Harness />)
-  return { setDraft, submit, setFocus, pickAttachments }
+  if (activate === undefined) throw new Error('activation callback not registered')
+  return { setDraft, submit, setFocus, pickAttachments, activate }
 }
 
 describe('VideoToPromptChip', () => {
   it('offers both intakes and opens no file dialog on activation', () => {
-    const { setDraft, setFocus, pickAttachments, submit } = mountChip()
+    const { setDraft, setFocus, pickAttachments, submit, activate } = mountChip()
 
-    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    act(() => { activate() })
 
     expect(setFocus).toHaveBeenCalledWith('video-to-prompt')
     // The whole point of the source menu: a user with a link is not

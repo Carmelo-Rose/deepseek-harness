@@ -64,7 +64,9 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 
 共享图片插槽属性将展示选择与持久化引用分开：`thumbnail` 请求完整缩放的附件列表缩略图，`compact` 请求裁剪的图片方块。每张图片可通过可选的 `label` 提供无障碍展示名称；加载和缓存标识仍使用原始附件引用。`MessageImagesContentInput` 为 root 作用域的 `conversation.images.content` Factory 增加可选的完整 `MessageImageLabels`。消息、工具及 Factory 输入显式携带视图提供的授权 `loadImage` 回调；读取和 URL 缓存仍由资源所有者负责。[ui-attachment](../ui-attachment/README.zh.md) 提供该 Factory，负责渲染与灯箱。
 
-控件组的尺寸、内容、可见性或字体加载状态变化后，composer 测量展开状态下的控件组。若无法排在同一行，控制栏为模型位设置 `--dsh-composer-model-text-display: none` 和 `--dsh-composer-model-icon-display: block`；两者默认值分别为 `block` 和 `none`。若连图标也放不下，仍允许换行。左侧控件和插件贡献的工具 chip 在宽度不足时会换到后续行，同时保留插槽顺序和 chip 间距；模型与发送控件留在尾部组中。
+控件组的尺寸、内容、可见性或字体加载状态变化后，composer 测量展开状态下的控件组。若无法排在同一行，控制栏为模型位设置 `--dsh-composer-model-text-display: none` 和 `--dsh-composer-model-icon-display: block`；两者默认值分别为 `block` 和 `none`。若连图标也放不下，仍允许换行。composer 工具占据一行快捷入口；未能放入的已固定工具和未固定工具可从**更多**菜单打开。已聚焦的未固定工具会保持显示，直到退出该模式；溢出的工具仍保持挂载。
+
+快捷入口保存为 Host 侧的 Conversation 设置 `pinnedToolIds`。Web 组合提供默认值 `image2`、`image-to-prompt` 和 `video-to-prompt`；用户可在**设置 → 快捷入口**中修改，恢复默认会移除已保存的覆盖值。输入框、更多菜单和快捷入口设置只列出当前已挂载且租户已授权的工具；工具不可用时，已保存的 ID 仍保留在 `pinnedToolIds` 中。
 
 上下文占用率入口遵循[统计控件圆角规则](../../../docs/ui-radius.zh.md#radius-scale)。
 
@@ -73,6 +75,8 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 Gateway 普通成员即使开启代码工作工具也看不到 Trajectory；只有有效业务角色为 `admin` 时保留。身份读取完成前及失败时隐藏，独立 Web 仍保留原有工具。关闭代码工作工具时，外壳仅隐藏 Trajectory；其他插件贡献的 View 仍然可用。可用 View 少于两个时隐藏 View 标签栏。在 Trajectory 激活时关闭代码工作工具会返回 Chat；已保存的 View 偏好和 Session 记录保持不变。开启后，Trajectory 恢复可用。View 所有者接收可用列表，使导航操作跟随相同的可见性。
 
 输入框注册「文件」命令动作，负责其标题、可用性和原生文件选择器回调。菜单可用性与实际调用都读取已挂载输入框当前的附件接收策略。输入框卸载或锁定后该动作不可用，插件 dispose（资源释放）时移除注册。回调绑定留在输入模块内部。
+
+composer 工具 entry 会通过 `conversation.input.left` 收到 `registerActivation(activate)`。注册与闲置工具 chip 点击相同的同步打开手势，并随 entry dispose 配对释放；**更多**菜单会为溢出工具调用它，以保留插件负责的准备步骤，例如构造草稿或选择器。
 
 `SessionInputShell` 通过私有 [DraftEditorRuntime](src/client/input/editor/runtime.ts) 为每个 Session 持有一个 Lexical editor，同时保留提交、附件选择和恢复决策。[DraftEditor](src/client/input/editor/DraftEditor.tsx) 呈现借用的 editor；InputBar 保留钩子与 refs，并通过 [view-binding](src/client/input/editor/view-binding.ts) 安装 DOM 行为。编辑器类型位于 [draft-editor.ts](src/client/contract/draft-editor.ts)，共享输入和提交类型位于 [input.ts](src/client/contract/input.ts)。编辑器后台更新会保留草稿选区，不修改文档选区或从其他控件夺回焦点；显式聚焦 Composer 时恢复其选区。这一拆分不支持同一 Session 同时挂载多个可编辑 root；[两阶段隔离提案](../../../.agents/notes/proposed/architecture/2026-09-14-composer-model-and-draft-editor.zh.md) 定义剩余工作。
 

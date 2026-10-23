@@ -15,11 +15,9 @@
 - button "2 queued messages"
 - textbox "Cmd/Ctrl+Enter steers all queued messages"
 - button "Add"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Turn on generate-image mode": Generate image
-- button "Open video generation": Generate video Beta
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
-- button "Trim spoken pauses"
-- button "Select model, current DeepSeek-V4-Flash"
+- button "More"
+- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Stop generating"

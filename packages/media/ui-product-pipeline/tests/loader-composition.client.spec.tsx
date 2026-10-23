@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { useSyncExternalStore } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -97,6 +97,7 @@ const standard = {
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
+  registerActivation: () => () => undefined,
 }
 
 /** The chip's inject face as its props declare it, minus the hooks compartment the renderer binds. */
@@ -268,6 +269,7 @@ describe('real Loader composition', () => {
     const store = createProductPipelineStore().create(sessionId)
     const setDraft = vi.fn()
     const submit = vi.fn()
+    let activate: (() => void) | undefined
     const Chip = chipEntry.component as typeof ProductPipelineChip
     const props = {
       ...standard,
@@ -280,11 +282,14 @@ describe('real Loader composition', () => {
       pickAttachments: unused,
       useToolFocus: <S,>(select: (id: string | null) => S): S => select(FOCUSED_ID),
       useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
+      registerActivation: (callback: () => void) => { activate = callback; return () => { activate = undefined } },
       t,
     } satisfies ProductPipelineChipProps
     render(<Chip {...props} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    if (activate === undefined) throw new Error('activation callback not registered')
+    const activation = activate
+    act(() => { activation() })
     await waitFor(() => { expect(screen.getByRole('button', { name: '型麦-得物-品牌' })).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '型麦-得物-品牌' }))
     fireEvent.click(screen.getByRole('button', { name: '【原图】-待制作' }))

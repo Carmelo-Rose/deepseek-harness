@@ -52,7 +52,8 @@ describe.skipIf(webSnapshotMode() === 'record')('web: hat-reference-remake', () 
   })
 
   it('selects the fixed preview template and refuses missing product/video roles', async () => {
-    await page.getByRole('button', { name: 'Open video generation', exact: true }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Generate video', exact: true }).click()
     await page.getByRole('button', { name: 'Generation template', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Hat video remake', exact: true }).click()
     await expect.poll(() => page.getByRole('button', { name: 'Video resolution', exact: true }).textContent()).toBe('480p')

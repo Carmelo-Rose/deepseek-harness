@@ -15,12 +15,15 @@ export {
 
 /** Runtime preferences projected to the browser. */
 export interface Config {
+  /** Composer shortcut ids shown before More, overridden by the user's selection. */
+  pinnedToolIds: Volatile<string[]>
   /** Enter key behavior while a turn is running. */
   busyEnter: Volatile<BusyEnterBehavior>
 }
 
 /** Live preferences projected to the browser. */
 export const Config = z.object({
+  pinnedToolIds: ConversationSettingsFields.pinnedToolIds.volatile(),
   [BUSY_ENTER_FIELD]: ConversationSettingsFields[BUSY_ENTER_FIELD].volatile(),
 })
 

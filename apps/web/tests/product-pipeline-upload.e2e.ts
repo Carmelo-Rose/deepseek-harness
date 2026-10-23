@@ -52,6 +52,11 @@ it('uploads originals, selects the product and downloads a published set', async
   const overlayPath = join(root, 'product-pipeline-upload.cordis.yml')
   await writeFile(overlayPath, JSON.stringify([
     { id: 'tool-jobs', name: '@deepseek-ai/dsh-tool-jobs', disabled: false },
+    {
+      id: 'ui-conversation',
+      name: '@deepseek-ai/dsh-client-ui-conversation',
+      config: { pinnedToolIds: ['product-pipeline', 'generate-video'] },
+    },
     { insert: [
       {
         id: 'product-pipeline',

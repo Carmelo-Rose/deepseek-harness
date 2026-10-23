@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular, IconSlidersTwoOutlineRegular,
   IconSparkleRegular, Menu, ModeChip,
@@ -119,7 +119,7 @@ const REFERENCE_MODEL_PREFIX = 'reference-model:'
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates,
+  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
   loadImage, useModelStatus, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -201,6 +201,9 @@ export function Image2Chip({
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
   const hasEdgeChoice = image2Template(templateId)?.edgeMasters !== undefined
+  const activate = useCallback(() => { setFocus(IMAGE2_TOOL_ID) }, [setFocus])
+
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   useEffect(() => {
     setPlaceholder(active ? t('placeholder.generate') : null)
@@ -312,7 +315,7 @@ export function Image2Chip({
           kind="identity"
           label={t('chip.off.aria')}
           icon={<IconImageOutlineRegular size={14} />}
-          onClick={() => { setFocus(IMAGE2_TOOL_ID) }}
+          onClick={activate}
         >
           {t('chip.label')}
         </ModeChip.Segment>

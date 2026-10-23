@@ -1,5 +1,5 @@
 import { IconImagePromptOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { IMAGE_TO_PROMPT_TOOL_ID } from './constants.ts'
@@ -17,7 +17,7 @@ export type ImageToPromptChipProps =
  * takes back the image(s) this chip's own pick attached.
  */
 export function ImageToPromptChip({
-  inputActions, useInput, pickAttachments, useToolFocus, setFocus, t,
+  inputActions, useInput, pickAttachments, useToolFocus, setFocus, registerActivation, t,
 }: ImageToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === IMAGE_TO_PROMPT_TOOL_ID
@@ -29,7 +29,7 @@ export function ImageToPromptChip({
   const picked = useRef<PickedAttachments[]>([])
   // The tool reverse-prompts one attached image, so taking the row also opens
   // the composer's picker: the click is the user gesture the dialog needs.
-  const activate = (): void => {
+  const activate = useCallback((): void => {
     // A fresh entry owns only what it picks from here on: an earlier visit
     // that ended some other way (another tool took the row) handed its
     // attachments to the user.
@@ -37,7 +37,8 @@ export function ImageToPromptChip({
     inputActions.setDraft(prefill)
     setFocus(IMAGE_TO_PROMPT_TOOL_ID)
     pickAttachments((batch) => { picked.current.push(batch) })
-  }
+  }, [inputActions, pickAttachments, prefill, setFocus, t])
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
   // Leaving the mode takes back the request this chip drafted, but only while
   // the draft is still exactly that request: typed or edited text is the
   // user's. The draft write mirrors into the persisted Conversation draft, so

@@ -288,24 +288,16 @@
    Read-only; both gaps settled on 12 so the pill chips read as separate
    controls without drifting from the + control. */
 .tools {
+  flex: 1 1 0;
+  min-width: min-content;
   gap: 12px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .modes {
+  flex: none;
   gap: 12px;
   flex-wrap: wrap;
-}
-
-/* Composer tool chips stay in registration order and wrap within their group
-   when the left controls do not fit on one row. */
-.toolChips {
-  display: flex;
-  flex: 1 1 0;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
 }
 
 .trailing {

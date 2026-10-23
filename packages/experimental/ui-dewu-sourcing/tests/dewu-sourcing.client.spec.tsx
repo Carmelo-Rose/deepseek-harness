@@ -65,6 +65,7 @@ const chipSeats: Omit<DewuSourcingChipProps, 'inputActions' | 'useInput' | 'useT
   useResource: unused,
   useToolRoster: unused,
   setPlaceholder: () => undefined,
+  registerActivation: () => () => undefined,
   registerSubmitInterceptor: () => () => undefined,
   useRemoteAccess: () => true,
   useAccess: () => true,

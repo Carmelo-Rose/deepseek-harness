@@ -1,0 +1,25 @@
+- dialog "Settings":
+  - navigation:
+    - text: Settings
+    - button "General"
+    - button "Shortcuts"
+  - button "Close"
+  - heading "Shortcuts" [level=2]
+  - paragraph: Choose which available tools stay in the composer
+  - list:
+    - listitem:
+      - text: Generate image
+      - switch "Remove Generate image from the composer" [checked]
+    - listitem:
+      - text: Generate video
+      - switch "Pin Generate video to the composer"
+    - listitem:
+      - text: Reverse prompt
+      - switch "Remove Reverse prompt from the composer" [checked]
+    - listitem:
+      - text: Reverse video
+      - switch "Remove Reverse video from the composer" [checked]
+    - listitem:
+      - text: Trim spoken pauses
+      - switch "Pin Trim spoken pauses to the composer"
+  - button "Restore defaults"

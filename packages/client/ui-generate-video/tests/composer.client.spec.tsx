@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Video input validation, mode ownership, and reusable prompt handoff. */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -44,15 +44,21 @@ function harness() {
   const remake = vi.fn(async (_request: ComposerSubmitRequest, _notes: string) => ({ kind: 'success' as const }))
   const imageCount = vi.fn((request: ComposerSubmitRequest) => request.attachmentIds.length)
   const setPlaceholder = vi.fn()
+  let activate: (() => void) | undefined
   const seats: VideoChipProps = {
     ...standard, pickAttachments: vi.fn(), useStore: bindSnapshotSelector(store), actions: store.actions,
     useToolFocus: bindSnapshotSelector(focus),
     useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh['chip.label'] }])),
+    registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
     setFocus: (next) => { focus.set(next) }, setPlaceholder, imageCount, send, remake, t,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
     store, focus, seats, send, remake, imageCount, setPlaceholder, unregister,
+    activate: () => {
+      if (activate === undefined) throw new Error('activation callback not registered')
+      activate()
+    },
     submit: (over: Partial<ComposerSubmitRequest> = {}) => {
       if (interceptor === undefined) throw new Error('input interceptor not mounted')
       return interceptor({ sessionId: sid, text: '纸飞机掠过云层', draftText: '纸飞机掠过云层', references: [],
@@ -62,6 +68,17 @@ function harness() {
 }
 
 describe('video composer', () => {
+  it('registers the same direct-video activation used by the idle chip', async () => {
+    const h = harness()
+    h.focus.set(null)
+    render(<VideoChip {...h.seats} />)
+
+    act(() => { h.activate() })
+
+    expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
+    await waitFor(() => { expect(screen.getByRole('button', { name: '退出生成视频模式' })).toBeTruthy() })
+  })
+
   it('checks the current focus before invoking a captured video handler, even before React updates', async () => {
     const focus = createSnapshotStore<string | null>(VIDEO_TOOL_ID)
     let registered: ComposerSubmitInterceptor | undefined

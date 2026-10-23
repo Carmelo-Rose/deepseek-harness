@@ -13,9 +13,8 @@
 - button "Add"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Turn on generate-image mode": Generate image
-- button "Open video generation": Generate video Beta
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
-- button "Trim spoken pauses"
+- button "More"
 - button "Select model, current DeepSeek-V4-Flash"
 - button "Send message" [disabled]
