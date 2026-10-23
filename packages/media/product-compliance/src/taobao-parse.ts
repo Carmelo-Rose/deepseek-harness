@@ -112,7 +112,8 @@ export function parseTaobaoData(payloads: readonly unknown[], dom: TaobaoDom, ma
   const complete = { title: false, main: false, sku: false, detail: false }
 
   const addText = (part: CompliancePart, value: string, location: string): void => {
-    const clean = value.trim()
+    // Icon-font glyphs (private use area) and zero-width marks render as garbage for the model and read as typos.
+    const clean = value.replace(/[\u{E000}-\u{F8FF}\u{FFFD}\u200B-\u200D\uFEFF]/gu, '').trim()
     const key = `${part}\n${location}\n${clean}`
     if (clean === '' || seenTexts.has(key)) return
     if (images.length + texts.length >= maxAssets) { truncated = true; return }

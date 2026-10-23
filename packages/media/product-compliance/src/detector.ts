@@ -21,13 +21,13 @@ const recognitionSchema = z.object({
     kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']), description: z.string(), box: boxSchema.optional(),
   }).strict()).max(1000),
 }).strict()
-const assessmentSchema = z.object({
-  findings: z.array(z.object({
-    ruleId: z.string().refine(id => COMPLIANCE_RULES.some(rule => rule.id === id)),
-    status: z.enum(['issue', 'suspected', 'needs-evidence']), assetId: z.string().nullable(),
-    quote: z.string(), location: z.string(), summary: z.string(), suggestion: z.string(), box: boxSchema.optional(),
-  }).strict().refine(item => item.status === 'needs-evidence' || item.quote.trim() !== '', '问题缺少可定位证据')).max(1000),
-}).strict()
+const findingSchema = z.object({
+  ruleId: z.string().refine(id => COMPLIANCE_RULES.some(rule => rule.id === id)),
+  status: z.enum(['issue', 'suspected', 'needs-evidence']), assetId: z.string().nullable(),
+  quote: z.string(), location: z.string(), summary: z.string(), suggestion: z.string(), box: boxSchema.optional(),
+}).strict().refine(item => item.status === 'needs-evidence' || item.quote.trim() !== '', '问题缺少可定位证据')
+// Findings are validated one by one so a single malformed item cannot void the others.
+const assessmentSchema = z.object({ findings: z.array(z.unknown()).max(1000) }).strict()
 const choiceSchema = z.object({
   message: z.object({ content: z.union([z.string(), z.array(z.object({ type: z.literal('text'), text: z.string() }))]) }),
   finish_reason: z.string().nullish(),
@@ -233,7 +233,7 @@ function ownedBrandOnly(value: string): boolean {
 }
 
 function constrainedFinding(
-  candidate: z.infer<typeof assessmentSchema>['findings'][number], product: ComplianceProduct,
+  candidate: z.infer<typeof findingSchema>, product: ComplianceProduct,
   recognition: ReadonlyMap<string, ComplianceCachedRecognition>,
 ): ComplianceFinding | undefined {
   if (candidate.ruleId === 'other-brand' && candidate.quote.trim() !== '' && ownedBrandOnly(candidate.quote)) return undefined
@@ -305,9 +305,9 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       if (userText.length > options.limits.maxTextCharacters) throw new Error('商品文字总量超限')
       const result = assessmentSchema.parse(await completion('assess', COMPLIANCE_ASSESSMENT_INSTRUCTION + '\n规则：' + JSON.stringify(COMPLIANCE_RULES), userText, [], options))
       let dropped = 0
-      for (const candidate of result.findings) {
+      for (const item of result.findings) {
         try {
-          const finding = constrainedFinding(candidate, product, recognition)
+          const finding = constrainedFinding(findingSchema.parse(item), product, recognition)
           if (finding !== undefined) findings.push(finding)
         } catch (error) {
           // One unverifiable observation is discarded; the verified ones still stand.

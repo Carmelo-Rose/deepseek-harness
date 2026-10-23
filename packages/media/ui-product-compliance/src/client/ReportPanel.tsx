@@ -137,7 +137,7 @@ function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, 
         <li data-row="out"><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t('rowOutOfScope')}</span>
           <span className={css.rowResult}>{t('outOfScope')}</span></li>
       </ul>}
-      {notes.length > 0 && <div className={css.uncheckedNotes}><strong>{t('uncheckedTitle')}</strong><ul>{notes.map(note => <li key={note}>{note}</li>)}</ul></div>}
+      {(product.state === 'completed' || product.state === 'failed') && notes.length > 0 && <div className={css.uncheckedNotes}><strong>{t('uncheckedTitle')}</strong><ul>{notes.map(note => <li key={note}>{note}</li>)}</ul></div>}
       <div className={css.actions}>
         {source !== undefined && <a href={source} target="_blank" rel="noreferrer">{t('source')}</a>}
         {product.state === 'completed' && <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button>}
