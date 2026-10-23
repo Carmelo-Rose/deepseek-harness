@@ -46,7 +46,7 @@ export interface ComplianceModelInput {
   readonly id: string
   readonly phase: 'recognize' | 'assess'
   readonly rulesVersion: string
-  readonly model: { readonly baseUrl: string; readonly model: string; readonly timeoutMs: number; readonly maxTokens: number }
+  readonly model: { readonly baseUrl: string; readonly model: string; readonly timeoutMs: number; readonly maxTokens: number; readonly disableThinking?: boolean }
   /** Earlier audit records omit this field; absence does not imply a response mode. */
   readonly responseFormat?: { readonly type: 'json_object' } | undefined
   readonly system: string
@@ -65,6 +65,8 @@ export interface ComplianceDetectorOptions {
     readonly model: string
     readonly timeoutMs: number
     readonly maxTokens: number
+    /** Send thinking:{type:'disabled'} so a reasoning model cannot spend the whole answer budget thinking. */
+    readonly disableThinking?: boolean
   }
   readonly cache: Map<string, ComplianceCachedRecognition>
   /**
@@ -87,8 +89,19 @@ function unchecked(asset: ComplianceAsset | undefined, summary: string): Complia
     evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: '', location: asset?.relativePath ?? '商品图文' } }
 }
 
-function assertBox(box: ComplianceBox, width: number, height: number): boolean {
-  return box.x + box.width <= width && box.y + box.height <= height
+/**
+ * Clip a model-reported box to the tile it describes; a box that falls entirely outside is dropped.
+ * @param box - reported rectangle in tile pixels.
+ * @param width - tile width.
+ * @param height - tile height.
+ * @returns the clipped rectangle, or undefined.
+ */
+function clipBox(box: ComplianceBox, width: number, height: number): ComplianceBox | undefined {
+  const x = Math.max(0, Math.min(box.x, width))
+  const y = Math.max(0, Math.min(box.y, height))
+  const right = Math.min(width, box.x + box.width)
+  const bottom = Math.min(height, box.y + box.height)
+  return right - x >= 1 && bottom - y >= 1 ? { x, y, width: right - x, height: bottom - y } : undefined
 }
 
 /**
@@ -148,9 +161,10 @@ async function completion(
   options: ComplianceDetectorOptions,
 ): Promise<unknown> {
   options.signal.throwIfAborted()
-  const { baseUrl, model, timeoutMs, maxTokens } = options.model
+  const { baseUrl, model, timeoutMs, maxTokens, disableThinking } = options.model
   const input = {
-    id: randomUUID(), phase, rulesVersion: RULES_VERSION, model: { baseUrl, model, timeoutMs, maxTokens }, system, userText,
+    id: randomUUID(), phase, rulesVersion: RULES_VERSION,
+    model: { baseUrl, model, timeoutMs, maxTokens, ...(disableThinking === true ? { disableThinking } : {}) }, system, userText,
     responseFormat: { type: 'json_object' },
     images: images.map(({ file, mediaType, box }) => ({ file, mediaType, box })),
   } satisfies ComplianceModelInput
@@ -160,7 +174,8 @@ async function completion(
   const response = await fetch(baseUrl.replace(/\/+$/u, '') + '/chat/completions', {
     method: 'POST', redirect: 'error', signal,
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + options.model.apiKey },
-    body: JSON.stringify({ model, max_tokens: maxTokens, response_format: input.responseFormat, messages: [
+    body: JSON.stringify({ model, max_tokens: maxTokens, response_format: input.responseFormat,
+      ...(disableThinking === true ? { thinking: { type: 'disabled' } } : {}), messages: [
       { role: 'system', content: system },
       { role: 'user', content: [
         { type: 'text', text: userText },
@@ -202,11 +217,10 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
     textLength += answer.text.length + answer.observations.reduce((sum, observation) => sum + observation.description.length, 0)
     if (textLength > options.limits.maxTextCharacters) throw new Error('图片识别文字超限')
     text.push(answer.text)
-    for (const observation of answer.observations) {
-      if (observation.box !== undefined && !assertBox(observation.box, box.width, box.height)) throw new Error('识别坐标超出图片')
-      observations.push({ ...observation, ...(observation.box === undefined ? {} : { box: {
-        ...observation.box, x: observation.box.x + box.x, y: observation.box.y + box.y,
-      } }) })
+    for (const { box: reported, ...observation } of answer.observations) {
+      // A slightly oversized box still locates the observation; only the coordinates are clipped.
+      const clipped = reported === undefined ? undefined : clipBox(reported, box.width, box.height)
+      observations.push({ ...observation, ...(clipped === undefined ? {} : { box: { ...clipped, x: clipped.x + box.x, y: clipped.y + box.y } }) })
     }
   }
   const value = { text: [...new Set(text)].join('\n'), observations }
@@ -290,10 +304,18 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       const userText = JSON.stringify({ product: product.name, coverage: product.coverage, assets: admitted })
       if (userText.length > options.limits.maxTextCharacters) throw new Error('商品文字总量超限')
       const result = assessmentSchema.parse(await completion('assess', COMPLIANCE_ASSESSMENT_INSTRUCTION + '\n规则：' + JSON.stringify(COMPLIANCE_RULES), userText, [], options))
+      let dropped = 0
       for (const candidate of result.findings) {
-        const finding = constrainedFinding(candidate, product, recognition)
-        if (finding !== undefined) findings.push(finding)
+        try {
+          const finding = constrainedFinding(candidate, product, recognition)
+          if (finding !== undefined) findings.push(finding)
+        } catch (error) {
+          // One unverifiable observation is discarded; the verified ones still stand.
+          void error
+          dropped += 1
+        }
       }
+      if (dropped > 0) findings.push(unchecked(undefined, `有 ${dropped} 条模型结论在素材中找不到对应原文或位置，已丢弃，相关内容请人工复核`))
     } catch (error) {
       options.signal.throwIfAborted()
       if (error instanceof AuditFailure) throw error

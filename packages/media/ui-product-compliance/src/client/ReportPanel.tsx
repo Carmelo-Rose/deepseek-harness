@@ -128,7 +128,7 @@ function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, 
       {(product.state === 'queued' || product.state === 'running') && <p className={css.hint} role="status">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</p>}
       {product.state === 'completed' && covered !== '' && <p className={css.hint}>{t('coveredLine', { parts: covered })}</p>}
       {fixes.map(finding => <FixCard key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
-      {product.state !== 'failed' && <ul className={css.sheet} aria-label={t('sheetTitle')}>
+      {product.state === 'completed' && <ul className={css.sheet} aria-label={t('sheetTitle')}>
         {rows.map(row => <SheetRow key={row.row.key} product={product} result={row} onPreview={onPreview} t={t} />)}
         {extra.map(finding => <li key={finding.id} data-row={finding.status === 'issue' ? 'fix' : 'confirm'}>
           <span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t('rowOther')}</span>

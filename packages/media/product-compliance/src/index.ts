@@ -744,14 +744,15 @@ export class ProductCompliance extends TypertRemoteService {
               report = await this.updateProduct(report, index, product)
               report = { ...report, state: 'awaiting-user', updatedAt: Date.now() }
               await this.saveAndPublish(agent.session, report)
-              return { status: 'completed', result: `商品违禁检测报告 ${id} 需要完成淘宝登录或验证；完成后继续该报告，不要重新提交批次。` }
+              return { status: 'completed', result: `商品违禁检测报告 ${id} 暂停：淘宝要求登录或验证。用户已在对话卡片和右侧结果页看到“扫码登录”按钮，登录后会自动继续。请只用一句话提醒用户扫码，不要重新提交批次，也不要展开分析。` }
             }
           }
           const productId = product.id
           const inspected = await inspectProduct(product, {
             io: this.io(), limits: this.settings.limits, signal, cache,
             model: { baseUrl: this.settings.visionBaseUrl, apiKey, model: this.settings.visionModel,
-              timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens },
+              timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
+              ...(this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
             beforeModel: async (input) => {
               signal.throwIfAborted()
               agent.session.append('productCompliance/model-input', { reportId: id, productId, input })
@@ -775,7 +776,7 @@ export class ProductCompliance extends TypertRemoteService {
       const complete = report.products.every(product => product.state === 'completed')
       report = { ...report, state: complete ? 'completed' : 'failed', updatedAt: Date.now() }
       await this.saveAndPublish(agent.session, report)
-      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已生成，共 ${report.products.length} 个商品。使用 product_compliance_report 读取问题和未检测项；报告保留不代表全部内容通过。` }
+      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已完成，共 ${report.products.length} 个商品。结论、要改的问题和失败原因已在对话卡片和右侧结果页展示给用户。请只用一句话告诉用户去看结果，不要复述或分析报告内容；用户追问时再用 product_compliance_report 读取。` }
     } catch (error) {
       // Shutdown keeps the last committed result; reopening marks running reports interrupted.
       if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }

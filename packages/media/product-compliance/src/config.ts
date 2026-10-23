@@ -27,6 +27,8 @@ export interface Config {
   visionTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
+  /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
+  visionDisableThinking: boolean
   /** DevTools URL of the one logged-in Chrome shared by every tenant; preferred over a private profile. */
   browserCdpUrl?: string
   /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
@@ -53,6 +55,7 @@ export const Config: Schema<Config> = z.object({
   visionApiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
   visionTimeoutMs: z.number().min(1000).default(90_000),
   visionMaxTokens: z.number().min(256).default(8192),
+  visionDisableThinking: z.boolean().default(false),
   browserCdpUrl: z.string(),
   browserProfileDir: z.string(),
   browserAllowFakeIp: z.boolean().default(false),
