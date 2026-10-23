@@ -28,7 +28,7 @@ baseline: false
 changes:
   - root: "event:productCompliance/model-input"
     previous: null
-    after: "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa"
+    after: "fdd5284a9862d8739149a05c9da161984c5f2e0eb3047fbac0706b3aff9408b6"
     decision: same-version
   - root: "event:productCompliance/model-output"
     previous: null
@@ -48,7 +48,7 @@ Existing records remain valid. Within inspection input audits, responseFormat an
 <a id="verification"></a>
 ## Verification
 
-pnpm exec vitest run packages/media/product-compliance/tests: 211 passed, 2 skipped. pnpm exec vitest run packages/media/ui-product-compliance/tests: 84 passed. pnpm run build:check: host and client aggregates passed. TypeScript SDK product-compliance projection: 2 passed. Python SDK product-compliance projection: 2 passed. pnpm run verify-persistence-changes and pnpm run verify-config-catalog passed after recording.
+pnpm exec vitest run packages/media/product-compliance/tests: 280 passed, 1 skipped. pnpm exec vitest run packages/media/ui-product-compliance/tests: 113 passed. pnpm run build:check: host and client aggregates passed. Detector assertions confirm the field is absent by default and that the enabled request body matches its persisted input audit. TypeScript SDK product-compliance projection: 2 passed. Python SDK product-compliance projection: 2 passed. pnpm run verify-persistence-changes and pnpm run verify-config-catalog passed after recording.
 
 <a id="dev-note"></a>
 ## Dev Note

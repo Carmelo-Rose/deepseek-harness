@@ -776,6 +776,39 @@ describe('inspection browser ownership at the service', () => {
     expect((await ctx.productCompliance.report(agent, { reportId: waitingOther.id })).state).toBe('cancelled')
   })
 
+  it('replaces prior collection failure state on retry and clears it while awaiting login', async () => {
+    const path = await root()
+    const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx)
+    const collect = vi.spyOn(TaobaoCollector.prototype, 'collect').mockRejectedValue(new TaobaoCollectorError('browser-operation'))
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+
+    const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const current = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+      expect(current.products[0]?.state).toBe('failed')
+      expect(current.products[0]?.error).toBe(complianceFailureReason(new TaobaoCollectorError('browser-operation')))
+      const resumed = await ctx.productCompliance.resume(agent, { reportId: started.reportId })
+      await ctx.jobs.wait(JobId(resumed.jobId), 10_000, agent.id)
+    }
+
+    const failed = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    const failedProduct = failed.products[0]
+    expect(failedProduct?.state).toBe('failed')
+    expect(failedProduct?.error).toBe(complianceFailureReason(new TaobaoCollectorError('browser-operation')))
+    expect(failedProduct?.findings).toEqual([])
+
+    collect.mockResolvedValue({ ...collected, requiresLogin: true })
+    const waiting = await ctx.productCompliance.resume(agent, { reportId: started.reportId })
+    await ctx.jobs.wait(JobId(waiting.jobId), 10_000, agent.id)
+    const awaitingUser = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    expect(awaitingUser.state).toBe('awaiting-user')
+    expect(awaitingUser.products[0]).not.toHaveProperty('error')
+    expect(awaitingUser.products[0]?.findings.some(finding => finding.ruleId === 'coverage' && finding.status === 'unchecked')).toBe(false)
+  })
+
   it('admits only one of two distinct simultaneous browser batches', async () => {
     const path = await root()
     const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
@@ -792,7 +825,12 @@ describe('inspection browser ownership at the service', () => {
     await ctx.productCompliance.cancel(agent, { reportId: success.value.reportId })
   })
 
-  it.each([new ComplianceSourceError('Source incomplete'), new Error('/private/login/path')])('retains safe unchecked evidence when collection fails (%s)', async (error) => {
+  it.each([
+    { error: new ComplianceSourceError('Source incomplete'), expected: '素材读取失败，请检查共享盘连接后重试' },
+    { error: new Error('https://login.taobao.com/private/path?cookie=fixture-secret'), expected: '检测过程出错，请重试；多次失败请联系管理员查看日志' },
+    { error: new TaobaoCollectorError('browser-unavailable'), expected: '连不上服务机上的淘宝浏览器，请联系管理员启动它' },
+    { error: new TaobaoCollectorError('browser-operation'), expected: '打开商品页面失败，可能是网络问题或淘宝页面改版，请重试' },
+  ])('retains safe localized unchecked evidence when collection fails ($expected)', async ({ error, expected }) => {
     const path = await root()
     const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
     const agent = await owner(ctx)
@@ -805,7 +843,7 @@ describe('inspection browser ownership at the service', () => {
     expect(report.products[0]?.state).toBe('failed')
     expect(report.products[0]?.findings).toEqual([])
     expect(JSON.stringify(report)).not.toContain('/private/login/path')
-    expect(report.products[0]?.error).toBe(error instanceof ComplianceSourceError
-      ? '素材读取失败，请检查共享盘连接后重试' : '检测过程出错，请重试；多次失败请联系管理员查看日志')
+    expect(JSON.stringify(report)).not.toContain('fixture-secret')
+    expect(report.products[0]?.error).toBe(expected)
   })
 })

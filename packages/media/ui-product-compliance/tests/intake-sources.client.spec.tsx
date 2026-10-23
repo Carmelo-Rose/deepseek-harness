@@ -194,7 +194,7 @@ describe('intake routes beyond pasted links', () => {
     expect(await screen.findByText('图片无法读取')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: t('previewAgain') }))
     await waitFor(() => { expect(screen.getAllByText(t('nextEmptyPreview')).length).toBeGreaterThan(1) })
-    expect(screen.getByLabelText(t('confirmGrouping')).disabled).toBe(true)
+    expect((screen.getByLabelText(t('confirmGrouping')) as HTMLInputElement).disabled).toBe(true)
     expect(screen.getByRole('button', { name: t('previewAgain') })).toBeTruthy()
   })
 
@@ -330,7 +330,7 @@ describe('intake routes beyond pasted links', () => {
     const currentDropZone = screen.getByRole('group', { name: t('drop') })
     const slowFolder ={ isFile: false, isDirectory: true, name: 'P6', createReader: () => ({ readEntries: (resolve: (batch: unknown[]) => void) => { release = () => { resolve([]) } } }) }
     fireEvent.drop(currentDropZone, { dataTransfer: { items: [{ kind: 'file', webkitGetAsEntry: () => slowFolder }], files: [] } })
-    expect(screen.getByRole('button', { name: t('previewAgain') }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: t('previewAgain') }).disabled).toBe(true)
     release()
     await waitFor(() => { expect(screen.getByRole('button', { name: t('preview') })).toBeTruthy() })
   })

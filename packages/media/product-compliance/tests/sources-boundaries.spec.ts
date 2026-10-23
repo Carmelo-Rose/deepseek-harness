@@ -10,19 +10,23 @@ const filesystem = vi.hoisted(() => ({
   streamBytes: 1, declaredBytes: 1, names: ['a.txt'],
 }))
 
+vi.mock('node:fs', async original => ({
+  ...await original<typeof import('node:fs')>(),
+  realpath: vi.fn((path: string, callback: (error: null, result: string) => void) => {
+    filesystem.realpaths++
+    const result = filesystem.defect === 'directory-moved' && filesystem.realpaths === 3 ? filesystem.outside
+      : filesystem.defect === 'file-escaped' && path.endsWith('a.txt') ? join(filesystem.outside, 'a.txt')
+        : filesystem.defect === 'final-path' && filesystem.realpaths === 5 ? join(filesystem.root, 'other.txt') : path
+    callback(null, result)
+  }),
+}))
+
 vi.mock('node:fs/promises', () => {
   const stats = (file = true, symbolic = false, dev = 1, ino = 1) => ({
     isFile: () => file, isDirectory: () => !file && !symbolic, isSymbolicLink: () => symbolic,
     dev, ino, size: filesystem.declaredBytes,
   })
   return {
-    realpath: vi.fn(async (path: string) => {
-      filesystem.realpaths++
-      if (filesystem.defect === 'directory-moved' && filesystem.realpaths === 3) return filesystem.outside
-      if (filesystem.defect === 'file-escaped' && path.endsWith('a.txt')) return join(filesystem.outside, 'a.txt')
-      if (filesystem.defect === 'final-path' && filesystem.realpaths === 5) return join(filesystem.root, 'other.txt')
-      return path
-    }),
     lstat: vi.fn(async (path: string) => {
       if (path === filesystem.root) return stats(false)
       filesystem.lstats++

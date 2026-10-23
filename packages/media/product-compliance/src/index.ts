@@ -644,6 +644,7 @@ export class ProductCompliance extends TypertRemoteService {
       onError: (error) => { this.ctx.logger('productCompliance').warn('Taobao browser operation failed', describe(error)) },
       ...(this.settings.browserExecutablePath === undefined ? {} : { executablePath: this.settings.browserExecutablePath }),
       timeoutMs: this.settings.visionTimeoutMs, settleMs: this.settings.browserSettleMs,
+      dnsServers: this.settings.browserDnsServers,
       maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
       maxImagePixels: this.settings.limits.maxImagePixels,
       maxAssets: this.settings.limits.maxFiles, controlLeaseMs: this.settings.browserControlLeaseMs,
@@ -732,7 +733,12 @@ export class ProductCompliance extends TypertRemoteService {
         let product = report.products[index]
         if (product === undefined || product.state === 'completed') continue
         job.updateProgress(`${index + 1}/${report.products.length} · ${product.name}`)
-        product = { ...product, state: 'running' }
+        const { error: previousError, ...retryable } = product
+        product = {
+          ...retryable, state: 'running',
+          findings: previousError === undefined ? product.findings : product.findings.filter(finding =>
+            finding.ruleId !== 'coverage' || finding.status !== 'unchecked' || finding.summary !== previousError),
+        }
         report = await this.updateProduct(report, index, product)
         try {
           if (product.sourceUrl !== undefined) {

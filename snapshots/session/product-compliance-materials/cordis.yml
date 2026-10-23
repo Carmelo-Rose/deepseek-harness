@@ -86,6 +86,7 @@
         visionBaseUrl: https://product-compliance.snapshot.invalid/v1
         visionModel: compliance-fixture
         visionApiKeyEnv: COMPLIANCE_SNAPSHOT_VISION_KEY
+        visionDisableThinking: true
         roots:
           - id: fixture-source
             label: Fixture materials

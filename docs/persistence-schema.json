@@ -14288,7 +14288,7 @@
       "kind": "event",
       "event": "productCompliance/model-input",
       "surface": false,
-      "digest": "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa",
+      "digest": "fdd5284a9862d8739149a05c9da161984c5f2e0eb3047fbac0706b3aff9408b6",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14302,7 +14302,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 16,
+                "type": 18,
                 "optional": true
               },
               {
@@ -14317,7 +14317,7 @@
               },
               {
                 "name": "type",
-                "type": 17,
+                "type": 19,
                 "optional": false
               }
             ],
@@ -14381,6 +14381,11 @@
                 "name": "system",
                 "type": 3,
                 "optional": false
+              },
+              {
+                "name": "thinking",
+                "type": 16,
+                "optional": true
               },
               {
                 "name": "userText",
@@ -14534,6 +14539,21 @@
           {
             "kind": "literal",
             "value": "json_object"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "type": 17,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "disabled"
           },
           {
             "kind": "literal",
@@ -28250,6 +28270,15 @@
       ]
     },
     {
+      "digest": "2ade73d1866fee4c5b855e99a94fa2a0f857c8e711cb96fabfaa9d04a2ccfba5",
+      "names": [
+        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
+      ],
+      "sources": [
+        "packages/media/product-compliance/src/detector.ts:60"
+      ]
+    },
+    {
       "digest": "2aed07493b1c65b6d00de5586da1e743cf501684b9ad43a1765fb4007d4ea456",
       "names": [],
       "sources": []
@@ -28467,6 +28496,7 @@
       "digest": "37ff65426bcf130f045d3a59ef2a4648eb170cd30280cbd024108a2e9b4401d1",
       "names": [],
       "sources": [
+        "packages/media/product-compliance/src/detector.ts:68",
         "packages/web/web-search-deepseek/src/provider.ts:82"
       ]
     },
@@ -28601,13 +28631,6 @@
       ],
       "sources": [
         "packages/feedback/message-feedback/src/types.ts:20"
-      ]
-    },
-    {
-      "digest": "3ddba89cbe0659a70ef6b0327666d7060b6063664e018f2289c334a4a44f70f6",
-      "names": [],
-      "sources": [
-        "packages/media/product-compliance/src/index.ts:48"
       ]
     },
     {
@@ -28862,6 +28885,13 @@
       ],
       "sources": [
         "packages/llm/llm/src/message.ts:173"
+      ]
+    },
+    {
+      "digest": "4b5e23d7dc8cad50da3d227583b885ce79a47d9831f69ee02ac5ed0ec3e2685e",
+      "names": [],
+      "sources": [
+        "packages/media/product-compliance/src/index.ts:48"
       ]
     },
     {
@@ -29423,7 +29453,7 @@
       "digest": "6652af3bbbafc7805f0d06abd14b4aba5c4639337d1d3043c20b158ac2f20355",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:69"
+        "packages/media/product-compliance/src/detector.ts:71"
       ]
     },
     {
@@ -29779,11 +29809,6 @@
     },
     {
       "digest": "7af85bf70d4eafce63e739adae38ea85501e68df3a0e22f97f3a0be90fd9e4cb",
-      "names": [],
-      "sources": []
-    },
-    {
-      "digest": "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa",
       "names": [],
       "sources": []
     },
@@ -30471,15 +30496,6 @@
       "digest": "a064236d3f818b0dbb7607e54e18478972d8d0f0afb40fcd2449d50136f45a4f",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "a08fdb1718d2f1e53f3f4e8c6d0634878292f1972831f1bab5761067b79c5e7e",
-      "names": [
-        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
-      ],
-      "sources": [
-        "packages/media/product-compliance/src/detector.ts:60"
-      ]
     },
     {
       "digest": "a0a2e5c42e1c929445ecd1cd70f49be6b66441894ec72c08e8ae332821d4a3cb",
@@ -32214,6 +32230,11 @@
     },
     {
       "digest": "fdbe9fe61f1a2fe284c6fe74063f5d0871d7a522412c2225b594fcb824d4151c",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "fdd5284a9862d8739149a05c9da161984c5f2e0eb3047fbac0706b3aff9408b6",
       "names": [],
       "sources": []
     },

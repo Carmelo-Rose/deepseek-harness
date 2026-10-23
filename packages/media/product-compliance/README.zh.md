@@ -35,6 +35,7 @@ kind: "package-reference"
 | `browserCdpUrl` | 省略 | 各租户共用、已登录 Chrome 的 DevTools 地址；优先于私有配置目录。 |
 | `browserProfileDir` | 省略 | 检测浏览器后备使用的租户私有绝对目录。 |
 | `browserAllowFakeIp` | `false` | 接受 TUN 代理为白名单淘宝域名返回的 fake-ip DNS 地址（`198.18.0.0/15`）。 |
+| `browserDnsServers` | `[]` | 淘宝请求可选的 DNS 服务器 IP。配置后每个请求仅解析 IPv4 A 记录；空列表使用操作系统解析器。仍会检查公网地址并将请求固定到已验证地址。此设置不会更改系统 DNS 或代理配置。 |
 | `limits` | Loader 默认值 | 文件数、商品数、字节、文本、像素及图片重叠分块限制。 |
 
 全部字段见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-product-compliance)。所有 Remote 操作按 Agent 寻址。上传回执和会话附件只在接收 Agent 下解析；报告及证据读取还需匹配报告所属的原始会话。没有文件名的会话图片会获得安全的显示名称，并保留附件标识。
@@ -45,9 +46,9 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-上传、安全 ZIP 展开和共享盘只读快照共用素材解析器。原始文件与模型图片分块保存为不可变附件。同批图片识别可以复用，每个商品仍结合自己的上下文单独判断。报告保存在 `product_compliance` 存储域。实际模型输入先写入并刷新会话，再发送请求；原始答复单独保留。没有活动执行或启动操作的报告显示为中断，存储恢复后也可继续；继续只检查未完成商品，并保留已提交结果。启动准备过程中取消会阻止后台任务启动。
+上传、安全 ZIP 展开和共享盘只读快照共用素材解析器。原始文件与模型图片分块保存为不可变附件。同批图片识别可以复用，每个商品仍结合自己的上下文单独判断。报告保存在 `product_compliance` 存储域。实际模型输入先写入并刷新会话，再发送请求；原始答复单独保留。启用 `visionDisableThinking` 时，记录的输入会包含与实际请求相同的 thinking 选项。没有活动执行或启动操作的报告显示为中断，存储恢复后也可继续；继续只检查未完成商品，并保留已提交结果。启动准备过程中取消会阻止后台任务启动。
 
-各租户共用 Chrome 保存登录状态；未配置 `browserCdpUrl` 时改用租户私有的持久化配置目录。同一时间只允许一个报告或登录窗口导航并接收输入。因淘宝验证暂停的批次会释放浏览器：`productCompliance/account` 返回共用账号是否已登录，报告之外打开的登录窗口供操作员扫码，登录后批次继续。人工登录采用临时二进制画面与枚举输入操作；密码、验证码、Cookie 和登录截图不进入检测事件、附件和报告。来源导航与浏览器下载拒绝访问私有网络地址。
+各租户共用 Chrome 保存登录状态；未配置 `browserCdpUrl` 时改用租户私有的持久化配置目录。采集排除账号、联系方式和店铺促销字段。同一时间只允许一个报告或登录窗口导航并接收输入。因淘宝验证暂停的批次会释放浏览器：`productCompliance/account` 返回共用账号是否已登录，报告之外打开的登录窗口供操作员扫码，登录后批次继续。人工登录采用临时二进制画面与枚举输入操作；密码、验证码、Cookie 和登录截图不进入检测事件、附件和报告。来源导航与浏览器下载拒绝访问私有网络地址。
 
 </details>
 
@@ -67,7 +68,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-配置的检测模型收到版本化内容规则，以及所选商品文字或图片分块。其 OpenAI 兼容端点必须支持 JSON 对象响应模式，该模式会保存在输入审计中。识别结果可保留带原图坐标的文字观察；无效答复和无法定位的证据仍标为未检测。`productCompliance/model-input` 和 `productCompliance/model-output` 记录这些外部调用，不作为普通会话消息。登录交互不进入模型请求。主会话模型通过[检测工具](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-compliance)读取结果。
+配置的检测模型收到版本化内容规则，以及所选商品文字或图片分块。其 OpenAI 兼容端点必须支持 JSON 对象响应模式，该模式会保存在输入审计中。启用 `visionDisableThinking` 时，请求会附带禁用推理的选项，且审计记录会保留该选项。识别结果可保留带原图坐标的文字观察；文字引文会按原文行核对，跨相邻 TXT/MD 行时保留换行符，缺失业务记录时不引用素材。无效答复和无法定位的证据仍标为未检测。`productCompliance/model-input` 和 `productCompliance/model-output` 记录这些外部调用，不作为普通会话消息。登录交互不进入模型请求。主会话模型通过[检测工具](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-compliance)读取结果。
 
 #### Token effect
 

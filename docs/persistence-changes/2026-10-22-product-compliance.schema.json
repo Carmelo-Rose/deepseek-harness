@@ -6,7 +6,7 @@
       "kind": "event",
       "event": "productCompliance/model-input",
       "surface": false,
-      "digest": "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa",
+      "digest": "fdd5284a9862d8739149a05c9da161984c5f2e0eb3047fbac0706b3aff9408b6",
       "schema": {
         "root": 0,
         "nodes": [
@@ -20,7 +20,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 16,
+                "type": 18,
                 "optional": true
               },
               {
@@ -35,7 +35,7 @@
               },
               {
                 "name": "type",
-                "type": 17,
+                "type": 19,
                 "optional": false
               }
             ],
@@ -99,6 +99,11 @@
                 "name": "system",
                 "type": 3,
                 "optional": false
+              },
+              {
+                "name": "thinking",
+                "type": 16,
+                "optional": true
               },
               {
                 "name": "userText",
@@ -252,6 +257,21 @@
           {
             "kind": "literal",
             "value": "json_object"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "type": 17,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "disabled"
           },
           {
             "kind": "literal",

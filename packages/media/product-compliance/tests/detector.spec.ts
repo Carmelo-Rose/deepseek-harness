@@ -73,7 +73,17 @@ function options(url: string, io = memoryIo()): ComplianceDetectorOptions {
     cache: new Map(), beforeModel: async () => {} }
 }
 
-function finding(ruleId: string, quote: string, status: 'issue' | 'suspected' | 'needs-evidence' = 'issue'): object {
+function finding(
+  ruleId: string, quote: string, status: 'issue' | 'suspected' | 'needs-evidence' = 'issue',
+): {
+  ruleId: string
+  status: 'issue' | 'suspected' | 'needs-evidence'
+  assetId: string | null
+  quote: string
+  location: string
+  summary: string
+  suggestion: string
+} {
   return { ruleId, status, assetId: 'text', quote, location: 'L1', summary: `${quote}需要检查`, suggestion: '核实后修改' }
 }
 
@@ -114,14 +124,70 @@ describe('compliance detector', () => {
       expect(result.state).toBe('completed')
       expect(result.findings.find(item => item.ruleId === 'other-brand')?.evidence.box).toEqual(box)
       expect(inputs.map(input => input.phase)).toEqual(['recognize', 'assess'])
+      expect(inputs[0]?.userText).toContain('x+width<=10、y+height<=10')
       expect(inputs.map(input => input.responseFormat)).toEqual([{ type: 'json_object' }, { type: 'json_object' }])
+      expect(inputs.every(input => !('thinking' in input))).toBe(true)
       const requests = model.requests.map((request): unknown => JSON.parse(request))
       for (const [index, input] of inputs.entries()) {
         expect(requests[index]).toMatchObject({
           model: input.model.model, max_tokens: input.model.maxTokens, response_format: input.responseFormat,
         })
+        expect(requests[index]).not.toHaveProperty('thinking')
       }
       expect(JSON.stringify(inputs)).not.toContain('SECRET-KEY-SENTINEL')
+    } finally { await model.close() }
+  })
+
+  it('audits disabled provider thinking exactly when it is sent', async () => {
+    const model = await modelFixture([{ findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const settings = options(model.url)
+      const result = await inspectProduct(textProduct(), {
+        ...settings,
+        model: { ...settings.model, disableThinking: true },
+        beforeModel: async (input) => { inputs.push(input) },
+      })
+      expect(result.state).toBe('completed')
+      expect(inputs).toHaveLength(1)
+      const input = inputs[0]
+      const request = JSON.parse(model.requests[0] ?? '{}') as { thinking?: unknown }
+      expect(input?.thinking).toEqual({ type: 'disabled' })
+      expect(request.thinking).toEqual(input?.thinking)
+    } finally { await model.close() }
+  })
+
+  it('accepts grounded mixed text and image findings and limits boxes to copied image observations', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'image.png')
+    const imageBox = { x: 1, y: 2, width: 3, height: 4 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [textProduct().assets[0]!, {
+      id: 'image' as ComplianceAssetId, relativePath: '主图.png', part: 'main', kind: 'image', file, width: 10, height: 10,
+    }] }
+    const model = await modelFixture([
+      { text: 'NIKE', observations: [{ kind: 'text', description: 'NIKE', box: imageBox }] },
+      { findings: [
+        { ...finding('other-brand', 'NIKE'), assetId: 'text', location: 'L1' },
+        { ...finding('other-brand', 'NIKE'), assetId: 'image', location: '图片观察', box: imageBox },
+      ] },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.state).toBe('completed')
+      const brandFindings = result.findings.filter(item => item.ruleId === 'other-brand')
+      expect(brandFindings).toHaveLength(2)
+      expect(brandFindings.find(item => item.evidence.assetId === 'text')?.evidence.box).toBeUndefined()
+      expect(brandFindings.find(item => item.evidence.assetId === 'image')?.evidence.box).toEqual(imageBox)
+      const prompt = inputs.find(input => input.phase === 'assess')
+      expect(prompt?.rulesVersion).toBe('miniso-content-2026-10-22.4')
+      expect(prompt?.system).toContain('box仅可用于引用图片素材')
+      expect(prompt?.system).toContain('必须逐字复制')
+      expect(prompt?.system).toContain('纯文字素材和assetId:null必须省略box')
+      expect(prompt?.system).toContain('禁止占位坐标')
+      expect(prompt?.system).not.toContain('"box":')
+      expect(prompt?.system).toContain('不能假设商品品类')
+      expect(prompt?.system).toContain('常见尺码')
     } finally { await model.close() }
   })
 
@@ -380,6 +446,71 @@ describe('compliance detector', () => {
       expect(result.findings).toHaveLength(3)
       expect(result.findings.every(item => item.evidence.assetId === undefined && item.evidence.location === '商品资料')).toBe(true)
     } finally { await model.close() }
+  })
+
+  it('grounds a quote across adjacent text lines and leaves absent records without a source citation', async () => {
+    const first = '材质：纯棉'
+    const second = '材质：涤纶'
+    const candidate = { ...finding('parameter-conflict', `${first}\n${second}`), assetId: 'text', location: 'L1-L2' }
+    const missingRecord = { ...finding('approval-status', '', 'needs-evidence'), assetId: null, location: '商品资料' }
+    const model = await modelFixture([{ findings: [candidate, missingRecord] }])
+    try {
+      const product = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [
+        { text: first, location: 'L1' }, { text: second, location: 'L2' },
+      ] }] }
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.state).toBe('completed')
+      expect(result.findings.find(item => item.ruleId === 'parameter-conflict')).toMatchObject({
+        status: 'issue', evidence: { quote: `${first}\n${second}`, location: 'A/标题.txt · L1-L2' },
+      })
+      const approval = result.findings.find(item => item.ruleId === 'approval-status')
+      expect(approval).toMatchObject({ status: 'needs-evidence', evidence: { quote: '', location: '商品资料' } })
+      expect(approval?.evidence).not.toHaveProperty('assetId')
+    } finally { await model.close() }
+  })
+
+  it('rejects text quotes that remove a source line break or invent an absent-record quote', async () => {
+    const first = '材质：纯棉'
+    const second = '材质：涤纶'
+    const product = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [
+      { text: first, location: 'L1' }, { text: second, location: 'L2' },
+    ] }] }
+    for (const candidate of [
+      { ...finding('parameter-conflict', `${first}${second}`), assetId: 'text', location: 'L1-L2' },
+      { ...finding('approval-status', '没有审批记录', 'needs-evidence'), assetId: 'text', location: 'L1' },
+      { ...finding('approval-status', '没有审批记录', 'needs-evidence'), assetId: null, location: '商品资料' },
+    ]) {
+      const model = await modelFixture([{ findings: [candidate] }])
+      try {
+        const result = await inspectProduct(product, options(model.url))
+        expect(result.state).toBe('completed')
+        expect(result.findings.some(item => item.ruleId === candidate.ruleId && item.evidence.quote === candidate.quote)).toBe(false)
+        expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+      } finally { await model.close() }
+    }
+  })
+
+  it('rejects multi-line quotes when stored text lines are absent or have impossible locations', async () => {
+    const base = textProduct()
+    const quote = '材质：纯棉\n材质：涤纶'
+    const missingTexts: ComplianceProduct = { ...base, assets: [{
+      id: 'text' as ComplianceAssetId, relativePath: 'A/标题.txt', part: 'title', kind: 'text',
+    }] }
+    const firstLine = limits.maxTextCharacters + 2
+    const impossibleLocations: ComplianceProduct = { ...base, assets: [{ ...base.assets[0]!, texts: [
+      { text: '材质：纯棉', location: `L${firstLine}` },
+      { text: '材质：涤纶', location: `L${firstLine + 1}` },
+    ] }] }
+    for (const product of [missingTexts, impossibleLocations]) {
+      const candidate = { ...finding('parameter-conflict', quote), assetId: 'text', location: 'L1-L2' }
+      const model = await modelFixture([{ findings: [candidate] }])
+      try {
+        const result = await inspectProduct(product, options(model.url))
+        expect(result.state).toBe('completed')
+        expect(result.findings.some(item => item.ruleId === 'parameter-conflict' && item.evidence.quote === quote)).toBe(false)
+        expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+      } finally { await model.close() }
+    }
   })
 
   it.each([

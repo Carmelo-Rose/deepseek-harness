@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Browser, BrowserContext, Page, Route } from 'playwright-core'
+import type { Browser, BrowserContext, Frame, Page, Request, Route } from 'playwright-core'
 import sharp from 'sharp'
 import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
@@ -21,6 +21,8 @@ export interface TaobaoCollectorOptions {
   readonly executablePath?: string
   readonly timeoutMs: number
   readonly settleMs: number
+  /** DNS server IPs for Taobao HTTP requests; configured servers resolve IPv4 A records, while omitted or empty uses OS DNS. */
+  readonly dnsServers?: readonly string[] | undefined
   readonly maxFileBytes: number
   readonly maxTotalBytes: number
   readonly maxImagePixels: number
@@ -57,6 +59,19 @@ export const TAOBAO_LOGIN_OWNER = 'taobao-login' as ComplianceReportId
 const SESSION_COOKIES = ['unb', 'cookie17', '_l_g_']
 const PROFILE_MARKER = '.dsh-product-compliance-profile'
 const PROFILE_MARKER_CONTENT = 'dsh-product-compliance-v1\n'
+const challengeHostname = /(?:^|\.)(?:login|passport|auth)\./i
+const challengePath = /(?:^|\/)(?:punish|captcha|login)(?:[/.?]|$)/i
+
+function isChallengeUrl(input: string): boolean {
+  try {
+    const url = new URL(input)
+    if (challengeHostname.test(url.hostname) || challengePath.test(url.pathname)) return true
+  } catch (error) {
+    // Relative frame sources are checked by path below.
+    void error
+  }
+  return challengePath.test(input)
+}
 const imageCandidate = z.object({ url: z.string(), label: z.string() })
 const domSchema = z.object({
   title: z.string(), itemId: z.string(), main: z.array(imageCandidate), sku: z.array(imageCandidate), detail: z.array(imageCandidate),
@@ -85,7 +100,7 @@ const DOM_READ = `(() => {
   const itemId = new URL(canonical, location.href).searchParams.get('id') || '';
   const payloads = [];
   for (const el of Array.from(document.querySelectorAll('script[type="application/json"]')).slice(0, limit)) { if (el.textContent.length <= __TEXT_LIMIT__) payloads.push(el.textContent); }
-  for (const key of ['__INIT_DATA__','__INITIAL_STATE__','__NEXT_DATA__','__APOLLO_STATE__']) { try { const value = JSON.stringify(Reflect.get(window,key)); if (value && value.length <= __TEXT_LIMIT__) payloads.push(value); } catch(error) { void error; } }
+  for (const key of ['__INIT_DATA__','__INITIAL_STATE__','__NEXT_DATA__','__APOLLO_STATE__','__ICE_APP_CONTEXT__']) { try { const value = JSON.stringify(Reflect.get(window,key)); if (value && value.length <= __TEXT_LIMIT__) payloads.push(value); } catch(error) { void error; } }
   const loginUrl = /(?:^|\\.)(?:login|passport|auth)\\./i.test(location.hostname) || /\\/(?:punish|captcha|login)(?:[/.?]|$)/i.test(location.pathname);
   const promptOnly = !title && /扫码登录|短信登录|安全验证|访问验证|拖动滑块|滑动验证|登录后查看|访问异常|访问被拒绝/.test(document.title + ' ' + (document.body?.innerText || '').slice(0,2048));
   const challenge = loginUrl || promptOnly || Array.from(document.querySelectorAll('#nocaptcha,#login-form,#J_LoginBox,[id^="nc_"][id$="wrapper"],iframe[src*="punish"],iframe[src*="login"],iframe[src*="passport"],[class*="baxia"],[class*="Captcha"],[class*="captcha"],[role="dialog"]')).some(el => visible(el) && (/captcha|punish|login|nocaptcha|nc_|baxia|J_LoginBox|passport/.test(el.id + ' ' + el.className + ' ' + (el.getAttribute('src') || '')) || /扫码登录|短信登录|安全验证|拖动滑块|滑动验证/.test(el.textContent || '')));
@@ -111,6 +126,8 @@ export class TaobaoCollector {
   private operationSignal: AbortSignal | undefined
   private generation = 0
   private readonly requests = new Set<Promise<void>>()
+  private readonly frameNavigations = new Map<Frame, Promise<void>>()
+  private readonly frameChallenges = new Set<Frame>()
   private readonly images = new Map<string, CachedImage>()
   private payloads: unknown[] = []
   private totalBytes = 0
@@ -422,9 +439,15 @@ export class TaobaoCollector {
       })
       try {
         await context.route('**/*', (route) => {
-          const pending = this.route(route).finally(() => { this.requests.delete(pending) })
-          this.requests.add(pending)
-          return pending
+          const frame = this.navigationFrame(route.request())
+          const pending = this.route(route)
+          if (frame !== undefined) this.frameNavigations.set(frame, pending)
+          const tracked = pending.finally(() => {
+            if (frame !== undefined && this.frameNavigations.get(frame) === pending) this.frameNavigations.delete(frame)
+            this.requests.delete(tracked)
+          })
+          this.requests.add(tracked)
+          return tracked
         })
         await context.routeWebSocket('**/*', (socket) => { void socket.close().catch(() => undefined) })
         context.on('page', (page) => {
@@ -502,11 +525,39 @@ export class TaobaoCollector {
     return page
   }
 
+  private navigationFrame(request: Request): Frame | undefined {
+    if (!request.isNavigationRequest()) return undefined
+    try {
+      const frame = request.frame()
+      return frame.parentFrame() === null ? undefined : frame
+    } catch (error) {
+      // Some navigation-like requests have no attached browser frame.
+      void error
+      return undefined
+    }
+  }
+
+  private async frameIsVisible(frame: Frame): Promise<boolean> {
+    try {
+      const element = await frame.frameElement()
+      try { return await element.isVisible() }
+      finally { await element.dispose() }
+    } catch (error) {
+      // Detached frames cannot establish that a challenge was shown to the user.
+      void error
+      return false
+    }
+  }
+
   private async route(route: Route): Promise<void> {
     const generation = this.generation
     try {
       const request = route.request()
       const url = taobaoNetworkUrl(request.url())
+      const frame = this.navigationFrame(request)
+      if (this.capture && frame !== undefined && isChallengeUrl(url.toString()) && await this.frameIsVisible(frame)) {
+        this.frameChallenges.add(frame)
+      }
       if (this.totalBytes >= this.options.maxTotalBytes) { this.budgetExceeded = true; throw new TaobaoCollectorError('download-limit') }
       const body = request.postDataBuffer()
       if (body !== null && body.byteLength > this.options.maxFileBytes) throw new TaobaoCollectorError('download-limit')
@@ -517,12 +568,16 @@ export class TaobaoCollector {
           ...(this.operationSignal === undefined ? [] : [this.operationSignal]), AbortSignal.timeout(this.options.timeoutMs),
         ]),
         maxBytes: Math.min(this.options.maxFileBytes, this.options.maxTotalBytes - this.totalBytes),
+        ...(this.options.dnsServers === undefined ? {} : { dnsServers: this.options.dnsServers }),
       })
       if (generation !== this.generation) { await route.abort('aborted'); return }
       if (result.body.byteLength > this.options.maxFileBytes || this.totalBytes + result.body.byteLength > this.options.maxTotalBytes) { this.budgetExceeded = true; throw new TaobaoCollectorError('download-limit') }
       this.totalBytes += result.body.byteLength
       if (result.status >= 300 && result.status < 400 && result.headers.location !== undefined) {
-        taobaoNetworkUrl(new URL(result.headers.location, url).toString())
+        const target = taobaoNetworkUrl(new URL(result.headers.location, url).toString())
+        if (this.capture && frame !== undefined && isChallengeUrl(target.toString()) && await this.frameIsVisible(frame)) {
+          this.frameChallenges.add(frame)
+        }
       }
       const contentType = result.headers['content-type'] ?? ''
       if (this.capture && result.status >= 200 && result.status < 300) {
@@ -559,13 +614,20 @@ export class TaobaoCollector {
   private async readDom(page: Page): Promise<TaobaoDom> {
     const source = DOM_READ.replaceAll('__LIMIT__', String(this.options.maxAssets)).replaceAll('__TEXT_LIMIT__', String(this.options.maxFileBytes))
     const dom = domSchema.parse(await page.evaluate(source))
+    if (dom.challenge) return dom
     for (const frame of page.frames()) {
-      if (frame === page.mainFrame()
-        || !/(?:https:\/\/(?:login|passport|auth)\.|\/(?:punish|captcha|login)(?:[/.?]|$))/i.test(frame.url())) continue
+      if (frame === page.mainFrame()) continue
       try {
         const element = await frame.frameElement()
         try {
-          if (await element.isVisible()) return { ...dom, challenge: true }
+          if (!await element.isVisible()) continue
+          const urls = [frame.url(), await element.getAttribute('src') ?? '']
+          if (this.frameChallenges.has(frame) || urls.some(isChallengeUrl)) return { ...dom, challenge: true }
+          const navigation = this.frameNavigations.get(frame)
+          if (navigation !== undefined) await navigation
+          if (await element.isVisible() && (this.frameChallenges.has(frame) || isChallengeUrl(frame.url()))) {
+            return { ...dom, challenge: true }
+          }
         } finally { await element.dispose() }
       } catch (error) {
         // A frame that navigated away cannot authorize capturing login content.
@@ -581,6 +643,7 @@ export class TaobaoCollector {
     this.payloads = []
     this.totalBytes = 0
     this.budgetExceeded = false
+    this.frameChallenges.clear()
     this.capture = true
     const context = await this.getContext()
     signal.throwIfAborted()
@@ -591,6 +654,37 @@ export class TaobaoCollector {
     let closingPage: Promise<void> | undefined
     const abort = (): void => { closingPage ??= page.close().catch(() => undefined) }
     signal.addEventListener('abort', abort, { once: true })
+    const scrollMarker = `data-dsh-taobao-${randomUUID()}`
+    const visibleScrollers = `Array.from(document.querySelectorAll('*')).filter(el => {
+      if (el === document.body || el === document.documentElement) return false;
+      const rect = el.getBoundingClientRect(); const style = getComputedStyle(el);
+      return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
+        && (style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight;
+    })`
+    const scrollStep = `(() => {
+      const marker = ${JSON.stringify(scrollMarker)};
+      let moved = false;
+      const windowBefore = scrollY;
+      scrollBy(0, innerHeight);
+      moved = scrollY !== windowBefore;
+      for (const el of ${visibleScrollers}) {
+        const next = Math.min(el.scrollHeight - el.clientHeight, el.scrollTop + el.clientHeight);
+        if (next > el.scrollTop) { el.setAttribute(marker, ''); el.scrollTop = next; moved = true; }
+      }
+      return moved ? new Promise(resolve => requestAnimationFrame(() => resolve())) : Promise.resolve();
+    })()`
+    const scrollFinished = `(() => {
+      const documentHeight = Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0);
+      const windowCanScroll = scrollY + innerHeight < documentHeight;
+      return !windowCanScroll && !${visibleScrollers}.some(el => el.scrollTop + el.clientHeight < el.scrollHeight);
+    })()`
+    const resetScroll = `(() => {
+      window.scrollTo(0, 0);
+      const marker = ${JSON.stringify(scrollMarker)};
+      for (const el of document.querySelectorAll('*')) {
+        if (el.hasAttribute(marker)) { el.scrollTop = 0; el.removeAttribute(marker); }
+      }
+    })()`
     try {
       await page.goto(source, { waitUntil: 'domcontentloaded', timeout: this.options.timeoutMs })
       taobaoNetworkUrl(page.url())
@@ -599,13 +693,13 @@ export class TaobaoCollector {
       let dom = await this.readDom(page)
       if (!dom.challenge) {
         for (let step = 0; step < this.options.maxAssets; step += 1) {
-          const atBottom = await page.evaluate('(() => { const before = scrollY; scrollBy(0, innerHeight); return before === scrollY; })()')
+          await page.evaluate(scrollStep)
           await this.settle(page)
           signal.throwIfAborted()
+          const atBottom = await page.evaluate(scrollFinished)
           if (atBottom === true) break
         }
         dom = await this.readDom(page)
-        await page.evaluate('scrollTo(0,0)')
       }
       const productDom = dom.challenge ? { ...dom, title: '', main: [], sku: [], detail: [], detailText: '', payloads: [] } : dom
       const parsed = parseTaobaoData(this.payloads, productDom, this.options.maxAssets, taobaoItemId(source) || taobaoItemId(page.url()))
@@ -648,6 +742,14 @@ export class TaobaoCollector {
     } finally {
       signal.removeEventListener('abort', abort)
       this.capture = false
+      this.frameChallenges.clear()
+      if (!page.isClosed()) {
+        try { await page.evaluate(resetScroll) }
+        catch (error) {
+          // A closing browser page may not accept its final scroll restoration.
+          void error
+        }
+      }
       await closingPage
     }
   }
@@ -658,7 +760,8 @@ export class TaobaoCollector {
       if (this.totalBytes >= this.options.maxTotalBytes) throw new TaobaoCollectorError('download-limit')
       const context = await this.getContext()
       const cookies = await context.cookies(url.toString())
-      const response = await this.transport({ url: url.toString(), method: 'GET', headers: { referer, cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') }, signal, maxBytes: Math.min(this.options.maxFileBytes, this.options.maxTotalBytes - this.totalBytes) })
+      const response = await this.transport({ url: url.toString(), method: 'GET', headers: { referer, cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') }, signal, maxBytes: Math.min(this.options.maxFileBytes, this.options.maxTotalBytes - this.totalBytes),
+        ...(this.options.dnsServers === undefined ? {} : { dnsServers: this.options.dnsServers }) })
       if (response.body.byteLength > this.options.maxFileBytes || this.totalBytes + response.body.byteLength > this.options.maxTotalBytes) throw new TaobaoCollectorError('download-limit')
       this.totalBytes += response.body.byteLength
       if (response.status >= 300 && response.status < 400 && response.headers.location !== undefined) {
@@ -692,6 +795,8 @@ export class TaobaoCollector {
     } else if (context !== undefined) await context.then(value => value.close(), () => undefined)
     await this.controlTail
     await Promise.allSettled([...this.requests])
+    this.frameNavigations.clear()
+    this.frameChallenges.clear()
     this.networkAbort = new AbortController()
     this.images.clear()
     this.payloads = []

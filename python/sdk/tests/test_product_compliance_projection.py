@@ -40,6 +40,7 @@ def test_recorded_inspection_inputs_answers_and_reports_retain_all_fields(tmp_pa
         for event in projected_events:
             if event["type"] == "productCompliance/model-input":
                 event["data"]["input"].pop("responseFormat", None)
+                event["data"]["input"].pop("thinking", None)
     node = shutil.which("node")
     assert node is not None, "The shared SDK protocol fixture requires the repository's Node.js runtime"
     with DeepSeekHarness(

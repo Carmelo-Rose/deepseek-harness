@@ -64,6 +64,8 @@ export interface ComplianceModelInput {
   readonly model: { readonly baseUrl: string; readonly model: string; readonly timeoutMs: number; readonly maxTokens: number; readonly disableThinking?: boolean }
   /** Earlier audit records omit this field; absence does not imply a response mode. */
   readonly responseFormat?: { readonly type: 'json_object' } | undefined
+  /** Earlier audit records omit this field; absence preserves the provider default. */
+  readonly thinking?: { readonly type: 'disabled' } | undefined
   readonly system: string
   readonly userText: string
   readonly images: readonly { readonly file: FileAttachmentRef; readonly mediaType: string; readonly box: ComplianceBox }[]
@@ -81,7 +83,7 @@ export interface ComplianceDetectorOptions {
     readonly timeoutMs: number
     readonly maxTokens: number
     /** Send thinking:{type:'disabled'} so a reasoning model cannot spend the whole answer budget thinking. */
-    readonly disableThinking?: boolean
+    readonly disableThinking?: boolean | undefined
   }
   readonly cache: Map<string, ComplianceCachedRecognition>
   /**
@@ -183,10 +185,12 @@ async function completion(
 ): Promise<unknown> {
   options.signal.throwIfAborted()
   const { baseUrl, model, timeoutMs, maxTokens, disableThinking } = options.model
+  const thinking = disableThinking === true ? { type: 'disabled' as const } : undefined
   const input = {
     id: randomUUID(), phase, rulesVersion: RULES_VERSION,
     model: { baseUrl, model, timeoutMs, maxTokens, ...(disableThinking === true ? { disableThinking } : {}) }, system, userText,
     responseFormat: { type: 'json_object' },
+    ...(thinking === undefined ? {} : { thinking }),
     images: images.map(({ file, mediaType, box }) => ({ file, mediaType, box })),
   } satisfies ComplianceModelInput
   try { await options.beforeModel(input) }
@@ -196,13 +200,13 @@ async function completion(
     method: 'POST', redirect: 'error', signal,
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + options.model.apiKey },
     body: JSON.stringify({ model, max_tokens: maxTokens, response_format: input.responseFormat,
-      ...(disableThinking === true ? { thinking: { type: 'disabled' } } : {}), messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: [
-        { type: 'text', text: userText },
-        ...images.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${Buffer.from(image.data).toString('base64')}` } })),
-      ] },
-    ] }),
+      ...(input.thinking === undefined ? {} : { thinking: input.thinking }), messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: [
+          { type: 'text', text: userText },
+          ...images.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${Buffer.from(image.data).toString('base64')}` } })),
+        ] },
+      ] }),
   })
   const raw = await boundedResponse(response, options.limits.maxTextCharacters * 8 + 65_536, signal)
   try { await options.afterModel?.({ inputId: input.id, raw }) }
@@ -234,7 +238,7 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
       .extract({ left: box.x, top: box.y, width: box.width, height: box.height }).png().toBuffer()
     const file = await options.io.saveFile(data, `inspection-${key.slice(0, 12)}-${box.x}-${box.y}.png`)
     const answer = recognitionSchema.parse(await completion('recognize', COMPLIANCE_RECOGNITION_INSTRUCTION,
-      `识别这张${box.width}×${box.height}像素图片的可见内容。`, [{ file, mediaType: 'image/png', box, data }], options))
+      `识别这张${box.width}×${box.height}像素图片的可见内容。若提供box，必须满足x+width<=${box.width}、y+height<=${box.height}；无法确定坐标时省略box。`, [{ file, mediaType: 'image/png', box, data }], options))
     textLength += answer.text.length + answer.observations.reduce((sum, observation) => sum + observation.description.length, 0)
     if (textLength > options.limits.maxTextCharacters) throw new Error('图片识别文字超限')
     text.push(answer.text)
@@ -268,18 +272,43 @@ function ownedBrandOnly(value: string): boolean {
   return value.replace(/miniso|名创优品|名创/giu, '').replace(/[\s\p{P}\p{S}]/gu, '') === ''
 }
 
+// Only consecutive TXT/MD line entries can support one exact multi-line quote.
+function textEvidenceLocation(asset: ComplianceAsset, quote: string, maxTextCharacters: number): string | undefined {
+  const texts = asset.texts ?? []
+  const direct = texts.find(item => item.text.includes(quote))
+  if (direct !== undefined) return direct.location
+  if (texts.length === 0 || !texts.every(item => /^L\d+$/u.test(item.location))) return undefined
+  let firstLineNumber = 0
+  let previousLine = 0
+  for (const item of texts) {
+    const line = Number(item.location.slice(1))
+    if (!Number.isSafeInteger(line) || line < 1 || line > maxTextCharacters + 1
+      || previousLine > 0 && line !== previousLine + 1) return undefined
+    if (firstLineNumber === 0) firstLineNumber = line
+    previousLine = line
+  }
+  const source = texts.map(item => item.text).join('\n')
+  const start = source.indexOf(quote)
+  if (start < 0) return undefined
+  const endExclusive = start + quote.length
+  const lineAt = (offset: number): number => source.slice(0, offset).split('\n').length
+  const firstLine = firstLineNumber + lineAt(start) - 1
+  const lastLine = firstLineNumber + lineAt(endExclusive) - 1
+  return `L${firstLine}-L${lastLine}`
+}
+
 function constrainedFinding(
   candidate: z.infer<typeof findingSchema>, product: ComplianceProduct,
-  recognition: ReadonlyMap<string, ComplianceCachedRecognition>,
+  recognition: ReadonlyMap<string, ComplianceCachedRecognition>, maxTextCharacters: number,
 ): ComplianceFinding | undefined {
   if (candidate.ruleId === 'other-brand' && candidate.quote.trim() !== '' && ownedBrandOnly(candidate.quote)) return undefined
   const asset = product.assets.find(item => item.id === candidate.assetId || item.relativePath === candidate.assetId)
   if (candidate.assetId !== null && asset === undefined) throw new Error('问题引用了不存在的素材')
-  if (asset === undefined && candidate.status !== 'needs-evidence') throw new Error('问题没有可定位的素材')
+  if (asset === undefined && (candidate.status !== 'needs-evidence' || candidate.quote !== '')) throw new Error('问题没有可定位的素材')
   if (asset?.kind === 'unsupported') throw new Error('问题引用了未检查的素材')
-  if (asset?.kind === 'text' && candidate.quote !== '' && !grounded(candidate.quote, asset.texts?.map(item => item.text) ?? [])) {
-    throw new Error('问题原文未在素材中找到')
-  }
+  const textLocation = asset?.kind === 'text' && candidate.quote !== ''
+    ? textEvidenceLocation(asset, candidate.quote, maxTextCharacters) : undefined
+  if (asset?.kind === 'text' && candidate.quote !== '' && textLocation === undefined) throw new Error('问题原文未在素材中找到')
   const known = asset === undefined ? undefined : recognition.get(asset.id)
   if (asset?.kind === 'image' && (known === undefined || (candidate.quote !== ''
     && !grounded(candidate.quote, [known.text, ...known.observations.map(item => item.description)])))) throw new Error('图片问题未在识别观察中找到')
@@ -291,7 +320,7 @@ function constrainedFinding(
     : rule?.requiredEvidence === 'logo-standard' ? 'suspected'
       : asset?.part === 'unclassified' && ['logo-presence-position', 'page-code'].includes(candidate.ruleId) ? 'suspected' : candidate.status
   const location = asset?.kind === 'text'
-    ? `${asset.relativePath} · ${asset.texts?.find(item => grounded(candidate.quote, [item.text]))?.location ?? candidate.location}`
+    ? `${asset.relativePath} · ${textLocation ?? candidate.location}`
     : asset?.relativePath ?? '商品资料'
   return {
     id: randomUUID(), ruleId: candidate.ruleId, status, summary: candidate.summary, suggestion: candidate.suggestion,
@@ -344,7 +373,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       let dropped = 0
       for (const item of result.findings) {
         try {
-          const finding = constrainedFinding(findingSchema.parse(item), product, recognition)
+          const finding = constrainedFinding(findingSchema.parse(item), product, recognition, options.limits.maxTextCharacters)
           if (finding !== undefined) findings.push(finding)
         } catch (error) {
           // One unverifiable observation is discarded; the verified ones still stand.

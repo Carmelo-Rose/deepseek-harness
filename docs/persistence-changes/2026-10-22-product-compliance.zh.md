@@ -28,7 +28,7 @@ baseline: false
 changes:
   - root: "event:productCompliance/model-input"
     previous: null
-    after: "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa"
+    after: "fdd5284a9862d8739149a05c9da161984c5f2e0eb3047fbac0706b3aff9408b6"
     decision: same-version
   - root: "event:productCompliance/model-output"
     previous: null
@@ -48,7 +48,7 @@ changes:
 <a id="verification"></a>
 ## 验证
 
-pnpm exec vitest run packages/media/product-compliance/tests：211 通过、2 跳过。pnpm exec vitest run packages/media/ui-product-compliance/tests：84 通过。pnpm run build:check：Host 与 Client 聚合检查通过。TypeScript SDK 商品检测投影：2 通过。Python SDK 商品检测投影：2 通过。记录后 pnpm run verify-persistence-changes 与 pnpm run verify-config-catalog 通过。
+pnpm exec vitest run packages/media/product-compliance/tests：280 通过、1 跳过。pnpm exec vitest run packages/media/ui-product-compliance/tests：113 通过。pnpm run build:check：Host 与 Client 聚合检查通过。Detector 断言确认默认不写入此字段，且启用时请求体与持久化输入审计一致。TypeScript SDK 商品检测投影：2 通过。Python SDK 商品检测投影：2 通过。记录后 pnpm run verify-persistence-changes 与 pnpm run verify-config-catalog 通过。
 
 <a id="dev-note"></a>
 ## 开发备注

@@ -1,10 +1,14 @@
 /** Contained, read-only shared-drive browsing and immutable source snapshots. */
-import { lstat, open, readdir, realpath } from 'node:fs/promises'
-import { constants } from 'node:fs'
+import { lstat, open, readdir } from 'node:fs/promises'
+import { constants, realpath as resolveRealPath } from 'node:fs'
+import { promisify } from 'node:util'
 import { isAbsolute, relative, resolve, sep, posix } from 'node:path'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceRoot } from './config.ts'
 import type { ComplianceDirectory, ComplianceLimits, ComplianceMaterialFile } from './types.ts'
+
+// The callback resolver follows links without requiring virtual drives to support native realpath.
+const realpath = promisify(resolveRealPath)
 
 /** Expected source failure with no server paths in its public message. */
 export class ComplianceSourceError extends Error {
