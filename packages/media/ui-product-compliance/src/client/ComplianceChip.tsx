@@ -24,16 +24,19 @@ export type ComplianceChipProps = PropsRuntime<'conversation.input.left'> & Prop
  * @returns the standard mode chip, intake modal, and its longer-lived notice host.
  */
 export function ComplianceChip({ sessionId, api, openReport, setFocus, useToolFocus, t }: ComplianceChipProps) {
-  const active = useToolFocus(value => value === 'product-compliance')
+  const focusedId = useToolFocus(value => value)
+  const active = focusedId === 'product-compliance'
+  // Another composer tool holds the row and renders alone; keep the panel mounted so unsent selections survive.
+  const hidden = focusedId !== null && !active
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState<{ seq: number; text: string } | null>(null)
   const close = (): void => { setOpen(false); if (active) setFocus(null) }
   return <>
-    <ModeChip focused={active}>
+    {!hidden && <ModeChip focused={active}>
       <ModeChip.Segment kind="identity" label={t('title')} icon={<IconWarningOutlineRegular size={16} />}
         onClick={() => { setOpen(true); setFocus('product-compliance') }}>{t('title')}</ModeChip.Segment>
       {active && <ModeChip.Exit label={t('close')} onClick={close} />}
-    </ModeChip>
+    </ModeChip>}
     <IntakePanel sessionId={sessionId} open={open} api={api} onClose={close} openReport={openReport} t={t}
       notify={(text) => { setNotice(current => ({ seq: (current?.seq ?? 0) + 1, text })) }} />
     {notice !== null && <Toast key={notice.seq} text={notice.text} onDone={() => { setNotice(null) }} />}
