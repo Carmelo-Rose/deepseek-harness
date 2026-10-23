@@ -148,6 +148,7 @@ const unused = (): never => {
 const inputActions = {
   captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
   insertText: () => false,
+  insertQuote: () => false,
   setDraft: () => undefined,
   persistDraft: () => undefined,
   addAttachments: () => true,
@@ -293,6 +294,7 @@ function structuredProps(
     onRemoveAttachment: vi.fn(),
     uploads: {},
     onRetryFile: () => undefined,
+    uploadFailureText: reason => reason,
     useStore: store.useStore,
     actions: store.actions,
     t,

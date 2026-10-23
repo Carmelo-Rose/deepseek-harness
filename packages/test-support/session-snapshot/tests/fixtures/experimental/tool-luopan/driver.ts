@@ -10,6 +10,7 @@
  * `db/schema.sql`, so the seed stays reviewable next to the rows it inserts.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -114,7 +115,7 @@ try {
   if (eventsSchema === undefined) throw new Error('luopan_events tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 
-  const result = await ctx.tools.execute({
+  const result = await executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-luopan-events'),
     name: 'luopan_events',
@@ -128,7 +129,7 @@ try {
     events: Array<{ title: string }>
   }
 
-  const trend = await ctx.tools.execute({
+  const trend = await executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-luopan-product'),
     name: 'luopan_product',

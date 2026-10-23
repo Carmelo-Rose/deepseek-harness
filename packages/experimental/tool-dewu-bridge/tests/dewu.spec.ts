@@ -6,6 +6,7 @@
  * matrix and session-attachment / presentation branches.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -108,13 +109,13 @@ async function mountPlugin(config: Record<string, unknown>): Promise<void> {
 function execute(
   args: Record<string, unknown> = {},
   options: { signal?: AbortSignal; agent?: unknown; omitImagePath?: boolean } = {},
-): ReturnType<Context['tools']['execute']> {
+): ReturnType<typeof executeToolFixture> {
   callNumber += 1
   const arguments_: Record<string, unknown> = { ...args }
   if (!options.omitImagePath && arguments_.imagePath === undefined) {
     arguments_.imagePath = join(bridgeRoot as string, 'query.jpg')
   }
-  return ctx.tools.execute({
+  return executeToolFixture(ctx, {
     signal: options.signal ?? new AbortController().signal,
     callId: ToolCallId(`dewu-test-${callNumber}`),
     name: 'dewu_image_search',
@@ -123,7 +124,7 @@ function execute(
   })
 }
 
-function resultText(result: Awaited<ReturnType<Context['tools']['execute']>>): string {
+function resultText(result: Awaited<ReturnType<typeof executeToolFixture>>): string {
   return result.content
     .filter(block => block.type === 'text')
     .map(block => (block as { text: string }).text)

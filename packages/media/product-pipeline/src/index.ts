@@ -10,6 +10,7 @@
  * @module @deepseek-ai/dsh-product-pipeline
  */
 
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { randomUUID, createHash } from 'node:crypto'
 import path from 'node:path'
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
@@ -707,6 +708,8 @@ export class ProductPipeline extends Service {
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
   private jobsReady: Promise<ProductJobs> | undefined
+  /** Reader of the committed-settlement fold, present while its registration is live. */
+  private settlementProjection: ProjectionHandle<readonly string[]> | undefined
   private jobsClosing = false
   private storageContext: Context | undefined
   /** In-flight runs per source folder; an upload commit must not swap `原图/` under one. */
@@ -770,8 +773,9 @@ export class ProductPipeline extends Service {
           this.reviewLedger = undefined
         }
       }, 'productPipeline.storageLifetime')
-      storageCtx.inject(['sessionProjections'], (projectionCtx) => {
-        projectionCtx.effect(() => projectionCtx.sessionProjections.register(productJobSettlementProjection), 'productPipeline.settlementProjection')
+      storageCtx.inject(['sessionProjections'], async (projectionCtx) => {
+        this.settlementProjection = await projectionCtx.sessionProjections.register(productJobSettlementProjection)
+        projectionCtx.effect(() => () => { this.settlementProjection = undefined }, 'productPipeline.settlementProjection')
         projectionCtx.inject(['jobs', 'workspaceRegistry'], async (bridgeCtx) => {
           try {
             const jobs = await this.openProductJobs()
@@ -1422,7 +1426,7 @@ export class ProductPipeline extends Service {
         recordSettlement: async (record) => {
           const session = this.ctx.sessions.get(record.owner)
           if (session === undefined || record.settled === undefined) return false
-          const committed = this.ctx.get('sessionProjections')?.stateOf(session, 'productJobSettlements')
+          const committed = this.settlementProjection?.stateOf(session)
           if (committed === undefined) throw new Error('product-pipeline: settlement projection is unavailable')
           if (!committed.includes(record.id)) {
             session.append('productPipeline/job-settled', record.settled)

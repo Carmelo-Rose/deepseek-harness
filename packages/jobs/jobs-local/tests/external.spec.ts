@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { JobEvent } from '@deepseek-ai/dsh-jobs'
@@ -26,7 +26,7 @@ async function owner(ctx: Context) {
   const fiber = ctx.plugin(() => {})
   const id = SessionId('owner')
   const agent: Agent = {
-    id, ctx: createScope(fiber.ctx, {}).ctx, options: {}, session: Session.create(id), inbox: unsupportedInbox(), status: 'idle',
+    id, ctx: createScope(fiber.ctx, {}).ctx, options: {}, model: unsupportedModel(), session: Session.create(id), inbox: unsupportedInbox(), status: 'idle',
     send() {}, wakePending() {}, followup() {}, inject() {}, steer() {}, cancel() {}, whenIdle: () => Promise.resolve(),
     runMaintenance: task => task(new AbortController().signal),
   }

@@ -5,7 +5,7 @@
  */
 
 import { grantArgs as landlockGrantArgs } from '@deepseek-ai/node-addon-system/landlock-run'
-import { isPathInsideProgram, programRootsStrictlyInside, workspaceOverlapsProgram, writableRoots } from '@deepseek-ai/dsh-sandbox'
+import { isPathInsideProgram, programRootsStrictlyInside, workspaceOverlapsProgram, workspaceWritableRoots, writableRoots } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 
 /**
@@ -17,12 +17,13 @@ export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
   const args = ['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent']
   if (policy.mode === 'workspace-write') {
     args.push('--tmpfs', '/tmp')
-    // A workspace that is the program directory stays on the initial read-only
-    // bind. A program directory nested inside the workspace is remounted
-    // read-only after the writable bind, which is the mount that wins.
-    if (!isPathInsideProgram(policy.workspaceRoot)) {
-      args.push('--bind', policy.workspaceRoot, policy.workspaceRoot)
-      for (const program of programRootsStrictlyInside(policy.workspaceRoot)) {
+    // A root that is the program directory stays on the initial read-only
+    // bind. A program directory nested inside a root is remounted read-only
+    // after the writable bind, which is the mount that wins.
+    for (const root of workspaceWritableRoots(policy)) {
+      if (isPathInsideProgram(root)) continue
+      args.push('--bind', root, root)
+      for (const program of programRootsStrictlyInside(root)) {
         args.push('--ro-bind', program, program)
       }
     }
@@ -41,7 +42,7 @@ export function landlockProfileArgs(policy: SandboxPolicy): string[] {
     // Landlock rules cover a directory and every descendant, so a program
     // directory inside a grant cannot be subtracted. Omit the overlapping
     // root instead of granting it.
-    for (const root of ['/tmp', policy.workspaceRoot]) {
+    for (const root of ['/tmp', ...workspaceWritableRoots(policy)]) {
       if (workspaceOverlapsProgram(root) || readWrite.includes(root)) continue
       readWrite.push(root)
     }
@@ -56,9 +57,11 @@ function sbplString(path: string): string {
 
 /**
  * Build the sandbox-exec arguments and SBPL profile for one policy. The
- * writable roots come from the shared {@link writableRoots} helper (canonical,
- * deduplicated) so the Seatbelt grant and the in-process fs fence
- * (`@deepseek-ai/dsh-fs-sandbox`) can never drift apart.
+ * workspace-owned writable roots (workspace plus explicit extra directories)
+ * come from the shared {@link writableRoots} helper (canonical, deduplicated)
+ * so the Seatbelt grant and the in-process fs fence
+ * (`@deepseek-ai/dsh-fs-sandbox`) can never drift apart; the helper adds the
+ * documented Seatbelt temp areas.
  * @param policy - file-effect policy to express as an SBPL profile.
  * @returns sandbox-exec arguments before the trailing separator and command argv.
  */

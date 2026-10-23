@@ -12,6 +12,7 @@ export type { ComposerToolPlaceholder } from '../composer/tool-placeholder.ts'
 export { ComposerToolPlaceholderRegistry } from '../composer/tool-placeholder.ts'
 export type { ComposerTool } from '../composer/tool-roster.ts'
 export { composerToolRoster } from '../composer/tool-roster.ts'
+export type { ToolPreferencesNotice, ToolPreferencesSnapshot } from '../composer/tool-preferences.ts'
 
 /** Props supplied by the conversation service to a focused composer-tool chip. */
 export interface ComposerToolChipInjected {

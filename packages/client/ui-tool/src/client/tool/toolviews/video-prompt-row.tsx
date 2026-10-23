@@ -20,7 +20,7 @@
 import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import {
-  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconSparkleRegular, useCopyFeedback,
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconSparkleRegular, useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
@@ -42,7 +42,7 @@ function PromptCopyButton({ text, label, t }: {
   label: string
   t: VideoPromptRowProps['t']
 }) {
-  const { copied, onCopy } = useCopyFeedback(text, 1500)
+  const { copied, onCopy } = useClipboardCopy(text)
 
   return (
     <Button

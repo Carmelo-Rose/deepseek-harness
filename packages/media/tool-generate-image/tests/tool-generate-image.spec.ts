@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
@@ -53,8 +54,8 @@ function call(
   name: string,
   args: unknown,
   extra: { agent?: unknown } = {},
-): ReturnType<typeof ctx.tools.execute> {
-  return ctx.tools.execute({
+): ReturnType<typeof executeToolFixture> {
+  return executeToolFixture(ctx, {
     signal: testToolSignal,
     callId: ToolCallId(`call-${++counter}`),
     name,

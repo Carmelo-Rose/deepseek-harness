@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -22,7 +23,7 @@ beforeEach(async () => {
 })
 
 async function execute(argumentsValue: Record<string, unknown>) {
-  return await ctx.tools.execute({
+  return await executeToolFixture(ctx, {
     callId: `script-cut-${++callNumber}` as never, name: 'script_cut', arguments: argumentsValue,
     signal: new AbortController().signal, agent,
   })

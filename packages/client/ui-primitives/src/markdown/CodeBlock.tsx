@@ -221,7 +221,7 @@ export function CodeBlock({
           copied={copied} wrapped={wrapped} onCopy={onCopy}
           onWrap={wrap === undefined ? () => { setWrapped(value => !value) } : undefined}
         /> : <div className={clsx(css.banner, bare && css.bannerBare)} data-code-block-banner>
-          {bannerLabel !== undefined && <div className={css.infostring}>{bannerLabel}</div>}
+          {bannerLabel !== undefined && <div className={css.infostring} data-text-interaction-exclude="">{bannerLabel}</div>}
           <div className={css.action}>
             <Tooltip label={copied ? copiedLabel : copyLabel} side="bottom">
               <button

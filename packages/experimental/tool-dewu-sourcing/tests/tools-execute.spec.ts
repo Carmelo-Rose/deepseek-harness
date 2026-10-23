@@ -6,6 +6,7 @@
  * the background job path is under test.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,7 +55,7 @@ function stubJudge(): void {
   })
 }
 
-function resultText(result: Awaited<ReturnType<Context['tools']['execute']>>): string {
+function resultText(result: Awaited<ReturnType<typeof executeToolFixture>>): string {
   return result.content
     .filter(block => block.type === 'text')
     .map(block => (block as { text: string }).text)
@@ -63,7 +64,7 @@ function resultText(result: Awaited<ReturnType<Context['tools']['execute']>>): s
 
 function execute(name: 'alibaba_catalog' | 'dewu_sourcing_run', args: Record<string, unknown>, signal = new AbortController().signal) {
   callNumber += 1
-  return ctx.tools.execute({
+  return executeToolFixture(ctx, {
     signal,
     callId: ToolCallId(`sourcing-exec-${callNumber}`),
     name,

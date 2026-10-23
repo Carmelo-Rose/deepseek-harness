@@ -43,7 +43,7 @@ The backend's config is unchanged from the local backend's (`cwd` resolution def
 
 ### How the fence behaves
 
-The effective mode comes from the calling session's override or escalation grant, falling back to the deployment default when neither is in force. `read-only` denies every mutation with the structured `FS_SANDBOX_DENIED`. `workspace-write` allows a mutation only when the target canonicalizes under the workspace root or a platform temp area (`/tmp`, `os.tmpdir()`) and outside this process's dsh program directory. The program check compares path prefixes first. Directories under one `.pnpm` store are judged as that store, so this fence also refuses the rest of the store; Seatbelt still lists each program directory. `danger-full-access` delegates unfenced.
+The effective mode comes from the calling session's override or escalation grant, falling back to the deployment default when neither is in force. `read-only` denies every mutation with the structured `FS_SANDBOX_DENIED`. `workspace-write` allows a mutation only when the target canonicalizes under the workspace root, an explicit additional writable root, or a platform temp area (`/tmp`, `os.tmpdir()`) and outside this process's dsh program directory. The program check compares path prefixes first. Directories under one `.pnpm` store are judged as that store, so this fence also refuses the rest of the store; Seatbelt still lists each program directory. `danger-full-access` delegates unfenced.
 
 ### Observable success and failures
 

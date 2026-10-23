@@ -63,6 +63,7 @@ import {
 import type {} from '@deepseek-ai/dsh-experimental-tool-luopan/report-access'
 import type { LuopanReportPublished } from './types.ts'
 import { authorizeReportAccess, registerReportDataRoutes, reportSummaryFields } from './report-data.ts'
+import { luopanReportsOf, setLuopanReportProjection } from './report-projection.ts'
 import { DeliveryError, sendJson } from './http-util.ts'
 import { registerCandidateRoutes } from './candidates.ts'
 
@@ -268,7 +269,7 @@ async function deliver(
     throw new DeliveryError(502, `session ${sessionId} is unavailable right after create`)
   }
 
-  const reports = ctx.sessionProjections.stateOf(session, 'luopanReports')?.reports ?? []
+  const reports = luopanReportsOf(ctx, session)
   const existing = reports.find(ref => ref.batchId === delivery.batchId)
   if (existing !== undefined) {
     await ctx.sessions.flush(session)
@@ -336,7 +337,8 @@ export function apply(ctx: Context, config: Config): void {
     },
   })
 
-  ctx.sessionProjections.register({
+  // Per-Session batch → reportId index; host-only, never sent to clients.
+  const reportProjection = ctx.sessionProjections.register({
     key: 'luopanReports',
     stateVersion: 2,
     stateSchema: luopanReportStateSchema,
@@ -354,9 +356,21 @@ export function apply(ctx: Context, config: Config): void {
     },
   })
 
+  ctx.effect(() => {
+    let live = true
+    void reportProjection.then((handle) => {
+      if (live) setLuopanReportProjection(ctx, handle)
+    }, (error: unknown) => { ctx.logger.warn(`luopan-report: report projection unavailable: ${String(error)}`) })
+    return () => {
+      live = false
+      setLuopanReportProjection(ctx, undefined)
+    }
+  }, 'luopan-report: report projection reader')
+
   // Read-then-append of the report sequence must not interleave across
   // concurrent deliveries, or two batches could claim the same reportId.
-  let queue: Promise<void> = Promise.resolve()
+  // The first delivery also waits for the report index to become readable.
+  let queue: Promise<void> = reportProjection.then(() => undefined, () => undefined)
   const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
     const result = queue.then(job)
     queue = result.then(() => undefined, () => undefined)

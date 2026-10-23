@@ -34,6 +34,7 @@ function makeInputActions(onDraft: (text: string) => void): InputActions {
   return {
     captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
+    insertQuote: () => false,
     setDraft: onDraft,
     persistDraft: () => undefined,
     addAttachments: () => false,

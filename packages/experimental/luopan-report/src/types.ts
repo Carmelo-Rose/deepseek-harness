@@ -77,10 +77,3 @@ export interface LuopanReportState {
   /** Published cards in append order. */
   reports: LuopanReportRef[]
 }
-
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionStateMap {
-    /** Per-Session batch → reportId index; host-only, never sent to clients. */
-    luopanReports: LuopanReportState
-  }
-}

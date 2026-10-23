@@ -68,16 +68,19 @@ export class VideoGenerationService extends TypertRemoteService {
    */
   constructor(ctx: Context, private readonly config: ResolvedConfig) {
     super(ctx, 'videoGeneration')
-    ctx.sessionProjections.register({
+    const openJobs = ctx.sessionProjections.register({
       key: 'openVideoJobs', stateVersion: 1, stateSchema,
       init: (): OpenVideoJobs => ({ jobs: [] }), apply: foldOpenVideoJobs,
     })
     ctx.on('session/created', (session) => {
-      const open = ctx.sessionProjections.stateOf(session, 'openVideoJobs')
-      if (open === undefined) throw new Error('videoGeneration: open-job projection is unavailable')
-      for (const job of open.jobs) {
-        if (!this.runs.has(job.jobId)) session.append('video/generation', { ...job, content: [], status: 'stopped', reason: 'restart' })
-      }
+      void openJobs.then((handle) => {
+        if (ctx.sessions.get(session.id) !== session) return
+        for (const job of handle.stateOf(session).jobs) {
+          if (!this.runs.has(job.jobId)) session.append('video/generation', { ...job, content: [], status: 'stopped', reason: 'restart' })
+        }
+      }, (error: unknown) => {
+        ctx.logger.warn(`videoGeneration: open-job projection is unavailable: ${String(error)}`)
+      })
     })
     ctx.effect(() => async () => {
       this.accepting = false
@@ -148,8 +151,10 @@ export class VideoGenerationService extends TypertRemoteService {
     }
     const uploads = this.ctx.get('fileUploads')
     if (uploads === undefined) throw new Error('hat-remake: file-upload service is required')
-    const source = uploads.resolve(agent, request.sourceReceiptId)
-    if (source === undefined) throw new Error('hat-remake: source video was not uploaded for this Session')
+    const staged = uploads.resolve(agent, request.sourceReceiptId)
+    if (staged === undefined) throw new Error('hat-remake: source video was not uploaded for this Session')
+    if (staged.type !== 'file') throw new Error('hat-remake: the source upload must be a video file')
+    const source = staged.attachment
     const session = agent.session
     if (this.ctx.sessions.get(session.id) !== session) return { ok: false, error: { code: 'session-not-found' } }
     const [product] = await admitEncodedImages(this.ctx.attachments, [request.productImage])

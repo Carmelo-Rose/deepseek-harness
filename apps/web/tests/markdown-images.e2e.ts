@@ -275,7 +275,7 @@ describe('web e2e: Markdown image rendering', () => {
     await page.getByText(`Image preview unavailable · ${join(scaffold.workspaceCwd, 'corrupt.png')}`, { exact: true }).waitFor()
     expect(mediaResponses).toEqual(new Map([
       [join(scaffold.workspaceCwd, 'valid.png'), 200],
-      [`${scaffold.workspaceCwd}/./local-image.png`, 200],
+      [join(scaffold.workspaceCwd, 'local-image.png'), 200],
       [join(scaffold.workspaceCwd, 'test workspace/测试图.png'), 200],
       [join(scaffold.workspaceCwd, 'test workspace/测试#100%.png'), 200],
       [join(scaffold.workspaceCwd, 'oversized.png'), 413],
@@ -319,6 +319,15 @@ describe('web e2e: Markdown image rendering', () => {
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
     await assertFixtureInventory(SNAPSHOT_DIR, ['ui.expected.md'])
+    const input = page.locator('[data-composer-input]').first()
+    await workspaceImage.dragTo(input)
+    const dragged = page.getByRole('group', { name: 'Pending attachments', exact: true }).getByRole('img')
+    await dragged.waitFor({ state: 'visible' })
+    expect(Buffer.from(await dragged.evaluate(async (node: HTMLImageElement) =>
+      Array.from(new Uint8Array(await (await fetch(node.src)).arrayBuffer()))))).toEqual(PNG)
+    expect(await input.innerText()).toBe('')
+    expect(await page.getByRole('dialog', { name: 'Image preview', exact: true }).count()).toBe(0)
+    await page.getByRole('button', { name: 'Remove image valid.png', exact: true }).click()
     await link.evaluate((element) => { element.scrollIntoView({ block: 'end' }) })
     await page.mouse.move(0, 0)
     await link.hover()

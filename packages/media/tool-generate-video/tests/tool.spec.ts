@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
@@ -43,7 +44,7 @@ describe('generate_video', () => {
     vi.unstubAllGlobals()
   })
 
-  const call = (args: unknown, messages?: readonly Message[]) => ctx.tools.execute({
+  const call = (args: unknown, messages?: readonly Message[]) => executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId(`video-${++callCounter}`),
     name: 'generate_video',

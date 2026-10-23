@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-benchmarks",
-  "version": "0.2.1-alpha.4",
+  "version": "0.2.1-rc.3",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -42,6 +42,7 @@
     "@deepseek-ai/dsh-storage-domain": "workspace:*",
     "@deepseek-ai/dsh-storage-json": "workspace:*",
     "@deepseek-ai/dsh-subagent": "workspace:*",
+    "@deepseek-ai/dsh-tool-testkit": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/dsh-token-meter": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",

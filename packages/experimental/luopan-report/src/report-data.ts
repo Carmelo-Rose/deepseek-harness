@@ -50,6 +50,7 @@ import type {
   ReportMetaReply,
 } from './report-api.ts'
 import type { LuopanReportPublished } from './types.ts'
+import { luopanReportsOf } from './report-projection.ts'
 
 /** Report data bodies stay tiny; anything larger is not a report query. */
 const MAX_BODY_BYTES = 16_384
@@ -135,7 +136,7 @@ export async function authorizeReportAccess(
     session = ctx.sessions.get(sid)
     if (session === undefined) throw new DeliveryError(502, 'session unavailable')
   }
-  const reports = ctx.sessionProjections.stateOf(session, 'luopanReports')?.reports ?? []
+  const reports = luopanReportsOf(ctx, session)
   const ref = reports.find(entry => entry.reportId === reportId)
   if (ref === undefined) throw new DeliveryError(404, 'not found')
   const batch = getReportBatch(database(), ref.batchId)

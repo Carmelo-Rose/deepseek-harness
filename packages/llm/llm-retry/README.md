@@ -82,6 +82,8 @@ The executor is built on one rule: **durable before wait, open-step boundaries.*
 
 ### Recovery flow
 
+The recovery listener is installed before awaiting projection registration. Failures arriving during activation wait for the reader before applying the provider policy. Registration failure propagates to the agent; cancellation or plugin disposal while waiting prevents retry records and further attempts.
+
 A failed step arrives on the waterfall with its provider and resolved policy. Always mode settles downstream recovery first and honors a downstream `retry` decision; normal mode first checks that the failure code is eligible and the attempt count is not exhausted. Before scheduling, the plugin checks the elapsed budget from the first `llm/retry` event and rejects a delay that cannot finish within the remaining time. The plugin then appends `llm/retry`, waits on a cancellable timer, checks the budget again, appends `llm/retry-started`, and returns `{ kind: 'retry', deadline }`. The loop fuses that deadline with the turn signal for each retry request, aborts the request when it expires, and reports the latest provider failure as the turn error. The loop re-runs the failed step inside the same open turn over the same durable history.
 
 ### Waterfall composition

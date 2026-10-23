@@ -25,7 +25,7 @@ describe('local attachment service', () => {
     expect(DEFAULT_MAX_IMAGES_PER_MESSAGE).toBe(20)
     expect(DEFAULT_MAX_MESSAGE_IMAGE_BYTES).toBe(500 * 1024 * 1024)
     expect(DEFAULT_MAX_IMAGE_PIXELS).toBe(268_435_456)
-    expect(DEFAULT_MAX_IMAGE_DIMENSION).toBe(16_384)
+    expect(DEFAULT_MAX_IMAGE_DIMENSION).toBe(65_535)
     expect(service.imageLimits).toEqual({
       maxImageBytes: DEFAULT_MAX_IMAGE_BYTES,
       maxImagesPerMessage: DEFAULT_MAX_IMAGES_PER_MESSAGE,

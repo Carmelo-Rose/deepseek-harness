@@ -93,9 +93,3 @@ declare module '@deepseek-ai/dsh-session/types' {
   }
 }
 
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionStateMap {
-    /** Direct video jobs without a recorded terminal checkpoint. */
-    openVideoJobs: OpenVideoJobs
-  }
-}
