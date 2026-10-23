@@ -27,7 +27,7 @@ export interface IntakePanelProps extends Copy {
 
 const PARTS: readonly CompliancePart[] = ['unclassified', 'title', 'main', 'sku', 'detail']
 /** Intake routes offered now; materials and drives return once the link flow is proven. */
-const SOURCES: readonly SourceKind[] = ['links']
+const SOURCES: readonly [SourceKind, ...SourceKind[]] = ['links']
 
 /**
  * Construct a drive source only after both its root and folder are selected.
@@ -211,6 +211,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
     }
   }
 
+  const tab = (value: SourceKind): { value: SourceKind; label: string; id: string; panelId: string } => ({ value, label: t(value), id: `${id}-${value}`, panelId: `${id}-${value}-panel` })
   const accountReady = kind !== 'links' || (account !== 'checking' && account.state === 'logged-in')
   const hasSource = kind === 'links' ? links.trim() !== '' : kind === 'drives' ? directory !== null && rootId !== '' : files.length > 0 || text.trim() !== ''
   const groupingReady = kind === 'links' || (products !== null && confirmed)
@@ -232,9 +233,8 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
     </div>}>
     <div className={css.intake} aria-busy={busy || importing}>
       {SOURCES.length > 1 && <fieldset className={css.sourceTabs} disabled={busy}>
-        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { discardImports(); setKind(next); invalidate() } }} items={SOURCES.map(value => ({
-          value, label: t(value), id: `${id}-${value}`, panelId: `${id}-${value}-panel`,
-        }))} />
+        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { discardImports(); setKind(next); invalidate() } }}
+          items={[tab(SOURCES[0]), ...SOURCES.slice(1).map(tab)]} />
       </fieldset>}
       {kind === 'links' && <AccountBar account={account} busy={busy} t={t} onLogin={() => { setLoginOpen(true) }}
         onRefresh={() => { setRefresh(value => value + 1) }} />}
