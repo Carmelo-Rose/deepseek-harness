@@ -29,7 +29,8 @@ export class TaobaoCollectorError extends Error {
 const SOURCE_DOMAINS = ['taobao.com', 'tmall.com', 'tb.cn']
 /** Clash and similar TUN proxies answer DNS from this block and map each address back to its host name. */
 const FAKE_IP_RANGE = ipaddr.IPv4.parseCIDR('198.18.0.0/15')
-const NETWORK_DOMAINS = [...SOURCE_DOMAINS, 'alicdn.com', 'tbcdn.cn', 'alibaba.com', 'alipay.com', 'aliyun.com', 'aliyuncs.com']
+// mmstat.com and aliapp.org carry the login page's risk-control fingerprint; without them the QR code never renders.
+const NETWORK_DOMAINS = [...SOURCE_DOMAINS, 'alicdn.com', 'tbcdn.cn', 'alibaba.com', 'alipay.com', 'aliyun.com', 'aliyuncs.com', 'mmstat.com', 'aliapp.org']
 
 function within(hostname: string, domains: readonly string[]): boolean {
   return domains.some(domain => hostname === domain || hostname.endsWith(`.${domain}`))
