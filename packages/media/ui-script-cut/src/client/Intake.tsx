@@ -1,5 +1,5 @@
 /** Composer chip that drafts a plain-language cut request and picks one video. */
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconScriptCutOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -17,7 +17,7 @@ type Props = PropsRuntime<'conversation.input.left'> & InjectFace<IntakeInjected
  * @returns chip that drafts a request and opens the attachment picker.
  */
 export function Intake({
-  inputActions, useInput, pickAttachments, useToolFocus, setFocus, focusInput, t,
+  inputActions, useInput, pickAttachments, useToolFocus, setFocus, registerActivation, focusInput, t,
 }: Props) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === 'script-cut'
@@ -35,7 +35,7 @@ export function Intake({
     inputActions.setDraft(text)
   }
 
-  const activate = (): void => {
+  const activate = useCallback((): void => {
     // A fresh entry owns only what it picks from here on: an earlier visit
     // that ended some other way (another tool took the row) handed its
     // attachments to the user.
@@ -44,7 +44,8 @@ export function Intake({
     writeDraft(t('chip.draft.trim'))
     pickAttachments((batch) => { picked.current.push(batch) })
     focusInput()
-  }
+  }, [focusInput, inputActions, pickAttachments, setFocus, t])
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.

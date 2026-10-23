@@ -45,8 +45,20 @@ it('summarizes product facts, preserves editor values and copies only the curren
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
 
+  async function openProductSettings(target: typeof page, language: 'en' | 'zh'): Promise<void> {
+    const openButton = target.getByRole('button', { name: language === 'en'
+      ? /Open product-set settings|Edit product-set settings/
+      : /打开商品套图设置|编辑商品套图设置/ })
+    if (await openButton.isVisible()) {
+      await openButton.click()
+      return
+    }
+    await target.getByRole('button', { name: language === 'en' ? 'More' : '更多', exact: true }).click()
+    await target.getByRole('menuitem', { name: language === 'en' ? 'Product set' : '商品套图', exact: true }).click()
+  }
+
   async function pick(brand: string, code: string): Promise<void> {
-    await page.getByRole('button', { name: /Open product-set settings|Edit product-set settings/ }).click()
+    await openProductSettings(page, 'en')
     const up = page.getByRole('button', { name: 'Go up one folder', exact: true })
     while (await up.isVisible()) await up.click()
     await page.getByRole('button', { name: brand, exact: true }).click()
@@ -131,7 +143,7 @@ it('summarizes product facts, preserves editor values and copies only the curren
   const zhPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: ZH_BROWSER_LOCALE, timezoneId: 'Asia/Shanghai' })
   await zhPage.emulateMedia({ colorScheme: 'light' })
   await zhPage.goto(scaffold.authenticatedUrl)
-  await zhPage.getByRole('button', { name: '打开商品套图设置', exact: true }).click()
+  await openProductSettings(zhPage, 'zh')
   await zhPage.getByRole('button', { name: 'Brand A', exact: true }).click()
   await zhPage.getByRole('button', { name: 'Stock', exact: true }).click()
   await zhPage.getByRole('radio', { name: 'sku-1 待生成', exact: true }).check()

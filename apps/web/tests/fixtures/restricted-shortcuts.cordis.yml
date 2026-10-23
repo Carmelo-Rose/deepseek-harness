@@ -1,0 +1,31 @@
+# Restricted tenants keep personal settings but cannot mount these administrative pages.
+- id: ui-settings-models
+  disabled: true
+- id: ui-agent-preset
+  disabled: true
+- id: ui-settings-plugins
+  disabled: true
+- id: ui-settings-plugin-inventory
+  disabled: true
+- id: ui-plugin-manager
+  disabled: true
+- id: ui-settings-shell
+  disabled: true
+- id: ui-settings-agent-loop
+  disabled: true
+- id: ui-settings-subagent
+  disabled: true
+- id: ui-settings-web-search
+  disabled: true
+
+# Deny Image2 and video-reverse features at their UI and Host Loader rows.
+- id: ui-image2
+  disabled: true
+- id: image2-mode
+  disabled: true
+- id: tool-generate-image
+  disabled: true
+- id: ui-video-to-prompt
+  disabled: true
+- id: tool-video-to-prompt
+  disabled: true

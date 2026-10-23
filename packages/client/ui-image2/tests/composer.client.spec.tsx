@@ -1009,6 +1009,7 @@ function chipProps(over: ChipProps): Image2ChipProps {
     pickAttachments: () => undefined,
     useToolFocus: makeFocus(true),
     useToolRoster: bindSnapshotSelector(createSnapshotStore<readonly ComposerTool[]>(TOOLS)),
+    registerActivation: () => () => undefined,
     setFocus: () => undefined,
     setPlaceholder: () => undefined,
     setSubjectBlock: () => undefined,

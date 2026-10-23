@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconLinkOutlineRegular, IconPaperclipOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
   type MenuEntry,
@@ -33,7 +33,7 @@ const SOURCE_FILE = 'file'
  * user has changed it, and the video(s) this chip's own pick attached.
  */
 export function VideoToPromptChip({
-  inputActions, useInput, pickAttachments, useToolFocus, setFocus, t,
+  inputActions, useInput, pickAttachments, useToolFocus, setFocus, registerActivation, t,
 }: VideoToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === VIDEO_TO_PROMPT_TOOL_ID
@@ -79,14 +79,15 @@ export function VideoToPromptChip({
     close()
   }
 
-  const activate = (): void => {
+  const activate = useCallback((): void => {
     // A fresh entry owns only what it picks from here on: an earlier visit
     // that ended some other way (another tool took the row) handed its
     // attachments to the user.
     picked.current = []
     setFocus(VIDEO_TO_PROMPT_TOOL_ID)
     setOpen(true)
-  }
+  }, [pickAttachments, setFocus])
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.

@@ -63,6 +63,7 @@
     "apps/web/tests/auto-review-denial.e2e.ts",
     "apps/web/tests/scaffold-generation.spec.ts",
     "apps/web/tests/default-model.e2e.ts",
+    "apps/web/tests/composer-shortcuts-settings.e2e.ts",
     "apps/web/tests/generate-video-row.e2e.ts",
     "apps/web/tests/product-pipeline-parameters.e2e.ts",
     "apps/web/tests/product-pipeline-upload.e2e.ts",
