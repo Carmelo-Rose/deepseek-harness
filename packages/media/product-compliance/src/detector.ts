@@ -15,16 +15,31 @@ import type {
 const boxSchema = z.object({
   x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive(),
 })
+const OBSERVATION_KINDS = ['brand', 'logo', 'person', 'layout', 'text', 'other'] as const
+type ObservationKind = typeof OBSERVATION_KINDS[number]
+/** One visible fact; a malformed or null box loses its coordinates, never the observation. */
+interface Observation { readonly kind: ObservationKind; readonly description: string; readonly box?: ComplianceBox }
+const looseBox = z.unknown().optional().transform(value => boxSchema.safeParse(value).data)
+const observationSchema = z.object({
+  kind: z.string().transform((kind): ObservationKind => OBSERVATION_KINDS.find(item => item === kind) ?? 'other'),
+  description: z.string(), box: looseBox,
+})
+// Observations are validated one by one: a single malformed entry is dropped, not the whole image.
 const recognitionSchema = z.object({
-  text: z.string(),
-  observations: z.array(z.object({
-    kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']), description: z.string(), box: boxSchema.optional(),
-  })).max(1000),
+  text: z.string().catch(''),
+  observations: z.array(z.unknown()).max(1000).transform(items => items.flatMap((item): Observation[] => {
+    const parsed = observationSchema.safeParse(item)
+    if (!parsed.success) return []
+    const { box, ...rest } = parsed.data
+    return [box === undefined ? rest : { ...rest, box }]
+  })),
 })
 const findingSchema = z.object({
   ruleId: z.string().refine(id => COMPLIANCE_RULES.some(rule => rule.id === id)),
-  status: z.enum(['issue', 'suspected', 'needs-evidence']), assetId: z.string().nullable(),
-  quote: z.string(), location: z.string(), summary: z.string(), suggestion: z.string(), box: boxSchema.optional(),
+  status: z.enum(['issue', 'suspected', 'needs-evidence']),
+  // Models write null as a string or name the file instead of its id; both are resolved against the product.
+  assetId: z.string().nullish().transform(value => value === undefined || value === null || value === 'null' || value === '' ? null : value),
+  quote: z.string().catch(''), location: z.string().catch(''), summary: z.string(), suggestion: z.string().catch(''), box: looseBox,
 }).refine(item => item.status === 'needs-evidence' || item.quote.trim() !== '', '问题缺少可定位证据')
 // Findings are validated one by one so a single malformed item cannot void the others.
 // Extra keys a model adds (such as a closing note) are stripped rather than voiding the answer.
@@ -34,12 +49,11 @@ const choiceSchema = z.object({
   finish_reason: z.string().nullish(),
 })
 const envelopeSchema = z.object({ choices: z.tuple([choiceSchema]).rest(choiceSchema) })
-type Recognition = z.infer<typeof recognitionSchema>
 
 /** A reused recognition has no product identity or policy verdict. */
 export interface ComplianceCachedRecognition {
   readonly text: string
-  readonly observations: Recognition['observations']
+  readonly observations: readonly Observation[]
 }
 
 /** Exact serializable request data; image bytes are reconstructed from immutable file refs. */
@@ -212,7 +226,7 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
   const rotated = sharp(bytes, { limitInputPixels: options.limits.maxImagePixels }).rotate()
   const original = await rotated.toBuffer()
   const text: string[] = []
-  const observations: Recognition['observations'] = []
+  const observations: Observation[] = []
   let textLength = 0
   for (const box of complianceImageTiles(asset.width, asset.height, options.limits)) {
     options.signal.throwIfAborted()
@@ -235,6 +249,21 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
   return value
 }
 
+/**
+ * Accept a quote when it, or one of its quoted or punctuation-separated fragments of four or more characters,
+ * appears in the source; models paraphrase around the words they cite.
+ * @param quote - text the model cites as evidence.
+ * @param sources - recognized or captured text it must come from.
+ * @returns whether the cited words exist in the material.
+ */
+function grounded(quote: string, sources: readonly string[]): boolean {
+  const normalize = (value: string): string => value.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase()
+  const haystack = normalize(sources.join('\n'))
+  const whole = normalize(quote)
+  if (whole !== '' && haystack.includes(whole)) return true
+  return quote.split(/[\s\p{P}\p{S}]+/u).map(normalize).some(fragment => fragment.length >= 4 && haystack.includes(fragment))
+}
+
 function ownedBrandOnly(value: string): boolean {
   return value.replace(/miniso|名创优品|名创/giu, '').replace(/[\s\p{P}\p{S}]/gu, '') === ''
 }
@@ -244,29 +273,30 @@ function constrainedFinding(
   recognition: ReadonlyMap<string, ComplianceCachedRecognition>,
 ): ComplianceFinding | undefined {
   if (candidate.ruleId === 'other-brand' && candidate.quote.trim() !== '' && ownedBrandOnly(candidate.quote)) return undefined
-  const asset = product.assets.find(item => item.id === candidate.assetId)
+  const asset = product.assets.find(item => item.id === candidate.assetId || item.relativePath === candidate.assetId)
   if (candidate.assetId !== null && asset === undefined) throw new Error('问题引用了不存在的素材')
   if (asset === undefined && candidate.status !== 'needs-evidence') throw new Error('问题没有可定位的素材')
   if (asset?.kind === 'unsupported') throw new Error('问题引用了未检查的素材')
-  if (asset?.kind === 'text' && candidate.quote !== '' && !asset.texts?.some(item => item.text.includes(candidate.quote))) {
+  if (asset?.kind === 'text' && candidate.quote !== '' && !grounded(candidate.quote, asset.texts?.map(item => item.text) ?? [])) {
     throw new Error('问题原文未在素材中找到')
   }
   const known = asset === undefined ? undefined : recognition.get(asset.id)
   if (asset?.kind === 'image' && (known === undefined || (candidate.quote !== ''
-    && !known.text.includes(candidate.quote) && !known.observations.some(item => item.description.includes(candidate.quote))))) throw new Error('图片问题未在识别观察中找到')
-  if (candidate.box !== undefined && (asset?.kind !== 'image' || !known?.observations.some(item =>
-    item.box !== undefined && JSON.stringify(item.box) === JSON.stringify(candidate.box)))) throw new Error('问题坐标未在图片观察中找到')
+    && !grounded(candidate.quote, [known.text, ...known.observations.map(item => item.description)])))) throw new Error('图片问题未在识别观察中找到')
+  // Only coordinates that came from a recorded observation are kept; any other box is dropped, not the finding.
+  const box = candidate.box !== undefined && asset?.kind === 'image' && known?.observations.some(item =>
+    item.box !== undefined && JSON.stringify(item.box) === JSON.stringify(candidate.box)) ? candidate.box : undefined
   const rule = COMPLIANCE_RULES.find(item => item.id === candidate.ruleId)
   const status = rule?.requiredEvidence === 'business-record' ? 'needs-evidence'
     : rule?.requiredEvidence === 'logo-standard' ? 'suspected'
       : asset?.part === 'unclassified' && ['logo-presence-position', 'page-code'].includes(candidate.ruleId) ? 'suspected' : candidate.status
   const location = asset?.kind === 'text'
-    ? `${asset.relativePath} · ${asset.texts?.find(item => item.text.includes(candidate.quote))?.location ?? candidate.location}`
+    ? `${asset.relativePath} · ${asset.texts?.find(item => grounded(candidate.quote, [item.text]))?.location ?? candidate.location}`
     : asset?.relativePath ?? '商品资料'
   return {
     id: randomUUID(), ruleId: candidate.ruleId, status, summary: candidate.summary, suggestion: candidate.suggestion,
     evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: candidate.quote, location,
-      ...(candidate.box === undefined ? {} : { box: candidate.box }) },
+      ...(box === undefined ? {} : { box }) },
   }
 }
 
@@ -281,8 +311,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   const findings: ComplianceFinding[] = product.findings.filter(finding => finding.status === 'unchecked'
     && product.assets.some(asset => asset.id === finding.evidence.assetId && asset.unavailableReason !== undefined))
   const recognition = new Map<string, ComplianceCachedRecognition>()
-  let recognitionFailed = false
-  const admitted: Array<{ readonly assetId: string; readonly relativePath: string; readonly part: string; readonly width?: number; readonly height?: number; readonly texts: readonly { readonly text: string; readonly location: string }[]; readonly observations: Recognition['observations'] }> = []
+  const admitted: Array<{ readonly assetId: string; readonly relativePath: string; readonly part: string; readonly width?: number; readonly height?: number; readonly texts: readonly { readonly text: string; readonly location: string }[]; readonly observations: readonly Observation[] }> = []
   for (const asset of product.assets) {
     options.signal.throwIfAborted()
     if ((asset.unavailableReason !== undefined || asset.kind === 'unsupported')
@@ -302,11 +331,11 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       options.signal.throwIfAborted()
       if (error instanceof AuditFailure) throw error
       options.onError?.('recognize', error)
-      recognitionFailed = true
       findings.push(unchecked(asset, '图片识别失败或返回内容无法校验，该图片未完成检查'))
     }
   }
-  let failed = recognitionFailed || admitted.length === 0
+  // One unreadable image is reported as unchecked; the product still gets a verdict from everything else.
+  let failed = admitted.length === 0
   if (admitted.length > 0) {
     try {
       const userText = JSON.stringify({ product: product.name, coverage: product.coverage, assets: admitted })
