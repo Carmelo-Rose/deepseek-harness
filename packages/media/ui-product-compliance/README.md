@@ -51,6 +51,7 @@ The generated Agent-scoped Remote face supplies all Host operations. The UI reta
 ## Further Exploration
 
 - [Inspection kernel](../product-compliance/README.md) — sources, rules, and saved results.
+- [Checklist report decision](../../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.md) — why the report is a fixed sheet whose record-only rows are never "ok".
 - [Inspection tools](../tool-product-compliance/README.md) — conversational checks and saved-report queries.
 - [Client resources](../../client/resources/README.md) — shared resource lifetime.
 - [File upload](../../client/file-upload/README.md) — Session-owned staged files.

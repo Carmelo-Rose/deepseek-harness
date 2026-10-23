@@ -125,7 +125,7 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('keeps a failed image resumable even when the product copy was assessed successfully', async () => {
+  it('keeps a failed image resumable while the rest of the product is assessed', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer(), 'image.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [...textProduct().assets,
@@ -134,7 +134,7 @@ describe('compliance detector', () => {
     try {
       const sharedOptions = options(model.url, io)
       const failed = await inspectProduct(product, sharedOptions)
-      expect(failed.state).toBe('failed')
+      expect(failed.state).toBe('completed')
       expect(failed.findings.some(item => item.summary.includes('图片识别失败'))).toBe(true)
       const continued = await inspectProduct(failed, sharedOptions)
       expect(continued.state).toBe('completed')
@@ -214,13 +214,15 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('keeps malformed or unlocatable conclusions unchecked instead of reporting a clean result', async () => {
+  it('drops unlocatable conclusions without voiding the verified ones', async () => {
+    const dropped: string[] = []
     const model = await modelFixture([{ findings: [{ ...finding('other-brand', 'NIKE'), assetId: 'foreign' }] }])
     try {
-      const result = await inspectProduct(textProduct(), options(model.url))
-      expect(result.state).toBe('failed')
-      expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+      const result = await inspectProduct(textProduct(), { ...options(model.url), onError: (stage) => { dropped.push(stage) } })
+      expect(result.state).toBe('completed')
+      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('已丢弃'))).toBe(true)
       expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
+      expect(dropped).toEqual(['finding'])
     } finally { await model.close() }
   })
 
@@ -302,13 +304,14 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('does not accept empty evidence, unknown rules or quoted text absent from the source', async () => {
+  it('drops empty evidence, unknown rules and invented quotes one by one', async () => {
     for (const candidate of [finding('other-brand', ''), finding('unknown-rule', 'NIKE'), finding('other-brand', 'invented brand')]) {
       const model = await modelFixture([{ findings: [candidate] }])
       try {
         const result = await inspectProduct(textProduct(), options(model.url))
-        expect(result.state).toBe('failed')
+        expect(result.state).toBe('completed')
         expect(result.findings.some(item => item.status === 'issue')).toBe(false)
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('已丢弃'))).toBe(true)
       } finally { await model.close() }
     }
   })
@@ -321,24 +324,28 @@ describe('compliance detector', () => {
   })
 
   it.each([
-    { kind: 'logo', box: { x: 9, y: 0, width: 5, height: 5 } },
-    { kind: 'text', box: null },
-    { kind: 'instruction', box: { x: 0, y: 0, width: 5, height: 5 } },
-  ])('keeps invalid image observations %j and missing references visibly unchecked', async (observation) => {
+    [{ kind: 'logo', box: { x: 9, y: 0, width: 5, height: 5 } }, { x: 9, y: 0, width: 1, height: 5 }],
+    [{ kind: 'text', box: null }, undefined],
+    [{ kind: 'instruction', box: { x: 0, y: 0, width: 5, height: 5 } }, { x: 0, y: 0, width: 5, height: 5 }],
+    [{ kind: 'layout', box: { x: 50, y: 50, width: 5, height: 5 } }, undefined],
+  ] as const)('clips or drops malformed observation coordinates %j without losing the observation', async (observation, expectedBox) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'small.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'A/主图/1.png', kind: 'image', part: 'main', width: 10, height: 10, file }] }
-    const model = await modelFixture([{ text: 'MINISO', observations: [{ ...observation, description: 'MINISO' }] }])
+    const model = await modelFixture([{ text: 'MINISO', observations: [{ ...observation, description: 'MINISO' }] }, { findings: [] }])
     try {
-      const result = await inspectProduct(product, options(model.url, io))
-      expect(result.state).toBe('failed')
-      expect(result.findings.some(item => item.evidence.assetId === 'image' && item.status === 'unchecked')).toBe(true)
-      expect(model.requests).toHaveLength(1)
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.state).toBe('completed')
+      const assessment = JSON.parse(inputs[1]!.userText) as { assets: { observations: Record<string, unknown>[] }[] }
+      expect(assessment.assets[0]?.observations).toEqual([{ kind: observation.kind === 'instruction' ? 'other' : observation.kind,
+        description: 'MINISO', ...(expectedBox === undefined ? {} : { box: expectedBox }) }])
       const { file: omittedFile, ...asset } = product.assets[0]!
       void omittedFile
       const missing = await inspectProduct({ ...product, assets: [asset] }, options(model.url, io))
       expect(missing.state).toBe('failed')
-      expect(model.requests).toHaveLength(1)
+      expect(missing.findings.some(item => item.status === 'unchecked' && item.evidence.assetId === 'image')).toBe(true)
+      expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
   })
 
@@ -376,16 +383,23 @@ describe('compliance detector', () => {
   })
 
   it.each([
-    { ...finding('other-brand', 'NIKE'), assetId: null },
-    { ...finding('other-brand', 'NIKE'), assetId: 'unsupported' },
-    { ...finding('other-brand', 'NIKE'), box: { x: 0, y: 0, width: 1, height: 1 } },
-  ])('rejects an unlocated or unchecked evidence reference %j', async (candidate) => {
+    [{ ...finding('other-brand', 'NIKE'), assetId: null }, false],
+    [{ ...finding('other-brand', 'NIKE'), assetId: 'unsupported' }, false],
+    [{ ...finding('other-brand', 'NIKE'), box: { x: 0, y: 0, width: 1, height: 1 } }, true],
+  ] as const)('handles an unlocated or unchecked evidence reference %j', async (candidate, kept) => {
     const model = await modelFixture([{ findings: [candidate] }])
     try {
       const result = await inspectProduct({ ...textProduct(), assets: [...textProduct().assets,
         { id: 'unsupported' as ComplianceAssetId, relativePath: 'a.pdf', kind: 'unsupported', part: 'detail' }] }, options(model.url))
-      expect(result.state).toBe('failed')
-      expect(result.findings.some(item => item.status === 'issue')).toBe(false)
+      expect(result.state).toBe('completed')
+      const issue = result.findings.find(item => item.ruleId === 'other-brand')
+      if (kept) {
+        expect(issue).toMatchObject({ status: 'issue', evidence: { quote: 'NIKE' } })
+        expect(issue?.evidence.box).toBeUndefined()
+      } else {
+        expect(issue).toBeUndefined()
+        expect(result.findings.some(item => item.summary.includes('已丢弃'))).toBe(true)
+      }
     } finally { await model.close() }
   })
 
@@ -435,6 +449,46 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
+  it('drops a non-object or description-less observation while keeping its valid siblings', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'main.png', kind: 'image', part: 'main', file, width: 10, height: 10 }] }
+    const model = await modelFixture([{ text: 'MINISO', observations: ['stray text', { kind: 'logo' }, { kind: 'text', description: 'MINISO' }] }, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.state).toBe('completed')
+      const assessment = JSON.parse(inputs[1]!.userText) as { assets: { observations: unknown[] }[] }
+      expect(assessment.assets[0]?.observations).toEqual([{ kind: 'text', description: 'MINISO' }])
+    } finally { await model.close() }
+  })
+
+  it('sends thinking disabled only when the deployment asks for it and records that choice in the audit input', async () => {
+    const model = await modelFixture([{ findings: [] }, { findings: [] }])
+    try {
+      const base = options(model.url)
+      const inputs: ComplianceModelInput[] = []
+      await inspectProduct(textProduct(), {
+        ...base, model: { ...base.model, disableThinking: true }, beforeModel: async (input) => { inputs.push(input) },
+      })
+      expect(inputs[0]?.model.disableThinking).toBe(true)
+      expect(JSON.parse(model.requests[0]!)).toMatchObject({ thinking: { type: 'disabled' } })
+      await inspectProduct(textProduct(), { ...base, beforeModel: async (input) => { inputs.push(input) } })
+      expect(inputs[1]?.model).not.toHaveProperty('disableThinking')
+      expect(JSON.parse(model.requests[1]!)).not.toHaveProperty('thinking')
+    } finally { await model.close() }
+  })
+
+  it('rejects a cited quote on a text part that has no extracted text', async () => {
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'empty' as ComplianceAssetId, kind: 'text', part: 'title', relativePath: 'empty.txt' }] }
+    const model = await modelFixture([{ findings: [{ ...finding('other-brand', 'NIKE'), assetId: 'empty' }] }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings.some(item => item.ruleId === 'other-brand' && item.status === 'issue')).toBe(false)
+      expect(result.findings.some(item => item.summary.includes('已丢弃'))).toBe(true)
+    } finally { await model.close() }
+  })
+
   it.each(['missing-observation', 'mismatched-box', 'failed-recognition', 'recognition-text-budget', 'audit-failure'] as const)('contains image checking failure %s', async (defect) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
@@ -451,10 +505,22 @@ describe('compliance detector', () => {
       const settings = options(model.url, io)
       if (defect === 'audit-failure') {
         await expect(inspectProduct(product, { ...settings, beforeModel: async () => { throw new Error('audit unavailable') } })).rejects.toThrow('输入未能持久保存')
+      } else if (defect === 'missing-observation' || defect === 'mismatched-box') {
+        // The rest of the material still gets a verdict; only the unverifiable part is dropped.
+        const result = await inspectProduct(product, settings)
+        expect(result.state).toBe('completed')
+        const finding = result.findings.find(item => item.ruleId === (defect === 'mismatched-box' ? 'logo-presence-position' : 'other-brand'))
+        if (defect === 'missing-observation') {
+          expect(finding).toBeUndefined()
+          expect(result.findings.some(item => item.summary.includes('已丢弃'))).toBe(true)
+        } else {
+          expect(finding).toMatchObject({ status: 'issue', evidence: { quote: 'MINISO' } })
+          expect(finding?.evidence.box).toBeUndefined()
+        }
       } else {
         const result = await inspectProduct(product, settings)
-        expect(result.state).toBe('failed')
-        expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+        expect(result.state).toBe('completed')
+        expect(result.findings.some(item => item.status === 'unchecked' && item.evidence.assetId === 'image')).toBe(true)
       }
     } finally { await model.close() }
   })

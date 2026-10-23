@@ -32,4 +32,20 @@ describe('compliance deployment configuration', () => {
     config.visionBaseUrl = visionBaseUrl
     expect(() => validateConfig(config)).toThrow()
   })
+
+  it('defaults the fake-ip and thinking switches off and accepts only a loopback DevTools endpoint for the shared Chrome', () => {
+    const config = Config()
+    expect(config.browserAllowFakeIp).toBe(false)
+    expect(config.visionDisableThinking).toBe(false)
+    for (const browserCdpUrl of ['http://127.0.0.1:9333', 'ws://localhost:9333/devtools/browser/fixture', 'http://[::1]:9333']) {
+      config.browserCdpUrl = browserCdpUrl
+      expect(validateConfig(config).browserCdpUrl).toBe(browserCdpUrl)
+    }
+  })
+
+  it.each(['https://127.0.0.1:9333', 'wss://localhost:9333', 'http://192.168.1.198:9333', 'http://chrome.example.test:9333', 'not a URL'])('rejects a non-local or non-DevTools browser endpoint %s', (browserCdpUrl) => {
+    const config = Config()
+    config.browserCdpUrl = browserCdpUrl
+    expect(() => validateConfig(config)).toThrow()
+  })
 })

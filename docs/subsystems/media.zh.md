@@ -2,7 +2,7 @@
 
 [English](media.md) | 中文
 
-可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责导入、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。
+可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责导入、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
@@ -513,6 +513,46 @@ Shared business service for direct Web interactions and model-facing tools.
  * @returns acknowledgement after the profile has been removed.
  */
 @Remote('logout') async logout(agent: Agent, _request: {}): Promise<{ ok: true }>
+
+/**
+ * Check the Taobao browser before a batch starts, so the operator signs in first instead of failing later.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns signed-in state, or why the browser cannot be used.
+ */
+@Remote('account') async account(agent: Agent, _request: {}): Promise<ComplianceAccount>
+
+/**
+ * Open the Taobao login page under a short-lived control lease; no report is involved.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns the control lease for frames and input.
+ */
+@Remote('loginOpen') async loginOpen(agent: Agent, _request: {}): Promise<{ controlId: ComplianceControlId }>
+
+/**
+ * Read one transient login frame.
+ * @param agent - receiving Agent.
+ * @param request - live login lease.
+ * @returns temporary JPEG frame.
+ */
+@Remote('loginFrame') async loginFrame(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceBrowserFrame>
+
+/**
+ * Forward one login input action without recording its contents.
+ * @param agent - receiving Agent.
+ * @param request - live login lease and action.
+ * @returns acknowledgement only.
+ */
+@Remote('loginInput') async loginInput(agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }): Promise<{ ok: true }>
+
+/**
+ * Close the login window and report the resulting account state.
+ * @param agent - receiving Agent.
+ * @param request - login lease to end.
+ * @returns the account state after the window closed.
+ */
+@Remote('loginClose') async loginClose(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceAccount>
 ```
 
 Types: [Agent](core.zh.md)

@@ -71,6 +71,11 @@ async function load() {
     browserInput: vi.fn(async (_session: SessionId) => ({ ok: true, value: { ok: true } })),
     releaseControl: vi.fn(async (_session: SessionId) => ({ ok: true, value: { ok: true } })),
     logout: vi.fn(async (_session: SessionId) => ({ ok: true, value: { ok: true } })),
+    account: vi.fn(async (_session: SessionId) => ({ ok: true, value: { state: 'logged-in' as const } })),
+    loginOpen: vi.fn(async (_session: SessionId) => ({ ok: true, value: { controlId: 'control' } })),
+    loginFrame: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), width: 100, height: 100, hostname: 'taobao.com' } })),
+    loginInput: vi.fn(async (_session: SessionId) => ({ ok: true, value: { ok: true } })),
+    loginClose: vi.fn(async (_session: SessionId) => ({ ok: true, value: { state: 'logged-in' as const } })),
   }
   const resources = new Set<string>()
   const definitions = new Set<string>()
@@ -204,40 +209,11 @@ describe('Loader-composed product compliance UI', () => {
     expect(remote.mounts).toHaveBeenCalledOnce()
     render(<ComplianceChip {...chipProps(entry)} />)
     fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
+    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
     fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
     await waitFor(() => { expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`) })
     expect(starts).toHaveBeenCalledWith(SESSION, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] }, partOverrides: [] }, expect.any(AbortSignal))
-  })
-
-  it('uses a generic upload receipt for preview and start while retaining the relative path', async () => {
-    const { ctx, prepares, starts, uploads, openResource } = await load()
-    const entry = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
-    if (entry === undefined) throw new Error('missing intake contribution')
-    render(<ComplianceChip {...chipProps(entry)} />)
-    fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    fireEvent.click(screen.getByRole('tab', { name: '公司共享盘' }))
-    await screen.findByRole('button', { name: 'P 暂时无法连接' })
-    fireEvent.click(screen.getByRole('tab', { name: '图片与文案' }))
-    const image = new File(['image'], 'a.png', { type: 'image/png' })
-    Object.defineProperty(image, 'webkitRelativePath', { value: 'P1/主图/a.png' })
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]')
-    if (input === null) throw new Error('file input missing')
-    fireEvent.change(input, { target: { files: [image] } })
-    fireEvent.click(screen.getByRole('button', { name: '预览并确认' }))
-    await screen.findByText('P1')
-    expect(uploads).toHaveBeenCalledWith(SESSION, image, 'a.png', expect.any(AbortSignal))
-    const expected = {
-      source: { kind: 'materials', files: [{ receiptId: 'generic-receipt', relativePath: 'P1/主图/a.png' }], grouping: 'single' },
-      partOverrides: [],
-    }
-    expect(prepares).toHaveBeenCalledWith(SESSION, expected, expect.any(AbortSignal))
-    expect(starts).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('checkbox', { name: '我已确认商品分组和图片部位' }))
-    fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
-    await waitFor(() => { expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`) })
-    expect(starts).toHaveBeenCalledWith(SESSION, expected, expect.any(AbortSignal))
-    expect(uploads).toHaveBeenCalledOnce()
   })
 
   it('renders the persisted report summary and navigates within its receiving Session', async () => {
@@ -247,9 +223,9 @@ describe('Loader-composed product compliance UI', () => {
     expect(entry.component).toBe(ReportCard)
     render(<ReportCard {...cardProps(entry)} />)
     expect(screen.getByText('商品检测报告')).toBeTruthy()
-    expect(screen.getByText('检测完成')).toBeTruthy()
+    expect(screen.getByText('整批共 2 个商品')).toBeTruthy()
     expect(screen.getByText('2 个商品 · 3 条检查结果')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
+    fireEvent.click(screen.getByRole('button', { name: '查看结果' }))
     expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`)
     expect(starts).not.toHaveBeenCalled()
     expect(prepares).not.toHaveBeenCalled()
@@ -263,6 +239,7 @@ describe('Loader-composed product compliance UI', () => {
     if (entry === undefined) throw new Error('missing intake contribution')
     render(<ComplianceChip {...chipProps(entry)} />)
     fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
+    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
     const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '商品链接，每行一条' })
     fireEvent.change(field, { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
@@ -281,6 +258,7 @@ describe('Loader-composed product compliance UI', () => {
     if (entry === undefined) throw new Error('missing intake contribution')
     render(<ComplianceChip {...chipProps(entry)} />)
     fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
+    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
     fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
     await screen.findByText('操作没有完成，请稍后重试')
@@ -288,7 +266,7 @@ describe('Loader-composed product compliance UI', () => {
   })
 
   it('wires every report and private browser operation to its Session and preserves upload failures', async () => {
-    const { ctx, calls, uploads, scope, composer, tabDefinitions } = await load()
+    const { ctx, calls, uploads, prepares, scope, composer, tabDefinitions } = await load()
     const tab = tabDefinitions.get('@deepseek-ai/dsh-ui-product-compliance')
     expect(tab?.canOpen(`dsh-resource://product-compliance/${SESSION}/${REPORT}`)).toBe(true)
     expect(tab?.canOpen('https://example.com')).toBe(false)
@@ -316,10 +294,19 @@ describe('Loader-composed product compliance UI', () => {
     await api.browserInput(SESSION, { ...leased, action: { kind: 'text', text: 'private' } })
     await api.releaseControl(SESSION, leased)
     await api.logout(SESSION)
+    await api.account(SESSION)
+    await api.prepare(SESSION, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] }, partOverrides: [] }, new AbortController().signal)
+    expect(prepares).toHaveBeenCalledOnce()
+    const login = await api.loginOpen(SESSION)
+    await api.loginFrame(SESSION, login.controlId)
+    await api.loginInput(SESSION, login.controlId, { kind: 'text', text: 'private' })
+    await api.loginClose(SESSION, login.controlId)
     for (const call of Object.values(calls)) expect(call.mock.calls[0]?.[0]).toBe(SESSION)
     const aborted = new AbortController()
     aborted.abort()
     await expect(api.report(SESSION, target, aborted.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(api.upload(SESSION, new File(['x'], 'a.png'), 'P/a.png', new AbortController().signal))
+      .resolves.toEqual({ receiptId: 'generic-receipt', relativePath: 'P/a.png' })
     uploads.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private', {}) })
     await expect(api.upload(SESSION, new File([], 'a.png'), 'P/a.png', new AbortController().signal)).rejects.toThrow('文件上传没有完成')
     const panel = ctx.slots.entries('sidebar.right.pane.tab')[0]
@@ -339,7 +326,8 @@ describe('Loader-composed product compliance UI', () => {
     props.useToolFocus = select => select('product-compliance')
     render(<ComplianceChip {...props} />)
     fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
+    await screen.findByText('淘宝已登录（公司共用账号），可以检测')
+    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: '开始检测' }))
     try {

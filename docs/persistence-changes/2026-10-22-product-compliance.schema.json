@@ -6,7 +6,7 @@
       "kind": "event",
       "event": "productCompliance/model-input",
       "surface": false,
-      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
+      "digest": "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa",
       "schema": {
         "root": 0,
         "nodes": [
@@ -20,7 +20,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 15,
+                "type": 16,
                 "optional": true
               },
               {
@@ -35,7 +35,7 @@
               },
               {
                 "name": "type",
-                "type": 16,
+                "type": 17,
                 "optional": false
               }
             ],
@@ -82,12 +82,12 @@
               },
               {
                 "name": "phase",
-                "type": 10,
+                "type": 11,
                 "optional": false
               },
               {
                 "name": "responseFormat",
-                "type": 13,
+                "type": 14,
                 "optional": true
               },
               {
@@ -197,6 +197,11 @@
                 "optional": false
               },
               {
+                "name": "disableThinking",
+                "type": 10,
+                "optional": true
+              },
+              {
                 "name": "maxTokens",
                 "type": 7,
                 "optional": false
@@ -215,10 +220,14 @@
             "indices": []
           },
           {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
             "kind": "union",
             "types": [
-              11,
-              12
+              12,
+              13
             ]
           },
           {
@@ -234,7 +243,7 @@
             "properties": [
               {
                 "name": "type",
-                "type": 14,
+                "type": 15,
                 "optional": false
               }
             ],
@@ -345,7 +354,7 @@
       "kind": "event",
       "event": "productCompliance/report-published",
       "surface": false,
-      "digest": "484e290e8f2a62c04ad8f8ad5067991497417267f6e1335293560e3f211e348b",
+      "digest": "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf",
       "schema": {
         "root": 0,
         "nodes": [
@@ -384,14 +393,34 @@
             "kind": "object",
             "properties": [
               {
+                "name": "confirm",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "failedProducts",
+                "type": 2,
+                "optional": true
+              },
+              {
                 "name": "findings",
                 "type": 2,
                 "optional": false
               },
               {
+                "name": "issues",
+                "type": 2,
+                "optional": true
+              },
+              {
                 "name": "products",
                 "type": 2,
                 "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 3,
+                "optional": true
               },
               {
                 "name": "reportId",

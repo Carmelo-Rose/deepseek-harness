@@ -2222,6 +2222,36 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: '_request', description: 'empty request.' }],
         returns: 'acknowledgement after the profile has been removed.',
       },
+      {
+        signature: '@Remote(\'account\') async account(agent: Agent, _request: {}): Promise<ComplianceAccount>',
+        description: 'Check the Taobao browser before a batch starts, so the operator signs in first instead of failing later.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: '_request', description: 'empty request.' }],
+        returns: 'signed-in state, or why the browser cannot be used.',
+      },
+      {
+        signature: '@Remote(\'loginOpen\') async loginOpen(agent: Agent, _request: {}): Promise<{ controlId: ComplianceControlId }>',
+        description: 'Open the Taobao login page under a short-lived control lease; no report is involved.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: '_request', description: 'empty request.' }],
+        returns: 'the control lease for frames and input.',
+      },
+      {
+        signature: '@Remote(\'loginFrame\') async loginFrame(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceBrowserFrame>',
+        description: 'Read one transient login frame.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'live login lease.' }],
+        returns: 'temporary JPEG frame.',
+      },
+      {
+        signature: '@Remote(\'loginInput\') async loginInput(agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }): Promise<{ ok: true }>',
+        description: 'Forward one login input action without recording its contents.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'live login lease and action.' }],
+        returns: 'acknowledgement only.',
+      },
+      {
+        signature: '@Remote(\'loginClose\') async loginClose(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceAccount>',
+        description: 'Close the login window and report the resulting account state.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'login lease to end.' }],
+        returns: 'the account state after the window closed.',
+      },
     ],
   },
   {
@@ -5788,6 +5818,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CompactionTrigger = \'pressure\' | \'context-overflow\';',
   },
   {
+    name: 'ComplianceAccount',
+    declaration: 'export type ComplianceAccount = {\n    readonly state: \'logged-in\';\n    readonly nick?: string;\n} | {\n    readonly state: \'logged-out\' | \'busy\';\n} | {\n    readonly state: \'unavailable\';\n    readonly reason: \'not-configured\' | \'not-running\';\n};',
+  },
+  {
     name: 'ComplianceAsset',
     declaration: 'export interface ComplianceAsset {\n    readonly id: ComplianceAssetId;\n    readonly relativePath: string;\n    readonly part: CompliancePart;\n    readonly kind: \'image\' | \'text\' | \'unsupported\';\n    readonly file?: FileAttachmentRef | undefined;\n    readonly mediaType?: string | undefined;\n    readonly sourceUrl?: string | undefined;\n    readonly texts?: readonly ComplianceText[] | undefined;\n    readonly width?: number | undefined;\n    readonly height?: number | undefined;\n    readonly unavailableReason?: string | undefined;\n}',
   },
@@ -5861,7 +5895,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CompliancePublished',
-    declaration: 'export interface CompliancePublished {\n    readonly reportId: ComplianceReportId;\n    readonly state: ComplianceReport[\'state\'];\n    readonly products: number;\n    readonly findings: number;\n}',
+    declaration: 'export interface CompliancePublished {\n    readonly reportId: ComplianceReportId;\n    readonly state: ComplianceReport[\'state\'];\n    readonly products: number;\n    readonly findings: number;\n    readonly issues?: number;\n    readonly confirm?: number;\n    readonly failedProducts?: number;\n    readonly reason?: string;\n}',
   },
   {
     name: 'ComplianceQueryRequest',

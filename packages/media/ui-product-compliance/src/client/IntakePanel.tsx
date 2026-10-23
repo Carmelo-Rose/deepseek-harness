@@ -13,7 +13,8 @@ import { BrowserLogin } from './BrowserLogin.tsx'
 import css from './compliance.module.css'
 
 type Copy = PropsLocale<'productCompliance'>
-type SourceKind = 'links' | 'materials' | 'drives'
+/** An intake route: pasted Taobao links, uploaded files, or a folder on a shared drive. */
+export type SourceKind = 'links' | 'materials' | 'drives'
 
 /** Explicit inputs and outcomes; the component owns only unsent form state. */
 export interface IntakePanelProps extends Copy {
@@ -23,11 +24,13 @@ export interface IntakePanelProps extends Copy {
   readonly onClose: () => void
   readonly openReport: (reportId: ComplianceReportId) => void
   readonly notify: (message: string) => void
+  /** Intake routes to offer, first one selected initially; the shipped Beta offers Taobao links only. */
+  readonly sources?: readonly [SourceKind, ...SourceKind[]]
 }
 
 const PARTS: readonly CompliancePart[] = ['unclassified', 'title', 'main', 'sku', 'detail']
-/** Intake routes offered now; materials and drives return once the link flow is proven. */
-const SOURCES: readonly [SourceKind, ...SourceKind[]] = ['links']
+/** Intake routes offered by default; uploads and drives stay in code until they are enabled. */
+const DEFAULT_SOURCES: readonly [SourceKind, ...SourceKind[]] = ['links']
 
 /**
  * Construct a drive source only after both its root and folder are selected.
@@ -46,9 +49,9 @@ export function driveSource(rootId: string, directory: ComplianceDirectory | nul
  * @param props - Session-bound queries, navigation, and localized copy.
  * @returns the shared modal, mounted only while visible.
  */
-export function IntakePanel({ sessionId, open, api, onClose, openReport, notify, t }: IntakePanelProps) {
+export function IntakePanel({ sessionId, open, api, onClose, openReport, notify, t, sources = DEFAULT_SOURCES }: IntakePanelProps) {
   const id = useId()
-  const [kind, setKind] = useState<SourceKind>('links')
+  const [kind, setKind] = useState<SourceKind>(sources[0])
   const [links, setLinks] = useState('')
   const [text, setText] = useState('')
   const [name, setName] = useState('')
@@ -227,14 +230,14 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       <div className={css.actions}>
         {busy ? <Button onClick={() => { operation.current?.abort() }}>{t('cancel')}</Button>
           : <Button onClick={close}>{t('close')}</Button>}
-        {!needsPreview && kind !== 'links' && <Button variant="outline" disabled={!hasSource || busy || importing} onClick={() => { void run(false) }}>{t(products === null ? 'previewLinks' : 'previewAgain')}</Button>}
+        {!needsPreview && kind !== 'links' && <Button variant="outline" disabled={!hasSource || busy || importing} onClick={() => { void run(false) }}>{t('previewAgain')}</Button>}
         <Button variant="primary" disabled={!hasSource || !accountReady || busy || importing || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(needsPreview ? 'preview' : 'start')}</Button>
       </div>
     </div>}>
     <div className={css.intake} aria-busy={busy || importing}>
-      {SOURCES.length > 1 && <fieldset className={css.sourceTabs} disabled={busy}>
-        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { discardImports(); setKind(next); invalidate() } }}
-          items={[tab(SOURCES[0]), ...SOURCES.slice(1).map(tab)]} />
+      {sources.length > 1 && <fieldset className={css.sourceTabs} disabled={busy}>
+        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { discardImports(); setKind(next); invalidate() }}
+          items={[tab(sources[0]), ...sources.slice(1).map(tab)]} />
       </fieldset>}
       {kind === 'links' && <AccountBar account={account} busy={busy} t={t} onLogin={() => { setLoginOpen(true) }}
         onRefresh={() => { setRefresh(value => value + 1) }} />}

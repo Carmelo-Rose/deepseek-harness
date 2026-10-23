@@ -67,7 +67,7 @@ Schemas remain stable until the plugin or their definitions change.
 
 #### What the model sees
 
-`product_compliance_check` returns report and job ids and instructs the agent to wait for completion. `product_compliance_report` returns bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
+`product_compliance_check` returns report and job ids and instructs the agent to wait for completion. When a batch pauses for Taobao sign-in, the result asks the agent to mention the scan step in one sentence and not resubmit the batch. A completed result points the user to the chat card and results pane in one sentence instead of repeating the findings. `product_compliance_report` returns bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
 
 #### Token effect
 

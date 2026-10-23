@@ -32,6 +32,14 @@ describe('Taobao product sources', () => {
     expect(taobaoPublicAddress('2606:4700:4700::1111')).toBe(true)
     for (const address of ['127.0.0.1', '192.168.1.198', '169.254.169.254', '10.0.0.1', '::1', '::ffff:192.168.1.1', 'fc00::1', 'fe80::1', '64:ff9b::a00:1', 'bad']) expect(taobaoPublicAddress(address), address).toBe(false)
   })
+
+  it('accepts TUN fake-ip answers only when the deployment opts in, and only for IPv4', () => {
+    expect(taobaoPublicAddress('198.18.0.5')).toBe(false)
+    expect(taobaoPublicAddress('198.18.0.5', true)).toBe(true)
+    expect(taobaoPublicAddress('10.0.0.1', true)).toBe(false)
+    expect(taobaoPublicAddress('fc00::1', true)).toBe(false)
+    expect(taobaoPublicAddress('2606:4700:4700::1111', true)).toBe(true)
+  })
 })
 
 describe('Taobao product payloads', () => {

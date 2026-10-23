@@ -67,7 +67,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-`product_compliance_check` 返回报告及任务 id，并要求 Agent 等待完成。`product_compliance_report` 返回包含商品覆盖情况与问题的有界 JSON；截断时说明下一步查询方式。两项工具都不暴露浏览器控制方法或登录输入。
+`product_compliance_check` 返回报告及任务 id，并要求 Agent 等待完成。批次因淘宝登录暂停时，结果要求 Agent 只用一句话提醒用户扫码，不要重新提交批次。完成后结果要求 Agent 用一句话引导用户查看对话卡片和结果页，不要复述检查内容。`product_compliance_report` 返回包含商品覆盖情况与问题的有界 JSON；截断时说明下一步查询方式。两项工具都不暴露浏览器控制方法或登录输入。
 
 #### Token effect
 

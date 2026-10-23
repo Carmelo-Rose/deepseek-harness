@@ -35,16 +35,26 @@ it('lists directories before named files and retains relative hierarchy in immut
   await expect(containedDirectory(source, 'missing')).rejects.toThrow('unavailable')
 })
 
-it.skipIf(process.platform === 'win32')('omits symbolic links from browsing and lists them as unread during snapshot', async () => {
+it('omits symbolic links from browsing and lists them as unread during snapshot', async () => {
   const path = await mkdtemp(join(tmpdir(), 'compliance-source-link-'))
   const outside = await mkdtemp(join(tmpdir(), 'compliance-outside-'))
   roots.push(path, outside)
-  await symlink(outside, join(path, 'outside'))
+  // A directory junction needs no special privilege on Windows, so the containment checks run there too.
+  await symlink(outside, join(path, 'outside'), process.platform === 'win32' ? 'junction' : 'dir')
   const source = { id: 'p', label: 'P', path }
   expect((await browseComplianceSource(source, '')).entries).toEqual([])
   await expect(containedDirectory(source, 'outside')).rejects.toThrow('leaves')
   const files = await snapshotComplianceSource(source, '', Config().limits, async () => { throw new Error('must not read') }, new AbortController().signal)
   expect(files).toEqual([{ relativePath: 'outside', unavailableReason: '符号链接未读取，请选择原始素材文件' }])
+})
+
+it('refuses a folder link that climbs to the parent of the configured root', async () => {
+  const parent = await mkdtemp(join(tmpdir(), 'compliance-parent-'))
+  const path = join(parent, 'root')
+  roots.push(parent)
+  await mkdir(path)
+  await symlink(parent, join(path, 'up'), process.platform === 'win32' ? 'junction' : 'dir')
+  await expect(containedDirectory({ id: 'p', label: 'P', path }, 'up')).rejects.toThrow('leaves')
 })
 
 it('lists per-file and aggregate size omissions without reading their content', async () => {

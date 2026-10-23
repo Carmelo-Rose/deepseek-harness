@@ -14288,7 +14288,7 @@
       "kind": "event",
       "event": "productCompliance/model-input",
       "surface": false,
-      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
+      "digest": "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14302,7 +14302,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 15,
+                "type": 16,
                 "optional": true
               },
               {
@@ -14317,7 +14317,7 @@
               },
               {
                 "name": "type",
-                "type": 16,
+                "type": 17,
                 "optional": false
               }
             ],
@@ -14364,12 +14364,12 @@
               },
               {
                 "name": "phase",
-                "type": 10,
+                "type": 11,
                 "optional": false
               },
               {
                 "name": "responseFormat",
-                "type": 13,
+                "type": 14,
                 "optional": true
               },
               {
@@ -14479,6 +14479,11 @@
                 "optional": false
               },
               {
+                "name": "disableThinking",
+                "type": 10,
+                "optional": true
+              },
+              {
                 "name": "maxTokens",
                 "type": 7,
                 "optional": false
@@ -14497,10 +14502,14 @@
             "indices": []
           },
           {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
             "kind": "union",
             "types": [
-              11,
-              12
+              12,
+              13
             ]
           },
           {
@@ -14516,7 +14525,7 @@
             "properties": [
               {
                 "name": "type",
-                "type": 14,
+                "type": 15,
                 "optional": false
               }
             ],
@@ -14627,7 +14636,7 @@
       "kind": "event",
       "event": "productCompliance/report-published",
       "surface": false,
-      "digest": "484e290e8f2a62c04ad8f8ad5067991497417267f6e1335293560e3f211e348b",
+      "digest": "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14666,14 +14675,34 @@
             "kind": "object",
             "properties": [
               {
+                "name": "confirm",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "failedProducts",
+                "type": 2,
+                "optional": true
+              },
+              {
                 "name": "findings",
                 "type": 2,
                 "optional": false
               },
               {
+                "name": "issues",
+                "type": 2,
+                "optional": true
+              },
+              {
                 "name": "products",
                 "type": 2,
                 "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 3,
+                "optional": true
               },
               {
                 "name": "reportId",
@@ -27444,13 +27473,6 @@
   ],
   "types": [
     {
-      "digest": "005d93d68ac88ab7253d411a1dc2f88f5af48a5175135c99f45327674023c833",
-      "names": [],
-      "sources": [
-        "packages/media/product-compliance/src/detector.ts:49"
-      ]
-    },
-    {
       "digest": "00e0869f9a2d03485cb956a6c967fe5a761f44e559554e7e3ed03cca5b955729",
       "names": [],
       "sources": []
@@ -28255,11 +28277,6 @@
       "sources": []
     },
     {
-      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "2da725e554cd89301d829ed9dc45a572c3cd1b93b5e91d0d71f007976d8a0863",
       "names": [],
       "sources": []
@@ -28587,6 +28604,13 @@
       ]
     },
     {
+      "digest": "3ddba89cbe0659a70ef6b0327666d7060b6063664e018f2289c334a4a44f70f6",
+      "names": [],
+      "sources": [
+        "packages/media/product-compliance/src/index.ts:48"
+      ]
+    },
+    {
       "digest": "3de43c574299c10e1a23f66e36cd68c23c43eb62b3c7eabf948c9ffea8747072",
       "names": [],
       "sources": []
@@ -28611,15 +28635,6 @@
       "names": [],
       "sources": [
         "packages/compaction/compaction/src/types.ts:24"
-      ]
-    },
-    {
-      "digest": "3ec92edbbf3b8e9498075a90e688be07a44330e78b8b292a09530ca2a483d2c3",
-      "names": [
-        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
-      ],
-      "sources": [
-        "packages/media/product-compliance/src/detector.ts:45"
       ]
     },
     {
@@ -28772,11 +28787,6 @@
       "sources": [
         "packages/llm/llm/src/types.ts:470"
       ]
-    },
-    {
-      "digest": "484e290e8f2a62c04ad8f8ad5067991497417267f6e1335293560e3f211e348b",
-      "names": [],
-      "sources": []
     },
     {
       "digest": "487b65c37bfedb8b72088c4107a0a90a6249701f6b26745f6d98f9b8a22b07c7",
@@ -29413,7 +29423,7 @@
       "digest": "6652af3bbbafc7805f0d06abd14b4aba5c4639337d1d3043c20b158ac2f20355",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:54"
+        "packages/media/product-compliance/src/detector.ts:69"
       ]
     },
     {
@@ -29575,6 +29585,11 @@
       "sources": [
         "packages/context/agent-instructions/src/state.ts:40"
       ]
+    },
+    {
+      "digest": "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "6f44f32be9bcd9a8bf075c3b575b06c8ed63446386e5b0995c7b73762e68ddae",
@@ -29764,6 +29779,11 @@
     },
     {
       "digest": "7af85bf70d4eafce63e739adae38ea85501e68df3a0e22f97f3a0be90fd9e4cb",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa",
       "names": [],
       "sources": []
     },
@@ -30122,6 +30142,13 @@
       "sources": []
     },
     {
+      "digest": "8b37bbda892e213725807bfcdd6aa8643fdb8a377987598dfaa736a230724e4d",
+      "names": [],
+      "sources": [
+        "packages/media/product-compliance/src/detector.ts:64"
+      ]
+    },
+    {
       "digest": "8b646780f9230777290c3fb2d061924519c1389b748cd44513f61721f2384343",
       "names": [],
       "sources": []
@@ -30259,15 +30286,6 @@
       "digest": "93d38436347f67c9022aacbc4472e283d722bcab8eb73fc376aaf7b6a6b9fb35",
       "names": [],
       "sources": []
-    },
-    {
-      "digest": "947d07e95a154b1d5db0e0ffcf567aa54e1bbc08e5155d0b58b5135c0ac321e8",
-      "names": [
-        "packages/media/product-compliance/src/types.ts#CompliancePublished"
-      ],
-      "sources": [
-        "packages/media/product-compliance/src/types.ts:168"
-      ]
     },
     {
       "digest": "94c56aeb1564ad735eb773d88636b40761d063efa1610f1308004d32923f5378",
@@ -30455,6 +30473,15 @@
       "sources": []
     },
     {
+      "digest": "a08fdb1718d2f1e53f3f4e8c6d0634878292f1972831f1bab5761067b79c5e7e",
+      "names": [
+        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
+      ],
+      "sources": [
+        "packages/media/product-compliance/src/detector.ts:60"
+      ]
+    },
+    {
       "digest": "a0a2e5c42e1c929445ecd1cd70f49be6b66441894ec72c08e8ae332821d4a3cb",
       "names": [],
       "sources": []
@@ -30503,6 +30530,15 @@
       "digest": "a2066bd52f61218ba15b758def2641cc6a8bd3d4a594a488ee4c65be356d7e39",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "a2758eedd8487dba6143514565c47fb079566f3eed7baf3410e0d12310fc76b9",
+      "names": [
+        "packages/media/product-compliance/src/types.ts#CompliancePublished"
+      ],
+      "sources": [
+        "packages/media/product-compliance/src/types.ts:168"
+      ]
     },
     {
       "digest": "a2b49331716ba0a7078b026d145306a70eae64b7313c3e6204bd931e75ec3bb1",
@@ -31231,7 +31267,7 @@
       "digest": "c8ec3017eb6ea678ea380c08909377f9ca34c70e4542a1fab4231378612eead2",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:51"
+        "packages/media/product-compliance/src/detector.ts:66"
       ]
     },
     {
@@ -31959,13 +31995,6 @@
       ],
       "sources": [
         "packages/llm/llm/src/types.ts:414"
-      ]
-    },
-    {
-      "digest": "f457dc3f5bf8f9cf80a9d3bbf1137cc58dfe5bb2ee2a04b177de5c94fbf53bda",
-      "names": [],
-      "sources": [
-        "packages/media/product-compliance/src/index.ts:48"
       ]
     },
     {

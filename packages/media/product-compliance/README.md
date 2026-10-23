@@ -31,7 +31,10 @@ Mount the service with its [Web overlay](../../../apps/cli/config/examples/produ
 | `visionBaseUrl` | `https://api.deepseek.com` | OpenAI-compatible endpoint; `/chat/completions` is appended. |
 | `visionModel` | `deepseek-flash` | Model used for image recognition and contextual assessment. |
 | `visionApiKeyEnv` | `DEEPSEEK_API_KEY` | Credential reference resolved through the configured credential provider, or environment when none is mounted. |
-| `browserProfileDir` | omitted | Absolute, tenant-private directory reserved for the inspection browser; required for listing collection. |
+| `visionDisableThinking` | `false` | Sends `thinking:{type:'disabled'}` so a reasoning model cannot spend the whole answer budget thinking. |
+| `browserCdpUrl` | omitted | DevTools URL of the one logged-in Chrome shared by every tenant; preferred over a private profile. |
+| `browserProfileDir` | omitted | Absolute, tenant-private directory reserved for the fallback inspection browser. |
+| `browserAllowFakeIp` | `false` | Accept a TUN proxy's fake-ip DNS answers (`198.18.0.0/15`) for allow-listed Taobao hosts. |
 | `limits` | Loader defaults | Bounded files, products, bytes, text, pixels and overlapping image tiles. |
 
 See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-product-compliance) for all fields. Every Remote operation is Agent-scoped. Upload receipts and Session attachments are resolved only under that receiving Agent; report and evidence reads additionally require the report's original Session. Unnamed Session images receive a safe display filename while retaining their attachment identity.
@@ -44,7 +47,7 @@ See the generated [configuration catalog](../../../docs/config-catalog.md#deepse
 
 Uploads, safe ZIP expansion and read-only source snapshots share one material parser. Raw source files and model image tiles are immutable attachments. Recognition is reused within one batch; each product receives its own contextual assessment. Reports live in the `product_compliance` storage domain. Exact model inputs are flushed to the Session before transmission, and original responses are retained separately. Reports without a live execution or admission appear interrupted, including after storage recovers; continuation checks unfinished products without replacing committed results. Cancellation during admission prevents the background job from starting.
 
-The tenant-private Chromium context retains login state across tasks. Only one report holds it at a time. Control acquisition and input finish before that report releases the browser. Manual login uses transient binary frames and enumerated input operations; passwords, verification codes, cookies and login screenshots are excluded from inspection events, attachments and reports. Source navigation and browser downloads reject private-network destinations.
+The shared Chrome keeps login state for every tenant; without `browserCdpUrl`, a tenant-private persistent profile is used instead. Only one report or the sign-in window navigates and accepts input at a time. A batch that pauses for Taobao verification releases the browser: `productCompliance/account` reports whether the shared account is signed in, and the login window opened outside a report lets the operator scan in; the batch then resumes. Manual login uses transient binary frames and enumerated input operations; passwords, verification codes, cookies and login screenshots are excluded from inspection events, attachments and reports. Source navigation and browser downloads reject private-network destinations.
 
 </details>
 
@@ -55,6 +58,7 @@ The tenant-private Chromium context retains login state across tasks. Only one r
 - [Inspection tools](../tool-product-compliance/README.md) — submission and follow-up queries.
 - [Inspection UI](../ui-product-compliance/README.md) — intake, evidence and login controls.
 - [Background jobs](../../jobs/jobs/README.md) — progress, cancellation and ownership.
+- [Shared Taobao browser](../../../.agents/notes/implemented/architecture/2026-10-23-product-compliance-shared-taobao-browser.md) — why every tenant uses one logged-in Chrome and the Beta offers links only.
 
 <a id="model-experience"></a>
 ## Model Experience

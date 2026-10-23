@@ -44,6 +44,8 @@ export function makeApi(overrides: Partial<ComplianceApi> = {}): ComplianceApi {
     start: vi.fn(async () => ({ reportId: REPORT, jobId: 'job-one' })), report: vi.fn(async () => report), list: vi.fn(async () => []),
     cancel: vi.fn(async () => ({ cancelled: true })), resume: vi.fn(async () => ({ reportId: REPORT, jobId: 'job-two' })),
     exportReport: vi.fn(unused), asset: vi.fn(unused), takeControl: vi.fn(unused), browserFrame: vi.fn(unused), browserInput: vi.fn(unused),
-    releaseControl: vi.fn(unused), logout: vi.fn(async () => ({ ok: true as const })), upload: vi.fn(unused), ...overrides,
+    releaseControl: vi.fn(unused), logout: vi.fn(async () => ({ ok: true as const })), upload: vi.fn(unused),
+    account: vi.fn(async () => ({ state: 'logged-in' as const, nick: '公司账号' })),
+    loginOpen: vi.fn(unused), loginFrame: vi.fn(unused), loginInput: vi.fn(unused), loginClose: vi.fn(unused), ...overrides,
   }
 }

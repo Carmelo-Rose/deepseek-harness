@@ -51,6 +51,7 @@ kind: "package-reference"
 ## 延伸阅读
 
 - [检测内核](../product-compliance/README.zh.md) — 来源、规则和持久结果。
+- [检查表报告决策](../../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md) — 报告为何是固定检查表，且只能靠记录判定的行永远不显示「没问题」。
 - [检测工具](../tool-product-compliance/README.zh.md) — 对话检测与已有报告查询。
 - [客户端资源](../../client/resources/README.zh.md) — 共享资源生命周期。
 - [文件上传](../../client/file-upload/README.zh.md) — Session 专属暂存文件。

@@ -4,13 +4,14 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ComplianceBrowserAction, ComplianceReportId } from '../src/types.ts'
+import type { ComplianceBrowserAction, ComplianceControlId, ComplianceReportId } from '../src/types.ts'
 import { TaobaoCollector, type TaobaoCollectorOptions } from '../src/taobao.ts'
 import type { TaobaoDom } from '../src/taobao-parse.ts'
 import type { TaobaoTransportRequest, TaobaoTransportResponse } from '../src/taobao-policy.ts'
 
 const launch = vi.hoisted(() => vi.fn())
-vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: launch } }))
+const connect = vi.hoisted(() => vi.fn())
+vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: launch, connectOverCDP: connect } }))
 const report = 'fixture-report' as ComplianceReportId
 const source = 'https://item.taobao.com/item.htm?id=123456'
 const emptyDom: TaobaoDom = { title: '', itemId: '', main: [], sku: [], detail: [], detailText: '', payloads: [], challenge: false, truncated: false }
@@ -22,6 +23,8 @@ function fakeBrowser() {
   let socketHandler: ((socket: { close: () => Promise<void> }) => void) | undefined
   let pageHandler: ((incoming: typeof page) => void) | undefined
   let dialogHandler: ((dialog: { dismiss: () => Promise<void> }) => void) | undefined
+  let pageRouteHandler: ((entry: ReturnType<typeof route>) => Promise<void>) | undefined
+  let pageSocketHandler: ((socket: { close: () => Promise<void> }) => void) | undefined
   const mainFrame = { url: () => currentUrl }
   const page = {
     url: () => currentUrl, isClosed: vi.fn(() => false), close: vi.fn(async () => {}), screenshot: vi.fn(async () => Buffer.from('jpeg-frame')),
@@ -30,13 +33,17 @@ function fakeBrowser() {
     goto: vi.fn(async (url: string) => { currentUrl = url }), waitForLoadState: vi.fn(async () => {}),
     evaluate: vi.fn(async (expression: string): Promise<unknown> => expression.includes('const limit =') ? dom : expression.includes('before === scrollY') ? true : undefined),
     frames: vi.fn((): object[] => [mainFrame]), mainFrame: () => mainFrame,
-    on: (_event: string, callback: NonNullable<typeof dialogHandler>) => { dialogHandler = callback },
+    on: (event: string, callback: NonNullable<typeof dialogHandler>) => { if (event === 'dialog') dialogHandler = callback },
+    setViewportSize: vi.fn(async () => {}), bringToFront: vi.fn(async () => {}),
+    route: vi.fn(async (_pattern: string, callback: NonNullable<typeof pageRouteHandler>) => { pageRouteHandler = callback }),
+    routeWebSocket: vi.fn(async (_pattern: string, callback: NonNullable<typeof pageSocketHandler>) => { pageSocketHandler = callback }),
   }
   const context = {
     route: vi.fn(async (_pattern: string, callback: NonNullable<typeof routeHandler>) => { routeHandler = callback }),
     routeWebSocket: vi.fn(async (_pattern: string, callback: NonNullable<typeof socketHandler>) => { socketHandler = callback }),
     on: (_event: string, callback: NonNullable<typeof pageHandler>) => { pageHandler = callback },
-    newPage: vi.fn(async () => { pageHandler?.(page); return page }), pages: vi.fn(() => [page]), close: vi.fn(async () => {}), cookies: vi.fn(async () => [{ name: 'test', value: 'value' }]),
+    newPage: vi.fn(async () => { pageHandler?.(page); return page }), pages: vi.fn(() => [page]), close: vi.fn(async () => {}), cookies: vi.fn(async (): Promise<Array<{ name: string; value: string; expires: number }>> => [{ name: 'test', value: 'value', expires: -1 }]),
+    clearCookies: vi.fn(async () => {}),
   }
   function route(input: RouteRequest) {
     return {
@@ -49,9 +56,11 @@ function fakeBrowser() {
     page, context, route, setDom: (next: TaobaoDom) => { dom = next }, setUrl: (url: string) => { currentUrl = url },
     send: async (input: RouteRequest) => { const item = route(input); await routeHandler?.(item); return item },
     socket: () => socketHandler, dialog: () => dialogHandler,
+    pageRoute: () => pageRouteHandler, pageSocket: () => pageSocketHandler,
   }
 }
 let root: string
+let profileDir: string
 let browser: ReturnType<typeof fakeBrowser>
 let collector: TaobaoCollector
 let settings: TaobaoCollectorOptions
@@ -62,9 +71,10 @@ const reply = (body = '', contentType = 'text/html', status = 200): TaobaoTransp
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-taobao-unit-'))
+  profileDir = join(root, 'profile')
   browser = fakeBrowser()
   launch.mockReset().mockResolvedValue(browser.context)
-  settings = { profileDir: join(root, 'profile'), channel: 'chrome', timeoutMs: 30_000, settleMs: 1,
+  settings = { profileDir, channel: 'chrome', timeoutMs: 30_000, settleMs: 1,
     maxFileBytes: 100_000, maxTotalBytes: 200_000, maxImagePixels: 100_000, maxAssets: 20, controlLeaseMs: 1000 }
   transport = vi.fn(async () => reply())
   collector = new TaobaoCollector(settings, transport)
@@ -89,7 +99,7 @@ describe('Taobao human control lifecycle', () => {
     const close = collector.close()
     expect(collector.close()).toBe(close)
     await close
-    expect(await readFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'utf8')).toBe('dsh-product-compliance-v1\n')
+    expect(await readFile(join(profileDir, '.dsh-product-compliance-profile'), 'utf8')).toBe('dsh-product-compliance-v1\n')
     expect(() => collect()).toThrow('stopped')
   })
   it('rejects concurrent capture and queued controls, then permits a fresh report after release', async () => {
@@ -303,19 +313,208 @@ describe('Taobao material capture and network containment', () => {
   })
 })
 
+const cdpUrl = 'http://127.0.0.1:9333'
+/** Stand-in for the one Chrome every tenant attaches to; its disconnect events drive the collector's reset. */
+function sharedBrowser(contexts: unknown[] = [browser.context]) {
+  const listeners: Array<() => void> = []
+  const disconnect = (): void => { for (const listener of listeners.splice(0)) listener() }
+  return {
+    contexts: vi.fn(() => contexts),
+    on: vi.fn((event: string, listener: () => void) => { if (event === 'disconnected') listeners.push(listener) }),
+    close: vi.fn(async () => { disconnect() }),
+    disconnect,
+  }
+}
+function sharedCollector(): TaobaoCollector {
+  return new TaobaoCollector({ cdpUrl, channel: 'chrome', timeoutMs: 30_000, settleMs: 1,
+    maxFileBytes: 100_000, maxTotalBytes: 200_000, maxImagePixels: 100_000, maxAssets: 20, controlLeaseMs: 1000 }, transport)
+}
+
+describe('Taobao shared Chrome attachment', () => {
+  beforeEach(() => { connect.mockReset() })
+
+  it('attaches to the shared Chrome, opens and closes only its own tabs, and never launches a private profile', async () => {
+    const shared = sharedBrowser()
+    connect.mockResolvedValue(shared)
+    collector = sharedCollector()
+    await collect()
+    expect(connect).toHaveBeenCalledWith(cdpUrl, { timeout: 15_000 })
+    expect(launch).not.toHaveBeenCalled()
+    expect(browser.context.newPage).toHaveBeenCalledOnce()
+    expect(browser.page.setViewportSize).toHaveBeenCalledOnce()
+    browser.page.close.mockRejectedValueOnce(new Error('tab already gone'))
+    shared.close.mockRejectedValueOnce(new Error('shared Chrome already gone'))
+    await collector.close()
+    expect(browser.page.close).toHaveBeenCalled()
+    expect(shared.close).toHaveBeenCalledOnce()
+    expect(browser.context.close).not.toHaveBeenCalled()
+  })
+
+  it('applies the network policy and dialog dismissal to each owned tab, never to the shared context', async () => {
+    connect.mockResolvedValue(sharedBrowser())
+    collector = sharedCollector()
+    await collect()
+    const entry = browser.route({ url: 'https://img.alicdn.com/owned.png' })
+    await browser.pageRoute()?.(entry)
+    expect(transport).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://img.alicdn.com/owned.png' }))
+    expect(entry.fulfill).toHaveBeenCalledOnce()
+    const socket = { close: vi.fn(async () => { throw new Error('socket already closed') }) }
+    browser.pageSocket()?.(socket)
+    expect(socket.close).toHaveBeenCalledOnce()
+    const dismiss = vi.fn(async () => { throw new Error('dialog already gone') })
+    browser.dialog()?.({ dismiss })
+    expect(dismiss).toHaveBeenCalledOnce()
+    expect(browser.context.route).not.toHaveBeenCalled()
+    expect(browser.context.routeWebSocket).not.toHaveBeenCalled()
+  })
+
+  it('keeps one login tab across a release and resets its state when the shared Chrome disconnects', async () => {
+    const shared = sharedBrowser()
+    connect.mockResolvedValue(shared)
+    collector = sharedCollector()
+    const first = await collector.beginLogin()
+    await collector.endLogin(first.controlId)
+    const second = await collector.beginLogin()
+    expect(browser.context.newPage).toHaveBeenCalledOnce()
+    expect(browser.page.goto).toHaveBeenLastCalledWith(expect.stringContaining('login.taobao.com'), expect.any(Object))
+    shared.disconnect()
+    await collector.endLogin(second.controlId)
+    await collect()
+    expect(connect).toHaveBeenCalledTimes(2)
+    await collector.close()
+    expect(shared.close).toHaveBeenCalledOnce()
+  })
+
+  it('fails closed when the shared Chrome exposes no default context', async () => {
+    const shared = sharedBrowser([])
+    shared.close.mockRejectedValueOnce(new Error('already closed'))
+    connect.mockResolvedValue(shared)
+    collector = sharedCollector()
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(shared.close).toHaveBeenCalledOnce()
+    expect(launch).not.toHaveBeenCalled()
+  })
+
+  it('reports an unreachable shared Chrome as unavailable without falling back to a private profile', async () => {
+    connect.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:9333'))
+    collector = sharedCollector()
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(launch).not.toHaveBeenCalled()
+  })
+
+  it('reads account state and nickname from the shared cookies without navigating', async () => {
+    connect.mockResolvedValue(sharedBrowser())
+    collector = sharedCollector()
+    const future = Date.now() / 1000 + 3600
+    browser.context.cookies.mockResolvedValueOnce([])
+    expect(await collector.account()).toEqual({ loggedIn: false })
+    browser.context.cookies.mockResolvedValueOnce([{ name: 'unb', value: '1', expires: -1 }])
+    expect(await collector.account()).toEqual({ loggedIn: true })
+    browser.context.cookies.mockResolvedValueOnce([
+      { name: 'unb', value: '1', expires: future }, { name: 'tracknick', value: '%E5%85%AC%E5%8F%B8\\u0041', expires: -1 },
+    ])
+    expect(await collector.account()).toEqual({ loggedIn: true, nick: '公司A' })
+    browser.context.cookies.mockResolvedValueOnce([{ name: 'unb', value: '1', expires: -1 }, { name: '_nk_', value: '%E0%A4%A', expires: -1 }])
+    expect(await collector.account()).toEqual({ loggedIn: true, nick: '%E0%A4%A' })
+    browser.context.cookies.mockResolvedValueOnce([
+      { name: 'unb', value: '', expires: -1 }, { name: 'cookie17', value: 'stale', expires: future - 7200 }, { name: 'tracknick', value: 'ghost', expires: future - 7200 },
+    ])
+    expect(await collector.account()).toEqual({ loggedIn: false })
+    expect(browser.page.goto).not.toHaveBeenCalled()
+  })
+
+  it('signs out by clearing the shared cookies and keeps the shared Chrome running', async () => {
+    const shared = sharedBrowser()
+    connect.mockResolvedValue(shared)
+    collector = sharedCollector()
+    await collect()
+    await collector.logout()
+    expect(browser.context.clearCookies).toHaveBeenCalledOnce()
+    expect(shared.close).toHaveBeenCalledOnce()
+    expect(browser.context.close).not.toHaveBeenCalled()
+    expect(launch).not.toHaveBeenCalled()
+  })
+
+  it('reads owned tabs after the active tab closes and closes previous owned tabs before the next product', async () => {
+    connect.mockResolvedValue(sharedBrowser())
+    collector = sharedCollector()
+    await collect()
+    browser.page.isClosed.mockReturnValue(true)
+    const control = await collector.takeControl(report)
+    await collector.releaseControl(report, control.controlId)
+    browser.page.isClosed.mockReturnValue(false)
+    browser.page.close.mockClear()
+    await collect()
+    expect(browser.page.close).toHaveBeenCalled()
+  })
+})
+
+describe('Taobao login window and browser fallbacks', () => {
+  it('maps a navigation timeout to a retryable timeout error', async () => {
+    browser.page.goto.mockRejectedValueOnce(Object.assign(new Error('Timeout 30000ms exceeded'), { name: 'TimeoutError' }))
+    await expect(collect()).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('requires a configured browser before any capture starts', async () => {
+    collector = new TaobaoCollector({ channel: 'chrome', timeoutMs: 30_000, settleMs: 1, maxFileBytes: 100_000,
+      maxTotalBytes: 200_000, maxImagePixels: 100_000, maxAssets: 20, controlLeaseMs: 1000 }, transport)
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(launch).not.toHaveBeenCalled()
+  })
+
+  it('refuses a login window while a report owns the browser', async () => {
+    await collect()
+    await expect(collector.beginLogin()).rejects.toMatchObject({ code: 'browser-busy' })
+    expect(launch).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a second login window while the first control lease is active', async () => {
+    const first = await collector.beginLogin()
+    await expect(collector.beginLogin()).rejects.toMatchObject({ code: 'browser-busy' })
+    await collector.endLogin(first.controlId)
+  })
+
+  it('reports a login navigation that fails outside the collector as an operation failure and releases the lease', async () => {
+    browser.page.goto.mockRejectedValueOnce(new Error('net::ERR_FAILED'))
+    await expect(collector.beginLogin()).rejects.toMatchObject({ code: 'browser-operation' })
+    const { controlId } = await collector.beginLogin()
+    await collector.endLogin(controlId)
+  })
+
+  it('clears a failed login start so the browser can be used again', async () => {
+    launch.mockRejectedValueOnce(new Error('launch failed'))
+    await expect(collector.beginLogin()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    const { controlId } = await collector.beginLogin()
+    await collector.endLogin(controlId)
+    await collect()
+    expect(launch).toHaveBeenCalledTimes(2)
+  })
+
+  it('reuses the open login tab after a release and ignores a stale control when closing', async () => {
+    await collect()
+    await collector.release(report)
+    const first = await collector.beginLogin()
+    expect(browser.context.newPage).toHaveBeenCalledOnce()
+    browser.page.close.mockRejectedValueOnce(new Error('tab already gone'))
+    await collector.endLogin('stale-control' as ComplianceControlId)
+    await collector.endLogin(first.controlId)
+    await collector.endLogin(first.controlId)
+  })
+})
+
 describe('Taobao private profile ownership', () => {
   it('refuses profile files and symlinked profiles without deleting their targets', async () => {
-    await writeFile(settings.profileDir, 'unrelated file')
+    await writeFile(profileDir, 'unrelated file')
     await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
-    await rm(settings.profileDir)
-    await symlink(root, settings.profileDir, process.platform === 'win32' ? 'junction' : 'dir')
+    await rm(profileDir)
+    await symlink(root, profileDir, process.platform === 'win32' ? 'junction' : 'dir')
     await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
   })
   it('retains an invalid marker and refuses account removal from an unmarked profile', async () => {
     await collect()
-    await writeFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'wrong owner')
+    await writeFile(join(profileDir, '.dsh-product-compliance-profile'), 'wrong owner')
     await expect(collector.logout()).rejects.toMatchObject({ code: 'browser-unavailable' })
-    expect(await readFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'utf8')).toBe('wrong owner')
+    expect(await readFile(join(profileDir, '.dsh-product-compliance-profile'), 'utf8')).toBe('wrong owner')
   })
 })
 
@@ -349,7 +548,7 @@ describe('Taobao teardown and bounded capture callbacks', () => {
     expect(await pending).toMatchObject({ code: 'browser-unavailable' })
     collector = new TaobaoCollector(settings, transport)
     await collect()
-    await writeFile(join(settings.profileDir, '.dsh-product-compliance-profile'), 'invalid marker')
+    await writeFile(join(profileDir, '.dsh-product-compliance-profile'), 'invalid marker')
     const signingOut = collector.logout()
     const rejecting = expect(signingOut).rejects.toMatchObject({ code: 'browser-unavailable' })
     await collector.close()

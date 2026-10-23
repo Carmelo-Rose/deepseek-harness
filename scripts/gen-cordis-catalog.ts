@@ -1021,6 +1021,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ProductPipelineListTemplatesRequest: 'product-pipeline Remote request is owned by packages/media/product-pipeline/README.md',
   ProductPipelineListTemplatesResult: 'product-pipeline Remote result is owned by packages/media/product-pipeline/README.md',
   ComplianceAssetId: 'inspection evidence identity is owned by packages/media/product-compliance/README.md',
+  ComplianceAccount: 'inspection browser sign-in state is owned by packages/media/product-compliance/README.md',
   ComplianceBrowserAction: 'transient inspection browser input is owned by packages/media/product-compliance/README.md',
   ComplianceBrowserFrame: 'transient inspection browser frames are owned by packages/media/product-compliance/README.md',
   ComplianceBrowseRequest: 'inspection source selection is owned by packages/media/product-compliance/README.md',

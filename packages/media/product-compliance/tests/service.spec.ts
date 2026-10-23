@@ -16,10 +16,10 @@ import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/ty
 import type { KvUnit } from '@deepseek-ai/dsh-storage'
 import type { ComplianceReportId, ComplianceReport, ComplianceControlId, ComplianceAssetId } from '../src/types.ts'
 import { Config } from '../src/config.ts'
-import ProductCompliance from '../src/index.ts'
+import ProductCompliance, { complianceFailureReason } from '../src/index.ts'
 import { complianceDomain } from '../src/schema.ts'
 import { RULES_VERSION } from '../src/rules.ts'
-import { TaobaoCollector, type TaobaoCollection } from '../src/taobao.ts'
+import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER, type TaobaoCollection } from '../src/taobao.ts'
 import { ComplianceSourceError } from '../src/sources.ts'
 import * as sources from '../src/sources.ts'
 import { bootCompliance } from './fixtures/composition.ts'
@@ -403,7 +403,7 @@ describe('inspection admission and retained evidence', () => {
     await ctx.plugin(ExpiringCredentials)
     const started = await ctx.productCompliance.start(agent, { source: textSource }, signal())
     expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('failed')
-    expect(await ctx.productCompliance.report(agent, { reportId: started.reportId })).toMatchObject({ state: 'failed', error: 'Inspection stopped before all products were checked' })
+    expect(await ctx.productCompliance.report(agent, { reportId: started.reportId })).toMatchObject({ state: 'failed', error: '检测过程出错，请重试；多次失败请联系管理员查看日志' })
   })
 
   it.each(['rejects', 'no-producer'] as const)('retains a failed admission and releases its browser when the job registry %s', async (failure) => {
@@ -509,7 +509,7 @@ describe('inspection admission and retained evidence', () => {
     expect(preview.products[0]).toMatchObject({ sourceUrl: productLink, state: 'queued' })
     await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [' '] } }, signal())).rejects.toThrow('at least one')
     await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [productLink, productLink, productLink] } }, signal())).rejects.toThrow('Too many')
-    await expect(ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())).rejects.toThrow('tenant-private')
+    await expect(ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())).rejects.toThrow('shared Taobao browser')
   })
 
   it('checks upload receipts, section choices and input limits before preview', async () => {
@@ -633,6 +633,90 @@ describe('inspection admission and retained evidence', () => {
   })
 })
 
+describe('shared browser guards and account states at the service', () => {
+  it('refuses a second batch, a continuation, sign-in and sign-out while another batch holds the Taobao browser', async () => {
+    const path = await root()
+    const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx)
+    const other = await owner(ctx, 'other-browser-batch')
+    const waiting = storedReport(agent.session.id, { state: 'awaiting-user',
+      products: (await ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [productLink] } }, signal())).products })
+    await seedReports(ctx, [waiting])
+    const gate = Promise.withResolvers<TaobaoCollection>()
+    vi.spyOn(TaobaoCollector.prototype, 'collect').mockReturnValue(gate.promise)
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    const holder = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
+    await expect(ctx.productCompliance.start(other, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=456'] } }, signal())).rejects.toThrow('Another batch')
+    await expect(ctx.productCompliance.resume(agent, { reportId: waiting.id })).rejects.toThrow('Another batch')
+    await expect(ctx.productCompliance.loginOpen(other, {})).rejects.toThrow('running')
+    await expect(ctx.productCompliance.logout(other, {})).rejects.toThrow('Finish or cancel')
+    gate.resolve(collected)
+    await ctx.jobs.wait(JobId(holder.jobId), 10_000, agent.id)
+  })
+
+  it('reports each shared-browser account state and reads it only through the configured DevTools endpoint', async () => {
+    const bare = await context(await root())
+    const bareAgent = await owner(bare)
+    expect(await bare.productCompliance.account(bareAgent, {})).toEqual({ state: 'unavailable', reason: 'not-configured' })
+    const ctx = await context(await root(), undefined, [], { browserCdpUrl: 'http://127.0.0.1:9333' })
+    const agent = await owner(ctx)
+    const account = vi.spyOn(TaobaoCollector.prototype, 'account')
+      .mockResolvedValueOnce({ loggedIn: true, nick: '公司账号' })
+      .mockResolvedValueOnce({ loggedIn: true })
+      .mockResolvedValueOnce({ loggedIn: false })
+      .mockRejectedValueOnce(new TaobaoCollectorError('browser-busy'))
+      .mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:9333'))
+    expect(await ctx.productCompliance.account(agent, {})).toEqual({ state: 'logged-in', nick: '公司账号' })
+    expect(await ctx.productCompliance.account(agent, {})).toEqual({ state: 'logged-in' })
+    expect(await ctx.productCompliance.account(agent, {})).toEqual({ state: 'logged-out' })
+    expect(await ctx.productCompliance.account(agent, {})).toEqual({ state: 'busy' })
+    expect(await ctx.productCompliance.account(agent, {})).toEqual({ state: 'unavailable', reason: 'not-running' })
+    expect(account).toHaveBeenCalledTimes(5)
+  })
+
+  it('sends thinking disabled on every model call only when the deployment asks for it', async () => {
+    const endpoint = await model()
+    const ctx = await context(await root(), endpoint.baseUrl, [], { visionDisableThinking: true })
+    const agent = await owner(ctx)
+    const started = await ctx.productCompliance.start(agent, { source: textSource }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    expect(endpoint.requests.length).toBeGreaterThan(0)
+    for (const request of endpoint.requests) expect(JSON.parse(request)).toMatchObject({ thinking: { type: 'disabled' } })
+  })
+
+  it('maps login-window failures to operator messages and keeps the sign-out error when the window will not close', async () => {
+    const unconfigured = await context(await root())
+    await expect(unconfigured.productCompliance.loginOpen(await owner(unconfigured), {})).rejects.toThrow('Configure the shared Taobao browser')
+    const path = await root()
+    const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser'), browserExecutablePath: '/unused/test-chrome' })
+    const agent = await owner(ctx)
+    await expect(ctx.productCompliance.loginOpen(agent, {})).rejects.toThrow()
+    vi.spyOn(TaobaoCollector.prototype, 'beginLogin').mockRejectedValueOnce(new TaobaoCollectorError('browser-unavailable'))
+    await expect(ctx.productCompliance.loginOpen(agent, {})).rejects.toThrow()
+    vi.spyOn(TaobaoCollector.prototype, 'beginLogin').mockRejectedValueOnce(new Error('/private/login/path'))
+    await expect(ctx.productCompliance.loginOpen(agent, {})).rejects.toThrow('The login window failed')
+    vi.spyOn(TaobaoCollector.prototype, 'frame').mockRejectedValueOnce(new TaobaoCollectorError('control-expired'))
+    await expect(ctx.productCompliance.loginFrame(agent, { controlId: 'stale-control' as ComplianceControlId })).rejects.toThrow()
+    await expect(ctx.productCompliance.loginFrame(agent, { controlId: 'stale-control' as ComplianceControlId })).rejects.toThrow()
+    await expect(ctx.productCompliance.loginInput(agent, { controlId: 'stale-control' as ComplianceControlId, action: { kind: 'key', key: 'Enter' } })).rejects.toThrow()
+    vi.spyOn(TaobaoCollector.prototype, 'endLogin').mockRejectedValueOnce('plain login failure')
+    vi.spyOn(TaobaoCollector.prototype, 'account').mockResolvedValueOnce({ loggedIn: false })
+    expect(await ctx.productCompliance.loginClose(agent, { controlId: 'stale-control' as ComplianceControlId })).toEqual({ state: 'logged-out' })
+  })
+})
+
+describe('operator-facing failure explanations', () => {
+  it.each(['invalid-url', 'blocked-network', 'download-limit', 'browser-unavailable', 'browser-busy', 'control-expired', 'invalid-input', 'browser-operation', 'collector-closed', 'timeout'] as const)('explains a %s collector failure in Chinese', (code) => {
+    expect(complianceFailureReason(new TaobaoCollectorError(code))).toMatch(/[一-龥]/u)
+  })
+
+  it('explains source and unexpected failures without repeating raw text', () => {
+    expect(complianceFailureReason(new ComplianceSourceError('/private/source'))).toContain('共享盘')
+    expect(complianceFailureReason(new Error('/private/leak'))).not.toContain('/private')
+  })
+})
+
 describe('inspection browser ownership at the service', () => {
   it('keeps login controls transient and resumes the same waiting report', async () => {
     const endpoint = await model()
@@ -649,26 +733,37 @@ describe('inspection browser ownership at the service', () => {
     vi.spyOn(TaobaoCollector.prototype, 'frame').mockResolvedValue({ data: new Uint8Array([9, 8, 7]), width: 1280, height: 800, hostname: 'login.taobao.com' })
     const input = vi.spyOn(TaobaoCollector.prototype, 'input').mockResolvedValue()
     const released = vi.spyOn(TaobaoCollector.prototype, 'releaseControl').mockResolvedValue()
+    const account = vi.spyOn(TaobaoCollector.prototype, 'account').mockResolvedValue({ loggedIn: true, nick: '公司账号' })
+    const beginLogin = vi.spyOn(TaobaoCollector.prototype, 'beginLogin').mockResolvedValue({ controlId })
+    const endLogin = vi.spyOn(TaobaoCollector.prototype, 'endLogin').mockResolvedValue()
     const waitingOther = storedReport(agent.session.id, { state: 'awaiting-user', products: (await ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [productLink] } }, signal())).products })
     await seedReports(ctx, [waitingOther])
     const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
     await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
     expect((await ctx.productCompliance.report(agent, { reportId: started.reportId })).state).toBe('awaiting-user')
-    await expect(ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())).rejects.toThrow('Another batch')
-    await expect(ctx.productCompliance.resume(agent, { reportId: waitingOther.id })).rejects.toThrow('Another batch')
-    await expect(ctx.productCompliance.logout(agent, {})).rejects.toThrow('Finish or cancel')
-    const lease = { reportId: started.reportId, controlId }
-    await expect(ctx.productCompliance.takeControl(other, { reportId: started.reportId })).rejects.toThrow('unavailable')
-    expect(await ctx.productCompliance.takeControl(agent, { reportId: started.reportId })).toEqual({ controlId })
-    expect((await ctx.productCompliance.browserFrame(agent, lease)).hostname).toBe('login.taobao.com')
-    expect(await ctx.productCompliance.browserInput(agent, { ...lease, action: { kind: 'text', text: 'fixture-login-secret' } })).toEqual({ ok: true })
-    expect(input).toHaveBeenCalledWith(started.reportId, controlId, { kind: 'text', text: 'fixture-login-secret' })
-    expect(await ctx.productCompliance.releaseControl(agent, lease)).toEqual({ ok: true })
-    expect(released).toHaveBeenCalledWith(started.reportId, controlId)
+    // A paused batch releases the browser so the login window belongs to no report.
+    expect(release).toHaveBeenCalledWith(started.reportId)
+    expect(await ctx.productCompliance.account(agent, {})).toEqual({ state: 'logged-in', nick: '公司账号' })
+    const login = await ctx.productCompliance.loginOpen(agent, {})
+    expect(login).toEqual({ controlId })
+    expect((await ctx.productCompliance.loginFrame(agent, login)).hostname).toBe('login.taobao.com')
+    const action = { kind: 'text' as const, text: 'fixture-login-secret' }
+    expect(await ctx.productCompliance.loginInput(agent, { ...login, action })).toEqual({ ok: true })
+    expect(input).toHaveBeenCalledWith(TAOBAO_LOGIN_OWNER, controlId, action)
+    expect(await ctx.productCompliance.loginClose(agent, login)).toEqual({ state: 'logged-in', nick: '公司账号' })
+    expect(beginLogin).toHaveBeenCalledOnce()
+    expect(endLogin).toHaveBeenCalledWith(controlId)
     const events = JSON.stringify(agent.session.snapshotEvents())
     expect(events).not.toContain('fixture-login-secret')
     expect(events).not.toContain('login.taobao.com')
     expect(events).not.toContain('test-control')
+    const lease = { reportId: started.reportId, controlId }
+    await expect(ctx.productCompliance.takeControl(other, { reportId: started.reportId })).rejects.toThrow('unavailable')
+    expect(await ctx.productCompliance.takeControl(agent, { reportId: started.reportId })).toEqual({ controlId })
+    expect((await ctx.productCompliance.browserFrame(agent, lease)).hostname).toBe('login.taobao.com')
+    expect(await ctx.productCompliance.browserInput(agent, { ...lease, action })).toEqual({ ok: true })
+    expect(await ctx.productCompliance.releaseControl(agent, lease)).toEqual({ ok: true })
+    expect(released).toHaveBeenCalledWith(started.reportId, controlId)
     collect.mockResolvedValue({ ...collected, requiresLogin: false })
     const resumed = await ctx.productCompliance.resume(agent, { reportId: started.reportId })
     expect(resumed.reportId).toBe(started.reportId)
@@ -676,6 +771,7 @@ describe('inspection browser ownership at the service', () => {
     expect(release).toHaveBeenCalledWith(started.reportId)
     expect(await ctx.productCompliance.logout(agent, {})).toEqual({ ok: true })
     expect(logout).toHaveBeenCalledOnce()
+    expect(account).toHaveBeenCalled()
     expect(await ctx.productCompliance.cancel(agent, { reportId: waitingOther.id })).toEqual({ cancelled: true })
     expect((await ctx.productCompliance.report(agent, { reportId: waitingOther.id })).state).toBe('cancelled')
   })
@@ -706,8 +802,10 @@ describe('inspection browser ownership at the service', () => {
     const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
     expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('failed')
     const report = await ctx.productCompliance.report(agent, { reportId: started.reportId })
-    expect(report.products[0]?.findings).toMatchObject([{ status: 'unchecked' }])
+    expect(report.products[0]?.state).toBe('failed')
+    expect(report.products[0]?.findings).toEqual([])
     expect(JSON.stringify(report)).not.toContain('/private/login/path')
-    if (error instanceof ComplianceSourceError) expect(report.products[0]?.error).toBe(error.message)
+    expect(report.products[0]?.error).toBe(error instanceof ComplianceSourceError
+      ? '素材读取失败，请检查共享盘连接后重试' : '检测过程出错，请重试；多次失败请联系管理员查看日志')
   })
 })

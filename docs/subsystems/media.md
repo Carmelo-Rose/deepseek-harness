@@ -2,7 +2,7 @@
 
 English | [中文](media.zh.md)
 
-The optional [product inspection service](../../packages/media/product-compliance/README.md) owns `ComplianceSource`, `ComplianceReport` and the Agent-scoped `ctx.productCompliance` methods. It snapshots selected material, records external inspection inputs and publishes replayable report summaries. Its [tools](../../packages/media/tool-product-compliance/README.md) submit checks and read saved findings; its [Web entry](../../packages/media/ui-product-compliance/README.md) owns intake, evidence and manual login controls. Login frames and input are transient and do not enter Session history.
+The optional [product inspection service](../../packages/media/product-compliance/README.md) owns `ComplianceSource`, `ComplianceReport` and the Agent-scoped `ctx.productCompliance` methods. It snapshots selected material, records external inspection inputs and publishes replayable report summaries. Its [tools](../../packages/media/tool-product-compliance/README.md) submit checks and read saved findings; its [Web entry](../../packages/media/ui-product-compliance/README.md) owns intake, evidence and manual login controls. Login frames and input are transient and do not enter Session history. The checklist answers in the saved report are decided in an [Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.md).
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
@@ -513,6 +513,46 @@ Shared business service for direct Web interactions and model-facing tools.
  * @returns acknowledgement after the profile has been removed.
  */
 @Remote('logout') async logout(agent: Agent, _request: {}): Promise<{ ok: true }>
+
+/**
+ * Check the Taobao browser before a batch starts, so the operator signs in first instead of failing later.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns signed-in state, or why the browser cannot be used.
+ */
+@Remote('account') async account(agent: Agent, _request: {}): Promise<ComplianceAccount>
+
+/**
+ * Open the Taobao login page under a short-lived control lease; no report is involved.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns the control lease for frames and input.
+ */
+@Remote('loginOpen') async loginOpen(agent: Agent, _request: {}): Promise<{ controlId: ComplianceControlId }>
+
+/**
+ * Read one transient login frame.
+ * @param agent - receiving Agent.
+ * @param request - live login lease.
+ * @returns temporary JPEG frame.
+ */
+@Remote('loginFrame') async loginFrame(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceBrowserFrame>
+
+/**
+ * Forward one login input action without recording its contents.
+ * @param agent - receiving Agent.
+ * @param request - live login lease and action.
+ * @returns acknowledgement only.
+ */
+@Remote('loginInput') async loginInput(agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }): Promise<{ ok: true }>
+
+/**
+ * Close the login window and report the resulting account state.
+ * @param agent - receiving Agent.
+ * @param request - login lease to end.
+ * @returns the account state after the window closed.
+ */
+@Remote('loginClose') async loginClose(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceAccount>
 ```
 
 Types: [Agent](core.md)

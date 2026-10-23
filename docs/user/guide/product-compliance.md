@@ -2,26 +2,22 @@
 
 English | [中文](product-compliance.zh.md)
 
-Open **Product compliance** in the conversation tool row. Choose **Taobao links**, **Images & copy** or **Shared drives**. Inspection reports keep evidence and distinguish issues, suspected risks, missing records and unchecked content; they do not modify or remove products.
+Open **Product compliance** in the conversation tool row. This version checks Taobao and Tmall product links against the content checklist and keeps the evidence in a saved result. Inspection does not modify or remove products.
 
 ## Import a batch
 
-Paste product links one per line. For materials, paste copy or screenshots, select files, select a folder, or upload a ZIP. Supported files are JPG/JPEG/PNG/WebP, TXT/MD, CSV/TSV and XLSX cell text. Word, PDF, XLS and spreadsheet drawings are listed as unchecked.
-
-For materials and company drives, select **Preview & confirm** before starting. Use one product for a single item, or group first-level product folders separately. Confirm each image's section when its role is unclear, then check the confirmation and start inspection. Repeated filenames in different directories keep their original paths.
-
-Company drives are read by the Host process, rather than the browser's computer. An unavailable P/Z source can be refreshed after that Host regains access. Deployment source roots can be restricted to the folders the company's operators may inspect.
+The dialog first shows whether the server's shared Taobao browser is signed in. When it is not, choose **Scan to sign in**, scan the QR code on the Taobao login page inside the dialog, then choose **I have signed in**. Paste product links one per line and start inspection only after the account is ready. The material and shared-drive forms remain in the package but are not offered here.
 
 ## Review the result
 
-Open the report card to see separate batch counts for issues, suspected risks, missing evidence and unchecked content. Filter by product, rule or judgment; expand the evidence to read its original location, or open the original image. Price, approval, authorization and real-product parameters remain pending when their records are missing. MINISO and 名创优品 are allowed house-brand names; the remaining content rules still apply.
+The report card states the result in one line: how many items to change and how many to confirm, or why the check failed. The results pane follows the company inspection sheet. Each product starts with a verdict and the listing sections that were read. Items to change show a thumbnail with the marked region, the quoted text, and the suggested fix. The sheet then answers every rule row as change, confirm, OK, compare with internal records, or not checked. Price and listing approval need internal records and cannot be proven from the listing alone. Store banners and customer reviews are out of scope in this version.
 
-Download the Excel workbook for product summaries, detailed findings and unchecked items. The product summary separates the checked-content assessment from missing-evidence and unchecked counts; no issues found in checked content does not mean the entire product passes. **Ask about this report** and **Ask about this product** prepare a conversation question without replacing an existing draft. Follow-up questions read saved results rather than running inspection again.
+Download the Excel workbook for product summaries, detailed findings and unchecked items. Rule ids and image coordinates remain in the workbook and the audit record. **Ask about this product** prepares a conversation question without replacing an existing draft; follow-up questions read saved results rather than running inspection again. A product that could not be checked shows its cause and **Retry**.
 
-If Taobao requests verification, open the report's login window, scan or complete the page's challenge, then continue. Login state belongs to that tenant's inspection browser. Closing its control window does not sign out. Unfinished products can be continued after cancellation or interruption; completed results remain readable.
+If Taobao asks for verification in the middle of a batch, open the results and choose **Scan to sign in**; finished products are kept and inspection continues after sign-in. The Taobao account and browser are shared by the tenants on that Host, so do not sign out unless asked to.
 
 ## Enable the plugin
 
-The optional [Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml) mounts the service, tools and UI. Set the inspection model credentials through the application's normal credential provider. Use `PRODUCT_COMPLIANCE_VISION_BASE_URL`, `PRODUCT_COMPLIANCE_VISION_MODEL` and `PRODUCT_COMPLIANCE_VISION_KEY_ENV` to select another configured model route. The credential reference must match that route; reusing the product-angle model address does not select its credential automatically.
+The optional [Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml) mounts the service, tools and UI. Set the inspection model credentials through the application's normal credential provider. Use `PRODUCT_COMPLIANCE_VISION_BASE_URL`, `PRODUCT_COMPLIANCE_VISION_MODEL` and `PRODUCT_COMPLIANCE_VISION_KEY_ENV` to select another configured model route. The credential reference must match that route; reusing the product-angle model address does not select its credential automatically. The example disables model thinking for DeepSeek endpoints so the answer budget is not spent before any content is returned.
 
-Set `PRODUCT_COMPLIANCE_BROWSER_DIR` to an absolute tenant-private directory outside release checkouts before collecting links. The Host needs Chrome or a configured Chromium channel. `PRODUCT_COMPLIANCE_P_ROOT` and `PRODUCT_COMPLIANCE_Z_ROOT` override company source folders; the example also honors the product-pipeline roots. Real Taobao and shared-drive acceptance must run on the target company deployment.
+Set `PRODUCT_COMPLIANCE_BROWSER_CDP_URL` to the DevTools address of the logged-in Chrome shared by the tenants, started with remote debugging. Without it, `PRODUCT_COMPLIANCE_BROWSER_DIR` selects an absolute tenant-private fallback profile outside release checkouts. Set `PRODUCT_COMPLIANCE_ALLOW_FAKE_IP=1` only when the Host's TUN proxy answers allowed Taobao hosts with fake-ip addresses. The Host needs Chrome or a configured Chromium channel. Real Taobao acceptance must run on the target company deployment.

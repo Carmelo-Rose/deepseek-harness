@@ -111,6 +111,7 @@ export async function snapshotComplianceSource(
         files.push({ relativePath, unavailableReason: '素材路径已离开所选目录，未读取该文件' })
         continue
       }
+      /* v8 ignore next -- each platform covers one side: Windows has no O_NOFOLLOW, POSIX refuses a swapped-in symlink with it. */
       const handle = await open(path, constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NOFOLLOW))
       try {
         const stat = await handle.stat()

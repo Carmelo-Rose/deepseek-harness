@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
-/** Report filters and follow-ups never submit a replacement inspection. */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+/** The saved report reads as the company inspection sheet and its one next action. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
+import type {
+  ComplianceAssetId, ComplianceControlId, ComplianceProduct, ComplianceProductId, ComplianceReport,
+} from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
 import { prefillQuestion } from '../src/client/prefill.ts'
-import { filteredFindings, productUrl, ruleLabel } from '../src/client/report-view.ts'
+import {
+  assetPosition, checklist, coverageLine, filteredFindings, findingCounts, isRecordPlaceholder, otherFindings, productUrl, ruleLabel,
+  uncheckedNotes,
+} from '../src/client/report-view.ts'
+import { cardHeadline } from '../src/client/ReportCard.tsx'
 import { ComplianceActionError, parseReportAddress, reportAddress } from '../src/client/api.ts'
 import { ASSET, PRODUCT, REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 import { imageAddress } from '../src/client/report-resource.ts'
@@ -25,185 +31,117 @@ function reportReader(value: ComplianceReport | undefined, status: ResourceSnaps
   return { useResource, reads }
 }
 
-function evidenceOnlyReport(state: ComplianceProduct['state'] = 'completed'): ComplianceReport {
+function productWith(findings: ComplianceProduct['findings'], state: ComplianceProduct['state'] = 'completed'): ComplianceReport {
   const product = report.products[0]
   if (product === undefined) throw new Error('fixture product missing')
-  return { ...report, products: [{ ...product, state, findings: [
-    ...['price-floor', 'approval-status', 'parameter-accuracy'].map(ruleId => ({
-      id: ruleId, ruleId, status: 'needs-evidence' as const, summary: `${ruleId}待核验`, suggestion: '补充证明',
-      evidence: { quote: '', location: '商品资料' },
-    })),
-    { id: 'missing-sku', ruleId: 'source-coverage', status: 'unchecked', summary: 'SKU未检测', suggestion: '补充SKU素材',
-      evidence: { quote: '', location: 'SKU素材' } },
-  ] }] }
+  return { ...report, products: [{ ...product, state, findings }] }
 }
 
-describe('saved reports', () => {
-  it('keeps whole-batch judgments distinct and uses business rule names in filters', () => {
+const SECOND_ASSET = 'asset-two' as ComplianceAssetId
+
+/** One product whose evidence exercises boxed, undimensioned, unlocated, confirm-only and extra observations. */
+function richProduct(): ComplianceProduct {
+  const product = report.products[0]!
+  return {
+    ...product,
+    assets: [...product.assets, { id: SECOND_ASSET, relativePath: 'P1/主图/b.png', part: 'main', kind: 'image', mediaType: 'image/png' }],
+    findings: [
+      { id: 'boxed', ruleId: 'other-brand', status: 'issue', summary: '品牌一', suggestion: '', evidence: { assetId: ASSET, quote: '', location: '图中', box: { x: 100, y: 100, width: 200, height: 200 } } },
+      { id: 'plain', ruleId: 'other-brand', status: 'issue', summary: '品牌二', suggestion: '改', evidence: { assetId: SECOND_ASSET, quote: '', location: '图片右下' } },
+      { id: 'nowhere', ruleId: 'other-brand', status: 'issue', summary: '无图位置', suggestion: '', evidence: { quote: '', location: '商品资料' } },
+      { id: 'typo-one', ruleId: 'typo', status: 'suspected', summary: '错别字待确认', suggestion: '', evidence: { assetId: ASSET, quote: '', location: '图中' } },
+      { id: 'extra-confirm', ruleId: 'future-rule', status: 'suspected', summary: '其他待确认', suggestion: '', evidence: { quote: '', location: '商品资料' } },
+    ],
+  }
+}
+
+/** Serves the rich report, and a live evidence image for every asset address. */
+function richResource(value: ComplianceReport) {
+  function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
+  function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
+    return address.includes('product-compliance-asset')
+      ? { status: 'live', value: { src: 'blob:evidence', name: 'P1/主图/a.png' }, failure: undefined }
+      : { status: 'live', value, failure: undefined }
+  }
+  return useResource
+}
+
+function failedReport(error = '商品页面加载超时，请重试'): ComplianceReport {
+  return { ...productWith([], 'failed'), state: 'failed', products: report.products.map(product => ({ ...product, state: 'failed', error })) }
+}
+
+describe('inspection sheet', () => {
+  it('states the verdict, the fix with its evidence, and every sheet row', () => {
     const { useResource } = reportReader(report)
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(screen.getByText(`整批共 ${report.products.length} 个商品`)).toBeTruthy()
-    const summary = screen.getByLabelText('整批商品检查汇总')
-    expect(within(summary).getByText('发现问题').parentElement?.textContent).toBe('发现问题1')
-    expect(within(summary).getByText('待核验').parentElement?.textContent).toBe('待核验1')
-    expect(within(summary).getByText('未检测').parentElement?.textContent).toBe('未检测0')
-    const rules = screen.getByRole('combobox', { name: '筛选规则' })
-    expect(within(rules).getByRole('option', { name: '他牌信息' })).toBeTruthy()
-    expect(within(rules).getByRole('option', { name: '侵权与授权资料' })).toBeTruthy()
-    fireEvent.change(rules, { target: { value: 'infringement' } })
-    expect(screen.queryByRole('heading', { name: '发现其他品牌信息' })).toBeNull()
-    expect(within(summary).getByText('发现问题').parentElement?.textContent).toBe('发现问题1')
-    expect(screen.queryByRole('button', { name: '退出淘宝账号' })).toBeNull()
+    expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
+    expect(screen.getByText('整批共 1 个商品')).toBeTruthy()
+    expect(screen.getByText('1 处要改 · 1 处需确认')).toBeTruthy()
+    expect(screen.getByText('已检查：主图 1 张')).toBeTruthy()
+    expect(screen.getByText('发现其他品牌信息')).toBeTruthy()
+    expect(screen.getByText('主图第 1 张')).toBeTruthy()
+    expect(screen.getByText('OTHER')).toBeTruthy()
+    expect(screen.getByText('改法：核实并移除无关品牌')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '查看原图' })).toBeTruthy()
+    const other = screen.getByText('他牌信息').closest('li')
+    expect(other?.textContent).toContain('见上方 1 处要改')
+    const infringement = screen.getByText('侵权').closest('li')
+    expect(infringement?.textContent).toContain('需要授权依据')
+    expect(infringement?.textContent).toContain('补充授权证明')
+    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('要对照内部价格表核对，系统查不了')
+    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('要对照审核 / 签批记录核对，系统查不了')
+    expect(screen.getByText('日文').closest('li')?.textContent).toContain('没问题')
+    expect(screen.getByText('店铺头像 / 店招、售后评价').closest('li')?.textContent).toContain('本版不查')
+    expect(screen.queryByText('没检查到的内容')).toBeNull()
   })
 
-  it('keeps suggestions visible and expands evidence without duplicating its source path', () => {
-    const saved: ComplianceReport = { ...report, products: report.products.map(product => ({ ...product,
-      findings: product.findings.map(finding => finding.id === 'finding-one' ? { ...finding,
-        evidence: { ...finding.evidence, location: 'P1/主图/a.png · 图中上方' },
-      } : finding),
-    })) }
-    const { useResource } = reportReader(saved)
+  it('reports a clean completed product without inventing an issue', () => {
+    const { useResource } = reportReader(productWith([]))
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    const article = screen.getByRole('heading', { name: '发现其他品牌信息' }).closest('article')
-    if (article === null) throw new Error('finding missing')
-    expect(within(article).getByText('核实并移除无关品牌')).toBeTruthy()
-    expect(within(article).getByRole('button', { name: '查看原图' })).toBeTruthy()
-    const evidence = article.querySelector('details')
-    expect(evidence?.open).toBe(false)
-    fireEvent.click(within(article).getByText('查看证据与位置'))
-    expect(evidence?.open).toBe(true)
-    expect(within(article).getAllByText('P1/主图/a.png', { exact: false })).toHaveLength(1)
-    expect(within(article).getByText('规则编号：other-brand')).toBeTruthy()
-    const model = screen.getByText(/^检测模型 test-vision/)
-    expect(model.closest('details')?.open).toBe(false)
-    fireEvent.click(screen.getByText('检测详情'))
-    expect(model.closest('details')?.open).toBe(true)
+    expect(screen.getByText('没发现要改的问题')).toBeTruthy()
+    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('要对照内部价格表核对，系统查不了')
+    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('要对照审核 / 签批记录核对，系统查不了')
+    expect(screen.getByText('侵权').closest('li')?.textContent).toContain('没问题')
+    expect(screen.queryByRole('button', { name: '查看原图' })).toBeNull()
   })
 
-  it('announces background task state and its next action without expanding diagnostics', () => {
-    const api = makeApi()
-    const prefill = vi.fn(() => 'filled' as const)
-    const running = reportReader({ ...report, state: 'running' })
-    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={running.useResource} t={t} />)
-    expect(screen.getByRole('status').textContent).toContain('检测中')
-    const failed = reportReader({ ...report, state: 'failed', error: '保存的诊断详情' })
-    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={failed.useResource} t={t} />)
-    expect(screen.getByRole('status').textContent).toContain('检测失败')
-    expect(screen.getByRole('status').textContent).not.toContain('保存的诊断详情')
-    expect(screen.getByText('保存的诊断详情').closest('details')?.open).toBe(false)
-    expect(api.start).not.toHaveBeenCalled()
-  })
-
-  it.each(['running', 'awaiting-user'] as const)('explains pending empty results for a %s batch and preserves completed filter-empty copy', (state) => {
-    const api = makeApi()
-    const prefill = vi.fn(() => 'filled' as const)
-    const pending = reportReader({ ...report, state, products: report.products.map(product => ({ ...product, state, findings: [] })) })
-    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={pending.useResource} t={t} />)
-    expect(screen.getByText('检查结果将陆续显示，请按上方提示继续')).toBeTruthy()
-    expect(screen.queryByText('没有符合筛选条件的结果')).toBeNull()
-    expect(screen.queryByText('已检内容未发现问题')).toBeNull()
-    expect(screen.getByText('部分素材尚未取得，请展开“素材与采集范围”核对并补齐')).toBeTruthy()
-    const completed = reportReader(report)
-    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={completed.useResource} t={t} />)
-    fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'unchecked' } })
-    expect(screen.getByText('没有符合筛选条件的结果')).toBeTruthy()
-    expect(screen.queryByText('检查结果将陆续显示，请按上方提示继续')).toBeNull()
-    expect(api.start).not.toHaveBeenCalled()
-  })
-
-  it('shows a completed checked-content judgment while retaining pending evidence and unchecked counts', () => {
-    const { useResource } = reportReader(evidenceOnlyReport())
-    const api = makeApi()
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(screen.getByText('已检内容未发现问题')).toBeTruthy()
-    expect(screen.getByText('待核验需补证，未检测需补查；不代表整体通过')).toBeTruthy()
-    expect(screen.getByText('问题 0 · 疑似 0 · 待核验 3 · 未检测 1')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'price-floor待核验' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'approval-status待核验' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'parameter-accuracy待核验' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'SKU未检测' })).toBeTruthy()
-    fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'unchecked' } })
-    expect(screen.queryByRole('heading', { name: 'price-floor待核验' })).toBeNull()
-    expect(screen.getByText('已检内容未发现问题')).toBeTruthy()
-    expect(screen.getByText('待核验需补证，未检测需补查；不代表整体通过')).toBeTruthy()
-    expect(screen.getByText('问题 0 · 疑似 0 · 待核验 3 · 未检测 1')).toBeTruthy()
-    expect(api.start).not.toHaveBeenCalled()
-  })
-
-  it.each(['queued', 'running', 'awaiting-user', 'failed', 'cancelled'] as const)(
-    'does not show a clean-content judgment for a %s product', (state) => {
-      const { useResource } = reportReader(evidenceOnlyReport(state))
-      render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
-        prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-      expect(screen.queryByText('已检内容未发现问题')).toBeNull()
-    },
-  )
-
-  it.each(['issue', 'suspected'] as const)('keeps a %s finding from becoming a clean judgment when filtered out', (status) => {
-    const saved = evidenceOnlyReport()
-    const product = saved.products[0]
-    if (product === undefined) throw new Error('fixture product missing')
-    const { useResource } = reportReader({ ...saved, products: [{ ...product, findings: [...product.findings, {
-      id: 'content-risk', ruleId: 'other-brand', status, summary: '发现其他品牌', suggestion: '核实品牌',
-      evidence: { quote: 'OTHER', location: '主图上方' },
-    }] }] })
+  it('keeps internal-record placeholders out of the confirm count', () => {
+    const placeholder = { id: 'record-price', ruleId: 'price-floor', status: 'needs-evidence' as const, summary: '价格破价缺少核验依据', suggestion: '', evidence: { quote: '', location: '商品资料' } }
+    const { useResource } = reportReader(productWith([report.products[0]!.findings[0]!, placeholder]))
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(screen.queryByText('已检内容未发现问题')).toBeNull()
-    fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'needs-evidence' } })
-    expect(screen.queryByRole('heading', { name: '发现其他品牌' })).toBeNull()
-    expect(screen.queryByText('已检内容未发现问题')).toBeNull()
+    expect(screen.getByText('1 处要改')).toBeTruthy()
+    expect(screen.queryByText('1 处需确认')).toBeNull()
+    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('要对照内部价格表核对，系统查不了')
+    expect(isRecordPlaceholder(placeholder)).toBe(true)
+    expect(isRecordPlaceholder({ ...placeholder, evidence: { quote: '¥9.9', location: '商品资料' } })).toBe(false)
   })
 
-  it('combines product, status, and rule filters and retains pending evidence separately', () => {
-    expect(filteredFindings(report, PRODUCT, 'issue', 'other-brand').map(row => row.finding.id)).toEqual(['finding-one'])
-    expect(filteredFindings(report, PRODUCT, 'needs-evidence', '').map(row => row.finding.id)).toEqual(['finding-two'])
-    expect(filteredFindings(report, 'missing-product', '', '')).toEqual([])
-    expect(productUrl('not a URL')).toBeUndefined()
-    expect(ruleLabel('future-rule', t)).toBe('其他内容检查')
-    expect(ruleLabel('vulgar-promotion', t)).toBe('低俗宣传')
-    expect(ruleLabel('vulgar-endorsement', t)).toBe('低俗宣传与代言')
-    expect(productUrl('javascript:alert(1)')).toBeUndefined()
-    expect(productUrl('https://user:secret@example.com/')).toBeUndefined()
-    expect(productUrl('https://item.taobao.com/item.htm?id=123')).toBe('https://item.taobao.com/item.htm?id=123')
+  it('lists observations outside the sheet and what could not be checked', () => {
+    const extra = { id: 'extra', ruleId: 'future-rule', status: 'issue' as const, summary: '未来规则问题', suggestion: '处理', evidence: { quote: 'X', location: '商品资料' } }
+    const unchecked = { id: 'unchecked', ruleId: 'source-coverage', status: 'unchecked' as const, summary: 'SKU未检测', suggestion: '补齐', evidence: { quote: '', location: 'SKU素材' } }
+    const { useResource } = reportReader(productWith([...report.products[0]!.findings, extra, unchecked]))
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.getByText('其他').closest('li')?.textContent).toContain('未来规则问题')
+    expect(screen.getByText('没检查到的内容')).toBeTruthy()
+    expect(screen.getByText('SKU未检测')).toBeTruthy()
+    expect(otherFindings({ ...report.products[0]!, findings: [extra, unchecked] })).toEqual([extra])
+    expect(uncheckedNotes({ ...report.products[0]!, findings: [unchecked, unchecked] })).toEqual(['SKU未检测'])
   })
 
-  it('filters the displayed saved findings and prefills a report-aware follow-up', () => {
-    const reads = vi.fn()
-    function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
-    function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
-      reads(address)
-      if (address !== reportAddress(SESSION, REPORT) + '?refresh=0') throw new Error('unexpected resource address')
-      return { status: 'live', value: report, failure: undefined }
-    }
-    const api = makeApi()
-    const prefill = vi.fn(() => 'filled' as const)
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={useResource} t={t} />)
-    fireEvent.change(screen.getByRole('combobox', { name: '筛选判断状态' }), { target: { value: 'needs-evidence' } })
-    expect(screen.queryByRole('heading', { name: '发现其他品牌信息' })).toBeNull()
-    expect(screen.getByRole('heading', { name: '需要授权依据' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '追问这份报告' }))
-    expect(prefill).toHaveBeenCalledWith(SESSION, expect.stringContaining(REPORT))
-    expect(api.start).not.toHaveBeenCalled()
-    expect(reads).toHaveBeenCalledWith(reportAddress(SESSION, REPORT) + '?refresh=0')
-  })
-
-  it('keeps saved findings visible when stopping fails and lets the user retry the control', async () => {
-    const { useResource, reads } = reportReader({ ...report, state: 'running' })
+  it('shows run progress and stops the batch', async () => {
+    const running = { ...productWith([], 'running'), state: 'running' as const }
+    const { useResource, reads } = reportReader(running)
     const api = makeApi({ cancel: vi.fn().mockRejectedValueOnce(new Error('private-server-details')).mockResolvedValueOnce({ cancelled: true }) })
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.getByText('已完成 0/1 个商品')).toBeTruthy()
+    expect(screen.getAllByText('检测中…').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: '停止检测' }))
     await screen.findByText('操作没有完成，请稍后重试')
-    expect(screen.getByRole('heading', { name: '发现其他品牌信息' })).toBeTruthy()
     expect(document.body.textContent).not.toContain('private-server-details')
     expect(reads).not.toHaveBeenCalledWith(reportAddress(SESSION, REPORT) + '?refresh=1')
     fireEvent.click(screen.getByRole('button', { name: '停止检测' }))
@@ -212,61 +150,46 @@ describe('saved reports', () => {
     expect(api.start).not.toHaveBeenCalled()
   })
 
-  it('continues an interrupted batch only after an explicit click', async () => {
-    const first = report.products[0]
-    if (first === undefined) throw new Error('fixture product missing')
-    const { useResource, reads } = reportReader({ ...report, state: 'interrupted', products: [{ ...first, state: 'running' }] })
+  it('offers one retry for a failed product and keeps the cause visible', async () => {
+    const { useResource, reads } = reportReader(failedReport())
     const api = makeApi()
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(api.resume).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '继续未完成项' }))
+    expect(screen.getByText('没检测成功', { selector: '[data-verdict="failed"]' })).toBeTruthy()
+    expect(screen.getByText('商品页面加载超时，请重试')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => { expect(reads).toHaveBeenCalledWith(reportAddress(SESSION, REPORT) + '?refresh=1') })
     expect(api.resume).toHaveBeenCalledWith(SESSION, { reportId: REPORT })
     expect(api.start).not.toHaveBeenCalled()
   })
 
-  it('keeps a stale saved report on a failed refresh and protects an occupied composer', async () => {
-    const { useResource } = reportReader(report, 'failed')
-    const api = makeApi()
-    const prefill = vi.fn(() => 'occupied' as const)
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={useResource} t={t} />)
-    expect(screen.getByRole('alert').textContent).toContain('读取失败，请刷新后重试')
-    expect(screen.getByRole('heading', { name: '发现其他品牌信息' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '追问这个商品' }))
-    expect(prefill).toHaveBeenCalledWith(SESSION, expect.stringContaining(`productId=${PRODUCT}`))
-    await screen.findByText('主输入框已有内容，请处理后再追问')
-    expect(api.start).not.toHaveBeenCalled()
-    expect(api.report).not.toHaveBeenCalled()
-  })
-
-  it('can reopen an unavailable report without erasing the selected tab coordinates', async () => {
-    const { useResource, reads } = reportReader(undefined, 'failed')
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
-      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(screen.getByRole('alert').textContent).toContain('这份报告不存在或当前账号无权查看')
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    await waitFor(() => { expect(reads).toHaveBeenCalledWith(reportAddress(SESSION, REPORT) + '?refresh=1') })
-  })
-
-  it('requires a confirmation before signing out of the tenant browser', async () => {
-    const { useResource } = reportReader({ ...report, products: report.products.map(product => ({
-      ...product, sourceUrl: 'https://item.taobao.com/item.htm?id=123',
-    })) })
-    const api = makeApi()
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    fireEvent.click(screen.getByText('检测详情'))
-    fireEvent.click(screen.getByRole('button', { name: '退出淘宝账号' }))
-    expect(api.logout).not.toHaveBeenCalled()
-    const dialog = screen.getByRole('dialog', { name: '退出淘宝账号' })
-    const buttons = Array.from(dialog.querySelectorAll('button'))
-    const confirm = buttons.find(button => button.textContent === '退出淘宝账号')
-    if (confirm === undefined) throw new Error('logout confirmation missing')
-    fireEvent.click(confirm)
-    await waitFor(() => { expect(screen.queryByRole('dialog', { name: '退出淘宝账号' })).toBeNull() })
-    expect(api.logout).toHaveBeenCalledWith(SESSION)
+  it('opens the login window for a waiting batch and resumes after sign-in', async () => {
+    const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:login') })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    try {
+      const waiting = { ...productWith([], 'awaiting-user'), state: 'awaiting-user' as const }
+      const { useResource } = reportReader(waiting)
+      const api = makeApi({
+        loginOpen: vi.fn(async () => ({ controlId: 'control' as ComplianceControlId })),
+        loginFrame: vi.fn(async () => ({ data: new Uint8Array([1]), width: 100, height: 100, hostname: 'login.taobao.com' })),
+        loginClose: vi.fn(async () => ({ state: 'logged-in' as const })),
+      })
+      render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+        prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+      expect(screen.getByText('等待登录淘宝')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '扫码登录' }))
+      await screen.findByRole('img', { name: '淘宝登录页面' })
+      fireEvent.click(screen.getByRole('button', { name: '我已登录' }))
+      await waitFor(() => { expect(api.resume).toHaveBeenCalledWith(SESSION, { reportId: REPORT }) })
+      expect(api.loginClose).toHaveBeenCalledOnce()
+    } finally {
+      if (createDescriptor === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
+      else Object.defineProperty(URL, 'createObjectURL', createDescriptor)
+      if (revokeDescriptor === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
+      else Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor)
+    }
   })
 
   it('exports the saved report bytes with the server filename and releases the download URL', async () => {
@@ -299,7 +222,19 @@ describe('saved reports', () => {
     }
   })
 
-  it('opens original evidence through its owned image resource and returns to the report on close', () => {
+  it('prefills a product follow-up and protects an occupied composer', async () => {
+    const { useResource } = reportReader(report)
+    const api = makeApi()
+    const prefill = vi.fn(() => 'occupied' as const)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={prefill} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '追问这个商品' }))
+    expect(prefill).toHaveBeenCalledWith(SESSION, expect.stringContaining(`productId=${PRODUCT}`))
+    await screen.findByText('主输入框已有内容，请处理后再追问')
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it('opens original evidence through its owned image resource and returns to the sheet', () => {
     const reads = vi.fn()
     function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
     function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
@@ -307,73 +242,53 @@ describe('saved reports', () => {
       return { status: 'live', value: address === imageAddress([SESSION, REPORT], ASSET)
         ? { src: 'blob:original-evidence', name: 'P1/主图/a.png' } : report, failure: undefined }
     }
-    const api = makeApi()
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    const original = screen.getAllByRole('button', { name: '查看原图' })[0]
-    if (original === undefined) throw new Error('original image action missing')
-    fireEvent.click(original)
+    fireEvent.click(screen.getByRole('button', { name: '查看原图' }))
     expect(reads).toHaveBeenCalledWith(imageAddress([SESSION, REPORT], ASSET))
     expect(screen.getByRole('img', { name: 'P1/主图/a.png' }).getAttribute('src')).toBe('blob:original-evidence')
     fireEvent.click(screen.getByRole('button', { name: '关闭原图' }))
     expect(screen.queryByRole('img', { name: 'P1/主图/a.png' })).toBeNull()
-    expect(screen.getByRole('heading', { name: '发现其他品牌信息' })).toBeTruthy()
-    expect(api.start).not.toHaveBeenCalled()
+    expect(screen.getByText('1 处要改 · 1 处需确认')).toBeTruthy()
   })
 
+  it('keeps a stale report on a failed refresh and reports the unavailable report', async () => {
+    const stale = reportReader(report, 'failed')
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={stale.useResource} t={t} />)
+    expect(screen.getByRole('alert').textContent).toContain('读取失败，请刷新后重试')
+    expect(screen.getByText('1 处要改 · 1 处需确认')).toBeTruthy()
+    const unavailable = reportReader(undefined, 'failed')
+    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={unavailable.useResource} t={t} />)
+    expect(screen.getByRole('alert').textContent).toContain('这份报告不存在或当前账号无权查看')
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    await waitFor(() => { expect(unavailable.reads).toHaveBeenCalledWith(reportAddress(SESSION, REPORT) + '?refresh=1') })
+  })
 
-  it('shows loading, product filtering, and saved source failures without losing image evidence', async () => {
-    const first = report.products[0]!
-    const second = { ...first, id: 'second-product' as typeof first.id, name: 'P2', findings: [] }
-    const saved = { ...report, products: [{ ...first, error: '读取失败详情',
-      assets: first.assets.map(asset => ({ ...asset, unavailableReason: '原图未取得' })),
-      findings: first.findings.map(finding => ({ ...finding,
-        evidence: { ...finding.evidence, box: { x: 1, y: 2, width: 3, height: 4 } },
-      })),
-    }, second] }
-    const api = makeApi(), prefill = vi.fn(() => 'filled' as const)
+  it('shows the loading state and admits one stop before React disables the control', async () => {
     const loading = reportReader(undefined, 'loading')
-    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={loading.useResource} t={t} />)
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={loading.useResource} t={t} />)
     expect(screen.getByRole('status', { name: '正在读取' })).toBeTruthy()
-    const reader = reportReader(saved)
+    let finish: ((value: { cancelled: boolean }) => void) | undefined
+    const api = makeApi({ cancel: vi.fn(async () => await new Promise<{ cancelled: boolean }>((resolve) => { finish = resolve })) })
+    const running = reportReader({ ...productWith([], 'running'), state: 'running' })
     view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
-      prefill={prefill} useResource={reader.useResource} t={t} />)
-    fireEvent.change(screen.getByRole('combobox', { name: '筛选商品' }), { target: { value: second.id } })
-    expect(screen.queryByText('发现其他品牌信息')).toBeNull()
-    fireEvent.change(screen.getByRole('combobox', { name: '筛选商品' }), { target: { value: first.id } })
-    fireEvent.click(screen.getByText('素材与采集范围'))
-    expect(screen.getByText('原图未取得')).toBeTruthy()
-    fireEvent.click(screen.getByText('查看失败详情'))
-    expect(screen.getByText('读取失败详情')).toBeTruthy()
-    fireEvent.click(screen.getAllByText('查看证据与位置')[0]!)
-    expect(screen.getAllByText('原图位置：x 1，y 2，宽 3，高 4').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getAllByRole('button', { name: '查看原图' }).at(-1)!)
-    expect(screen.getByRole('alert').textContent).toContain('原图读取失败，请重试')
-    fireEvent.click(screen.getByRole('button', { name: '关闭原图' }))
-    fireEvent.click(screen.getByText('检测详情'))
-    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
-    expect(reader.reads).toHaveBeenCalledWith(reportAddress(SESSION, REPORT) + '?refresh=1')
-  })
-
-  it('keeps the evidence loading state visible until its source becomes available', () => {
-    const reads = vi.fn()
-    function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
-    function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
-      reads(address)
-      return { status: 'loading', value: address.includes('product-compliance-asset') ? undefined : report, failure: undefined }
-    }
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    fireEvent.click(screen.getAllByRole('button', { name: '查看原图' }).at(-1)!)
-    expect(screen.getByRole('status', { name: '正在读取' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '关闭原图' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+      prefill={vi.fn(() => 'filled' as const)} useResource={running.useResource} t={t} />)
+    const button = screen.getByRole('button', { name: '停止检测' })
+    await act(async () => { button.click(); button.click(); await Promise.resolve() })
+    expect(api.cancel).toHaveBeenCalledOnce()
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => { finish?.({ cancelled: true }) })
   })
 
   it('contains a localized control error and lets its notice expire', async () => {
-    const reader = reportReader({ ...report, state: 'running' })
+    const running = { ...productWith([], 'running'), state: 'running' as const }
+    const reader = reportReader(running)
     const api = makeApi({ cancel: vi.fn().mockRejectedValue(new ComplianceActionError('本地操作提示')) })
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
     vi.useFakeTimers()
     try {
       fireEvent.click(screen.getByRole('button', { name: '停止检测' }))
@@ -384,40 +299,170 @@ describe('saved reports', () => {
     } finally { vi.useRealTimers() }
   })
 
-  it('cancels sign-out from either dialog control without changing the tenant browser', () => {
-    const reader = reportReader({ ...report, products: report.products.map(product => ({ ...product, sourceUrl: 'https://item.taobao.com/item.htm?id=1' })) })
-    const api = makeApi()
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
-    fireEvent.click(screen.getByText('检测详情'))
-    fireEvent.click(screen.getByRole('button', { name: '退出淘宝账号' }))
-    fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    fireEvent.click(screen.getByRole('button', { name: '退出淘宝账号' }))
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
-    expect(api.logout).not.toHaveBeenCalled()
+  it('keeps evidence loading visible until its source becomes available', () => {
+    const reads = vi.fn()
+    function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
+    function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
+      reads(address)
+      return { status: address.includes('product-compliance-asset') ? 'loading' : 'live', value: address.includes('product-compliance-asset') ? undefined : report, failure: undefined }
+    }
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '查看原图' }))
+    expect(screen.getByRole('status', { name: '正在读取' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '关闭原图' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('closes verification without resuming, and resumes only after a later completed verification', async () => {
-    const reader = reportReader({ ...report, state: 'awaiting-user' })
-    const api = makeApi({ takeControl: vi.fn(async () => ({ controlId: 'control' as import('@deepseek-ai/dsh-product-compliance/types').ComplianceControlId })),
-      browserFrame: vi.fn(async () => ({ data: new Uint8Array([1]), width: 100, height: 100, hostname: 'taobao.com' })),
-      releaseControl: vi.fn(async () => ({ ok: true as const })),
-    })
-    vi.stubGlobal('URL', class extends URL {
-      static override createObjectURL(): string { return 'blob:verification' }
-      static override revokeObjectURL(): void {}
-    })
+  it('shows the queued product state and its original listing link', () => {
+    const product = report.products[0]!
+    const queued = { ...report, state: 'running' as const, products: [{ ...product, state: 'queued' as const,
+      sourceUrl: 'https://item.taobao.com/item.htm?id=123' }] }
+    const { useResource } = reportReader(queued)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.getAllByText('排队中').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: '原始商品链接' }).getAttribute('href')).toBe('https://item.taobao.com/item.htm?id=123')
+    expect(screen.getByText('已完成 0/1 个商品')).toBeTruthy()
+  })
+
+  it('answers every sheet row for one product and names its sections', () => {
+    const product = report.products[0]!
+    const rows = checklist(product)
+    expect(rows.find(row => row.row.key === 'row.otherBrand')?.status).toBe('fix')
+    expect(rows.find(row => row.row.key === 'row.infringement')?.status).toBe('confirm')
+    expect(rows.find(row => row.row.key === 'row.price')?.status).toBe('record')
+    expect(rows.find(row => row.row.key === 'row.japanese')?.status).toBe('ok')
+    expect(rows.find(row => row.row.key === 'row.logoPosition')?.status).toBe('ok')
+    expect(checklist({ ...product, state: 'running' }).find(row => row.row.key === 'row.japanese')?.status).toBe('unchecked')
+    expect(assetPosition(product, ASSET, t)).toBe('主图第 1 张')
+    expect(assetPosition(product, 'missing', t)).toBeUndefined()
+    const withText: ComplianceProduct = { ...product, assets: [...product.assets, {
+      id: 'title' as ComplianceAssetId, relativePath: 'A/标题.txt', part: 'title', kind: 'text',
+      texts: [{ text: '名创优品', location: 'L1' }],
+    }] }
+    expect(assetPosition(withText, 'title', t)).toBe('标题文字')
+    expect(coverageLine(product, t)).toBe('主图 1 张')
+    expect(coverageLine(withText, t)).toBe('标题 · 主图 1 张')
+  })
+
+  it('keeps the existing finding filters and URL guards', () => {
+    expect(filteredFindings(report, PRODUCT, 'issue', 'other-brand').map(row => row.finding.id)).toEqual(['finding-one'])
+    expect(filteredFindings(report, PRODUCT, 'needs-evidence', '').map(row => row.finding.id)).toEqual(['finding-two'])
+    expect(filteredFindings(report, 'missing-product', '', '')).toEqual([])
+    expect(findingCounts(report.products[0]!.findings)).toEqual({ issue: 1, suspected: 0, 'needs-evidence': 1, unchecked: 0 })
+    expect(productUrl('not a URL')).toBeUndefined()
+    expect(ruleLabel('future-rule', t)).toBe('其他内容检查')
+    expect(ruleLabel('vulgar-promotion', t)).toBe('低俗宣传')
+    expect(ruleLabel('vulgar-endorsement', t)).toBe('低俗宣传与代言')
+    expect(productUrl('javascript:alert(1)')).toBeUndefined()
+    expect(productUrl('https://user:secret@example.com/')).toBeUndefined()
+    expect(productUrl('https://item.taobao.com/item.htm?id=123')).toBe('https://item.taobao.com/item.htm?id=123')
+  })
+
+  it('states each card headline from its published counts', () => {
+    const base = { reportId: REPORT, products: 2, findings: 3 }
+    expect(cardHeadline({ ...base, state: 'running' }, t)).toEqual({ text: '正在检测 2 个商品，完成后这里会显示结果', failed: false })
+    expect(cardHeadline({ ...base, state: 'awaiting-user' }, t)).toEqual({ text: '淘宝要求登录或验证，打开结果扫码后继续', failed: true })
+    expect(cardHeadline({ ...base, state: 'cancelled' }, t)).toEqual({ text: '已取消', failed: false })
+    expect(cardHeadline({ ...base, state: 'interrupted' }, t)).toEqual({ text: '检测中断了，打开结果可以继续', failed: true })
+    expect(cardHeadline({ ...base, state: 'failed' }, t)).toEqual({ text: '没检测成功：原因未知，请重试', failed: true })
+    expect(cardHeadline({ ...base, state: 'failed', reason: '页面加载超时' }, t)).toEqual({ text: '没检测成功：页面加载超时', failed: true })
+    expect(cardHeadline({ ...base, state: 'completed', failedProducts: 2, reason: '页面加载超时' }, t))
+      .toEqual({ text: '没检测成功：页面加载超时', failed: true })
+    expect(cardHeadline({ ...base, state: 'completed' }, t)).toEqual({ text: '2 个商品 · 3 条检查结果', failed: false })
+    expect(cardHeadline({ ...base, state: 'completed', issues: 0, confirm: 0, failedProducts: 0 }, t)).toEqual({ text: '没发现要改的问题', failed: false })
+    expect(cardHeadline({ ...base, state: 'completed', issues: 1, confirm: 2, failedProducts: 0 }, t))
+      .toEqual({ text: '1 处要改 · 2 处需确认', failed: false })
+    expect(cardHeadline({ ...base, state: 'completed', issues: 1, confirm: 0, failedProducts: 1 }, t))
+      .toEqual({ text: '1 处要改 · 1 个商品没检测成功', failed: false })
+    expect(cardHeadline({ ...base, state: 'completed', issues: 1, confirm: 0 }, t)).toEqual({ text: '1 处要改', failed: false })
+  })
+
+  it('shows every evidence thumbnail, fallback location, and the sheet original link', async () => {
+    const rich: ComplianceReport = { ...report, products: [richProduct()] }
+    const useResource = richResource(rich)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.getAllByText('商品资料').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('主图第 1 张').length).toBeGreaterThan(0)
+    expect(screen.getByText('错别字待确认')).toBeTruthy()
+    expect(screen.getByText('其他待确认')).toBeTruthy()
+    const originals = screen.getAllByRole('button', { name: '查看原图' })
+    fireEvent.click(originals[originals.length - 1]!)
+    expect(await screen.findByRole('img', { name: 'P1/主图/a.png' })).toBeTruthy()
+  })
+
+  it('names a product verdict from its fixes alone or its confirmations alone', () => {
+    const first = report.products[0]!
+    const issueOnly = reportReader({ ...report, products: [{ ...first, findings: [first.findings[0]!] }] })
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={issueOnly.useResource} t={t} />)
+    expect(document.querySelector('[data-verdict="fix"]')?.textContent).toContain('1 处要改')
+    view.unmount()
+    const suspectedOnly = reportReader({ ...report, products: [{ ...first, findings: [{
+      id: 'maybe', ruleId: 'typo', status: 'suspected' as const, summary: '待确认', suggestion: '', evidence: { quote: '', location: '图中' },
+    }] }] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={suspectedOnly.useResource} t={t} />)
+    expect(document.querySelector('[data-verdict="confirm"]')?.textContent).toContain('1 处需确认')
+  })
+
+  it('opens only the products that still need attention in a multi-product batch', () => {
+    const first = report.products[0]!
+    const clean = { ...first, id: 'product-two' as ComplianceProductId, name: 'P2', findings: [] }
+    const { useResource } = reportReader({ ...report, products: [first, clean] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(Array.from(document.querySelectorAll('details'), sheet => sheet.open)).toEqual([true, false])
+  })
+
+  it('explains a failed original image without leaving the sheet', async () => {
+    const { useResource } = reportReader(report)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '查看原图' }))
+    expect(await screen.findByText(t('imageFailed'))).toBeTruthy()
+  })
+
+  it('does not resume the batch when the login window closes without a signed-in account', async () => {
+    const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:login') })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     try {
-      render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
-      fireEvent.click(screen.getByRole('button', { name: '完成淘宝登录或验证' }))
+      const waiting = { ...productWith([], 'awaiting-user'), state: 'awaiting-user' as const }
+      const { useResource } = reportReader(waiting)
+      const api = makeApi({
+        loginOpen: vi.fn(async () => ({ controlId: 'control' as ComplianceControlId })),
+        loginFrame: vi.fn(async () => ({ data: new Uint8Array([1]), width: 100, height: 100, hostname: 'login.taobao.com' })),
+        loginClose: vi.fn(async () => ({ state: 'logged-out' as const })),
+      })
+      render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+        prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+      fireEvent.click(screen.getByRole('button', { name: '扫码登录' }))
       await screen.findByRole('img', { name: '淘宝登录页面' })
-      fireEvent.click(screen.getAllByRole('button', { name: '关闭' })[0]!)
-      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+      fireEvent.click(screen.getByRole('button', { name: '我已登录' }))
+      await waitFor(() => { expect(api.loginClose).toHaveBeenCalledOnce() })
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
       expect(api.resume).not.toHaveBeenCalled()
-      fireEvent.click(screen.getByRole('button', { name: '完成淘宝登录或验证' }))
-      await screen.findByRole('img', { name: '淘宝登录页面' })
-      fireEvent.click(screen.getByRole('button', { name: '已完成验证，继续检测' }))
-      await waitFor(() => { expect(api.resume).toHaveBeenCalledWith(SESSION, { reportId: REPORT }) })
-    } finally { vi.unstubAllGlobals() }
+    } finally {
+      if (createDescriptor === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
+      else Object.defineProperty(URL, 'createObjectURL', createDescriptor)
+      if (revokeDescriptor === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
+      else Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor)
+    }
+  })
+
+  it('prefills a product follow-up without a warning when the composer is free', async () => {
+    const { useResource } = reportReader(report)
+    const prefill = vi.fn(() => 'filled' as const)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={prefill} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '追问这个商品' }))
+    expect(prefill).toHaveBeenCalledWith(SESSION, expect.stringContaining(`productId=${PRODUCT}`))
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    expect(screen.queryByText('主输入框已有内容，请处理后再追问')).toBeNull()
   })
 
   it.each([
@@ -443,16 +488,4 @@ describe('saved reports', () => {
     expect(parseReportAddress('dsh-resource://product-compliance/session/%2fetc%2fpasswd')).toBeUndefined()
     expect(parseReportAddress('dsh-resource://product-compliance/session/%')).toBeUndefined()
   })
-  it('admits one report mutation before React commits the disabled controls', async () => {
-    let finish: ((value: { cancelled: boolean }) => void) | undefined
-    const api = makeApi({ cancel: vi.fn(async () => await new Promise<{ cancelled: boolean }>((resolve) => { finish = resolve })) })
-    const reader = reportReader({ ...report, state: 'running' })
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)} useResource={reader.useResource} t={t} />)
-    const button = screen.getByRole('button', { name: '停止检测' })
-    await act(async () => { button.click(); button.click(); await Promise.resolve() })
-    expect(api.cancel).toHaveBeenCalledOnce()
-    expect((button as HTMLButtonElement).disabled).toBe(true)
-    await act(async () => { finish?.({ cancelled: true }) })
-  })
-
 })

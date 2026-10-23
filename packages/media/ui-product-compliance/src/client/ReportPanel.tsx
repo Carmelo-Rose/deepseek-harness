@@ -109,13 +109,15 @@ function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, 
 }) {
   const rows = checklist(product)
   const fixes = rows.filter(row => row.status === 'fix').flatMap(row => row.findings.filter(finding => finding.status === 'issue'))
-  const confirm = rows.filter(row => row.status === 'confirm' || row.status === 'fix').reduce((total, row) => total + row.findings.filter(finding => finding.status !== 'issue').length, 0)
+  const confirm = rows.filter(row => row.status === 'confirm' || row.status === 'fix')
+    .reduce((total, row) => total + row.findings.filter(finding => finding.status !== 'issue').length, 0)
   const extra = otherFindings(product)
   const notes = uncheckedNotes(product)
   const covered = coverageLine(product, t)
   const source = productUrl(product.sourceUrl)
   return <details className={css.productSheet} open={single || product.state !== 'completed' || fixes.length > 0}>
-    <summary><span className={css.productName}>{product.name}</span><Verdict product={product} fixes={fixes.length} confirm={confirm} t={t} /></summary>
+    <summary><span className={css.productName}>{product.name}</span>
+      <Verdict product={product} fixes={fixes.length} confirm={confirm} t={t} /></summary>
     <div className={css.productDetails}>
       {product.state === 'failed' && product.error !== undefined && <div className={css.failure} role="alert">
         <p><strong>{t('failedTitle')}</strong>{product.error}</p>
@@ -147,7 +149,11 @@ function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, 
 }
 
 /** The one-line conclusion beside the product name. */
-function Verdict({ product, fixes, confirm, t }: Copy & { readonly product: ComplianceProduct; readonly fixes: number; readonly confirm: number }) {
+function Verdict({ product, fixes, confirm, t }: Copy & {
+  readonly product: ComplianceProduct
+  readonly fixes: number
+  readonly confirm: number
+}) {
   if (product.state === 'failed') return <span className={css.verdict} data-verdict="failed">{t('verdictFailed')}</span>
   if (product.state === 'awaiting-user') return <span className={css.verdict} data-verdict="confirm">{t('verdictLogin')}</span>
   if (product.state !== 'completed') return <span className={css.verdict} data-verdict="pending">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</span>
@@ -158,7 +164,11 @@ function Verdict({ product, fixes, confirm, t }: Copy & { readonly product: Comp
 }
 
 /** A problem to change, with the evidence image and its marked region. */
-function FixCard({ product, finding, onPreview, t }: Copy & { readonly product: ComplianceProduct; readonly finding: ComplianceFinding; readonly onPreview: Preview }) {
+function FixCard({ product, finding, onPreview, t }: Copy & {
+  readonly product: ComplianceProduct
+  readonly finding: ComplianceFinding
+  readonly onPreview: Preview
+}) {
   const asset = product.assets.find(item => item.id === finding.evidence.assetId)
   return <article className={css.fixCard}>
     {asset?.kind === 'image' && <EvidenceThumb asset={asset} finding={finding} onPreview={onPreview} t={t} />}
@@ -172,7 +182,11 @@ function FixCard({ product, finding, onPreview, t }: Copy & { readonly product: 
 }
 
 /** A small thumbnail that opens the original; the marked box is drawn over it. */
-function EvidenceThumb({ asset, finding, onPreview, t }: Copy & { readonly asset: ComplianceAsset; readonly finding: ComplianceFinding; readonly onPreview: Preview }) {
+function EvidenceThumb({ asset, finding, onPreview, t }: Copy & {
+  readonly asset: ComplianceAsset
+  readonly finding: ComplianceFinding
+  readonly onPreview: Preview
+}) {
   const box = finding.evidence.box
   const width = asset.width ?? 0
   const height = asset.height ?? 0
@@ -188,13 +202,18 @@ function EvidenceThumb({ asset, finding, onPreview, t }: Copy & { readonly asset
 /** Thumbnails load through the evidence image resource once the card is rendered. */
 function EvidenceThumbImage({ asset }: { readonly asset: ComplianceAsset }) {
   const source = useContext(Thumbs)
+  /* v8 ignore next -- ReportPanel provides Thumbs around every product sheet. */
   if (source === null) throw new Error('compliance: thumbnails render inside a report')
   const resource = source.useResource<'product-compliance-asset'>(imageAddress([source.sessionId, source.reportId], asset.id))
   return resource.value === undefined ? <span className={css.thumbEmpty} /> : <img src={resource.value.src} alt="" />
 }
 
 /** One sheet row and, for rows that need attention, the observations behind it. */
-function SheetRow({ product, result, onPreview, t }: Copy & { readonly product: ComplianceProduct; readonly result: ChecklistResult; readonly onPreview: Preview }) {
+function SheetRow({ product, result, onPreview, t }: Copy & {
+  readonly product: ComplianceProduct
+  readonly result: ChecklistResult
+  readonly onPreview: Preview
+}) {
   const { row, status, findings } = result
   const attention = findings.filter(finding => finding.status !== 'issue')
   return <li data-row={status}>
@@ -204,13 +223,16 @@ function SheetRow({ product, result, onPreview, t }: Copy & { readonly product: 
       {attention.map(finding => <FindingLine key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
       {status === 'ok' && t('rowOk')}
       {status === 'record' && t(row.key === 'row.price' ? 'rowRecordPrice' : 'rowRecordApproval')}
-      {status === 'unchecked' && t('rowUnchecked')}
     </span>
   </li>
 }
 
 /** A finding the operator should confirm: what was seen, where, and what to check. */
-function FindingLine({ product, finding, onPreview, t }: Copy & { readonly product: ComplianceProduct; readonly finding: ComplianceFinding; readonly onPreview: Preview }) {
+function FindingLine({ product, finding, onPreview, t }: Copy & {
+  readonly product: ComplianceProduct
+  readonly finding: ComplianceFinding
+  readonly onPreview: Preview
+}) {
   const asset = product.assets.find(item => item.id === finding.evidence.assetId)
   const position = assetPosition(product, finding.evidence.assetId, t)
   return <span className={css.findingLine}>

@@ -2965,8 +2965,14 @@ export interface Config {
   visionTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
-  /** Absolute tenant-private browser profile outside the release tree; required for link intake. */
+  /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
+  visionDisableThinking: boolean
+  /** DevTools URL of the one logged-in Chrome shared by every tenant; preferred over a private profile. */
+  browserCdpUrl?: string
+  /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
   browserProfileDir?: string
+  /** Accept a TUN proxy's fake-ip DNS answers (198.18.0.0/15) for allow-listed Taobao hosts. */
+  browserAllowFakeIp: boolean
   /** Installed Chromium channel, such as chrome or msedge. */
   browserChannel: string
   /** Explicit installed browser executable when the channel cannot locate it. */

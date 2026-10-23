@@ -9,7 +9,7 @@ English | [中文](2026-10-22-product-compliance.zh.md)
 
 ## Summary
 
-Adds product-inspection request and response audits and report-summary events, including the JSON-object response mode used by current inspection requests.
+Adds product-inspection request and response audit events and report-summary events, including the JSON-object response format, the optional thinking-disable flag on audit inputs, and the optional issue, confirm, failed-product, and reason fields on the report summary.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ baseline: false
 changes:
   - root: "event:productCompliance/model-input"
     previous: null
-    after: "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f"
+    after: "7afa66b44fdbb7b9c997ebaa025c1450cdcb93bbe38425113fefb3db32d188aa"
     decision: same-version
   - root: "event:productCompliance/model-output"
     previous: null
@@ -36,19 +36,19 @@ changes:
     decision: same-version
   - root: "event:productCompliance/report-published"
     previous: null
-    after: "484e290e8f2a62c04ad8f8ad5067991497417267f6e1335293560e3f211e348b"
+    after: "6f2a78ced66c714442f869991a8e3976557a3f3c1fdcf86c0c11be91b1978ecf"
     decision: same-version
 ```
 
 <a id="compatibility"></a>
 ## Compatibility
 
-Existing events and their meanings are unchanged. Each new event has a distinct discriminator; earlier readers that do not recognize these required event types refuse them rather than interpreting them as existing events. The writer remains V4. Within inspection input audits, responseFormat is optional on read so earlier records remain valid: absence means the mode was not recorded and never implies JSON-object mode. Current producers always persist the exact response mode before sending the request. Both SDKs retain current and earlier input records without synthesizing missing fields. Credentials and interactive login content remain excluded.
+Existing records remain valid. Within inspection input audits, responseFormat and disableThinking are optional on read: absence means the value was not recorded and never implies JSON-object mode or enabled thinking. Current producers persist the exact response mode and the thinking decision before sending the request. On report summaries, the new counts and reason are optional: absence means the value was not recorded and never implies a clean result or a completed batch. Earlier readers ignore fields they do not know. No event discriminator or writer version changes. Credentials and interactive login content remain excluded.
 
 <a id="verification"></a>
 ## Verification
 
-Focused detector, real Loader service and TypeScript SDK tests passed 32 cases. HTTP request assertions cover the audited JSON-object mode in both phases and located text observations; multiple JSON objects, null boxes, unknown observation kinds and ungrounded evidence remain rejected. The product-compliance-materials Session refresh and keyless replay passed. Python SDK projection passed two cases covering current audits and earlier audits without responseFormat.
+pnpm exec vitest run packages/media/product-compliance/tests: 211 passed, 2 skipped. pnpm exec vitest run packages/media/ui-product-compliance/tests: 84 passed. pnpm run build:check: host and client aggregates passed. TypeScript SDK product-compliance projection: 2 passed. Python SDK product-compliance projection: 2 passed. pnpm run verify-persistence-changes and pnpm run verify-config-catalog passed after recording.
 
 <a id="dev-note"></a>
 ## Dev Note

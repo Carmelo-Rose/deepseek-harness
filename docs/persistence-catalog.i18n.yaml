@@ -9,8 +9,8 @@
   en: 1387c4505dde2faf
   zh: 48570fa1c13d6910
 /session-persistence-event-catalog/persistence-type-fingerprints:
-  en: e8d3dfb514d336aa
-  zh: 32a7467bacdb7b20
+  en: 7b9396fafbff9e37
+  zh: a8d7cb65189b17a9
 /session-persistence-event-catalog/event-envelope:
   en: 689f781d95689e20
   zh: 602f6a7f0835d698
@@ -186,8 +186,8 @@
   en: 085240a3ba2afaa1
   zh: 48ceb3d9d095cee9
 /session-persistence-event-catalog/events/productcompliance/productcompliance-report-published-log-only:
-  en: b5b97ef51c94780f
-  zh: aa1343ba37dde408
+  en: 167bdc2971f0a8c5
+  zh: ba5e3f13aae8a900
 /session-persistence-event-catalog/events/productpipeline:
   en: 336a4a4d0ed9c524
   zh: 336a4a4d0ed9c524
@@ -1278,14 +1278,14 @@
   en: 02fa7d4007cacc4a
   zh: 35dbd878469c5395
 /session-persistence-event-catalog/resolved-persistence-types/compliancebox:
-  en: 9be5eb49aa20418e
-  zh: 3c2d70de0363e2bb
+  en: ee75a714673ceb88
+  zh: 2c0d9558b00f6930
 /session-persistence-event-catalog/resolved-persistence-types/compliancemodelinput:
-  en: c9abf1b119fbc0c5
-  zh: 705a97f1033193d3
+  en: c72e173dabfbcd6a
+  zh: 34420e841643fdd8
 /session-persistence-event-catalog/resolved-persistence-types/compliancepublished:
-  en: 8b9f5320163f1dd6
-  zh: d28b750ef2a1b55e
+  en: c9636d8700998acb
+  zh: 6406902988540aef
 /session-persistence-event-catalog/resolved-persistence-types/contentblock:
   en: d3eb9a17ab27856f
   zh: a71b16a1e36a36ac
@@ -1908,14 +1908,14 @@
   en: 17bf304c55b875d7
   zh: cb1059af3506c35b
 /session-persistence-event-catalog/resolved-persistence-types/background-effort-model-quality~6:
-  en: 12954dab2309fe50
-  zh: 68a622a6ddce5eeb
-/session-persistence-event-catalog/resolved-persistence-types/baseurl-maxtokens-model-timeoutms:
-  en: b8e83b9a99b642af
-  zh: 10a2d2ccbca2f87b
+  en: a30af81b9a7afe44
+  zh: 489a21e66ae32373
+/session-persistence-event-catalog/resolved-persistence-types/baseurl-disablethinking-maxtokens-model:
+  en: bd93f801e6dc2cee
+  zh: f553bddc675fb995
 /session-persistence-event-catalog/resolved-persistence-types/box-file-mediatype:
-  en: 080f9d7371c4e58e
-  zh: 0926982bcb44ec2d
+  en: 077999bbcb9c2ce7
+  zh: fb50ca5eafeee1f0
 /session-persistence-event-catalog/resolved-persistence-types/box-file-mediatype~2:
   en: b02670f7dd55e8e9
   zh: d28cc92ccbf741c2
@@ -2037,11 +2037,11 @@
   en: 41f73c58a77dfa28
   zh: af77f4aee3cb4a40
 /session-persistence-event-catalog/resolved-persistence-types/inherited:
-  en: 4423cad467625cc2
-  zh: 5f5f24c667b6d87f
+  en: fffee24a7e1f7312
+  zh: 653ec379c4c61763
 /session-persistence-event-catalog/resolved-persistence-types/input-productid-reportid:
-  en: e5ebb2f0bb176e8f
-  zh: e4d51d00abde5702
+  en: 87a2d856f1517fc7
+  zh: 8825380be33bcfa1
 /session-persistence-event-catalog/resolved-persistence-types/inputid-productid-raw-reportid:
   en: 396eb84d9ec4d88c
   zh: 333189cd60d659f6
@@ -2541,8 +2541,8 @@
   en: fcb6bc5895208d00
   zh: 62866ba9e1b9f83a
 /session-persistence-event-catalog/resolved-persistence-types/type-json-object:
-  en: dee2f7f837f2fb95
-  zh: 44a44d08ace8c0ba
+  en: 3ad8d54327179421
+  zh: 08c7735614d2a4e5
 /session-persistence-event-catalog/resolved-persistence-types/type-llm-retry:
   en: 6d026baeac30a0f1
   zh: 55131683e3d5ed27
@@ -2559,17 +2559,17 @@
   en: 965e836b012404b3
   zh: 0ab923cc8a41e7f2
 /session-persistence-event-catalog/resolved-persistence-types/type-plan-mode:
-  en: b14fd31b4f13c85a
-  zh: 9da2ac9d0e79e0e4
+  en: 929853a575eb361c
+  zh: a386014f858c16af
 /session-persistence-event-catalog/resolved-persistence-types/type-productcompliance-model-input:
-  en: 0e8169f8f7d338fd
-  zh: 245fb5d04abce88e
+  en: 77b818359a0d78a6
+  zh: 0952dd8fba3f8d35
 /session-persistence-event-catalog/resolved-persistence-types/type-productcompliance-model-output:
-  en: d8cf4bc5114fcc47
-  zh: 96a28e19fa8b6b2c
+  en: f23b577e50f64f88
+  zh: 1565909cfb0743ac
 /session-persistence-event-catalog/resolved-persistence-types/type-productcompliance-report-published:
-  en: 279843e582a2e819
-  zh: e1b2527b1291dbae
+  en: aede92553551b36b
+  zh: 12e17dad77c0781b
 /session-persistence-event-catalog/resolved-persistence-types/type-productpipeline-cloud-input:
   en: af22364792ceeec6
   zh: d66e45155ac98735

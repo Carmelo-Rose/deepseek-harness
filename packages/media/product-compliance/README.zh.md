@@ -31,7 +31,10 @@ kind: "package-reference"
 | `visionBaseUrl` | `https://api.deepseek.com` | OpenAI 兼容端点，调用时追加 `/chat/completions`。 |
 | `visionModel` | `deepseek-flash` | 图片识别和结合商品上下文判断所用模型。 |
 | `visionApiKeyEnv` | `DEEPSEEK_API_KEY` | 通过凭据服务解析的引用；未挂载凭据服务时读取环境变量。 |
-| `browserProfileDir` | 省略 | 检测浏览器专用的租户私有绝对目录；采集链接时必须配置。 |
+| `visionDisableThinking` | `false` | 发送 `thinking:{type:'disabled'}`，避免推理模型把全部答复预算用于思考。 |
+| `browserCdpUrl` | 省略 | 各租户共用、已登录 Chrome 的 DevTools 地址；优先于私有配置目录。 |
+| `browserProfileDir` | 省略 | 检测浏览器后备使用的租户私有绝对目录。 |
+| `browserAllowFakeIp` | `false` | 接受 TUN 代理为白名单淘宝域名返回的 fake-ip DNS 地址（`198.18.0.0/15`）。 |
 | `limits` | Loader 默认值 | 文件数、商品数、字节、文本、像素及图片重叠分块限制。 |
 
 全部字段见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-product-compliance)。所有 Remote 操作按 Agent 寻址。上传回执和会话附件只在接收 Agent 下解析；报告及证据读取还需匹配报告所属的原始会话。没有文件名的会话图片会获得安全的显示名称，并保留附件标识。
@@ -44,7 +47,7 @@ kind: "package-reference"
 
 上传、安全 ZIP 展开和共享盘只读快照共用素材解析器。原始文件与模型图片分块保存为不可变附件。同批图片识别可以复用，每个商品仍结合自己的上下文单独判断。报告保存在 `product_compliance` 存储域。实际模型输入先写入并刷新会话，再发送请求；原始答复单独保留。没有活动执行或启动操作的报告显示为中断，存储恢复后也可继续；继续只检查未完成商品，并保留已提交结果。启动准备过程中取消会阻止后台任务启动。
 
-租户私有 Chromium 保存登录状态，同一时间只供一个报告使用。报告释放浏览器前，会等待控制权获取和输入操作完成。人工登录采用临时二进制画面与枚举输入操作；密码、验证码、Cookie 和登录截图不进入检测事件、附件和报告。来源导航与浏览器下载拒绝访问私有网络地址。
+各租户共用 Chrome 保存登录状态；未配置 `browserCdpUrl` 时改用租户私有的持久化配置目录。同一时间只允许一个报告或登录窗口导航并接收输入。因淘宝验证暂停的批次会释放浏览器：`productCompliance/account` 返回共用账号是否已登录，报告之外打开的登录窗口供操作员扫码，登录后批次继续。人工登录采用临时二进制画面与枚举输入操作；密码、验证码、Cookie 和登录截图不进入检测事件、附件和报告。来源导航与浏览器下载拒绝访问私有网络地址。
 
 </details>
 
@@ -55,6 +58,7 @@ kind: "package-reference"
 - [检测工具](../tool-product-compliance/README.zh.md) — 提交和追问查询。
 - [检测界面](../ui-product-compliance/README.zh.md) — 导入、证据和登录操作。
 - [后台任务](../../jobs/jobs/README.zh.md) — 进度、取消和归属。
+- [共用淘宝浏览器](../../../.agents/notes/implemented/architecture/2026-10-23-product-compliance-shared-taobao-browser.zh.md) — 为什么所有租户共用一个已登录的 Chrome，以及 Beta 为什么只开放链接。
 
 <a id="model-experience"></a>
 ## Model Experience
