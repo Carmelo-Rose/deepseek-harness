@@ -20,7 +20,7 @@ export interface ComposerTool {
  * Live roster of the registered `conversation.input.left` entries.
  * @param slots - the renderer slot registry (`ctx.slots`).
  * @param locale - active locale and dictionary revision source.
- * @returns an observable snapshot of the roster in registration order.
+ * @returns an observable snapshot of the winning tools in render order.
  */
 export function composerToolRoster(
   slots: SlotRegistry,
@@ -36,7 +36,9 @@ export function composerToolRoster(
     version = nextVersion
     revision = nextRevision
     const tools: ComposerTool[] = []
-    for (const entry of slots.entries('conversation.input.left')) {
+    const entries = [...slots.entriesOfSlot('conversation.input.left')]
+      .sort((a, b) => (a.options.order ?? 0) - (b.options.order ?? 0))
+    for (const entry of entries) {
       const id = entry.options.id
       if (id === undefined) continue
       tools.push({ id, label: resolveSlotLabel(entry.options.label) ?? id })
