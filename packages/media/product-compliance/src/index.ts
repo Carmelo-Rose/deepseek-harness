@@ -758,6 +758,9 @@ export class ProductCompliance extends TypertRemoteService {
               agent.session.append('productCompliance/model-input', { reportId: id, productId, input })
               await this.ctx.sessions.flush(agent.session)
             },
+            onError: (stage, error) => {
+              this.ctx.logger('productCompliance').warn(`Product ${productId} of report ${id}: ${stage} failed`, describe(error))
+            },
             afterModel: async (output) => {
               signal.throwIfAborted()
               this.lifetime.signal.throwIfAborted()

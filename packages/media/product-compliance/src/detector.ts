@@ -79,6 +79,12 @@ export interface ComplianceDetectorOptions {
    * @returns Completion of its durable write.
    */
   readonly afterModel?: (output: { readonly inputId: string; readonly raw: string }) => Promise<void>
+  /**
+   * Diagnostic sink for recognition and assessment failures that are otherwise reported only as unchecked items.
+   * @param stage - which step failed.
+   * @param error - original failure.
+   */
+  readonly onError?: (stage: 'recognize' | 'assess' | 'finding', error: unknown) => void
 }
 
 class AuditFailure extends Error {}
@@ -294,6 +300,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
     } catch (error) {
       options.signal.throwIfAborted()
       if (error instanceof AuditFailure) throw error
+      options.onError?.('recognize', error)
       recognitionFailed = true
       findings.push(unchecked(asset, '图片识别失败或返回内容无法校验，该图片未完成检查'))
     }
@@ -311,7 +318,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
           if (finding !== undefined) findings.push(finding)
         } catch (error) {
           // One unverifiable observation is discarded; the verified ones still stand.
-          void error
+          options.onError?.('finding', error)
           dropped += 1
         }
       }
@@ -319,6 +326,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
     } catch (error) {
       options.signal.throwIfAborted()
       if (error instanceof AuditFailure) throw error
+      options.onError?.('assess', error)
       findings.push(unchecked(undefined, '模型检查未完成或证据无法定位，不能据此判断无问题'))
       failed = true
     }
