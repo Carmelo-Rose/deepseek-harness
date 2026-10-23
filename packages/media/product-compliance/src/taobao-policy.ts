@@ -27,6 +27,8 @@ export class TaobaoCollectorError extends Error {
 }
 
 const SOURCE_DOMAINS = ['taobao.com', 'tmall.com', 'tb.cn']
+/** Clash and similar TUN proxies answer DNS from this block and map each address back to its host name. */
+const FAKE_IP_RANGE = ipaddr.IPv4.parseCIDR('198.18.0.0/15')
 const NETWORK_DOMAINS = [...SOURCE_DOMAINS, 'alicdn.com', 'tbcdn.cn', 'alibaba.com', 'alipay.com', 'aliyun.com', 'aliyuncs.com']
 
 function within(hostname: string, domains: readonly string[]): boolean {
@@ -119,7 +121,7 @@ export type TaobaoTransport = (request: TaobaoTransportRequest) => Promise<Taoba
 export function taobaoPublicAddress(address: string, allowFakeIp = false): boolean {
   try {
     const parsed = ipaddr.process(address)
-    return parsed.range() === 'unicast' || (allowFakeIp && parsed.kind() === 'ipv4' && parsed.range() === 'benchmarking')
+    return parsed.range() === 'unicast' || (allowFakeIp && parsed instanceof ipaddr.IPv4 && parsed.match(FAKE_IP_RANGE))
   } catch (error) {
     // An invalid resolver answer cannot authorize network access.
     void error
