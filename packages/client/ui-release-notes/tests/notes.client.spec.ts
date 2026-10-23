@@ -22,9 +22,15 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-21')
+it('ships the confirmed 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-10-22')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-10-22',
+    confirmed: true,
+    features: [item('图片、视频反推提示词升级为千问 Qwen3.8 Omni Flash，理解更准确；日常对话切换到 DeepSeek，响应更快更稳定。', 'Image and video reverse prompting now uses Qwen3.8 Omni Flash for better understanding; everyday conversations now use DeepSeek for faster, more stable responses.')],
+    improvements: [],
+    fixes: [],
+  }, {
     id: '2026-10-21',
     confirmed: true,
     features: [
