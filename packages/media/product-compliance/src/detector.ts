@@ -61,7 +61,13 @@ export interface ComplianceModelInput {
   readonly id: string
   readonly phase: 'recognize' | 'assess'
   readonly rulesVersion: string
-  readonly model: { readonly baseUrl: string; readonly model: string; readonly timeoutMs: number; readonly maxTokens: number; readonly disableThinking?: boolean }
+  readonly model: {
+    readonly baseUrl: string
+    readonly model: string
+    readonly timeoutMs: number
+    readonly maxTokens: number
+    readonly disableThinking?: boolean
+  }
   /** Earlier audit records omit this field; absence does not imply a response mode. */
   readonly responseFormat?: { readonly type: 'json_object' } | undefined
   /** Earlier audit records omit this field; absence preserves the provider default. */
@@ -245,7 +251,10 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
     for (const { box: reported, ...observation } of answer.observations) {
       // A slightly oversized box still locates the observation; only the coordinates are clipped.
       const clipped = reported === undefined ? undefined : clipBox(reported, box.width, box.height)
-      observations.push({ ...observation, ...(clipped === undefined ? {} : { box: { ...clipped, x: clipped.x + box.x, y: clipped.y + box.y } }) })
+      observations.push({
+        ...observation,
+        ...(clipped === undefined ? {} : { box: { ...clipped, x: clipped.x + box.x, y: clipped.y + box.y } }),
+      })
     }
   }
   const value = { text: [...new Set(text)].join('\n'), observations }
@@ -340,7 +349,15 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   const findings: ComplianceFinding[] = product.findings.filter(finding => finding.status === 'unchecked'
     && product.assets.some(asset => asset.id === finding.evidence.assetId && asset.unavailableReason !== undefined))
   const recognition = new Map<string, ComplianceCachedRecognition>()
-  const admitted: Array<{ readonly assetId: string; readonly relativePath: string; readonly part: string; readonly width?: number; readonly height?: number; readonly texts: readonly { readonly text: string; readonly location: string }[]; readonly observations: readonly Observation[] }> = []
+  const admitted: Array<{
+    readonly assetId: string
+    readonly relativePath: string
+    readonly part: string
+    readonly width?: number
+    readonly height?: number
+    readonly texts: readonly { readonly text: string; readonly location: string }[]
+    readonly observations: readonly Observation[]
+  }> = []
   for (const asset of product.assets) {
     options.signal.throwIfAborted()
     if ((asset.unavailableReason !== undefined || asset.kind === 'unsupported')

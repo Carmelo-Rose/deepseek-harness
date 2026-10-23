@@ -291,7 +291,9 @@ export class TaobaoCollector {
     this.owner = TAOBAO_LOGIN_OWNER
     try {
       const context = await this.getContext()
-      const page = this.activePage !== undefined && !this.activePage.isClosed() && this.ownPages.has(this.activePage) ? this.activePage : await this.newPage(context)
+      const page = this.activePage !== undefined && !this.activePage.isClosed() && this.ownPages.has(this.activePage)
+        ? this.activePage
+        : await this.newPage(context)
       this.activePage = page
       // Take the lease before navigating: acquiring it retires in-flight requests, which would drop the QR code.
       const control = await this.takeControl(TAOBAO_LOGIN_OWNER)
