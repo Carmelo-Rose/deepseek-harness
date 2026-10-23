@@ -14,20 +14,21 @@ import type {
 
 const boxSchema = z.object({
   x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive(),
-}).strict()
+})
 const recognitionSchema = z.object({
   text: z.string(),
   observations: z.array(z.object({
     kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']), description: z.string(), box: boxSchema.optional(),
-  }).strict()).max(1000),
-}).strict()
+  })).max(1000),
+})
 const findingSchema = z.object({
   ruleId: z.string().refine(id => COMPLIANCE_RULES.some(rule => rule.id === id)),
   status: z.enum(['issue', 'suspected', 'needs-evidence']), assetId: z.string().nullable(),
   quote: z.string(), location: z.string(), summary: z.string(), suggestion: z.string(), box: boxSchema.optional(),
-}).strict().refine(item => item.status === 'needs-evidence' || item.quote.trim() !== '', '问题缺少可定位证据')
+}).refine(item => item.status === 'needs-evidence' || item.quote.trim() !== '', '问题缺少可定位证据')
 // Findings are validated one by one so a single malformed item cannot void the others.
-const assessmentSchema = z.object({ findings: z.array(z.unknown()).max(1000) }).strict()
+// Extra keys a model adds (such as a closing note) are stripped rather than voiding the answer.
+const assessmentSchema = z.object({ findings: z.array(z.unknown()).max(1000) })
 const choiceSchema = z.object({
   message: z.object({ content: z.union([z.string(), z.array(z.object({ type: z.literal('text'), text: z.string() }))]) }),
   finish_reason: z.string().nullish(),
