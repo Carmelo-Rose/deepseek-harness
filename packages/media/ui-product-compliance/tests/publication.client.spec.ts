@@ -63,7 +63,7 @@ describe('durable report publication', () => {
     assembler.flush()
     expect(assembler.snapshot('chat')).toMatchObject([{
       kind: 'product-compliance', id: REPORT, target: 'chat', anchorSeq: 1,
-      location: { kind: 'session' }, visibility: 'visible', data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 },
+      location: { kind: 'session' }, visibility: 'visible', groupTree: 'turn', data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 },
     }])
   })
 

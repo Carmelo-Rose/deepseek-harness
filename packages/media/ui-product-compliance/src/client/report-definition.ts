@@ -21,9 +21,10 @@ export const reportDefinition: ConversationNodeDefinition<CompliancePublished> =
   update: (context, match) => match.event.type === 'productCompliance/report-published' ? match.event.data : context.state,
   buildViewNode: (context): ChatConversationViewNode | null => {
     if (context.start === undefined || context.state === undefined) return null
+    // The card is the Turn's product output: it stays outside the process disclosure that folds tool calls.
     return {
       key: context.key, kind: 'product-compliance', id: context.id, target: 'chat', anchorSeq: context.start.event.seq,
-      location: context.start.location, visibility: 'visible', data: context.state,
+      location: context.start.location, visibility: 'visible', groupTree: 'turn', data: context.state,
     }
   },
 }

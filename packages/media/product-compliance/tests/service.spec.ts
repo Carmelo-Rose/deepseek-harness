@@ -134,7 +134,7 @@ describe('product inspection service through the Loader', () => {
     const started = await ctx.productCompliance.resume(agent, { reportId: report.id })
     expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('completed')
     const result = (await ctx.jobs.read(JobId(started.jobId), agent.id)).result
-    expect(result).toBe(`商品违禁检测报告 ${report.id} 已完成，共 2 个商品。\n刺绣帽：3处要改、4处需确认（他牌信息 3处、日文 2处、功能性宣称 1处）\n棉袜：0处要改、0处需确认\n请用一两句话点出重点商品和主要问题类别，不要逐条复述；细节在对话卡片和结果页，用户追问时再用 product_compliance_report 读取。`)
+    expect(result).toBe(`商品违禁检测报告 ${report.id} 已完成，共 2 个商品。\n刺绣帽：3处要改、4处需确认（他牌信息 3处、日文 2处、功能性宣称 1处）\n棉袜：0处要改、0处需确认\n请直接用一两句话点出重点商品和主要问题类别，不要分点、不要逐条复述，也不要调用 product_compliance_report；细节在对话卡片和结果页，用户追问时再读取。`)
   })
 
   it('reopens shutdown work as interrupted while retaining each committed product', async () => {

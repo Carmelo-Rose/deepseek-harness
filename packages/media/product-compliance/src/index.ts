@@ -816,7 +816,7 @@ export class ProductCompliance extends TypertRemoteService {
       const complete = report.products.every(product => product.state === 'completed')
       report = { ...report, state: complete ? 'completed' : 'failed', updatedAt: Date.now() }
       await this.saveAndPublish(agent.session, report)
-      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已完成，共 ${report.products.length} 个商品。\n${completionSummary(report)}\n请用一两句话点出重点商品和主要问题类别，不要逐条复述；细节在对话卡片和结果页，用户追问时再用 product_compliance_report 读取。` }
+      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已完成，共 ${report.products.length} 个商品。\n${completionSummary(report)}\n请直接用一两句话点出重点商品和主要问题类别，不要分点、不要逐条复述，也不要调用 product_compliance_report；细节在对话卡片和结果页，用户追问时再读取。` }
     } catch (error) {
       // Shutdown keeps the last committed result; reopening marks running reports interrupted.
       if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }
