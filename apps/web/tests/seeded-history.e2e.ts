@@ -5,8 +5,8 @@
 // events — with ZERO model calls in replay (no replay fixture; a stray stream
 // fails loud on the open llm seam). The cold session also carries keyless
 // command-row surfaces: the seeded manual `/compact` lifecycle folds into its
-// checkpoint, an Access-chip pick later runs `/permission` on the host, and
-// `/feedback` pins its expandable correlation ids. The seed is a recorded
+// checkpoint, a typed `/permission` later persists on the host without an
+// Access chip, and `/feedback` pins its expandable correlation ids. The seed is a recorded
 // fixture under the same record discipline as every other: DSH_SNAPSHOT=record drives the turn
 // live through the composer (real read tool against seeded workspace files)
 // and harvests session.v3.jsonl; replay/refresh seed it cold and only render.
@@ -29,7 +29,7 @@ import {
   launchWebScaffold, parseSeedFixture, realizeSeedFixture, recordFixture, renderSeedFixture, seedSession, watchConsole,
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, pinBrowserClock, pinHostClock, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
+import { expandOwningTurnProcess, newEnglishPage, pinBrowserClock, pinHostClock, saveFailureShot, WEB_FIXTURE_TIME, writeComposerDraft } from './support.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -735,12 +735,16 @@ describe('web e2e: seeded history renders through cold resume', () => {
     if (bodyError !== undefined) throw bodyError
   })
 
-  it.skipIf(MODE === 'record')('an Access-chip switch persists its command without adding a Chat row', async () => {
+  it.skipIf(MODE === 'record')('a typed /permission switch persists its command without an Access chip or a Chat row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-command-row'))
-    await page.getByRole('button', { name: 'Access mode, current: Workspace Write' }).click()
-    await page.getByRole('menuitem', { name: 'Read Only' }).click()
-    const access = page.getByRole('button', { name: 'Access mode, current: Read Only' })
-    await expect.poll(() => access.isEnabled(), { timeout: 10_000 }).toBe(true)
+    expect(await page.getByRole('button', { name: /^Access mode/ }).count()).toBe(0)
+    const input = page.locator('[data-composer-input]').first()
+    // Typing `/` opens suggestions. Escape closes that overlay and leaves a
+    // claimed command chip in place; Enter then submits the preset argument.
+    await writeComposerDraft(page, input, '/permission read-only')
+    await page.keyboard.press('Escape')
+    await input.press('Enter')
+    await expect.poll(() => input.textContent(), { timeout: 10_000 }).toBe('')
     const row = page.locator('[data-variant="others"]').filter({ hasText: 'preset read-only' })
     expect(await row.count()).toBe(0)
     const agent = scaffold.ctx.agents.get(SessionId(SEED_ID))

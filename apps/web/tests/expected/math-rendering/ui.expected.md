@@ -38,7 +38,6 @@
 - text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Turn on generate-image mode": Generate image
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
