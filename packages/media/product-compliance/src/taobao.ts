@@ -76,7 +76,7 @@ const DOM_READ = `(() => {
   const detailSelector = '#description,#J_DivItemDesc,[class*="descV8"],[class*="desc-v8"],[class*="ItemDetail--desc"],[class*="DetailDesc"],[class*="detailDesc"]';
   const detail = Array.from(document.querySelectorAll(detailSelector)).flatMap(el => Array.from(el.querySelectorAll('img')).slice(0, limit + 1).map(image)).slice(0, limit + 1);
   const detailText = Array.from(document.querySelectorAll(detailSelector)).map(el => el.innerText || '').join(String.fromCharCode(10)).slice(0, __TEXT_LIMIT__);
-  const title = document.querySelector('[itemprop="name"]')?.textContent?.trim() || document.querySelector('h1')?.textContent?.trim() || document.querySelector('meta[property="og:title"]')?.content?.trim() || '';
+  const title = document.querySelector('[itemprop="name"]')?.textContent?.trim() || document.querySelector('[class*="mainTitle--"],[class*="MainTitle--"],[class*="ItemTitle--"]')?.textContent?.trim() || document.querySelector('h1')?.textContent?.trim() || document.querySelector('meta[property="og:title"]')?.content?.trim() || (/(?:-淘宝网|-tmall\.com天猫)$/.test(document.title) ? document.title.replace(/-(?:淘宝网|tmall\.com天猫)$/, '').trim() : '');
   const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
   const itemId = new URL(canonical, location.href).searchParams.get('id') || '';
   const payloads = [];
