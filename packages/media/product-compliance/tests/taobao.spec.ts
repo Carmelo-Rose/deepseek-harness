@@ -49,6 +49,8 @@ describe('Taobao product payloads', () => {
       skuBase: { props: [{ name: '颜色', values: [{ name: '红色', image: '//img.alicdn.com/sku.png' }] }] },
       pcDescContent: '<p>棉质帽子</p><img src="blank.gif" data-src="//img.alicdn.com/detail.png">',
       recommend: { item: { itemId: '654321', title: '他人商品', images: ['https://img.alicdn.com/recommend.png'] } },
+      popList: [{ page: { pageDesc: '店铺限时红包催用' }, template: { templateDesc: '店铺红包催用' } }],
+      couponInfo: { desc: '满100减10' },
     } }], emptyDom, 100, '123456')
     expect(data.title).toBe('名创优品 棉帽')
     expect(data.images.map(image => [image.part, image.url])).toEqual([
@@ -57,6 +59,7 @@ describe('Taobao product payloads', () => {
     expect(data.texts).toContainEqual({ part: 'sku', text: '颜色: 红色', location: 'SKU[1][1]' })
     expect(data.complete).toEqual({ title: true, main: true, sku: true, detail: true })
     expect(JSON.stringify(data)).not.toContain('他人商品')
+    expect(JSON.stringify(data)).not.toMatch(/红包|满100减10/)
   })
 
   it('decodes JSONP and nested apiStack JSON without evaluating JavaScript', () => {

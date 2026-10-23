@@ -70,8 +70,12 @@ const DOM_READ = `(() => {
   const collect = selector => Array.from(document.querySelectorAll(selector)).filter(el => !el.closest('[class*="recommend"],[class*="Recommend"]')).filter(el => !el.closest('a[href*="item.htm"]') || el.closest('[class*="sku"],[class*="Sku"]')).slice(0, limit + 1).map(image);
   const main = collect('#J_UlThumb img,[class*="mainPic"] img,[class*="MainPic"] img,[class*="PicGallery"] img,[class*="picGallery"] img,[class*="mainImage"] img,[class*="MainImage"] img');
   const sku = collect('[class*="sku"] img,[class*="Sku"] img');
-  for (const el of Array.from(document.querySelectorAll('[class*="sku"] [title],[class*="Sku"] [title],[class*="sku"] [data-value],#J_isku li')).slice(0, limit + 1)) {
-    const label = el.getAttribute('title') || el.textContent.trim(); if (label) sku.push({url:'',label});
+  const skuValues = '[class*="skuValue"] [title],[class*="SkuValue"] [title],[class*="valueItem"] [title],[class*="ValueItem"] [title],[class*="sku"] [data-value],#J_isku li';
+  const skuChrome = '[class*="ItemLabel"],[class*="itemLabel"],[class*="ItemTitle"],[class*="MainTitle"],[class*="mainTitle"],[class*="ww-"]';
+  for (const el of Array.from(document.querySelectorAll(skuValues)).filter(el => el.closest('[class*="sku"],[class*="Sku"],#J_isku') && !el.closest(skuChrome)).slice(0, limit + 1)) {
+    const value = el.getAttribute('title') || el.textContent.trim();
+    const name = el.closest('[class*="skuItem"],[class*="SkuItem"]')?.querySelector('[class*="ItemLabel"],[class*="itemLabel"]')?.textContent?.trim();
+    if (value) sku.push({url:'',label: name ? name + ': ' + value : value});
   }
   const detailSelector = '#description,#J_DivItemDesc,[class*="descV8"],[class*="desc-v8"],[class*="ItemDetail--desc"],[class*="DetailDesc"],[class*="detailDesc"]';
   const detail = Array.from(document.querySelectorAll(detailSelector)).flatMap(el => Array.from(el.querySelectorAll('img')).slice(0, limit + 1).map(image)).slice(0, limit + 1);
