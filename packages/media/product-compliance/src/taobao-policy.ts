@@ -9,7 +9,7 @@ export class TaobaoCollectorError extends Error {
   /**
    * @param code - stable failure identity.
    */
-  constructor(readonly code: 'invalid-url' | 'blocked-network' | 'download-limit' | 'browser-unavailable' | 'browser-busy' | 'control-expired' | 'invalid-input' | 'browser-operation' | 'collector-closed') {
+  constructor(readonly code: 'invalid-url' | 'blocked-network' | 'download-limit' | 'browser-unavailable' | 'browser-busy' | 'control-expired' | 'invalid-input' | 'browser-operation' | 'collector-closed' | 'timeout') {
     super({
       'invalid-url': 'Provide a Taobao or Tmall product link.',
       'blocked-network': 'This browser destination is not allowed.',
@@ -20,6 +20,7 @@ export class TaobaoCollectorError extends Error {
       'invalid-input': 'The browser action is invalid.',
       'browser-operation': 'The browser operation failed. Refresh the login window or retry the product.',
       'collector-closed': 'The product browser has stopped.',
+      timeout: 'The product page did not finish loading in time.',
     }[code])
     this.name = 'TaobaoCollectorError'
   }

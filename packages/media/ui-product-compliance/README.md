@@ -31,23 +31,9 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 - name: '@deepseek-ai/dsh-ui-product-compliance'
 ```
 
-Open Product compliance in the composer tool row. The material form accepts individual files, whole folders, ZIP files, pasted screenshots, and plain copy. Folder paths distinguish matching filenames. An unreadable folder leaves the existing selection intact. Folder reads preserve files added while reading; preview and inspection wait for those reads. Clearing the selection or closing the form discards unfinished reads. Choose one product for the whole selection or one per first-level folder; preview the products, confirm sections, and explicitly confirm grouping before starting.
+Open Product compliance in the composer tool row; its chip carries the Beta tag. This version offers Taobao links only: the dialog first shows whether the server's shared Taobao browser is signed in. When it is not, Scan to sign in opens the Taobao login page inside the dialog; checking starts only after sign-in. The material and shared-drive forms stay in the code but are hidden.
 
-Images & copy guides users from adding material to Preview & confirm, then Start inspection after confirmation. Unavailable actions show a short reason; the optional batch name stays collapsed. The dialog keeps its heading, source selection, and actions available while the material list scrolls.
-
-Unavailable company roots stay disabled; Refresh probes the roots again. Browsing is read only, and the selected folder remains the inspection source rather than becoming a workspace. The report history belongs to the current conversation.
-
-Configuration failures identify the missing inspection service and retain the batch for retry. Host diagnostics are excluded from user-facing messages.
-
-Report cards open a saved right-sidebar report. Product, status, and rule filters work on the saved results. Original images open in the shared lightbox; captured text locations and image coordinates remain beside each finding. Follow-up buttons fill an empty composer with report coordinates and never replace a draft, attachments, or an engaged tool.
-
-The report separates issues, suspected risks, evidence-needed items, and unchecked material in whole-batch counts. Findings use localized business rule names and show suggested actions before expandable evidence. Inspection details retain rule identifiers, model information, refresh, and relevant Taobao sign-out controls. Unfinished reports offer continuation or verification as the next action.
-
-A completed product with no issue or suspected risk shows “No issues found in checked content.” Missing evidence and unchecked items remain listed and counted in the product summary. The report states that these results do not imply overall approval. Filters do not change the product judgment or those counts.
-
-A report waiting for Taobao verification opens a temporary server-browser window. Mouse, drag, scroll, keys, and pasted text address that leased page. Completing verification releases browser control before continuing collection. Closing the window stops new input and releases the lease; screenshots and typed values are not uploaded as materials.
-
------
+The report card states the result in one line: how many items to change and to confirm, or why the check failed. The results pane follows the company inspection sheet: each product starts with a verdict and the sections read, items to change show a thumbnail with the marked region, the quoted text, and the fix, and every sheet row then reads change, confirm, OK, compare with internal records, or not checked. Store banners and reviews are out of scope. A failed product shows its cause and Retry; when Taobao asks for verification mid-batch, Scan to sign in continues the batch afterwards. Rule ids, the model, and coordinates stay in the Excel export and the audit records.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

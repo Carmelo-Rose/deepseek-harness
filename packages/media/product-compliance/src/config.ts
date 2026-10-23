@@ -27,7 +27,9 @@ export interface Config {
   visionTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
-  /** Absolute tenant-private browser profile outside the release tree; required for link intake. */
+  /** DevTools URL of the one logged-in Chrome shared by every tenant; preferred over a private profile. */
+  browserCdpUrl?: string
+  /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
   browserProfileDir?: string
   /** Installed Chromium channel, such as chrome or msedge. */
   browserChannel: string
@@ -49,6 +51,7 @@ export const Config: Schema<Config> = z.object({
   visionApiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
   visionTimeoutMs: z.number().min(1000).default(90_000),
   visionMaxTokens: z.number().min(256).default(8192),
+  browserCdpUrl: z.string(),
   browserProfileDir: z.string(),
   browserChannel: z.string().default('chrome'),
   browserExecutablePath: z.string(),
@@ -88,6 +91,12 @@ export function validateConfig(config: Config): Config {
   const endpoint = new URL(config.visionBaseUrl)
   if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== '') {
     throw new Error('product-compliance: vision endpoint must be an HTTP URL without embedded credentials')
+  }
+  if (config.browserCdpUrl !== undefined) {
+    const cdp = new URL(config.browserCdpUrl)
+    if (!['http:', 'ws:'].includes(cdp.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(cdp.hostname)) {
+      throw new Error('product-compliance: browserCdpUrl must point at a Chrome on this Host (http://127.0.0.1:<port>)')
+    }
   }
   return config
 }

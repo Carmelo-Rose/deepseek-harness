@@ -70,3 +70,116 @@ export function productUrl(input: string | undefined): string | undefined {
     return undefined
   }
 }
+
+/** How one inspection-sheet row reads to the operator. */
+export type ChecklistStatus = 'fix' | 'confirm' | 'ok' | 'record' | 'unchecked'
+
+/** One row of the company inspection sheet and the rules that answer it. */
+export interface ChecklistRow {
+  readonly key: ComplianceKey
+  readonly rules: readonly string[]
+  /** The row needs internal price or approval records; with no concrete finding it is never "ok". */
+  readonly recordOnly?: boolean
+}
+
+/** The inspection sheet, in the order the business uses; store banners and reviews are out of scope. */
+export const CHECKLIST: readonly ChecklistRow[] = [
+  { key: 'row.price', rules: ['price-floor'], recordOnly: true },
+  { key: 'row.japanese', rules: ['japanese'] },
+  { key: 'row.vulgar', rules: ['vulgar-promotion', 'vulgar-endorsement'] },
+  { key: 'row.denigration', rules: ['competitor-denigration'] },
+  { key: 'row.falseClaim', rules: ['false-claim'] },
+  { key: 'row.approval', rules: ['approval-status'], recordOnly: true },
+  { key: 'row.infringement', rules: ['infringement'] },
+  { key: 'row.otherBrand', rules: ['other-brand'] },
+  { key: 'row.logoPosition', rules: ['logo-presence-position'] },
+  { key: 'row.logoConsistency', rules: ['logo-consistency'] },
+  { key: 'row.ipBrand', rules: ['ip-brand-placement'] },
+  { key: 'row.parameters', rules: ['parameter-conflict', 'parameter-accuracy'] },
+  { key: 'row.functional', rules: ['functional-claim'] },
+  { key: 'row.exaggerated', rules: ['exaggerated-claim'] },
+  { key: 'row.typo', rules: ['typo'] },
+  { key: 'row.pageCode', rules: ['page-code'] },
+  { key: 'row.model', rules: ['model-approval'] },
+]
+
+const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-accuracy'])
+
+/**
+ * Recognize the fixed "needs internal records" entry added to every product, which carries no evidence.
+ * @param finding - saved finding.
+ * @returns whether it is that placeholder rather than an observation.
+ */
+export function isRecordPlaceholder(finding: ComplianceFinding): boolean {
+  return RECORD_ONLY_RULES.has(finding.ruleId) && finding.evidence.quote === '' && finding.evidence.assetId === undefined
+}
+
+/** One answered sheet row with the observations behind it. */
+export interface ChecklistResult { readonly row: ChecklistRow; readonly status: ChecklistStatus; readonly findings: readonly ComplianceFinding[] }
+
+/**
+ * Answer every sheet row for one product.
+ * @param product - saved product result.
+ * @returns rows in sheet order; rows without observations are "ok" only once the product completed.
+ */
+export function checklist(product: ComplianceProduct): ChecklistResult[] {
+  const done = product.state === 'completed'
+  return CHECKLIST.map((row) => {
+    const findings = product.findings.filter(finding => row.rules.includes(finding.ruleId) && finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
+    const status: ChecklistStatus = findings.some(finding => finding.status === 'issue') ? 'fix'
+      : findings.length > 0 ? 'confirm' : !done ? 'unchecked' : row.recordOnly === true ? 'record' : 'ok'
+    return { row, status, findings }
+  })
+}
+
+/**
+ * Collect findings that belong to no sheet row and are not coverage notes.
+ * @param product - saved product result.
+ * @returns observations to show beside the sheet.
+ */
+export function otherFindings(product: ComplianceProduct): ComplianceFinding[] {
+  const known = new Set(CHECKLIST.flatMap(row => row.rules))
+  return product.findings.filter(finding => !known.has(finding.ruleId) && finding.status !== 'unchecked')
+}
+
+/**
+ * Describe what the inspection could not see, in operator words.
+ * @param product - saved product result.
+ * @returns de-duplicated sentences about missing sections and unreadable files.
+ */
+export function uncheckedNotes(product: ComplianceProduct): string[] {
+  const notes = product.findings.filter(finding => finding.status === 'unchecked').map(finding => finding.summary)
+  return [...new Set(notes)]
+}
+
+/**
+ * Name where an asset sits on the listing, such as "主图第 2 张".
+ * @param product - product owning the asset.
+ * @param assetId - evidence asset.
+ * @param t - report locale dictionary.
+ * @returns readable position, or undefined when the asset is unknown.
+ */
+export function assetPosition(product: ComplianceProduct, assetId: string | undefined, t: TranslateNS<'productCompliance'>): string | undefined {
+  const asset = product.assets.find(item => item.id === assetId)
+  if (asset === undefined) return undefined
+  const part = t(`part.${asset.part}`)
+  if (asset.kind !== 'image') return t('positionText', { part })
+  const ordinal = product.assets.filter(item => item.part === asset.part && item.kind === 'image').indexOf(asset) + 1
+  return t('positionImage', { part, index: ordinal })
+}
+
+/**
+ * Summarize which listing sections were read.
+ * @param product - saved product result.
+ * @param t - report locale dictionary.
+ * @returns one line such as "标题、主图 5 张、SKU、详情 12 张".
+ */
+export function coverageLine(product: ComplianceProduct, t: TranslateNS<'productCompliance'>): string {
+  const parts = (['title', 'main', 'sku', 'detail'] as const).flatMap((part) => {
+    const assets = product.assets.filter(asset => asset.part === part && asset.kind !== 'unsupported')
+    if (assets.length === 0) return []
+    const images = assets.filter(asset => asset.kind === 'image').length
+    return [images > 0 ? t('coverageImages', { part: t(`part.${part}`), count: images }) : t(`part.${part}`)]
+  })
+  return parts.join(t('listSeparator'))
+}

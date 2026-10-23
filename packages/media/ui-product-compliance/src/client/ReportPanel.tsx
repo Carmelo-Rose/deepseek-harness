@@ -1,14 +1,14 @@
-/** Resource-backed report reading, original evidence, and user-triggered follow-ups. */
-import { useRef, useState } from 'react'
+/** Resource-backed report read as the company inspection sheet, with one next action per state. */
+import { createContext, useContext, useRef, useState } from 'react'
 import { Button, IconLoadingOutlineRegular, ImageLightbox, Modal, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ComplianceAssetId, ComplianceFindingStatus, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { imageAddress } from './report-resource.ts'
-import { filteredFindings, findingCounts, productUrl, ruleLabel } from './report-view.ts'
+import { assetPosition, checklist, coverageLine, otherFindings, productUrl, uncheckedNotes, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
 import css from './compliance.module.css'
 
@@ -19,7 +19,10 @@ export interface ReportPanelActions {
 }
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'productCompliance'> & ReportPanelActions
 type ReportBodyProps = Pick<PanelProps, 'useResource' | 't'> & ReportPanelActions & { readonly coordinates: ReportCoordinates }
-const FINDING_STATUSES: readonly ComplianceFindingStatus[] = ['issue', 'suspected', 'needs-evidence', 'unchecked']
+type Copy = Pick<PanelProps, 't'>
+type Preview = (assetId: ComplianceAssetId) => void
+interface ThumbSource { readonly useResource: PanelProps['useResource']; readonly sessionId: SessionId; readonly reportId: ComplianceReportId }
+const Thumbs = createContext<ThumbSource | null>(null)
 
 /**
  * Resolve the report resource selected by this sidebar tab.
@@ -38,13 +41,9 @@ export function ReportPanel(props: PanelProps) {
 export function ReportBody({ coordinates, api, prefill, useResource, t }: ReportBodyProps) {
   const { sessionId, reportId } = coordinates
   const [refresh, setRefresh] = useState(0)
-  const [productId, setProductId] = useState('')
-  const [status, setStatus] = useState('')
-  const [ruleId, setRuleId] = useState('')
   const [pending, setPending] = useState(false)
   const mutation = useRef(false)
   const [loginOpen, setLoginOpen] = useState(false)
-  const [logoutOpen, setLogoutOpen] = useState(false)
   const [preview, setPreview] = useState<ComplianceAssetId | null>(null)
   const [notice, setNotice] = useState<{ seq: number; text: string } | null>(null)
   const resource = useResource<'product-compliance'>(`${reportAddress(sessionId, reportId)}?refresh=${refresh}`)
@@ -62,6 +61,7 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
       notify(error instanceof ComplianceActionError ? error.message : t('operationFailed'))
     } finally { mutation.current = false; setPending(false) }
   }
+  const resume = (): void => { void run(async () => { await api.resume(sessionId, { reportId }) }) }
   const ask = (text: string): void => { if (prefill(sessionId, text) === 'occupied') notify(t('draftOccupied')) }
 
   if (report === undefined) return <section className={css.report}>
@@ -69,118 +69,156 @@ export function ReportBody({ coordinates, api, prefill, useResource, t }: Report
       : <div className={css.notice} role="alert">{t('unavailable')}<Button onClick={() => { setRefresh(value => value + 1) }}>{t('retry')}</Button></div>}
   </section>
 
-  const priority: Record<ComplianceFindingStatus, number> = { issue: 0, suspected: 1, unchecked: 2, 'needs-evidence': 3 }
-  const findings = filteredFindings(report, productId, status, ruleId)
-    .sort((left, right) => priority[left.finding.status] - priority[right.finding.status])
-  const products = report.products.filter(product => productId === '' || product.id === productId)
-  const counts = findingCounts(report.products.flatMap(product => product.findings))
-  const rules = [...new Set(report.products.flatMap(product => product.findings.map(finding => finding.ruleId)))]
   const active = report.state === 'running' || report.state === 'awaiting-user'
-  const awaitingResults = active && report.products.every(product => product.findings.length === 0)
-  const hasUnfinished = report.products.some(product => product.state !== 'completed')
-  const hasTaobao = report.state === 'awaiting-user' || report.products.some((product) => {
-    const source = productUrl(product.sourceUrl)
-    return source !== undefined && /(?:^|\.)(?:taobao|tmall)\.com$/.test(new URL(source).hostname)
-  })
-  const nextAction = report.state === 'running' ? t('progressHint') : report.state === 'awaiting-user' ? t('loginNext')
-    : hasUnfinished ? t('unfinishedHint') : null
-
-  return <section className={css.report} aria-busy={pending}>
+  const finished = report.products.filter(product => product.state === 'completed').length
+  return <Thumbs.Provider value={{ useResource, sessionId, reportId }}><section className={css.report} aria-busy={pending}>
     <header className={css.reportHeader}>
-      <div><h2>{t('reportTitle')}</h2><p className={css.hint}>{t('batchCount', { count: report.products.length })}</p></div>
+      <div><h2>{t('reportTitle')}</h2>
+        <p className={css.hint}>{report.state === 'running' ? t('progress', { done: finished, total: report.products.length }) : t('batchCount', { count: report.products.length })}</p></div>
       <div className={css.actions}>
-        <Button variant={active || hasUnfinished ? 'outline' : 'primary'} size="sm" disabled={pending} onClick={() => { void run(async () => {
+        {report.state === 'running' && <Button size="sm" disabled={pending} onClick={() => { void run(async () => { await api.cancel(sessionId, { reportId }) }) }}>{t('stop')}</Button>}
+        {!active && <Button size="sm" disabled={pending} onClick={() => { void run(async () => {
           const file = await api.exportReport(sessionId, { reportId })
           downloadBytes(file.data, file.name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        }) }}>{t('export')}</Button>
-        <Button size="sm" onClick={() => { ask(t('promptReport', { reportId })) }}>{t('askReport')}</Button>
+        }) }}>{t('export')}</Button>}
       </div>
     </header>
-    <section className={css.statusPanel} aria-label={t(`state.${report.state}`)}>
-      <div role="status" aria-atomic="true"><h3>{t(`state.${report.state}`)}</h3>{nextAction !== null && <p>{nextAction}</p>}</div>
-      <div className={css.actions}>
-        {report.state === 'awaiting-user' && <Button variant="primary" size="sm" disabled={pending} onClick={() => { setLoginOpen(true) }}>{t('login')}</Button>}
-        {!active && hasUnfinished && <Button variant="primary" size="sm" disabled={pending} onClick={() => { void run(async () => { await api.resume(sessionId, { reportId }) }) }}>{t('resume')}</Button>}
-        {active && <Button size="sm" disabled={pending} onClick={() => { void run(async () => { await api.cancel(sessionId, { reportId }) }) }}>{t('stop')}</Button>}
-      </div>
-    </section>
     {resource.status === 'failed' && <p role="alert" className={css.notice}>{t('failed')}</p>}
-    <dl className={css.summaryCounts} aria-label={t('summaryCounts')}>
-      {FINDING_STATUSES.map(value => <div key={value} data-status={value}><dt>{t(`status.${value}`)}</dt><dd>{counts[value]}</dd></div>)}
-    </dl>
-    <p className={css.hint}>{t('judgmentHint')}</p>
-    <div className={css.filters}>
-      <label>{t('productFilter')}<select value={productId} onChange={(event) => { setProductId(event.target.value) }}><option value="">{t('allProducts')}</option>{report.products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
-      <label>{t('statusFilter')}<select value={status} onChange={(event) => { setStatus(event.target.value) }}><option value="">{t('allStatuses')}</option>{FINDING_STATUSES.map(value => <option key={value} value={value}>{t(`status.${value}`)}</option>)}</select></label>
-      <label>{t('ruleFilter')}<select value={ruleId} onChange={(event) => { setRuleId(event.target.value) }}><option value="">{t('allRules')}</option>{rules.map(rule => <option key={rule} value={rule}>{ruleLabel(rule, t)}</option>)}</select></label>
-    </div>
-    <section className={css.products} aria-label={t('coverage')}>
-      {products.map((product) => {
-        const source = productUrl(product.sourceUrl)
-        const productCounts = findingCounts(product.findings)
-        const checkedClean = product.state === 'completed' && productCounts.issue + productCounts.suspected === 0
-        const incomplete = product.coverage.some(part => part.status !== 'complete')
-        return <details key={product.id} open={productId !== '' || products.length === 1}>
-          <summary><span className={css.productName}>{product.name}</span><span className={css.hint}>{t(`state.${product.state}`)}</span>
-            <span className={css.productSummary}>{t('productCounts', { issue: productCounts.issue, suspected: productCounts.suspected, pending: productCounts['needs-evidence'], unchecked: productCounts.unchecked })}</span></summary>
-          <div className={css.productDetails}>
-            {checkedClean && <p className={css.hint}>{t('noFindings')}</p>}
-            {incomplete && <p className={css.warning}>{t('incompleteCoverage')}</p>}
-            <div className={css.actions}>{source !== undefined && <a href={source} target="_blank" rel="noreferrer">{t('source')}</a>}
-              <Button size="sm" onClick={() => { ask(t('promptProduct', { reportId, productId: product.id, name: product.name })) }}>{t('askProduct')}</Button></div>
-            <details className={css.secondaryDetails}><summary>{t('coverageDetails')}</summary>
-              <ul className={css.coverage}>{product.coverage.map(part => <li key={part.part}>
-                <span>{t(`part.${part.part}`)}</span><span data-coverage={part.status}>{t(`coverage.${part.status}`)}</span>{part.reason !== undefined && <small>{part.reason}</small>}
-              </li>)}</ul>
-              <ul className={css.assetList}>{product.assets.map(asset => <li key={asset.id}>
-                <span className={css.path}>{asset.relativePath}</span><span className={css.hint}>{t(`part.${asset.part}`)}</span>
-                {asset.kind === 'image' && <Button size="sm" onClick={() => { setPreview(asset.id) }}>{t('original')}</Button>}
-                {asset.unavailableReason !== undefined && <span className={css.notice}>{asset.unavailableReason}</span>}
-              </li>)}</ul>
-            </details>
-            {product.error !== undefined && <details className={css.secondaryDetails}><summary>{t('diagnostics')}</summary><p className={css.notice}>{product.error}</p></details>}
-          </div>
-        </details>
-      })}
-    </section>
-    <section className={css.findings} aria-label={t('findings')}>
-      <h3>{t('findings')}</h3>
-      {findings.length === 0 ? <p className={css.hint}>{t(awaitingResults ? 'pendingResults' : 'noMatches')}</p> : findings.map(({ product, finding }) => {
-        const asset = finding.evidence.assetId === undefined ? undefined
-          : product.assets.find(value => value.id === finding.evidence.assetId)
-        const separatePath = asset !== undefined && !finding.evidence.location.includes(asset.relativePath)
-        return <article key={`${product.id}/${finding.id}`} className={css.finding} data-finding-status={finding.status}>
-          <div className={css.findingHeading}><span className={css.badge} data-status={finding.status}>{t(`status.${finding.status}`)}</span><span>{ruleLabel(finding.ruleId, t)}</span>
-            <span className={css.hint}>{product.name}</span></div>
-          <h4>{finding.summary}</h4>
-          <dl><dt>{t('suggestion')}</dt><dd>{finding.suggestion}</dd></dl>
-          <div className={css.evidenceActions}>{asset?.kind === 'image' && <Button variant="outline" size="sm" onClick={() => { setPreview(asset.id) }}>{t('original')}</Button>}</div>
-          <details className={css.evidenceDetails}><summary>{t('evidenceDetails')}</summary>
-            <dl><dt>{t('evidence')}</dt><dd>{finding.evidence.quote !== '' && <blockquote>{finding.evidence.quote}</blockquote>}
-              {separatePath && <span className={css.path}>{asset.relativePath}</span>}
-              <span className={css.path}>{finding.evidence.location}</span>
-              {finding.evidence.box !== undefined && <small>{t('box', { ...finding.evidence.box })}</small>}
-              <small>{t('ruleCode', { code: finding.ruleId })}</small>
-            </dd></dl>
-          </details>
-        </article>
-      })}
-    </section>
-    <details className={css.secondaryDetails}><summary>{t('details')}</summary>
-      <p className={css.hint}>{t('model', { model: report.model })}<br />{t('ruleVersion', { version: report.rulesVersion })}<br />{t('updated', { time: new Date(report.updatedAt).toLocaleString() })}</p>
-      {report.error !== undefined && <p className={css.notice}>{report.error}</p>}
-      <div className={css.actions}><Button size="sm" disabled={pending} onClick={() => { setRefresh(value => value + 1) }}>{t('refresh')}</Button>
-        {hasTaobao && <Button size="sm" disabled={pending} onClick={() => { setLogoutOpen(true) }}>{t('logout')}</Button>}</div>
-    </details>
+    {report.products.map(product => <ProductSheet key={product.id} product={product} single={report.products.length === 1} pending={pending}
+      onResume={resume} onLogin={() => { setLoginOpen(true) }} onPreview={setPreview}
+      onAsk={() => { ask(t('promptProduct', { reportId, productId: product.id, name: product.name })) }} t={t} />)}
     {notice !== null && <Toast key={notice.seq} text={notice.text} onDone={() => { setNotice(null) }} />}
     {preview !== null && <EvidenceImage sessionId={sessionId} reportId={reportId} assetId={preview} useResource={useResource}
       onClose={() => { setPreview(null) }} t={t} />}
-    {loginOpen && <BrowserLogin sessionId={sessionId} reportId={reportId} api={api} t={t}
-      onClose={() => { setLoginOpen(false) }}
-      onContinue={() => { setLoginOpen(false); void run(async () => { await api.resume(sessionId, { reportId }) }) }} />}
-    <Modal open={logoutOpen} title={t('logout')} closeLabel={t('close')} description={t('logoutConfirm')} onClose={() => { setLogoutOpen(false) }}
-      footer={<div className={css.actions}><Button onClick={() => { setLogoutOpen(false) }}>{t('cancel')}</Button><Button variant="primary" disabled={pending} onClick={() => { void run(async () => { await api.logout(sessionId); setLogoutOpen(false) }) }}>{t('logout')}</Button></div>} />
-  </section>
+    {loginOpen && <BrowserLogin sessionId={sessionId} api={api} t={t} onDone={(account) => {
+      setLoginOpen(false)
+      if (account?.state === 'logged-in') resume()
+    }} />}
+  </section></Thumbs.Provider>
+}
+
+/** One product: a verdict line, the problems to fix, then every sheet row. */
+function ProductSheet({ product, single, pending, onResume, onLogin, onPreview, onAsk, t }: Copy & {
+  readonly product: ComplianceProduct
+  readonly single: boolean
+  readonly pending: boolean
+  readonly onResume: () => void
+  readonly onLogin: () => void
+  readonly onPreview: Preview
+  readonly onAsk: () => void
+}) {
+  const rows = checklist(product)
+  const fixes = rows.filter(row => row.status === 'fix').flatMap(row => row.findings.filter(finding => finding.status === 'issue'))
+  const confirm = rows.filter(row => row.status === 'confirm' || row.status === 'fix').reduce((total, row) => total + row.findings.filter(finding => finding.status !== 'issue').length, 0)
+  const extra = otherFindings(product)
+  const notes = uncheckedNotes(product)
+  const covered = coverageLine(product, t)
+  const source = productUrl(product.sourceUrl)
+  return <details className={css.productSheet} open={single || product.state !== 'completed' || fixes.length > 0}>
+    <summary><span className={css.productName}>{product.name}</span><Verdict product={product} fixes={fixes.length} confirm={confirm} t={t} /></summary>
+    <div className={css.productDetails}>
+      {product.state === 'failed' && product.error !== undefined && <div className={css.failure} role="alert">
+        <p><strong>{t('failedTitle')}</strong>{product.error}</p>
+        <Button size="sm" variant="primary" disabled={pending} onClick={onResume}>{t('retry')}</Button>
+      </div>}
+      {product.state === 'awaiting-user' && <div className={css.failure} role="alert">
+        <p><strong>{t('loginNeededTitle')}</strong>{t('loginNeeded')}</p>
+        <Button size="sm" variant="primary" disabled={pending} onClick={onLogin}>{t('accountLogin')}</Button>
+      </div>}
+      {(product.state === 'queued' || product.state === 'running') && <p className={css.hint} role="status">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</p>}
+      {product.state === 'completed' && covered !== '' && <p className={css.hint}>{t('coveredLine', { parts: covered })}</p>}
+      {fixes.map(finding => <FixCard key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
+      {product.state !== 'failed' && <ul className={css.sheet} aria-label={t('sheetTitle')}>
+        {rows.map(row => <SheetRow key={row.row.key} product={product} result={row} onPreview={onPreview} t={t} />)}
+        {extra.map(finding => <li key={finding.id} data-row={finding.status === 'issue' ? 'fix' : 'confirm'}>
+          <span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t('rowOther')}</span>
+          <span className={css.rowResult}><FindingLine product={product} finding={finding} onPreview={onPreview} t={t} /></span>
+        </li>)}
+        <li data-row="out"><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t('rowOutOfScope')}</span>
+          <span className={css.rowResult}>{t('outOfScope')}</span></li>
+      </ul>}
+      {notes.length > 0 && <div className={css.uncheckedNotes}><strong>{t('uncheckedTitle')}</strong><ul>{notes.map(note => <li key={note}>{note}</li>)}</ul></div>}
+      <div className={css.actions}>
+        {source !== undefined && <a href={source} target="_blank" rel="noreferrer">{t('source')}</a>}
+        {product.state === 'completed' && <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button>}
+      </div>
+    </div>
+  </details>
+}
+
+/** The one-line conclusion beside the product name. */
+function Verdict({ product, fixes, confirm, t }: Copy & { readonly product: ComplianceProduct; readonly fixes: number; readonly confirm: number }) {
+  if (product.state === 'failed') return <span className={css.verdict} data-verdict="failed">{t('verdictFailed')}</span>
+  if (product.state === 'awaiting-user') return <span className={css.verdict} data-verdict="confirm">{t('verdictLogin')}</span>
+  if (product.state !== 'completed') return <span className={css.verdict} data-verdict="pending">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</span>
+  if (fixes === 0 && confirm === 0) return <span className={css.verdict} data-verdict="ok">{t('verdictClean')}</span>
+  return <span className={css.verdict} data-verdict={fixes > 0 ? 'fix' : 'confirm'}>
+    {[fixes > 0 ? t('verdictFix', { count: fixes }) : '', confirm > 0 ? t('verdictConfirm', { count: confirm }) : ''].filter(Boolean).join(t('listSeparator'))}
+  </span>
+}
+
+/** A problem to change, with the evidence image and its marked region. */
+function FixCard({ product, finding, onPreview, t }: Copy & { readonly product: ComplianceProduct; readonly finding: ComplianceFinding; readonly onPreview: Preview }) {
+  const asset = product.assets.find(item => item.id === finding.evidence.assetId)
+  return <article className={css.fixCard}>
+    {asset?.kind === 'image' && <EvidenceThumb asset={asset} finding={finding} onPreview={onPreview} t={t} />}
+    <div>
+      <p className={css.fixTitle}><span className={css.badge} data-status="issue">{t('statusFix')}</span>{finding.summary}</p>
+      <p className={css.hint}>{assetPosition(product, finding.evidence.assetId, t) ?? finding.evidence.location}</p>
+      {finding.evidence.quote !== '' && <blockquote>{finding.evidence.quote}</blockquote>}
+      {finding.suggestion !== '' && <p>{t('suggestionLine', { text: finding.suggestion })}</p>}
+    </div>
+  </article>
+}
+
+/** A small thumbnail that opens the original; the marked box is drawn over it. */
+function EvidenceThumb({ asset, finding, onPreview, t }: Copy & { readonly asset: ComplianceAsset; readonly finding: ComplianceFinding; readonly onPreview: Preview }) {
+  const box = finding.evidence.box
+  const width = asset.width ?? 0
+  const height = asset.height ?? 0
+  return <button type="button" className={css.thumb} aria-label={t('original')} onClick={() => { onPreview(asset.id) }}>
+    <EvidenceThumbImage asset={asset} />
+    {box !== undefined && width > 0 && height > 0 && <span className={css.thumbBox} style={{
+      left: `${box.x / width * 100}%`, top: `${box.y / height * 100}%`,
+      width: `${box.width / width * 100}%`, height: `${box.height / height * 100}%`,
+    }} />}
+  </button>
+}
+
+/** Thumbnails load through the evidence image resource once the card is rendered. */
+function EvidenceThumbImage({ asset }: { readonly asset: ComplianceAsset }) {
+  const source = useContext(Thumbs)
+  if (source === null) throw new Error('compliance: thumbnails render inside a report')
+  const resource = source.useResource<'product-compliance-asset'>(imageAddress([source.sessionId, source.reportId], asset.id))
+  return resource.value === undefined ? <span className={css.thumbEmpty} /> : <img src={resource.value.src} alt="" />
+}
+
+/** One sheet row and, for rows that need attention, the observations behind it. */
+function SheetRow({ product, result, onPreview, t }: Copy & { readonly product: ComplianceProduct; readonly result: ChecklistResult; readonly onPreview: Preview }) {
+  const { row, status, findings } = result
+  const attention = findings.filter(finding => finding.status !== 'issue')
+  return <li data-row={status}>
+    <span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(row.key)}</span>
+    <span className={css.rowResult}>
+      {status === 'fix' && <span>{t('rowFixAbove', { count: findings.length - attention.length })}</span>}
+      {attention.map(finding => <FindingLine key={finding.id} product={product} finding={finding} onPreview={onPreview} t={t} />)}
+      {status === 'ok' && t('rowOk')}
+      {status === 'record' && t(row.key === 'row.price' ? 'rowRecordPrice' : 'rowRecordApproval')}
+      {status === 'unchecked' && t('rowUnchecked')}
+    </span>
+  </li>
+}
+
+/** A finding the operator should confirm: what was seen, where, and what to check. */
+function FindingLine({ product, finding, onPreview, t }: Copy & { readonly product: ComplianceProduct; readonly finding: ComplianceFinding; readonly onPreview: Preview }) {
+  const asset = product.assets.find(item => item.id === finding.evidence.assetId)
+  const position = assetPosition(product, finding.evidence.assetId, t)
+  return <span className={css.findingLine}>
+    {position !== undefined && <span className={css.hint}>{position}：</span>}{finding.summary}
+    {finding.evidence.quote !== '' && <> 「{finding.evidence.quote}」</>}
+    {finding.suggestion !== '' && <span className={css.hint}> → {finding.suggestion}</span>}
+    {asset?.kind === 'image' && <button type="button" className={css.linkButton} onClick={() => { onPreview(asset.id) }}>{t('original')}</button>}
+  </span>
 }
 
 /** The shared resource owns the original image URL for this preview's lifetime. */

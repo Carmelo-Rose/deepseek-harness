@@ -1,14 +1,15 @@
-/** One intake form for links, loose materials, archives, and read-only drives. */
+/** One intake form; this version offers Taobao links only, with materials and drives kept for later. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Modal, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  ComplianceCapabilities, ComplianceDirectory, ComplianceGrouping, CompliancePart, ComplianceProduct,
+  ComplianceAccount, ComplianceCapabilities, ComplianceDirectory, ComplianceGrouping, CompliancePart, ComplianceProduct,
   CompliancePublished, ComplianceReportId, ComplianceSource, ComplianceStartRequest, ComplianceUpload,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, type ComplianceApi } from './api.ts'
 import { droppedFiles, FileCountLimitError, mergeFiles, selectedFiles, type PendingFile } from './files.ts'
+import { BrowserLogin } from './BrowserLogin.tsx'
 import css from './compliance.module.css'
 
 type Copy = PropsLocale<'productCompliance'>
@@ -25,6 +26,8 @@ export interface IntakePanelProps extends Copy {
 }
 
 const PARTS: readonly CompliancePart[] = ['unclassified', 'title', 'main', 'sku', 'detail']
+/** Intake routes offered now; materials and drives return once the link flow is proven. */
+const SOURCES: readonly SourceKind[] = ['links']
 
 /**
  * Construct a drive source only after both its root and folder are selected.
@@ -65,6 +68,8 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null)
+  const [account, setAccount] = useState<ComplianceAccount | 'checking'>('checking')
+  const [loginOpen, setLoginOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const receipts = useRef(new Map<File, ComplianceUpload>())
@@ -92,6 +97,10 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       setCapabilities(next)
       setHistory(reports)
     }, () => { if (!abort.signal.aborted) setLoadError(true) })
+    setAccount('checking')
+    void operations.current.api.account(sessionId, abort.signal).then((next) => {
+      if (!abort.signal.aborted) setAccount(next)
+    }, () => { if (!abort.signal.aborted) setAccount({ state: 'unavailable', reason: 'not-running' }) })
     return () => { abort.abort() }
   }, [open, refresh, sessionId])
 
@@ -202,6 +211,7 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
     }
   }
 
+  const accountReady = kind !== 'links' || (account !== 'checking' && account.state === 'logged-in')
   const hasSource = kind === 'links' ? links.trim() !== '' : kind === 'drives' ? directory !== null && rootId !== '' : files.length > 0 || text.trim() !== ''
   const groupingReady = kind === 'links' || (products !== null && confirmed)
   const selectedRoot = capabilities?.roots.find(root => root.id === rootId)
@@ -216,18 +226,18 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       <div className={css.actions}>
         {busy ? <Button onClick={() => { operation.current?.abort() }}>{t('cancel')}</Button>
           : <Button onClick={close}>{t('close')}</Button>}
-        {!needsPreview && <Button variant="outline" disabled={!hasSource || busy || importing} onClick={() => { void run(false) }}>{t(products === null ? 'previewLinks' : 'previewAgain')}</Button>}
-        <Button variant="primary" disabled={!hasSource || busy || importing || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(needsPreview ? 'preview' : 'start')}</Button>
+        {!needsPreview && kind !== 'links' && <Button variant="outline" disabled={!hasSource || busy || importing} onClick={() => { void run(false) }}>{t(products === null ? 'previewLinks' : 'previewAgain')}</Button>}
+        <Button variant="primary" disabled={!hasSource || !accountReady || busy || importing || (!needsPreview && !groupingReady)} onClick={() => { void run(!needsPreview) }}>{t(needsPreview ? 'preview' : 'start')}</Button>
       </div>
     </div>}>
     <div className={css.intake} aria-busy={busy || importing}>
-      <fieldset className={css.sourceTabs} disabled={busy}>
-        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { discardImports(); setKind(next); invalidate() } }} items={[
-          { value: 'links', label: t('links'), id: `${id}-links`, panelId: `${id}-links-panel` },
-          { value: 'materials', label: t('materials'), id: `${id}-materials`, panelId: `${id}-materials-panel` },
-          { value: 'drives', label: t('drives'), id: `${id}-drives`, panelId: `${id}-drives-panel` },
-        ]} />
-      </fieldset>
+      {SOURCES.length > 1 && <fieldset className={css.sourceTabs} disabled={busy}>
+        <SegmentedTabs label={t('title')} value={kind} onChange={(next) => { if (!busy) { discardImports(); setKind(next); invalidate() } }} items={SOURCES.map(value => ({
+          value, label: t(value), id: `${id}-${value}`, panelId: `${id}-${value}-panel`,
+        }))} />
+      </fieldset>}
+      {kind === 'links' && <AccountBar account={account} busy={busy} t={t} onLogin={() => { setLoginOpen(true) }}
+        onRefresh={() => { setRefresh(value => value + 1) }} />}
       {loadError && <div className={css.notice} role="alert">{t('failed')} <Button size="sm" onClick={() => { setRefresh(value => value + 1) }}>{t('retry')}</Button></div>}
       <fieldset className={css.fields} disabled={busy}>
         {kind === 'links' && <div role="tabpanel" id={`${id}-links-panel`} aria-labelledby={`${id}-links`}>
@@ -323,6 +333,11 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
         </details>)}
         {kind !== 'links' && <label className={css.confirm}><input type="checkbox" checked={confirmed} disabled={busy || products.length === 0} onChange={(event) => { setConfirmed(event.target.checked) }} />{t('confirmGrouping')}</label>}
       </section>}
+      {loginOpen && <BrowserLogin sessionId={sessionId} api={api} t={t} onDone={(next) => {
+        setLoginOpen(false)
+        if (next === undefined) setRefresh(value => value + 1)
+        else setAccount(next)
+      }} />}
       <details className={css.history}><summary>{t('history')}</summary>
         {history.length === 0 ? <p className={css.hint}>{t('historyEmpty')}</p> : <ul>{history.map(report => <li key={report.reportId}>
           <span>{t('cardSummary', { products: report.products, findings: report.findings })} · {t(`state.${report.state}`)}</span>
@@ -331,4 +346,28 @@ export function IntakePanel({ sessionId, open, api, onClose, openReport, notify,
       </details>
     </div>
   </Modal>
+}
+
+/**
+ * Show whether the shared Taobao account can be used before a batch starts.
+ * @param props - current account state and the login opener.
+ * @returns one status line with its single next action.
+ */
+function AccountBar({ account, busy, onLogin, onRefresh, t }: Copy & {
+  readonly account: ComplianceAccount | 'checking'
+  readonly busy: boolean
+  readonly onLogin: () => void
+  readonly onRefresh: () => void
+}) {
+  if (account === 'checking') return <p className={css.account} data-account="checking" role="status"><IconLoadingOutlineRegular className={css.spinner} />{t('accountChecking')}</p>
+  if (account.state === 'logged-in') {
+    return <p className={css.account} data-account="ready" role="status">{account.nick === undefined ? t('accountReady') : t('accountReadyNick', { nick: account.nick })}</p>
+  }
+  const message = account.state === 'unavailable' ? t(account.reason === 'not-configured' ? 'accountNotConfigured' : 'accountNotRunning')
+    : t(account.state === 'busy' ? 'accountBusy' : 'accountLoggedOut')
+  return <div className={css.account} data-account={account.state === 'unavailable' ? 'blocked' : 'login'} role="alert">
+    <span>{message}</span>
+    {account.state === 'logged-out' ? <Button size="sm" variant="primary" disabled={busy} onClick={onLogin}>{t('accountLogin')}</Button>
+      : <Button size="sm" disabled={busy} onClick={onRefresh}>{t('refresh')}</Button>}
+  </div>
 }

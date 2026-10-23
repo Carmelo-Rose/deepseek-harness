@@ -1,10 +1,10 @@
-/** Private browser interaction: frames and input never become chat attachments. */
+/** Shared Taobao login window: frames and input never become chat attachments. */
 import { useEffect, useRef, useState } from 'react'
 import { Button, IconLoadingOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceControlId, ComplianceReportId,
+  ComplianceAccount, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceControlId,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ComplianceApi } from './api.ts'
 import css from './compliance.module.css'
@@ -28,21 +28,20 @@ export function browserPoint(
   }
 }
 
-/** Private login window props. */
+/** Login window props. */
 export interface BrowserLoginProps extends PropsLocale<'productCompliance'> {
   readonly sessionId: SessionId
-  readonly reportId: ComplianceReportId
   readonly api: ComplianceApi
-  readonly onClose: () => void
-  readonly onContinue: () => void
+  /** Called after the window closed, with the account state when the Host could read it. */
+  readonly onDone: (account: ComplianceAccount | undefined) => void
 }
 
 /**
- * Show only the active report's temporary browser lease and ordered inputs.
- * @param props - report owner, browser callbacks, and localized copy.
+ * Show the shared browser's Taobao login page so the operator can scan its QR code.
+ * @param props - Session, login callbacks, and localized copy.
  * @returns a keyboard-accessible screenshot control.
  */
-export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t }: BrowserLoginProps) {
+export function BrowserLogin({ sessionId, api, onDone, t }: BrowserLoginProps) {
   const [frame, setFrame] = useState<{ url: string; width: number; height: number; hostname: string } | null>(null)
   const [error, setError] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -69,7 +68,7 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
     const unavailable = (): boolean => abort.signal.aborted || document.hidden
     const release = (): void => {
       if (controlId === undefined || released.current) return
-      void current.current.releaseControl(sessionId, { reportId, controlId }).catch(() => {
+      void current.current.loginClose(sessionId, controlId).catch(() => {
         // The Host expires abandoned leases; a closed window sends no further input.
       })
     }
@@ -77,7 +76,7 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
       if (unavailable() || controlId === undefined || reading) return
       reading = true
       try {
-        const next = await current.current.browserFrame(sessionId, { reportId, controlId }, abort.signal)
+        const next = await current.current.loginFrame(sessionId, controlId, abort.signal)
         if (unavailable()) return
         const url = URL.createObjectURL(new Blob([new Uint8Array(next.data)], { type: 'image/jpeg' }))
         setFrame({ url, width: next.width, height: next.height, hostname: next.hostname })
@@ -96,7 +95,7 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
       if (!document.hidden) void readFrame()
     }
     document.addEventListener('visibilitychange', visibility)
-    void current.current.takeControl(sessionId, { reportId }, abort.signal).then((next) => {
+    void current.current.loginOpen(sessionId).then((next) => {
       controlId = next.controlId
       if (abort.signal.aborted) { release(); return }
       lease.current = controlId
@@ -110,7 +109,7 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
       lease.current = null
       release()
     }
-  }, [reportId, sessionId])
+  }, [sessionId])
 
   useEffect(() => () => { if (frame !== null) URL.revokeObjectURL(frame.url) }, [frame])
 
@@ -128,7 +127,7 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
         while (!abort.signal.aborted) {
           const next = actions.current.shift()
           if (next === undefined) break
-          await current.current.browserInput(sessionId, { reportId, controlId, action: next }, abort.signal)
+          await current.current.loginInput(sessionId, controlId, next, abort.signal)
         }
       } catch (reason) {
         // Do not retain or expose input values when an interaction fails.
@@ -156,10 +155,10 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
     surface.current?.focus()
   }
 
-  const finish = async (continueReport: boolean): Promise<void> => {
+  const finish = async (): Promise<void> => {
     if (closing.current) return
     const controlId = lease.current
-    if (controlId === null) { if (!continueReport) onClose(); return }
+    if (controlId === null) { onDone(undefined); return }
     closing.current = true
     setFinishing(true)
     lifecycle.current?.abort()
@@ -167,24 +166,25 @@ export function BrowserLogin({ sessionId, reportId, api, onClose, onContinue, t 
     if (input.current !== null) input.current.value = ''
     try {
       await inputSettlement.current
-      await current.current.releaseControl(sessionId, { reportId, controlId })
+      const account = await current.current.loginClose(sessionId, controlId)
       released.current = true
       lease.current = null
-      if (continueReport) onContinue()
-      else onClose()
+      onDone(account)
     } catch (reason) {
-      // A failed release cannot authorize automatic collection on the same page.
+      // The Host expires abandoned leases; the caller re-reads the account state.
       void reason
-      setError(true)
+      released.current = true
+      lease.current = null
+      onDone(undefined)
     } finally {
       closing.current = false
       setFinishing(false)
     }
   }
 
-  return <Modal open title={t('loginTitle')} closeLabel={t('close')} description={t('loginHint')} onClose={() => { void finish(false) }}
+  return <Modal open title={t('loginTitle')} closeLabel={t('close')} description={t('loginHint')} onClose={() => { void finish() }}
     className={css.loginModal} contentClassName={css.modalContent}
-    footer={<div className={css.actions}><Button disabled={finishing} onClick={() => { void finish(false) }}>{t('close')}</Button><Button variant="primary" disabled={frame === null || finishing} onClick={() => { void finish(true) }}>{t('loginContinue')}</Button></div>}>
+    footer={<div className={css.actions}><Button disabled={finishing} onClick={() => { void finish() }}>{t('close')}</Button><Button variant="primary" disabled={frame === null || finishing} onClick={() => { void finish() }}>{t('loginContinue')}</Button></div>}>
     <div className={css.loginBody}>
       <p className={css.hint}>{t('screenshotPrivate')}</p>
       {error && <p role="alert" className={css.notice}>{t('loginFailed')}</p>}

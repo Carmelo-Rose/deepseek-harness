@@ -18,9 +18,9 @@ import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from '.
 import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
 import { RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
-import { TaobaoCollector } from './taobao.ts'
+import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
 import type {
-  ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
+  ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
   ComplianceProductId, CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
   ComplianceReportRequest, ComplianceStarted, ComplianceStartRequest,
@@ -63,6 +63,9 @@ interface Execution {
 const reportRequest = z.object({ reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict()
 const browseRequest = z.object({ rootId: z.string().min(1), relativePath: z.string() }).strict()
 const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
+const loginRequest = z.object({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
+/** Business rules whose placeholder needs internal records the inspection never has. */
+const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-accuracy'])
 
 /**
  * Summary used by both the model-free conversation card and report history.
@@ -70,10 +73,42 @@ const controlRequest = reportRequest.extend({ controlId: z.string().min(1).trans
  * @returns stable report identity and visible counts.
  */
 export function summarizeComplianceReport(report: ComplianceReport): CompliancePublished {
+  const findings = report.products.flatMap(product => product.findings)
+  const failed = report.products.filter(product => product.state === 'failed' || product.state === 'awaiting-user')
+  const reason = failed.find(product => product.error !== undefined)?.error ?? report.error
   return {
     reportId: report.id, state: report.state, products: report.products.length,
-    findings: report.products.reduce((total, product) => total + product.findings.length, 0),
+    findings: findings.length,
+    issues: findings.filter(finding => finding.status === 'issue').length,
+    confirm: findings.filter(finding => (finding.status === 'suspected' || finding.status === 'needs-evidence')
+      && !(RECORD_ONLY_RULES.has(finding.ruleId) && finding.evidence.quote === '')).length,
+    failedProducts: failed.length,
+    ...(reason === undefined ? {} : { reason }),
   }
+}
+
+/**
+ * Explain a product failure in words an operator can act on; raw errors go to the Host log only.
+ * @param error - failure raised while collecting or inspecting one product.
+ * @returns one Chinese sentence naming the cause and the next step.
+ */
+export function complianceFailureReason(error: unknown): string {
+  if (error instanceof TaobaoCollectorError) {
+    return {
+      'invalid-url': '这不是淘宝或天猫的商品链接，请检查链接',
+      'blocked-network': '商品页面跳转到了不允许访问的网站，无法检测',
+      'download-limit': '商品页面内容超过下载上限，请联系管理员调高限制',
+      'browser-unavailable': '连不上服务机上的淘宝浏览器，请联系管理员启动它',
+      'browser-busy': '淘宝浏览器正在被其他人使用（登录或检测中），请稍后重试',
+      'control-expired': '登录窗口已过期，请重新打开',
+      'invalid-input': '浏览器操作无效，请重试',
+      'browser-operation': '打开商品页面失败，可能是网络问题或淘宝页面改版，请重试',
+      'collector-closed': '检测服务正在重启，请稍后重试',
+      timeout: '商品页面加载超时，请重试',
+    }[error.code]
+  }
+  if (error instanceof ComplianceSourceError) return '素材读取失败，请检查共享盘连接后重试'
+  return '检测过程出错，请重试；多次失败请联系管理员查看日志'
 }
 
 /** Shared business service for direct Web interactions and model-facing tools. */
@@ -100,7 +135,7 @@ export class ProductCompliance extends TypertRemoteService {
   constructor(ctx: Context, config: Config) {
     super(ctx, 'productCompliance')
     this.settings = validateConfig(config)
-    if (config.browserProfileDir !== undefined && !isAbsolute(config.browserProfileDir)) {
+    if (config.browserCdpUrl === undefined && config.browserProfileDir !== undefined && !isAbsolute(config.browserProfileDir)) {
       throw new Error('product-compliance: browserProfileDir must be an absolute, tenant-private directory')
     }
     ctx.effect(() => async () => {
@@ -439,6 +474,83 @@ export class ProductCompliance extends TypertRemoteService {
     return { ok: true }
   }
 
+  /**
+   * Check the Taobao browser before a batch starts, so the operator signs in first instead of failing later.
+   * @param agent - receiving Agent.
+   * @param _request - empty request.
+   * @returns signed-in state, or why the browser cannot be used.
+   */
+  @Remote('account')
+  async account(agent: Agent, _request: {}): Promise<ComplianceAccount> {
+    this.assertAgent(agent)
+    if (this.settings.browserCdpUrl === undefined && this.settings.browserProfileDir === undefined) return { state: 'unavailable', reason: 'not-configured' }
+    try {
+      const account = await this.browser().account()
+      return account.loggedIn ? { state: 'logged-in', ...(account.nick === undefined ? {} : { nick: account.nick }) } : { state: 'logged-out' }
+    } catch (error) {
+      if (error instanceof TaobaoCollectorError && error.code === 'browser-busy') return { state: 'busy' }
+      this.ctx.logger('productCompliance').warn('Taobao browser is unavailable', describe(error))
+      return { state: 'unavailable', reason: 'not-running' }
+    }
+  }
+
+  /**
+   * Open the Taobao login page under a short-lived control lease; no report is involved.
+   * @param agent - receiving Agent.
+   * @param _request - empty request.
+   * @returns the control lease for frames and input.
+   */
+  @Remote('loginOpen')
+  async loginOpen(agent: Agent, _request: {}): Promise<{ controlId: ComplianceControlId }> {
+    this.assertAgent(agent)
+    if (this.browserOwner !== undefined) throw unavailable('A Taobao batch is running; sign in after it finishes', 'browser-busy')
+    try { return await this.browser().beginLogin() }
+    catch (error) { throw browserFailure(error) }
+  }
+
+  /**
+   * Read one transient login frame.
+   * @param agent - receiving Agent.
+   * @param request - live login lease.
+   * @returns temporary JPEG frame.
+   */
+  @Remote('loginFrame')
+  async loginFrame(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceBrowserFrame> {
+    this.assertAgent(agent)
+    try { return await this.browser().frame(TAOBAO_LOGIN_OWNER, loginRequest.parse(request).controlId) }
+    catch (error) { throw browserFailure(error) }
+  }
+
+  /**
+   * Forward one login input action without recording its contents.
+   * @param agent - receiving Agent.
+   * @param request - live login lease and action.
+   * @returns acknowledgement only.
+   */
+  @Remote('loginInput')
+  async loginInput(agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }): Promise<{ ok: true }> {
+    this.assertAgent(agent)
+    const parsed = loginRequest.parse({ controlId: request.controlId })
+    try { await this.browser().input(TAOBAO_LOGIN_OWNER, parsed.controlId, request.action) }
+    catch (error) { throw browserFailure(error) }
+    return { ok: true }
+  }
+
+  /**
+   * Close the login window and report the resulting account state.
+   * @param agent - receiving Agent.
+   * @param request - login lease to end.
+   * @returns the account state after the window closed.
+   */
+  @Remote('loginClose')
+  async loginClose(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceAccount> {
+    this.assertAgent(agent)
+    await this.browser().endLogin(loginRequest.parse(request).controlId).catch((error: unknown) => {
+      this.ctx.logger('productCompliance').warn('Taobao login window did not close cleanly', describe(error))
+    })
+    return await this.account(agent, {})
+  }
+
   private assertAgent(agent: Agent): void {
     if (this.closing || this.ctx.agents.get(agent.id) !== agent) throw invalid('The receiving Session is no longer active')
   }
@@ -523,10 +635,13 @@ export class ProductCompliance extends TypertRemoteService {
 
   private browser(): TaobaoCollector {
     if (this.collector !== undefined) return this.collector
+    const cdpUrl = this.settings.browserCdpUrl
     const profileDir = this.settings.browserProfileDir
-    if (profileDir === undefined) throw unavailable('Configure a tenant-private browser profile before checking Taobao links', 'browser-configuration')
+    if (cdpUrl === undefined && profileDir === undefined) throw unavailable('Configure the shared Taobao browser before checking Taobao links', 'browser-configuration')
     this.collector = new TaobaoCollector({
-      profileDir, channel: this.settings.browserChannel,
+      ...(cdpUrl === undefined ? {} : { cdpUrl }), ...(profileDir === undefined ? {} : { profileDir }),
+      channel: this.settings.browserChannel,
+      onError: (error) => { this.ctx.logger('productCompliance').warn('Taobao browser operation failed', describe(error)) },
       ...(this.settings.browserExecutablePath === undefined ? {} : { executablePath: this.settings.browserExecutablePath }),
       timeoutMs: this.settings.visionTimeoutMs, settleMs: this.settings.browserSettleMs,
       maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
@@ -652,27 +767,25 @@ export class ProductCompliance extends TypertRemoteService {
           report = await this.updateProduct(report, index, inspected)
         } catch (error) {
           if (signal.aborted) throw error
-          const message = error instanceof ComplianceSourceError ? error.message : 'This product could not be fully inspected; review the unchecked content and retry'
-          report = await this.updateProduct(report, index, {
-            ...product, state: 'failed', error: message,
-            findings: [...product.findings, { id: randomUUID(), ruleId: 'coverage', status: 'unchecked', summary: message,
-              suggestion: '补充素材或解除访问限制后，继续未完成项', evidence: { quote: '', location: product.name } }],
-          })
+          const message = complianceFailureReason(error)
+          this.ctx.logger('productCompliance').warn(`Product ${product.id} of report ${id} failed: ${message}`, describe(error))
+          report = await this.updateProduct(report, index, { ...product, state: 'failed', error: message })
         }
       }
       const complete = report.products.every(product => product.state === 'completed')
       report = { ...report, state: complete ? 'completed' : 'failed', updatedAt: Date.now() }
       await this.saveAndPublish(agent.session, report)
       return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已生成，共 ${report.products.length} 个商品。使用 product_compliance_report 读取问题和未检测项；报告保留不代表全部内容通过。` }
-    } catch (_error) {
+    } catch (error) {
       // Shutdown keeps the last committed result; reopening marks running reports interrupted.
       if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }
       const state = signal.aborted ? 'cancelled' : 'failed'
-      report = { ...report, state, updatedAt: Date.now(), ...(state === 'failed' ? { error: 'Inspection stopped before all products were checked' } : {}) }
+      if (!signal.aborted) this.ctx.logger('productCompliance').warn(`Report ${id} stopped`, describe(error))
+      report = { ...report, state, updatedAt: Date.now(), ...(state === 'failed' ? { error: complianceFailureReason(error) } : {}) }
       await this.saveAndPublish(agent.session, report)
       return { status: signal.aborted ? 'killed' : 'failed', detail: signal.aborted ? 'Inspection cancelled; completed results retained' : 'Inspection failed; completed results retained' }
     } finally {
-      if (!this.closing && report.state !== 'awaiting-user') await this.releaseBrowser(id)
+      if (!this.closing) await this.releaseBrowser(id)
     }
   }
 
@@ -711,6 +824,17 @@ function unavailable(
   message: string, reason: 'model-configuration' | 'browser-configuration' | 'source-unavailable' | 'browser-busy' | 'report-configuration',
 ): RemoteError<'product-compliance/unavailable'> {
   return new RemoteError('product-compliance/unavailable', message, { reason })
+}
+
+function browserFailure(error: unknown): RemoteError<'product-compliance/unavailable'> | RemoteError<'gateway/bad-request'> {
+  if (error instanceof RemoteError) return error
+  if (error instanceof TaobaoCollectorError && error.code === 'browser-busy') return unavailable(error.message, 'browser-busy')
+  if (error instanceof TaobaoCollectorError && error.code === 'browser-unavailable') return unavailable(error.message, 'browser-configuration')
+  return invalid(error instanceof TaobaoCollectorError ? error.message : 'The login window failed; close it and try again')
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
 }
 
 function sourceFailure(error: unknown): RemoteError<'product-compliance/unavailable'> {

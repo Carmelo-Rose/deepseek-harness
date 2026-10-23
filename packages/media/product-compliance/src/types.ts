@@ -170,7 +170,20 @@ export interface CompliancePublished {
   readonly state: ComplianceReport['state']
   readonly products: number
   readonly findings: number
+  /** Findings that must be changed. */
+  readonly issues?: number
+  /** Findings an operator must confirm, excluding the fixed internal-record placeholders. */
+  readonly confirm?: number
+  /** Products that could not be inspected. */
+  readonly failedProducts?: number
+  /** Operator-facing cause of the first failure. */
+  readonly reason?: string
 }
+/** Taobao browser readiness shown before a batch starts. */
+export type ComplianceAccount =
+  | { readonly state: 'logged-in'; readonly nick?: string }
+  | { readonly state: 'logged-out' | 'busy' }
+  | { readonly state: 'unavailable'; readonly reason: 'not-configured' | 'not-running' }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {

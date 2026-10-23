@@ -34,7 +34,7 @@ export function ComplianceChip({ sessionId, api, openReport, setFocus, useToolFo
   return <>
     {!hidden && <ModeChip focused={active}>
       <ModeChip.Segment kind="identity" label={t('title')} icon={<IconWarningOutlineRegular size={16} />}
-        onClick={() => { setOpen(true); setFocus('product-compliance') }}>{t('title')}</ModeChip.Segment>
+        tag={t('chip.beta')} onClick={() => { setOpen(true); setFocus('product-compliance') }}>{t('title')}</ModeChip.Segment>
       {active && <ModeChip.Exit label={t('close')} onClick={close} />}
     </ModeChip>}
     <IntakePanel sessionId={sessionId} open={open} api={api} onClose={close} openReport={openReport} t={t}

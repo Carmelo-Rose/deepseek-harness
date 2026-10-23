@@ -60,6 +60,11 @@ export async function apply(ctx: Context): Promise<void> {
     browserInput: (session, request, signal) => value(remote().browserInput(session, request), signal),
     releaseControl: (session, request, signal) => value(remote().releaseControl(session, request), signal),
     logout: (session, signal) => value(remote().logout(session, {}), signal),
+    account: (session, signal) => value(remote().account(session, {}), signal),
+    loginOpen: session => value(remote().loginOpen(session, {})),
+    loginFrame: (session, controlId, signal) => value(remote().loginFrame(session, { controlId }), signal),
+    loginInput: (session, controlId, action, signal) => value(remote().loginInput(session, { controlId, action }), signal),
+    loginClose: (session, controlId) => value(remote().loginClose(session, { controlId })),
     upload: async (session, file, relativePath, signal) => {
       const result = await ctx.fileUpload.upload(session, file, file.name, signal)
       if (!result.ok) throw new ComplianceActionError(t('uploadFailed'))

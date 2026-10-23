@@ -1,8 +1,8 @@
-/** Tenant-private persistent browser for product capture and explicit human login. */
+/** Product capture through a shared logged-in Chrome (or a private persistent profile) with explicit human login. */
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { BrowserContext, Page, Route } from 'playwright-core'
+import type { Browser, BrowserContext, Page, Route } from 'playwright-core'
 import sharp from 'sharp'
 import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
@@ -14,7 +14,9 @@ export { TaobaoCollectorError, normalizeTaobaoUrl } from './taobao-policy.ts'
 
 /** Browser paths, network budgets and human-control lease resolved by deployment. */
 export interface TaobaoCollectorOptions {
-  readonly profileDir: string
+  /** DevTools endpoint of the Chrome shared by every tenant; when set, no private profile is launched. */
+  readonly cdpUrl?: string
+  readonly profileDir?: string
   readonly channel: string
   readonly executablePath?: string
   readonly timeoutMs: number
@@ -24,7 +26,11 @@ export interface TaobaoCollectorOptions {
   readonly maxImagePixels: number
   readonly maxAssets: number
   readonly controlLeaseMs: number
+  /** Diagnostic sink for collection failures; receives only error names and messages. */
+  readonly onError?: (error: unknown) => void
 }
+/** Signed-in state of the browser's Taobao account. */
+export interface TaobaoAccount { readonly loggedIn: boolean; readonly nick?: string }
 /** A snapshot of one product; a challenge retains partial coverage and requires explicit continuation. */
 export interface TaobaoCollection {
   readonly name: string
@@ -45,6 +51,10 @@ export interface TaobaoCollectionIO {
 }
 
 const VIEWPORT = { width: 1280, height: 800 }
+const LOGIN_URL = 'https://login.taobao.com/member/login.jhtml'
+/** Browser owner used while an operator signs in before any report exists. */
+export const TAOBAO_LOGIN_OWNER = 'taobao-login' as ComplianceReportId
+const SESSION_COOKIES = ['unb', 'cookie17', '_l_g_']
 const PROFILE_MARKER = '.dsh-product-compliance-profile'
 const PROFILE_MARKER_CONTENT = 'dsh-product-compliance-v1\n'
 const imageCandidate = z.object({ url: z.string(), label: z.string() })
@@ -80,10 +90,12 @@ const DOM_READ = `(() => {
 
 interface CachedImage { readonly body: Uint8Array; readonly mediaType: string }
 
-/** One tenant owns this browser; only its current report may navigate or acquire human control. */
+/** One report (or the login window) at a time may navigate or acquire human control in this process. */
 export class TaobaoCollector {
   private context: Promise<BrowserContext> | undefined
+  private browser: Browser | undefined
   private activePage: Page | undefined
+  private readonly ownPages = new Set<Page>()
   private owner: ComplianceReportId | undefined
   private lease: { readonly id: ComplianceControlId; expiresAt: number } | undefined
   private collection: Promise<TaobaoCollection> | undefined
@@ -130,7 +142,9 @@ export class TaobaoCollector {
     this.operationSignal = combined
     const pending = this.captureProduct(source, io, combined).catch((error: unknown) => {
       if (signal.aborted) signal.throwIfAborted()
+      this.options.onError?.(error)
       if (error instanceof TaobaoCollectorError) throw error
+      if (error instanceof Error && error.name === 'TimeoutError') throw new TaobaoCollectorError('timeout')
       throw new TaobaoCollectorError('browser-operation')
     }).finally(() => {
       this.capture = false
@@ -232,6 +246,54 @@ export class TaobaoCollector {
   }
 
   /**
+   * Report whether the browser holds a Taobao session, without navigating.
+   * @returns signed-in state and the account nickname when Taobao exposes it.
+   */
+  async account(): Promise<TaobaoAccount> {
+    const context = await this.getContext()
+    const cookies = await context.cookies(['https://www.taobao.com', 'https://login.taobao.com'])
+    const live = cookies.filter(cookie => cookie.value !== '' && (cookie.expires <= 0 || cookie.expires * 1000 > Date.now()))
+    const loggedIn = live.some(cookie => SESSION_COOKIES.includes(cookie.name))
+    const raw = live.find(cookie => cookie.name === 'tracknick' || cookie.name === '_nk_')?.value
+    const nick = raw === undefined ? undefined : decodeNick(raw)
+    return { loggedIn, ...(loggedIn && nick !== undefined && nick !== '' ? { nick } : {}) }
+  }
+
+  /**
+   * Open the Taobao login page under a human-control lease before any report runs.
+   * @returns control authority for frames and input; end it with endLogin.
+   */
+  async beginLogin(): Promise<{ controlId: ComplianceControlId }> {
+    this.assertOpen()
+    if (this.collection !== undefined || this.controlPending > 0 || (this.owner !== undefined && this.owner !== TAOBAO_LOGIN_OWNER)
+      || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
+    this.owner = TAOBAO_LOGIN_OWNER
+    try {
+      const context = await this.getContext()
+      const page = this.activePage !== undefined && !this.activePage.isClosed() && this.ownPages.has(this.activePage) ? this.activePage : await this.newPage(context)
+      this.activePage = page
+      await page.goto(LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: this.options.timeoutMs })
+    } catch (error) {
+      this.owner = undefined
+      this.options.onError?.(error)
+      if (error instanceof TaobaoCollectorError) throw error
+      throw new TaobaoCollectorError('browser-operation')
+    }
+    return await this.takeControl(TAOBAO_LOGIN_OWNER)
+  }
+
+  /**
+   * Close the login window and free the browser for reports.
+   * @param controlId - lease returned by beginLogin.
+   */
+  async endLogin(controlId: ComplianceControlId): Promise<void> {
+    if (this.owner !== TAOBAO_LOGIN_OWNER) return
+    if (this.lease?.id === controlId) await this.releaseControl(TAOBAO_LOGIN_OWNER, controlId)
+    await this.release(TAOBAO_LOGIN_OWNER)
+    await Promise.all([...this.ownPages].map(page => page.close().catch(() => undefined)))
+  }
+
+  /**
    * Release human control while keeping the tenant's authenticated browser.
    * @param reportId - current report.
    * @param controlId - live lease.
@@ -267,9 +329,15 @@ export class TaobaoCollector {
   logout(): Promise<void> {
     this.assertOpen()
     const pending = (async (): Promise<void> => {
+      if (this.options.cdpUrl !== undefined) {
+        // The shared browser stays up for every tenant; signing out only clears its cookies.
+        await (await this.getContext()).clearCookies()
+        await this.stopContext()
+        return
+      }
       await this.stopContext()
       await this.assertProfile()
-      await rm(this.options.profileDir, { recursive: true, force: true })
+      await rm(this.profileDir(), { recursive: true, force: true })
     })().finally(() => { this.signingOut = undefined })
     this.signingOut = pending
     return pending
@@ -313,10 +381,15 @@ export class TaobaoCollector {
     this.lease.expiresAt = Date.now() + this.options.controlLeaseMs
   }
 
+  private profileDir(): string {
+    if (this.options.profileDir === undefined) throw new TaobaoCollectorError('browser-unavailable')
+    return this.options.profileDir
+  }
+
   private async assertProfile(): Promise<void> {
     try {
-      const info = await lstat(this.options.profileDir)
-      if (!info.isDirectory() || info.isSymbolicLink() || await readFile(join(this.options.profileDir, PROFILE_MARKER), 'utf8') !== PROFILE_MARKER_CONTENT) throw new TaobaoCollectorError('browser-unavailable')
+      const info = await lstat(this.profileDir())
+      if (!info.isDirectory() || info.isSymbolicLink() || await readFile(join(this.profileDir(), PROFILE_MARKER), 'utf8') !== PROFILE_MARKER_CONTENT) throw new TaobaoCollectorError('browser-unavailable')
     } catch (error) {
       if (error instanceof TaobaoCollectorError) throw error
       throw new TaobaoCollectorError('browser-unavailable')
@@ -324,14 +397,16 @@ export class TaobaoCollector {
   }
 
   private async openContext(): Promise<BrowserContext> {
+    if (this.options.cdpUrl !== undefined) return await this.connectShared(this.options.cdpUrl)
     try {
-      await mkdir(this.options.profileDir, { recursive: true, mode: 0o700 })
-      const info = await lstat(this.options.profileDir)
+      const profileDir = this.profileDir()
+      await mkdir(profileDir, { recursive: true, mode: 0o700 })
+      const info = await lstat(profileDir)
       if (!info.isDirectory() || info.isSymbolicLink()) throw new TaobaoCollectorError('browser-unavailable')
-      if ((await readdir(this.options.profileDir)).length === 0) await writeFile(join(this.options.profileDir, PROFILE_MARKER), PROFILE_MARKER_CONTENT, { flag: 'wx', mode: 0o600 })
+      if ((await readdir(profileDir)).length === 0) await writeFile(join(profileDir, PROFILE_MARKER), PROFILE_MARKER_CONTENT, { flag: 'wx', mode: 0o600 })
       await this.assertProfile()
       const { chromium } = await import('playwright-core')
-      const context = await chromium.launchPersistentContext(this.options.profileDir, {
+      const context = await chromium.launchPersistentContext(profileDir, {
         headless: true, viewport: VIEWPORT, locale: 'zh-CN', serviceWorkers: 'block', acceptDownloads: false,
         args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--dns-prefetch-disable'],
         ...(this.options.executablePath === undefined
@@ -354,9 +429,54 @@ export class TaobaoCollector {
         throw error
       }
     } catch (error) {
+      this.options.onError?.(error)
       if (error instanceof TaobaoCollectorError) throw error
       throw new TaobaoCollectorError('browser-unavailable')
     }
+  }
+
+  /** Attach to the shared Chrome; routing is per page so other tenants' tabs are never intercepted. */
+  private async connectShared(cdpUrl: string): Promise<BrowserContext> {
+    try {
+      const { chromium } = await import('playwright-core')
+      const browser = await chromium.connectOverCDP(cdpUrl, { timeout: Math.min(this.options.timeoutMs, 15_000) })
+      const context = browser.contexts()[0]
+      if (context === undefined) {
+        await browser.close().catch(() => undefined)
+        throw new TaobaoCollectorError('browser-unavailable')
+      }
+      browser.on('disconnected', () => {
+        if (this.browser !== browser) return
+        this.browser = undefined
+        this.context = undefined
+        this.activePage = undefined
+        this.ownPages.clear()
+      })
+      this.browser = browser
+      return context
+    } catch (error) {
+      this.options.onError?.(error)
+      if (error instanceof TaobaoCollectorError) throw error
+      throw new TaobaoCollectorError('browser-unavailable')
+    }
+  }
+
+  /** Open a page owned by this process; in shared mode it carries its own network policy. */
+  private async newPage(context: BrowserContext): Promise<Page> {
+    const page = await context.newPage()
+    this.ownPages.add(page)
+    page.on('close', () => { this.ownPages.delete(page) })
+    if (this.options.cdpUrl !== undefined) {
+      await page.setViewportSize(VIEWPORT)
+      await page.route('**/*', (route) => {
+        const pending = this.route(route).finally(() => { this.requests.delete(pending) })
+        this.requests.add(pending)
+        return pending
+      })
+      await page.routeWebSocket('**/*', (socket) => { void socket.close().catch(() => undefined) })
+      page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
+    }
+    return page
   }
 
   private getContext(): Promise<BrowserContext> {
@@ -368,8 +488,8 @@ export class TaobaoCollector {
   private async currentPage(): Promise<Page> {
     const context = await this.getContext()
     if (this.activePage !== undefined && !this.activePage.isClosed()) return this.activePage
-    const pages = context.pages()
-    const page = pages[pages.length - 1] ?? await context.newPage()
+    const pages = this.options.cdpUrl === undefined ? context.pages() : [...this.ownPages]
+    const page = pages[pages.length - 1] ?? await this.newPage(context)
     this.activePage = page
     return page
   }
@@ -456,8 +576,8 @@ export class TaobaoCollector {
     this.capture = true
     const context = await this.getContext()
     signal.throwIfAborted()
-    const previousPages = context.pages()
-    const page = await context.newPage()
+    const previousPages = this.options.cdpUrl === undefined ? context.pages() : [...this.ownPages]
+    const page = await this.newPage(context)
     this.activePage = page
     await Promise.all(previousPages.map(previous => previous.close().catch(() => undefined)))
     let closingPage: Promise<void> | undefined
@@ -549,16 +669,38 @@ export class TaobaoCollector {
     this.generation += 1
     await this.collection?.catch(() => undefined)
     const context = this.context
+    const browser = this.browser
     this.context = undefined
+    this.browser = undefined
     this.activePage = undefined
     this.owner = undefined
     this.lease = undefined
     this.capture = false
-    if (context !== undefined) await context.then(value => value.close(), () => undefined)
+    if (this.options.cdpUrl !== undefined) {
+      // Never close the shared browser or its default context: close our tabs and disconnect.
+      await Promise.all([...this.ownPages].map(page => page.close().catch(() => undefined)))
+      this.ownPages.clear()
+      await browser?.close().catch(() => undefined)
+    } else if (context !== undefined) await context.then(value => value.close(), () => undefined)
     await this.controlTail
     await Promise.allSettled([...this.requests])
     this.networkAbort = new AbortController()
     this.images.clear()
     this.payloads = []
+  }
+}
+
+/**
+ * Decode Taobao's nickname cookie, which mixes URL escapes and \uXXXX sequences.
+ * @param raw - cookie value.
+ * @returns readable nickname, or the raw value when it cannot be decoded.
+ */
+function decodeNick(raw: string): string {
+  try {
+    return decodeURIComponent(raw).replace(/\\u([0-9a-f]{4})/giu, (_match, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
+  } catch (error) {
+    // A malformed escape still identifies the account well enough to display.
+    void error
+    return raw
   }
 }

@@ -1,7 +1,7 @@
 /** Plain callbacks passed to the UI, with no framework service objects. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest,
+  ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest,
   ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceDirectory, ComplianceProduct,
   CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId, ComplianceReportRequest,
   ComplianceStartRequest, ComplianceStarted, ComplianceUpload,
@@ -37,6 +37,11 @@ export interface ComplianceApi {
   ) => Promise<{ ok: true }>
   readonly releaseControl: (sessionId: SessionId, request: ComplianceControlRequest, signal?: AbortSignal) => Promise<{ ok: true }>
   readonly logout: (sessionId: SessionId, signal?: AbortSignal) => Promise<{ ok: true }>
+  readonly account: (sessionId: SessionId, signal?: AbortSignal) => Promise<ComplianceAccount>
+  readonly loginOpen: (sessionId: SessionId) => Promise<{ controlId: ComplianceControlId }>
+  readonly loginFrame: (sessionId: SessionId, controlId: ComplianceControlId, signal?: AbortSignal) => Promise<ComplianceBrowserFrame>
+  readonly loginInput: (sessionId: SessionId, controlId: ComplianceControlId, action: ComplianceBrowserAction, signal?: AbortSignal) => Promise<{ ok: true }>
+  readonly loginClose: (sessionId: SessionId, controlId: ComplianceControlId) => Promise<ComplianceAccount>
   readonly upload: (sessionId: SessionId, file: File, relativePath: string, signal: AbortSignal) => Promise<ComplianceUpload>
 }
 

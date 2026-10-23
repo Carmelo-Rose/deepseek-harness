@@ -7,7 +7,9 @@
         visionBaseUrl: !!js process.env.PRODUCT_COMPLIANCE_VISION_BASE_URL || process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://api.deepseek.com'
         visionModel: !!js process.env.PRODUCT_COMPLIANCE_VISION_MODEL || process.env.PRODUCT_ANGLE_VISION_MODEL || 'deepseek-flash'
         visionApiKeyEnv: !!js process.env.PRODUCT_COMPLIANCE_VISION_KEY_ENV || 'DEEPSEEK_API_KEY'
-        # Keep this directory inside this tenant's data, outside every release checkout.
+        # One logged-in Chrome on this server shared by every tenant (started with --remote-debugging-port).
+        browserCdpUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_CDP_URL || undefined
+        # Fallback without a shared Chrome: keep this directory inside this tenant's data, outside every release checkout.
         browserProfileDir: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_DIR || undefined
     - id: tool-product-compliance
       name: '@deepseek-ai/dsh-tool-product-compliance'
