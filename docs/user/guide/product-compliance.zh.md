@@ -22,6 +22,6 @@
 
 ## 启用插件
 
-可选 [Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml)同时挂载服务、工具和界面。通过应用的正常凭据服务设置检测模型凭据；`PRODUCT_COMPLIANCE_VISION_BASE_URL`、`PRODUCT_COMPLIANCE_VISION_MODEL` 和 `PRODUCT_COMPLIANCE_VISION_KEY_ENV` 可指定其他已配置的模型。 凭据引用必须与所选模型地址匹配；复用商品角度的模型地址不会自动选择它的凭据。
+可选 [Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml)同时挂载服务、工具和界面。通过应用的正常凭据服务设置检测模型凭据；`PRODUCT_COMPLIANCE_VISION_BASE_URL`、`PRODUCT_COMPLIANCE_VISION_MODEL` 和 `PRODUCT_COMPLIANCE_VISION_KEY_ENV` 可指定其他已配置的模型。 凭据引用必须与所选模型地址匹配。覆盖层关闭 DeepSeek 思考，为检测结果保留输出额度；改用其他接口时需明确配置该提供商选项。
 
-采集链接前，将 `PRODUCT_COMPLIANCE_BROWSER_DIR` 指向发布目录之外、该租户专用的绝对目录。Host 需要安装 Chrome 或配置的 Chromium 通道。`PRODUCT_COMPLIANCE_P_ROOT` 和 `PRODUCT_COMPLIANCE_Z_ROOT` 可覆盖公司来源目录，示例也读取商品套图的来源配置。真实淘宝及共享盘需要在目标公司部署验收。
+覆盖层默认在 `DSH_HOME` 下使用私有浏览器目录；`PRODUCT_COMPLIANCE_BROWSER_DIR` 可指定发布目录之外、该租户专用的其他绝对目录。公司解析器返回代理 FakeIP 地址时，可通过逗号分隔的 `PRODUCT_COMPLIANCE_DNS_SERVERS` 指定 DNS 服务器 IP；公网地址校验仍然生效。Host 需要安装 Chrome 或配置的 Chromium 通道。`PRODUCT_COMPLIANCE_P_ROOT` 和 `PRODUCT_COMPLIANCE_Z_ROOT` 可覆盖公司来源目录，示例也读取商品套图的来源配置。真实淘宝及共享盘需要在目标公司部署验收。

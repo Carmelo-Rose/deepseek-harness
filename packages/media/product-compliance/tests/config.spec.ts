@@ -9,6 +9,8 @@ describe('compliance deployment configuration', () => {
     config.visionBaseUrl = 'http://127.0.0.1:8080/v1'
     expect(validateConfig(config).visionBaseUrl).toContain('http:')
     expect(config.limits.maxFiles).toBe(2000)
+    expect(config.browserDnsServers).toEqual([])
+    expect(config.visionDisableThinking).toBe(false)
   })
 
   it('rejects duplicate or path-like source identities', () => {
@@ -31,5 +33,13 @@ describe('compliance deployment configuration', () => {
     const config = Config()
     config.visionBaseUrl = visionBaseUrl
     expect(() => validateConfig(config)).toThrow()
+  })
+
+  it('accepts only DNS server IP addresses', () => {
+    const config = Config()
+    config.browserDnsServers = ['192.168.1.1', '2001:4860:4860::8888']
+    expect(validateConfig(config).browserDnsServers).toEqual(config.browserDnsServers)
+    config.browserDnsServers = ['dns.example.test']
+    expect(() => validateConfig(config)).toThrow('browser DNS servers must be IP addresses')
   })
 })

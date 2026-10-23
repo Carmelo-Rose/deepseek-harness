@@ -1,4 +1,5 @@
 /** Deployment configuration for product inspection and bounded intake. */
+import { isIP } from 'node:net'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type { ComplianceLimits } from './types.ts'
@@ -27,12 +28,16 @@ export interface Config {
   visionTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
+  /** Disable provider reasoning for vision requests that otherwise exhaust their completion budget. */
+  visionDisableThinking: boolean
   /** Absolute tenant-private browser profile outside the release tree; required for link intake. */
   browserProfileDir?: string
   /** Installed Chromium channel, such as chrome or msedge. */
   browserChannel: string
   /** Explicit installed browser executable when the channel cannot locate it. */
   browserExecutablePath?: string
+  /** Optional DNS server IPs for Taobao A-record lookups; an empty list uses the operating-system resolver. */
+  browserDnsServers: string[]
   /** Bounded wait for dynamically loaded listing content, in milliseconds. */
   browserSettleMs: number
   /** Idle lifetime of a manual login control lease, in milliseconds. */
@@ -49,9 +54,11 @@ export const Config: Schema<Config> = z.object({
   visionApiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
   visionTimeoutMs: z.number().min(1000).default(90_000),
   visionMaxTokens: z.number().min(256).default(8192),
+  visionDisableThinking: z.boolean().default(false),
   browserProfileDir: z.string(),
   browserChannel: z.string().default('chrome'),
   browserExecutablePath: z.string(),
+  browserDnsServers: z.array(z.string()).default([]),
   browserSettleMs: z.number().min(0).default(3000),
   browserControlLeaseMs: z.number().min(1000).default(60_000),
   limits: z.object({
@@ -84,6 +91,9 @@ export function validateConfig(config: Config): Config {
   }
   if (config.limits.tileOverlap >= Math.min(config.limits.tileWidth, config.limits.tileHeight)) {
     throw new Error('product-compliance: tile overlap must be smaller than both tile dimensions')
+  }
+  if (config.browserDnsServers.some(server => isIP(server) === 0)) {
+    throw new Error('product-compliance: browser DNS servers must be IP addresses')
   }
   const endpoint = new URL(config.visionBaseUrl)
   if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== '') {

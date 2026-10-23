@@ -38,6 +38,7 @@ it.each(['current', 'legacy'] as const)('retains %s inspection inputs, raw answe
     const data = event.data as { readonly input: Record<string, unknown> }
     const input = { ...data.input }
     delete input.responseFormat
+    delete input.thinking
     return { ...event, data: { ...data, input } }
   })
   const harness = createProcessDeepSeekHarness({

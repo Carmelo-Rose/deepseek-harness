@@ -159,8 +159,9 @@ export function parseTaobaoData(payloads: readonly unknown[], dom: TaobaoDom, ma
     if (itemId === '' && /^\d{5,20}$/.test(ownId)) itemId = ownId
 
     for (const [key, child] of Object.entries(object)) {
-      if (/recommend|seller|shop|review|comment|rate|advert|related/i.test(key)
-        || /user|buyer|account|member|login|auth|cookie|token|session|passport/i.test(key)) continue
+      if (/recommend|seller|shop|review|comment|rate|advert|related|popList|popup|promotion|marketing/i.test(key)
+        || /user|buyer|account|member|login|auth|cookie|token|session|passport/i.test(key)
+        || /address|contact|recipient|receiver|phone|mobile|email/i.test(key)) continue
       const location = `${path}.${key}`
       if (/^(?:item|itemInfo|itemDO)$/.test(key)) {
         const item = record(child)

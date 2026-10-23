@@ -91,6 +91,21 @@ describe('Taobao product payloads', () => {
     expect(data.complete.detail).toBe(false)
   })
 
+  it('excludes promotion popups and personal address data while retaining product descriptions', () => {
+    const data = parseTaobaoData([{ data: {
+      value: {
+        popList: [{ page: { pageDesc: '店铺限时红包催用' }, template: { templateDesc: '店铺红包催用' } }],
+      },
+      address: { addressDesc: 'PRIVATE-ADDRESS-SENTINEL', contact: 'PRIVATE-CONTACT-SENTINEL' },
+      pcDescContent: '<p>真实商品详情</p><img src="https://img.alicdn.com/detail.png">',
+    } }], emptyDom, 100, '123456')
+
+    expect(data.texts.map(entry => entry.text)).toEqual(expect.arrayContaining(['真实商品详情']))
+    expect(data.images.map(image => image.url)).toContain('https://img.alicdn.com/detail.png')
+    expect(data.complete.detail).toBe(true)
+    expect(JSON.stringify(data)).not.toMatch(/店铺限时红包催用|店铺红包催用|PRIVATE-(?:ADDRESS|CONTACT)-SENTINEL/)
+  })
+
   it('marks DOM-only and count-limited material lists as incomplete', () => {
     const data = parseTaobaoData([], { ...emptyDom, title: 'DOM 标题', main: [{ url: 'https://img.alicdn.com/a.png', label: '' }, { url: 'https://img.alicdn.com/b.png', label: '' }] }, 2, '123456')
     expect(data.truncated).toBe(true)

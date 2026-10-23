@@ -19,7 +19,7 @@ import { Config } from '../src/config.ts'
 import ProductCompliance from '../src/index.ts'
 import { complianceDomain } from '../src/schema.ts'
 import { RULES_VERSION } from '../src/rules.ts'
-import { TaobaoCollector, type TaobaoCollection } from '../src/taobao.ts'
+import { TaobaoCollector, TaobaoCollectorError, type TaobaoCollection } from '../src/taobao.ts'
 import { ComplianceSourceError } from '../src/sources.ts'
 import * as sources from '../src/sources.ts'
 import { bootCompliance } from './fixtures/composition.ts'
@@ -680,6 +680,37 @@ describe('inspection browser ownership at the service', () => {
     expect((await ctx.productCompliance.report(agent, { reportId: waitingOther.id })).state).toBe('cancelled')
   })
 
+  it('replaces prior collection failure evidence on retry and clears it while awaiting login', async () => {
+    const path = await root()
+    const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx)
+    const collect = vi.spyOn(TaobaoCollector.prototype, 'collect').mockRejectedValue(new TaobaoCollectorError('browser-operation'))
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+
+    const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const current = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+      expect(current.products[0]?.findings.filter(finding => finding.ruleId === 'coverage' && finding.summary === current.products[0]?.error)).toHaveLength(1)
+      const resumed = await ctx.productCompliance.resume(agent, { reportId: started.reportId })
+      await ctx.jobs.wait(JobId(resumed.jobId), 10_000, agent.id)
+    }
+
+    const failed = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    const failedProduct = failed.products[0]
+    expect(failedProduct?.state).toBe('failed')
+    expect(failedProduct?.findings.filter(finding => finding.ruleId === 'coverage' && finding.summary === failedProduct.error)).toHaveLength(1)
+
+    collect.mockResolvedValue({ ...collected, requiresLogin: true })
+    const waiting = await ctx.productCompliance.resume(agent, { reportId: started.reportId })
+    await ctx.jobs.wait(JobId(waiting.jobId), 10_000, agent.id)
+    const awaitingUser = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    expect(awaitingUser.state).toBe('awaiting-user')
+    expect(awaitingUser.products[0]).not.toHaveProperty('error')
+    expect(awaitingUser.products[0]?.findings.some(finding => finding.ruleId === 'coverage' && finding.status === 'unchecked')).toBe(false)
+  })
+
   it('admits only one of two distinct simultaneous browser batches', async () => {
     const path = await root()
     const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
@@ -696,7 +727,12 @@ describe('inspection browser ownership at the service', () => {
     await ctx.productCompliance.cancel(agent, { reportId: success.value.reportId })
   })
 
-  it.each([new ComplianceSourceError('Source incomplete'), new Error('/private/login/path')])('retains safe unchecked evidence when collection fails (%s)', async (error) => {
+  it.each([
+    { error: new ComplianceSourceError('Source incomplete'), expected: 'Source incomplete' },
+    { error: new Error('https://login.taobao.com/private/path?cookie=fixture-secret'), expected: '商品未能完成检测，部分内容尚未核验；请检查素材或访问状态后重试。' },
+    { error: new TaobaoCollectorError('browser-unavailable'), expected: '检测浏览器不可用，商品内容未完成检测。' },
+    { error: new TaobaoCollectorError('browser-operation'), expected: '淘宝页面操作失败，商品内容未完成检测。' },
+  ])('retains safe localized unchecked evidence when collection fails ($expected)', async ({ error, expected }) => {
     const path = await root()
     const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
     const agent = await owner(ctx)
@@ -707,7 +743,12 @@ describe('inspection browser ownership at the service', () => {
     expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('failed')
     const report = await ctx.productCompliance.report(agent, { reportId: started.reportId })
     expect(report.products[0]?.findings).toMatchObject([{ status: 'unchecked' }])
-    expect(JSON.stringify(report)).not.toContain('/private/login/path')
-    if (error instanceof ComplianceSourceError) expect(report.products[0]?.error).toBe(error.message)
+    expect(report.products[0]?.error).toBe(expected)
+    expect(report.products[0]?.findings[0]?.summary).toBe(expected)
+    expect(JSON.stringify(report)).not.toContain('login.taobao.com')
+    expect(JSON.stringify(report)).not.toContain('fixture-secret')
+    if (error instanceof TaobaoCollectorError) {
+      expect(report.products[0]?.findings[0]?.suggestion).not.toBe('补充素材或解除访问限制后，继续未完成项')
+    }
   })
 })

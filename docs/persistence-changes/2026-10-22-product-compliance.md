@@ -9,7 +9,7 @@ English | [中文](2026-10-22-product-compliance.zh.md)
 
 ## Summary
 
-Adds product-inspection request and response audits and report-summary events, including the JSON-object response mode used by current inspection requests.
+Adds an optional provider-thinking setting to the product-inspection request audit while retaining the exact request option when enabled.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ baseline: false
 changes:
   - root: "event:productCompliance/model-input"
     previous: null
-    after: "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f"
+    after: "821f817bbd140ea398314daaf0292b219085e9ea7ad89d0f5dc0ff428f633622"
     decision: same-version
   - root: "event:productCompliance/model-output"
     previous: null
@@ -43,12 +43,12 @@ changes:
 <a id="compatibility"></a>
 ## Compatibility
 
-Existing events and their meanings are unchanged. Each new event has a distinct discriminator; earlier readers that do not recognize these required event types refuse them rather than interpreting them as existing events. The writer remains V4. Within inspection input audits, responseFormat is optional on read so earlier records remain valid: absence means the mode was not recorded and never implies JSON-object mode. Current producers always persist the exact response mode before sending the request. Both SDKs retain current and earlier input records without synthesizing missing fields. Credentials and interactive login content remain excluded.
+Existing model-input events remain valid because thinking is optional. New readers treat its absence as the provider default and never infer that thinking was disabled. When present, the field records an audit-only request option; it does not cause a stored request to be replayed. Readers of the earlier product-compliance event declaration can ignore this optional JSON property without changing event meaning, while readers predating the event discriminator already refuse the event as unsupported.
 
 <a id="verification"></a>
 ## Verification
 
-Focused detector, real Loader service and TypeScript SDK tests passed 32 cases. HTTP request assertions cover the audited JSON-object mode in both phases and located text observations; multiple JSON objects, null boxes, unknown observation kinds and ungrounded evidence remain rejected. The product-compliance-materials Session refresh and keyless replay passed. Python SDK projection passed two cases covering current audits and earlier audits without responseFormat.
+pnpm exec vitest run packages/media/product-compliance/tests/config.spec.ts packages/media/product-compliance/tests/detector.spec.ts packages/media/product-compliance/tests/taobao-policy.spec.ts packages/media/product-compliance/tests/taobao.lifecycle.spec.ts: 91 tests passed. Detector assertions confirm the field is absent by default and that the enabled request body matches its persisted input audit.
 
 <a id="dev-note"></a>
 ## Dev Note

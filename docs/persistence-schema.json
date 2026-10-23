@@ -14288,7 +14288,7 @@
       "kind": "event",
       "event": "productCompliance/model-input",
       "surface": false,
-      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
+      "digest": "821f817bbd140ea398314daaf0292b219085e9ea7ad89d0f5dc0ff428f633622",
       "schema": {
         "root": 0,
         "nodes": [
@@ -14302,7 +14302,7 @@
               },
               {
                 "name": "ignorable",
-                "type": 15,
+                "type": 17,
                 "optional": true
               },
               {
@@ -14317,7 +14317,7 @@
               },
               {
                 "name": "type",
-                "type": 16,
+                "type": 18,
                 "optional": false
               }
             ],
@@ -14381,6 +14381,11 @@
                 "name": "system",
                 "type": 3,
                 "optional": false
+              },
+              {
+                "name": "thinking",
+                "type": 15,
+                "optional": true
               },
               {
                 "name": "userText",
@@ -14525,6 +14530,21 @@
           {
             "kind": "literal",
             "value": "json_object"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "type": 16,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "disabled"
           },
           {
             "kind": "literal",
@@ -28255,11 +28275,6 @@
       "sources": []
     },
     {
-      "digest": "2d984f54be4c8ef06cb7da7dc05bfaeb77617ec4571120f8b1f0ff9b0cdebf0f",
-      "names": [],
-      "sources": []
-    },
-    {
       "digest": "2da725e554cd89301d829ed9dc45a572c3cd1b93b5e91d0d71f007976d8a0863",
       "names": [],
       "sources": []
@@ -28450,6 +28465,7 @@
       "digest": "37ff65426bcf130f045d3a59ef2a4648eb170cd30280cbd024108a2e9b4401d1",
       "names": [],
       "sources": [
+        "packages/media/product-compliance/src/detector.ts:53",
         "packages/web/web-search-deepseek/src/provider.ts:82"
       ]
     },
@@ -28611,15 +28627,6 @@
       "names": [],
       "sources": [
         "packages/compaction/compaction/src/types.ts:24"
-      ]
-    },
-    {
-      "digest": "3ec92edbbf3b8e9498075a90e688be07a44330e78b8b292a09530ca2a483d2c3",
-      "names": [
-        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
-      ],
-      "sources": [
-        "packages/media/product-compliance/src/detector.ts:45"
       ]
     },
     {
@@ -29413,7 +29420,7 @@
       "digest": "6652af3bbbafc7805f0d06abd14b4aba5c4639337d1d3043c20b158ac2f20355",
       "names": [],
       "sources": [
-        "packages/media/product-compliance/src/detector.ts:54"
+        "packages/media/product-compliance/src/detector.ts:56"
       ]
     },
     {
@@ -29918,6 +29925,11 @@
     },
     {
       "digest": "82186a08abb5e35611de71e68216ac5dcd63b2feeed5976cd5f512b93827121c",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "821f817bbd140ea398314daaf0292b219085e9ea7ad89d0f5dc0ff428f633622",
       "names": [],
       "sources": []
     },
@@ -30806,6 +30818,15 @@
       ]
     },
     {
+      "digest": "b0ecfa66962907968099f8981dca945fe1d2ef3d33bcfbd67667329e7cf65f33",
+      "names": [
+        "packages/media/product-compliance/src/detector.ts#ComplianceModelInput"
+      ],
+      "sources": [
+        "packages/media/product-compliance/src/detector.ts:45"
+      ]
+    },
+    {
       "digest": "b158f3ff6923714807c0d73882f0b05dc87f8fa85c9e90814852d48bbc866081",
       "names": [
         "packages/core/session/src/types.ts#RequestContext"
@@ -31205,6 +31226,13 @@
       ],
       "sources": [
         "packages/util/values/src/index.ts:4"
+      ]
+    },
+    {
+      "digest": "c5c489723f6132ae77c01a97f8c5ba93692d9a926b52243a879d35557d0e5729",
+      "names": [],
+      "sources": [
+        "packages/media/product-compliance/src/index.ts:48"
       ]
     },
     {
@@ -31959,13 +31987,6 @@
       ],
       "sources": [
         "packages/llm/llm/src/types.ts:414"
-      ]
-    },
-    {
-      "digest": "f457dc3f5bf8f9cf80a9d3bbf1137cc58dfe5bb2ee2a04b177de5c94fbf53bda",
-      "names": [],
-      "sources": [
-        "packages/media/product-compliance/src/index.ts:48"
       ]
     },
     {

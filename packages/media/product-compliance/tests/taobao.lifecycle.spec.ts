@@ -14,7 +14,19 @@ vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: launch 
 const report = 'fixture-report' as ComplianceReportId
 const source = 'https://item.taobao.com/item.htm?id=123456'
 const emptyDom: TaobaoDom = { title: '', itemId: '', main: [], sku: [], detail: [], detailText: '', payloads: [], challenge: false, truncated: false }
-type RouteRequest = { url: string; body?: Buffer; method?: string }
+type FakeFrameElement = {
+  isVisible: () => Promise<boolean>
+  dispose: () => Promise<void>
+  getAttribute: (name: string) => Promise<string | null>
+}
+type FakeFrame = {
+  url: () => string
+  parentFrame: () => FakeFrame | null
+  frameElement: () => Promise<FakeFrameElement>
+  setUrl: (value: string) => void
+}
+type RouteRequest = { url: string; body?: Buffer; method?: string; navigation?: boolean; frame?: FakeFrame }
+type RouteFulfill = { status?: number; headers?: Readonly<Record<string, string>>; body?: Uint8Array }
 function fakeBrowser() {
   let currentUrl = source
   let dom: TaobaoDom = { ...emptyDom, title: '样品' }
@@ -22,14 +34,39 @@ function fakeBrowser() {
   let socketHandler: ((socket: { close: () => Promise<void> }) => void) | undefined
   let pageHandler: ((incoming: typeof page) => void) | undefined
   let dialogHandler: ((dialog: { dismiss: () => Promise<void> }) => void) | undefined
-  const mainFrame = { url: () => currentUrl }
+  let frames: FakeFrame[] = []
+  let frameSource = ''
+  let frameVisibilityObserver = (): void => {}
+  let frameVisible = true
+  let pendingNavigation: RouteRequest | undefined
+  const frameElement: FakeFrameElement = {
+    isVisible: async () => { frameVisibilityObserver(); return frameVisible },
+    dispose: async () => {},
+    getAttribute: async name => name === 'src' ? frameSource : null,
+  }
+  const mainFrame: FakeFrame = {
+    url: () => currentUrl,
+    parentFrame: () => null,
+    frameElement: async () => frameElement,
+    setUrl: (value) => { currentUrl = value },
+  }
+  async function send(input: RouteRequest) {
+    const item = route(input)
+    await routeHandler?.(item)
+    return item
+  }
   const page = {
     url: () => currentUrl, isClosed: vi.fn(() => false), close: vi.fn(async () => {}), screenshot: vi.fn(async () => Buffer.from('jpeg-frame')),
     mouse: { move: vi.fn(async () => {}), down: vi.fn(async () => {}), up: vi.fn(async () => {}), wheel: vi.fn(async () => {}) },
     keyboard: { press: vi.fn(async () => {}), insertText: vi.fn(async () => {}) },
-    goto: vi.fn(async (url: string) => { currentUrl = url }), waitForLoadState: vi.fn(async () => {}),
-    evaluate: vi.fn(async (expression: string): Promise<unknown> => expression.includes('const limit =') ? dom : expression.includes('before === scrollY') ? true : undefined),
-    frames: vi.fn((): object[] => [mainFrame]), mainFrame: () => mainFrame,
+    goto: vi.fn(async (url: string) => {
+      currentUrl = url
+      const navigation = pendingNavigation
+      pendingNavigation = undefined
+      if (navigation !== undefined) void send(navigation)
+    }), waitForLoadState: vi.fn(async () => {}),
+    evaluate: vi.fn(async (expression: string): Promise<unknown> => expression.includes('const limit =') ? dom : expression.includes('const documentHeight =') ? true : undefined),
+    frames: vi.fn((): object[] => [mainFrame, ...frames]), mainFrame: () => mainFrame,
     on: (_event: string, callback: NonNullable<typeof dialogHandler>) => { dialogHandler = callback },
   }
   const context = {
@@ -41,13 +78,33 @@ function fakeBrowser() {
   function route(input: RouteRequest) {
     return {
       request: () => ({ url: () => input.url, postDataBuffer: () => input.body ?? null,
-        method: () => input.method ?? 'GET', allHeaders: async () => ({ accept: '*/*' }) }),
-      fulfill: vi.fn(async (_value: object) => {}), abort: vi.fn(async (_reason: string) => {}),
+        method: () => input.method ?? 'GET', allHeaders: async () => ({ accept: '*/*' }),
+        isNavigationRequest: () => input.navigation === true, frame: () => input.frame }),
+      fulfill: vi.fn(async (value: RouteFulfill) => {
+        if (input.frame !== undefined && value.status !== undefined && value.status >= 300
+          && value.status < 400 && value.headers?.location !== undefined) {
+          input.frame.setUrl(new URL(value.headers.location, input.url).toString())
+        }
+      }), abort: vi.fn(async (_reason: string) => {}),
     }
   }
   return {
     page, context, route, setDom: (next: TaobaoDom) => { dom = next }, setUrl: (url: string) => { currentUrl = url },
-    send: async (input: RouteRequest) => { const item = route(input); await routeHandler?.(item); return item },
+    send,
+    makeFrame: (url: string): FakeFrame => {
+      frameSource = url
+      let value = url
+      return {
+        url: () => value,
+        parentFrame: () => mainFrame,
+        frameElement: async () => frameElement,
+        setUrl: (next) => { value = next },
+      }
+    },
+    setFrames: (value: FakeFrame[]) => { frames = value },
+    setFrameVisible: (value: boolean) => { frameVisible = value },
+    setFrameVisibilityObserver: (observer: () => void) => { frameVisibilityObserver = observer },
+    setNavigation: (input: RouteRequest) => { pendingNavigation = input },
     socket: () => socketHandler, dialog: () => dialogHandler,
   }
 }
@@ -179,6 +236,107 @@ describe('Taobao human control lifecycle', () => {
 })
 
 describe('Taobao material capture and network containment', () => {
+  it('recognizes relative login paths on a visible frame', async () => {
+    browser.setFrames([browser.makeFrame('/member/login.jhtml')])
+    expect((await collect()).requiresLogin).toBe(true)
+  })
+
+  it('continues when a navigation request no longer has an attached frame', async () => {
+    await collect()
+    const navigation = await browser.send({ url: 'https://item.taobao.com/prefetch', navigation: true })
+    expect(navigation.fulfill).toHaveBeenCalledOnce()
+  })
+
+  it('does not treat a detached challenge frame as visible', async () => {
+    const frameChecked = Promise.withResolvers<undefined>()
+    const frame = browser.makeFrame('https://login.taobao.com/member/login.jhtml')
+    const detachedFrame: FakeFrame = {
+      ...frame,
+      frameElement: async () => {
+        frameChecked.resolve(undefined)
+        throw new Error('frame detached')
+      },
+    }
+    browser.setFrames([detachedFrame])
+    browser.setNavigation({ url: frame.url(), frame: detachedFrame, navigation: true })
+    const collecting = collect()
+    await frameChecked.promise
+    expect((await collecting).requiresLogin).toBe(false)
+  })
+
+  it('pauses when a visible frame navigates directly to a challenge', async () => {
+    const frame = browser.makeFrame('https://login.taobao.com/member/login.jhtml')
+    browser.setFrames([frame])
+    browser.setNavigation({ url: frame.url(), frame, navigation: true })
+    expect((await collect()).requiresLogin).toBe(true)
+  })
+
+  it('checks a frame URL when its element has no source attribute', async () => {
+    const frame = browser.makeFrame('https://desc.alicdn.com/product.desc.html')
+    const noSourceFrame: FakeFrame = {
+      ...frame,
+      frameElement: async () => ({
+        isVisible: async () => true,
+        dispose: async () => {},
+        getAttribute: async () => null,
+      }),
+    }
+    browser.setFrames([noSourceFrame])
+    expect((await collect()).requiresLogin).toBe(false)
+  })
+
+  it('keeps the collection when the page closes before scroll restoration', async () => {
+    browser.page.evaluate.mockImplementation(async (expression) => {
+      if (expression.includes('const limit =')) return { ...emptyDom, title: '样品' }
+      if (expression.includes('const documentHeight =')) return true
+      if (expression.includes('window.scrollTo(0, 0)')) throw new Error('page is closing')
+      return undefined
+    })
+    expect((await collect()).name).toBe('样品')
+  })
+
+  it('waits for any visible frame redirect before deciding collection state', async () => {
+    const requestStarted = Promise.withResolvers<undefined>()
+    const releaseResponse = Promise.withResolvers<undefined>()
+    const frameChecked = Promise.withResolvers<undefined>()
+    const frame = browser.makeFrame('https://item.taobao.com/redirect')
+    browser.setFrames([frame])
+    browser.setFrameVisibilityObserver(() => { frameChecked.resolve(undefined) })
+    browser.setNavigation({ url: 'https://item.taobao.com/redirect', frame, navigation: true })
+    transport.mockImplementation(async (input) => {
+      if (new URL(input.url).pathname === '/redirect') {
+        requestStarted.resolve(undefined)
+        await releaseResponse.promise
+        return { status: 302, headers: { location: 'https://login.taobao.com/member/login.jhtml' }, body: Buffer.alloc(0) }
+      }
+      return reply()
+    })
+    const collection = collect()
+    let completed = false
+    void collection.then(() => { completed = true }, () => { completed = true })
+    try {
+      await requestStarted.promise
+      await frameChecked.promise
+      await new Promise<void>(resolve => setImmediate(resolve))
+      expect(completed).toBe(false)
+      releaseResponse.resolve(undefined)
+      const result = await collection
+      expect(result.requiresLogin).toBe(true)
+      expect(result.assets).toEqual([])
+    } finally { releaseResponse.resolve(undefined) }
+  })
+
+  it('does not pause for a hidden background login frame', async () => {
+    const frame = browser.makeFrame('https://login.taobao.com/member/login.jhtml')
+    browser.setFrames([frame])
+    browser.setFrameVisible(false)
+    browser.setNavigation({ url: frame.url(), frame, navigation: true })
+    transport.mockResolvedValue(reply('<form><img src="private-qr.png"></form>'))
+    const result = await collect()
+    expect(result.requiresLogin).toBe(false)
+    expect(JSON.stringify(result)).not.toContain('private-qr')
+  })
+
   it('retains original supported image formats, orientation and partial coverage', async () => {
     const pixels = sharp({ create: { width: 20, height: 10, channels: 3, background: 'red' } })
     const files = new Map([
@@ -193,6 +351,19 @@ describe('Taobao material capture and network containment', () => {
     expect(result.assets.filter(x => x.kind === 'unsupported')).toHaveLength(1)
     expect(result.coverage.find(x => x.part === 'main')?.status).toBe('partial')
     expect(transport.mock.calls[0]?.[0].headers.cookie).toBe('test=value')
+  })
+  it('passes configured DNS servers to browser and direct image requests', async () => {
+    await collector.close()
+    settings = { ...settings, dnsServers: ['192.168.1.1'] }
+    collector = new TaobaoCollector(settings, transport)
+    const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'white' } }).png().toBuffer()
+    browser.setDom({ ...emptyDom, main: [{ url: 'https://img.alicdn.com/a.png', label: '' }] })
+    transport.mockImplementation(async input => input.url.endsWith('.png')
+      ? { status: 200, headers: { 'content-type': 'image/png' }, body: png } : reply())
+    await collect()
+    await browser.send({ url: 'https://img.alicdn.com/detail.json' })
+    expect(transport.mock.calls.filter(([input]) => input.url.endsWith('.png'))[0]?.[0].dnsServers).toEqual(['192.168.1.1'])
+    expect(transport.mock.calls.find(([input]) => input.url.endsWith('/detail.json'))?.[0].dnsServers).toEqual(['192.168.1.1'])
   })
   it('follows validated media redirects and refuses loops, non-images and failed statuses', async () => {
     const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'white' } }).png().toBuffer()
@@ -279,12 +450,12 @@ describe('Taobao material capture and network containment', () => {
     ])
     expect((await collect()).requiresLogin).toBe(false)
     expect(dispose).toHaveBeenCalledTimes(2)
-    browser.page.evaluate.mockImplementation(async expression => expression.includes('const limit =') ? emptyDom : false)
+    browser.page.evaluate.mockImplementation(async expression => expression.includes('const limit =') ? emptyDom : expression.includes('const documentHeight =') ? true : false)
     browser.page.waitForLoadState.mockRejectedValue(new Error('live polling'))
     browser.page.goto.mockImplementation(async () => { browser.setUrl('https://detail.tmall.com/item.htm?id=123456') })
     const result = await collect('https://m.tb.cn/shared')
     expect(result.sourceUrl).toBe('https://detail.tmall.com/item.htm?id=123456')
-    expect(browser.page.evaluate.mock.calls.filter(([expression]) => expression.includes('before === scrollY'))).toHaveLength(settings.maxAssets + 1)
+    expect(browser.page.evaluate.mock.calls.filter(([expression]) => expression.includes('scrollBy(0, innerHeight)'))).toHaveLength(2)
   })
   it('retains a short URL with no known product id and a readable fallback name', async () => {
     browser.setDom(emptyDom)

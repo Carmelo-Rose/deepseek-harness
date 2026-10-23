@@ -31,7 +31,9 @@ Mount the service with its [Web overlay](../../../apps/cli/config/examples/produ
 | `visionBaseUrl` | `https://api.deepseek.com` | OpenAI-compatible endpoint; `/chat/completions` is appended. |
 | `visionModel` | `deepseek-flash` | Model used for image recognition and contextual assessment. |
 | `visionApiKeyEnv` | `DEEPSEEK_API_KEY` | Credential reference resolved through the configured credential provider, or environment when none is mounted. |
+| `visionDisableThinking` | `false` | Send `thinking: { type: "disabled" }` with recognition and assessment requests when the provider otherwise spends the completion budget on reasoning. |
 | `browserProfileDir` | omitted | Absolute, tenant-private directory reserved for the inspection browser; required for listing collection. |
+| `browserDnsServers` | `[]` | Optional DNS server IPs for Taobao requests. Configured servers resolve IPv4 A records for each request; an empty list uses the operating-system resolver. Public-address checks and per-request address pinning still apply. This setting does not change system DNS or proxy configuration. |
 | `limits` | Loader defaults | Bounded files, products, bytes, text, pixels and overlapping image tiles. |
 
 See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-product-compliance) for all fields. Every Remote operation is Agent-scoped. Upload receipts and Session attachments are resolved only under that receiving Agent; report and evidence reads additionally require the report's original Session. Unnamed Session images receive a safe display filename while retaining their attachment identity.
@@ -42,9 +44,9 @@ See the generated [configuration catalog](../../../docs/config-catalog.md#deepse
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-Uploads, safe ZIP expansion and read-only source snapshots share one material parser. Raw source files and model image tiles are immutable attachments. Recognition is reused within one batch; each product receives its own contextual assessment. Reports live in the `product_compliance` storage domain. Exact model inputs are flushed to the Session before transmission, and original responses are retained separately. Reports without a live execution or admission appear interrupted, including after storage recovers; continuation checks unfinished products without replacing committed results. Cancellation during admission prevents the background job from starting.
+Uploads, safe ZIP expansion and read-only source snapshots share one material parser. Raw source files and model image tiles are immutable attachments. Recognition is reused within one batch; each product receives its own contextual assessment. Reports live in the `product_compliance` storage domain. Exact model inputs are flushed to the Session before transmission, and original responses are retained separately. When `visionDisableThinking` is enabled, the recorded input includes the same thinking option sent to the provider. Reports without a live execution or admission appear interrupted, including after storage recovers; continuation checks unfinished products without replacing committed results. Cancellation during admission prevents the background job from starting.
 
-The tenant-private Chromium context retains login state across tasks. Only one report holds it at a time. Control acquisition and input finish before that report releases the browser. Manual login uses transient binary frames and enumerated input operations; passwords, verification codes, cookies and login screenshots are excluded from inspection events, attachments and reports. Source navigation and browser downloads reject private-network destinations.
+The tenant-private Chromium context retains login state across tasks independently of the user’s everyday browser. Capture excludes account, contact and shop-promotion fields. Only one report holds it at a time. Control acquisition and input finish before that report releases the browser. Manual login uses transient binary frames and enumerated input operations; passwords, verification codes, cookies and login screenshots are excluded from inspection events, attachments and reports. Source navigation and browser downloads reject private-network destinations.
 
 </details>
 
@@ -63,7 +65,7 @@ The tenant-private Chromium context retains login state across tasks. Only one r
 
 #### What the model sees
 
-The configured inspection model receives versioned content rules and only the selected product text or image tiles. Its OpenAI-compatible endpoint must support JSON-object response mode, which is retained in the input audit. Recognition can retain text observations with original-image coordinates; invalid replies and ungrounded evidence remain unchecked. `productCompliance/model-input` and `productCompliance/model-output` retain those external exchanges; they do not become ordinary conversation messages. Login interactions never enter these requests. The main conversation model receives results through the [inspection tools](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-compliance).
+The configured inspection model receives versioned content rules and only the selected product text or image tiles. Its OpenAI-compatible endpoint must support JSON-object response mode, which is retained in the input audit. `visionDisableThinking` adds a recorded provider option to disable reasoning when enabled. Recognition can retain text observations with original-image coordinates; text quotes are checked against their source lines with newlines preserved across adjacent TXT/MD lines, and missing business records use no asset citation. Invalid replies and ungrounded evidence remain unchecked. `productCompliance/model-input` and `productCompliance/model-output` retain those external exchanges; they do not become ordinary conversation messages. Login interactions never enter these requests. The main conversation model receives results through the [inspection tools](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-compliance).
 
 #### Token effect
 

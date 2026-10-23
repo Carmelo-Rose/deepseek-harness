@@ -2948,7 +2948,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-compliance`
 
 - `inject`: `agents` · `attachments` · `sessions` · `jobs` · `storageDomain`
-- `source`: [`packages/media/product-compliance/src/config.ts:17`](../packages/media/product-compliance/src/config.ts)
+- `source`: [`packages/media/product-compliance/src/config.ts:18`](../packages/media/product-compliance/src/config.ts)
 
 ```ts config-catalog
 /** Deployment choices; unavailable shared drives do not prevent activation. */
@@ -2965,12 +2965,16 @@ export interface Config {
   visionTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
+  /** Disable provider reasoning for vision requests that otherwise exhaust their completion budget. */
+  visionDisableThinking: boolean
   /** Absolute tenant-private browser profile outside the release tree; required for link intake. */
   browserProfileDir?: string
   /** Installed Chromium channel, such as chrome or msedge. */
   browserChannel: string
   /** Explicit installed browser executable when the channel cannot locate it. */
   browserExecutablePath?: string
+  /** Optional DNS server IPs for Taobao A-record lookups; an empty list uses the operating-system resolver. */
+  browserDnsServers: string[]
   /** Bounded wait for dynamically loaded listing content, in milliseconds. */
   browserSettleMs: number
   /** Idle lifetime of a manual login control lease, in milliseconds. */

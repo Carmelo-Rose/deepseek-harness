@@ -32,6 +32,46 @@ function evidenceStore(): { files: Uint8Array[]; saveFile: (data: Uint8Array, na
 }
 
 describe.skipIf(executable === undefined)('Taobao browser with synthetic platform responses', () => {
+  it('reads the current ICE payload and captures description loaded by a visible nested scroller', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-taobao-ice-context-'))
+    const image = await sharp({ create: { width: 32, height: 24, channels: 3, background: 'red' } }).png().toBuffer()
+    const title = '劳保手套建筑搬运高弹耐磨防割手套安全防护品质保障'
+    const bootstrap = {
+      loaderData: {
+        home: { data: { res: {
+          item: { itemId: '123456', title, images: ['https://img.alicdn.com/main.png'] },
+          skuBase: { props: [{ name: '颜色', values: [{ name: '红色', image: 'https://img.alicdn.com/sku.png' }] }] },
+        } } },
+      },
+    }
+    const html = `<meta charset="utf-8"><div class="ItemTitle--n4_pxQxz"><div class="MainTitle--PiA4nmJz"><span class="mainTitle--R75fTcZL">${title}</span></div></div><div id="visible-desc-scroll" style="height:120px;overflow-y:auto"><div style="height:720px">详情滚动区</div></div><div id="hidden-desc-scroll" style="position:fixed;top:0;left:0;visibility:hidden;width:100px;height:120px;overflow-y:auto"><div style="height:720px">隐藏详情滚动区</div></div><script>let visibleLoaded=false;const visibleBox=document.querySelector('#visible-desc-scroll');visibleBox.addEventListener('scroll',()=>{if(!visibleLoaded&&visibleBox.scrollTop+visibleBox.clientHeight>=visibleBox.scrollHeight){visibleLoaded=true;void fetch('https://desc.alicdn.com/product.desc.html?windowY='+window.scrollY).catch(()=>{})}});const hiddenBox=document.querySelector('#hidden-desc-scroll');hiddenBox.addEventListener('scroll',()=>{void fetch('https://desc.alicdn.com/hidden.desc.html').catch(()=>{})});window.__ICE_APP_CONTEXT__ = ${JSON.stringify(bootstrap)}</script>`
+    const calls: URL[] = []
+    const transport: TaobaoTransport = async (request) => {
+      const url = new URL(request.url)
+      calls.push(url)
+      if (url.pathname === '/item.htm') return response(html, 'text/html;charset=utf-8')
+      if (url.hostname === 'desc.alicdn.com' && url.pathname === '/product.desc.html') return response('<p>真实商品详情</p><img src="https://img.alicdn.com/detail.png">', 'text/html;charset=utf-8')
+      if (url.hostname === 'desc.alicdn.com' && url.pathname === '/hidden.desc.html') return response('<p>HIDDEN-SCROLLER-SENTINEL</p>', 'text/html;charset=utf-8')
+      if (url.hostname === 'img.alicdn.com') return response(image, 'image/png')
+      return { status: 404, headers: { 'content-type': 'text/plain' }, body: new Uint8Array() }
+    }
+    const collector = new TaobaoCollector(options(join(root, 'profile')), transport)
+    try {
+      const result = await collector.collect('report-ice-context' as ComplianceReportId, 'https://item.taobao.com/item.htm?id=123456', evidenceStore(), new AbortController().signal)
+      expect(result.name).toBe(title)
+      expect(calls.some(url => url.pathname === '/product.desc.html' && url.searchParams.get('windowY') === '0')).toBe(true)
+      expect(calls.some(url => url.pathname === '/hidden.desc.html')).toBe(false)
+      expect(result.coverage.map(part => part.status)).toEqual(['complete', 'complete', 'complete', 'complete'])
+      expect(result.assets.filter(asset => asset.kind === 'image').map(asset => asset.part)).toEqual(expect.arrayContaining(['main', 'sku', 'detail']))
+      expect(result.assets.filter(asset => asset.kind === 'image')).toHaveLength(3)
+      expect(result.assets.flatMap(asset => asset.kind === 'text' ? asset.texts?.map(entry => entry.text) ?? [] : [])).toEqual(expect.arrayContaining([title, '颜色: 红色', '真实商品详情']))
+      expect(JSON.stringify(result)).not.toContain('HIDDEN-SCROLLER-SENTINEL')
+    } finally {
+      await collector.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('accepts human login in the same browser, preserves cookies, and captures all product sections', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-taobao-login-'))
     const image = await sharp({ create: { width: 32, height: 24, channels: 3, background: 'red' } }).png().toBuffer()

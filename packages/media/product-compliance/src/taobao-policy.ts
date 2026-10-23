@@ -1,5 +1,5 @@
 /** Allowed Taobao destinations and byte-bounded, DNS-pinned browser transport. */
-import { lookup } from 'node:dns/promises'
+import { lookup, Resolver } from 'node:dns/promises'
 import type { LookupAddress, LookupOptions } from 'node:dns'
 import ipaddr from 'ipaddr.js'
 import { Agent, fetch } from 'undici'
@@ -99,6 +99,8 @@ export interface TaobaoTransportRequest {
   readonly body?: Uint8Array
   readonly signal: AbortSignal
   readonly maxBytes: number
+  /** Optional DNS server IPs; an empty or absent list uses the operating-system resolver. */
+  readonly dnsServers?: readonly string[] | undefined
 }
 /** Decompressed response bytes and headers suitable for Chromium interception. */
 export interface TaobaoTransportResponse {
@@ -128,20 +130,33 @@ export function taobaoPublicAddress(address: string): boolean {
 type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
 
 /**
- * Run one bounded HTTP request with the validated DNS answer pinned to its connection.
+ * Run one bounded HTTP request with validated IPv4 DNS answers pinned to its connection.
+ * Configured resolvers use A records in a private per-request Resolver; the default uses OS DNS.
  * @param request - one-hop request with a caller deadline and byte budget.
  * @returns response without transparently following redirects.
  */
 export const requestTaobaoPinned: TaobaoTransport = async (request) => {
   const url = taobaoNetworkUrl(request.url)
   request.signal.throwIfAborted()
+  const dnsServers = request.dnsServers
+  let resolver: Resolver | undefined
+  if (dnsServers !== undefined && dnsServers.length > 0) {
+    resolver = new Resolver()
+    resolver.setServers(dnsServers)
+  }
   const cancelled = Promise.withResolvers<never>()
-  const abort = (): void => { cancelled.reject(new TaobaoCollectorError('browser-operation')) }
+  const abort = (): void => {
+    resolver?.cancel()
+    cancelled.reject(new TaobaoCollectorError('browser-operation'))
+  }
   request.signal.addEventListener('abort', abort, { once: true })
   let addresses: LookupAddress[]
   try {
+    request.signal.throwIfAborted()
     addresses = await Promise.race([
-      lookup(url.hostname, { all: true, order: 'verbatim' }),
+      resolver === undefined
+        ? lookup(url.hostname, { all: true, order: 'verbatim' })
+        : resolver.resolve4(url.hostname).then(values => values.map((address): LookupAddress => ({ address, family: 4 }))),
       cancelled.promise,
     ])
   } finally {

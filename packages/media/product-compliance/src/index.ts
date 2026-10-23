@@ -18,7 +18,7 @@ import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from '.
 import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
 import { RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
-import { TaobaoCollector } from './taobao.ts'
+import { TaobaoCollector, TaobaoCollectorError } from './taobao.ts'
 import type {
   ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
@@ -63,6 +63,18 @@ interface Execution {
 const reportRequest = z.object({ reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict()
 const browseRequest = z.object({ rootId: z.string().min(1), relativePath: z.string() }).strict()
 const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
+const taobaoFailureMessages: Record<TaobaoCollectorError['code'], { message: string; suggestion: string }> = {
+  'invalid-url': { message: '淘宝商品链接无效或不受支持，商品内容未完成检测。', suggestion: '请使用淘宝或天猫商品链接后重试。' },
+  'blocked-network': { message: '淘宝页面访问目标未通过安全检查，商品内容未完成检测。', suggestion: '请确认商品链接可从当前网络访问后重试。' },
+  'download-limit': { message: '商品页面素材超过本次下载限制，部分内容未完成检测。', suggestion: '请减少商品素材后重试，或联系管理员调整下载限制。' },
+  'browser-unavailable': { message: '检测浏览器不可用，商品内容未完成检测。', suggestion: '请管理员检查 Chrome 安装及浏览器配置后重试。' },
+  'browser-busy': { message: '淘宝检测浏览器正被其他任务占用，商品内容未完成检测。', suggestion: '请等待其他检测结束后重试。' },
+  'control-expired': { message: '淘宝登录或验证窗口已过期，商品内容未完成检测。', suggestion: '请重新打开登录窗口并完成验证后继续检测。' },
+  'invalid-input': { message: '浏览器操作无效，商品内容未完成检测。', suggestion: '请重新打开登录窗口后重试。' },
+  'browser-operation': { message: '淘宝页面操作失败，商品内容未完成检测。', suggestion: '请检查登录状态和商品页面可访问性，然后重试。' },
+  'collector-closed': { message: '淘宝检测浏览器已停止，商品内容未完成检测。', suggestion: '请重新提交检测任务。' },
+}
+const genericInspectionFailure = '商品未能完成检测，部分内容尚未核验；请检查素材或访问状态后重试。'
 
 /**
  * Summary used by both the model-free conversation card and report history.
@@ -529,6 +541,7 @@ export class ProductCompliance extends TypertRemoteService {
       profileDir, channel: this.settings.browserChannel,
       ...(this.settings.browserExecutablePath === undefined ? {} : { executablePath: this.settings.browserExecutablePath }),
       timeoutMs: this.settings.visionTimeoutMs, settleMs: this.settings.browserSettleMs,
+      dnsServers: this.settings.browserDnsServers,
       maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
       maxImagePixels: this.settings.limits.maxImagePixels,
       maxAssets: this.settings.limits.maxFiles, controlLeaseMs: this.settings.browserControlLeaseMs,
@@ -617,7 +630,12 @@ export class ProductCompliance extends TypertRemoteService {
         let product = report.products[index]
         if (product === undefined || product.state === 'completed') continue
         job.updateProgress(`${index + 1}/${report.products.length} · ${product.name}`)
-        product = { ...product, state: 'running' }
+        const { error: previousError, ...retryable } = product
+        product = {
+          ...retryable, state: 'running',
+          findings: previousError === undefined ? product.findings : product.findings.filter(finding =>
+            finding.ruleId !== 'coverage' || finding.status !== 'unchecked' || finding.summary !== previousError),
+        }
         report = await this.updateProduct(report, index, product)
         try {
           if (product.sourceUrl !== undefined) {
@@ -636,7 +654,8 @@ export class ProductCompliance extends TypertRemoteService {
           const inspected = await inspectProduct(product, {
             io: this.io(), limits: this.settings.limits, signal, cache,
             model: { baseUrl: this.settings.visionBaseUrl, apiKey, model: this.settings.visionModel,
-              timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens },
+              timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
+              disableThinking: this.settings.visionDisableThinking },
             beforeModel: async (input) => {
               signal.throwIfAborted()
               agent.session.append('productCompliance/model-input', { reportId: id, productId, input })
@@ -652,11 +671,13 @@ export class ProductCompliance extends TypertRemoteService {
           report = await this.updateProduct(report, index, inspected)
         } catch (error) {
           if (signal.aborted) throw error
-          const message = error instanceof ComplianceSourceError ? error.message : 'This product could not be fully inspected; review the unchecked content and retry'
+          const taobaoFailure = error instanceof TaobaoCollectorError ? taobaoFailureMessages[error.code] : undefined
+          if (error instanceof TaobaoCollectorError) this.ctx.logger('productCompliance').warn('Taobao collection failed (%s)', error.code)
+          const message = error instanceof ComplianceSourceError ? error.message : taobaoFailure?.message ?? genericInspectionFailure
           report = await this.updateProduct(report, index, {
             ...product, state: 'failed', error: message,
             findings: [...product.findings, { id: randomUUID(), ruleId: 'coverage', status: 'unchecked', summary: message,
-              suggestion: '补充素材或解除访问限制后，继续未完成项', evidence: { quote: '', location: product.name } }],
+              suggestion: taobaoFailure?.suggestion ?? '补充素材或解除访问限制后，继续未完成项', evidence: { quote: '', location: product.name } }],
           })
         }
       }
