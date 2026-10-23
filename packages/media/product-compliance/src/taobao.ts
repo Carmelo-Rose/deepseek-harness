@@ -272,14 +272,18 @@ export class TaobaoCollector {
       const context = await this.getContext()
       const page = this.activePage !== undefined && !this.activePage.isClosed() && this.ownPages.has(this.activePage) ? this.activePage : await this.newPage(context)
       this.activePage = page
+      // Take the lease before navigating: acquiring it retires in-flight requests, which would drop the QR code.
+      const control = await this.takeControl(TAOBAO_LOGIN_OWNER)
+      await page.bringToFront()
       await page.goto(LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: this.options.timeoutMs })
+      return control
     } catch (error) {
+      this.lease = undefined
       this.owner = undefined
       this.options.onError?.(error)
       if (error instanceof TaobaoCollectorError) throw error
       throw new TaobaoCollectorError('browser-operation')
     }
-    return await this.takeControl(TAOBAO_LOGIN_OWNER)
   }
 
   /**
