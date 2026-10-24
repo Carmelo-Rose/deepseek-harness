@@ -86,7 +86,7 @@ export interface UiWorkspace {
    */
   connectScratch(): Promise<SessionId>
   /**
-   * Create a fresh Session, or reuse a blank when preparing an explicit draft. Without an
+   * Reuse the Workspace's first blank Session (keeping its unsent draft), or create one. Without an
    * available Workspace, an ordinary New Session creates scratch. An implicit choice waits for
    * pending Workspace and Session catalogs when they could supply a Workspace. A Host refusal
    * is shown through the Workspace notice and leaves the selection as it was.
@@ -221,7 +221,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   /**
-   * @param reuse - preset for the reused or created blank; absent creates a fresh Session (Baoluo fork New Session).
+   * @param reuse - preset for the reused or created blank;.
    */
   private async connectBlank(
     workspaceId: WorkspaceId,
@@ -393,13 +393,11 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       this.startScratchSession(manualStart)
       return
     }
-    const opening = draftOptions === undefined
-      ? this.openWorkspaceSession(target, undefined, undefined, manualStart)
-      : this.openWorkspace(target, initializeDraft ? (id) => {
-        const binding = this.sessions.binding(id)
-        if (binding === undefined) this.draftPreparationFailed()
-        this.prepareDraft(binding, draftOptions)
-      } : undefined, agentPreset === undefined ? {} : { agentPreset }, manualStart)
+    const opening = this.openWorkspace(target, initializeDraft ? (id) => {
+      const binding = this.sessions.binding(id)
+      if (binding === undefined) this.draftPreparationFailed()
+      this.prepareDraft(binding, draftOptions)
+    } : undefined, agentPreset === undefined ? {} : { agentPreset }, manualStart)
     void opening.then(
       () => { this.finishManualStart(manualStart) },
       () => { this.finishManualStart(manualStart) },

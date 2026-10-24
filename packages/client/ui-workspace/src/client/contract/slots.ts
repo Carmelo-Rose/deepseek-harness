@@ -254,7 +254,7 @@ export type WorkspaceBrowserInjected = {
   /** Publish directory interaction occupancy for command availability. */
   setDirectoryBusy: (busy: boolean) => void
   /**
-   * Create a fresh Session, or preserve a reusable blank with explicit draft options.
+   * Reuse the Workspace's first blank Session, or create one.
    * Without an explicit Workspace, inherit the current Session Workspace,
    * then the recent Workspace, or clear into the New Session view.
    */
