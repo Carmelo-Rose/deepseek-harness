@@ -384,16 +384,19 @@ flowchart TD
     pkg_image2_mode["image2-mode"]
     pkg_media_upload["media-upload"]
     pkg_media_upload_tos["media-upload-tos"]
+    pkg_product_compliance["product-compliance"]
     pkg_product_pipeline["product-pipeline"]
     pkg_prompt_reverse["prompt-reverse"]
     pkg_script_cut["script-cut"]
     pkg_tool_generate_image["tool-generate-image"]
     pkg_tool_generate_video["tool-generate-video"]
     pkg_tool_image_to_prompt["tool-image-to-prompt"]
+    pkg_tool_product_compliance["tool-product-compliance"]
     pkg_tool_product_pipeline["tool-product-pipeline"]
     pkg_tool_script_cut["tool-script-cut"]
     pkg_tool_video_to_prompt["tool-video-to-prompt"]
     pkg_ui_image_to_prompt["ui-image-to-prompt"]
+    pkg_ui_product_compliance["ui-product-compliance"]
     pkg_ui_product_pipeline["ui-product-pipeline"]
     pkg_ui_script_cut["ui-script-cut"]
     pkg_ui_video_to_prompt["ui-video-to-prompt"]
@@ -873,6 +876,15 @@ flowchart TD
   pkg_image2_mode --> pkg_session_title
   pkg_image2_mode --> pkg_storage_domain
   pkg_image2_mode --> pkg_typert_protocol
+  pkg_product_compliance --> pkg_agent
+  pkg_product_compliance --> pkg_attachment
+  pkg_product_compliance --> pkg_brand
+  pkg_product_compliance --> pkg_client_file_upload
+  pkg_product_compliance --> pkg_credentials
+  pkg_product_compliance --> pkg_jobs
+  pkg_product_compliance --> pkg_session
+  pkg_product_compliance --> pkg_storage_domain
+  pkg_product_compliance --> pkg_typert_protocol
   pkg_product_pipeline --> pkg_agent
   pkg_product_pipeline --> pkg_attachment
   pkg_product_pipeline --> pkg_brand
@@ -1124,6 +1136,10 @@ flowchart TD
   pkg_tool_image_to_prompt --> pkg_llm
   pkg_tool_image_to_prompt --> pkg_prompt_reverse
   pkg_tool_image_to_prompt --> pkg_tools
+  pkg_tool_product_compliance --> pkg_agent
+  pkg_tool_product_compliance --> pkg_attachment
+  pkg_tool_product_compliance --> pkg_product_compliance
+  pkg_tool_product_compliance --> pkg_tools
   pkg_tool_product_pipeline --> pkg_jobs
   pkg_tool_product_pipeline --> pkg_llm
   pkg_tool_product_pipeline --> pkg_product_pipeline
@@ -1761,6 +1777,7 @@ flowchart TD
 | [`media-upload`](../packages/media/media-upload) | `media` | — |
 | [`prompt-reverse`](../packages/media/prompt-reverse) | `media` | — |
 | [`ui-image-to-prompt`](../packages/media/ui-image-to-prompt) | `media` | — |
+| [`ui-product-compliance`](../packages/media/ui-product-compliance) | `media` | — |
 | [`ui-product-pipeline`](../packages/media/ui-product-pipeline) | `media` | — |
 | [`ui-script-cut`](../packages/media/ui-script-cut) | `media` | — |
 | [`ui-video-to-prompt`](../packages/media/ui-video-to-prompt) | `media` | — |
@@ -1897,6 +1914,7 @@ flowchart TD
 | [`permission-presets`](../packages/interaction/permission-presets) | `interaction` | [`agent`](../packages/core/agent), [`commands`](../packages/interaction/commands), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`shell`](../packages/shell/shell), [`typert-protocol`](../packages/typert/protocol), [`user-approval`](../packages/interaction/user-approval) |
 | [`jobs-local`](../packages/jobs/jobs-local) | `jobs` | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`scope`](../packages/core/scope), [`timeout`](../packages/util/timeout) |
 | [`image2-mode`](../packages/media/image2-mode) | `media` | [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`entitlement-policy`](../packages/interaction/entitlement-policy), [`grsai-model-status`](../packages/media/grsai-model-status), [`image-generation`](../packages/media/image-generation), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`session-title`](../packages/session/session-title), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
+| [`product-compliance`](../packages/media/product-compliance) | `media` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`client-file-upload`](../packages/client/file-upload), [`credentials`](../packages/credentials/credentials), [`jobs`](../packages/jobs/jobs), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`product-pipeline`](../packages/media/product-pipeline) | `media` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`credentials`](../packages/credentials/credentials), [`image-generation`](../packages/media/image-generation), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol), [`workspace`](../packages/workspace/workspace) |
 | [`script-cut`](../packages/media/script-cut) | `media` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`jobs`](../packages/jobs/jobs), [`session`](../packages/core/session), [`skill`](../packages/skill/skill), [`subprocess`](../packages/subprocess/subprocess) |
 | [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node) | `ptc-runtime` | [`fs`](../packages/fs/fs), [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`timeout`](../packages/util/timeout) |
@@ -1946,6 +1964,7 @@ flowchart TD
 | [`mcp-resources`](../packages/mcp/mcp-resources) | `mcp` | [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
 | [`tool-generate-image`](../packages/media/tool-generate-image) | `media` | [`attachment`](../packages/attachment/attachment), [`entitlement-policy`](../packages/interaction/entitlement-policy), [`image-generation`](../packages/media/image-generation), [`llm`](../packages/llm/llm), [`tools`](../packages/core/tools) |
 | [`tool-image-to-prompt`](../packages/media/tool-image-to-prompt) | `media` | [`attachment`](../packages/attachment/attachment), [`llm`](../packages/llm/llm), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools) |
+| [`tool-product-compliance`](../packages/media/tool-product-compliance) | `media` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`product-compliance`](../packages/media/product-compliance), [`tools`](../packages/core/tools) |
 | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | `media` | [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`product-pipeline`](../packages/media/product-pipeline), [`tools`](../packages/core/tools) |
 | [`tool-script-cut`](../packages/media/tool-script-cut) | `media` | [`script-cut`](../packages/media/script-cut), [`tools`](../packages/core/tools) |
 | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | `media` | [`fs`](../packages/fs/fs), [`media-upload`](../packages/media/media-upload), [`prompt-reverse`](../packages/media/prompt-reverse), [`tools`](../packages/core/tools), [`video-resolve`](../packages/media/video-resolve) |

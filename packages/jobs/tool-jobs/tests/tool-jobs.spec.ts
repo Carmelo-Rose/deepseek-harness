@@ -15,6 +15,7 @@ import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import { bindScopeParent, createScope, scopeOf } from '@deepseek-ai/dsh-scope'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
+import type { JobEvent } from '@deepseek-ai/dsh-jobs'
 import type { JobAppendOptions, JobHandle, JobHooks, JobOutcome, JobOutputSource, JobSpec, JobView } from '@deepseek-ai/dsh-jobs'
 import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
 import { publicJob, renderModelDelta, statusLine } from '../src/render.ts'
@@ -31,6 +32,8 @@ const agentRegistryDisposers = new WeakMap<Agent, () => Promise<void>>()
 const agentScopeFibers = new WeakMap<Agent, { dispose: () => Promise<void> }>()
 /** Mutable fake next-step inbox per agent, so a spec can queue input without an unknown assertion. */
 const fakeInboxes = new WeakMap<Agent, ReturnType<typeof createUserMessage>[]>()
+/** Committed fake Session events, so projections can fold them. */
+const fakeEvents = new WeakMap<Agent['session'], SessionEvent[]>()
 
 /** Registry knobs a test may narrow; every producer here pushes, so the pump stays idle. */
 interface RegistryConfig {
@@ -94,8 +97,15 @@ async function fakeAgent(ctx: Context, sessionId: string, delivery: FakeDelivery
     session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 } } as Agent['session'],
   }
   const agent = fixture as Agent
-  // Session projections fold the fake Session when a test logs a notice into it.
-  Object.assign(agent.session, { inheritedEventCount: 0, snapshotEvents: () => [] })
+  // Session projections fold the fake Session when a test commits an event to it.
+  const sessionEvents: SessionEvent[] = []
+  Object.assign(agent.session, {
+    inheritedEventCount: 0,
+    snapshotEvents: (from = 0, to = sessionEvents.length) => sessionEvents.slice(from, to),
+    eventAt: (seq: number) => sessionEvents.find(event => event.seq === seq),
+  })
+  Object.defineProperty(agent.session, 'seq', { get: () => sessionEvents.length - 1 })
+  fakeEvents.set(agent.session, sessionEvents)
   const nextStep: ReturnType<typeof createUserMessage>[] = []
   Object.assign(agent, { inbox: { nextStep, nextTurn: [], remove: delivery.remove ?? (() => true) } })
   fakeInboxes.set(agent, nextStep)
@@ -143,7 +153,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
   let settle!: (outcome: JobOutcome) => void
   let handle: JobHandle | undefined
   const cancels: (string | undefined)[] = []
-  const { kind = 'bash', label = 'sleep 60', owner, outputLimitBytes, ...hookOverrides } = overrides
+  const { kind = 'bash', label = 'sleep 60', owner, notifyOnCompletion, outputLimitBytes, ...hookOverrides } = overrides
   const hooks: JobHooks = {
     cancel(reason) { cancels.push(reason) },
     done: new Promise<JobOutcome>((res) => { settle = res }),
@@ -153,6 +163,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
     kind,
     label,
     ...owner !== undefined ? { owner } : {},
+    ...notifyOnCompletion !== undefined ? { notifyOnCompletion } : {},
     ...outputLimitBytes !== undefined ? { outputLimitBytes } : {},
     run: (job) => { handle = job; return hooks },
   }
@@ -803,6 +814,27 @@ describe('completion notice delivery', () => {
     expect(inject).not.toHaveBeenCalled()
   })
 
+  it('keeps an opted-out local job queryable without sending a completion notice', async () => {
+    const { ctx } = await setup()
+    const inject = vi.fn()
+    const followup = vi.fn()
+    const owner = await fakeAgent(ctx, 'sess-1', { inject, followup, status: 'idle' })
+    const events: JobEvent[] = []
+    ctx.jobs.events.subscribe({ owner: owner.id }, event => events.push(event))
+    const p = producer({ owner: owner.id, notifyOnCompletion: false })
+    const id = ctx.jobs.start(p.spec)
+
+    p.settle({ status: 'completed' })
+    await vi.waitFor(() => { expect(ctx.jobs.get(id, owner.id).status).toBe('completed') })
+
+    expect(ctx.jobs.get(id, owner.id).notifyOnCompletion).toBe(false)
+    expect(ctx.jobs.list(owner.id).map(job => job.id)).toContain(id)
+    expect(() => ctx.jobs.get(id, SessionId('other'))).toThrow('belongs to another session')
+    expect(events.some(event => event.type === 'settled' && event.job.id === id)).toBe(true)
+    expect(inject).not.toHaveBeenCalled()
+    expect(followup).not.toHaveBeenCalled()
+  })
+
   it('delivers the completion notice for a human kill, reason included', async () => {
     const { ctx } = await setup()
     const inject = vi.fn()
@@ -1291,9 +1323,18 @@ describe('completion notice output', () => {
     return inject.mock.calls[index]![0] as UserMessage & { content: [{ type: 'text'; text: string }] }
   }
 
+  /** Commit one synthetic event with the next contiguous seq, so projections can fold it. */
+  function commit(ctx: Context, owner: Agent, event: SessionEvent): void {
+    const events = fakeEvents.get(owner.session)
+    if (events === undefined) throw new Error(`fake agent "${owner.id}" has no Session event log`)
+    const committed = { ...event, seq: events.length } as SessionEvent
+    events.push(committed)
+    ctx.emit('session/event', owner.session, committed)
+  }
+
   /** Report the notice as logged into the owner's Session, the point it reaches the model. */
   function logged(ctx: Context, owner: Agent, message: UserMessage): void {
-    ctx.emit('session/event', owner.session, { type: 'user/message', seq: 1, time: 0, data: message } as SessionEvent)
+    commit(ctx, owner, { type: 'user/message', time: 0, data: message } as SessionEvent)
   }
 
   it('carries unread output that fits, and the read is spent once the notice is logged', async () => {
@@ -1445,7 +1486,7 @@ describe('completion notice output', () => {
     logged(ctx, other, notice(inject))
     logged(ctx, owner, createUserMessage({ content: [{ type: 'text', text: 'x' }], source: { kind: 'tool-jobs', form: 'notice', summary: 'x' } }))
     logged(ctx, owner, createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } }))
-    ctx.emit('session/event', owner.session, { type: 'turn/start', seq: 2, time: 0, data: { turn: 1 } } as SessionEvent)
+    commit(ctx, owner, { type: 'turn/start', time: 0, data: { turn: 1 } } as SessionEvent)
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe('kept\n[status: completed]')
   })
 

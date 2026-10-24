@@ -16,6 +16,7 @@ import { subagentIdentityProjectionDefinition } from '@deepseek-ai/dsh-subagent/
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { createUserMessage, MessageId } from '@deepseek-ai/dsh-llm'
 import { snapshotSubagentDescriptor } from '@deepseek-ai/dsh-subagent'
+import { applySessionListMetadata } from '../src/list.ts'
 import { createInboxStub, mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
@@ -240,6 +241,42 @@ describe('sessions.list cold merge', () => {
       },
     })
     expect(cacheCalls).toContain('seeded-cold')
+    expect(inspect).not.toHaveBeenCalled()
+  })
+
+  it('keeps a cached Session with accepted background work visible without opening its body', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    const sessionId = sid('cached-product-compliance')
+    const meta = header(sessionId, 100)
+    const registration = {
+      type: 'job/registered', seq: SessionSeq(0), time: 1_400,
+      data: {
+        jobId: 'product-compliance-1', owner: sessionId, kind: 'product-compliance',
+        label: 'Product compliance report', startedAt: 1_400,
+      },
+    } as never as SessionEvent
+    const listMetadata = applySessionListMetadata({ blank: true, lastPromptAt: null }, registration)
+    const inspect = vi.fn()
+    providePersistence(ctx, {
+      list: () => Promise.resolve([meta]),
+      inspect,
+    })
+    ctx.provide('sessionProjectionCache', {
+      cachedSnapshot: () => ({
+        asOfSeq: 1,
+        values: { sessionListMetadata: listMetadata },
+      }),
+      cachedPredecessorTitle: () => undefined,
+    } as never)
+    const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
+
+    const response = await remote.list(request({}))
+
+    if (!response.ok) throw new Error('list failed')
+    expect(response.value.items).toEqual([
+      expect.objectContaining({ sessionId, blank: false, updatedAt: 1_400 }),
+    ])
     expect(inspect).not.toHaveBeenCalled()
   })
 

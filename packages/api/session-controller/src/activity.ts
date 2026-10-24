@@ -1,0 +1,18 @@
+/** Session-list activity shared by summary folding and Session reuse policy. */
+
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
+
+/**
+ * Whether an event makes a Session nonblank for listing and reuse.
+ * @param event - committed Session event.
+ * @returns whether the event starts a turn, records a direct human message, or records standalone activity.
+ */
+export function isSessionListActivity(event: SessionEvent): boolean {
+  return event.type === 'turn/start'
+    || (event.type === 'user/message' && event.data.source.kind === 'user')
+    || event.type.startsWith('image2/job-start')
+    || event.type.startsWith('video/generation')
+    || event.type.startsWith('luopan/report-published')
+    || event.type.startsWith('job/registered')
+    || event.type.startsWith('job/settled')
+}

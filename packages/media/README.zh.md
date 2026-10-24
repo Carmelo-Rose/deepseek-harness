@@ -43,6 +43,9 @@ kind: "package-group"
 | [`product-pipeline/`](product-pipeline/README.zh.md) | 商品套图生成内核：抠图、WhiteField 主图/SKU、付费详情槽、拼版、原子发布。经 overlay 挂载，不在默认 web-app roster 中 | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.zh.md) | `product_set`：以后台 `ctx.jobs` 任务启动一次货号流水线 | （注册到 `ctx.tools`） |
 | [`ui-product-pipeline/`](ui-product-pipeline/README.zh.md) | `product_set` 的 Web 输入框 chip：选商品文件夹并准备请求 | （浏览器 slot 贡献） |
+| [`product-compliance/`](product-compliance/README.zh.md) | 商品内容检测：所属会话证据、只读来源及隔离的链接采集 | `ctx.productCompliance` |
+| [`tool-product-compliance/`](tool-product-compliance/README.zh.md) | 从对话提交检测并查询已保存问题 | （注册到 `ctx.tools`） |
+| [`ui-product-compliance/`](ui-product-compliance/README.zh.md) | 素材导入、报告卡、证据、Excel 导出与链接人工登录 | （浏览器 slot 贡献） |
 
 当同一能力出现第二个提供方时，按[能力 seam](../../docs/architecture.zh.md#capability-seams) 拆分为 Service Definition / Service Provider / Consumer。
 
