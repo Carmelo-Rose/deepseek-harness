@@ -221,18 +221,17 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   /**
-   * @param reuse - preset for the reused or created blank;.
+   * @param reuse - preset for the reused or created blank.
    */
   private async connectBlank(
     workspaceId: WorkspaceId,
-    reuse: Pick<StartSessionOptions, 'agentPreset'> | undefined,
+    reuse: Pick<StartSessionOptions, 'agentPreset'>,
   ): Promise<SessionId> {
     const workspace = this.workspaces.list.getSnapshot().items
       .find(item => item.workspaceId === workspaceId)
     if (workspace === undefined) {
       throw new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
     }
-    if (reuse === undefined) return this.sessions.create({ workspaceId })
     const inflight = this.connecting.get(workspaceId)
     if (inflight !== undefined && inflight.agentPreset === reuse.agentPreset) return inflight.attempt
 
@@ -334,8 +333,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private async openWorkspaceSession(
     workspaceId: WorkspaceId,
     beforeOpen: ((sessionId: SessionId) => void) | undefined,
-    reuse: Pick<StartSessionOptions, 'agentPreset'> | undefined,
-    manualStart?: object,
+    reuse: Pick<StartSessionOptions, 'agentPreset'>,
+    manualStart: object,
   ): Promise<void> {
     const navigation = this.beginNavigation(manualStart)
     let sessionId: SessionId
@@ -420,18 +419,16 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     queueMicrotask(() => { this.reconcileStartup?.() })
   }
 
-  private beginNavigation(manualStart?: object): AbortSignal {
+  private beginNavigation(manualStart: object): AbortSignal {
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
-    if (manualStart !== undefined) {
-      navigation.addEventListener('abort', () => { this.finishManualStart(manualStart) }, { once: true })
-    }
+    navigation.addEventListener('abort', () => { this.finishManualStart(manualStart) }, { once: true })
     return navigation
   }
 
   private startWhenCatalogsReady(options: StartSessionOptions | undefined, manualStart: object): void {
     const navigation = this.beginNavigation(manualStart)
-    let stopWorkspaces = (): void => undefined
-    let stopSessions = (): void => undefined
+    let stopWorkspaces: () => void
+    let stopSessions: () => void
     const stop = (): void => {
       stopWorkspaces()
       stopSessions()

@@ -462,6 +462,22 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.retain).not.toHaveBeenCalled()
   })
 
+  it('keeps a scratch creation refused after a later navigation silent', async () => {
+    const b = bench()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const created = Promise.withResolvers<SessionId>()
+    b.sessions.create.mockReturnValueOnce(created.promise)
+    b.uiWorkspace.startScratchSession()
+    b.uiWorkspace.openSession(sid('chosen'))
+    created.reject(new Error('late scratch failure'))
+
+    await vi.waitFor(() => {
+      expect(warning).toHaveBeenCalledWith('scratch session failed:', expect.any(Error))
+    })
+    expect(b.notify).not.toHaveBeenCalled()
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen'), { source: 'mainView' })
+  })
+
   it('releases a newly retained target when Workspace preparation throws', async () => {
     const b = bench({
       workspaces: workspaceState([workspace('a')]),
@@ -521,6 +537,19 @@ describe('UiWorkspaceService', () => {
       await pending
       expect(b.sessions.retain).not.toHaveBeenCalled()
     }
+  })
+
+  it('does not start a New Session from a stale catalog callback after a later navigation', () => {
+    const b = bench()
+    b.uiWorkspace.startSession()
+    const staleResume = b.sessions.list.listenersSnapshot().at(-1)!
+    b.uiWorkspace.openSession(sid('chosen'))
+    b.workspaces.list.set(workspaceState([workspace('a')]))
+    b.sessions.list.set(sessionState())
+    staleResume()
+
+    expect(b.sessions.create).not.toHaveBeenCalled()
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen'), { source: 'mainView' })
   })
 
   it.each(['disposal', 'a later navigation'] as const)('keeps a creation refused after %s silent', async (kind) => {

@@ -1,4 +1,5 @@
 - navigation "Session hierarchy": Seeded turn
+- button "Copy session ID"
 - text: Minimal mode
 - button "1 subagent"
 - button "More actions"
