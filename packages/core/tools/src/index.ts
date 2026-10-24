@@ -150,6 +150,10 @@ export class ToolsService extends Service {
     })
     ctx.on('agent/disposed', ({ agent }) => { this.updateFeatureSelection(agent) })
     ctx.systemPrompt.tools(({ scope, toolSet }) => {
+      const selection = scope === undefined ? undefined : this.featureSelections.get(scope)
+      if (selection !== undefined && !this.hasFeature(selection.feature, selection.agent)) {
+        throw new ToolFeatureUnavailableError(selection.feature)
+      }
       const executor = this.selectExecutor(scope)
       const description = executor.describe(this.definitions(scope, toolSet))
       return { ...description, knownNames: description.knownNames ?? [...this.view(scope).knownNames] }
@@ -276,22 +280,28 @@ export class ToolsService extends Service {
    * Resolve visible tools and pre-restriction names. Restrictions across the
    * scope chain intersect over inherited global and ancestor tools; the viewing
    * scope's own registrations remain exempt. Nearer registrations shadow
-   * farther ones. Pre-restriction names support restriction and prompt-order validation.
+   * farther ones. Feature tools stay dormant until the viewing scope selected
+   * that feature. Pre-restriction names support restriction and prompt-order validation.
    * @param scope - the viewing scope (the agent), or undefined for the global view.
    * @returns the complete derived view for that scope.
    */
   private view(scope?: ScopeKey): ToolView {
     const layers = this.layers.chainLayers(scope)
     const own = this.layers.peek(scope)
-    const inherited = new Map(this.layers.global.tools.entries())
+    const selection = scope === undefined ? undefined : this.featureSelections.get(scope)
+    const inherited = new Map<string, ToolRegistration>()
+    for (const [name, registration] of this.layers.global.tools.entries()) {
+      if (registration.feature === undefined || registration.feature === selection?.feature) inherited.set(name, registration)
+    }
     for (const layer of layers) {
       if (layer === own) continue
       for (const [name, registration] of layer.tools.entries()) inherited.set(name, registration)
     }
     const visible = new Map<string, ToolDefinition>()
     const registrations = new Map<string, ToolRegistration>()
-    const knownNames = new Set<string>()
-    const restrictableNames = new Set<string>()
+    // Dormant feature definitions remain nameable by `toolOrder` and restrictions.
+    const knownNames = new Set(this.layers.global.tools.keys())
+    const restrictableNames = new Set(knownNames)
     for (const [name, registration] of inherited) {
       knownNames.add(name)
       restrictableNames.add(name)
@@ -336,7 +346,7 @@ export class ToolsService extends Service {
     if (toolSet !== undefined) return toolSet.view(scope).get(name)
     const view = this.view(scope)
     const registration = view.registrations.get(name)
-    return registration?.when === undefined && registration?.feature === undefined ? view.visible.get(name) : undefined
+    return registration?.when === undefined ? view.visible.get(name) : undefined
   }
 
   /**
