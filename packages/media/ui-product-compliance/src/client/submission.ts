@@ -50,14 +50,17 @@ export async function submitCompliance(
     if (route.kind === 'links' && route.urls.length > limits.maxProducts) {
       return { kind: 'error', text: actions.t('submit.tooManyLinks', { count: limits.maxProducts }) }
     }
-    if (route.kind === 'materials' && route.text !== undefined && route.text.length > limits.maxTextCharacters) {
+    if (request.text.length > limits.maxTextCharacters) {
       return { kind: 'error', text: actions.t('submit.textTooLong', { count: limits.maxTextCharacters }) }
     }
 
-    const files = attachments.map((attachment, index) => ({
-      file: attachment.file,
-      relativePath: complianceFilePath(attachment.file, index),
-    }))
+    const occupied = new Set(attachments.flatMap((attachment, index) =>
+      attachment.kind !== 'image' || attachment.file.webkitRelativePath ? [complianceFilePath(attachment.file, index)] : []))
+    const files = attachments.map((attachment, index) => {
+      const relativePath = complianceFilePath(attachment.file, index, attachment.kind === 'image', occupied)
+      occupied.add(relativePath)
+      return { file: attachment.file, relativePath }
+    })
     const problem = complianceFileProblem(files, limits)
     if (problem !== undefined) {
       return { kind: 'error', text: actions.t(problem === 'duplicate'
@@ -93,7 +96,9 @@ export async function submitCompliance(
       })
     }
 
-    const started = await actions.api.start(request.sessionId, { source: complianceSource(route, uploads) }, request.signal)
+    const started = await actions.api.start(request.sessionId, {
+      source: complianceSource(route, uploads), userText: request.text,
+    }, request.signal)
     for (const id of request.attachmentIds) actions.releaseAttachment(id)
     try { actions.openReport(started.reportId) }
     catch (error: unknown) {

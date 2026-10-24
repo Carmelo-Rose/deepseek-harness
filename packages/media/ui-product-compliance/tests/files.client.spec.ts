@@ -33,6 +33,16 @@ describe('composer material files', () => {
     ], limits)).toBe('duplicate')
   })
 
+  it('separates loose images with equal names without changing folder paths', () => {
+    const image = new File(['first'], 'image.png', { type: 'image/png' })
+    expect(complianceFilePath(image, 0, true)).toBe('material-1/image.png')
+    expect(complianceFilePath(image, 1, true)).toBe('material-2/image.png')
+    expect(complianceFilePath(image, 0, true, new Set(['material-1/image.png', 'material-2/image.png'])))
+      .toBe('material-3/image.png')
+    expect(complianceFilePath(nested('second', 'image.png', '商品/主图/image.png'), 0, true))
+      .toBe('商品/主图/image.png')
+  })
+
   it('checks file count, one-file size, and cumulative size before upload', () => {
     const tiny = new File(['x'], 'tiny.txt')
     expect(complianceFileProblem(Array.from({ length: 3 }, (_, index) => ({

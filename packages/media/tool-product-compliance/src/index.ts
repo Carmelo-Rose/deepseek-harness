@@ -42,7 +42,7 @@ export function apply(ctx: Context, config: Config): void {
       + 'or text and attachments already in this Session. MINISO/名创优品 is the allowed house brand; its other '
       + 'content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background '
       + 'jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking '
-      + 'started, without promising to repeat the report later, then wait for the completion notice; do not resubmit '
+      + 'started, without promising to repeat the report later. Completion updates the card without another chat turn; do not resubmit '
       + 'or busy-poll. For required login, direct the user to open this report and continue verification. Use '
       + 'product_compliance_report only when the user asks a follow-up question. Missing evidence and unchecked '
       + 'content never mean a pass.',
@@ -57,7 +57,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     output: {
       schema: { type: 'object', additionalProperties: false, properties: { reportId: { type: 'string', required: true }, jobId: { type: 'string', required: true } } },
-      render: (_args, value) => [{ type: 'text', text: `商品违禁检测已开始。reportId=${value.reportId}; jobId=${value.jobId}。进度和结果会以卡片显示在对话里；请只用一句话告诉用户已开始，不要承诺之后复述报告，然后等待完成通知。需要登录时请打开报告继续验证。` }],
+      render: (_args, value) => [{ type: 'text', text: `商品违禁检测已开始。reportId=${value.reportId}; jobId=${value.jobId}。进度和结果会以卡片显示在对话里；请只用一句话告诉用户已开始，不要承诺之后复述报告，也不要等待完成通知。需要登录时请打开报告继续验证。` }],
     },
     presentCall: () => ({ card: 'generic', title: '商品违禁检测', kind: 'other' }),
     presentResult: (_args, result) => ({ card: 'generic', title: '商品违禁检测', content: result.content }),

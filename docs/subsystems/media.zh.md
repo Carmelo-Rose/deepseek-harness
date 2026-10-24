@@ -2,7 +2,7 @@
 
 [English](media.md) | 中文
 
-可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责导入、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
+可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceStartRequest`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。直接请求可选的 `userText` 将原始文字及已解析附件记录为用户消息，不启动聊天回合；省略时不额外创建消息。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要；完成时不注入模型通知，也不唤醒聊天。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责导入、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 

@@ -410,7 +410,9 @@ export function apply(ctx: Context, config: Config): void {
       if (owner !== undefined) void scheduleReplay(owner)
       return
     }
-    if (delivered || event.cause === 'teardown' || event.job.owner === undefined) return
+    if (
+      delivered || event.cause === 'teardown' || event.job.notifyOnCompletion === false || event.job.owner === undefined
+    ) return
     // The destination is the agent registered for the owner session now. An
     // owned job needed the agent registry to start, so the registry is only
     // absent here when it left before settlement — and then no inbox is left.

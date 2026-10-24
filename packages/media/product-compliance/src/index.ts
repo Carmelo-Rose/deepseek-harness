@@ -3,13 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { basename, isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
+import { isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
+import type { AdmittedPromptContentPart, AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
+import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
-import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 import { Config, validateConfig } from './config.ts'
 import { complianceDomain, complianceQuerySchema, complianceStartSchema } from './schema.ts'
@@ -287,16 +289,19 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Freeze intake before admitting one Session-owned background task.
+   * Freeze intake and record optional direct-composer input without starting a chat turn.
    * @param agent - receiving Agent.
    * @param request - normalized source selection.
    * @param signal - preadmission cancellation.
-   * @returns stable report and background job ids.
+   * @returns stable report and background job ids; completion updates the report without a model notice.
    */
   @Remote('start')
   async start(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<ComplianceStarted> {
     this.assertAgent(agent)
     const parsed = complianceStartSchema.parse(request)
+    if (parsed.userText !== undefined && parsed.userText.length > this.settings.limits.maxTextCharacters) {
+      throw invalid('Submitted text exceeds the configured limit')
+    }
     const key = `${agent.id}:${JSON.stringify(parsed)}`
     const existing = this.starts.get(key)
     if (existing !== undefined) return existing
@@ -310,13 +315,21 @@ export class ProductCompliance extends TypertRemoteService {
       }
       await this.modelKey()
       signal.throwIfAborted()
+      let message: UserMessage | undefined
+      if (parsed.userText !== undefined) {
+        const content = await this.submittedContent(agent, parsed.source, parsed.userText, products, signal)
+        const principal = principalOf(this.ctx.invocation)
+        message = createUserMessage({ content, source: {
+          kind: 'user', toolFeature: 'product-compliance', ...(principal === undefined ? {} : { principal }),
+        } })
+      }
       const now = Date.now()
       const report: ComplianceReport = {
         version: 1, id: randomUUID() as ComplianceReportId, owner: agent.session.id,
         createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: this.settings.visionModel,
         state: 'running', products,
       }
-      return await this.control(report.id, async () => await this.launch(agent, report, signal))
+      return await this.control(report.id, async () => await this.launch(agent, report, signal, message))
     })()
     this.starts.set(key, pending)
     try { return await pending }
@@ -643,6 +656,35 @@ export class ProductCompliance extends TypertRemoteService {
     }
   }
 
+  private async submittedContent(
+    agent: Agent, source: ComplianceStartRequest['source'], text: string,
+    products: readonly ComplianceProduct[], signal: AbortSignal,
+  ): Promise<AdmittedPromptContentPart[]> {
+    const content: AdmittedPromptContentPart[] = [{ type: 'text', text }]
+    if (source.kind !== 'materials') return content
+    const assets = new Map(products.flatMap(product => product.assets).map(asset => [asset.relativePath, asset]))
+    for (const upload of source.files) {
+      signal.throwIfAborted()
+      const file = this.ctx.get('fileUploads')?.resolve(agent, upload.receiptId)
+      if (file === undefined) throw invalid('An uploaded file is unavailable; upload it again')
+      const asset = assets.get(upload.relativePath)
+      const mediaType = asset?.kind === 'image' ? asset.mediaType : undefined
+      if (mediaType === 'image/png' || mediaType === 'image/jpeg' || mediaType === 'image/webp' || mediaType === 'image/gif') {
+        const data = await this.io().readFile(file, signal)
+        let attachment: ImageAttachmentRef
+        try { attachment = await this.ctx.attachments.saveImage({ data, mediaType, name: file.name }) }
+        catch (error) {
+          if (!isImageAdmissionError(error)) throw error
+          // Chat preview limits must not reject material accepted by inspection.
+          content.push({ type: 'file', attachment: file })
+          continue
+        }
+        content.push({ type: 'image', attachment })
+      } else content.push({ type: 'file', attachment: file })
+    }
+    return content
+  }
+
   private async sessionFiles(session: Session, ids: readonly AttachmentId[], signal: AbortSignal): Promise<ComplianceMaterialFile[]> {
     if (ids.length > this.settings.limits.maxFiles) throw invalid('Too many Session attachments')
     const files = new Map<AttachmentId, FileAttachmentRef | ImageAttachmentRef>()
@@ -703,7 +745,7 @@ export class ProductCompliance extends TypertRemoteService {
     return pending.finally(() => { if (this.controls.get(id) === tail) this.controls.delete(id) })
   }
 
-  private async launch(agent: Agent, report: ComplianceReport, signal: AbortSignal): Promise<ComplianceStarted> {
+  private async launch(agent: Agent, report: ComplianceReport, signal: AbortSignal, message?: UserMessage): Promise<ComplianceStarted> {
     signal = AbortSignal.any([signal, this.lifetime.signal])
     signal.throwIfAborted()
     this.assertAgent(agent)
@@ -726,6 +768,7 @@ export class ProductCompliance extends TypertRemoteService {
       this.assertAgent(agent)
       jobId = this.ctx.jobs.start({
         kind: 'product-compliance', label: `商品违禁检测 · ${report.products.length}`, owner: agent.session.id,
+        notifyOnCompletion: false,
         run: (job) => {
           done = Promise.resolve().then(async () => await this.run(agent, report.id, controller.signal, job))
             .catch((error: unknown): JobOutcome => {
@@ -748,6 +791,7 @@ export class ProductCompliance extends TypertRemoteService {
       throw error
     }
     this.active.set(report.id, { controller, done, jobId })
+    if (message !== undefined) agent.session.append('user/message', message, { surfaceOp: 'append' })
     return { reportId: report.id, jobId }
   }
 

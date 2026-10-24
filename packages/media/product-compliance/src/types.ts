@@ -32,6 +32,8 @@ export type ComplianceSource =
 export interface ComplianceStartRequest {
   readonly source: ComplianceSource
   readonly partOverrides?: readonly { readonly relativePath: string; readonly part: CompliancePart }[] | undefined
+  /** Original composer text to record with admitted attachments without a chat turn; omission records no extra message. */
+  readonly userText?: string | undefined
 }
 /** Read, cancel, or continue a report owned by the receiving Session. */
 export interface ComplianceReportRequest { readonly reportId: ComplianceReportId }

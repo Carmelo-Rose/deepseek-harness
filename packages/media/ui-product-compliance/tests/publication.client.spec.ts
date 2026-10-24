@@ -42,6 +42,22 @@ function conversation() {
 }
 
 describe('durable report publication', () => {
+  it('places an admitted report after its submitted user message and keeps that position through completion', () => {
+    const assembler = conversation()
+    const queued = { ...publication(1, 'running'), data: { ...publication(1, 'running').data,
+      items: [{ productId: PRODUCT, name: '商品 A', state: 'queued' as const, issues: 0, confirm: 0 }],
+    } }
+    assembler.replaceWindow([{ type: 'event', event: queued }], false)
+    assembler.flush()
+    expect(assembler.snapshot('chat')).toEqual([])
+    assembler.append({ type: 'event', event: { ...publication(3, 'running'), data: {
+      ...queued.data, items: [{ ...queued.data.items[0]!, state: 'running' }],
+    } } })
+    assembler.append({ type: 'event', event: publication(4, 'completed') })
+    assembler.flush()
+    expect(assembler.snapshot('chat')).toMatchObject([{ id: REPORT, anchorSeq: 3, data: { state: 'completed' } }])
+  })
+
   it('updates an older item-less card with per-product progress without changing its position', () => {
     const assembler = conversation()
     assembler.replaceWindow([{ type: 'event', event: publication(1, 'running') }], false)

@@ -13,7 +13,12 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
 /** One report identity remains one card across waiting, cancellation, and completion. */
 export const reportDefinition: ConversationNodeDefinition<CompliancePublished> = {
   kind: 'product-compliance', target: 'chat',
-  match: event => event.type === 'productCompliance/report-published' ? { id: event.data.reportId, role: 'start' } : null,
+  match: event => {
+    if (event.type !== 'productCompliance/report-published') return null
+    // The all-queued publication precedes job admission and its user message.
+    if (event.data.state === 'running' && event.data.items?.every(item => item.state === 'queued')) return null
+    return { id: event.data.reportId, role: 'start' }
+  },
   start: (_context, match) => {
     if (match.event.type !== 'productCompliance/report-published') throw new Error('compliance: unexpected publication')
     return match.event.data

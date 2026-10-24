@@ -10,6 +10,7 @@ import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import { bindScopeParent, createScope, scopeOf } from '@deepseek-ai/dsh-scope'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
+import type { JobEvent } from '@deepseek-ai/dsh-jobs'
 import type { JobAppendOptions, JobHandle, JobHooks, JobOutcome, JobOutputSource, JobSpec, JobView } from '@deepseek-ai/dsh-jobs'
 import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
 import { publicJob, renderModelDelta, statusLine } from '../src/render.ts'
@@ -110,7 +111,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
   let settle!: (outcome: JobOutcome) => void
   let handle: JobHandle | undefined
   const cancels: (string | undefined)[] = []
-  const { kind = 'bash', label = 'sleep 60', owner, outputLimitBytes, ...hookOverrides } = overrides
+  const { kind = 'bash', label = 'sleep 60', owner, notifyOnCompletion, outputLimitBytes, ...hookOverrides } = overrides
   const hooks: JobHooks = {
     cancel(reason) { cancels.push(reason) },
     done: new Promise<JobOutcome>((res) => { settle = res }),
@@ -120,6 +121,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
     kind,
     label,
     ...owner !== undefined ? { owner } : {},
+    ...notifyOnCompletion !== undefined ? { notifyOnCompletion } : {},
     ...outputLimitBytes !== undefined ? { outputLimitBytes } : {},
     run: (job) => { handle = job; return hooks },
   }
@@ -759,6 +761,27 @@ describe('completion notice delivery', () => {
     await tick()
     expect(followup).toHaveBeenCalledTimes(1)
     expect(inject).not.toHaveBeenCalled()
+  })
+
+  it('keeps an opted-out local job queryable without sending a completion notice', async () => {
+    const { ctx } = await setup()
+    const inject = vi.fn()
+    const followup = vi.fn()
+    const owner = await fakeAgent(ctx, 'sess-1', { inject, followup, status: 'idle' })
+    const events: JobEvent[] = []
+    ctx.jobs.events.subscribe({ owner: owner.id }, (event) => events.push(event))
+    const p = producer({ owner: owner.id, notifyOnCompletion: false })
+    const id = ctx.jobs.start(p.spec)
+
+    p.settle({ status: 'completed' })
+    await vi.waitFor(() => { expect(ctx.jobs.get(id, owner.id).status).toBe('completed') })
+
+    expect(ctx.jobs.get(id, owner.id).notifyOnCompletion).toBe(false)
+    expect(ctx.jobs.list(owner.id).map(job => job.id)).toContain(id)
+    expect(() => ctx.jobs.get(id, SessionId('other'))).toThrow('belongs to another session')
+    expect(events.some(event => event.type === 'settled' && event.job.id === id)).toBe(true)
+    expect(inject).not.toHaveBeenCalled()
+    expect(followup).not.toHaveBeenCalled()
   })
 
   it('delivers the completion notice for a human kill, reason included', async () => {

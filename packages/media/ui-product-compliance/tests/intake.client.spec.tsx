@@ -150,7 +150,7 @@ describe('compliance composer mode', () => {
     expect(screen.getByRole('button', { name: t('selectFolder') }).textContent).toContain(t('composer.folder'))
   })
 
-  it('keeps direct mode active, consumes the folder count, and restores the fixed sentence after success', async () => {
+  it('returns to chat after success without restoring the fixed sentence or intercepting a follow-up', async () => {
     const h = harness({ draft: '', folderIds: [FIRST] })
     render(<ComplianceChip {...h.props} />)
     fireEvent.change(folderInput(), {
@@ -162,10 +162,29 @@ describe('compliance composer mode', () => {
     await act(async () => {
       await expect(h.interceptor()(send({ attachmentIds: [FIRST] }))).resolves.toEqual({ kind: 'success' })
     })
-    expect(h.setDraft).toHaveBeenLastCalledWith(COMPLIANCE_USER_PROMPT_PREFIX)
-    expect(screen.getByRole('button', { name: t('title') })).toBeTruthy()
-    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent).toContain(t('composer.folder'))
-    expect(h.setFocus).not.toHaveBeenCalledWith(null)
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.setFocus).toHaveBeenLastCalledWith(null)
+    expect(screen.queryByRole('button', { name: t('selectFolder') })).toBeNull()
+    h.setInput({ draft: '这个商品应该怎么改？', attachmentIds: [] })
+    await expect(h.interceptor()(send({
+      text: '这个商品应该怎么改？', draftText: '这个商品应该怎么改？',
+      composerFocus: { id: null, direct: false },
+    }))).resolves.toBeNull()
+    expect(h.submit).toHaveBeenCalledOnce()
+    expect(h.setDraft).not.toHaveBeenCalled()
+  })
+
+  it('preserves a new draft and another selected mode while the inspection is being admitted', async () => {
+    let complete: ((outcome: SubmitOutcome) => void) | undefined
+    const h = harness({ outcome: new Promise(resolve => { complete = resolve }) })
+    const view = render(<ComplianceChip {...h.props} />)
+    const pending = h.interceptor()(send())
+    h.setInput({ draft: '新的追问' })
+    h.setFocusValue('image2')
+    view.rerender(<ComplianceChip {...h.props} />)
+    await act(async () => { complete?.({ kind: 'success' }); await pending })
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.setFocus).not.toHaveBeenCalled()
   })
 
   it('turns submission failures into an inline input problem without exposing a technical error', async () => {
@@ -183,6 +202,7 @@ describe('compliance composer mode', () => {
     expect(document.body.textContent).not.toContain('product-compliance/invalid-link')
     expect(h.setDraft).not.toHaveBeenCalled()
     expect(h.releaseDrafts).not.toHaveBeenCalled()
+    expect(h.setFocus).not.toHaveBeenCalled()
   })
 
   it('declines an earlier ordinary Send and rejects a captured direct Send after mode exit', async () => {

@@ -88,6 +88,7 @@ describe('direct compliance submission', () => {
       .resolves.toEqual({ kind: 'success' })
     expect(api.start).toHaveBeenCalledWith(SESSION, {
       source: { kind: 'links', urls: [TAOBAO, TMALL] },
+      userText: `${COMPLIANCE_USER_PROMPT_PREFIX}\n${TAOBAO}\n${TMALL}`,
     }, expect.any(AbortSignal))
     expect(actions.serializeAttachments).not.toHaveBeenCalled()
     expect(api.upload).not.toHaveBeenCalled()
@@ -121,7 +122,7 @@ describe('direct compliance submission', () => {
         { receiptId: imageReceipt, relativePath: '商品A/主图/main.png' },
         { receiptId: receipt, relativePath: '商品A/data.xlsx' },
       ],
-    } }, expect.any(AbortSignal))
+    }, userText: `${COMPLIANCE_USER_PROMPT_PREFIX}\n${copy}` }, expect.any(AbortSignal))
     expect(releaseAttachment.mock.calls).toEqual([[FIRST], [SECOND]])
     expect(openReport).toHaveBeenCalledWith(REPORT)
   })
@@ -132,6 +133,28 @@ describe('direct compliance submission', () => {
       .resolves.toEqual({ kind: 'error', text: t('submit.addContent') })
     expect(api.capabilities).not.toHaveBeenCalled()
     expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it('uploads different screenshots with the same browser filename as separate materials', async () => {
+    const images = [
+      imageAttachment(FIRST, new File(['first screenshot'], 'image.png', { type: 'image/png' })),
+      imageAttachment(SECOND, new File(['second screenshot'], 'image.png', { type: 'image/png' })),
+    ]
+    const upload = vi.fn<ComplianceApi['upload']>(async (_session, _file, relativePath) => ({
+      receiptId: relativePath as FileUploadReceiptId, relativePath,
+    }))
+    const api = makeApi({ upload })
+    const { actions } = harness({ api, resolveAttachments: () => images })
+    await expect(submitCompliance(send(COMPLIANCE_USER_PROMPT_PREFIX, [FIRST, SECOND]), actions))
+      .resolves.toEqual({ kind: 'success' })
+    expect(upload).toHaveBeenNthCalledWith(1, SESSION, images[0]?.file, 'material-1/image.png', expect.any(AbortSignal))
+    expect(upload).toHaveBeenNthCalledWith(2, SESSION, images[1]?.file, 'material-2/image.png', expect.any(AbortSignal))
+    expect(api.start).toHaveBeenCalledWith(SESSION, {
+      source: { kind: 'materials', grouping: 'single', files: [
+        { receiptId: 'material-1/image.png', relativePath: 'material-1/image.png' },
+        { receiptId: 'material-2/image.png', relativePath: 'material-2/image.png' },
+      ] }, userText: COMPLIANCE_USER_PROMPT_PREFIX,
+    }, expect.any(AbortSignal))
   })
 
   it('keeps a non-Taobao link available when Host rejects it', async () => {

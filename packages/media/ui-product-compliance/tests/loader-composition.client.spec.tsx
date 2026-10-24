@@ -259,6 +259,7 @@ describe('Loader-composed product compliance UI', () => {
       .resolves.toEqual({ kind: 'success' })
     expect(loaded.starts).toHaveBeenCalledWith(SESSION, {
       source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] },
+      userText: `${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://item.taobao.com/item.htm?id=123`,
     }, expect.any(AbortSignal))
     expect(loaded.openResource).toHaveBeenCalledWith(
       SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined,
@@ -317,7 +318,7 @@ describe('Loader-composed product compliance UI', () => {
   })
 
   it('wires report, private browser, image upload, and report-prefill operations to the Session', async () => {
-    const { ctx, calls, uploads, scope, composer, tabDefinitions } = await load()
+    const { ctx, calls, uploads, scope, composer, tabDefinitions, toolFocusSet } = await load()
     const tab = tabDefinitions.get('@deepseek-ai/dsh-ui-product-compliance')
     expect(tab?.canOpen(`dsh-resource://product-compliance/${SESSION}/${REPORT}`)).toBe(true)
     expect(tab?.canOpen('https://example.com')).toBe(false)
@@ -355,6 +356,7 @@ describe('Loader-composed product compliance UI', () => {
       .rejects.toThrow('文件上传没有完成')
     expect(prefill(SESSION, 'question')).toBe('filled')
     expect(composer.setDraft).toHaveBeenCalledWith('question')
+    expect(toolFocusSet).toHaveBeenLastCalledWith(SESSION, null)
     scope.mockReturnValueOnce(undefined)
     expect(prefill(SESSION, 'question')).toBe('occupied')
   })

@@ -656,6 +656,16 @@ describe('inspection sheet', () => {
     expect(input.focus).toHaveBeenCalledOnce()
   })
 
+  it('replaces only the untouched inspection prefix when prefilling a report follow-up', () => {
+    const input = { setDraft: vi.fn(), focus: vi.fn() }
+    expect(prefillQuestion({ draft: '请检测以下商品是否违规：', attachmentIds: [], phase: 'plain' },
+      'product-compliance', 'report question', input)).toBe('filled')
+    expect(input.setDraft).toHaveBeenCalledWith('report question')
+    expect(prefillQuestion({ draft: '请检测以下商品是否违规：新商品', attachmentIds: [], phase: 'plain' },
+      'product-compliance', 'report question', input)).toBe('occupied')
+    expect(input.setDraft).toHaveBeenCalledOnce()
+  })
+
   it('accepts only its owned report address format', () => {
     expect(parseReportAddress(reportAddress(SESSION, REPORT))).toEqual({ sessionId: SESSION, reportId: REPORT })
     expect(parseReportAddress('https://example.com/product-compliance/session/report')).toBeUndefined()

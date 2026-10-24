@@ -30,6 +30,7 @@ const source: z.ZodType<ComplianceSource> = z.discriminatedUnion('kind', [
 /** Wire validator shared by preview, UI submission, and the model-facing executor. */
 export const complianceStartSchema: z.ZodType<ComplianceStartRequest> = z.object({
   source, partOverrides: z.array(z.object({ relativePath: z.string().min(1), part }).strict()).optional(),
+  userText: z.string().optional(),
 }).strict()
 /** Report selectors never accept tenant or Host filesystem identities. */
 export const complianceQuerySchema = z.object({

@@ -9,7 +9,7 @@ import type {
   ComposerSubmitInterceptor, DraftAttachmentId, SubmitOutcome,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { complianceDraft, COMPLIANCE_USER_PROMPT_PREFIX } from './prompt.ts'
+import { complianceDraft } from './prompt.ts'
 import css from './compliance.module.css'
 
 const TOOL_ID = 'product-compliance'
@@ -42,8 +42,8 @@ export function ComplianceChip({
   const active = focusedId === TOOL_ID
   const draft = useInput(value => value.draft)
   const attachmentIds = useInput(value => value.attachmentIds)
-  const current = useRef({ active, draft })
-  current.current = { active, draft }
+  const current = useRef({ active })
+  current.current = { active }
   const folderInput = useRef<HTMLInputElement | null>(null)
   const [folderIds, setFolderIds] = useState<readonly DraftAttachmentId[]>([])
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
@@ -73,9 +73,9 @@ export function ComplianceChip({
     const sent = new Set(request.attachmentIds)
     setFolderIds(ids => ids.filter(id => !sent.has(id)))
     setFolderProblem(null)
-    if (current.current.draft === '') inputActions.setDraft(COMPLIANCE_USER_PROMPT_PREFIX)
+    if (current.current.active) setFocus(null)
     return outcome
-  }), [inputActions, registerSubmitInterceptor, submit, t])
+  }), [registerSubmitInterceptor, setFocus, submit, t])
 
   if (focusedId !== null && !active) return null
 

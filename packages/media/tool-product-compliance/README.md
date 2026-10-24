@@ -67,11 +67,11 @@ Schemas remain stable until the plugin or their definitions change.
 
 #### What the model sees
 
-`product_compliance_check` returns report and job ids, tells the agent that progress and results appear as a report card in the conversation, and asks it to say in one sentence that checking started, without promising to repeat the report, before waiting for completion. When a batch pauses for Taobao sign-in, the result asks the agent to mention the scan step in one sentence and not resubmit the batch. A completed result includes each product's issue and confirmation counts and its three most frequent rule names with counts, excluding empty internal-record placeholders. The agent summarizes the priority products and main problem categories in one or two sentences, without bullet points and without calling `product_compliance_report`; detailed findings remain in the chat card and results pane. `product_compliance_report` returns bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
+`product_compliance_check` returns report and job ids, tells the agent that progress and results appear as a report card in the conversation, and asks it to say in one sentence that checking started without promising to repeat the report or waiting for a completion notice. Completion updates the report card without waking the conversation model. When a batch pauses for Taobao sign-in, the operator continues in the report. `product_compliance_report` answers user-requested follow-ups with bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
 
 #### Token effect
 
-Acknowledgements, per-product completion summaries and bounded report reads enter tool history; the UI retains evidence that the model has not requested.
+Acknowledgements and user-requested bounded report reads enter tool history; completion adds no model notice, and the UI retains evidence that the model has not requested.
 
 #### KV Cache effect
 

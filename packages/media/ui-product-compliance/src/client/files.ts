@@ -6,13 +6,23 @@ import type { ComplianceLimits } from '@deepseek-ai/dsh-product-compliance/types
 export type ComplianceFileProblem = 'duplicate' | 'files' | 'size'
 
 /**
- * Preserve a folder picker's relative path and give unnamed pasted images a stable path.
+ * Preserve folder paths and give loose images separate paths even when their names match.
  * @param file - browser-owned composer file.
  * @param index - zero-based position in the submitted selection.
+ * @param image - whether this is a composer image rather than an ordinary file.
+ * @param occupied - paths already reserved by ordinary files, folders, or earlier images.
  * @returns source-relative path sent beside the upload credential.
  */
-export function complianceFilePath(file: File, index: number): string {
-  return file.webkitRelativePath || file.name || `material-${String(index + 1)}`
+export function complianceFilePath(file: File, index: number, image = false, occupied?: ReadonlySet<string>): string {
+  if (file.webkitRelativePath) return file.webkitRelativePath
+  if (!image) return file.name || `material-${String(index + 1)}`
+  let sequence = index + 1
+  let path = `material-${String(sequence)}/${file.name || 'image.png'}`
+  while (occupied?.has(path)) {
+    sequence += 1
+    path = `material-${String(sequence)}/${file.name || 'image.png'}`
+  }
+  return path
 }
 
 /**

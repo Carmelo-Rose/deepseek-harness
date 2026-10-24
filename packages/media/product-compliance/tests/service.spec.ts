@@ -11,6 +11,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { createMessage, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { JobId } from '@deepseek-ai/dsh-jobs'
+import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type { KvUnit } from '@deepseek-ai/dsh-storage'
@@ -354,6 +355,64 @@ class StagedUploads extends Service {
 }
 
 describe('inspection admission and retained evidence', () => {
+  it.each([false, true])('records admitted input without waking chat, including preview-limit fallback (%s)', async (previewLimited) => {
+    const endpoint = await model()
+    const ctx = await context(await root(), endpoint.baseUrl)
+    const agent = await owner(ctx)
+    await ctx.plugin(StagedUploads)
+    const staged = ctx.get('fileUploads')
+    if (!(staged instanceof StagedUploads)) throw new Error('Upload fixture did not mount')
+    const picture = await ctx.attachments.saveFile({
+      name: 'image.png', data: await sharp({ create: { width: 8, height: 8, channels: 3, background: 'white' } }).png().toBuffer(),
+    })
+    const copy = await ctx.attachments.saveFile({ name: 'copy.txt', data: new TextEncoder().encode('MINISO 帽子') })
+    const imageReceipt = 'image-receipt' as FileUploadReceiptId
+    const copyReceipt = 'copy-receipt' as FileUploadReceiptId
+    staged.resolve.mockImplementation((receiver, receipt) => receiver !== agent ? undefined
+      : receipt === imageReceipt ? picture : receipt === copyReceipt ? copy : undefined)
+    if (previewLimited) vi.spyOn(ctx.attachments, 'saveImage').mockRejectedValueOnce(new AttachmentError('preview too large', 'IMAGE_TOO_LARGE'))
+    const inject = vi.spyOn(agent, 'inject')
+    const completed = new Promise<void>((resolve) => {
+      ctx.jobs.events.subscribe({ owner: agent.id }, event => { if (event.type === 'settled') resolve() })
+    })
+    const userText = '请检测以下商品是否违规：\n保留这段原文'
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'materials', grouping: 'single', text: '保留这段原文', files: [
+        { receiptId: imageReceipt, relativePath: 'material-1/image.png' },
+        { receiptId: copyReceipt, relativePath: '商品/copy.txt' },
+      ] }, userText,
+    }, signal())
+    await completed
+    const events = agent.session.snapshotEvents()
+    const submitted = events.find(event => event.type === 'user/message')
+    expect(submitted).toMatchObject({ type: 'user/message', surfaceOp: 'append', data: {
+      source: { kind: 'user', toolFeature: 'product-compliance' }, content: [
+        { type: 'text', text: userText },
+        previewLimited ? { type: 'file', attachment: picture }
+          : { type: 'image', attachment: { name: 'image.png', width: 8, height: 8 } },
+        { type: 'file', attachment: copy },
+      ],
+    } })
+    expect(submitted?.seq).toBeLessThan(events.find(event => event.type === 'productCompliance/report-published'
+      && event.data.items?.some(item => item.state === 'running'))!.seq)
+    expect(events.some(event => event.type === 'turn/start')).toBe(false)
+    expect(inject).not.toHaveBeenCalled()
+    expect(ctx.jobs.get(JobId(started.jobId), agent.id)).toMatchObject({ status: 'completed', notifyOnCompletion: false })
+    expect(agent.session.deriveMessages().some(message => message.role === 'user' && message.content[0]?.type === 'text'
+      && message.content[0].text === userText)).toBe(true)
+  })
+
+  it('keeps rejected direct input out of conversation history', async () => {
+    const ctx = await context(await root())
+    const agent = await owner(ctx)
+    await expect(ctx.productCompliance.start(agent, {
+      source: { kind: 'links', urls: ['https://example.com/product'] },
+      userText: '请检测以下商品是否违规：https://example.com/product',
+    }, signal())).rejects.toMatchObject({ code: 'product-compliance/invalid-link' })
+    expect(agent.session.snapshotEvents().some(event => event.type === 'user/message')).toBe(false)
+    expect(agent.session.snapshotEvents().some(event => event.type === 'productCompliance/report-published')).toBe(false)
+  })
+
   it.each(['credentials', 'storage', 'flush'] as const)('does not start a job after cancellation during %s admission', async (phase) => {
     const endpoint = await model()
     const path = await root()
@@ -470,7 +529,10 @@ describe('inspection admission and retained evidence', () => {
       if (failure === 'rejects') throw new Error('job admission failed')
       return JobId('no-producer')
     })
-    await expect(ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())).rejects.toThrow(failure === 'rejects' ? 'admission failed' : 'did not start')
+    await expect(ctx.productCompliance.start(agent, {
+      source: { kind: 'links', urls: [productLink] }, userText: `请检测以下商品是否违规：${productLink}`,
+    }, signal())).rejects.toThrow(failure === 'rejects' ? 'admission failed' : 'did not start')
+    expect(agent.session.snapshotEvents().some(event => event.type === 'user/message')).toBe(false)
     const reports = await ctx.productCompliance.list(agent, {})
     expect(reports).toHaveLength(1)
     expect((await ctx.productCompliance.report(agent, { reportId: reports[0]!.reportId }))).toMatchObject({ state: 'failed', error: 'Background task could not be admitted' })

@@ -80,9 +80,11 @@ export async function apply(ctx: Context): Promise<void> {
     const scope = ctx.sessions.scope(sessionId)
     if (scope === undefined) return 'occupied'
     const input = ctx.conversation.input.for(scope)
-    return prefillQuestion(input.state.getSnapshot(), ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot(), text, {
+    const outcome = prefillQuestion(input.state.getSnapshot(), ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot(), text, {
       setDraft: (value) => { input.setDraft(value) }, focus: () => { input.focus() },
     })
+    if (outcome === 'filled') ctx.conversation.toolFocus.set(sessionId, null)
+    return outcome
   }
   ctx.effect(() => ctx.resources.register(reportResource(api)), 'product-compliance: report resource')
   ctx.effect(() => ctx.resources.register(imageResource(api)), 'product-compliance: image resource')
