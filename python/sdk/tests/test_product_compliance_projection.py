@@ -33,6 +33,7 @@ def test_recorded_inspection_inputs_answers_and_reports_retain_all_fields(tmp_pa
     assert [event["type"] for event in native_events] == [
         "productCompliance/report-published", "productCompliance/report-published",
         "productCompliance/model-input", "productCompliance/model-output",
+        "productCompliance/report-published", "productCompliance/report-published",
         "productCompliance/model-input", "productCompliance/model-output",
         "productCompliance/report-published", "productCompliance/report-published",
     ]

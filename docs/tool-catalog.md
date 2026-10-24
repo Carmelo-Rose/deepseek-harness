@@ -65,7 +65,7 @@ This table connects model-visible tool names to the plugin package and service s
 
 ### `product_compliance_check`
 
-检查商品违禁风险。Start a batch from exact Taobao/Tmall links, a user-selected shared-drive folder, or text and attachments already in this Session. MINISO/名创优品 is the allowed house brand; its other content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking started, without promising to repeat the report later, then wait for the completion notice; do not resubmit or busy-poll. For required login, direct the user to open this report and continue verification. Use product_compliance_report only when the user asks a follow-up question. Missing evidence and unchecked content never mean a pass.
+检查商品违禁风险。Start a batch from exact Taobao/Tmall links, a user-selected shared-drive folder, or text and attachments already in this Session. MINISO/名创优品 is the allowed house brand; its other content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking started, without promising to repeat the report later. Completion updates the card without another chat turn; do not resubmit or busy-poll. For required login, direct the user to open this report and continue verification. Use product_compliance_report only when the user asks a follow-up question. Missing evidence and unchecked content never mean a pass.
 
 ```json
 {

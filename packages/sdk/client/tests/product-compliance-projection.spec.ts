@@ -31,6 +31,7 @@ it.each(['current', 'legacy'] as const)('retains %s inspection inputs, raw answe
   expect(nativeEvents.map(event => event.type)).toEqual([
     'productCompliance/report-published', 'productCompliance/report-published',
     'productCompliance/model-input', 'productCompliance/model-output',
+    'productCompliance/report-published', 'productCompliance/report-published',
     'productCompliance/model-input', 'productCompliance/model-output',
     'productCompliance/report-published', 'productCompliance/report-published',
   ])
