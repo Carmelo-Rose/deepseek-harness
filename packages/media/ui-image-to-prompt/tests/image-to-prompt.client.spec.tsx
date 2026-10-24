@@ -86,6 +86,7 @@ const standard = {
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
+  registerActivation: () => () => undefined,
 }
 
 /** Boot the production browser entry through a test-only Loader composition. */
@@ -184,6 +185,7 @@ describe('ImageToPromptChip', () => {
     const submit = vi.fn()
     const setFocus = vi.fn()
     const pickAttachments = vi.fn()
+    let activate: (() => void) | undefined
     function Harness() {
       const [focusedId, setFocusedId] = useState<string | null>(null)
       const props = {
@@ -196,13 +198,16 @@ describe('ImageToPromptChip', () => {
           setFocus(id)
           setFocusedId(id)
         },
+        registerActivation: (callback: () => void) => { activate = callback; return () => { activate = undefined } },
         t,
       } satisfies ImageToPromptChipProps
       return <ImageToPromptChip {...props} />
     }
     render(<Harness />)
 
-    fireEvent.click(screen.getByRole('button', { name: '打开图片反推' }))
+    if (activate === undefined) throw new Error('activation callback not registered')
+    const activation = activate
+    act(() => { activation() })
 
     expect(setDraft).toHaveBeenCalledWith(zh['chip.draft'])
     expect(setFocus).toHaveBeenCalledWith('image-to-prompt')

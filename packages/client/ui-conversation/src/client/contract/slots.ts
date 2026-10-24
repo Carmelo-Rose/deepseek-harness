@@ -73,6 +73,12 @@ export interface PickedAttachments {
 /** Owner values handed to every composer tool-row entry. */
 export interface ComposerToolOwnerProps {
   /**
+   * Bind the chip's ordinary opening gesture to this composer's More menu.
+   * @param activate - synchronous user gesture, including any draft or picker setup.
+   * @returns disposer removing this binding without removing a newer registration.
+   */
+  registerActivation: (activate: () => void) => () => void
+  /**
    * Open the composer's file picker, the same intake the plus menu's
    * attachment row uses. No-ops while the composer refuses attachments
    * (subagent seat, locked bar, busy admission, or no attachment service).
@@ -309,6 +315,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.composer.dock': { kind: 'list'; scope: 'session' }
     /** Compact controls at the left of the composer tool row. */
     'conversation.input.left': { kind: 'list'; scope: 'session'; owner: ComposerToolOwnerProps }
+    /** Single-line shortcut row with user-selected pins and a More menu. */
+    'conversation.input.tools': { kind: 'single'; scope: 'session'; owner: Pick<ComposerToolOwnerProps, 'pickAttachments'> }
     /** Compact controls before the composer submit action. */
     'conversation.input.right': { kind: 'list'; scope: 'session' }
     /** Compact action after the model selector; it can expand across the toolbar while retaining the editor and submit action. */
@@ -557,7 +565,7 @@ export type ComposerBarProps =
   & PropsRenderSlots<
     | 'conversation.input.attachments' | 'conversation.input.overlay'
     | 'conversation.input.permission'
-    | 'conversation.input.left' | 'conversation.input.plan'
+    | 'conversation.input.tools' | 'conversation.input.plan'
     | 'conversation.input.right' | 'conversation.input.model' | 'conversation.input.activity'
     | 'conversation.composer.dock'
   >

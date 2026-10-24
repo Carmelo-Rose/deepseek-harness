@@ -553,9 +553,7 @@ export const InputBar = memo(function InputBar({
             </div>
             {input === undefined || sessionId === undefined
               ? null
-              : <div className={css.toolChips}>
-                {renderSlot('conversation.input.left', { pickAttachments })}
-              </div>}
+              : renderSlot('conversation.input.tools', { pickAttachments })}
           </div>
           <div className={clsx(css.trailing, activity && css.trailingActive)}>
             <div className={css.standardControls} hidden={activity}>

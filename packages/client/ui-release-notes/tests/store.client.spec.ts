@@ -1,7 +1,7 @@
 /** The dialog and changelog share one store and do not reopen a note the user is already reading. */
 import { expect, it } from 'vitest'
 import { createReleaseNotesStore } from '../src/client/store.ts'
-import { promptTarget } from '../src/client/view.ts'
+import { promptTarget, releaseDateFields } from '../src/client/view.ts'
 import type { ReleaseNote } from '../src/types.ts'
 
 const note = { id: '2026-10-14', confirmed: true, features: [], improvements: [], fixes: [] } satisfies ReleaseNote
@@ -26,6 +26,13 @@ it('keeps the first account result and suppresses the prompt while the changelog
   const quiet = createReleaseNotesStore().create()
   quiet.actions.ready(browser, false)
   expect(quiet.getSnapshot().prompt).toBe(false)
+})
+
+it('reads a release date without leading zeros and leaves any other id unread', () => {
+  expect(releaseDateFields('2026-08-09')).toEqual({ year: '2026', month: '8', day: '9' })
+  expect(releaseDateFields('2026-10-21')).toEqual({ year: '2026', month: '10', day: '21' })
+  expect(releaseDateFields('draft')).toBeUndefined()
+  expect(releaseDateFields('2026-10')).toBeUndefined()
 })
 
 it('opens the latest note only after the account scope is ready', () => {

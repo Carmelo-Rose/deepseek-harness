@@ -18,13 +18,11 @@
     - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Turn on generate-image mode": Generate image
-- button "Open video generation": Generate video
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
-- button "Trim spoken pauses"
-- button "Select model, current DeepSeek-V4-Flash"
+- button "More"
+- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - banner:
   - navigation "Session hierarchy": {{workspace}}
@@ -48,8 +46,6 @@
 - textbox "Describe the subject, action, scene, camera movement, and sound…":
   - paragraph: 一只纸飞机穿过云层
 - button "Add"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Switch tool"
 - button "Generate video" [disabled]
 - button "Generation template": General
 - button "Choose video template": Shot illustrations
@@ -58,6 +54,7 @@
 - button "Video duration": 5s
 - button "Reference materials"
 - button "Exit video generation"
+- button "More"
 - button "Send message"
 - menu:
   - region "Video duration":

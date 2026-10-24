@@ -22,9 +22,15 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-21')
+it('ships the confirmed 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-10-22')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-10-22',
+    confirmed: true,
+    features: [item('图片、视频反推提示词升级为千问 Qwen3.8 Omni Flash，理解更准确；日常对话切换到 DeepSeek，响应更快更稳定。', 'Image and video reverse prompting now uses Qwen3.8 Omni Flash for better understanding; everyday conversations now use DeepSeek for faster, more stable responses.')],
+    improvements: [],
+    fixes: [],
+  }, {
     id: '2026-10-21',
     confirmed: true,
     features: [
@@ -109,9 +115,18 @@ it('rejects a notes file that cannot be shown safely', () => {
     notes([{ ...version('2026-10-14'), features: [{ zh: '  ' }] }]),
     notes([{ ...version('2026-10-14'), features: [{ zh: 1 }] }]),
     notes([{ ...version('2026-10-14'), features: [{ zh: '中文', en: 1 }] }]),
+    notes([{ ...version('2026-10-14'), headline: null }]),
+    notes([{ ...version('2026-10-14'), headline: { zh: '  ' } }]),
+    notes([{ ...version('2026-10-14'), headline: { en: 'Title' } }]),
+    notes([{ ...version('2026-10-14'), headline: { zh: '标题', extra: true } }]),
     notes([version('2026-10-14'), version('2026-10-14')]),
   ]
   for (const value of failures) expect(() => parseReleaseNotes(value)).toThrow(/^release notes: /)
   const parsed: ReleaseNote[] = parseReleaseNotes(notes([version('2026-10-14', false)]))
   expect(parsed[0]?.confirmed).toBe(false)
+  expect(parseReleaseNotes(notes([version('2026-10-14')]))[0]?.headline).toBeUndefined()
+  expect(parseReleaseNotes(notes([{ ...version('2026-10-14'), headline: { zh: '标题', en: '  ' } }]))[0]?.headline)
+    .toEqual({ zh: '标题' })
+  expect(parseReleaseNotes(notes([{ ...version('2026-10-14'), headline: { zh: '标题', en: 'Title' } }]))[0]?.headline)
+    .toEqual({ zh: '标题', en: 'Title' })
 })

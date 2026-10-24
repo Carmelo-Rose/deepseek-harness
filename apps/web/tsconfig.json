@@ -38,6 +38,7 @@
     "tests/shortcuts-fixed.e2e.ts",
     "tests/shortcuts.e2e.ts",
     "tests/composer-shortcuts.e2e.ts",
+    "tests/composer-shortcuts-settings.e2e.ts",
     "tests/default-product-isolation.e2e.ts",
     "tests/diff-context.e2e.ts",
     "tests/generate-video-row.e2e.ts",

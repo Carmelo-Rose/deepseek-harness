@@ -23,11 +23,9 @@
     - button "Steer queued message"
 - textbox "Parent session offline; sending is unavailable but you can still stop the run" [disabled]
 - button "Add" [disabled]
-- 'button "Access mode, current: Custom" [disabled]': Custom
 - button "Turn on generate-image mode": Generate image
-- button "Open video generation": Generate video Beta
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
-- button "Trim spoken pauses"
+- button "More"
 - button "Stop generating"
 - button "Send message" [disabled]

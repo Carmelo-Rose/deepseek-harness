@@ -5,7 +5,7 @@
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, parse, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -18,6 +18,14 @@ import {
   targetInsideProgramRoots,
   workspaceOverlapsProgram,
 } from '@deepseek-ai/dsh-sandbox'
+
+// Predicates compare with the host separator, and a volume root canonicalizes to
+// the host's root spelling, so lexical fixtures start at this volume's root.
+const fixtureRoot = parse(process.cwd()).root
+
+function fixturePath(...parts: string[]): string {
+  return join(fixtureRoot, ...parts)
+}
 
 const scratch: string[] = []
 afterEach(() => {
@@ -140,35 +148,35 @@ describe('discoverProgramRoots', () => {
 })
 
 describe('program path predicates', () => {
-  const roots = ['/opt/dsh', '/opt/dsh/node_modules/@deepseek-ai/dsh-sandbox']
+  const roots = [fixturePath('opt', 'dsh'), fixturePath('opt', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-sandbox')]
 
   it('treats a program directory and its children as inside, and rejects a prefix sibling', () => {
-    expect(isPathInsideProgram('/opt/dsh', roots)).toBe(true)
-    expect(isPathInsideProgram('/opt/dsh/packages/sandbox/src/index.ts', roots)).toBe(true)
-    expect(isPathInsideProgram('/opt/dsh-extra/file', roots)).toBe(false)
-    expect(isPathInsideProgram('/opt/dsh/node_modules/@deepseek-ai/dsh-sandbox/lib/index.js', roots)).toBe(true)
-    expect(isPathInsideProgram('/tmp/project', [])).toBe(false)
+    expect(isPathInsideProgram(fixturePath('opt', 'dsh'), roots)).toBe(true)
+    expect(isPathInsideProgram(fixturePath('opt', 'dsh', 'packages', 'sandbox', 'src', 'index.ts'), roots)).toBe(true)
+    expect(isPathInsideProgram(fixturePath('opt', 'dsh-extra', 'file'), roots)).toBe(false)
+    expect(isPathInsideProgram(fixturePath('opt', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-sandbox', 'lib', 'index.js'), roots)).toBe(true)
+    expect(isPathInsideProgram(fixturePath('tmp', 'project'), [])).toBe(false)
   })
 
   it('reports overlap in either direction and lists only strict descendants', () => {
-    expect(workspaceOverlapsProgram('/opt/dsh/packages', roots)).toBe(true)
-    expect(workspaceOverlapsProgram('/opt', roots)).toBe(true)
-    expect(workspaceOverlapsProgram('/opt/dsh', roots)).toBe(true)
-    expect(workspaceOverlapsProgram('/var/project', roots)).toBe(false)
-    expect(programRootsStrictlyInside('/opt/dsh', roots)).toEqual(['/opt/dsh/node_modules/@deepseek-ai/dsh-sandbox'])
-    expect(programRootsStrictlyInside('/opt/dsh/node_modules/@deepseek-ai/dsh-sandbox', roots)).toEqual([])
-    expect(programRootsStrictlyInside('/', roots)).toEqual(roots)
+    expect(workspaceOverlapsProgram(fixturePath('opt', 'dsh', 'packages'), roots)).toBe(true)
+    expect(workspaceOverlapsProgram(fixturePath('opt'), roots)).toBe(true)
+    expect(workspaceOverlapsProgram(fixturePath('opt', 'dsh'), roots)).toBe(true)
+    expect(workspaceOverlapsProgram(fixturePath('var', 'project'), roots)).toBe(false)
+    expect(programRootsStrictlyInside(fixturePath('opt', 'dsh'), roots)).toEqual([fixturePath('opt', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-sandbox')])
+    expect(programRootsStrictlyInside(fixturePath('opt', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-sandbox'), roots)).toEqual([])
+    expect(programRootsStrictlyInside(fixtureRoot, roots)).toEqual(roots)
   })
 
   it('folds case on Windows and does not treat a differently cased root as its own child', () => {
     const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     try {
-      const roots = ['/opt/dsh', '/opt/dsh/node_modules/@deepseek-ai/dsh-sandbox']
-      expect(isPathInsideProgram('/OPT/DSH/file', roots)).toBe(true)
-      expect(isPathInsideProgram('/OPT/DSH-extra/file', roots)).toBe(false)
-      expect(workspaceOverlapsProgram('/OPT', roots)).toBe(true)
-      expect(programRootsStrictlyInside('/OPT/DSH', roots)).toEqual(['/opt/dsh/node_modules/@deepseek-ai/dsh-sandbox'])
-      expect(programRootsStrictlyInside('/opt/dsh', ['/OPT/DSH'])).toEqual([])
+      const roots = [fixturePath('opt', 'dsh'), fixturePath('opt', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-sandbox')]
+      expect(isPathInsideProgram(fixturePath('OPT', 'DSH', 'file'), roots)).toBe(true)
+      expect(isPathInsideProgram(fixturePath('OPT', 'DSH-extra', 'file'), roots)).toBe(false)
+      expect(workspaceOverlapsProgram(fixturePath('OPT'), roots)).toBe(true)
+      expect(programRootsStrictlyInside(fixturePath('OPT', 'DSH'), roots)).toEqual([fixturePath('opt', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-sandbox')])
+      expect(programRootsStrictlyInside(fixturePath('opt', 'dsh'), [fixturePath('OPT', 'DSH')])).toEqual([])
     } finally {
       platform.mockRestore()
     }
@@ -176,60 +184,61 @@ describe('program path predicates', () => {
 })
 
 describe('collapsed program roots', () => {
-  const store = '/proj/node_modules/.pnpm'
+  const store = fixturePath('proj', 'node_modules', '.pnpm')
+  const packageA = join(store, 'a', 'node_modules', '@deepseek-ai', 'dsh-a')
   const packages = [
-    `${store}/a/node_modules/@deepseek-ai/dsh-a`,
-    `${store}/b/node_modules/@deepseek-ai/dsh-b`,
-    `${store}/c/node_modules/@deepseek-ai/dsh-c`,
+    packageA,
+    join(store, 'b', 'node_modules', '@deepseek-ai', 'dsh-b'),
+    join(store, 'c', 'node_modules', '@deepseek-ai', 'dsh-c'),
   ]
-  const scope = '/proj/node_modules/@deepseek-ai'
-  const external = '/store/dsh-sandbox'
+  const scope = fixturePath('proj', 'node_modules', '@deepseek-ai')
+  const external = fixturePath('store', 'dsh-sandbox')
 
   it('merges one .pnpm store, drops nested roots, and still covers every original package', () => {
     const realpath = vi.spyOn(realpathSync, 'native')
-    const collapsed = collapseProgramRoots([...packages, `${scope}/dsh-a`, scope, external, `${store}/a/node_modules/@deepseek-ai/dsh-a`])
+    const collapsed = collapseProgramRoots([...packages, join(scope, 'dsh-a'), scope, external, packageA])
     expect(realpath).not.toHaveBeenCalled()
     realpath.mockRestore()
     expect(collapsed).toEqual([store, scope, external])
     for (const root of packages) {
-      expect(isLexicallyInsideProgram(`${root}/src/index.js`, collapsed)).toBe(true)
+      expect(isLexicallyInsideProgram(join(root, 'src', 'index.js'), collapsed)).toBe(true)
     }
-    expect(isLexicallyInsideProgram(`${scope}/dsh-a/src/index.js`, collapsed)).toBe(true)
-    expect(isLexicallyInsideProgram(`${external}/src/index.js`, collapsed)).toBe(true)
-    expect(isLexicallyInsideProgram('/proj/node_modules/.pnpm-extra/file', collapsed)).toBe(false)
-    expect(isLexicallyInsideProgram('/elsewhere/file', collapsed)).toBe(false)
+    expect(isLexicallyInsideProgram(join(scope, 'dsh-a', 'src', 'index.js'), collapsed)).toBe(true)
+    expect(isLexicallyInsideProgram(join(external, 'src', 'index.js'), collapsed)).toBe(true)
+    expect(isLexicallyInsideProgram(fixturePath('proj', 'node_modules', '.pnpm-extra', 'file'), collapsed)).toBe(false)
+    expect(isLexicallyInsideProgram(fixturePath('elsewhere', 'file'), collapsed)).toBe(false)
   })
 
   it('keeps distinct .pnpm stores and does not stat while comparing prefixes', async () => {
-    const other = '/other/node_modules/.pnpm'
-    const collapsed = collapseProgramRoots([`${store}/a/dsh-a`, `${other}/b/dsh-b`])
+    const other = fixturePath('other', 'node_modules', '.pnpm')
+    const collapsed = collapseProgramRoots([join(store, 'a', 'dsh-a'), join(other, 'b', 'dsh-b')])
     expect(collapsed).toEqual([store, other])
     const sameDirectory = vi.fn(async (_targetKey: string, _root: string) => false)
-    await expect(targetInsideProgramRoots(`${packages[0]}/src/index.js`, packages, sameDirectory)).resolves.toBe(true)
+    await expect(targetInsideProgramRoots(join(packageA, 'src', 'index.js'), packages, sameDirectory)).resolves.toBe(true)
     expect(sameDirectory).not.toHaveBeenCalled()
     sameDirectory.mockResolvedValue(false)
-    await expect(targetInsideProgramRoots('/elsewhere/file', packages, sameDirectory)).resolves.toBe(false)
+    await expect(targetInsideProgramRoots(fixturePath('elsewhere', 'file'), packages, sameDirectory)).resolves.toBe(false)
     expect(sameDirectory).toHaveBeenCalledTimes(1)
     sameDirectory.mockReset()
     sameDirectory.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-    await expect(targetInsideProgramRoots('/elsewhere/file', [external, '/opt/other'], sameDirectory)).resolves.toBe(true)
+    await expect(targetInsideProgramRoots(fixturePath('elsewhere', 'file'), [external, fixturePath('opt', 'other')], sameDirectory)).resolves.toBe(true)
     expect(sameDirectory).toHaveBeenCalledTimes(2)
-    await expect(targetInsideProgramRoots('/elsewhere/file', [], sameDirectory)).resolves.toBe(false)
+    await expect(targetInsideProgramRoots(fixturePath('elsewhere', 'file'), [], sameDirectory)).resolves.toBe(false)
   })
 
   it('folds a .pnpm store on Windows, including a differently cased copy', () => {
     const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     try {
-      const upper = '/PROJ/node_modules/.PNPM'
+      const upper = fixturePath('PROJ', 'node_modules', '.PNPM')
       const collapsed = collapseProgramRoots([
-        `${upper}/a/node_modules/@deepseek-ai/dsh-a`,
-        '/proj/node_modules/.pnpm/b/dsh-b',
-        '/PROJ/node_modules/@deepseek-ai',
-        '/proj/node_modules/@deepseek-ai/dsh-a',
+        join(upper, 'a', 'node_modules', '@deepseek-ai', 'dsh-a'),
+        fixturePath('proj', 'node_modules', '.pnpm', 'b', 'dsh-b'),
+        fixturePath('PROJ', 'node_modules', '@deepseek-ai'),
+        fixturePath('proj', 'node_modules', '@deepseek-ai', 'dsh-a'),
       ])
-      expect(collapsed).toEqual([upper, '/PROJ/node_modules/@deepseek-ai'])
-      expect(isLexicallyInsideProgram('/proj/node_modules/.pnpm/a/file', collapsed)).toBe(true)
-      expect(isLexicallyInsideProgram('/proj/node_modules/.pnpm-extra/file', collapsed)).toBe(false)
+      expect(collapsed).toEqual([upper, fixturePath('PROJ', 'node_modules', '@deepseek-ai')])
+      expect(isLexicallyInsideProgram(fixturePath('proj', 'node_modules', '.pnpm', 'a', 'file'), collapsed)).toBe(true)
+      expect(isLexicallyInsideProgram(fixturePath('proj', 'node_modules', '.pnpm-extra', 'file'), collapsed)).toBe(false)
     } finally {
       platform.mockRestore()
     }

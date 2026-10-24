@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IconFunnelOutlineRegular, Menu, ModeChip, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -30,7 +30,7 @@ export type DewuSourcingChipProps =
 
 /** Composer entry for mixed 1688 catalog and direct-product sourcing. */
 export function DewuSourcingChip({
-  inputActions, useInput, useToolFocus, setFocus, setPlaceholder, registerSubmitInterceptor, t,
+  inputActions, useInput, useToolFocus, setFocus, setPlaceholder, registerSubmitInterceptor, registerActivation, t,
 }: DewuSourcingChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === DEWU_SOURCING_TOOL_ID
@@ -38,6 +38,9 @@ export function DewuSourcingChip({
   const summary = useMemo(() => parseDewuSourcingSources(draft), [draft])
   const [summaryOpen, setSummaryOpen] = useState(false)
   const previousPrompt = useRef<string | null>(null)
+  const activate = useCallback(() => { setFocus(DEWU_SOURCING_TOOL_ID) }, [setFocus])
+
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   const prompt = summary.catalogs.length === 0
     ? t('prompt.products')
@@ -82,7 +85,7 @@ export function DewuSourcingChip({
           label={t('chip.open.aria')}
           icon={<IconFunnelOutlineRegular size={14} />}
           tag={t('chip.beta')}
-          onClick={() => { setFocus(DEWU_SOURCING_TOOL_ID) }}
+          onClick={activate}
         >
           {t('chip.label')}
         </ModeChip.Segment>

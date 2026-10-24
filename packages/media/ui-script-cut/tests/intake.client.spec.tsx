@@ -81,11 +81,13 @@ function mountChip(attachmentIds: string[] = []): {
   setFocus: ReturnType<typeof vi.fn>
   pickAttachments: ReturnType<typeof vi.fn>
   focusInput: ReturnType<typeof vi.fn>
+  activate: () => void
 } {
   const setDraft = vi.fn()
   const setFocus = vi.fn()
   const pickAttachments = vi.fn()
   const focusInput = vi.fn()
+  let activate: (() => void) | undefined
   function Harness() {
     const [focusedId, setFocusedId] = useState<string | null>(null)
     const props = {
@@ -100,19 +102,22 @@ function mountChip(attachmentIds: string[] = []): {
         setFocus(id)
         setFocusedId(id)
       },
+      registerActivation: (callback: () => void) => { activate = callback; return () => { activate = undefined } },
       t,
     } satisfies Parameters<typeof Intake>[0]
     return <Intake {...props} />
   }
   render(<Harness />)
-  return { setDraft, setFocus, pickAttachments, focusInput }
+  if (activate === undefined) throw new Error('activation callback not registered')
+  return { setDraft, setFocus, pickAttachments, focusInput, activate }
 }
 
 describe('Intake activate', () => {
   it('writes a trim-only request, opens the picker and focuses the composer', () => {
-    const { setDraft, setFocus, pickAttachments, focusInput } = mountChip()
+    const { setDraft, setFocus, pickAttachments, focusInput, activate } = mountChip()
 
-    fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
+    const activation = activate
+    act(() => { activation() })
 
     expect(setFocus).toHaveBeenCalledWith('script-cut')
     expect(setDraft).toHaveBeenCalledWith(zh['chip.draft.trim'])
@@ -171,6 +176,7 @@ describe('Intake exit', () => {
         useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
         useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
         setFocus: (id: string | null) => { setFocusedId(id) },
+        registerActivation: () => () => undefined,
         t,
       } satisfies Parameters<typeof Intake>[0]
       return <>

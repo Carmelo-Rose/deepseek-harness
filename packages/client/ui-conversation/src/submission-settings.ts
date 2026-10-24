@@ -19,12 +19,15 @@ export const DEFAULT_BUSY_ENTER_BEHAVIOR: BusyEnterBehavior = 'queue'
 
 /** Durable conversation section shared by the Host schema and the browser scope. */
 export interface ConversationSettings {
+  /** Composer shortcuts kept in the input row; an empty array keeps every tool in More. */
+  pinnedToolIds: string[]
   /** Delivery mode for plain Enter while the addressed agent is busy. */
   busyEnter: BusyEnterBehavior
 }
 
 /** Durable conversation schema; also the wire envelope the browser scope validates against. */
 export const ConversationSettingsFields = {
+  pinnedToolIds: z.array(z.string()).default([]),
   [BUSY_ENTER_FIELD]: z.union([...BUSY_ENTER_BEHAVIORS]).default(DEFAULT_BUSY_ENTER_BEHAVIOR),
 }
 

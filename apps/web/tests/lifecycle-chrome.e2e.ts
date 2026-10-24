@@ -240,9 +240,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
         document.body.append(probe)
         const actual = getComputedStyle(element)
         const reference = getComputedStyle(probe)
-        // The sibling access-mode trigger: the chip shares its corner
-        // curvature (the theme's superellipse, not a circular capsule).
-        const accessMode = document.querySelector('button[aria-label^="Access mode"]')
+        // Web does not mount the access-mode chip. The plan chip still takes
+        // the theme corner token (superellipse(1.5) where corner-shape exists).
+        probe.style.cornerShape = 'var(--dsw-corner-shape)'
         const result = {
           color: actual.color,
           backgroundColor: actual.backgroundColor,
@@ -252,7 +252,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
           fontSize: actual.fontSize,
           referenceColor: reference.color,
           referenceBackgroundColor: reference.backgroundColor,
-          siblingCornerShape: accessMode === null ? null : getComputedStyle(accessMode).getPropertyValue('corner-shape'),
+          referenceCornerShape: reference.getPropertyValue('corner-shape'),
         }
         probe.remove()
         return result
@@ -263,8 +263,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       // Half the 28px height, the compact Button geometry, under the theme's
       // corner curvature; a 999px pill would need the circular opt-out.
       expect(planStyle.borderRadius).toBe('8px')
-      expect(planStyle.siblingCornerShape).not.toBeNull()
-      expect(planStyle.cornerShape).toBe(planStyle.siblingCornerShape)
+      expect(planStyle.cornerShape).toBe('superellipse(1.5)')
+      expect(planStyle.cornerShape).toBe(planStyle.referenceCornerShape)
       expect(planStyle.fontSize).toBe('13px')
       await planButton.click()
       await expect.poll(() => planButton.count()).toBe(0)

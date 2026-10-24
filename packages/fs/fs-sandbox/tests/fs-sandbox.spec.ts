@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, parse } from 'node:path'
+import { dirname, join, parse } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { FsError, FsTargetKey } from '@deepseek-ai/dsh-fs'
 import type { FsTarget } from '@deepseek-ai/dsh-fs'
@@ -241,7 +241,9 @@ describe('the program directory', () => {
     const program = programRoots()[0]
     if (program === undefined) throw new Error('program directory was not discovered')
     const denied = join(program, '.dsh-program-dir-ancestor-probe')
-    const siblingParent = outsideTempWorkspaceParent()
+    // The workspace root below is the volume root, so the sibling must share the
+    // program's volume (a temp-area sibling on another drive would be outside it).
+    const siblingParent = dirname(program)
     const sibling = await mkdtemp(join(siblingParent, '.dsh-fssbx-sibling-'))
     try {
       await expect(fs.writeText(await target(denied), 'x', undefined, undefined, {

@@ -194,6 +194,7 @@ function renderChip(over: ChipOverrides = {}) {
         setFocus(id)
         setFocusedId(id)
       },
+      registerActivation: () => () => undefined,
       t: dictionary === undefined ? t : translator(dictionary),
     } satisfies ProductPipelineChipProps
     return <ProductPipelineChip {...props} />

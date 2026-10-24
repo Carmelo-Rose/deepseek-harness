@@ -1,5 +1,5 @@
 /** Composer video controls and submission validation. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconVideoGenerateOutlineRegular, IconFollowsystemOutlineRegular, IconPaperclipOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -26,7 +26,7 @@ export type VideoChipProps = PropsRuntime<'conversation.input.left'>
 
 /** Select generation parameters while preserving the user's editable prompt. */
 export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceholder,
-  registerSubmitInterceptor, imageCount, send, remake, t, useInput, inputActions, pickAttachments }: VideoChipProps) {
+  registerSubmitInterceptor, registerActivation, imageCount, send, remake, t, useInput, inputActions, pickAttachments }: VideoChipProps) {
   const focus = useToolFocus(value => value)
   const active = focus === VIDEO_TOOL_ID
   const settings = useStore(value => value)
@@ -34,6 +34,9 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const current = useRef({ active, settings })
   current.current = { active, settings }
   const [open, setOpen] = useState<'template' | 'templates' | 'aspectRatio' | 'resolution' | 'duration' | 'references' | null>(null)
+  const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
+
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   useEffect(() => {
     if (!active) return
@@ -67,7 +70,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   if (!active) return (
     <ModeChip>
       <ModeChip.Segment kind="identity" label={t('composer.open')} icon={<IconVideoGenerateOutlineRegular size={14} />}
-        tag={t('composer.beta')} onClick={() => { setFocus(VIDEO_TOOL_ID) }}>{t('chip.label')}</ModeChip.Segment>
+        tag={t('composer.beta')} onClick={activate}>{t('chip.label')}</ModeChip.Segment>
     </ModeChip>
   )
 

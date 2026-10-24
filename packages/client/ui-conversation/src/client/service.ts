@@ -355,7 +355,7 @@ export class ConversationController extends Service implements IConversation {
 
   /** @inheritdoc */
   composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]> {
-    this.toolRoster ??= composerToolRoster(this.ctx.slots)
+    this.toolRoster ??= composerToolRoster(this.ctx.slots, this.ctx.locale)
     return this.toolRoster
   }
 

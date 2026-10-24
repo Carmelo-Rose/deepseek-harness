@@ -18,11 +18,11 @@
   en: 7bea567207cd7e00
   zh: ffc050b05f07ba7f
 /deepseek-ai-dsh-system-prompt/use-this-package/configure-the-prompt:
-  en: 87e28893e6cf58d7
-  zh: 06f476b38c4d2038
+  en: ce29c5f3eaa57d1e
+  zh: 3ff7be7352524ef0
 /deepseek-ai-dsh-system-prompt/use-this-package/contribute-a-prompt-section:
-  en: 165fecb5329b00b6
-  zh: a7c595d1787916c9
+  en: 4746782d378e3d97
+  zh: 12c6826f6f2a3daf
 /deepseek-ai-dsh-system-prompt/use-this-package/contribute-a-prompt-variable:
   en: b3e4c9b4ced59488
   zh: d80c791e72bd5821
@@ -36,8 +36,8 @@
   en: ce7e776e9d516bdb
   zh: 59d2751743db7795
 /deepseek-ai-dsh-system-prompt/understand-the-implementation/design-concept:
-  en: c91963b89a866fed
-  zh: ef9ef4940145778f
+  en: 149d4cfe978a24c0
+  zh: 23f877f116e61160
 /deepseek-ai-dsh-system-prompt/understand-the-implementation/source-map:
   en: d9575bcb07a1145b
   zh: 0f1a388780d055b1
@@ -57,8 +57,11 @@
   en: cf78b9dd5596495f
   zh: bd44560f8c2435e8
 /deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees:
-  en: 0aaabee3a9883eea
-  zh: 13e6ead5b455fa30
+  en: 741a172971c9e0c3
+  zh: 0b85f2aed3947419
+/deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees/answer-style:
+  en: 95f410aa212cca81
+  zh: 8ca8833df7e51b77
 /deepseek-ai-dsh-system-prompt/model-experience/system-prompt/what-the-model-sees/harness-identity:
   en: 40effd71cb503319
   zh: 9969356237a4f398

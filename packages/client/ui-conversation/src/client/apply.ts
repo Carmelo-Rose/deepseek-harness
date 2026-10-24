@@ -43,6 +43,13 @@ import { ConversationPanel } from './skeleton/ConversationPanel.tsx'
 import { ConversationHeader } from './skeleton/ConversationHeader.tsx'
 import { ConversationSession, ConversationSessionHeader } from './skeleton/ConversationSession.tsx'
 import { InputBar } from './skeleton/InputBar.tsx'
+import { ComposerTools } from './skeleton/ComposerTools.tsx'
+import type { ComposerToolsInjected } from './skeleton/ComposerTools.tsx'
+import { ComposerToolPreferences } from './composer/tool-preferences.ts'
+import { ToolShortcutsSection } from './settings/ToolShortcutsSection.tsx'
+import type { ToolShortcutsInjected } from './settings/ToolShortcutsSection.tsx'
+import { ToolShortcutsNotice } from './settings/ToolShortcutsNotice.tsx'
+import type { ToolShortcutsNoticeInjected } from './settings/ToolShortcutsNotice.tsx'
 import { todoDockEntry } from './skeleton/TodoPanel.tsx'
 import { installStopShortcut } from './stop-shortcut.ts'
 import { TRAJECTORY_VIEW_ID, resolveActiveView } from './view-selection.ts'
@@ -221,6 +228,24 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   )
 
   ctx.effect(() => () => { submissionPolicy.dispose() })
+  const toolPreferences = new ComposerToolPreferences(ctx.configForms.get<ConversationSettings>(CONVERSATION_SETTINGS_NAMESPACE))
+  ctx.effect(() => () => { toolPreferences.dispose() })
+  ctx.slots.inject('settings.section', () => slots.register({
+    name: 'settings.section', id: 'shortcuts', order: 5, locale: NS,
+    label: () => t('shortcuts.title'),
+    inject: (): ToolShortcutsInjected => ({
+      hooks: { preference: toolPreferences.snapshot, tools: concreteConversation(ctx).composerToolRoster() },
+      setPinned: (id, enabled) => { void toolPreferences.setPinned(id, enabled) },
+      reset: () => { void toolPreferences.reset() },
+    }),
+  }, ToolShortcutsSection))
+  ctx.slots.inject('shell.overlay', () => slots.register({
+    name: 'shell.overlay', id: 'composer-shortcuts-notice', locale: NS,
+    inject: (): ToolShortcutsNoticeInjected => ({
+      hooks: { notice: toolPreferences.notices },
+      clear: (sequence) => { toolPreferences.clearNotice(sequence) },
+    }),
+  }, ToolShortcutsNotice))
 
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item',
@@ -484,7 +509,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
       'conversation.input.overlay': { kind: 'list', scope: 'session' },
       'conversation.input.permission': { kind: 'single', scope: 'session' },
-      'conversation.input.left': { kind: 'list', scope: 'session' },
+      'conversation.input.tools': { kind: 'single', scope: 'session' },
       'conversation.input.plan': { kind: 'single', scope: 'session' },
       'conversation.input.right': { kind: 'list', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
@@ -605,6 +630,17 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     yield registerHeader()
     yield registerSessionHeader()
     yield registerComposerBar()
+    yield slots.register({
+      name: 'conversation.input.tools', locale: NS,
+      children: { 'conversation.input.left': { kind: 'list', scope: 'session' } },
+      inject: (sessionId: SessionId): ComposerToolsInjected => ({
+        hooks: {
+          tools: concreteConversation(ctx).composerToolRoster(),
+          preference: toolPreferences.snapshot,
+          toolFocus: concreteConversation(ctx).toolFocus.storeFor(sessionId),
+        },
+      }),
+    }, ComposerTools)
   })
 
   ctx.plugin(ConversationController, {
