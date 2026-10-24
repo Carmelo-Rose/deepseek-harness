@@ -102,6 +102,14 @@ describe('product_compliance_check is HMR-safe', () => {
 })
 
 describe('product_compliance_report saved output', () => {
+  it('retains report and product failure reasons without exposing recognition cache payloads', async () => {
+    inspection.report.mockResolvedValue({ ...savedReport([{ ...product(1, []), state: 'failed', error: '图片识别服务暂不可用', retryable: true }]),
+      state: 'failed', error: '检测尚未完成' })
+    const output = projection(await execute('product_compliance_report', { reportId: REPORT }))
+    expect(output.value).toMatchObject({ error: '检测尚未完成', products: [{ error: '图片识别服务暂不可用', retryable: true }] })
+    expect(output.text).not.toContain('recognition')
+  })
+
   it('omits an oversized product while retaining its total count', async () => {
     inspection.report.mockResolvedValue(savedReport([{ ...product(1, []), name: '商品'.repeat(2000) }]))
     const output = projection(await execute('product_compliance_report', { reportId: REPORT }))

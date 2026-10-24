@@ -22,10 +22,16 @@ export interface ComplianceUpload {
   readonly relativePath: string
   readonly part?: CompliancePart | undefined
 }
+/** Operator-confirmed product membership before ZIP expansion. */
+export interface ComplianceMaterialGroup {
+  readonly name: string
+  readonly paths: readonly string[]
+  readonly text?: string | undefined
+}
 /** A source selected for one batch. Host absolute paths are never accepted. */
 export type ComplianceSource =
   | { readonly kind: 'links'; readonly urls: readonly string[] }
-  | { readonly kind: 'materials'; readonly files: readonly ComplianceUpload[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping }
+  | { readonly kind: 'materials'; readonly files: readonly ComplianceUpload[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping; readonly groups?: readonly ComplianceMaterialGroup[] | undefined }
   | { readonly kind: 'session'; readonly attachmentIds: readonly AttachmentId[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping }
   | { readonly kind: 'drive'; readonly rootId: string; readonly relativePath: string; readonly grouping: ComplianceGrouping }
 /** Start one inspection using the receiving Agent's Session. */
@@ -37,6 +43,8 @@ export interface ComplianceStartRequest {
 }
 /** Read, cancel, or continue a report owned by the receiving Session. */
 export interface ComplianceReportRequest { readonly reportId: ComplianceReportId }
+/** Continue eligible unfinished inspection for one product or the whole report. */
+export interface ComplianceResumeRequest extends ComplianceReportRequest { readonly productId?: ComplianceProductId | undefined }
 /** Narrow an existing report without submitting another model call. */
 export interface ComplianceQueryRequest extends ComplianceReportRequest {
   readonly productId?: ComplianceProductId | undefined
@@ -69,6 +77,19 @@ export interface ComplianceAsset {
 export type ComplianceFindingStatus = 'issue' | 'suspected' | 'needs-evidence' | 'unchecked'
 /** Coordinates on the orientation-corrected original image, in pixels. */
 export interface ComplianceBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+/** Recognition evidence admitted separately from shop and platform content. */
+export interface ComplianceRecognition {
+  readonly key: string
+  readonly assetId: ComplianceAssetId
+  readonly text: string
+  readonly observations: readonly {
+    readonly kind: 'brand' | 'logo' | 'person' | 'layout' | 'text' | 'other'
+    readonly scope: 'product' | 'shop' | 'platform' | 'uncertain'
+    readonly description: string
+    readonly box?: ComplianceBox | undefined
+  }[]
+  readonly uncertain: boolean
+}
 /** One traceable business-rule observation. */
 export interface ComplianceFinding {
   readonly id: string
@@ -81,6 +102,8 @@ export interface ComplianceFinding {
     readonly quote: string
     readonly location: string
     readonly box?: ComplianceBox | undefined
+    /** Additional grounded statements needed to reproduce a parameter comparison. */
+    readonly related?: readonly { readonly assetId: ComplianceAssetId; readonly quote: string; readonly location: string }[] | undefined
   }
 }
 /** What was actually obtained for one required product section. */
@@ -99,6 +122,10 @@ export interface ComplianceProduct {
   readonly coverage: readonly ComplianceCoverage[]
   readonly findings: readonly ComplianceFinding[]
   readonly error?: string | undefined
+  /** Successful image recognition retained for safe partial retries; absent in earlier reports. */
+  readonly recognition?: readonly ComplianceRecognition[] | undefined
+  /** Whether another model attempt can recover missing inspection; absent means legacy progress is unknown. */
+  readonly retryable?: boolean | undefined
 }
 /** Versioned durable report; all reads require matching Session ownership. */
 export interface ComplianceReport {
@@ -174,6 +201,10 @@ export interface CompliancePublishedItem {
   readonly issues: number
   /** Uncertain findings, excluding empty internal-record placeholders. */
   readonly confirm: number
+  /** Conservative minimum of unchecked findings, unavailable assets or incomplete sections; absent in earlier publications. */
+  readonly unchecked?: number
+  /** Whether the product has work eligible for a targeted continuation. */
+  readonly retryable?: boolean
   /** Operator-facing collection or inspection failure. */
   readonly reason?: string
 }
@@ -187,6 +218,8 @@ export interface CompliancePublished {
   readonly issues?: number
   /** Findings an operator must confirm, excluding the fixed internal-record placeholders. */
   readonly confirm?: number
+  /** Sum of per-product conservative unchecked minimums; absent in earlier publications. */
+  readonly unchecked?: number
   /** Products that could not be inspected. */
   readonly failedProducts?: number
   /** Operator-facing cause of the first failure. */

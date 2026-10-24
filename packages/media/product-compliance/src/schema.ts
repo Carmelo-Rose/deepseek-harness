@@ -19,7 +19,10 @@ const source: z.ZodType<ComplianceSource> = z.discriminatedUnion('kind', [
       receiptId: z.string().min(1).transform(value => value as FileUploadReceiptId), relativePath: z.string().min(1), part: part.optional(),
     }).strict()),
     text: z.string().optional(), name: z.string().optional(), grouping: z.enum(['single', 'subfolders']),
-  }).strict(),
+    groups: z.array(z.object({ name: z.string().trim().min(1), paths: z.array(z.string().min(1)), text: z.string().optional() }).strict()
+      .refine(group => group.paths.length > 0 || (group.text?.trim().length ?? 0) > 0, 'Product group is empty')).min(1).optional(),
+  }).strict().refine(value => value.groups === undefined || value.grouping === 'single' && value.text === undefined && value.name === undefined,
+    'Explicit groups require single grouping and group-owned names and text'),
   z.object({
     kind: z.literal('session'), attachmentIds: z.array(z.string().min(1).transform(value => value as AttachmentId)),
     text: z.string().optional(), name: z.string().optional(), grouping: z.enum(['single', 'subfolders']),
@@ -62,8 +65,16 @@ export const complianceReportSchema: z.ZodType<ComplianceReport> = z.object({
         assetId: z.string().transform(value => value as ComplianceAssetId).optional(), quote: z.string(), location: z.string(),
         box: z.object({ x: z.number().nonnegative(), y: z.number().nonnegative(),
           width: z.number().positive(), height: z.number().positive() }).strict().optional(),
+        related: z.array(z.object({ assetId: z.string().transform(value => value as ComplianceAssetId), quote: z.string(), location: z.string() }).strict()).optional(),
       }).strict(),
-    }).strict()), error: z.string().optional(),
+    }).strict()), error: z.string().optional(), retryable: z.boolean().optional(),
+    recognition: z.array(z.object({
+      key: z.string(), assetId: z.string().transform(value => value as ComplianceAssetId), text: z.string(), uncertain: z.boolean(),
+      observations: z.array(z.object({ kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']),
+        scope: z.enum(['product', 'shop', 'platform', 'uncertain']), description: z.string(),
+        box: z.object({ x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive() }).strict().optional(),
+      }).strict()),
+    }).strict()).optional(),
   }).strict()),
 }).strict()
 

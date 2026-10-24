@@ -8,6 +8,7 @@ import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/cl
 import { ComplianceActionError, type ComplianceApi } from '../src/client/api.ts'
 import { COMPLIANCE_USER_PROMPT_PREFIX, complianceDraft, complianceSource, routeComplianceDraft } from '../src/client/prompt.ts'
 import { submitCompliance, type ComplianceSubmissionActions } from '../src/client/submission.ts'
+import { complianceMaterials } from '../src/client/grouping.ts'
 import { REPORT, SESSION, capabilities, makeApi, t } from './fixtures.client.ts'
 
 const FIRST = 'draft-first' as DraftAttachmentId
@@ -50,7 +51,7 @@ function harness(overrides: Partial<ComplianceSubmissionActions> = {}) {
     t,
     ...overrides,
   }
-  return { actions, api, releaseAttachment, openReport }
+  return { actions, api: actions.api, releaseAttachment, openReport }
 }
 
 describe('direct input routing', () => {
@@ -82,6 +83,22 @@ describe('direct input routing', () => {
 })
 
 describe('direct compliance submission', () => {
+  it('submits reviewed product groups over the exact uploaded paths without duplicating copied text', async () => {
+    const attachments = [fileAttachment(FIRST, new File(['a'], 'a.zip')), fileAttachment(SECOND, new File(['b'], 'b.txt'))]
+    const { actions, api } = harness({ resolveAttachments: () => attachments,
+      serializeAttachments: vi.fn(async () => ({ attachments: [
+        { type: 'file' as const, receiptId: 'zip' as FileUploadReceiptId },
+        { type: 'file' as const, receiptId: 'text' as FileUploadReceiptId },
+      ] })) })
+    const groups = [{ name: '商品 A', paths: ['a.zip'], text: '商品 A 文案' }, { name: '商品 B', paths: ['b.txt'] }]
+    await expect(submitCompliance(send('商品 A 文案', [FIRST, SECOND]), actions, { materials: complianceMaterials(attachments), groups }))
+      .resolves.toEqual({ kind: 'success' })
+    expect(api.start).toHaveBeenCalledWith(SESSION, { userText: '商品 A 文案', source: {
+      kind: 'materials', grouping: 'single', groups, files: [
+        { receiptId: 'zip', relativePath: 'a.zip' }, { receiptId: 'text', relativePath: 'b.txt' },
+      ],
+    } }, expect.any(AbortSignal))
+  })
   it('submits every extracted link without serializing attachments', async () => {
     const { actions, api, releaseAttachment, openReport } = harness()
     await expect(submitCompliance(send(`${COMPLIANCE_USER_PROMPT_PREFIX}\n${TAOBAO}\n${TMALL}`), actions))
@@ -203,7 +220,7 @@ describe('direct compliance submission', () => {
     },
     {
       name: 'duplicate path', text: COMPLIANCE_USER_PROMPT_PREFIX,
-      attachments: [fileAttachment(FIRST, new File(['a'], 'same.txt')), fileAttachment(SECOND, new File(['b'], 'same.txt'))],
+      attachments: [fileAttachment(FIRST, nested('a', 'same.txt', '目录/same.txt')), fileAttachment(SECOND, nested('b', 'same.txt', '目录/same.txt'))],
       ids: [FIRST, SECOND], limits: {}, message: t('fileDuplicate'),
     },
     {
@@ -252,5 +269,13 @@ describe('direct compliance submission', () => {
       .resolves.toEqual({ kind: 'error', text: t('uploadFailed') })
     expect(serialization.releaseAttachment).not.toHaveBeenCalled()
     expect(serialization.openReport).not.toHaveBeenCalled()
+  })
+
+  it('preserves the draft and reports an unknown outcome after a start transport failure', async () => {
+    const { actions, api, releaseAttachment, openReport } = harness({ api: makeApi({ start: vi.fn(async () => { throw new Error('transport') }) }) })
+    await expect(submitCompliance(send(TAOBAO), actions)).resolves.toEqual({ kind: 'error', uncertain: true, text: t('submit.unknownOutcome') })
+    expect(api.start).toHaveBeenCalledOnce()
+    expect(releaseAttachment).not.toHaveBeenCalled()
+    expect(openReport).not.toHaveBeenCalled()
   })
 })

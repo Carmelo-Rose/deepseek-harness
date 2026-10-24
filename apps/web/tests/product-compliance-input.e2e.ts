@@ -17,7 +17,7 @@ const OVERLAY = fileURLToPath(new URL('./product-compliance-input.overlay.yml', 
 const EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const PREFIX = '请检测以下商品是否违规：'
 
-it('shows the fixed request, unified attachment actions, and selected-folder count', async () => {
+it('reviews product groups and returns to the captured draft without starting inspection', async () => {
   const materialRoot = await mkdtemp(join(tmpdir(), 'dsh-product-compliance-input-'))
   const resources: { browser?: Browser; page?: Page; scaffold?: WebScaffold } = {}
   onTestFinished(async () => {
@@ -77,6 +77,17 @@ it('shows the fixed request, unified attachment actions, and selected-folder cou
       .not.toContain('上传中')
   }
   const selected = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
+
+  await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  const organizer = page.getByRole('dialog', { name: '确认商品分组', exact: true })
+  await organizer.waitFor()
+  await expect.poll(() => organizer.getByRole('textbox', { name: '商品名称', exact: true }).count()).toBe(2)
+  await organizer.getByRole('button', { name: '开始检测 2 个商品', exact: true }).waitFor()
+  await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
+  await expect.poll(() => page.getByRole('dialog', { name: '确认商品分组', exact: true }).count()).toBe(0)
+  await expect.poll(() => input.textContent()).toBe(PREFIX)
+  await expect.poll(() => folderButton.textContent()).toContain('文件夹 2 个文件')
+  await page.getByTitle('商品素材.zip', { exact: true }).waitFor()
 
   await compareOrRefreshGolden(EXPECTED, [
     '# Product compliance unified input',

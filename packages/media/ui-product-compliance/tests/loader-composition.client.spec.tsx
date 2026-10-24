@@ -224,6 +224,8 @@ function cardProps(entry: StoredEntry): Parameters<typeof ReportCard>[0] {
   if (typeof face.openReport !== 'function') throw new Error('missing report navigation')
   return {
     openReport: face.openReport as ReportCardActions['openReport'], t,
+    readReport: face.readReport as ReportCardActions['readReport'],
+    subscribeReconnect: face.subscribeReconnect as ReportCardActions['subscribeReconnect'],
     node: { key: 'saved-report-node', id: REPORT, kind: 'product-compliance', target: 'chat', anchorSeq: 9,
       location: { kind: 'session' }, visibility: 'visible',
       data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 } },
@@ -293,7 +295,7 @@ describe('Loader-composed product compliance UI', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
     expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined)
     view.rerender(<ReportCard {...props} node={{ ...props.node, data: { ...props.node.data,
-      items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0 }],
+      items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0, unchecked: 0 }],
     } }} />)
     fireEvent.click(screen.getByRole('button', { name: 'P1 1 处要改' }))
     expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,

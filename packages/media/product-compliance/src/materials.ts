@@ -9,7 +9,7 @@ import { Unzip, UnzipInflate } from 'fflate'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type {
   ComplianceAsset, ComplianceAssetId, ComplianceGrouping, ComplianceLimits, ComplianceMaterialFile,
-  CompliancePart, ComplianceProduct, ComplianceProductId, ComplianceText,
+  CompliancePart, ComplianceProduct, ComplianceProductId, ComplianceText, ComplianceMaterialGroup,
 } from './types.ts'
 
 /** Immutable attachment operations used by local files and browser-collected images. */
@@ -236,55 +236,80 @@ async function parseMaterial(
  * @param io - Immutable attachment I/O.
  * @param limits - Deployment material limits.
  * @param signal - Owning operation cancellation.
+ * @param requestedGroups - Confirmed membership of original uploads; archives stay in their assigned product.
  * @returns Queued products with explicit unsupported-file observations.
  */
 export async function prepareMaterials(
   files: readonly ComplianceMaterialFile[], grouping: ComplianceGrouping, io: ComplianceMaterialIO,
   limits: ComplianceLimits, signal: AbortSignal,
+  requestedGroups?: readonly Pick<ComplianceMaterialGroup, 'name' | 'paths'>[],
 ): Promise<ComplianceProduct[]> {
+  const assignments = new Map<string, number>()
+  if (requestedGroups !== undefined) {
+    if (requestedGroups.length === 0 || requestedGroups.length > limits.maxProducts) throw new MaterialLimitError('products')
+    const originals = new Set(files.map(file => normalizeMaterialPath(file.relativePath)))
+    requestedGroups.forEach((group, index) => {
+      if (group.name.trim() === '' || group.name.length > limits.maxTextCharacters || group.paths.length === 0) throw new MaterialInputError('商品分组名称或素材无效')
+      for (const path of group.paths) {
+        const normalized = normalizeMaterialPath(path)
+        if (!originals.has(normalized) || assignments.has(normalized)) throw new MaterialInputError('商品分组包含不存在或重复分配的素材')
+        assignments.set(normalized, index)
+      }
+    })
+    if (assignments.size !== originals.size) throw new MaterialInputError('每份素材必须分配给一个商品')
+  }
   if (files.length > limits.maxFiles) throw new MaterialLimitError('files')
   if (files.reduce((sum, input) => sum + (input.file !== undefined && input.file.bytes <= limits.maxFileBytes ? input.file.bytes : 0), 0) > limits.maxTotalBytes) throw new MaterialLimitError('total')
   const assets: ComplianceAsset[] = []
+  const assetGroups = new Map<ComplianceAssetId, number>()
   let total = 0
+  let characters = requestedGroups?.reduce((sum, group) => sum + group.name.length, 0) ?? 0
   const seen = new Set<string>()
-  const admit = async (input: ComplianceMaterialFile): Promise<void> => {
+  const admit = async (input: ComplianceMaterialFile, group?: number): Promise<void> => {
     signal.throwIfAborted()
     const relativePath = normalizeMaterialPath(input.relativePath)
     if (seen.has(relativePath)) throw new MaterialInputError('素材包含重复路径')
     seen.add(relativePath)
     total += input.file !== undefined && input.file.bytes <= limits.maxFileBytes ? input.file.bytes : 0
     if (assets.length >= limits.maxFiles || total > limits.maxTotalBytes) throw new MaterialLimitError('total')
-    assets.push(await parseMaterial({ ...input, relativePath }, io, limits, signal))
+    const asset = await parseMaterial({ ...input, relativePath }, io, limits, signal)
+    characters += asset.texts?.reduce((sum, item) => sum + item.text.length, 0) ?? 0
+    if (characters > limits.maxTextCharacters) throw new MaterialLimitError('text')
+    assets.push(asset)
+    if (group !== undefined) assetGroups.set(asset.id, group)
   }
   for (const original of files) {
     signal.throwIfAborted()
     const input = { ...original, relativePath: normalizeMaterialPath(original.relativePath) }
-    if (input.unavailableReason !== undefined || input.file === undefined || !input.relativePath.toLowerCase().endsWith('.zip')) { await admit(input); continue }
-    if (input.file.bytes > limits.maxFileBytes) { assets.push(unsupported(input, 'ZIP文件大小超限')); continue }
+    const assigned = assignments.get(input.relativePath)
+    if (input.unavailableReason !== undefined || input.file === undefined || !input.relativePath.toLowerCase().endsWith('.zip')) { await admit(input, assigned); continue }
+    if (input.file.bytes > limits.maxFileBytes) { await admit({ ...input, unavailableReason: 'ZIP文件大小超限' }, assigned); continue }
     try {
       const contents = unpackArchive(await io.readFile(input.file, signal), limits, signal)
-      const parent = posix.dirname(input.relativePath)
+      const parent = requestedGroups === undefined ? posix.dirname(input.relativePath) : input.relativePath
       for (const [name, content] of contents) {
         const relativePath = parent === '.' ? name : `${parent}/${name}`
         if (typeof content === 'string') {
-          await admit({ relativePath, unavailableReason: content, ...(input.part === undefined ? {} : { part: input.part }) })
+          await admit({ relativePath, unavailableReason: content, ...(input.part === undefined ? {} : { part: input.part }) }, assigned)
         } else {
           const file = await io.saveFile(content, posix.basename(name))
-          await admit({ relativePath, file, ...(input.part === undefined ? {} : { part: input.part }) })
+          await admit({ relativePath, file, ...(input.part === undefined ? {} : { part: input.part }) }, assigned)
         }
       }
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof MaterialLimitError) throw error
-      assets.push(unsupported(input, 'ZIP无法安全解压：' + (error instanceof MaterialInputError ? error.message : '压缩包损坏或文件存储失败')))
+      await admit({ ...input, unavailableReason: 'ZIP无法安全解压：' + (error instanceof MaterialInputError ? error.message : '压缩包损坏或文件存储失败') }, assigned)
     }
   }
   const roots = new Set(assets.map(asset => asset.relativePath.split('/')[0]))
   const wrapper = roots.size === 1 && assets.every(asset => asset.relativePath.includes('/')) ? assets[0]?.relativePath.split('/')[0] : undefined
-  const groups = new Map<string, ComplianceAsset[]>()
+  const groups = new Map<string, ComplianceAsset[]>(requestedGroups?.map((_group, index) => [String(index), []]))
   for (const asset of assets) {
     const path = wrapper === undefined ? asset.relativePath : asset.relativePath.slice(wrapper.length + 1)
-    const name = grouping === 'single' ? wrapper ?? '素材' : path.includes('/') ? path.slice(0, path.indexOf('/')) : '根目录素材'
+    const name = requestedGroups === undefined
+      ? grouping === 'single' ? wrapper ?? '素材' : path.includes('/') ? path.slice(0, path.indexOf('/')) : '根目录素材'
+      : String(assetGroups.get(asset.id))
     const group = groups.get(name) ?? []
     group.push(asset)
     groups.set(name, group)
@@ -292,7 +317,7 @@ export async function prepareMaterials(
   if (groups.size > limits.maxProducts) throw new MaterialLimitError('products')
   return [...groups].map(([name, group]) => ({
     id: createHash('sha256').update(name).update('\0').update(group.map(asset => asset.id).join('\0')).digest('hex') as ComplianceProductId,
-    name, state: 'queued', assets: group,
+    name: requestedGroups?.[Number(name)]?.name ?? name, state: 'queued', assets: group,
     coverage: materialCoverage(group),
     findings: group.flatMap(asset => asset.unavailableReason === undefined ? [] : [{
       id: `${asset.id}:unavailable`, ruleId: 'source-coverage', status: 'unchecked',
@@ -303,12 +328,15 @@ export async function prepareMaterials(
 }
 
 /**
- * Describe availability for confirmed sections of the selected materials.
+ * Describe availability for confirmed sections without inferring absent sections from unclassified uploads.
  * @param assets - imported files after section confirmation.
- * @returns per-section availability, including unreadable selected files.
+ * @returns per-section availability for selected sections, including unreadable files; empty input marks all sections missing.
  */
 export function materialCoverage(assets: readonly ComplianceAsset[]): ComplianceProduct['coverage'] {
-  return PARTS.map((part) => {
+  const selectedParts = assets.some(asset => asset.part === 'unclassified')
+    ? PARTS.filter(part => assets.some(asset => asset.part === part))
+    : PARTS
+  return selectedParts.map((part) => {
     const selected = assets.filter(asset => asset.part === part)
     const readable = selected.filter(asset => asset.kind !== 'unsupported')
     if (readable.length === 0) return { part, status: 'missing', reason: '所选素材中未取得可读取的该部位内容' }

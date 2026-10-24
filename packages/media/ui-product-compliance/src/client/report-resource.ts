@@ -7,6 +7,29 @@ import { parseReportAddress, reportAddress, type ComplianceApi } from './api.ts'
 /** An object URL lives only while its resource has subscribers. */
 export interface ComplianceImageResource { readonly src: string; readonly name: string }
 
+/** Package-owned refresh commands preserve the shared resource's last good value. */
+export interface ComplianceReportRefresh {
+  readonly request: (address: string) => void
+  readonly subscribe: (address: string, listener: () => void) => () => void
+}
+
+/**
+ * Create plugin-local read commands without retaining report data.
+ * @returns listeners owned by their open report resources.
+ */
+export function createReportRefresh(): ComplianceReportRefresh {
+  const listeners = new Map<string, Set<() => void>>()
+  return {
+    request: address => { for (const listener of listeners.get(address) ?? []) listener() },
+    subscribe: (address, listener) => {
+      const entries = listeners.get(address) ?? new Set<() => void>()
+      entries.add(listener)
+      listeners.set(address, entries)
+      return () => { entries.delete(listener); if (entries.size === 0) listeners.delete(address) }
+    },
+  }
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface ResourceProtocolMap {
     /** The latest authorized snapshot of one inspection report. */
@@ -28,9 +51,10 @@ function pause(signal: AbortSignal, duration: number): Promise<void> {
 /**
  * Stream snapshots while a report can change, with one read outstanding at a time.
  * @param api - Session-authorized report callback.
+ * @param refresh - explicit read commands that keep the resource open between reads.
  * @returns the report resource provider.
  */
-export function reportResource(api: Pick<ComplianceApi, 'report'>): ResourceProvider<'product-compliance'> {
+export function reportResource(api: Pick<ComplianceApi, 'report'>, refresh?: ComplianceReportRefresh): ResourceProvider<'product-compliance'> {
   return {
     protocol: 'product-compliance',
     async *open(address, { signal }) {
@@ -40,20 +64,38 @@ export function reportResource(api: Pick<ComplianceApi, 'report'>): ResourceProv
         yield { ok: false, error: new RemoteError('gateway/internal', 'Invalid compliance report address.', {}) }
         return
       }
-      while (!aborted()) {
+      let requested = false
+      let wake: (() => void) | undefined
+      const unsubscribe = refresh?.subscribe(reportAddress(target.sessionId, target.reportId), () => { requested = true; wake?.() })
+      try { while (!aborted()) {
+        requested = false
+        let running = false
         try {
           const report = await api.report(target.sessionId, { reportId: target.reportId }, signal)
           if (aborted()) return
           yield { ok: true, value: report }
-          if (report.state !== 'running' && report.state !== 'awaiting-user') return
+          running = report.state === 'running' || report.state === 'awaiting-user'
+          if (!running && refresh === undefined) return
         } catch (error) {
           // Report transport failures expose no Host path or request payload.
           void error
           if (!aborted()) yield { ok: false, error: new RemoteError('gateway/internal', 'Compliance report unavailable.', {}) }
-          return
+          if (refresh === undefined) return
         }
-        await pause(signal, 1500)
-      }
+        if (refresh === undefined) await pause(signal, 1500)
+        else if (!requested && !aborted()) await new Promise<void>((resolve) => {
+          const done = (): void => {
+            if (timer !== undefined) clearTimeout(timer)
+            signal.removeEventListener('abort', done)
+            wake = undefined
+            resolve()
+          }
+          const timer = running ? setTimeout(done, 1500) : undefined
+          wake = done
+          signal.addEventListener('abort', done, { once: true })
+          if (signal.aborted || requested) done()
+        })
+      } } finally { unsubscribe?.() }
     },
   }
 }

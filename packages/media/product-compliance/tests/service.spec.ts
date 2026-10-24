@@ -15,7 +15,7 @@ import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type { KvUnit } from '@deepseek-ai/dsh-storage'
-import type { ComplianceReportId, ComplianceReport, ComplianceControlId, ComplianceAssetId, ComplianceFinding } from '../src/types.ts'
+import type { ComplianceReportId, ComplianceReport, ComplianceControlId, ComplianceAssetId, ComplianceAsset, ComplianceFinding } from '../src/types.ts'
 import { Config } from '../src/config.ts'
 import ProductCompliance, { complianceFailureReason, summarizeComplianceReport } from '../src/index.ts'
 import { complianceDomain } from '../src/schema.ts'
@@ -53,6 +53,10 @@ async function owner(ctx: Context, name = 'owner') {
 
 async function model(hold: boolean | number = false, failFirst = false) {
   const requests: string[] = []
+  let activeRequests = 0
+  let maxActiveRequests = 0
+  let secondEntered: (() => void) | undefined
+  const secondRequest = new Promise<void>((resolve) => { secondEntered = resolve })
   let enter: (() => void) | undefined
   const entered = new Promise<void>((resolve) => { enter = resolve })
   let release: (() => void) | undefined
@@ -66,15 +70,22 @@ async function model(hold: boolean | number = false, failFirst = false) {
         chunks.push(bytes)
       }
       requests.push(Buffer.concat(chunks).toString('utf8'))
-      if (hold === true || (typeof hold === 'number' && requests.length >= hold)) {
-        enter?.()
-        await released
+      if (requests.length === 2) secondEntered?.()
+      activeRequests += 1
+      maxActiveRequests = Math.max(maxActiveRequests, activeRequests)
+      try {
+        if (hold === true || (typeof hold === 'number' && requests.length >= hold)) {
+          enter?.()
+          await released
+        }
+        if (response.destroyed) return
+        response.setHeader('content-type', 'application/json')
+        const content = failFirst && requests.length === 1 ? { invalid: true }
+          : requests.at(-1)!.includes('商品素材识别器') ? { text: 'MINISO', observations: [{ kind: 'text', scope: 'product', description: 'MINISO' }] } : { findings: [] }
+        response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }] }))
+      } finally {
+        activeRequests -= 1
       }
-      if (response.destroyed) return
-      response.setHeader('content-type', 'application/json')
-      const content = failFirst && requests.length === 1 ? { invalid: true }
-        : requests.at(-1)!.includes('商品素材识别器') ? { text: 'MINISO', observations: [] } : { findings: [] }
-      response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }] }))
     })().catch(() => { response.destroy() })
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
@@ -85,10 +96,92 @@ async function model(hold: boolean | number = false, failFirst = false) {
   })
   const address = server.address()
   if (address === null || typeof address === 'string') throw new Error('Fixture server did not bind TCP')
-  return { baseUrl: `http://127.0.0.1:${address.port}`, requests, entered, release: () => { release?.() } }
+  return { baseUrl: `http://127.0.0.1:${address.port}`, requests, entered, secondRequest,
+    maxActiveRequests: () => maxActiveRequests, release: () => { release?.() } }
 }
 
 describe('product inspection service through the Loader', () => {
+  it('keeps unclassified uploads out of inferred missing-section counts', () => {
+    const asset: ComplianceAsset = { id: 'unclassified' as ComplianceAssetId, relativePath: 'copy.txt', part: 'unclassified',
+      kind: 'text', texts: [{ text: '商品资料', location: 'copy.txt' }] }
+    const report = storedReport(SessionId('unclassified-summary'), { state: 'completed', products: [
+      { id: 'copy' as ComplianceReport['products'][number]['id'], name: '商品资料', state: 'completed', assets: [asset], coverage: [], findings: [] },
+    ] })
+    expect(summarizeComplianceReport(report).items?.[0]?.unchecked).toBe(0)
+  })
+
+  it('bounds product work at two and persists every concurrent product update', async () => {
+    const endpoint = await model(true)
+    const path = await root()
+    const source = join(path, 'materials')
+    for (const folder of ['A', 'B', 'C', 'D']) {
+      await mkdir(join(source, folder), { recursive: true })
+      await writeFile(join(source, folder, '标题.txt'), 'MINISO 帽子')
+    }
+    const roots = [{ id: 'p', label: 'P盘', path: source }]
+    const ctx = await context(path, endpoint.baseUrl, roots, { productConcurrency: 2 })
+    const agent = await owner(ctx, 'bounded-products')
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'drive', rootId: 'p', relativePath: '', grouping: 'subfolders' },
+    }, signal())
+    await endpoint.secondRequest
+    expect(endpoint.requests).toHaveLength(2)
+    expect(endpoint.maxActiveRequests()).toBe(2)
+    expect((await ctx.productCompliance.report(agent, { reportId: started.reportId })).products.map(product => product.state))
+      .toEqual(['running', 'running', 'queued', 'queued'])
+    endpoint.release()
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const completed = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    expect(completed.products.map(product => product.state)).toEqual(['completed', 'completed', 'completed', 'completed'])
+
+    await ctx.fiber.dispose()
+    const restarted = await context(path, endpoint.baseUrl, roots, { productConcurrency: 2 })
+    const restored = (await restarted.agents.resume({ resumeSessionId: agent.session.id,
+      agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
+    const persisted = await restarted.productCompliance.report(restored, { reportId: started.reportId })
+    expect(persisted.products).toEqual(completed.products)
+  })
+
+  it('allocates a distinct copy filename when a grouped upload already uses the synthetic name', async () => {
+    const ctx = await context(await root())
+    const agent = await owner(ctx)
+    await ctx.plugin(StagedUploads)
+    const uploads = ctx.get('fileUploads')
+    if (!(uploads instanceof StagedUploads)) throw new Error('Upload fixture did not mount')
+    uploads.resolve.mockReturnValue(await ctx.attachments.saveFile({ name: '商品文案-1.txt', data: new TextEncoder().encode('上传的商品说明') }))
+    const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'materials', grouping: 'single',
+      files: [{ receiptId: 'grouped-upload' as FileUploadReceiptId, relativePath: '商品文案-1.txt' }],
+      groups: [{ name: '棉帽', paths: ['商品文案-1.txt'], text: '输入的商品说明' }],
+    } }, signal())
+    expect(preview.products[0]?.assets.map(asset => asset.relativePath)).toEqual(['商品文案-1.txt', '商品文案-1-1.txt'])
+    expect(preview.products[0]?.assets.map(asset => asset.texts?.[0]?.text)).toEqual(['上传的商品说明', '输入的商品说明'])
+  })
+
+  it('previews text-only confirmed groups and retries only a selected legacy partial product', async () => {
+    const endpoint = await model()
+    const ctx = await context(await root(), endpoint.baseUrl)
+    const agent = await owner(ctx)
+    const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'materials', grouping: 'single', files: [], groups: [
+      { name: '帽子', paths: [], text: '帽子文案' }, { name: '杯子', paths: [], text: '杯子文案' },
+    ] } }, signal())
+    expect(preview.products.map(product => product.name)).toEqual(['帽子', '杯子'])
+    const first = { ...preview.products[0]!, state: 'completed' as const, findings: [{
+      id: 'pending', ruleId: 'source-coverage', status: 'unchecked' as const, summary: '检查未完成', suggestion: '补查', evidence: { quote: '', location: '商品资料' },
+    }] }
+    const untouched = { ...preview.products[1]!, state: 'completed' as const, retryable: false }
+    const report = storedReport(agent.session.id, { state: 'completed', error: '旧检查失败', products: [first, untouched] })
+    await seedReports(ctx, [report])
+    expect((await ctx.productCompliance.report(agent, { reportId: report.id })).products[0]?.retryable).toBe(true)
+    const started = await ctx.productCompliance.resume(agent, { reportId: report.id, productId: first.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const result = await ctx.productCompliance.report(agent, { reportId: report.id })
+    expect(result.error).toBeUndefined()
+    expect(result.products[0]?.retryable).toBe(false)
+    expect(result.products[1]).toEqual(untouched)
+    expect(endpoint.requests).toHaveLength(1)
+    await expect(ctx.productCompliance.resume(agent, { reportId: report.id, productId: first.id })).rejects.toThrow('no recoverable')
+  })
+
   it('publishes per-product counts without counting empty internal-record placeholders', () => {
     const finding = (ruleId: string, status: ComplianceFinding['status'], quote: string): ComplianceFinding => ({
       id: `${ruleId}:${status}:${quote}`, ruleId, status, summary: ruleId, suggestion: '复核', evidence: { quote, location: '商品资料' },
@@ -105,17 +198,17 @@ describe('product inspection service through the Loader', () => {
       { id: 'four' as ComplianceReport['products'][number]['id'], name: '商品 4', state: 'failed', error: '页面加载超时', assets: [], coverage: [], findings: [] },
     ] })
     expect(summarizeComplianceReport(report)).toEqual({
-      reportId: report.id, state: 'failed', products: 4, findings: 7, issues: 1, confirm: 2, failedProducts: 2, reason: '页面加载超时',
+      reportId: report.id, state: 'failed', products: 4, findings: 7, issues: 1, confirm: 2, unchecked: 16, failedProducts: 2, reason: '页面加载超时',
       items: [
-        { productId: 'one', name: '帽子', state: 'completed', issues: 1, confirm: 2 },
-        { productId: 'two', name: '杯子', state: 'completed', issues: 0, confirm: 0 },
-        { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0 },
-        { productId: 'four', name: '商品 4', state: 'failed', issues: 0, confirm: 0, reason: '页面加载超时' },
+        { productId: 'one', name: '帽子', state: 'completed', issues: 1, confirm: 2, unchecked: 4, retryable: false },
+        { productId: 'two', name: '杯子', state: 'completed', issues: 0, confirm: 0, unchecked: 4, retryable: false },
+        { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0, unchecked: 4, retryable: false },
+        { productId: 'four', name: '商品 4', state: 'failed', issues: 0, confirm: 0, unchecked: 4, retryable: false, reason: '页面加载超时' },
       ],
     })
   })
 
-  it('returns compact product counts and the three most frequent rule names for the completion reply', async () => {
+  it('does not launch another job for completed products with no recoverable material', async () => {
     const ctx = await context(await root())
     const agent = await owner(ctx)
     const finding = (ruleId: string, status: ComplianceFinding['status'], quote: string, id = ruleId): ComplianceFinding => ({
@@ -132,10 +225,8 @@ describe('product inspection service through the Loader', () => {
       { id: 'two' as ComplianceReport['products'][number]['id'], name: '棉袜', state: 'completed', assets: [], coverage: [], findings: [] },
     ] })
     await seedReports(ctx, [report])
-    const started = await ctx.productCompliance.resume(agent, { reportId: report.id })
-    expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('completed')
-    const result = (await ctx.jobs.read(JobId(started.jobId), agent.id)).result
-    expect(result).toBe(`商品违禁检测报告 ${report.id} 已完成，共 2 个商品。\n刺绣帽：3处要改、4处需确认（他牌信息 3处、日文 2处、功能性宣称 1处）\n棉袜：0处要改、0处需确认\n请直接用一两句话点出重点商品和主要问题类别，不要分点、不要逐条复述，也不要调用 product_compliance_report；细节在对话卡片和结果页，用户追问时再读取。`)
+    await expect(ctx.productCompliance.resume(agent, { reportId: report.id })).rejects.toThrow('no recoverable')
+    expect(ctx.jobs.list(agent.id)).toEqual([])
   })
 
   it('reopens shutdown work as interrupted while retaining each committed product', async () => {
@@ -147,7 +238,7 @@ describe('product inspection service through the Loader', () => {
       await writeFile(join(source, folder, '标题.txt'), 'MINISO 帽子')
     }
     const roots = [{ id: 'p', label: 'P盘', path: source }]
-    const ctx = await context(path, endpoint.baseUrl, roots)
+    const ctx = await context(path, endpoint.baseUrl, roots, { productConcurrency: 1 })
     const agent = await owner(ctx)
     const started = await ctx.productCompliance.start(agent, {
       source: { kind: 'drive', rootId: 'p', relativePath: '', grouping: 'subfolders' },
@@ -158,11 +249,13 @@ describe('product inspection service through the Loader', () => {
       .toMatchObject({ state: 'running', items: [{ state: 'completed' }, { state: 'running' }] })
     await ctx.fiber.dispose()
     endpoint.release()
-    const restarted = await context(path, endpoint.baseUrl, roots)
+    const restarted = await context(path, endpoint.baseUrl, roots, { productConcurrency: 1 })
     const restoredOwner = (await restarted.agents.resume({ resumeSessionId: agent.session.id,
       agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
     const report = await restarted.productCompliance.report(restoredOwner, { reportId: started.reportId })
     expect(report.state).toBe('interrupted')
+    expect(restoredOwner.session.snapshotEvents().filter(event => event.type === 'productCompliance/report-published').at(-1)?.data.state).toBe('interrupted')
+    expect(endpoint.requests).toHaveLength(2)
     expect(report.products.map(product => product.state)).toEqual(['completed', 'running'])
     const resumed = await restarted.productCompliance.resume(restoredOwner, { reportId: started.reportId })
     await restarted.jobs.wait(JobId(resumed.jobId), 10_000, restoredOwner.id)
@@ -566,7 +659,7 @@ describe('inspection admission and retained evidence', () => {
     expect(job.detail).toContain('persistence failed')
     expect((await ctx.productCompliance.report(agent, { reportId: started.reportId })).state).toBe('interrupted')
     expect((await ctx.productCompliance.list(agent, {}))[0]?.state).toBe('interrupted')
-    expect(agent.session.snapshotEvents().filter(event => event.type === 'productCompliance/report-published')).toHaveLength(1)
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'productCompliance/report-published')).toHaveLength(2)
     failing = false
     if (action === 'resume') {
       const resumed = await ctx.productCompliance.resume(agent, { reportId: started.reportId })
@@ -578,7 +671,7 @@ describe('inspection admission and retained evidence', () => {
     }
     const restored = await ctx.productCompliance.report(agent, { reportId: started.reportId })
     expect(restored.state).toBe(action === 'resume' ? 'completed' : 'cancelled')
-    expect(restored.products[0]).toEqual(report.products[0])
+    expect(restored.products[0]).toEqual({ ...report.products[0], retryable: false })
   })
 
   it('releases the reserved browser when the retained report disappears before execution', async () => {
@@ -719,7 +812,7 @@ describe('inspection admission and retained evidence', () => {
     await expect(ctx.productCompliance.asset(agent, { reportId: report.id, assetId: 'missing' as ComplianceAssetId }, signal())).rejects.toThrow('unavailable')
     await expect(ctx.productCompliance.report(agent, { reportId: randomUUID() as ComplianceReportId })).rejects.toThrow('unavailable')
     expect(await ctx.productCompliance.cancel(agent, { reportId: report.id })).toEqual({ cancelled: false })
-    await expect(ctx.productCompliance.resume(agent, { reportId: report.id })).rejects.toThrow('no interrupted')
+    await expect(ctx.productCompliance.resume(agent, { reportId: report.id })).rejects.toThrow('no recoverable')
     await expect(ctx.productCompliance.takeControl(agent, { reportId: report.id })).rejects.toThrow('not waiting')
     const exported = await ctx.productCompliance.exportReport(agent, { reportId: report.id })
     const workbook = new ExcelJS.Workbook()
@@ -765,6 +858,57 @@ describe('inspection admission and retained evidence', () => {
 })
 
 describe('shared browser guards and account states at the service', () => {
+  it('serializes collection, finishes active detection, and pauses remaining products at login', async () => {
+    const endpoint = await model(true)
+    const path = await root()
+    const ctx = await context(path, endpoint.baseUrl, [], { browserProfileDir: join(path, 'browser'), productConcurrency: 2 })
+    const agent = await owner(ctx, 'serial-login-products')
+    const asset: ComplianceAsset = { id: 'taobao-title' as ComplianceAssetId, relativePath: '标题.txt', part: 'title', kind: 'text',
+      texts: [{ text: 'MINISO 棉帽', location: '标题.txt' }] }
+    const firstEntered = Promise.withResolvers<void>()
+    const secondEntered = Promise.withResolvers<void>()
+    const firstGate = Promise.withResolvers<void>()
+    let calls = 0
+    let active = 0
+    let maxActive = 0
+    vi.spyOn(TaobaoCollector.prototype, 'collect').mockImplementation(async (_id, sourceUrl) => {
+      calls += 1
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      try {
+        if (calls === 1) {
+          firstEntered.resolve()
+          await firstGate.promise
+          return { name: '已采集商品', sourceUrl, assets: [asset], coverage: [{ part: 'title', status: 'complete' }], requiresLogin: false }
+        }
+        if (calls === 2) {
+          secondEntered.resolve()
+          return { ...collected, name: '验证商品', sourceUrl }
+        }
+        throw new Error('Collection continued after login was requested')
+      } finally {
+        active -= 1
+      }
+    })
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    const urls = ['12345', '45678', '78901'].map(id => `https://item.taobao.com/item.htm?id=${id}`)
+    const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls } }, signal())
+    await firstEntered.promise
+    expect(calls).toBe(1)
+    firstGate.resolve()
+    await endpoint.entered
+    await secondEntered.promise
+    expect(maxActive).toBe(1)
+    endpoint.release()
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const report = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    expect(report.state).toBe('awaiting-user')
+    expect(report.products.map(product => product.state)).toEqual(['completed', 'awaiting-user', 'queued'])
+    expect(report.products.some(product => product.state === 'running')).toBe(false)
+    expect(calls).toBe(2)
+  })
+
   it('refuses a second batch, a continuation, sign-in and sign-out while another batch holds the Taobao browser', async () => {
     const path = await root()
     const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
@@ -790,7 +934,7 @@ describe('shared browser guards and account states at the service', () => {
     const bare = await context(await root())
     const bareAgent = await owner(bare)
     expect(await bare.productCompliance.account(bareAgent, {})).toEqual({ state: 'unavailable', reason: 'not-configured' })
-    const ctx = await context(await root(), undefined, [], { browserCdpUrl: 'http://127.0.0.1:9333' })
+    const ctx = await context(await root(), undefined, [], { browserCdpUrl: 'http://127.0.0.1:9333', browserTunnelUrl: 'http://127.0.0.1:9334' })
     const agent = await owner(ctx)
     const account = vi.spyOn(TaobaoCollector.prototype, 'account')
       .mockResolvedValueOnce({ loggedIn: true, nick: '公司账号' })
@@ -838,7 +982,7 @@ describe('shared browser guards and account states at the service', () => {
 })
 
 describe('operator-facing failure explanations', () => {
-  it.each(['invalid-url', 'blocked-network', 'download-limit', 'browser-unavailable', 'browser-busy', 'control-expired', 'invalid-input', 'browser-operation', 'collector-closed', 'timeout'] as const)('explains a %s collector failure in Chinese', (code) => {
+  it.each(['invalid-url', 'blocked-network', 'download-limit', 'browser-unavailable', 'browser-proxy', 'browser-busy', 'control-expired', 'invalid-input', 'browser-operation', 'collector-closed', 'timeout'] as const)('explains a %s collector failure in Chinese', (code) => {
     expect(complianceFailureReason(new TaobaoCollectorError(code))).toMatch(/[一-龥]/u)
   })
 

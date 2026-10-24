@@ -32,6 +32,47 @@ function memoryFiles(): { io: ComplianceMaterialIO; file: (path: string, bytes: 
 }
 
 describe('product compliance material intake', () => {
+  it('uses explicit upload membership before ZIP expansion and keeps repeated names independent', async () => {
+    const fixture = memoryFiles()
+    const archive = await fixture.file('catalog.zip', zipSync({ 'A/title.txt': strToU8('帽子'), 'B/title.txt': strToU8('围巾') }))
+    const separate = await fixture.file('other.txt', strToU8('杯子'))
+    const products = await prepareMaterials([archive, separate], 'single', fixture.io, limits, signal(), [
+      { name: '同名商品', paths: ['catalog.zip'] }, { name: '同名商品', paths: ['other.txt'] },
+    ])
+    expect(products.map(product => product.name)).toEqual(['同名商品', '同名商品'])
+    expect(products[0]?.assets.map(asset => asset.relativePath)).toEqual(['catalog.zip/A/title.txt', 'catalog.zip/B/title.txt'])
+    expect(products[1]?.assets.map(asset => asset.relativePath)).toEqual(['other.txt'])
+    expect(products[0]?.id).not.toBe(products[1]?.id)
+  })
+
+  it('keeps identical ZIP member paths in separate confirmed products', async () => {
+    const fixture = memoryFiles()
+    const files = [await fixture.file('one.zip', zipSync({ 'title.txt': strToU8('帽子') })),
+      await fixture.file('two.zip', zipSync({ 'title.txt': strToU8('围巾') }))]
+    const products = await prepareMaterials(files, 'single', fixture.io, limits, signal(), [
+      { name: 'A', paths: ['one.zip'] }, { name: 'B', paths: ['two.zip'] },
+    ])
+    expect(products.map(product => product.assets[0]?.relativePath)).toEqual(['one.zip/title.txt', 'two.zip/title.txt'])
+    expect(products.map(product => product.assets[0]?.texts?.[0]?.text)).toEqual(['帽子', '围巾'])
+    expect(products.every(product => product.findings.length === 0)).toBe(true)
+  })
+
+  it('rejects duplicate, unknown and unassigned group paths and enforces one batch budget', async () => {
+    const fixture = memoryFiles()
+    const files = [await fixture.file('one.txt', strToU8('first')), await fixture.file('two.txt', strToU8('other'))]
+    for (const groups of [
+      [{ name: 'A', paths: ['one.txt'] }],
+      [{ name: 'A', paths: ['one.txt', 'two.txt'] }, { name: 'B', paths: ['two.txt'] }],
+      [{ name: 'A', paths: ['unknown.txt', 'one.txt', 'two.txt'] }],
+    ]) await expect(prepareMaterials(files, 'single', fixture.io, limits, signal(), groups)).rejects.toThrow()
+    await expect(prepareMaterials(files, 'single', fixture.io, { ...limits, maxTotalBytes: 9 }, signal(), [
+      { name: 'A', paths: ['one.txt'] }, { name: 'B', paths: ['two.txt'] },
+    ])).rejects.toThrow('总大小超限')
+    await expect(prepareMaterials(files, 'single', fixture.io, { ...limits, maxTextCharacters: 11 }, signal(), [
+      { name: 'A', paths: ['one.txt'] }, { name: 'B', paths: ['two.txt'] },
+    ])).rejects.toThrow('文字内容超限')
+  })
+
   it('keeps same-named files under different products and infers their sections', async () => {
     const fixture = memoryFiles()
     const bytes = await sharp({ create: { width: 12, height: 24, channels: 3, background: 'white' } }).png().toBuffer()
@@ -286,9 +327,12 @@ describe('product compliance material intake', () => {
 
   it('distinguishes wholly missing, partial and complete confirmed sections', () => {
     const asset = { id: 'a' as ComplianceAssetId, relativePath: 'main.png', kind: 'image' as const, part: 'main' as const }
+    const unclassified = { ...asset, id: 'u' as ComplianceAssetId, relativePath: 'screenshot.png', part: 'unclassified' as const }
     expect(materialCoverage([asset]).find(item => item.part === 'main')?.status).toBe('complete')
     expect(materialCoverage([asset, { ...asset, id: 'b' as ComplianceAssetId, kind: 'unsupported' }]).find(item => item.part === 'main')?.status).toBe('partial')
     expect(materialCoverage([{ ...asset, unavailableReason: '部分文字未读取' }]).find(item => item.part === 'main')?.status).toBe('partial')
+    expect(materialCoverage([unclassified])).toEqual([])
+    expect(materialCoverage([asset, unclassified]).map(item => item.part)).toEqual(['main'])
     expect(materialCoverage([]).every(item => item.status === 'missing')).toBe(true)
   })
 })

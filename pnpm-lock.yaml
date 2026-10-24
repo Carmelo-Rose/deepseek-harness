@@ -12563,9 +12563,6 @@ importers:
       sharp:
         specifier: ^0.35.3
         version: 0.35.5(@types/node@22.20.1)
-      undici:
-        specifier: ^8.11.2
-        version: 8.11.2
       zod:
         specifier: ^4.4.3
         version: 4.4.3

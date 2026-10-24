@@ -46,7 +46,8 @@ describe('compliance Excel export', () => {
       version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
       createdAt: 1, updatedAt: 1, state: 'failed', rulesVersion: 'test', model: 'fixture',
       products: cases.map((sample, index) => ({
-        id: `product-${index}` as ComplianceProductId, name: sample.name, state: sample.state, assets: [], coverage: [],
+        id: `product-${index}` as ComplianceProductId, name: sample.name, state: sample.state, assets: [],
+        coverage: (['title', 'main', 'sku', 'detail'] as const).map(part => ({ part, status: 'complete' as const })),
         findings: sample.statuses.map((status, finding) => ({
           id: `${index}-${finding}`, ruleId: 'fixture', status, summary: '检查观察', suggestion: '补充资料',
           evidence: { quote: '', location: '商品资料' },
@@ -68,6 +69,19 @@ describe('compliance Excel export', () => {
     expect(workbook.getWorksheet('问题明细')?.rowCount).toBe(7)
   })
 
+  it('does not mark unclassified uploaded screenshots as missing listing sections', async () => {
+    const report: ComplianceReport = {
+      version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+      createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: 'test', model: 'fixture',
+      products: [{ id: 'upload' as ComplianceProductId, name: '截图', state: 'completed', findings: [], coverage: [],
+        assets: [{ id: 'image' as ComplianceAssetId, relativePath: '截图.png', kind: 'image', part: 'unclassified' }] }],
+    }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
+    expect(workbook.getWorksheet('商品汇总')?.getCell('D2').text).toBe('已检内容未发现问题')
+    expect(workbook.getWorksheet('商品汇总')?.getCell('H2').value).toBe(0)
+  })
+
   it('keeps source links, coverage reasons and bounded literal cells in exported evidence', async () => {
     const base: ComplianceProduct = { id: 'product' as ComplianceProductId, name: 'A'.repeat(33_000), state: 'completed',
       sourceUrl: 'https://item.example.test/1', assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'main.png', part: 'main', kind: 'image', sourceUrl: 'https://img.example.test/1' }],
@@ -79,7 +93,7 @@ describe('compliance Excel export', () => {
     const workbook = new ExcelJS.Workbook()
     await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
     expect(workbook.getWorksheet('商品汇总')?.getCell('A2').text).toHaveLength(32_718)
-    expect(workbook.getWorksheet('商品汇总')?.getCell('C2').text).toBe('已检内容未发现问题')
+    expect(workbook.getWorksheet('商品汇总')?.getCell('C2').text).toBe('部分未检测')
     expect(workbook.getWorksheet('商品汇总')?.getCell('C3').text).toBe('部分未检测')
     expect(workbook.getWorksheet('商品汇总')?.getCell('I2').text).toBe('main: complete\ndetail: missing (读取失败)')
     expect(workbook.getWorksheet('未检测项')?.getCell('B2').text).toBe('main')

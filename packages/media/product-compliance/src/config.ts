@@ -30,8 +30,16 @@ export interface Config {
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
   visionDisableThinking: boolean
+  /** Maximum products inspected concurrently within one report. */
+  productConcurrency: number
+  /** Maximum image recognitions running concurrently across one report. */
+  imageConcurrency: number
   /** DevTools URL of the one logged-in Chrome shared by every tenant; preferred over a private profile. */
   browserCdpUrl?: string
+  /** IPv4-loopback CONNECT proxy configured on the shared Chrome; required for link capture over CDP. */
+  browserTunnelUrl?: string
+  /** Bind one shared CONNECT listener in this Host only; all other tenant Hosts use browserTunnelUrl. */
+  browserTunnelListenPort?: number
   /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
   browserProfileDir?: string
   /** Accept a TUN proxy's fake-ip DNS answers (198.18.0.0/15) for allow-listed Taobao hosts. */
@@ -59,7 +67,11 @@ export const Config: Schema<Config> = z.object({
   visionTimeoutMs: z.number().min(1000).default(90_000),
   visionMaxTokens: z.number().min(256).default(8192),
   visionDisableThinking: z.boolean().default(false),
+  productConcurrency: z.number().min(1).max(16).default(2),
+  imageConcurrency: z.number().min(1).max(16).default(4),
   browserCdpUrl: z.string(),
+  browserTunnelUrl: z.string(),
+  browserTunnelListenPort: z.number().min(0).max(65535),
   browserProfileDir: z.string(),
   browserAllowFakeIp: z.boolean().default(false),
   browserChannel: z.string().default('chrome'),
@@ -87,6 +99,9 @@ export const Config: Schema<Config> = z.object({
  * @returns the same settings after cross-field validation.
  */
 export function validateConfig(config: Config): Config {
+  for (const value of [config.productConcurrency, config.imageConcurrency]) {
+    if (!Number.isSafeInteger(value) || value < 1 || value > 16) throw new Error('product-compliance: concurrency must be an integer between 1 and 16')
+  }
   const ids = new Set<string>()
   for (const root of config.roots) {
     if (!/^[\w-]+$/u.test(root.id) || ids.has(root.id)) throw new Error('product-compliance: source root ids must be unique names')
@@ -101,11 +116,22 @@ export function validateConfig(config: Config): Config {
   if (config.browserDnsServers.some(server => isIP(server) === 0)) {
     throw new Error('product-compliance: browser DNS servers must be IP addresses')
   }
+  if (config.browserTunnelListenPort !== undefined && (!Number.isSafeInteger(config.browserTunnelListenPort) || config.browserTunnelListenPort < 0 || config.browserTunnelListenPort > 65535)) {
+    throw new Error('product-compliance: browser tunnel listen port must be an integer')
+  }
+  if (config.browserTunnelUrl !== undefined) {
+    const tunnel = new URL(config.browserTunnelUrl)
+    if (tunnel.protocol !== 'http:' || tunnel.hostname !== '127.0.0.1' || tunnel.username !== '' || tunnel.password !== ''
+      || tunnel.pathname !== '/' || tunnel.search !== '' || tunnel.hash !== '') {
+      throw new Error('product-compliance: browserTunnelUrl must be an HTTP proxy on 127.0.0.1 without credentials or a path')
+    }
+  }
   const endpoint = new URL(config.visionBaseUrl)
   if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== '') {
     throw new Error('product-compliance: vision endpoint must be an HTTP URL without embedded credentials')
   }
   if (config.browserCdpUrl !== undefined) {
+    if (config.browserTunnelUrl === undefined) throw new Error('product-compliance: shared Chrome requires browserTunnelUrl')
     const cdp = new URL(config.browserCdpUrl)
     if (!['http:', 'ws:'].includes(cdp.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(cdp.hostname)) {
       throw new Error('product-compliance: browserCdpUrl must point at a Chrome on this Host (http://127.0.0.1:<port>)')

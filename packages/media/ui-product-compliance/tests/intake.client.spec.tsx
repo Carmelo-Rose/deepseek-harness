@@ -7,6 +7,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { ComplianceChip, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
 import { COMPLIANCE_USER_PROMPT_PREFIX } from '../src/client/prompt.ts'
+import { complianceMaterials } from '../src/client/grouping.ts'
 import { SESSION, t } from './fixtures.client.ts'
 
 const FIRST = 'folder-first' as DraftAttachmentId
@@ -75,6 +76,7 @@ function harness(options: {
     registerActivation: (candidate) => { activation = candidate; return () => { activation = undefined } },
     registerSubmitInterceptor: (candidate) => { interceptor = candidate; return unregister },
     submit, createDrafts, releaseDrafts,
+    materials: ids => complianceMaterials(ids.map(id => ({ id, kind: 'file' as const, file: new File(['x'], `${id}.txt`) }))),
     useToolFocus: select => select(focus), t,
   }
   return {
@@ -94,6 +96,32 @@ function harness(options: {
 }
 
 describe('compliance composer mode', () => {
+  it('returns the captured draft and attachments unchanged when grouping is cancelled', async () => {
+    const h = harness({ attachmentIds: [FIRST] })
+    render(<ComplianceChip {...h.props} />)
+    let result: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { result = h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    expect(screen.getByRole('dialog', { name: t('organizer.title') })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('organizer.cancel') }))
+    await expect(result).resolves.toEqual({ kind: 'error' })
+    expect(h.submit).not.toHaveBeenCalled()
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.releaseDrafts).not.toHaveBeenCalled()
+    expect(h.setFocus).not.toHaveBeenCalled()
+  })
+
+  it('cancels grouping when the composer switches modes and rejects a second pending send', async () => {
+    const h = harness({ attachmentIds: [FIRST] })
+    const view = render(<ComplianceChip {...h.props} />)
+    let result: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { result = h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    await expect(h.interceptor()(send())).resolves.toEqual({ kind: 'error', text: t('submit.attachmentsBusy') })
+    h.setFocusValue('image2')
+    view.rerender(<ComplianceChip {...h.props} />)
+    await expect(result).resolves.toEqual({ kind: 'error' })
+    expect(h.submit).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
   it('registers direct activation for the shared composer tool menu', () => {
     const h = harness({ focus: null, draft: '已有文案' })
     render(<ComplianceChip {...h.props} />)
@@ -159,9 +187,10 @@ describe('compliance composer mode', () => {
     expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
       .toContain(t('composer.folderCount', { count: 1 }))
 
-    await act(async () => {
-      await expect(h.interceptor()(send({ attachmentIds: [FIRST] }))).resolves.toEqual({ kind: 'success' })
-    })
+    let result: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { result = h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    fireEvent.click(screen.getByRole('button', { name: t('organizer.start', { count: 2 }) }))
+    await act(async () => { await expect(result).resolves.toEqual({ kind: 'success' }) })
     expect(h.setDraft).not.toHaveBeenCalled()
     expect(h.setFocus).toHaveBeenLastCalledWith(null)
     expect(screen.queryByRole('button', { name: t('selectFolder') })).toBeNull()

@@ -8,8 +8,15 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComplianceReportId, ComplianceUpload } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ComplianceApi } from './api.ts'
 import { ComplianceActionError } from './api.ts'
-import { complianceFilePath, complianceFileProblem } from './files.ts'
+import { complianceFileProblem } from './files.ts'
+import { complianceMaterials, type ComplianceSelection } from './grouping.ts'
 import { complianceSource, routeComplianceDraft } from './prompt.ts'
+
+/** A transport failure during admission cannot establish whether the Host saved a report. */
+export type ComplianceSubmissionOutcome = SubmitOutcome & { readonly uncertain?: boolean }
+
+/** Organizer feedback keeps the admission uncertainty separate from translated copy. */
+export interface ComplianceSubmissionProblem { readonly text: string; readonly uncertain: boolean }
 
 /** Runtime-owned services needed by one direct submission. */
 export interface ComplianceSubmissionActions {
@@ -31,20 +38,23 @@ function isFileAttachment(attachment: ComposerAttachment): attachment is Compose
  * Validate, authorize, and start one product inspection from a captured composer send.
  * @param request - immutable direct-submit attempt captured by the composer.
  * @param actions - Session-bound upload, Host, navigation, and attachment actions.
+ * @param selection - operator-confirmed products over the captured upload paths.
  * @returns a settled composer outcome; failures retain the captured draft and attachments.
  */
 export async function submitCompliance(
   request: ComposerSubmitRequest,
   actions: ComplianceSubmissionActions,
-): Promise<SubmitOutcome> {
+  selection?: ComplianceSelection,
+): Promise<ComplianceSubmissionOutcome> {
   const route = routeComplianceDraft(request.text, request.attachmentIds.length > 0)
   if (route.kind === 'empty') return { kind: 'error', text: actions.t('submit.addContent') }
 
-  const attachments = actions.resolveAttachments(request.attachmentIds)
+  const attachments = selection?.materials.map(material => material.attachment) ?? actions.resolveAttachments(request.attachmentIds)
   if (attachments.length !== request.attachmentIds.length) {
     return { kind: 'error', text: actions.t('uploadFailed') }
   }
 
+  let starting = false
   try {
     const { limits } = await actions.api.capabilities(request.sessionId, request.signal)
     if (route.kind === 'links' && route.urls.length > limits.maxProducts) {
@@ -54,13 +64,10 @@ export async function submitCompliance(
       return { kind: 'error', text: actions.t('submit.textTooLong', { count: limits.maxTextCharacters }) }
     }
 
-    const occupied = new Set(attachments.flatMap((attachment, index) =>
-      attachment.kind !== 'image' || attachment.file.webkitRelativePath ? [complianceFilePath(attachment.file, index)] : []))
-    const files = attachments.map((attachment, index) => {
-      const relativePath = complianceFilePath(attachment.file, index, attachment.kind === 'image', occupied)
-      occupied.add(relativePath)
-      return { file: attachment.file, relativePath }
-    })
+    if (selection !== undefined && selection.groups.length > limits.maxProducts) {
+      return { kind: 'error', text: actions.t('organizer.tooMany', { count: limits.maxProducts }) }
+    }
+    const files = (selection?.materials ?? complianceMaterials(attachments)).map(material => ({ file: material.attachment.file, relativePath: material.relativePath }))
     const problem = complianceFileProblem(files, limits)
     if (problem !== undefined) {
       return { kind: 'error', text: actions.t(problem === 'duplicate'
@@ -96,8 +103,11 @@ export async function submitCompliance(
       })
     }
 
+    request.signal.throwIfAborted()
+    starting = true
     const started = await actions.api.start(request.sessionId, {
-      source: complianceSource(route, uploads), userText: request.text,
+      source: selection === undefined ? complianceSource(route, uploads)
+        : { kind: 'materials', grouping: 'single', files: uploads, groups: selection.groups }, userText: request.text,
     }, request.signal)
     for (const id of request.attachmentIds) actions.releaseAttachment(id)
     try { actions.openReport(started.reportId) }
@@ -107,6 +117,8 @@ export async function submitCompliance(
     }
     return { kind: 'success' }
   } catch (error: unknown) {
-    return { kind: 'error', text: error instanceof ComplianceActionError ? error.message : actions.t('operationFailed') }
+    const uncertain = starting && !(error instanceof ComplianceActionError)
+    return { kind: 'error', ...(uncertain ? { uncertain: true } : {}), text: error instanceof ComplianceActionError ? error.message
+      : actions.t(uncertain ? 'submit.unknownOutcome' : 'operationFailed') }
   }
 }

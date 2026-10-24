@@ -106,15 +106,18 @@ export function apply(ctx: Context, config: Config): void {
 }
 
 function modelReport(report: ComplianceReport, maximum: number): string {
-  const products: Array<{ id: string; name: string; state: string; coverage: ComplianceReport['products'][number]['coverage']; findings: Omit<ComplianceReport['products'][number]['findings'][number], 'id'>[] }> = []
+  const products: Array<{ id: string; name: string; state: string; error?: string; retryable?: boolean; coverage: ComplianceReport['products'][number]['coverage']; findings: Omit<ComplianceReport['products'][number]['findings'][number], 'id'>[] }> = []
   const result = {
     reportId: report.id, state: report.state, rulesVersion: report.rulesVersion,
+    ...(report.error === undefined ? {} : { error: report.error }),
     totalProducts: report.products.length, totalFindings: report.products.reduce((sum, product) => sum + product.findings.length, 0),
     truncated: false, products, next: 'Query productId/ruleId for omitted items, or open the full Web report.',
   }
   const fits = (): boolean => Buffer.byteLength(JSON.stringify(result), 'utf8') <= maximum
   for (const product of report.products) {
-    const value = { id: product.id, name: product.name, state: product.state, coverage: product.coverage, findings: [] as typeof products[number]['findings'] }
+    const value = { id: product.id, name: product.name, state: product.state,
+      ...(product.error === undefined ? {} : { error: product.error }), ...(product.retryable === undefined ? {} : { retryable: product.retryable }),
+      coverage: product.coverage, findings: [] as typeof products[number]['findings'] }
     products.push(value)
     if (!fits()) { products.pop(); result.truncated = true; break }
     for (const finding of product.findings) {

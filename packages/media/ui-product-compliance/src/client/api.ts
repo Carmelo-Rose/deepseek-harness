@@ -4,7 +4,7 @@ import type {
   ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame,
   ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceProductId,
   CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId, ComplianceReportRequest,
-  ComplianceStartRequest, ComplianceStarted, ComplianceUpload,
+  ComplianceStartRequest, ComplianceStarted, ComplianceUpload, ComplianceResumeRequest,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
@@ -23,9 +23,10 @@ export interface ComplianceApi {
   readonly capabilities: (sessionId: SessionId, signal?: AbortSignal) => Promise<ComplianceCapabilities>
   readonly start: (sessionId: SessionId, request: ComplianceStartRequest, signal?: AbortSignal) => Promise<ComplianceStarted>
   readonly report: (sessionId: SessionId, request: ComplianceQueryRequest, signal?: AbortSignal) => Promise<ComplianceReport>
+  readonly refreshReport: (sessionId: SessionId, reportId: ComplianceReportId) => void
   readonly list: (sessionId: SessionId, signal?: AbortSignal) => Promise<readonly CompliancePublished[]>
   readonly cancel: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<{ cancelled: boolean }>
-  readonly resume: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<ComplianceStarted>
+  readonly resume: (sessionId: SessionId, request: ComplianceResumeRequest, signal?: AbortSignal) => Promise<ComplianceStarted>
   readonly exportReport: (
     sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal,
   ) => Promise<{ data: Uint8Array; name: string }>

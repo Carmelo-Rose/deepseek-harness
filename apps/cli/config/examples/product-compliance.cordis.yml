@@ -11,6 +11,10 @@
         visionDisableThinking: !!js (process.env.PRODUCT_COMPLIANCE_VISION_BASE_URL || process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://api.deepseek.com').includes('deepseek')
         # One logged-in Chrome on this server shared by every tenant (started with --remote-debugging-port).
         browserCdpUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_CDP_URL || undefined
+        # Chrome must use this loopback CONNECT proxy; mount the listener overlay in only one long-running Host.
+        browserTunnelUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_URL || undefined
+        # Set only on the single Host that owns this shared listener.
+        browserTunnelListenPort: !!js "process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_PORT ? Number(process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_PORT) : undefined"
         # Set to 1 on hosts whose Clash/TUN proxy answers DNS with fake-ip (198.18.0.0/15).
         browserAllowFakeIp: !!js process.env.PRODUCT_COMPLIANCE_ALLOW_FAKE_IP === '1'
         browserDnsServers: !!js "process.env.PRODUCT_COMPLIANCE_DNS_SERVERS ? process.env.PRODUCT_COMPLIANCE_DNS_SERVERS.split(',').map(value => value.trim()) : []"

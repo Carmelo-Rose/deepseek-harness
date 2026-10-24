@@ -2967,8 +2967,16 @@ export interface Config {
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
   visionDisableThinking: boolean
+  /** Maximum products inspected concurrently within one report. */
+  productConcurrency: number
+  /** Maximum image recognitions running concurrently across one report. */
+  imageConcurrency: number
   /** DevTools URL of the one logged-in Chrome shared by every tenant; preferred over a private profile. */
   browserCdpUrl?: string
+  /** IPv4-loopback CONNECT proxy configured on the shared Chrome; required for link capture over CDP. */
+  browserTunnelUrl?: string
+  /** Bind one shared CONNECT listener in this Host only; all other tenant Hosts use browserTunnelUrl. */
+  browserTunnelListenPort?: number
   /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
   browserProfileDir?: string
   /** Accept a TUN proxy's fake-ip DNS answers (198.18.0.0/15) for allow-listed Taobao hosts. */

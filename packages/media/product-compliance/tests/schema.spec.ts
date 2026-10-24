@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { complianceAssetSchema, complianceQuerySchema, complianceReportSchema, complianceStartSchema } from '../src/schema.ts'
 
 describe('compliance wire and durable parsing', () => {
+  it('accepts only nonempty explicit groups with group-owned names and copy', () => {
+    const source = { kind: 'materials', grouping: 'single', files: [], groups: [{ name: '棉帽', paths: [], text: '商品文案' }] }
+    expect(complianceStartSchema.safeParse({ source }).success).toBe(true)
+    for (const change of [{ grouping: 'subfolders' }, { name: 'top-level name' }, { text: 'top-level copy' },
+      { groups: [] }, { groups: [{ name: '', paths: ['one.txt'] }] }, { groups: [{ name: '空商品', paths: [] }] }]) {
+      expect(complianceStartSchema.safeParse({ source: { ...source, ...change } }).success).toBe(false)
+    }
+  })
+
   it('retains uploaded receipt identities and confirmed sections without accepting Host paths', () => {
     expect(complianceStartSchema.parse({ source: { kind: 'materials', grouping: 'subfolders', text: '名创', name: '样品',
       files: [{ receiptId: 'receipt', relativePath: 'A/1.png', part: 'main' }] }, partOverrides: [{ relativePath: 'A/1.png', part: 'detail' }] }))

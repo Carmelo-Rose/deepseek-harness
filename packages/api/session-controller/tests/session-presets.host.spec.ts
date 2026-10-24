@@ -8,6 +8,8 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
 import { turnBoundaryProjectionDefinition } from '@deepseek-ai/dsh-agent-loop'
 import { agentPresetProjectionDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { JobId } from '@deepseek-ai/dsh-jobs'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -188,6 +190,23 @@ function modelSelection(seq: number): SessionEvent {
   return { type: 'model/selection', seq: SessionSeq(seq), time: 1, data: { provider: 'test', model: 'test-model' } }
 }
 
+function sessionTitle(seq: number): SessionEvent {
+  return {
+    type: 'session/title', seq: SessionSeq(seq), time: 1,
+    data: { title: 'Configuration-only draft', messageSeqs: [], source: { kind: 'fallback' } },
+  } as never
+}
+
+function registeredJob(seq: number, owner: SessionId): SessionEvent {
+  return {
+    type: 'job/registered', seq: SessionSeq(seq), time: 1,
+    data: {
+      jobId: JobId('product-compliance-1'), owner, kind: 'product-compliance',
+      label: 'Product compliance report', startedAt: 1,
+    },
+  } as never
+}
+
 function presetSelection(seq: number, agentPreset: string): SessionEvent {
   return { type: 'agent-preset/selected', seq: SessionSeq(seq), time: 1, data: { agentPreset } }
 }
@@ -306,6 +325,35 @@ describe('session.create reuse of a live blank Session', () => {
     expect(created.value.agentPreset).toBe('standard')
     expect(selections).toEqual([])
     expect(presetOf(SessionId('talk'))).toBe('minimal')
+  })
+
+  it('does not reuse a live Session after a direct human message without a turn', async () => {
+    const draft = SessionId('human-message-only')
+    const { ctx, remote } = await harness({ presets: ['standard'] })
+    await remote.create({ sessionId: draft })
+    ctx.sessions.get(draft)?.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Inspect this report.' }], source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+
+    const created = await remote.create({ sessionId: draft })
+
+    if (!created.ok) throw new Error(`create failed: ${created.error.message}`)
+    expect(created.value.sessionId).not.toBe(draft)
+  })
+
+  it('does not reuse a live Session after an owned job registers without a turn', async () => {
+    const draft = SessionId('job-only-live')
+    const { ctx, remote } = await harness({ presets: ['standard'] })
+    await remote.create({ sessionId: draft })
+    ctx.sessions.get(draft)?.append('job/registered', {
+      jobId: JobId('product-compliance-1'), owner: draft, kind: 'product-compliance',
+      label: 'Product compliance report', startedAt: 1,
+    })
+
+    const created = await remote.create({ sessionId: draft })
+
+    if (!created.ok) throw new Error(`create failed: ${created.error.message}`)
+    expect(created.value.sessionId).not.toBe(draft)
   })
 
   it('creates a new Session when a turn starts before the preset switch', async () => {
@@ -451,7 +499,10 @@ describe('session.create reuse of a stored blank Session', () => {
     tempDirs.push(cwd)
     const { remote, resumed, presetOf, selectedEvents } = await harness({
       presets: ['standard', 'minimal'],
-      stored: new Map([[draft, { header: storedHeader(draft, cwd, { agentPreset: 'liangshen' }), events: [modelSelection(0)] }]]),
+      stored: new Map([[draft, {
+        header: storedHeader(draft, cwd, { agentPreset: 'liangshen' }),
+        events: [modelSelection(0), sessionTitle(1)],
+      }]]),
     })
 
     const reused = await remote.create({ sessionId: draft, cwd })
@@ -530,6 +581,23 @@ describe('session.create reuse of a stored blank Session', () => {
     expect(resumed).toEqual([])
   })
 
+  it('creates a new Session instead of resuming accepted background work without a turn', async () => {
+    const draft = SessionId('stored-job-only')
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))
+    tempDirs.push(cwd)
+    const { ctx, remote, resumed } = await harness({
+      presets: ['standard'],
+      stored: new Map([[draft, { header: storedHeader(draft, cwd), events: [registeredJob(0, draft)] }]]),
+    })
+
+    const created = await remote.create({ sessionId: draft, cwd })
+
+    if (!created.ok) throw new Error(`create failed: ${created.error.message}`)
+    expect(created.value.sessionId).not.toBe(draft)
+    expect(resumed).toEqual([])
+    expect(ctx.sessions.get(draft)).toBeUndefined()
+  })
+
   it('creates a new Session when another owner holds the blank Session', async () => {
     const draft = SessionId('held-draft')
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))
@@ -605,6 +673,24 @@ describe('session.create reuse of a stored blank Session', () => {
     if (!created.ok) throw new Error(`create failed: ${created.error.message}`)
     expect(created.value.sessionId).not.toBe('overtaken-draft')
     expect(resumed).toEqual(['overtaken-draft'])
+    expect(ctx.sessions.get(draft)).toBeUndefined()
+  })
+
+  it('rechecks background activity written after observation before reusing the Session', async () => {
+    const draft = SessionId('overtaken-job')
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))
+    tempDirs.push(cwd)
+    const { ctx, remote, resumed } = await harness({
+      presets: ['standard'],
+      stored: new Map([[draft, { header: storedHeader(draft, cwd), events: [modelSelection(0)] }]]),
+      writtenSinceObservation: new Map([[draft, [registeredJob(1, draft)]]]),
+    })
+
+    const created = await remote.create({ sessionId: draft, cwd })
+
+    if (!created.ok) throw new Error(`create failed: ${created.error.message}`)
+    expect(created.value.sessionId).not.toBe(draft)
+    expect(resumed).toEqual([draft])
     expect(ctx.sessions.get(draft)).toBeUndefined()
   })
 

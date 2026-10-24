@@ -1,20 +1,20 @@
-/** Allowed Taobao destinations and byte-bounded, DNS-pinned browser transport. */
+/** Allowed Taobao destinations and cancellable public-address admission for CONNECT tunnels. */
 import { lookup, Resolver } from 'node:dns/promises'
-import type { LookupAddress, LookupOptions } from 'node:dns'
+import type { LookupAddress } from 'node:dns'
 import ipaddr from 'ipaddr.js'
-import { Agent, fetch } from 'undici'
 
 /** Expected collection failures contain no browser input, credentials, or provider exception. */
 export class TaobaoCollectorError extends Error {
   /**
    * @param code - stable failure identity.
    */
-  constructor(readonly code: 'invalid-url' | 'blocked-network' | 'download-limit' | 'browser-unavailable' | 'browser-busy' | 'control-expired' | 'invalid-input' | 'browser-operation' | 'collector-closed' | 'timeout') {
+  constructor(readonly code: 'invalid-url' | 'blocked-network' | 'download-limit' | 'browser-unavailable' | 'browser-proxy' | 'browser-busy' | 'control-expired' | 'invalid-input' | 'browser-operation' | 'collector-closed' | 'timeout') {
     super({
       'invalid-url': 'Provide a Taobao or Tmall product link.',
       'blocked-network': 'This browser destination is not allowed.',
       'download-limit': 'The product page exceeded its configured download limit.',
       'browser-unavailable': 'The configured browser could not start. Check its installation.',
+      'browser-proxy': 'Chrome must use the configured Taobao CONNECT tunnel. Check the tunnel and Chrome proxy settings.',
       'browser-busy': 'Another product inspection is using the Taobao browser.',
       'control-expired': 'Browser control expired. Reopen the login window.',
       'invalid-input': 'The browser action is invalid.',
@@ -95,7 +95,7 @@ export function taobaoItemId(input: string): string {
   }
 }
 
-/** A single browser request; transport implementations must not log its sensitive headers or body. */
+/** Synthetic platform request supplied by isolated browser fixtures; credentials must never be logged. */
 export interface TaobaoTransportRequest {
   readonly url: string
   readonly method: string
@@ -112,7 +112,7 @@ export interface TaobaoTransportResponse {
   readonly headers: Readonly<Record<string, string>>
   readonly body: Uint8Array
 }
-/** One-hop transport; redirects are returned for a separately validated request. */
+/** Isolated platform fixture adapter; production requests use Chrome through the CONNECT tunnel. */
 export type TaobaoTransport = (request: TaobaoTransportRequest) => Promise<TaobaoTransportResponse>
 
 /**
@@ -132,31 +132,16 @@ export function taobaoPublicAddress(address: string, allowFakeIp = false): boole
   }
 }
 
-type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
-
-/** Deployment choices for the pinned transport. */
-export interface TaobaoTransportOptions {
-  /** Hosts behind a TUN proxy (such as Clash fake-ip) resolve every name into 198.18.0.0/15; accept those answers. */
-  readonly allowFakeIp?: boolean
-}
-
 /**
- * Build the one-hop transport with validated IPv4 DNS answers pinned to its connection.
- * Configured resolvers use A records in a private per-request Resolver; the default uses OS DNS.
- * @param options - deployment DNS policy.
- * @returns transport that runs one bounded request without transparently following redirects.
+ * Resolve only permitted HTTPS hosts and reject every answer if any address is nonpublic.
+ * @param input - absolute allow-listed HTTPS URL.
+ * @param dnsServers - optional private resolver configuration; otherwise use OS DNS.
+ * @param allowFakeIp - deployment opt-in for the TUN fake-ip range.
+ * @param signal - cancellation and lookup deadline supplied by the connection owner.
+ * @returns addresses that must be used directly, without another hostname lookup.
  */
-export function createTaobaoTransport(options: TaobaoTransportOptions = {}): TaobaoTransport {
-  return async request => await pinnedRequest(request, options.allowFakeIp === true)
-}
-
-/** Default transport: only public unicast answers. */
-export const requestTaobaoPinned: TaobaoTransport = createTaobaoTransport()
-
-async function pinnedRequest(request: TaobaoTransportRequest, allowFakeIp: boolean): Promise<TaobaoTransportResponse> {
-  const url = taobaoNetworkUrl(request.url)
-  request.signal.throwIfAborted()
-  const dnsServers = request.dnsServers
+export async function resolveTaobaoAddresses(input: string, dnsServers: readonly string[] | undefined, allowFakeIp: boolean, signal: AbortSignal): Promise<LookupAddress[]> {
+  const url = taobaoNetworkUrl(input)
   let resolver: Resolver | undefined
   if (dnsServers !== undefined && dnsServers.length > 0) {
     resolver = new Resolver()
@@ -167,10 +152,10 @@ async function pinnedRequest(request: TaobaoTransportRequest, allowFakeIp: boole
     resolver?.cancel()
     cancelled.reject(new TaobaoCollectorError('browser-operation'))
   }
-  request.signal.addEventListener('abort', abort, { once: true })
+  signal.addEventListener('abort', abort, { once: true })
   let addresses: LookupAddress[]
   try {
-    request.signal.throwIfAborted()
+    signal.throwIfAborted()
     addresses = await Promise.race([
       resolver === undefined
         ? lookup(url.hostname, { all: true, order: 'verbatim' })
@@ -178,55 +163,8 @@ async function pinnedRequest(request: TaobaoTransportRequest, allowFakeIp: boole
       cancelled.promise,
     ])
   } finally {
-    request.signal.removeEventListener('abort', abort)
+    signal.removeEventListener('abort', abort)
   }
   if (addresses.length === 0 || addresses.some(address => !taobaoPublicAddress(address.address, allowFakeIp))) throw new TaobaoCollectorError('blocked-network')
-  // proxy-exempt: each browser request connects only to these validated public addresses.
-  const dispatcher = new Agent({ connect: { lookup: (_hostname: string, options: LookupOptions, callback: LookupCallback) => {
-    const family = options.family === 'IPv4' ? 4 : options.family === 'IPv6' ? 6 : options.family
-    const eligible = addresses.filter(address => !family || address.family === family)
-    const first = eligible[0]
-    if (first === undefined) callback(Object.assign(new Error('No permitted address.'), { code: 'ENOTFOUND' }), '')
-    else if (options.all === true) callback(null, eligible)
-    else callback(null, first.address, first.family)
-  } } })
-  try {
-    const headers: Record<string, string> = { ...request.headers, 'accept-encoding': 'identity' }
-    delete headers.host
-    delete headers['content-length']
-    delete headers.connection
-    delete headers['proxy-authorization']
-    // proxy-exempt: the private dispatcher pins this request to the public DNS answers above.
-    const response = await fetch(url, { method: request.method, headers, ...(request.body === undefined ? {} : { body: request.body }), redirect: 'manual', signal: request.signal, dispatcher })
-    const responseHeaders: Record<string, string> = {}
-    response.headers.forEach((value, key) => { responseHeaders[key] = value })
-    const cookies = response.headers.getSetCookie()
-    if (cookies.length > 0) responseHeaders['set-cookie'] = cookies.join('\n')
-    delete responseHeaders['content-encoding']
-    delete responseHeaders['content-length']
-    delete responseHeaders['transfer-encoding']
-    delete responseHeaders.connection
-    delete responseHeaders['keep-alive']
-    const chunks: Uint8Array[] = []
-    let length = 0
-    const reader = response.body?.getReader()
-    if (reader !== undefined) {
-      try {
-        while (true) {
-          const chunk = await reader.read()
-          if (chunk.done) break
-          const value: unknown = chunk.value
-          if (!(value instanceof Uint8Array)) throw new TaobaoCollectorError('browser-operation')
-          length += value.byteLength
-          if (length > request.maxBytes) throw new TaobaoCollectorError('download-limit')
-          chunks.push(value)
-        }
-      } finally {
-        await reader.cancel().catch(() => undefined)
-      }
-    }
-    return { status: response.status, headers: responseHeaders, body: Buffer.concat(chunks, length) }
-  } finally {
-    await dispatcher.close()
-  }
+  return addresses
 }

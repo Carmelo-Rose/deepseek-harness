@@ -13,6 +13,8 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
+import { createConcurrencyLimit, mapConcurrent } from './concurrency.ts'
+import { uncheckedSectionCount } from './coverage.ts'
 import { Config, validateConfig } from './config.ts'
 import { complianceDomain, complianceQuerySchema, complianceStartSchema } from './schema.ts'
 import { browseComplianceSource, containedDirectory, safeRelativePath, snapshotComplianceSource, ComplianceSourceError } from './sources.ts'
@@ -20,12 +22,13 @@ import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from '.
 import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
 import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
-import { createTaobaoTransport, normalizeTaobaoUrl, TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
+import { normalizeTaobaoUrl, TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
+import { TaobaoTunnel } from './taobao-tunnel.ts'
 import type {
   ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
   ComplianceProductId, CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
-  ComplianceReportRequest, ComplianceStarted, ComplianceStartRequest,
+  ComplianceReportRequest, ComplianceResumeRequest, ComplianceStarted, ComplianceStartRequest, ComplianceMaterialGroup,
 } from './types.ts'
 
 export { Config } from './config.ts'
@@ -63,6 +66,7 @@ interface Execution {
 }
 
 const reportRequest = z.object({ reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict()
+const resumeRequest = reportRequest.extend({ productId: z.string().min(1).transform(value => value as ComplianceProductId).optional() }).strict()
 const browseRequest = z.object({ rootId: z.string().min(1), relativePath: z.string() }).strict()
 const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
 const loginRequest = z.object({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
@@ -79,6 +83,12 @@ export function summarizeComplianceReport(report: ComplianceReport): ComplianceP
   const items = report.products.map(product => ({
     productId: product.id, name: product.name, state: product.state,
     ...findingCounts(product.findings),
+    unchecked: Math.max(product.findings.filter(finding => finding.status === 'unchecked').length,
+      uncheckedSectionCount(product),
+      product.assets.filter(asset => asset.kind === 'unsupported' || asset.unavailableReason !== undefined
+        || asset.kind === 'image' && (asset.file === undefined || asset.width === undefined || asset.height === undefined)
+        || asset.kind === 'text' && (asset.texts?.length ?? 0) === 0).length),
+    retryable: retryableProduct(product),
     ...(product.error === undefined ? {} : { reason: product.error }),
   }))
   const failed = report.products.filter(product => product.state === 'failed' || product.state === 'awaiting-user')
@@ -88,10 +98,19 @@ export function summarizeComplianceReport(report: ComplianceReport): ComplianceP
     findings: findings.length,
     issues: items.reduce((count, item) => count + item.issues, 0),
     confirm: items.reduce((count, item) => count + item.confirm, 0),
+    unchecked: items.reduce((count, item) => count + item.unchecked, 0),
     failedProducts: failed.length,
     ...(reason === undefined ? {} : { reason }),
     items,
   }
+}
+
+function retryableProduct(product: ComplianceProduct): boolean {
+  if (product.retryable !== undefined) return product.retryable
+  if (product.state !== 'completed') return product.sourceUrl !== undefined || product.assets.some(asset => asset.kind !== 'unsupported' && asset.unavailableReason === undefined)
+  return product.findings.some(finding => finding.status === 'unchecked' && (finding.evidence.assetId === undefined
+    ? product.assets.some(asset => asset.kind !== 'unsupported' && asset.unavailableReason === undefined)
+    : product.assets.some(asset => asset.id === finding.evidence.assetId && asset.kind === 'image' && asset.file !== undefined && asset.unavailableReason === undefined)))
 }
 
 function isConfirmation(finding: ComplianceProduct['findings'][number]): boolean {
@@ -130,6 +149,7 @@ export function complianceFailureReason(error: unknown): string {
       'blocked-network': '商品页面跳转到了不允许访问的网站，无法检测',
       'download-limit': '商品页面内容超过下载上限，请联系管理员调高限制',
       'browser-unavailable': '连不上服务机上的淘宝浏览器，请联系管理员启动它',
+      'browser-proxy': '淘宝浏览器未连接安全隧道，请联系管理员检查隧道和 Chrome 代理配置',
       'browser-busy': '淘宝浏览器正在被其他人使用（登录或检测中），请稍后重试',
       'control-expired': '登录窗口已过期，请重新打开',
       'invalid-input': '浏览器操作无效，请重试',
@@ -153,11 +173,13 @@ export class ProductCompliance extends TypertRemoteService {
   private domain: Promise<Domain<typeof complianceDomain>> | undefined
   private readonly active = new Map<ComplianceReportId, Execution>()
   private collector: TaobaoCollector | undefined
+  private tunnel: TaobaoTunnel | undefined
   private browserOwner: ComplianceReportId | undefined
   private closing = false
   private readonly lifetime = new AbortController()
   private readonly starts = new Map<string, Promise<ComplianceStarted>>()
   private readonly controls = new Map<ComplianceReportId, Promise<void>>()
+  private readonly reconciliations = new Map<ComplianceReportId, Promise<void>>()
 
   /**
    * @param ctx - Host services supplying Agent ownership, jobs, storage, and attachments.
@@ -169,15 +191,29 @@ export class ProductCompliance extends TypertRemoteService {
     if (config.browserCdpUrl === undefined && config.browserProfileDir !== undefined && !isAbsolute(config.browserProfileDir)) {
       throw new Error('product-compliance: browserProfileDir must be an absolute, tenant-private directory')
     }
-    ctx.effect(() => async () => {
-      this.closing = true
-      this.lifetime.abort(new Error('Inspection Host stopped'))
-      await Promise.allSettled([...this.starts.values(), ...this.controls.values()])
-      const executions = [...this.active.values()]
-      for (const execution of executions) execution.controller.abort(new Error('Inspection Host stopped'))
-      await Promise.all(executions.map(execution => execution.done))
-      await this.collector?.close()
-      await this.domain?.then(domain => domain.close())
+    ctx.effect(async () => {
+      if (this.settings.browserTunnelListenPort !== undefined) {
+        this.tunnel = new TaobaoTunnel({
+          dnsServers: this.settings.browserDnsServers, allowFakeIp: this.settings.browserAllowFakeIp,
+          timeoutMs: this.settings.visionTimeoutMs, maxConnections: this.settings.limits.maxFiles,
+          maxBytes: this.settings.limits.maxTotalBytes,
+        })
+        const endpoint = await this.tunnel.listen(this.settings.browserTunnelListenPort)
+        ctx.logger('productCompliance').info('Taobao CONNECT tunnel listening at %s', endpoint)
+      }
+      return async () => {
+        this.closing = true
+        this.lifetime.abort(new Error('Inspection Host stopped'))
+        await Promise.allSettled([...this.starts.values(), ...this.controls.values(), ...this.reconciliations.values()])
+        const executions = [...this.active.values()]
+        for (const execution of executions) execution.controller.abort(new Error('Inspection Host stopped'))
+        await Promise.all(executions.map(execution => execution.done))
+        try { await this.collector?.close() }
+        finally {
+          try { await this.tunnel?.close() }
+          finally { await this.domain?.then(domain => domain.close()) }
+        }
+      }
     }, 'product-compliance: owned tasks, browser, and report storage')
   }
 
@@ -244,6 +280,7 @@ export class ProductCompliance extends TypertRemoteService {
     let files: ComplianceMaterialFile[]
     let text: string | undefined
     let name: string | undefined
+    let groups: readonly ComplianceMaterialGroup[] | undefined
     if (source.kind === 'drive') {
       const root = this.settings.roots.find(root => root.id === source.rootId)
       if (root === undefined) throw invalid('Unknown material source')
@@ -267,6 +304,30 @@ export class ProductCompliance extends TypertRemoteService {
       })
       text = source.text
       name = source.name
+      groups = source.groups
+    }
+    if (groups !== undefined) {
+      if (groups.length > limits.maxProducts) throw invalid('Too many confirmed product groups')
+      const characters = groups.reduce((sum, group) => sum + group.name.length + (group.text?.length ?? 0), 0)
+      if (characters > limits.maxTextCharacters) throw invalid('Grouped product names and copy exceed the configured text limit')
+      const paths = new Set(files.map(file => file.relativePath))
+      const assigned = new Set<string>()
+      for (const group of groups) for (const path of group.paths) {
+        const normalized = safeRelativePath(path)
+        if (!paths.has(normalized) || assigned.has(normalized)) throw invalid('Every uploaded path must belong to exactly one product group')
+        assigned.add(normalized)
+      }
+      if (assigned.size !== paths.size) throw invalid('Assign every uploaded path to a product group')
+      groups = await Promise.all(groups.map(async (group, index) => {
+        if (group.text === undefined || group.text.trim() === '') return group
+        let relativePath = `商品文案-${index + 1}.txt`
+        for (let suffix = 1; paths.has(relativePath); suffix++) relativePath = `商品文案-${index + 1}-${suffix}.txt`
+        paths.add(relativePath)
+        signal.throwIfAborted()
+        const file = await this.ctx.attachments.saveFile({ data: new TextEncoder().encode(group.text), name: relativePath })
+        files.push({ relativePath, file, part: 'unclassified' })
+        return { ...group, paths: [...group.paths, relativePath] }
+      }))
     }
     if (text !== undefined && text.trim() !== '') {
       if (text.length > limits.maxTextCharacters) throw invalid('Pasted text exceeds the configured limit')
@@ -275,7 +336,7 @@ export class ProductCompliance extends TypertRemoteService {
       files.push({ relativePath: '粘贴文案.txt', file, part: 'unclassified' })
     }
     if (files.length === 0) throw invalid('Select material files or enter product copy')
-    const products = await prepareMaterials(files, source.grouping, this.io(), limits, signal)
+    const products = await prepareMaterials(files, source.grouping, this.io(), limits, signal, groups)
     const overrides = new Map(parsed.partOverrides?.map(item => [item.relativePath, item.part]))
     const paths = new Set(products.flatMap(product => product.assets.map(asset => asset.relativePath)))
     for (const path of overrides.keys()) if (!paths.has(path)) throw invalid('A section override does not match an imported file')
@@ -367,7 +428,7 @@ export class ProductCompliance extends TypertRemoteService {
     this.assertAgent(agent)
     const reports = [...(await this.storage()).table('reports').entries()].map(([, report]) => report)
       .filter(report => report.owner === agent.session.id).sort((a, b) => b.createdAt - a.createdAt)
-    return reports.map(report => summarizeComplianceReport(this.executionState(report)))
+    return await Promise.all(reports.map(async report => summarizeComplianceReport(await this.ownedReport(agent, report.id))))
   }
 
   /**
@@ -395,28 +456,30 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Continue only unfinished products after manual verification or interruption.
+   * Continue eligible unfinished inspection, reusing successful image recognition and retained results.
    * @param agent - receiving Agent.
-   * @param request - report to continue.
+   * @param request - report and optional product to continue.
    * @returns the same report id and a new background execution id.
    */
   @Remote('resume')
-  async resume(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceStarted> {
-    const id = reportRequest.parse(request).reportId
+  async resume(agent: Agent, request: ComplianceResumeRequest): Promise<ComplianceStarted> {
+    const { reportId: id, productId } = resumeRequest.parse(request)
     return await this.control(id, async () => {
       const report = await this.ownedReport(agent, id)
       const execution = this.active.get(report.id)
       if (execution !== undefined) return { reportId: report.id, jobId: execution.jobId }
-      if (!['running', 'awaiting-user', 'interrupted', 'cancelled', 'failed'].includes(report.state)) throw invalid('This report has no interrupted task to continue')
       if (report.rulesVersion !== RULES_VERSION) throw unavailable('Inspection rules changed; start a new report using the current rules', 'report-configuration')
       if (report.model !== this.settings.visionModel) throw unavailable('Inspection model changed; start a new report using the current model', 'report-configuration')
-      if (report.products.some(product => product.sourceUrl !== undefined)) {
+      if (productId !== undefined && !report.products.some(product => product.id === productId)) throw invalid('Product is unavailable in this report')
+      const eligible = report.products.filter(product => (productId === undefined || product.id === productId) && retryableProduct(product))
+      if (eligible.length === 0) throw invalid('This selection has no recoverable inspection work; upload missing or unsupported material in a new report')
+      if (eligible.some(product => product.sourceUrl !== undefined)) {
         if (this.browserOwner !== undefined && this.browserOwner !== report.id) throw unavailable('Another batch is using the Taobao browser', 'browser-busy')
         this.browser()
       }
       await this.modelKey()
       this.assertAgent(agent)
-      return await this.launch(agent, { ...report, state: 'running', updatedAt: Date.now() }, this.lifetime.signal)
+      return await this.launch(agent, { ...report, state: 'running', updatedAt: Date.now() }, this.lifetime.signal, undefined, new Set(eligible.map(product => product.id)))
     })
   }
 
@@ -626,7 +689,18 @@ export class ProductCompliance extends TypertRemoteService {
     const storage = await this.storage()
     const report = storage.table('reports').get(id)
     if (report === undefined || report.owner !== agent.session.id) throw invalid('Report is unavailable in this Session')
-    return this.executionState(report)
+    const current = { ...this.executionState(report), products: report.products.map(product => ({ ...product, retryable: retryableProduct(product) })) }
+    if (current.state === 'interrupted') {
+      this.assertAgent(agent)
+      let pending = this.reconciliations.get(id)
+      if (pending === undefined) {
+        pending = this.publish(agent.session, current).catch((error: unknown) => { this.reconciliations.delete(id); throw error })
+        this.reconciliations.set(id, pending)
+      }
+      await pending
+      this.assertAgent(agent)
+    }
+    return current
   }
 
   private executionState(report: ComplianceReport): ComplianceReport {
@@ -717,6 +791,8 @@ export class ProductCompliance extends TypertRemoteService {
     if (cdpUrl === undefined && profileDir === undefined) throw unavailable('Configure the shared Taobao browser before checking Taobao links', 'browser-configuration')
     this.collector = new TaobaoCollector({
       ...(cdpUrl === undefined ? {} : { cdpUrl }), ...(profileDir === undefined ? {} : { profileDir }),
+      ...(this.settings.browserTunnelUrl === undefined ? {} : { tunnelUrl: this.settings.browserTunnelUrl }),
+      allowFakeIp: this.settings.browserAllowFakeIp,
       channel: this.settings.browserChannel,
       onError: (error) => { this.ctx.logger('productCompliance').warn('Taobao browser operation failed', describe(error)) },
       ...(this.settings.browserExecutablePath === undefined ? {} : { executablePath: this.settings.browserExecutablePath }),
@@ -725,7 +801,7 @@ export class ProductCompliance extends TypertRemoteService {
       maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
       maxImagePixels: this.settings.limits.maxImagePixels,
       maxAssets: this.settings.limits.maxFiles, controlLeaseMs: this.settings.browserControlLeaseMs,
-    }, createTaobaoTransport({ allowFakeIp: this.settings.browserAllowFakeIp }))
+    })
     return this.collector
   }
 
@@ -745,7 +821,10 @@ export class ProductCompliance extends TypertRemoteService {
     return pending.finally(() => { if (this.controls.get(id) === tail) this.controls.delete(id) })
   }
 
-  private async launch(agent: Agent, report: ComplianceReport, signal: AbortSignal, message?: UserMessage): Promise<ComplianceStarted> {
+  private async launch(agent: Agent, report: ComplianceReport, signal: AbortSignal, message?: UserMessage, selected?: ReadonlySet<ComplianceProductId>): Promise<ComplianceStarted> {
+    const { error: previousError, ...current } = report
+    void previousError
+    report = current
     signal = AbortSignal.any([signal, this.lifetime.signal])
     signal.throwIfAborted()
     this.assertAgent(agent)
@@ -760,6 +839,7 @@ export class ProductCompliance extends TypertRemoteService {
     let done: Promise<JobOutcome> | undefined
     let jobId: string
     try {
+      this.reconciliations.delete(report.id)
       await storage.table('reports').put(report.id, report)
       signal.throwIfAborted()
       this.assertAgent(agent)
@@ -770,7 +850,7 @@ export class ProductCompliance extends TypertRemoteService {
         kind: 'product-compliance', label: `商品违禁检测 · ${report.products.length}`, owner: agent.session.id,
         notifyOnCompletion: false,
         run: (job) => {
-          done = Promise.resolve().then(async () => await this.run(agent, report.id, controller.signal, job))
+          done = Promise.resolve().then(async () => await this.run(agent, report.id, controller.signal, job, selected))
             .catch((error: unknown): JobOutcome => {
               if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }
               this.ctx.logger('productCompliance').error('Inspection could not commit its report; retained state requires review', error)
@@ -795,46 +875,62 @@ export class ProductCompliance extends TypertRemoteService {
     return { reportId: report.id, jobId }
   }
 
-  private async run(agent: Agent, id: ComplianceReportId, signal: AbortSignal, job: JobHandle): Promise<JobOutcome> {
+  private async run(agent: Agent, id: ComplianceReportId, signal: AbortSignal, job: JobHandle, selected?: ReadonlySet<ComplianceProductId>): Promise<JobOutcome> {
     signal = AbortSignal.any([signal, this.lifetime.signal])
     const storage = await this.storage()
-    let report = storage.table('reports').get(id)
-    if (report === undefined) {
+    const storedReport = storage.table('reports').get(id)
+    if (storedReport === undefined) {
       await this.releaseBrowser(id)
       return { status: 'failed', detail: 'Inspection report is unavailable' }
     }
+    let report: ComplianceReport = storedReport
     const cache = new Map<string, ComplianceCachedRecognition>()
+    const recognitionFlights = new Map<string, Promise<ComplianceCachedRecognition>>()
+    const persist = createConcurrencyLimit(1, signal)
+    const collectSerially = createConcurrencyLimit(1, signal)
+    const runRecognition = createConcurrencyLimit(this.settings.imageConcurrency, signal)
+    let awaitingLogin = false
+    const update = async (index: number, product: ComplianceProduct): Promise<void> => {
+      await persist(async () => { report = await this.updateProduct(agent.session, report, index, product) })
+    }
     try {
       const apiKey = await this.modelKey()
-      for (let index = 0; index < report.products.length; index++) {
+      await mapConcurrent(report.products, this.settings.productConcurrency, signal, async (candidate, index) => {
         signal.throwIfAborted()
         this.assertAgent(agent)
-        let product = report.products[index]
-        if (product === undefined || product.state === 'completed') continue
+        if (awaitingLogin || (selected === undefined ? candidate.state === 'completed' : !selected.has(candidate.id))) return
+        let product: ComplianceProduct = candidate
+        const collect = product.sourceUrl !== undefined && (product.assets.length === 0 || product.state === 'awaiting-user')
         job.updateProgress(`${index + 1}/${report.products.length} · ${product.name}`)
         const { error: previousError, ...retryable } = product
         product = {
-          ...retryable, state: 'running',
+          ...retryable, state: 'running', retryable: true,
           findings: previousError === undefined ? product.findings : product.findings.filter(finding =>
             finding.ruleId !== 'coverage' || finding.status !== 'unchecked' || finding.summary !== previousError),
         }
-        report = await this.updateProduct(agent.session, report, index, product)
+        await update(index, product)
         try {
-          if (product.sourceUrl !== undefined) {
-            const collected = await this.browser().collect(id, product.sourceUrl, this.io(), signal)
+          if (collect && product.sourceUrl !== undefined) {
+            const sourceUrl = product.sourceUrl
+            const collected = await collectSerially(async () => {
+              if (awaitingLogin) return undefined
+              const collected = await this.browser().collect(id, sourceUrl, this.io(), signal)
+              if (collected.requiresLogin) awaitingLogin = true
+              return collected
+            })
+            if (collected === undefined) { await update(index, candidate); return }
             product = { ...product, name: collected.name, sourceUrl: collected.sourceUrl,
               assets: collected.assets, coverage: collected.coverage }
             if (collected.requiresLogin) {
               product = { ...product, state: 'awaiting-user' }
-              report = await this.updateProduct(agent.session, report, index, product)
-              report = { ...report, state: 'awaiting-user', updatedAt: Date.now() }
-              await this.saveAndPublish(agent.session, report)
-              return { status: 'completed', result: `商品违禁检测报告 ${id} 暂停：淘宝要求登录或验证。用户已在对话卡片和右侧结果页看到“扫码登录”按钮，登录后会自动继续。请只用一句话提醒用户扫码，不要重新提交批次，也不要展开分析。` }
+              await update(index, product)
+              return
             }
           }
           const productId = product.id
           const inspected = await inspectProduct(product, {
             io: this.io(), limits: this.settings.limits, signal, cache,
+            imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
             model: { baseUrl: this.settings.visionBaseUrl, apiKey, model: this.settings.visionModel,
               timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
               ...(this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
@@ -842,6 +938,11 @@ export class ProductCompliance extends TypertRemoteService {
               signal.throwIfAborted()
               agent.session.append('productCompliance/model-input', { reportId: id, productId, input })
               await this.ctx.sessions.flush(agent.session)
+            },
+            onRecognition: async (recognition) => {
+              signal.throwIfAborted()
+              product = { ...product, recognition }
+              await update(index, product)
             },
             onError: (stage, error) => {
               this.ctx.logger('productCompliance').warn(`Product ${productId} of report ${id}: ${stage} failed`, describe(error))
@@ -853,13 +954,18 @@ export class ProductCompliance extends TypertRemoteService {
               await this.ctx.sessions.flush(agent.session)
             },
           })
-          report = await this.updateProduct(agent.session, report, index, inspected)
+          await update(index, inspected)
         } catch (error) {
           if (signal.aborted) throw error
           const message = complianceFailureReason(error)
           this.ctx.logger('productCompliance').warn(`Product ${product.id} of report ${id} failed: ${message}`, describe(error))
-          report = await this.updateProduct(agent.session, report, index, { ...product, state: 'failed', error: message })
+          await update(index, { ...product, state: 'failed', retryable: true, error: message })
         }
+      })
+      if (awaitingLogin) {
+        report = { ...report, state: 'awaiting-user', updatedAt: Date.now() }
+        await this.saveAndPublish(agent.session, report)
+        return { status: 'completed', result: `商品违禁检测报告 ${id} 暂停：淘宝要求登录或验证，请在报告中扫码登录后继续。` }
       }
       const complete = report.products.every(product => product.state === 'completed')
       report = { ...report, state: complete ? 'completed' : 'failed', updatedAt: Date.now() }
@@ -925,7 +1031,7 @@ function unavailable(
 function browserFailure(error: unknown): RemoteError<'product-compliance/unavailable'> | RemoteError<'gateway/bad-request'> {
   if (error instanceof RemoteError) return error
   if (error instanceof TaobaoCollectorError && error.code === 'browser-busy') return unavailable(error.message, 'browser-busy')
-  if (error instanceof TaobaoCollectorError && error.code === 'browser-unavailable') return unavailable(error.message, 'browser-configuration')
+  if (error instanceof TaobaoCollectorError && (error.code === 'browser-unavailable' || error.code === 'browser-proxy')) return unavailable(error.message, 'browser-configuration')
   return invalid(error instanceof TaobaoCollectorError ? error.message : 'The login window failed; close it and try again')
 }
 

@@ -8,6 +8,19 @@ const endpoint = 'https://product-compliance.snapshot.invalid/v1/chat/completion
  * @param {import('@deepseek-ai/cordis').Context} ctx - isolated snapshot process context.
  */
 export function apply(ctx) {
+  let submittedSession
+  let running
+  const productRunning = new Promise(resolve => { running = resolve })
+  ctx.on('session/event', (session, event) => {
+    if (event.type !== 'productCompliance/report-published') return
+    submittedSession = session.id
+    if (event.data.items?.some(item => item.state === 'running')) running()
+  })
+  // The scripted job wait starts after the producer has published its running state.
+  ctx.on('agent/pre-step', async ({ agent, step }, next) => {
+    if (step === 2 && submittedSession === agent.session.id) await productRunning
+    return await next()
+  })
   ctx.effect(async () => {
     let recognition = 0
     let assessment = 0
@@ -24,16 +37,16 @@ export function apply(ctx) {
       let content
       if (instruction.includes('商品素材识别器')) {
         recognition += 1
-        content = { text: 'MINISO', observations: [{ kind: 'brand', description: 'MINISO' }] }
+        content = { text: 'MINISO', observations: [{ kind: 'brand', scope: 'product', description: 'MINISO' }] }
       } else {
         assessment += 1
         const assets = JSON.parse(body.messages[1].content[0].text).assets
         const title = assets.find(asset => asset.part === 'title')
         if (title === undefined) throw new Error('fixture requires a retained title asset')
         content = { findings: [
-          { ruleId: 'other-brand', status: 'issue', assetId: title.assetId, quote: 'MINISO', location: 'L1',
+          { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'MINISO', location: 'L1',
             summary: '自有品牌不应成为他牌问题', suggestion: '保留自有品牌' },
-          { ruleId: 'other-brand', status: 'issue', assetId: title.assetId, quote: 'NIKE', location: 'L2',
+          { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'NIKE', location: 'L2',
             summary: '标题素材出现其他品牌NIKE', suggestion: '删除与本商品无关的其他品牌信息' },
         ] }
       }

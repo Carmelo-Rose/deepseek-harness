@@ -41,7 +41,7 @@ async function unused(): Promise<never> { throw new Error('unexpected API call i
 export function makeApi(overrides: Partial<ComplianceApi> = {}): ComplianceApi {
   return {
     capabilities: vi.fn(async () => capabilities),
-    start: vi.fn(async () => ({ reportId: REPORT, jobId: 'job-one' })), report: vi.fn(async () => report), list: vi.fn(async () => []),
+    start: vi.fn(async () => ({ reportId: REPORT, jobId: 'job-one' })), report: vi.fn(async () => report), refreshReport: vi.fn(), list: vi.fn(async () => []),
     cancel: vi.fn(async () => ({ cancelled: true })), resume: vi.fn(async () => ({ reportId: REPORT, jobId: 'job-two' })),
     exportReport: vi.fn(unused), asset: vi.fn(unused), takeControl: vi.fn(unused), browserFrame: vi.fn(unused), browserInput: vi.fn(unused),
     releaseControl: vi.fn(unused), logout: vi.fn(async () => ({ ok: true as const })), upload: vi.fn(unused),

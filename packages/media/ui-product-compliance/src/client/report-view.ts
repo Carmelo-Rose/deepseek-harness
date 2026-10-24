@@ -142,13 +142,31 @@ export interface ChecklistResult {
  * @returns rows in sheet order; rows without observations are "ok" only once the product completed.
  */
 export function checklist(product: ComplianceProduct): ChecklistResult[] {
-  const done = product.state === 'completed'
+  const done = !hasUncheckedMaterial(product)
   return CHECKLIST.map((row) => {
     const findings = product.findings.filter(finding => row.rules.includes(finding.ruleId) && finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
     const status: ChecklistStatus = findings.some(finding => finding.status === 'issue') ? 'fix'
-      : findings.length > 0 ? 'confirm' : !done ? 'unchecked' : row.recordOnly === true ? 'record' : 'ok'
+      : findings.length > 0 ? 'confirm' : row.recordOnly === true ? 'record' : !done ? 'unchecked' : 'ok'
     return { row, status, findings }
   })
+}
+
+/**
+ * Treat missing coverage records, unreadable files, and unfinished work as unchecked.
+ * @param product - saved material and collection results, including older reports.
+ * @returns whether a clean product-wide judgment would overstate inspection coverage.
+ */
+export function hasUncheckedMaterial(product: ComplianceProduct): boolean {
+  return product.state !== 'completed' || product.findings.some(finding => finding.status === 'unchecked')
+    || product.assets.some(asset => asset.kind === 'unsupported' || asset.unavailableReason !== undefined
+      || asset.kind === 'image' && (asset.file === undefined || asset.width === undefined || asset.height === undefined)
+      || asset.kind === 'text' && (asset.texts?.length ?? 0) === 0)
+    || (product.sourceUrl === undefined && product.assets.some(asset => asset.part === 'unclassified')
+      ? product.coverage.some(section => section.status !== 'complete')
+      : (['title', 'main', 'sku', 'detail'] as const).some(part => {
+        const sections = product.coverage.filter(section => section.part === part)
+        return sections.length !== 1 || sections[0]?.status !== 'complete'
+      }))
 }
 
 /**

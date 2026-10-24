@@ -1,13 +1,35 @@
 // @vitest-environment jsdom
 /** Report resources stop polling on release and revoke original-image URLs. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { imageAddress, imageResource, reportResource } from '../src/client/report-resource.ts'
+import { createReportRefresh, imageAddress, imageResource, reportResource } from '../src/client/report-resource.ts'
 import { reportAddress } from '../src/client/api.ts'
 import { ASSET, REPORT, SESSION, makeApi, report } from './fixtures.client.ts'
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('report resources', () => {
+  it('keeps the same resource open for an explicit retry after a populated read fails', async () => {
+    const refresh = createReportRefresh()
+    const api = makeApi({ report: vi.fn().mockResolvedValueOnce(report)
+      .mockRejectedValueOnce(new Error('transport')).mockResolvedValueOnce({ ...report, updatedAt: 3 }) })
+    const abort = new AbortController()
+    const address = reportAddress(SESSION, REPORT)
+    const stream = reportResource(api, refresh).open(address, { signal: abort.signal })[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toEqual({ ok: true, value: report })
+    const failed = stream.next()
+    refresh.request(address)
+    expect((await failed).value).toMatchObject({ ok: false })
+    expect(api.report).toHaveBeenCalledTimes(2)
+    const retried = stream.next()
+    refresh.request(address)
+    expect((await retried).value).toMatchObject({ ok: true, value: { updatedAt: 3 } })
+    expect(api.resume).not.toHaveBeenCalled()
+    expect(api.start).not.toHaveBeenCalled()
+    abort.abort()
+    expect((await stream.next()).done).toBe(true)
+    refresh.request(address)
+    expect(api.report).toHaveBeenCalledTimes(3)
+  })
   it('reads the exact saved report coordinates and ends when a running read is released', async () => {
     const api = makeApi({ report: vi.fn(async () => ({ ...report, state: 'running' as const })) })
     const abort = new AbortController()

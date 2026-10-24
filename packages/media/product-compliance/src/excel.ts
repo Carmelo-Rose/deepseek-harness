@@ -1,5 +1,6 @@
 /** Literal-cell Excel delivery for retained inspection results. */
 import ExcelJS from 'exceljs'
+import { uncheckedSectionCount } from './coverage.ts'
 import type { ComplianceFindingStatus, ComplianceReport } from './types.ts'
 
 const STATUS: Record<ComplianceFindingStatus, string> = {
@@ -25,16 +26,19 @@ export async function exportComplianceExcel(report: ComplianceReport): Promise<U
   for (const product of report.products) {
     const count = (status: ComplianceFindingStatus): number => product.findings.filter(item => item.status === status).length
     const hasProblem = count('issue') + count('suspected') > 0
+    const incomplete = count('unchecked') > 0 || uncheckedSectionCount(product) > 0
     const inspected = product.state !== 'completed' ? '检查未完成'
-      : count('issue') > 0 ? STATUS.issue : count('suspected') > 0 ? STATUS.suspected : '已检内容未发现问题'
+      : count('issue') > 0 ? STATUS.issue : count('suspected') > 0 ? STATUS.suspected : incomplete ? '部分内容未检测' : '已检内容未发现问题'
     summary.addRow([product.name, product.sourceUrl ?? '', product.state === 'completed'
-      ? hasProblem ? '需处理' : count('unchecked') > 0 ? '部分未检测' : count('needs-evidence') > 0 ? '待核验' : '已检内容未发现问题' : product.state,
+      ? hasProblem ? '需处理' : incomplete ? '部分未检测' : count('needs-evidence') > 0 ? '待核验' : '已检内容未发现问题' : product.state,
     inspected, count('issue'), count('suspected'), count('needs-evidence'), count('unchecked'),
     product.coverage.map(item => `${item.part}: ${item.status}${item.reason === undefined ? '' : ` (${item.reason})`}`).join('\n'), report.rulesVersion, report.model].map(value => typeof value === 'string' ? bounded(value) : value))
     for (const finding of product.findings) {
       const asset = product.assets.find(item => item.id === finding.evidence.assetId)
       const row = [product.name, asset?.part ?? '', asset?.sourceUrl ?? asset?.relativePath ?? product.sourceUrl ?? '',
-        STATUS[finding.status], finding.ruleId, finding.evidence.quote, finding.evidence.location,
+        STATUS[finding.status], finding.ruleId,
+        [finding.evidence.quote, ...(finding.evidence.related?.map(item => item.quote) ?? [])].filter(Boolean).join('\n'),
+        [finding.evidence.location, ...(finding.evidence.related?.map(item => item.location) ?? [])].join('\n'),
         finding.summary, finding.suggestion].map(bounded)
       ;(finding.status === 'unchecked' ? unchecked : details).addRow(row)
     }

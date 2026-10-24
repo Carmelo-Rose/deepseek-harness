@@ -8,20 +8,26 @@ import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceControlId, ComplianceCoverage, ComplianceReportId } from './types.ts'
 import { decodeTaobaoText, parseTaobaoData, parseTaobaoPayload, taobaoChallengeHtml, type TaobaoDom } from './taobao-parse.ts'
-import { normalizeTaobaoUrl, requestTaobaoPinned, taobaoItemId, taobaoNetworkUrl, TaobaoCollectorError, type TaobaoTransport } from './taobao-policy.ts'
+import { normalizeTaobaoUrl, taobaoItemId, taobaoNetworkUrl, TaobaoCollectorError, type TaobaoTransport, type TaobaoTransportResponse } from './taobao-policy.ts'
+import { TaobaoTunnel } from './taobao-tunnel.ts'
+import { installTaobaoNative } from './taobao-native.ts'
 
-export { TaobaoCollectorError, createTaobaoTransport, normalizeTaobaoUrl } from './taobao-policy.ts'
+export { TaobaoCollectorError, normalizeTaobaoUrl } from './taobao-policy.ts'
 
 /** Browser paths, network budgets and human-control lease resolved by deployment. */
 export interface TaobaoCollectorOptions {
   /** DevTools endpoint of the Chrome shared by every tenant; when set, no private profile is launched. */
   readonly cdpUrl?: string
+  /** Loopback CONNECT tunnel required by shared Chrome; private browsers otherwise own an ephemeral tunnel. */
+  readonly tunnelUrl?: string
+  /** Applies to an owned private tunnel; an external shared listener owns its DNS policy. */
+  readonly allowFakeIp?: boolean
   readonly profileDir?: string
   readonly channel: string
   readonly executablePath?: string
   readonly timeoutMs: number
   readonly settleMs: number
-  /** DNS server IPs for Taobao HTTP requests; configured servers resolve IPv4 A records, while omitted or empty uses OS DNS. */
+  /** DNS server IPs for tunnel connections; configured servers resolve IPv4 A records, while omitted or empty uses OS DNS. */
   readonly dnsServers?: readonly string[] | undefined
   readonly maxFileBytes: number
   readonly maxTotalBytes: number
@@ -113,6 +119,8 @@ interface CachedImage { readonly body: Uint8Array; readonly mediaType: string }
 export class TaobaoCollector {
   private context: Promise<BrowserContext> | undefined
   private browser: Browser | undefined
+  private tunnel: TaobaoTunnel | undefined
+  private tunnelReady: Promise<string> | undefined
   private activePage: Page | undefined
   private readonly ownPages = new Set<Page>()
   private owner: ComplianceReportId | undefined
@@ -138,9 +146,9 @@ export class TaobaoCollector {
 
   /**
    * @param options - private profile, installed browser and deployment budgets.
-   * @param transport - one-hop transport; production uses public DNS-pinned HTTP.
+   * @param transport - optional synthetic response adapter for isolated platform fixtures; production uses Chrome networking.
    */
-  constructor(private readonly options: TaobaoCollectorOptions, private readonly transport: TaobaoTransport = requestTaobaoPinned) {}
+  constructor(private readonly options: TaobaoCollectorOptions, private readonly transport?: TaobaoTransport) {}
 
   /**
    * Snapshot one product using this tenant's account; login challenges pause without discarding acquired content.
@@ -376,7 +384,11 @@ export class TaobaoCollector {
     this.lifetime.abort()
     this.closing = (async (): Promise<void> => {
       await this.signingOut?.catch(() => undefined)
-      await this.stopContext()
+      try { await this.stopContext() }
+      finally {
+        await this.tunnelReady?.catch(() => undefined)
+        await this.tunnel?.close()
+      }
     })()
     return this.closing
   }
@@ -424,7 +436,10 @@ export class TaobaoCollector {
   }
 
   private async openContext(): Promise<BrowserContext> {
-    if (this.options.cdpUrl !== undefined) return await this.connectShared(this.options.cdpUrl)
+    if (this.options.cdpUrl !== undefined) {
+      if (this.transport === undefined) await this.getTunnelUrl()
+      return await this.connectShared(this.options.cdpUrl)
+    }
     try {
       const profileDir = this.profileDir()
       await mkdir(profileDir, { recursive: true, mode: 0o700 })
@@ -432,36 +447,43 @@ export class TaobaoCollector {
       if (!info.isDirectory() || info.isSymbolicLink()) throw new TaobaoCollectorError('browser-unavailable')
       if ((await readdir(profileDir)).length === 0) await writeFile(join(profileDir, PROFILE_MARKER), PROFILE_MARKER_CONTENT, { flag: 'wx', mode: 0o600 })
       await this.assertProfile()
+      const tunnelUrl = this.transport === undefined ? await this.getTunnelUrl() : undefined
       const { chromium } = await import('playwright-core')
       const context = await chromium.launchPersistentContext(profileDir, {
+        ...(tunnelUrl === undefined ? {} : { proxy: { server: tunnelUrl, bypass: '<-loopback>' } }),
         headless: true, viewport: VIEWPORT, locale: 'zh-CN', serviceWorkers: 'block', acceptDownloads: false,
-        args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--dns-prefetch-disable'],
+        args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--dns-prefetch-disable', '--disable-quic'],
         ...(this.options.executablePath === undefined
           ? { channel: this.options.channel } : { executablePath: this.options.executablePath }),
       })
       try {
-        await context.route('**/*', (route) => {
-          const frame = this.navigationFrame(route.request())
-          const pending = this.route(route)
-          if (frame !== undefined) this.frameNavigations.set(frame, pending)
-          const tracked = pending.finally(() => {
-            if (frame !== undefined && this.frameNavigations.get(frame) === pending) this.frameNavigations.delete(frame)
-            this.requests.delete(tracked)
+        if (this.transport !== undefined) {
+          await context.route('**/*', (route) => {
+            const frame = this.navigationFrame(route.request())
+            const pending = this.route(route)
+            if (frame !== undefined) this.frameNavigations.set(frame, pending)
+            const tracked = pending.finally(() => {
+              if (frame !== undefined && this.frameNavigations.get(frame) === pending) this.frameNavigations.delete(frame)
+              this.requests.delete(tracked)
+            })
+            this.requests.add(tracked)
+            return tracked
           })
-          this.requests.add(tracked)
-          return tracked
-        })
-        await context.routeWebSocket('**/*', (socket) => { void socket.close().catch(() => undefined) })
-        context.on('page', (page) => {
-          this.activePage = page
-          page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
-        })
+          await context.routeWebSocket('**/*', (socket) => { void socket.close().catch(() => undefined) })
+          context.on('page', (page) => {
+            this.activePage = page
+            page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
+          })
+        }
         return context
       } catch (error) {
         await context.close()
         throw error
       }
     } catch (error) {
+      await this.tunnel?.close()
+      this.tunnel = undefined
+      this.tunnelReady = undefined
       this.options.onError?.(error)
       if (error instanceof TaobaoCollectorError) throw error
       throw new TaobaoCollectorError('browser-unavailable')
@@ -495,11 +517,11 @@ export class TaobaoCollector {
   }
 
   /** Open a page owned by this process; in shared mode it carries its own network policy. */
-  private async newPage(context: BrowserContext): Promise<Page> {
+  private async newPage(context: BrowserContext, imageOnly = false): Promise<Page> {
     const page = await context.newPage()
     this.ownPages.add(page)
     page.on('close', () => { this.ownPages.delete(page) })
-    if (this.options.cdpUrl !== undefined) {
+    if (this.options.cdpUrl !== undefined && this.transport !== undefined) {
       await page.setViewportSize(VIEWPORT)
       await page.route('**/*', (route) => {
         const pending = this.route(route).finally(() => { this.requests.delete(pending) })
@@ -509,7 +531,47 @@ export class TaobaoCollector {
       await page.routeWebSocket('**/*', (socket) => { void socket.close().catch(() => undefined) })
       page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
     }
+    if (this.transport === undefined) {
+      try {
+        await page.setViewportSize(VIEWPORT)
+        await installTaobaoNative(page, await this.getTunnelUrl(), {
+          timeoutMs: this.options.timeoutMs, maxFileBytes: this.options.maxFileBytes, maxRequests: this.options.maxAssets, imageOnly,
+          generation: () => this.generation,
+          consume: (bytes, generation) => {
+            if (generation !== this.generation) throw new TaobaoCollectorError('browser-operation')
+            if (this.totalBytes + bytes > this.options.maxTotalBytes) throw new TaobaoCollectorError('download-limit')
+            this.totalBytes += bytes
+          },
+          response: (url, result, generation) => { if (generation === this.generation) this.recordResponse(url, result) },
+          failure: (error, generation) => {
+            if (generation === this.generation && error instanceof TaobaoCollectorError && error.code === 'download-limit') this.budgetExceeded = true
+          },
+          track: pending => {
+            this.requests.add(pending)
+            void pending.finally(() => { this.requests.delete(pending) }).catch(() => undefined)
+          },
+        })
+        page.on('popup', popup => { void popup.close().catch(() => undefined) })
+        page.on('dialog', dialog => { void dialog.dismiss().catch(() => undefined) })
+      } catch (error) {
+        await page.close().catch(() => undefined)
+        throw error
+      }
+    }
     return page
+  }
+
+  private getTunnelUrl(): Promise<string> {
+    if (this.options.tunnelUrl !== undefined) return Promise.resolve(this.options.tunnelUrl)
+    if (this.options.cdpUrl !== undefined) throw new TaobaoCollectorError('browser-proxy')
+    this.tunnelReady ??= (async () => {
+      this.tunnel = new TaobaoTunnel({
+        dnsServers: this.options.dnsServers, allowFakeIp: this.options.allowFakeIp === true,
+        timeoutMs: this.options.timeoutMs, maxConnections: this.options.maxAssets, maxBytes: this.options.maxTotalBytes,
+      })
+      return await this.tunnel.listen(0)
+    })()
+    return this.tunnelReady
   }
 
   private getContext(): Promise<BrowserContext> {
@@ -521,7 +583,7 @@ export class TaobaoCollector {
   private async currentPage(): Promise<Page> {
     const context = await this.getContext()
     if (this.activePage !== undefined && !this.activePage.isClosed()) return this.activePage
-    const pages = this.options.cdpUrl === undefined ? context.pages() : [...this.ownPages]
+    const pages = this.transport !== undefined && this.options.cdpUrl === undefined ? context.pages() : [...this.ownPages]
     const page = pages[pages.length - 1] ?? await this.newPage(context)
     this.activePage = page
     return page
@@ -563,6 +625,7 @@ export class TaobaoCollector {
       if (this.totalBytes >= this.options.maxTotalBytes) { this.budgetExceeded = true; throw new TaobaoCollectorError('download-limit') }
       const body = request.postDataBuffer()
       if (body !== null && body.byteLength > this.options.maxFileBytes) throw new TaobaoCollectorError('download-limit')
+      if (this.transport === undefined) throw new TaobaoCollectorError('browser-operation')
       const result = await this.transport({
         url: url.toString(), method: request.method(), headers: await request.allHeaders(), ...(body === null ? {} : { body }),
         signal: AbortSignal.any([
@@ -581,26 +644,30 @@ export class TaobaoCollector {
           this.frameChallenges.add(frame)
         }
       }
-      const contentType = result.headers['content-type'] ?? ''
-      if (this.capture && result.status >= 200 && result.status < 300) {
-        if (contentType.startsWith('image/') && this.images.size < this.options.maxAssets) this.images.set(url.toString(), { body: result.body, mediaType: contentType.replace(/;.*$/u, '') })
-        else if (this.payloads.length < this.options.maxAssets) {
-          const text = decodeTaobaoText(result.body, contentType)
-          if (text !== undefined) {
-            if (/json|javascript/.test(contentType) && /(?:mtop[^/]*(?:detail|desc)|\/(?:detail|desc))/i.test(url.toString())) {
-              const value = parseTaobaoPayload(text)
-              if (value !== undefined) this.payloads.push(value)
-            } else if (/text\/html/i.test(contentType) && (url.hostname === 'desc.alicdn.com' || /\bdesc\b/i.test(url.pathname)) && !taobaoChallengeHtml(text)) {
-              this.payloads.push({ data: { descHtml: text } })
-            }
-          }
-        }
-      }
+      this.recordResponse(url, result)
       await route.fulfill({ status: result.status, headers: { ...result.headers }, body: Buffer.from(result.body) })
     } catch (error) {
       // Browser routes can carry passwords and cookies; no original exception may leave this handler.
       if (error instanceof TaobaoCollectorError && error.code === 'download-limit') this.budgetExceeded = true
       await route.abort('blockedbyclient').catch(() => undefined)
+    }
+  }
+
+  private recordResponse(url: URL, result: TaobaoTransportResponse): void {
+    const contentType = result.headers['content-type'] ?? ''
+    if (this.capture && result.status >= 200 && result.status < 300) {
+      if (contentType.startsWith('image/') && this.images.size < this.options.maxAssets) this.images.set(url.toString(), { body: result.body, mediaType: contentType.replace(/;.*$/u, '') })
+      else if (this.payloads.length < this.options.maxAssets) {
+        const text = decodeTaobaoText(result.body, contentType)
+        if (text !== undefined) {
+          if (/json|javascript/.test(contentType) && /(?:mtop[^/]*(?:detail|desc)|\/(?:detail|desc))/i.test(url.toString())) {
+            const value = parseTaobaoPayload(text)
+            if (value !== undefined) this.payloads.push(value)
+          } else if (/text\/html/i.test(contentType) && (url.hostname === 'desc.alicdn.com' || /\bdesc\b/i.test(url.pathname)) && !taobaoChallengeHtml(text)) {
+            this.payloads.push({ data: { descHtml: text } })
+          }
+        }
+      }
     }
   }
 
@@ -757,6 +824,22 @@ export class TaobaoCollector {
   }
 
   private async download(input: URL, referer: string, signal: AbortSignal): Promise<CachedImage> {
+    if (this.transport === undefined) {
+      const page = await this.newPage(await this.getContext(), true)
+      const abort = (): void => { void page.close().catch(() => undefined) }
+      signal.addEventListener('abort', abort, { once: true })
+      try {
+        signal.throwIfAborted()
+        const response = await page.goto(input.toString(), { referer, waitUntil: 'load', timeout: this.options.timeoutMs })
+        if (response === null || !response.ok()) throw new TaobaoCollectorError('browser-operation')
+        const mediaType = response.headers()['content-type']?.replace(/;.*$/u, '')
+        if (mediaType === undefined || !mediaType.startsWith('image/')) throw new TaobaoCollectorError('browser-operation')
+        return { body: await response.body(), mediaType }
+      } finally {
+        signal.removeEventListener('abort', abort)
+        await page.close().catch(() => undefined)
+      }
+    }
     let url = input
     for (let redirects = 0; redirects < 10; redirects += 1) {
       if (this.totalBytes >= this.options.maxTotalBytes) throw new TaobaoCollectorError('download-limit')

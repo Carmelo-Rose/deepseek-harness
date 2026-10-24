@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
+import { isSessionListActivity } from './activity.ts'
 import {
   SESSION_SEARCH_RESULT_LIMIT,
   SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS,
@@ -38,28 +39,6 @@ const imageLimitsSchema = z.object({
   mediaTypes: z.array(z.string()),
 }) as unknown as z.ZodType<ImageAttachmentLimits>
 
-/** True when one committed event starts an Image2 generation job. */
-function isImage2JobStart(event: SessionEvent): boolean {
-  return event.type.startsWith('image2/job-start')
-}
-
-/** Direct video checkpoints publish chat artifacts without model Turns. */
-function isVideoGeneration(event: SessionEvent): boolean {
-  return event.type.startsWith('video/generation')
-}
-
-/**
- * True when one committed event publishes a luopan report card. Report
- * Sessions run without the model, so no `user/message` ever marks them
- * active; the card itself is their activity, exactly like an Image2 job
- * start. Compared with `startsWith` for the same reason as above: the owning
- * package's SessionEventMap merge is not part of this compilation, so a
- * literal comparison would narrow against a type this package cannot see.
- */
-function isLuopanReportPublished(event: SessionEvent): boolean {
-  return event.type.startsWith('luopan/report-published')
-}
-
 /**
  * Advance the Session-list metadata projection by one committed event.
  * @param state - metadata before the event.
@@ -70,11 +49,9 @@ export function applySessionListMetadata(
   state: SessionListMetadata,
   event: SessionEvent,
 ): SessionListMetadata {
-  const activity = isImage2JobStart(event) || isLuopanReportPublished(event) || isVideoGeneration(event)
-  const blank = state.blank && event.type !== 'turn/start' && !activity
-  const lastPromptAt = activity || (event.type === 'user/message' && event.data.source.kind === 'user')
-    ? event.time
-    : state.lastPromptAt
+  const activity = isSessionListActivity(event)
+  const blank = state.blank && !activity
+  const lastPromptAt = activity && event.type !== 'turn/start' ? event.time : state.lastPromptAt
   return blank === state.blank && lastPromptAt === state.lastPromptAt
     ? state
     : { blank, lastPromptAt }
@@ -110,7 +87,7 @@ export class ApiSessionList {
       init: () => ({ blank: true, lastPromptAt: null }),
       apply: applySessionListMetadata,
       wire: { viewSchema: sessionListMetadataSchema, view: state => state },
-      stateVersion: 1,
+      stateVersion: 2,
     })
     ctx.inject(['attachments'], (attachmentCtx) => {
       ctx.sessionProjections.register<'imageLimits', null>({

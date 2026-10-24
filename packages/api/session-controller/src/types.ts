@@ -44,9 +44,9 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 /** Persisted hints used to summarize a cold Session. */
 export interface SessionListMetadata {
-  /** Whether the folded prefix contains no turn. */
+  /** Whether the folded prefix contains no turn, human prompt, or standalone activity. */
   readonly blank: boolean
-  /** Latest human-authored prompt time in the folded prefix. */
+  /** Latest human prompt or standalone activity time in the folded prefix. */
   readonly lastPromptAt: number | null
 }
 

@@ -9,8 +9,9 @@ import {
   COMPLIANCE_RULES, RULES_VERSION,
 } from './rules.ts'
 import type {
-  ComplianceAsset, ComplianceBox, ComplianceFinding, ComplianceLimits, ComplianceProduct,
+  ComplianceAsset, ComplianceBox, ComplianceFinding, ComplianceLimits, ComplianceProduct, ComplianceRecognition,
 } from './types.ts'
+import { mapConcurrent } from './concurrency.ts'
 
 const boxSchema = z.object({
   x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive(),
@@ -18,21 +19,26 @@ const boxSchema = z.object({
 const OBSERVATION_KINDS = ['brand', 'logo', 'person', 'layout', 'text', 'other'] as const
 type ObservationKind = typeof OBSERVATION_KINDS[number]
 /** One visible fact; a malformed or null box loses its coordinates, never the observation. */
-interface Observation { readonly kind: ObservationKind; readonly description: string; readonly box?: ComplianceBox }
+type Observation = ComplianceRecognition['observations'][number]
 const looseBox = z.unknown().optional().transform(value => boxSchema.safeParse(value).data)
 const observationSchema = z.object({
   kind: z.string().transform((kind): ObservationKind => OBSERVATION_KINDS.find(item => item === kind) ?? 'other'),
   description: z.string(), box: looseBox,
+  scope: z.enum(['product', 'shop', 'platform', 'uncertain']).catch('uncertain'),
 })
 // Observations are validated one by one: a single malformed entry is dropped, not the whole image.
 const recognitionSchema = z.object({
   text: z.string().catch(''),
-  observations: z.array(z.unknown()).max(1000).transform(items => items.flatMap((item): Observation[] => {
+  observations: z.array(z.unknown()).max(1000),
+}).transform(answer => {
+  let uncertain = false
+  const observations = answer.observations.flatMap((item): Observation[] => {
     const parsed = observationSchema.safeParse(item)
-    if (!parsed.success) return []
+    if (!parsed.success) { uncertain = true; return [] }
     const { box, ...rest } = parsed.data
     return [box === undefined ? rest : { ...rest, box }]
-  })),
+  })
+  return { text: answer.text, observations, uncertain }
 })
 const findingSchema = z.object({
   ruleId: z.string().refine(id => COMPLIANCE_RULES.some(rule => rule.id === id)),
@@ -40,6 +46,12 @@ const findingSchema = z.object({
   // Models write null as a string or name the file instead of its id; both are resolved against the product.
   assetId: z.string().nullish().transform(value => value === undefined || value === null || value === 'null' || value === '' ? null : value),
   quote: z.string().catch(''), location: z.string().catch(''), summary: z.string(), suggestion: z.string().catch(''), box: looseBox,
+  scope: z.enum(['product', 'shop', 'platform', 'uncertain']),
+  comparison: z.object({
+    parameter: z.string().trim().min(1),
+    left: z.object({ assetId: z.string(), quote: z.string().min(1), variant: z.string().nullable(), value: z.string().min(1) }),
+    right: z.object({ assetId: z.string(), quote: z.string().min(1), variant: z.string().nullable(), value: z.string().min(1) }),
+  }).optional(),
 }).refine(item => item.status === 'needs-evidence' || item.quote.trim() !== '', '问题缺少可定位证据')
 // Findings are validated one by one so a single malformed item cannot void the others.
 // Extra keys a model adds (such as a closing note) are stripped rather than voiding the answer.
@@ -52,8 +64,10 @@ const envelopeSchema = z.object({ choices: z.tuple([choiceSchema]).rest(choiceSc
 
 /** A reused recognition has no product identity or policy verdict. */
 export interface ComplianceCachedRecognition {
+  readonly key: string
   readonly text: string
   readonly observations: readonly Observation[]
+  readonly uncertain: boolean
 }
 
 /** Exact serializable request data; image bytes are reconstructed from immutable file refs. */
@@ -92,6 +106,18 @@ export interface ComplianceDetectorOptions {
     readonly disableThinking?: boolean | undefined
   }
   readonly cache: Map<string, ComplianceCachedRecognition>
+  /** Maximum images recognized together for one product; direct callers default to one. */
+  readonly imageConcurrency?: number
+  /** Report-owned limiter shared by products in the same inspection. */
+  readonly runRecognition?: <T>(operation: () => Promise<T>) => Promise<T>
+  /** Report-owned in-flight cache shared by products that reference the same image. */
+  readonly recognitionFlights?: Map<string, Promise<ComplianceCachedRecognition>>
+  /**
+   * Persist successful image recognitions in asset order before assessment begins.
+   * @param recognition - Successful current and retained image observations.
+   * @returns Completion of the durable write; rejection stops inspection.
+   */
+  readonly onRecognition?: (recognition: readonly ComplianceRecognition[]) => Promise<void>
   /**
    * @param input - Exact input excluding credentials.
    * @returns Completion of its durable write.
@@ -111,6 +137,7 @@ export interface ComplianceDetectorOptions {
 }
 
 class AuditFailure extends Error {}
+class RecognitionMaterialFailure extends Error {}
 
 function unchecked(asset: ComplianceAsset | undefined, summary: string): ComplianceFinding {
   return { id: randomUUID(), ruleId: 'source-coverage', status: 'unchecked', summary,
@@ -225,18 +252,35 @@ async function completion(
   return JSON.parse(content.replace(/^```(?:json)?\s*/u, '').replace(/\s*```$/u, ''))
 }
 
-async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOptions): Promise<ComplianceCachedRecognition> {
-  if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new Error('图片引用或尺寸缺失')
+async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOptions,
+  inFlight: Map<string, Promise<ComplianceCachedRecognition>>): Promise<ComplianceCachedRecognition> {
+  if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new RecognitionMaterialFailure('图片引用或尺寸缺失')
   const key = createHash('sha256').update(JSON.stringify({ file: asset.file.attachmentId, model: options.model.model,
     baseUrl: options.model.baseUrl, width: options.limits.tileWidth, height: options.limits.tileHeight,
     overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION })).digest('hex')
   const cached = options.cache.get(key)
   if (cached !== undefined) return cached
-  const bytes = await options.io.readFile(asset.file, options.signal)
-  const rotated = sharp(bytes, { limitInputPixels: options.limits.maxImagePixels }).rotate()
-  const original = await rotated.toBuffer()
-  const text: string[] = []
+  const pending = inFlight.get(key)
+  if (pending !== undefined) return pending
+  const operation = (): Promise<ComplianceCachedRecognition> => recognizeUncached(asset, options, key)
+  const promise = options.runRecognition === undefined ? operation() : options.runRecognition(operation)
+  inFlight.set(key, promise)
+  try { return await promise }
+  finally { inFlight.delete(key) }
+}
+
+async function recognizeUncached(asset: ComplianceAsset, options: ComplianceDetectorOptions, key: string): Promise<ComplianceCachedRecognition> {
+  if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new RecognitionMaterialFailure('图片引用或尺寸缺失')
+  let original: Buffer
+  try {
+    const bytes = await options.io.readFile(asset.file, options.signal)
+    original = await sharp(bytes, { limitInputPixels: options.limits.maxImagePixels }).rotate().toBuffer()
+  } catch (error) {
+    options.signal.throwIfAborted()
+    throw new RecognitionMaterialFailure('原始图片无法读取，请重新上传素材', { cause: error })
+  }
   const observations: Observation[] = []
+  let uncertain = false
   let textLength = 0
   for (const box of complianceImageTiles(asset.width, asset.height, options.limits)) {
     options.signal.throwIfAborted()
@@ -247,7 +291,7 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
       `识别这张${box.width}×${box.height}像素图片的可见内容。若提供box，必须满足x+width<=${box.width}、y+height<=${box.height}；无法确定坐标时省略box。`, [{ file, mediaType: 'image/png', box, data }], options))
     textLength += answer.text.length + answer.observations.reduce((sum, observation) => sum + observation.description.length, 0)
     if (textLength > options.limits.maxTextCharacters) throw new Error('图片识别文字超限')
-    text.push(answer.text)
+    uncertain ||= answer.uncertain || answer.observations.length === 0 && answer.text.trim() !== ''
     for (const { box: reported, ...observation } of answer.observations) {
       // A slightly oversized box still locates the observation; only the coordinates are clipped.
       const clipped = reported === undefined ? undefined : clipBox(reported, box.width, box.height)
@@ -257,24 +301,23 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
       })
     }
   }
-  const value = { text: [...new Set(text)].join('\n'), observations }
+  const productObservations = observations.filter(observation => observation.scope === 'product')
+  const value = { key, text: [...new Set(productObservations.filter(observation => observation.kind === 'text').map(observation => observation.description))].join('\n'), observations,
+    uncertain: uncertain || observations.some(observation => observation.scope === 'uncertain') }
   options.cache.set(key, value)
   return value
 }
 
 /**
- * Accept a quote when it, or one of its quoted or punctuation-separated fragments of four or more characters,
- * appears in the source; models paraphrase around the words they cite.
+ * Accept the whole cited fact after ignoring whitespace and punctuation.
  * @param quote - text the model cites as evidence.
  * @param sources - recognized or captured text it must come from.
  * @returns whether the cited words exist in the material.
  */
 function grounded(quote: string, sources: readonly string[]): boolean {
   const normalize = (value: string): string => value.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase()
-  const haystack = normalize(sources.join('\n'))
   const whole = normalize(quote)
-  if (whole !== '' && haystack.includes(whole)) return true
-  return quote.split(/[\s\p{P}\p{S}]+/u).map(normalize).some(fragment => fragment.length >= 4 && haystack.includes(fragment))
+  return whole !== '' && sources.some(source => normalize(source).includes(whole))
 }
 
 function ownedBrandOnly(value: string): boolean {
@@ -310,20 +353,41 @@ function constrainedFinding(
   candidate: z.infer<typeof findingSchema>, product: ComplianceProduct,
   recognition: ReadonlyMap<string, ComplianceCachedRecognition>, maxTextCharacters: number,
 ): ComplianceFinding | undefined {
+  if (candidate.scope !== 'product') throw new Error('结论未确认属于商品内容')
   if (candidate.ruleId === 'other-brand' && candidate.quote.trim() !== '' && ownedBrandOnly(candidate.quote)) return undefined
   const asset = product.assets.find(item => item.id === candidate.assetId || item.relativePath === candidate.assetId)
   if (candidate.assetId !== null && asset === undefined) throw new Error('问题引用了不存在的素材')
   if (asset === undefined && (candidate.status !== 'needs-evidence' || candidate.quote !== '')) throw new Error('问题没有可定位的素材')
   if (asset?.kind === 'unsupported') throw new Error('问题引用了未检查的素材')
+  if (asset !== undefined && asset.part !== 'unclassified'
+    && (candidate.ruleId === 'page-code' && asset.part !== 'detail'
+      || candidate.ruleId === 'logo-presence-position' && asset.part !== 'main'
+      || candidate.ruleId === 'model-approval' && asset.part !== 'main' && asset.part !== 'detail')) throw new Error('规则不适用于该商品部位')
   const textLocation = asset?.kind === 'text' && candidate.quote !== ''
     ? textEvidenceLocation(asset, candidate.quote, maxTextCharacters) : undefined
   if (asset?.kind === 'text' && candidate.quote !== '' && textLocation === undefined) throw new Error('问题原文未在素材中找到')
   const known = asset === undefined ? undefined : recognition.get(asset.id)
+  const related: Array<{ assetId: ComplianceAsset['id']; quote: string; location: string }> = []
   if (asset?.kind === 'image' && (known === undefined || (candidate.quote !== ''
-    && !grounded(candidate.quote, [known.text, ...known.observations.map(item => item.description)])))) throw new Error('图片问题未在识别观察中找到')
+    && !grounded(candidate.quote, [known.text, ...known.observations.filter(item => item.scope === 'product').map(item => item.description)])))) throw new Error('图片问题未在商品内容观察中找到')
+  if (candidate.ruleId === 'parameter-conflict') {
+    const comparison = candidate.comparison
+    if (comparison === undefined || comparison.left.variant !== comparison.right.variant || comparison.left.value === comparison.right.value) throw new Error('参数冲突缺少同一规格的比较依据')
+    for (const evidence of [comparison.left, comparison.right]) {
+      const source = product.assets.find(item => item.id === evidence.assetId || item.relativePath === evidence.assetId)
+      if (source === undefined || source.kind === 'unsupported' || source.part === 'sku' && evidence.variant === null) throw new Error('参数冲突未确认同一SKU')
+      const facts = source.kind === 'text' ? source.texts?.map(item => item.text) ?? []
+        : recognition.get(source.id)?.observations.filter(item => item.scope === 'product').map(item => item.description) ?? []
+      if (!grounded(evidence.quote, facts) || !grounded(comparison.parameter, [evidence.quote]) || !grounded(evidence.value, [evidence.quote])
+        || evidence.variant !== null && !grounded(evidence.variant, [evidence.quote])) throw new Error('参数冲突缺少对应参数、数值或规格原文')
+      const location = source.kind === 'text' ? textEvidenceLocation(source, evidence.quote, maxTextCharacters) : undefined
+      if (source.kind === 'text' && location === undefined) throw new Error('参数比较引文没有连续来源')
+      related.push({ assetId: source.id, quote: evidence.quote, location: `${source.relativePath}${location === undefined ? '' : ` · ${location}`}` })
+    }
+  }
   // Only coordinates that came from a recorded observation are kept; any other box is dropped, not the finding.
   const box = candidate.box !== undefined && asset?.kind === 'image' && known?.observations.some(item =>
-    item.box !== undefined && JSON.stringify(item.box) === JSON.stringify(candidate.box)) ? candidate.box : undefined
+    item.scope === 'product' && item.box !== undefined && JSON.stringify(item.box) === JSON.stringify(candidate.box)) ? candidate.box : undefined
   const rule = COMPLIANCE_RULES.find(item => item.id === candidate.ruleId)
   const status = rule?.requiredEvidence === 'business-record' ? 'needs-evidence'
     : rule?.requiredEvidence === 'logo-standard' ? 'suspected'
@@ -332,8 +396,11 @@ function constrainedFinding(
     ? `${asset.relativePath} · ${textLocation ?? candidate.location}`
     : asset?.relativePath ?? '商品资料'
   return {
-    id: randomUUID(), ruleId: candidate.ruleId, status, summary: candidate.summary, suggestion: candidate.suggestion,
+    id: randomUUID(), ruleId: candidate.ruleId, status,
+    summary: rule?.requiredEvidence === 'business-record' ? `${rule.label}待核验：现有素材不能证明相关事实或证明资料是否齐备` : candidate.summary,
+    suggestion: rule?.requiredEvidence === 'business-record' ? rule.description : candidate.suggestion,
     evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: candidate.quote, location,
+      ...(related.length === 0 ? {} : { related }),
       ...(box === undefined ? {} : { box }) },
   }
 }
@@ -346,9 +413,59 @@ function constrainedFinding(
  */
 export async function inspectProduct(product: ComplianceProduct, options: ComplianceDetectorOptions): Promise<ComplianceProduct> {
   options.signal.throwIfAborted()
+  for (const stored of product.recognition ?? []) options.cache.set(stored.key, stored)
   const findings: ComplianceFinding[] = product.findings.filter(finding => finding.status === 'unchecked'
     && product.assets.some(asset => asset.id === finding.evidence.assetId && asset.unavailableReason !== undefined))
-  const recognition = new Map<string, ComplianceCachedRecognition>()
+  const recognition = new Map<ComplianceAsset['id'], ComplianceCachedRecognition>()
+  const retainedRecognition = new Map(product.recognition?.map(value => [value.assetId, value]))
+  const unreadable = new Set<string>()
+  let retryable = false
+  const imageConcurrency = options.imageConcurrency ?? 1
+  if (!Number.isSafeInteger(imageConcurrency) || imageConcurrency < 1) throw new RangeError('图片并发数必须为正整数')
+  const imageAssets = product.assets.filter(asset => asset.kind === 'image')
+  const inFlight = options.recognitionFlights ?? new Map<string, Promise<ComplianceCachedRecognition>>()
+  const ready = new Map<number, { readonly asset: ComplianceAsset; readonly visual?: ComplianceCachedRecognition; readonly error?: unknown }>()
+  let nextRecognition = 0
+  let persistenceFailure: AuditFailure | undefined
+  let persistenceQueue = Promise.resolve()
+  const recordRecognition = async (index: number, result: { readonly asset: ComplianceAsset; readonly visual?: ComplianceCachedRecognition; readonly error?: unknown }): Promise<void> => {
+    const persist = persistenceQueue.then(async () => {
+      if (persistenceFailure !== undefined) throw persistenceFailure
+      ready.set(index, result)
+      while (ready.has(nextRecognition)) {
+        const completed = ready.get(nextRecognition)!
+        ready.delete(nextRecognition++)
+        if (completed.visual === undefined) continue
+        recognition.set(completed.asset.id, completed.visual)
+        retainedRecognition.set(completed.asset.id, { ...completed.visual, assetId: completed.asset.id })
+        try { await options.onRecognition?.([...retainedRecognition.values()]) }
+        catch (error) { throw new AuditFailure('图片识别结果未能持久保存，已停止检测', { cause: error }) }
+      }
+    })
+    persistenceQueue = persist.catch(error => {
+      persistenceFailure = error instanceof AuditFailure ? error : new AuditFailure('图片识别结果未能持久保存，已停止检测', { cause: error })
+    })
+    await persist
+  }
+  const imageResults = await mapConcurrent(imageAssets, imageConcurrency, options.signal, async (asset, index) => {
+      try {
+        const visual = await recognize(asset, options, inFlight)
+        const result = { asset, visual }
+        await recordRecognition(index, result)
+        return result
+      }
+      catch (error) {
+        options.signal.throwIfAborted()
+        const result = { asset, error }
+        if (error instanceof AuditFailure) {
+          await recordRecognition(index, result)
+          throw error
+        }
+        await recordRecognition(index, result)
+        return result
+      }
+    })
+  const byImage = new Map(imageResults.map(result => [result.asset.id, result]))
   const admitted: Array<{
     readonly assetId: string
     readonly relativePath: string
@@ -366,18 +483,32 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
     }
     if (asset.kind === 'unsupported') continue
     try {
-      const visual = asset.kind === 'image' ? await recognize(asset, options) : undefined
-      if (visual !== undefined) recognition.set(asset.id, visual)
+      const imageResult = asset.kind === 'image' ? byImage.get(asset.id) : undefined
+      if (imageResult !== undefined && 'error' in imageResult) {
+        const error = imageResult.error
+        retryable ||= !(error instanceof RecognitionMaterialFailure)
+        unreadable.add(asset.id)
+        options.onError?.('recognize', error)
+        findings.push(unchecked(asset, '图片识别失败或返回内容无法校验，该图片未完成检查'))
+        continue
+      }
+      const visual = imageResult !== undefined && 'visual' in imageResult ? imageResult.visual : undefined
+      if (visual !== undefined) {
+        if (visual.uncertain) findings.push(unchecked(asset, '图片含有无法确认属于商品内容的区域，请人工确认；店铺与平台内容已排除'))
+        if (!visual.observations.some(observation => observation.scope === 'product')) {
+          findings.push(unchecked(asset, '图片未取得可确认的商品内容，请补充商品标题、主图、SKU或详情素材'))
+          continue
+        }
+      }
       admitted.push({ assetId: asset.id, relativePath: asset.relativePath, part: asset.part,
         ...(asset.width === undefined ? {} : { width: asset.width }), ...(asset.height === undefined ? {} : { height: asset.height }),
         texts: visual === undefined ? asset.texts ?? [] : [{ text: visual.text, location: asset.relativePath }],
-        observations: visual?.observations ?? [],
+        observations: visual?.observations.filter(observation => observation.scope === 'product') ?? [],
       })
     } catch (error) {
       options.signal.throwIfAborted()
       if (error instanceof AuditFailure) throw error
-      options.onError?.('recognize', error)
-      findings.push(unchecked(asset, '图片识别失败或返回内容无法校验，该图片未完成检查'))
+      throw error
     }
   }
   // One unreadable image is reported as unchecked; the product still gets a verdict from everything else.
@@ -405,6 +536,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       options.onError?.('assess', error)
       findings.push(unchecked(undefined, '模型检查未完成或证据无法定位，不能据此判断无问题'))
       failed = true
+      retryable = true
     }
   }
   for (const rule of COMPLIANCE_RULES.filter(item => ['price-floor', 'approval-status', 'parameter-accuracy'].includes(item.id))) {
@@ -420,6 +552,12 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   const unique = new Map(findings.map(finding => [`${finding.ruleId}:${finding.evidence.assetId ?? ''}:${finding.evidence.quote}:${finding.summary}`, finding]))
   const previous = { ...product }
   delete previous.error
-  return { ...previous, state: failed ? 'failed' : 'completed', findings: [...unique.values()],
+  const retained = product.findings.filter(finding => finding.status !== 'unchecked'
+    && (failed || finding.evidence.assetId !== undefined && unreadable.has(finding.evidence.assetId)
+      || finding.evidence.related?.some(evidence => unreadable.has(evidence.assetId)) === true))
+  const successfulRecognition = [...retainedRecognition.values()]
+  return { ...previous, state: failed ? 'failed' : 'completed', findings: [...new Map([...retained, ...unique.values()].map(finding => [
+    `${finding.ruleId}:${finding.evidence.assetId ?? ''}:${finding.evidence.quote}:${finding.summary}`, finding,
+  ])).values()], recognition: successfulRecognition, retryable,
     ...(failed ? { error: '商品检查未完成，请查看未检测项后补查' } : {}) }
 }
