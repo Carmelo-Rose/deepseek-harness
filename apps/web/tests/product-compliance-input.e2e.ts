@@ -52,12 +52,12 @@ it('shows the fixed request, unified attachment actions, and selected-folder cou
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await page.locator('[role="treeitem"]').first().click()
   await page.locator('[role="treeitem"]').nth(1).click()
-  const open = page.getByRole('button', { name: '打开商品违禁检测', exact: true })
-  await open.waitFor({ timeout: 15_000 })
-  await open.click()
-
   const composer = page.locator('[data-composer-card]')
-  const input = composer.locator('[data-composer-input]')
+  const input = composer.locator('[data-composer-input][contenteditable="true"]')
+  await input.waitFor({ timeout: 15_000 })
+  await page.getByRole('button', { name: '更多', exact: true }).click()
+  await page.getByRole('menuitem', { name: '商品违禁检测', exact: true }).click()
+
   await expect.poll(() => input.textContent()).toBe(PREFIX)
   expect(await page.getByRole('button', { name: /选择模型/ }).count()).toBe(0)
   const activated = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)

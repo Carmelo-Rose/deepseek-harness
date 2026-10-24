@@ -242,7 +242,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
         const reference = getComputedStyle(probe)
         // Web does not mount the access-mode chip. The plan chip still takes
         // the theme corner token (superellipse(1.5) where corner-shape exists).
-        probe.style.cornerShape = 'var(--dsw-corner-shape)'
+        probe.style.setProperty('corner-shape', 'var(--dsw-corner-shape)')
         const result = {
           color: actual.color,
           backgroundColor: actual.backgroundColor,

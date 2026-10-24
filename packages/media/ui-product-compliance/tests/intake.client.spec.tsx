@@ -45,6 +45,7 @@ function harness(options: {
     phase: 'plain', occurrences: [], queue: [],
   }
   let interceptor: ComposerSubmitInterceptor | undefined
+  let activation: (() => void) | undefined
   const setDraft = vi.fn((draft: string) => { input = { ...input, draft } })
   const addAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => {
     if (options.addAttachments === false) return false
@@ -71,6 +72,7 @@ function harness(options: {
     useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
     useSessionAccess: () => true, useWorkspaceAccess: () => true,
     pickAttachments, setFocus, focusInput,
+    registerActivation: (candidate) => { activation = candidate; return () => { activation = undefined } },
     registerSubmitInterceptor: (candidate) => { interceptor = candidate; return unregister },
     submit, createDrafts, releaseDrafts,
     useToolFocus: select => select(focus), t,
@@ -78,6 +80,10 @@ function harness(options: {
   return {
     props, setDraft, addAttachments, setFocus, focusInput, pickAttachments, createDrafts, releaseDrafts,
     submit, unregister,
+    activate: () => {
+      if (activation === undefined) throw new Error('activation was not registered')
+      activation()
+    },
     interceptor: () => {
       if (interceptor === undefined) throw new Error('submit interceptor was not registered')
       return interceptor
@@ -88,6 +94,15 @@ function harness(options: {
 }
 
 describe('compliance composer mode', () => {
+  it('registers direct activation for the shared composer tool menu', () => {
+    const h = harness({ focus: null, draft: '已有文案' })
+    render(<ComplianceChip {...h.props} />)
+    act(() => { h.activate() })
+    expect(h.setFocus).toHaveBeenCalledWith('product-compliance')
+    expect(h.setDraft).toHaveBeenCalledWith(`${COMPLIANCE_USER_PROMPT_PREFIX}\n已有文案`)
+    expect(h.focusInput).toHaveBeenCalledOnce()
+  })
+
   it('activates with the fixed sentence, focuses the editor, and exposes file/ZIP and folder actions', () => {
     const h = harness({ focus: null, draft: '已有文案' })
     const view = render(<ComplianceChip {...h.props} />)

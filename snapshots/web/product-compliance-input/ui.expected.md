@@ -9,6 +9,7 @@
 - button "选择文件或 ZIP": 文件 / ZIP
 - button "选择整个文件夹": 选择文件夹
 - button "关闭"
+- button "更多"
 - button "发送消息"
 
 ## Files and folder
@@ -28,4 +29,5 @@
 - button "选择文件或 ZIP": 文件 / ZIP
 - button "选择整个文件夹": 文件夹 2 个文件
 - button "关闭"
+- button "更多"
 - button "发送消息"

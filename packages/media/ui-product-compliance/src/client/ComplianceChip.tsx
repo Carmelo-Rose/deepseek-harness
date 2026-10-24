@@ -1,6 +1,6 @@
 /** Direct product-compliance mode over the shared composer and attachment rail. */
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconFolderOpenOutlineRegular, IconPaperclipOutlineRegular, IconWarningOutlineRegular, ModeChip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -36,7 +36,7 @@ export type ComplianceChipProps = PropsRuntime<'conversation.input.left'>
  */
 export function ComplianceChip({
   inputActions, useInput, pickAttachments, setFocus, focusInput, registerSubmitInterceptor,
-  submit, createDrafts, releaseDrafts, useToolFocus, t,
+  submit, createDrafts, releaseDrafts, useToolFocus, registerActivation, t,
 }: ComplianceChipProps) {
   const focusedId = useToolFocus(value => value)
   const active = focusedId === TOOL_ID
@@ -49,6 +49,14 @@ export function ComplianceChip({
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [submitProblem, setSubmitProblem] = useState<string | null>(null)
   const folderCount = attachmentIds.filter(id => folderIds.includes(id)).length
+  const activate = useCallback(() => {
+    setSubmitProblem(null)
+    setFocus(TOOL_ID)
+    inputActions.setDraft(complianceDraft(draft))
+    focusInput()
+  }, [draft, focusInput, inputActions, setFocus])
+
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   useEffect(() => registerSubmitInterceptor(async (request) => {
     if (request.composerFocus !== undefined && request.composerFocus.id !== TOOL_ID) return null
@@ -71,12 +79,6 @@ export function ComplianceChip({
 
   if (focusedId !== null && !active) return null
 
-  const activate = (): void => {
-    setSubmitProblem(null)
-    setFocus(TOOL_ID)
-    inputActions.setDraft(complianceDraft(draft))
-    focusInput()
-  }
   const chooseFolder = (files: FileList | null): void => {
     if (files === null || files.length === 0) return
     setFolderProblem(null)

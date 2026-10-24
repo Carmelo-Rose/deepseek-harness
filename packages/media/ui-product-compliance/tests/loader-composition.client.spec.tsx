@@ -207,6 +207,7 @@ function standardSeat() {
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
     useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
     useSessionAccess: () => true, useWorkspaceAccess: () => true,
+    registerActivation: () => () => undefined,
   }
 }
 
