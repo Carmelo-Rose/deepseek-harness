@@ -18,7 +18,7 @@ import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-stat
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session'
-import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
+import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-title'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
@@ -227,6 +227,15 @@ function foldOpenJobs(state: Image2OpenJobsState, event: SessionEvent): Image2Op
   }
   return Object.freeze({ jobs: Object.freeze([...rest, data]) })
 }
+
+/** Open Image2 jobs projection used by restart recovery and tests. */
+export const image2OpenJobsProjection = {
+  key: 'image2OpenJobs',
+  stateVersion: 1,
+  stateSchema: openJobsStateSchema,
+  init: () => EMPTY_OPEN_JOBS,
+  apply: foldOpenJobs,
+} satisfies ProjectionDefinition<'image2OpenJobs', Image2OpenJobsState>
 
 /** True for a job slot no process has settled yet. */
 function isOpenSlot(slot: Image2JobSlot): boolean {
@@ -636,13 +645,7 @@ export class Image2ModeService extends TypertRemoteService {
     // cut off simply stays open, which is the behavior before recovery existed.
     ctx.inject(['sessionProjections'], (scope: Context) => {
       // Open Image2 jobs of one Session; host-only, never sent to clients.
-      const openJobs = scope.sessionProjections.register({
-        key: 'image2OpenJobs',
-        stateVersion: 1,
-        stateSchema: openJobsStateSchema,
-        init: () => EMPTY_OPEN_JOBS,
-        apply: foldOpenJobs,
-      })
+      const openJobs = scope.sessionProjections.register(image2OpenJobsProjection)
       scope.on('session/created', (session) => {
         void openJobs.then(
           (handle) => { this.recoverSession(handle, session) },

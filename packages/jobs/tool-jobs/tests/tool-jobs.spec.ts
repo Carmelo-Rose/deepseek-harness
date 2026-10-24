@@ -31,6 +31,8 @@ const agentRegistryDisposers = new WeakMap<Agent, () => Promise<void>>()
 const agentScopeFibers = new WeakMap<Agent, { dispose: () => Promise<void> }>()
 /** Mutable fake next-step inbox per agent, so a spec can queue input without an unknown assertion. */
 const fakeInboxes = new WeakMap<Agent, ReturnType<typeof createUserMessage>[]>()
+/** Committed fake Session events, so projections can fold them. */
+const fakeEvents = new WeakMap<Agent['session'], SessionEvent[]>()
 
 /** Registry knobs a test may narrow; every producer here pushes, so the pump stays idle. */
 interface RegistryConfig {
@@ -94,8 +96,15 @@ async function fakeAgent(ctx: Context, sessionId: string, delivery: FakeDelivery
     session: { id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0 } } as Agent['session'],
   }
   const agent = fixture as Agent
-  // Session projections fold the fake Session when a test logs a notice into it.
-  Object.assign(agent.session, { inheritedEventCount: 0, snapshotEvents: () => [] })
+  // Session projections fold the fake Session when a test commits an event to it.
+  const sessionEvents: SessionEvent[] = []
+  Object.assign(agent.session, {
+    inheritedEventCount: 0,
+    snapshotEvents: (from = 0, to = sessionEvents.length) => sessionEvents.slice(from, to),
+    eventAt: (seq: number) => sessionEvents.find(event => event.seq === seq),
+  })
+  Object.defineProperty(agent.session, 'seq', { get: () => sessionEvents.length - 1 })
+  fakeEvents.set(agent.session, sessionEvents)
   const nextStep: ReturnType<typeof createUserMessage>[] = []
   Object.assign(agent, { inbox: { nextStep, nextTurn: [], remove: delivery.remove ?? (() => true) } })
   fakeInboxes.set(agent, nextStep)
@@ -1291,9 +1300,18 @@ describe('completion notice output', () => {
     return inject.mock.calls[index]![0] as UserMessage & { content: [{ type: 'text'; text: string }] }
   }
 
+  /** Commit one synthetic event with the next contiguous seq, so projections can fold it. */
+  function commit(ctx: Context, owner: Agent, event: SessionEvent): void {
+    const events = fakeEvents.get(owner.session)
+    if (events === undefined) throw new Error(`fake agent "${owner.id}" has no Session event log`)
+    const committed = { ...event, seq: events.length } as SessionEvent
+    events.push(committed)
+    ctx.emit('session/event', owner.session, committed)
+  }
+
   /** Report the notice as logged into the owner's Session, the point it reaches the model. */
   function logged(ctx: Context, owner: Agent, message: UserMessage): void {
-    ctx.emit('session/event', owner.session, { type: 'user/message', seq: 1, time: 0, data: message } as SessionEvent)
+    commit(ctx, owner, { type: 'user/message', time: 0, data: message } as SessionEvent)
   }
 
   it('carries unread output that fits, and the read is spent once the notice is logged', async () => {
@@ -1445,7 +1463,7 @@ describe('completion notice output', () => {
     logged(ctx, other, notice(inject))
     logged(ctx, owner, createUserMessage({ content: [{ type: 'text', text: 'x' }], source: { kind: 'tool-jobs', form: 'notice', summary: 'x' } }))
     logged(ctx, owner, createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } }))
-    ctx.emit('session/event', owner.session, { type: 'turn/start', seq: 2, time: 0, data: { turn: 1 } } as SessionEvent)
+    commit(ctx, owner, { type: 'turn/start', time: 0, data: { turn: 1 } } as SessionEvent)
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe('kept\n[status: completed]')
   })
 

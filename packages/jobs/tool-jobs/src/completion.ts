@@ -35,7 +35,10 @@ export function completionJobId(message: UserMessage): JobIdType | undefined {
   return JobId(message.id.slice(noticePrefix.length))
 }
 
-/** Fold of model-admitted notices (stable external completion-notice identities already in model history), independent of pending inbox insertions or cancellations. */
+/**
+ * Fold of model-admitted notices (stable external completion-notice identities
+ * already in model history), independent of pending inbox insertions or cancellations.
+ */
 export const completionNoticeProjection = {
   key: 'jobCompletionNotices',
   stateSchema: z.array(z.string().transform(MessageId)).readonly(),
