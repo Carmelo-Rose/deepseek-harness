@@ -7,7 +7,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
+import type {} from '@deepseek-ai/dsh-session-projection'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { Config, generateVideo, resolveRequest } from './generation.ts'
 import type { ResolvedConfig } from './generation.ts'
@@ -45,15 +45,6 @@ export function foldOpenVideoJobs(state: OpenVideoJobs, event: SessionEvent): Op
     ...(remake === undefined ? {} : { remake }) }] : jobs }
 }
 
-/** Open direct-video jobs projection used by restart recovery and tests. */
-export const openVideoJobsProjection = {
-  key: 'openVideoJobs',
-  stateVersion: 1,
-  stateSchema,
-  init: (): OpenVideoJobs => ({ jobs: [] }),
-  apply: foldOpenVideoJobs,
-} satisfies ProjectionDefinition<'openVideoJobs', OpenVideoJobs>
-
 interface VideoRun {
   readonly sessionId: SessionId
   readonly controller: AbortController
@@ -77,7 +68,10 @@ export class VideoGenerationService extends TypertRemoteService {
    */
   constructor(ctx: Context, private readonly config: ResolvedConfig) {
     super(ctx, 'videoGeneration')
-    const openJobs = ctx.sessionProjections.register(openVideoJobsProjection)
+    const openJobs = ctx.sessionProjections.register({
+      key: 'openVideoJobs', stateVersion: 1, stateSchema,
+      init: (): OpenVideoJobs => ({ jobs: [] }), apply: foldOpenVideoJobs,
+    })
     ctx.on('session/created', (session) => {
       void openJobs.then((handle) => {
         if (ctx.sessions.get(session.id) !== session) return

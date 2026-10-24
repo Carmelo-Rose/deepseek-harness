@@ -275,15 +275,10 @@ describe('external job completion delivery', () => {
     const session = ctx.sessions.create(SessionId('owner'))
     const ordinary = createUserMessage({ content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } })
     session.append('user/message', ordinary, { surfaceOp: 'append' })
-    const notices = await ctx.sessionProjections.register(completionNoticeProjection)
-    try {
-      expect(notices.stateOf(session)).toEqual([])
-      expect(completionNoticeProjection.stateVersion).toBe(1)
-    } finally {
-      await notices.dispose()
-    }
+    expect(ctx.sessionProjections.stateOf(session, 'jobCompletionNotices')).toEqual([])
+    expect(completionNoticeProjection.stateVersion).toBe(1)
     await tools.dispose()
-    expect(Object.keys(ctx.sessionProjections.checkpoint(session))).not.toContain('jobCompletionNotices')
-    expect(Object.keys(ctx.sessionProjections.checkpoint(session))).not.toContain('jobCompletionDelivery')
+    expect(ctx.sessionProjections.stateOf(session, 'jobCompletionNotices')).toBeUndefined()
+    expect(ctx.sessionProjections.stateOf(session, 'jobCompletionDelivery')).toBeUndefined()
   })
 })
