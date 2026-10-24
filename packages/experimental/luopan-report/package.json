@@ -19,7 +19,6 @@
       "default": "./lib/index.js"
     },
     "./src/*": "./src/*",
-    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./types": {
       "types": "./lib/types/types.d.ts",
@@ -31,7 +30,6 @@
     }
   },
   "files": [
-    "locale/*.json",
     "lib/index.js",
     "lib/types/**/*.js",
     "lib/types/**/*.d.ts"

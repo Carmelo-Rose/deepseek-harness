@@ -21,7 +21,7 @@ import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-stat
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
 import { image2JobEventValueOf, image2ReferenceChoices } from '../src/types.ts'
 import Image2ModeService, {
-  image2OpenJobsProjection, image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
+  image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
 import { image2HistoryItemSchema, image2SavedTemplateSchema } from '../src/spec.ts'
 
@@ -1754,12 +1754,7 @@ describe('Image2 restart recovery', () => {
     // Collected, never re-submitted.
     expect(calls.some(call => call.endsWith('/generate'))).toBe(false)
     expect(calls).toContain('/v1/api/result?id=task-7')
-    const openJobs = await ctx.sessionProjections.register(image2OpenJobsProjection)
-    try {
-      expect(openJobs.stateOf(session).jobs).toEqual([])
-    } finally {
-      await openJobs.dispose()
-    }
+    expect((ctx.sessionProjections.stateOf(session, 'image2OpenJobs') as { jobs: readonly unknown[] } | undefined)?.jobs).toEqual([])
   })
 
   it('leaves a job that already ended alone', async () => {

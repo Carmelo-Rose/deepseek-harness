@@ -127,7 +127,6 @@
     { "path": "./packages/media/ui-image-to-prompt" },
     { "path": "./packages/media/ui-video-to-prompt" },
     { "path": "./packages/media/ui-product-pipeline" },
-    { "path": "./packages/media/ui-product-compliance" },
     { "path": "./packages/client/ui-deliverables/tsconfig.client.json" },
     { "path": "./packages/client/ui-workflow-run" },
     { "path": "./packages/client/ui-workspace" },

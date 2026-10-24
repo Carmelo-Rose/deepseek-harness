@@ -84,14 +84,9 @@ async function fixture() {
     sessionId: SessionId('product-owner'), agentOptions: { provider: 'product-test', model: 'idle' },
   })).agent
   let call = 0
-  const execute = (ctx: Context, agent: Agent, name: string, args: unknown) =>
-    ctx.agents.withInitiator(agent, () => executeToolFixture(ctx, {
-      agent,
-      signal: new AbortController().signal,
-      callId: ToolCallId('cloud-product-call-' + String(++call)),
-      name,
-      arguments: args,
-    }))
+  const execute = (ctx: Context, agent: Agent, name: string, args: unknown) => ctx.agents.withInitiator(agent, () => executeToolFixture(ctx, {
+    agent, signal: new AbortController().signal, callId: ToolCallId('cloud-product-call-' + String(++call)), name, arguments: args,
+  }))
   return { root, originals, original, native, generated, requests, polling, release, fetch, boot, owner, execute,
     mode: (value: typeof mode) => { mode = value } }
 }

@@ -17,7 +17,7 @@ import {
 } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
 import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
-import { installSessionReadTestServices, testBlankOf, testSessionPersistence } from './test-remote.ts'
+import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
 
 async function expectFailure(operation: Promise<unknown>, code: string): Promise<void> {
   await expect(operation).rejects.toMatchObject({ code })
@@ -31,7 +31,7 @@ function controllerAgents(
     readonly createSession?: ApiSessionAgentController['createSession']
   } = {},
 ): ApiSessionAgentController {
-  const agents = new ApiSessionAgentController(ctx, testBlankOf(ctx))
+  const agents = new ApiSessionAgentController(ctx)
   vi.spyOn(agents, 'composeAgent').mockImplementation(fixed.composeAgent ?? (() => Promise.resolve({ setup: () => {} })))
   if (fixed.createSession !== undefined) vi.spyOn(agents, 'createSession').mockImplementation(fixed.createSession)
   return agents

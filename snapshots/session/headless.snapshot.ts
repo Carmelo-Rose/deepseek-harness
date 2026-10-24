@@ -631,38 +631,6 @@ function spillReferenceSource(events: readonly JsonObject[], label: string): Jso
   return references[0]!
 }
 
-/** Producer events whose position relative to the agent loop's tool calls depends on scheduling. */
-const SCHEDULED_PRODUCER_TYPES = ['productCompliance/model-input', 'productCompliance/model-output']
-
-/**
- * Canonicalize one Session projection for content-only comparison.
- *
- * The product-compliance producer logs model input and output from a background
- * job, so those records may land on either side of the loop's next `tool/call`
- * depending on machine speed. Compare the loop-owned records in order, then the
- * produced records in their own order, and name each `sourceEventSeqs` target by
- * the record it selects (`type#ordinal`) instead of by its shifting sequence
- * number.
- * @param list - parsed Session records in log order.
- * @returns records whose interleaving with the background producer no longer matters.
- */
-function scheduledProducerRecords(list: readonly JsonObject[]): JsonObject[] {
-  const isProduced = (record: JsonObject): boolean => SCHEDULED_PRODUCER_TYPES.includes(String(record.type))
-  const ordinals = new Map<string, number>()
-  const references = new Map<number, string>()
-  for (const [index, record] of list.entries()) {
-    const type = String(record.type)
-    const ordinal = (ordinals.get(type) ?? 0) + 1
-    ordinals.set(type, ordinal)
-    references.set(index, `${type}#${ordinal}`)
-  }
-  return [...list.filter(record => !isProduced(record)), ...list.filter(isProduced)].map((record) => {
-    const seqs = record.sourceEventSeqs
-    if (!Array.isArray(seqs)) return record
-    return { ...record, sourceEventSeqs: seqs.map(seq => typeof seq === 'number' ? references.get(seq) ?? `seq:${seq}` : seq) }
-  })
-}
-
 function sessionReferenceSpillExpected(actual: readonly JsonObject[], expectedLog: string, recordedVersion: number): JsonObject[] {
   const expected = records(expectedLog)
   const actualReference = spillReferenceSource(actual, 'actual session-reference-spill')
@@ -1508,10 +1476,7 @@ describe('headless recorded-session snapshots', () => {
             sessionHeaderVersion(expected[index] as string, 'session-reference-spill fixture'),
           )
           : records(expectedSnapshots[index] as string)
-        const [actualCompared, expectedCompared] = scenario.name === 'product-compliance-materials'
-          ? [scheduledProducerRecords(actualRecords), scheduledProducerRecords(expectedRecords)]
-          : [actualRecords, expectedRecords]
-        expect(actualCompared, `${scenario.name}: session ${index}`).toEqual(expectedCompared)
+        expect(actualRecords, `${scenario.name}: session ${index}`).toEqual(expectedRecords)
       }
       await verifyHeaders(scenario, actualLogs, actualContext)
 

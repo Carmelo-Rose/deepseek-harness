@@ -23,7 +23,6 @@
       "default": "./lib/client.js"
     },
     "./src/*": "./src/*",
-    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -66,7 +65,6 @@
     "@deepseek-ai/dsh-util-crypto": "workspace:*"
   },
   "files": [
-    "locale/*.json",
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts"

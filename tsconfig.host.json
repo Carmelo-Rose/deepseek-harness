@@ -587,8 +587,6 @@
     { "path": "./packages/jobs/tool-jobs" },
     { "path": "./packages/experimental/agent-team" },
     { "path": "./packages/media/product-pipeline" },
-    { "path": "./packages/media/product-compliance" },
-    { "path": "./packages/media/tool-product-compliance" },
     { "path": "./packages/experimental/agent-team-profile" },
     { "path": "./packages/experimental/inspector-profile" },
     { "path": "./packages/experimental/liveshare-protocol/tsconfig.host.json" },

@@ -10,7 +10,6 @@
     "src/types.ts",
     "src/remote-events.ts",
     "src/agent.ts",
-    "src/activity.ts",
     "src/assistant-stream.ts",
     "src/catalog.ts",
     "src/commands.ts",

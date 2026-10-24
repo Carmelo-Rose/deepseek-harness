@@ -92,7 +92,6 @@ import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-tool-product-pipeline'
-import * as ToolProductCompliance from '@deepseek-ai/dsh-tool-product-compliance'
 import * as ToolScriptCut from '../packages/media/tool-script-cut/src/index.ts'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import * as ToolDewuSourcing from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
@@ -201,18 +200,6 @@ export interface ToolPackage {
  * guard proves it is exhaustive against the on-disk glob.
  */
 const TOOL_PACKAGES: ToolPackage[] = [
-  {
-    pkg: '@deepseek-ai/dsh-tool-product-compliance',
-    dir: 'tool-product-compliance',
-    source: 'packages/media/tool-product-compliance/src/index.ts',
-    requires: ['ctx.tools', 'ctx.productCompliance'],
-    writes: ['tool/call', 'tool/result'],
-    async mount(ctx) {
-      ctx.provide('productCompliance', {} as never)
-      await ctx.plugin(ToolProductCompliance)
-    },
-    note: 'Starts Session-owned product-inspection batches and reads retained evidence for follow-up questions. Deployment sources and model settings belong to the optional product-compliance overlay.',
-  },
   {
     pkg: '@deepseek-ai/dsh-tool-script-cut', dir: 'tool-script-cut',
     source: 'packages/media/tool-script-cut/src/index.ts',

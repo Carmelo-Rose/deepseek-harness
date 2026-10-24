@@ -8,14 +8,13 @@ import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef, SaveFileAttachment, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
 import FileUploads from '@deepseek-ai/dsh-client-file-upload'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import SessionStore, { type Session } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideo from '../src/index.ts'
 import type { DirectVideoRequest, OpenVideoJobs, VideoJobId } from '../src/direct-types.ts'
-import { openVideoJobsProjection } from '../src/direct.ts'
 import { TestAttachments } from './attachments.ts'
 
 const VIDEO = Uint8Array.of(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d)
@@ -111,22 +110,13 @@ describe('direct video jobs', () => {
     }
   }
 
-  async function openJobsOf(session: Session): Promise<OpenVideoJobs> {
-    const handle = await ctx.sessionProjections.register(openVideoJobsProjection)
-    try {
-      return handle.stateOf(session)
-    } finally {
-      await handle.dispose()
-    }
-  }
-
   it('records a durable MP4 without creating an LLM turn and removes its provider on disposal', async () => {
     const session = ctx.sessions.create(sid)
     vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate' ? JSON_RESPONSE() : new Response(VIDEO)))
     const result = await ctx.get('videoGeneration')!.generate(request())
     expect(result).toMatchObject({ ok: true, value: { status: 'succeeded', content: [{ type: 'file', attachment: { name: 'minimax-h3.mp4' } }] } })
     expect(session.snapshotEvents().map(event => event.type)).toEqual(['video/generation', 'video/generation'])
-    expect(await openJobsOf(session)).toEqual({ jobs: [] })
+    expect(ctx.sessionProjections.stateOf(session, 'openVideoJobs')).toEqual({ jobs: [] })
     expect(ctx.get('llm')).toBeUndefined()
     await fiber.dispose()
     expect(ctx.get('videoGeneration')).toBeUndefined()
@@ -152,7 +142,7 @@ describe('direct video jobs', () => {
     })))
     const pending = ctx.get('videoGeneration')!.generate(request())
     await entered
-    const jobId = (await openJobsOf(session)).jobs[0]!.jobId
+    const jobId = (ctx.sessionProjections.stateOf(session, 'openVideoJobs') as OpenVideoJobs).jobs[0]!.jobId
     expect(await ctx.get('videoGeneration')!.cancel({ sessionId: other.id, jobId })).toEqual({ ok: false, error: { code: 'job-not-found' } })
     expect(await ctx.get('videoGeneration')!.cancel({ sessionId: sid, jobId })).toEqual({ ok: true, value: { stopped: true } })
     expect(await pending).toMatchObject({ ok: true, value: { status: 'stopped', reason: 'user' } })
@@ -167,7 +157,7 @@ describe('direct video jobs', () => {
     })
     expect(session.snapshotEvents().map(event => event.type === 'video/generation' ? event.data.status : event.type))
       .toEqual(['running', 'failed'])
-    expect(await openJobsOf(session)).toEqual({ jobs: [] })
+    expect(ctx.sessionProjections.stateOf(session, 'openVideoJobs')).toEqual({ jobs: [] })
   })
 
   it('waits for cancelled provider work before disposing the service', async () => {
@@ -279,7 +269,7 @@ describe('direct video jobs', () => {
         remake: { stage: 'preparing', sourceStartSeconds: 2.5 },
       },
     })
-    expect(await openJobsOf(receiving.agent.session)).toEqual({ jobs: [] })
+    expect(ctx.sessionProjections.stateOf(receiving.agent.session, 'openVideoJobs')).toEqual({ jobs: [] })
     expect(fetch).not.toHaveBeenCalled()
     await receiving.dispose()
   })

@@ -18,7 +18,6 @@ import FileUploads from '@deepseek-ai/dsh-client-file-upload'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ApiSessionAgentController } from '../src/agent.ts'
-import { testBlankOf } from './test-remote.ts'
 import { SessionCommandController } from '../src/commands.ts'
 import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
 import type { SessionRequestId } from '../src/types.ts'
@@ -131,7 +130,7 @@ async function uploadHarness(origin?: 'subagent', imageLimits: ImageAttachmentLi
     listProviders: () => [{ id: 'fixture', name: 'Fixture' }],
     resolveModelInfo,
   } as never)
-  const agents = new ApiSessionAgentController(ctx, testBlankOf(ctx))
+  const agents = new ApiSessionAgentController(ctx)
   vi.spyOn(agents, 'resolveAgent').mockResolvedValue({ agent })
   const uploads = new FileUploads(ctx)
   if (uploadRoute === undefined) throw new Error('file upload route was not registered')

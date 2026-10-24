@@ -43,9 +43,6 @@ Use the media packages to give a model eyes and a drawing hand: reverse-engineer
 | [`product-pipeline/`](product-pipeline/README.md) | Product-set generation kernel: cutout, WhiteField main/SKU, paid detail slots, layouts, atomic publish. Overlay-mounted, not in the default web-app roster | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.md) | `product_set`: starts one product-folder pipeline as a background `ctx.jobs` task | (registers on `ctx.tools`) |
 | [`ui-product-pipeline/`](ui-product-pipeline/README.md) | Web composer chip for `product_set`: picks a product folder and drafts the request | (browser slot contribution) |
-| [`product-compliance/`](product-compliance/README.md) | Product-content inspection with owned evidence, read-only sources and isolated listing collection | `ctx.productCompliance` |
-| [`tool-product-compliance/`](tool-product-compliance/README.md) | Submit inspections and query retained findings from the conversation | (registers on `ctx.tools`) |
-| [`ui-product-compliance/`](ui-product-compliance/README.md) | Material intake, report cards, evidence, Excel export and manual listing login | (browser slot contribution) |
 
 A future second provider for the same capability promotes it to a Service Definition / Service Provider / Consumer split, following [capability seams](../../docs/architecture.md#capability-seams).
 
