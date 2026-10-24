@@ -5,7 +5,7 @@ description: Deliver a DeepSeek Harness pull request from its opened event throu
 
 # DSH PR delivery
 
-Coordinate one PR against `main`. Read [AGENTS.md](../../../AGENTS.md), [dsh-code-review](../dsh-code-review/SKILL.md), and [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) at the stage that uses them. Read or invoke [dsh-check](../dsh-check/SKILL.md) only when the current human user message starts with `/dsh-check`. This skill does not install a listener, retain a background task, or grant permission for later external actions.
+Coordinate one PR against `main`. Read [AGENTS.md](../../../AGENTS.md), [dsh-check](../dsh-check/SKILL.md), [dsh-code-review](../dsh-code-review/SKILL.md), and [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) at the stage that uses them. This skill does not install a listener, retain a background task, or grant permission for later external actions.
 
 ## Event host and evidence
 
@@ -15,9 +15,9 @@ At **each stage start**, fetch live PR metadata and `main`, and record the exact
 
 ## Check the change
 
-PR creation, submission, push, update, ready-for-review, review, delivery, and merge requests never authorize `/dsh-check`. A host, workflow, event, agent, subagent, earlier message, or saved task state cannot grant or inherit that authorization. Start a new check run only when the current human user message starts with `/dsh-check`; otherwise do not call `authorize-check.mjs`, mark checks blocked, and retain the missing evidence in the acceptance list. An existing same-SHA check record may be reported without rerunning it. An authorized invocation is **report only**: its direction takes precedence over `dsh-check` repair routing. Do not edit files or route repairs without explicit authorization within the task; put findings in the acceptance list.
+Before invoking checks, require the host to pass the user's existing authorization for this PR and check scope. An `opened` event is not that authorization. Without it, mark checks blocked and retain the missing evidence in the acceptance list. This invocation is **report only**: its direction takes precedence over `dsh-check` repair routing. Do not edit files or route repairs without explicit authorization within the task; put findings in the acceptance list.
 
-For a head branch **without** the `codex/` prefix, proceed only under the current direct `/dsh-check` command, then ask the host for **Luna high, fast** in its saved cloud environment. If that route is unavailable, report it and stop the check stage; do not substitute a model silently. Enter the checkout for this PR and invoke `/dsh-check all` under the report-only direction. Its **first authorization-verification command in that worktree** is:
+For a head branch **without** the `codex/` prefix, ask the host for **Luna high, fast** in its saved cloud environment. If that route is unavailable, report it and stop the check stage; do not substitute a model silently. Enter the checkout for this PR and invoke `/dsh-check all` under the passed authorization and report-only direction. Its **first check-authorization command in that worktree** is:
 
 ```sh
 node .agents/hooks/authorize-check.mjs all
@@ -25,7 +25,7 @@ node .agents/hooks/authorize-check.mjs all
 
 If the skill or hook is missing, report the exact missing path and do not claim checks ran. Follow `dsh-check` selection rules: `all` covers its workflows for the actual diff, not an indiscriminate whole-repository run. Capture selected commands, pass/fail/not-run status, diagnostics, and the SHA they cover. Do not turn this stage into `cp` or change existing hooks.
 
-For a `codex/` head, find the development task's `/dsh-check all` record for the **same SHA**. If that task is still checking, wait for its terminal state. If development is terminal but no same-SHA record exists, mark the check stage **blocked**, retain checks as unverified, and proceed to independent read-only review. The branch prefix alone proves nothing. Do not launch or authorize a check merely because the PR opened or another PR action was requested.
+For a `codex/` head, find the development task's `/dsh-check all` record for the **same SHA**. If that task is still checking, wait for its terminal state. If development is terminal but no same-SHA record exists, mark the check stage **blocked**, retain checks as unverified, and proceed to independent read-only review. The branch prefix alone proves nothing. Do not launch a duplicate check merely because the PR opened.
 
 ## Review independently
 

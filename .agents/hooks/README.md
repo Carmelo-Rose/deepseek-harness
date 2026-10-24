@@ -8,7 +8,7 @@ English authority for the shared `/dsh-check` authorization scripts.
 
 | Path | Role |
 |---|---|
-| `authorize-check.mjs` | Agent-neutral CLI: verify a prompt-recorded lease or clear it for closure |
+| `authorize-check.mjs` | Agent-neutral CLI: write or clear the worktree check lease |
 | `check-state.mjs` | Shared lease file under the OS temp directory |
 | `track-check-permission.mjs` | Prompt hook: authorize on `/dsh-check`, clear otherwise |
 | `block-default-checks.mjs` | Shell/PreToolUse hook: deny check commands without a lease |
@@ -22,12 +22,12 @@ Per-agent registration stays beside each product:
 
 Git jobs always call these scripts through [`lefthook.yml`](../../lefthook.yml).
 
-## Explicit-user path
+## Agent-neutral path
 
-The prompt hook is the only normal writer of a check lease, and it writes one only when the current user message starts with `/dsh-check`. Every run then verifies that matching lease with:
+Every `/dsh-check` run starts with:
 
 ```sh
 node .agents/hooks/authorize-check.mjs <mode>
 ```
 
-The CLI cannot create a lease. A host without the prompt hook fails closed, and an agent must not invoke the prompt hook itself or otherwise manufacture authorization. Skill links, pasted skill text, generic validation requests, and commit, push, PR, review, delivery, or merge actions do not authorize checks.
+Prompt hooks remain a convenience. Authorization must not depend on them, so agents without Cursor/Claude hook wiring still unlock lefthook for `cp` and satisfy shell blockers where those hooks exist.

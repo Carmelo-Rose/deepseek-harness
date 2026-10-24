@@ -340,10 +340,6 @@ flowchart LR
   pkg_ui_script_cut["ui-script-cut"]
   svc_productPipeline["ctx.productPipeline<br/>Product-pipeline Host Remote"]
   pkg_tool_product_pipeline["tool-product-pipeline"]
-  pkg_product_compliance["product-compliance"]
-  svc_productCompliance["ctx.productCompliance<br/>Product-compliance Host Remote"]
-  pkg_tool_product_compliance["tool-product-compliance"]
-  pkg_ui_product_compliance["ui-product-compliance"]
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
   pkg_action_cards --> svc_actionCards
   pkg_agent --> svc_agents
@@ -446,7 +442,6 @@ flowchart LR
   pkg_plugin_market --> svc_pluginMarket
   pkg_plugin_package_inventory_deepseek --> svc_deepseekLlmApiExtensions
   pkg_plugin_recommendations --> svc_pluginRecommendations
-  pkg_product_compliance --> svc_productCompliance
   pkg_product_pipeline --> svc_productPipeline
   pkg_ptc_runtime --> svc_ptcRuntime
   pkg_ptc_runtime_node --> svc_ptcRuntime
@@ -595,8 +590,6 @@ flowchart LR
   svc_pluginMarket --> pkg_plugin_market
   svc_pluginRecommendations --> pkg_client_ui_plugin_recommendations
   svc_pluginRegistryProbe --> pkg_client_ui_plugin_manager
-  svc_productCompliance --> pkg_tool_product_compliance
-  svc_productCompliance --> pkg_ui_product_compliance
   svc_productPipeline --> pkg_tool_product_pipeline
   svc_profileContext --> pkg_plugin_manager
   svc_ptcRuntime --> pkg_tool_executor_ptc
@@ -823,7 +816,6 @@ flowchart LR
 | `ctx.videoPromptAnalysis` | `core` | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt) | - | [`tool-video-to-prompt`](../packages/media/tool-video-to-prompt), [`tool-generate-video`](../packages/media/tool-generate-video) | - | Shares the configured video-analysis endpoint between reverse prompting and hat-reference planning. |
 | `ctx.scriptCut` | `core` | [`script-cut`](../packages/media/script-cut) | - | [`tool-script-cut`](../packages/media/tool-script-cut), [`ui-script-cut`](../packages/media/ui-script-cut) | - | Runs local video calculators and retains reviewed versions for native sentence review. |
 | `ctx.productPipeline` | `core` | [`product-pipeline`](../packages/media/product-pipeline) | - | [`tool-product-pipeline`](../packages/media/tool-product-pipeline) | - | Owns product-set orchestration over image-generation: template presets, per-angle shadow and cutout jobs, and persisted pipeline results returned as the terminal remote snapshot. |
-| `ctx.productCompliance` | `core` | [`product-compliance`](../packages/media/product-compliance) | - | [`tool-product-compliance`](../packages/media/tool-product-compliance), [`ui-product-compliance`](../packages/media/ui-product-compliance) | - | 快照所选商品素材、记录模型交互，并保留由检测工具与 Web 控件共享的 Session 所属报告。 |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 注册 Host inspect 提供方、镜像 Client 提供方 manifest，并通过动态 Cordis 传输路由 Client 查询。 |
 
 维护模式：混合模式。服务从 Cordis 声明中发现；接口、实现和消费方角色在 `scripts/gen-doc-graphs.ts` 中分类，并设有完整性守卫。

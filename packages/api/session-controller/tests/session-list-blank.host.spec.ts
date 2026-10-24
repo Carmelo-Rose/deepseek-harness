@@ -1,9 +1,11 @@
 /**
- * The summary blank bit means "no conversation or accepted standalone work",
- * not "log empty": command lifecycle records, plan/mode, permission knobs,
- * and session titles do not clear it. A human prompt, turn start, owned job,
- * or supported media/report activity does. The list and create paths share
- * this predicate so a no-turn activity is visible and cannot be reused.
+ * The summary blank bit means "conversation not started" (no model-loop turn,
+ * Image2 job, or Luopan report has started), not "log empty": standalone plugin events —
+ * command lifecycle records, plan/mode, permission knob events, session titles
+ * — never flip it, so running /plan or /goal on a fresh session keeps it
+ * list-hidden and reusable. The first accepted prompt's turn/start or
+ * image2/job-start or luopan/report-published clears it. The host/session-added frame shares the same
+ * predicate function (covered by the workspace spec's frame assertion).
  */
 
 import { describe, expect, it, vi } from 'vitest'
@@ -11,12 +13,9 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { JobId } from '@deepseek-ai/dsh-jobs'
 import SessionStore from '@deepseek-ai/dsh-session'
-import { SessionSeq, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { CommandId } from '@deepseek-ai/dsh-commands/brand'
-import { applySessionListMetadata } from '../src/list.ts'
 // Side-effect type imports: the configuration-event SessionEventMap merges.
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
@@ -24,12 +23,6 @@ import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type { VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { createSessionTestRemote, type TestSessionRemote } from './test-remote.ts'
-
-declare module '@deepseek-ai/dsh-llm' {
-  interface MessageSourceMap {
-    'session-controller-test-context': { kind: 'session-controller-test-context' }
-  }
-}
 
 async function harness(): Promise<{ ctx: Context; remote: TestSessionRemote; attach: (session: Session) => Promise<void> }> {
   const ctx = new Context()
@@ -66,7 +59,7 @@ async function listBlank(remote: TestSessionRemote, id: string): Promise<boolean
   return result.value.items.find(item => item.sessionId === id)?.blank
 }
 
-describe('summary blank = no conversation or accepted standalone activity', () => {
+describe('summary blank = conversation not started', () => {
   it('keeps a direct-video Session visible and advances activity on completion', async () => {
     const { ctx, remote, attach } = await harness()
     vi.useFakeTimers()
@@ -99,79 +92,6 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     expect(await listBlank(remote, session.id)).toBe(true)
     appendStandalone(session)
     expect(await listBlank(remote, session.id)).toBe(true)
-  })
-
-  it('a direct human message clears blank before any model turn starts', async () => {
-    const { ctx, remote, attach } = await harness()
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000)
-      const session = ctx.sessions.create()
-      await attach(session)
-      vi.setSystemTime(2_000)
-      session.append('user/message', createUserMessage({
-        content: [{ type: 'text', text: 'Please inspect these products.' }],
-        source: { kind: 'user' },
-      }), { surfaceOp: 'append' })
-
-      const response = await remote.list({})
-      if (!response.ok) throw new Error('list failed')
-      expect(response.value.items.find(item => item.sessionId === session.id)).toMatchObject({
-        blank: false,
-        updatedAt: 2_000,
-      })
-    } finally {
-      vi.useRealTimers()
-      await ctx.fiber.dispose()
-    }
-  })
-
-  it('does not classify non-human user-source messages as activity', () => {
-    const event: SessionEvent<'user/message'> = {
-      type: 'user/message', seq: SessionSeq(0), time: 2_000,
-      data: createUserMessage({
-        content: [{ type: 'text', text: 'Injected context.' }],
-        source: { kind: 'session-controller-test-context' },
-      }),
-      surfaceOp: 'append',
-    }
-
-    expect(applySessionListMetadata({ blank: true, lastPromptAt: null }, event)).toEqual({
-      blank: true,
-      lastPromptAt: null,
-    })
-  })
-
-  it('owned background job events clear blank and advance activity on settlement', async () => {
-    const { ctx, remote, attach } = await harness()
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000)
-      const session = ctx.sessions.create()
-      await attach(session)
-      vi.setSystemTime(2_000)
-      session.append('job/registered', {
-        jobId: JobId('product-compliance-1'), owner: session.id, kind: 'product-compliance',
-        label: 'Product compliance report', startedAt: 2_000,
-      })
-      expect(await listBlank(remote, session.id)).toBe(false)
-
-      vi.setSystemTime(3_000)
-      session.append('job/settled', {
-        jobId: JobId('product-compliance-1'), owner: session.id, kind: 'product-compliance',
-        label: 'Product compliance report', startedAt: 2_000, finishedAt: 3_000,
-        status: 'completed', cause: 'producer', producerReported: true,
-      })
-      const response = await remote.list({})
-      if (!response.ok) throw new Error('list failed')
-      expect(response.value.items.find(item => item.sessionId === session.id)).toMatchObject({
-        blank: false,
-        updatedAt: 3_000,
-      })
-    } finally {
-      vi.useRealTimers()
-      await ctx.fiber.dispose()
-    }
   })
 
   it('the first turn clears blank', async () => {

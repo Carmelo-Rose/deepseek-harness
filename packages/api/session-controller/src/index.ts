@@ -234,7 +234,7 @@ export class SessionController extends TypertRemoteService {
   protected async [Service.init](): Promise<void> {
     const ctx = this.ctx
     ctx.typert.resources.register('session', { resolve: resolveSessionResource })
-    this.agents = new ApiSessionAgentController(ctx, session => this.listState.isBlank(session))
+    this.agents = new ApiSessionAgentController(ctx)
     this.agents.initialize()
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd(), this.displayImagePolicy)
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
