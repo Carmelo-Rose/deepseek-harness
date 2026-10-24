@@ -180,11 +180,11 @@
   en: b40e239fb6941823
   zh: b40e239fb6941823
 /session-persistence-event-catalog/events/productcompliance/productcompliance-model-input-log-only:
-  en: 1a5b925382fb8802
-  zh: 51532ea345fa14b9
+  en: 0722cadecf13c957
+  zh: c5ed87a494735808
 /session-persistence-event-catalog/events/productcompliance/productcompliance-model-output-log-only:
-  en: 0d567e4980b54b4a
-  zh: 91df4981ef71ada8
+  en: 5558ebfebc7f77d7
+  zh: 3a9ab007defca250
 /session-persistence-event-catalog/events/productcompliance/productcompliance-report-published-log-only:
   en: c956caf716c74f0a
   zh: badec04104c4ba36
@@ -2055,11 +2055,11 @@
   en: 3f1521cbec0863b7
   zh: 50de939279a14f59
 /session-persistence-event-catalog/resolved-persistence-types/input-productid-reportid:
-  en: 8fd5674b1f75609d
-  zh: 9429189a74b80afc
+  en: 27e13d20fafb64ba
+  zh: f3012e67d54411b4
 /session-persistence-event-catalog/resolved-persistence-types/inputid-productid-raw-reportid:
-  en: 88bf6103d8d405d3
-  zh: e61aa2f9c27ce513
+  en: dbf10b0f980ff903
+  zh: 14d4d760b59c614a
 /session-persistence-event-catalog/resolved-persistence-types/inserted-outcome-removedcount-start:
   en: 72cf64329fb66754
   zh: 7fd3f6281fa7a2d0

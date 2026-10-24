@@ -841,7 +841,7 @@ Source: [`packages/plan/plan-mode/src/index.ts:53`](../packages/plan/plan-mode/s
 'productCompliance/model-input': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly input: ComplianceModelInput }
 ```
 
-Source: [`packages/media/product-compliance/src/index.ts:53`](../packages/media/product-compliance/src/index.ts)
+Source: [`packages/media/product-compliance/src/index.ts:54`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancemodel-output--log-only"></a>
 
@@ -855,7 +855,7 @@ Source: [`packages/media/product-compliance/src/index.ts:53`](../packages/media/
 'productCompliance/model-output': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly inputId: string; readonly raw: string }
 ```
 
-Source: [`packages/media/product-compliance/src/index.ts:58`](../packages/media/product-compliance/src/index.ts)
+Source: [`packages/media/product-compliance/src/index.ts:59`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancereport-published--log-only"></a>
 
@@ -8498,7 +8498,7 @@ Sources: [`packages/core/session/src/types.ts:435`](../packages/core/session/src
 
 SHA-256: `4b5e23d7dc8cad50da3d227583b885ce79a47d9831f69ee02ac5ed0ec3e2685e`
 
-Sources: [`packages/media/product-compliance/src/index.ts:53`](../packages/media/product-compliance/src/index.ts)
+Sources: [`packages/media/product-compliance/src/index.ts:54`](../packages/media/product-compliance/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8512,7 +8512,7 @@ Sources: [`packages/media/product-compliance/src/index.ts:53`](../packages/media
 
 SHA-256: `4fc5d0c0492eb943aa0ea0ad444a0a0d726104365453c7ba6f7ff14922b3466d`
 
-Sources: [`packages/media/product-compliance/src/index.ts:58`](../packages/media/product-compliance/src/index.ts)
+Sources: [`packages/media/product-compliance/src/index.ts:59`](../packages/media/product-compliance/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|

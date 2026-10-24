@@ -843,7 +843,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/model-input': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly input: ComplianceModelInput }
 ```
 
-来源：[`packages/media/product-compliance/src/index.ts:53`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:54`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancemodel-output--log-only"></a>
 
@@ -857,7 +857,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/model-output': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly inputId: string; readonly raw: string }
 ```
 
-来源：[`packages/media/product-compliance/src/index.ts:58`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:59`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancereport-published--log-only"></a>
 
@@ -8500,7 +8500,7 @@ SHA-256: `17d1afb770d9941936130996da00dc86782cfef731d8d6526162c301256a4ac3`
 
 SHA-256: `4b5e23d7dc8cad50da3d227583b885ce79a47d9831f69ee02ac5ed0ec3e2685e`
 
-来源：[`packages/media/product-compliance/src/index.ts:53`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:54`](../packages/media/product-compliance/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -8514,7 +8514,7 @@ SHA-256: `4b5e23d7dc8cad50da3d227583b885ce79a47d9831f69ee02ac5ed0ec3e2685e`
 
 SHA-256: `4fc5d0c0492eb943aa0ea0ad444a0a0d726104365453c7ba6f7ff14922b3466d`
 
-来源：[`packages/media/product-compliance/src/index.ts:58`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:59`](../packages/media/product-compliance/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
