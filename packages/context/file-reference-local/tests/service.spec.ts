@@ -8,7 +8,7 @@ import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Agent, Inbox, Model } from '@deepseek-ai/dsh-agent'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import ToolRegistry from '@deepseek-ai/dsh-tools'
@@ -45,21 +45,28 @@ async function stubAgent(
   roots.push(root)
   await writeFile(join(root, 'README.md'), 'readme')
   const session = ctx.sessions.create(SessionId(id), { meta: includeCwd ? { cwd: root } : {} })
-  const agent = {
+  const inbox: Inbox = {
+    nextTurn: [], nextStep: [], clear: () => {}, append: () => {}, prepend: () => {},
+    replace: () => false, remove: () => false, splice: () => [],
+  }
+  const model: Model = { current: () => undefined, select: () => {} }
+  const agent: Agent = {
     id: session.id,
     options: {},
     session,
+    model,
+    inbox,
     status: 'idle',
-    acceptsNextStep: false,
     ctx,
-    followup() {},
-    steer() {},
-    inject() {},
-    send() {},
-    updateInbox() { return 'not-found' as const },
-    cancel() {},
+    cancel: () => {},
     whenIdle: () => Promise.resolve(),
-  } as unknown as Agent
+    runMaintenance: task => task(new AbortController().signal),
+    send: () => {},
+    wakePending: () => {},
+    followup: () => {},
+    steer: () => {},
+    inject: () => {},
+  }
   return { agent, dispose: await ctx.agents.register(agent) }
 }
 

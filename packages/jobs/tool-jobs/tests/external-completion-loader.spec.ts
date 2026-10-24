@@ -18,7 +18,7 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import * as ToolJobs from '../src/index.ts'
-import { completionMessageId } from '../src/completion.ts'
+import { completionDeliveryProjection, completionMessageId } from '../src/completion.ts'
 import { externalProvider } from '../../jobs-local/tests/external-provider.ts'
 
 const contexts: Context[] = []
@@ -149,7 +149,12 @@ describe('completion notices through REAL Loader and AgentLoop', () => {
     off()
     expect(admitted(f.owner, completionMessageId(f.id))).toEqual([])
     expect(f.ctx.jobs.pendingCompletions(f.owner.id)).toHaveLength(1)
-    expect((f.ctx.sessionProjections.stateOf(f.owner.session, 'jobCompletionDelivery') as { claimed: readonly string[] } | undefined)?.claimed).toEqual([])
+    const delivery = await f.ctx.sessionProjections.register(completionDeliveryProjection)
+    try {
+      expect(delivery.stateOf(f.owner.session).claimed).toEqual([])
+    } finally {
+      await delivery.dispose()
+    }
     f.reconnect()
     await vi.waitFor(() => { expect(admitted(f.owner, completionMessageId(f.id))).toHaveLength(1) })
     await f.owner.whenIdle()

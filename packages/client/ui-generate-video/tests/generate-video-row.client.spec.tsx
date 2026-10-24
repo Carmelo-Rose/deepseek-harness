@@ -34,8 +34,15 @@ function props(block: ToolCallBlock): Parameters<typeof GenerateVideoRow>[0] {
   return {
     toolName: 'generate_video', block, sessionId: SessionId('session/one'), t,
     inputActions: {
-      captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, insertQuote: () => false, setDraft: vi.fn(), persistDraft: vi.fn(),
-      addAttachments: () => true, removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
+      captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+      insertText: () => false,
+      insertQuote: () => false,
+      setDraft: vi.fn(),
+      persistDraft: vi.fn(),
+      addAttachments: () => true,
+      removeAttachment: vi.fn(),
+      pruneAttachments: vi.fn(),
+      submit: vi.fn(),
     },
     actions: createVideoStore().create().actions,
     activate: vi.fn(),

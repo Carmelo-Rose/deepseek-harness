@@ -427,11 +427,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   private startWhenCatalogsReady(options: StartSessionOptions | undefined, manualStart: object): void {
     const navigation = this.beginNavigation(manualStart)
-    let stopWorkspaces: () => void
-    let stopSessions: () => void
+    const disposers = new Set<() => void>()
     const stop = (): void => {
-      stopWorkspaces()
-      stopSessions()
+      for (const dispose of [...disposers]) dispose()
+      disposers.clear()
       navigation.removeEventListener('abort', stop)
     }
     const resume = (): void => {
@@ -441,8 +440,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       stop()
       if (!navigation.aborted) this.startSession(undefined, options)
     }
-    stopWorkspaces = this.workspaces.list.subscribe(resume)
-    stopSessions = this.sessions.list.subscribe(resume)
+    disposers.add(this.workspaces.list.subscribe(resume))
+    disposers.add(this.sessions.list.subscribe(resume))
     navigation.addEventListener('abort', stop, { once: true })
     resume()
   }
