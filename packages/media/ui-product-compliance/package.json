@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-ui-product-compliance",
   "description": "Product compliance intake, evidence reports, and private browser login controls",
-  "version": "0.2.1-rc.3",
+  "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -23,7 +23,6 @@
       "default": "./lib/client.js"
     },
     "./src/*": "./src/*",
-    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -73,7 +72,6 @@
     "@deepseek-ai/dsh-client-ui-tool": "workspace:*"
   },
   "files": [
-    "locale/*.json",
     "lib/index.js",
     "lib/client.js",
     "lib/types/**/*.d.ts"
