@@ -113,7 +113,6 @@ it.skipIf(webSnapshotMode() === 'record')('captures image and video features thr
     replayFixture: FIXTURE,
     compareReplaySession: false,
     extraOverlayPath: [MEDIA_OVERLAY, overlay],
-    toolsMode: 'native',
     agentPresets: {
       default: 'media-composer',
       definitions: [{

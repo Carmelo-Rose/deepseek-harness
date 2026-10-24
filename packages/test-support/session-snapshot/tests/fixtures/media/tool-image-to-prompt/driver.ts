@@ -6,6 +6,7 @@
  * `./image-to-prompt-loader-report.json` for the package spec's inspect step.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { writeFile } from 'node:fs/promises'
 import { boot, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -22,7 +23,7 @@ try {
   if (schema === undefined) throw new Error('image_to_prompt tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 
-  const result = await ctx.tools.execute({
+  const result = await executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-image-to-prompt'),
     name: 'image_to_prompt',

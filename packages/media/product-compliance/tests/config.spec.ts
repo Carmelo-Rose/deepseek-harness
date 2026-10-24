@@ -15,7 +15,7 @@ describe('compliance deployment configuration', () => {
     expect(config.visionDisableThinking).toBe(false)
   })
 
-  it.each([0, -1, 1.5, 17, Infinity])('rejects invalid concurrency %s', value => {
+  it.each([0, -1, 1.5, 17, Infinity])('rejects invalid concurrency %s', (value) => {
     for (const field of ['productConcurrency', 'imageConcurrency'] as const) {
       const config = Config()
       config[field] = value

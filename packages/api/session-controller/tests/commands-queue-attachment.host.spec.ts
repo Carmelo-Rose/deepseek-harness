@@ -1,7 +1,9 @@
+import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent, Inbox, ModelSelectionRef } from '@deepseek-ai/dsh-agent'
+import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
 import { AttachmentError, AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, ImageRequestTarget } from '@deepseek-ai/dsh-attachment'
 import { createAssistantMessage, createUserMessage, MessageId } from '@deepseek-ai/dsh-llm'
@@ -16,8 +18,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
 import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
+import { unsupportedModel, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { installSessionReadTestServices, testBlankOf, testSessionPersistence } from './test-remote.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -34,12 +36,15 @@ async function commandHarness(
   inbox: Inbox
   steer: ReturnType<typeof vi.fn>
   cancel: ReturnType<typeof vi.fn>
+  resolveAgent: ReturnType<typeof vi.fn>
 }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
+  await ctx.plugin(TypertRegistry)
   installSessionReadTestServices(ctx)
-  ctx.sessionProjections.register(subagentIdentityProjectionDefinition)
+  await ctx.sessionProjections.register(subagentIdentityProjectionDefinition)
   const sessionId = SessionId('commands-session')
   const ancestor = Session.create(SessionId('ancestor'))
   ancestor.append('subagent/descriptor', snapshotSubagentDescriptor({
@@ -81,9 +86,15 @@ async function commandHarness(
   const inbox = createInboxStub()
   const steer = vi.fn((message: UserMessage) => { inbox.append('next-step', message) })
   const cancel = vi.fn()
-  const fixture: Pick<Agent, 'id' | 'session' | 'inbox' | 'status' | 'ctx' | 'steer' | 'wakePending' | 'followup' | 'cancel'> = {
+  const agent = {
     id: session.id,
+    options: { provider: 'fixture', model: 'fixture-model' },
+    whenIdle: vi.fn(() => Promise.resolve()),
+    runMaintenance: async () => { throw new Error('unexpected maintenance') },
+    send: vi.fn(),
+    inject: vi.fn(),
     session,
+    model: unsupportedModel(),
     inbox,
     status: 'running',
     ctx,
@@ -91,26 +102,18 @@ async function commandHarness(
     wakePending: () => {},
     followup: vi.fn(),
     cancel,
-  }
-  const agent = fixture as Agent
+  } satisfies Agent
   await ctx.agents.register(agent)
   ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [] } as never)
   ctx.provide('agentDefaultModel', {
     currentSelection: () => ({ provider: 'fixture', model: 'fixture-model' }),
     saveSelection: () => Promise.resolve(),
   } as never)
-  const selection: ModelSelectionRef = {
-    current: { provider: 'fixture', model: 'fixture-model' },
-    assembled: undefined,
-  }
-  const agents = {
-    resolveAgent: (id: SessionId) => Promise.resolve(id === agent.id
-      ? { agent }
-      : { error: new RemoteError('session/not-found', 'missing', { sessionId: id }) }),
-    selectionFor: () => selection,
-    serializeImageAdmission: <Value>(_agent: Agent, operation: () => Promise<Value>) => operation(),
-    composeAgent: () => Promise.resolve({ setup: () => {} }),
-  } as unknown as ApiSessionAgentController
+  const agents = new ApiSessionAgentController(ctx, testBlankOf(ctx))
+  const resolveAgent = vi.spyOn(agents, 'resolveAgent').mockImplementation(id => Promise.resolve(id === agent.id
+    ? { agent }
+    : { error: new RemoteError('session/not-found', 'missing', { sessionId: id }) }))
+  vi.spyOn(agents, 'composeAgent').mockResolvedValue({ setup: () => {} })
   return {
     ctx,
     controller: new SessionCommandController(ctx, agents, '/workspace', DEFAULT_DISPLAY_IMAGE_POLICY),
@@ -118,6 +121,7 @@ async function commandHarness(
     inbox,
     steer,
     cancel,
+    resolveAgent,
   }
 }
 
@@ -126,9 +130,23 @@ async function expectFailure(operation: Promise<unknown>, code: string): Promise
 }
 
 describe('Session queue commands', () => {
+  it('edits a blockquote into ordinary text without changing prompt correlation', async () => {
+    const { ctx, controller, agent, inbox } = await commandHarness()
+    try {
+      const message = createUserMessage({ content: [{ type: 'text', text: '> selected' }],
+        source: { kind: 'user', rpcId: 'quote-edit' as import('../src/types.ts').SessionRequestId } })
+      inbox.append('next-turn', message)
+      await controller.updateQueue({ sessionId: agent.id, itemId: message.id,
+        action: { kind: 'edit', content: [{ type: 'text', text: 'plain replacement' }] } })
+      expect(inbox.nextTurn[0]?.content).toEqual([{ type: 'text', text: 'plain replacement' }])
+      expect(inbox.nextTurn[0]?.source).toEqual(message.source)
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('preserves the cold Agent resolver rejection', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     const error = new RemoteError('session/agent-busy', 'owned by a child', { reason: 'subagent-owned' })
     const controller = new SessionCommandController(ctx, {
@@ -326,6 +344,7 @@ function event(type: string, seq: SessionSeq, data: unknown): SessionEvent {
 async function persistedController(
   events: SessionEvent[],
   readImage: (ref: ImageAttachmentRef) => Promise<{ ref: ImageAttachmentRef; data: Uint8Array }>,
+  workspace: Pick<SessionHeader, 'cwd'> = { cwd: '/workspace' },
   readImageRequest?: (ref: ImageAttachmentRef, target: ImageRequestTarget) => Promise<unknown>,
 ): Promise<{ ctx: Context; controller: SessionCommandController; sessionId: SessionId }> {
   const ctx = new Context()
@@ -335,7 +354,7 @@ async function persistedController(
     version: SESSION_FORMAT_VERSION,
     id: sessionId,
     createdAt: 1,
-    cwd: '/workspace',
+    ...workspace,
     isSeeded: false,
   }
   ctx.provide('sessionPersistence', testSessionPersistence(ctx, {
@@ -548,6 +567,7 @@ describe('Session attachment authorization', () => {
     const { ctx, controller, sessionId } = await persistedController(
       [event('user/message', SessionSeq(0), { id: 'image-message', role: 'user', source: { kind: 'user' }, content: [{ type: 'image', attachment: ref }] })],
       readImage,
+      undefined,
       readImageRequest,
     )
 
@@ -571,6 +591,7 @@ describe('Session attachment authorization', () => {
     const { ctx, controller, sessionId } = await persistedController(
       [event('user/message', SessionSeq(0), { id: 'image-message', role: 'user', source: { kind: 'user' }, content: [{ type: 'image', attachment: ref }] })],
       readImage,
+      undefined,
       readImageRequest,
     )
     await expectFailure(controller.attachment({
@@ -626,6 +647,23 @@ describe('Session attachment authorization', () => {
         attachmentId: ref.attachmentId,
         variant: 'original',
       }), thrown instanceof AttachmentError ? 'session/attachment-invalid' : 'gateway/internal')
+      await fixture.ctx.fiber.dispose()
+    }
+  })
+
+  it('rejects a cold Session without cwd before reading its referenced image', async () => {
+    const ref = imageRef('missing-cwd')
+    const readImage = vi.fn(async () => ({ ref, data: new Uint8Array([1]) }))
+    const fixture = await persistedController(
+      [event('user/message', SessionSeq(0), { id: 'image', role: 'user', source: { kind: 'user' }, content: [{ type: 'image', attachment: ref }] })],
+      readImage,
+      {},
+    )
+    try {
+      await expect(fixture.controller.attachment({ sessionId: fixture.sessionId, attachmentId: ref.attachmentId, variant: 'original' }))
+        .rejects.toMatchObject({ code: 'session/not-found', details: { sessionId: fixture.sessionId } })
+      expect(readImage).not.toHaveBeenCalled()
+    } finally {
       await fixture.ctx.fiber.dispose()
     }
   })

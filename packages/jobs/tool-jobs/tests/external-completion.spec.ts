@@ -1,8 +1,9 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
 import type { Agent, InboxTarget } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createInboxStub, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
@@ -59,7 +60,7 @@ async function registerOwner(ctx: Context, session: Session) {
     inbox.append(target, message)
   })
   const agent: Agent = {
-    id: session.id, session, inbox, ctx: createScope(fiber.ctx, {}).ctx, options: {}, status: 'running',
+    id: session.id, session, inbox, ctx: createScope(fiber.ctx, {}).ctx, options: {}, model: unsupportedModel(), status: 'running',
     send: (message, target) => { sent(message, target) },
     followup: (message) => { sent(message, 'next-turn') },
     inject: (message) => { sent(message, 'next-step') },
@@ -184,7 +185,7 @@ describe('external job completion delivery', () => {
     durable.settle(id, session.id)
     const commit = Promise.withResolvers<undefined>()
     durable.blockRead(commit.promise)
-    const result = ctx.tools.execute({ name: 'job_output', arguments: { job_id: id }, callId: ToolCallId('durable-read'), signal: new AbortController().signal, agent: live.agent })
+    const result = executeToolFixture(ctx, { name: 'job_output', arguments: { job_id: id }, callId: ToolCallId('durable-read'), signal: new AbortController().signal, agent: live.agent })
     commit.resolve(undefined)
     const value = await result
     expect(value.isError).toBeFalsy()
@@ -201,7 +202,7 @@ describe('external job completion delivery', () => {
     const live = await registerOwner(ctx, session)
     durable.settle(id, session.id)
     await vi.waitFor(() => { expect(live.sent).toHaveBeenCalledTimes(1) })
-    const output = await ctx.tools.execute({ name: 'job_output', arguments: { job_id: id },
+    const output = await executeToolFixture(ctx, { name: 'job_output', arguments: { job_id: id },
       callId: ToolCallId('read-before-session-fault'), signal: new AbortController().signal, agent: live.agent })
     expect(output.isError).toBeFalsy()
     expect(ctx.jobs.pendingCompletions(session.id)).toHaveLength(1)

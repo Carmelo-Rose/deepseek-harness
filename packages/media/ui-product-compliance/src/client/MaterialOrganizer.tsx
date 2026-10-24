@@ -29,7 +29,7 @@ export function MaterialOrganizer({ materials, initialGroups, onStart, onCancel,
   const populated = groups.filter(group => group.paths.length > 0 || group.text !== undefined)
   const valid = populated.length > 0 && populated.every(group => group.name.trim() !== '')
   const move = (path: string | undefined, target: number): void => {
-    setGroups(previous => {
+    setGroups((previous) => {
       const text = path === undefined ? previous.find(group => group.text !== undefined)?.text : undefined
       return previous.map((group, index) => {
         const { text: oldText, ...rest } = group
@@ -56,7 +56,9 @@ export function MaterialOrganizer({ materials, initialGroups, onStart, onCancel,
     const group = groups[index]
     if (group === undefined) return
     setGroups(groups.flatMap((item, itemIndex) => itemIndex !== index ? [item] : [
-      ...group.paths.map(path => ({ name: materials.find(material => material.relativePath === path)?.attachment.file.name ?? path, paths: [path] })),
+      ...group.paths.map(path => ({
+        name: materials.find(material => material.relativePath === path)?.attachment.file.name ?? path, paths: [path],
+      })),
       ...(group.text === undefined ? [] : [{ name: t('organizer.textProduct'), paths: [], text: group.text }]),
     ]))
     setSelected([])
@@ -82,20 +84,23 @@ export function MaterialOrganizer({ materials, initialGroups, onStart, onCancel,
     <p className={css.hint}>{t('organizer.hint')}</p>
     <div className={css.actions}><Button size="sm" disabled={pending || selected.length < 2} onClick={merge}>{t('organizer.merge')}</Button>
       <Button size="sm" disabled={pending} onClick={() => { setGroups(previous => [...previous, { name: t('organizer.unnamed', { count: previous.length + 1 }), paths: [] }]) }}>{t('organizer.add')}</Button></div>
-    <fieldset disabled={pending} className={css.organizerGroups}>{groups.map((group, index) => <section key={index} className={css.organizerGroup}>
-      <div className={css.organizerHeading}><Checkbox label={t('organizer.select', { name: group.name })}
-        checked={selected.includes(index)} onChange={(checked) => { setSelected(previous => checked ? [...previous, index] : previous.filter(item => item !== index)) }} />
-      <Input aria-label={t('organizer.name')} value={group.name} onChange={(event) => {
-        const name = event.currentTarget.value
-        setGroups(previous => previous.map((item, itemIndex) => itemIndex === index ? { ...item, name } : item))
-      }} /><span>{t('organizer.files', { count: group.paths.length })}</span>
-      <Button size="sm" disabled={group.paths.length + (group.text === undefined ? 0 : 1) < 2} onClick={() => { split(index) }}>{t('organizer.split')}</Button></div>
-      <ul className={css.organizerMaterials}>{group.paths.map(path => {
-        const material = materials.find(item => item.relativePath === path)
-        return <li key={path}>{material !== undefined && <MaterialThumbnail material={material} />}
-          <span className={css.materialName}>{material?.attachment.file.name ?? path}<small>{path}</small></span>{assignment(path, index)}</li>
-      })}{group.text !== undefined && <li><span className={css.materialName}>{t('organizer.copy')}<small>{group.text}</small></span>{assignment(undefined, index)}</li>}</ul>
-    </section>)}</fieldset>
+    <fieldset disabled={pending} className={css.organizerGroups}>
+      {groups.map((group, index) => <section key={index} className={css.organizerGroup}>
+        <div className={css.organizerHeading}><Checkbox label={t('organizer.select', { name: group.name })}
+          checked={selected.includes(index)}
+          onChange={(checked) => { setSelected(previous => checked ? [...previous, index] : previous.filter(item => item !== index)) }} />
+        <Input aria-label={t('organizer.name')} value={group.name} onChange={(event) => {
+          const name = event.currentTarget.value
+          setGroups(previous => previous.map((item, itemIndex) => itemIndex === index ? { ...item, name } : item))
+        }} /><span>{t('organizer.files', { count: group.paths.length })}</span>
+        <Button size="sm" disabled={group.paths.length + (group.text === undefined ? 0 : 1) < 2} onClick={() => { split(index) }}>{t('organizer.split')}</Button></div>
+        <ul className={css.organizerMaterials}>{group.paths.map((path) => {
+          const material = materials.find(item => item.relativePath === path)
+          return <li key={path}>{material !== undefined && <MaterialThumbnail material={material} />}
+            <span className={css.materialName}>
+              {material?.attachment.file.name ?? path}<small>{path}</small></span>{assignment(path, index)}</li>
+        })}{group.text !== undefined && <li><span className={css.materialName}>{t('organizer.copy')}<small>{group.text}</small></span>{assignment(undefined, index)}</li>}</ul>
+      </section>)}</fieldset>
     {problem !== undefined && <p className={css.notice} role="alert">{problem.text}</p>}
   </Modal>
 }

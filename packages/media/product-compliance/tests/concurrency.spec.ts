@@ -4,7 +4,7 @@ import { createConcurrencyLimit, mapConcurrent } from '../src/concurrency.ts'
 
 function deferred() {
   let resolve!: () => void
-  const promise = new Promise<void>(done => { resolve = done })
+  const promise = new Promise<void>((done) => { resolve = done })
   return { promise, resolve }
 }
 
@@ -13,7 +13,7 @@ describe('bounded compliance work', () => {
     const first = deferred()
     const second = deferred()
     const started: number[] = []
-    const run = mapConcurrent([0, 1, 2], 2, new AbortController().signal, async value => {
+    const run = mapConcurrent([0, 1, 2], 2, new AbortController().signal, async (value) => {
       started.push(value)
       if (value === 0) await first.promise
       if (value === 1) await second.promise
@@ -33,7 +33,7 @@ describe('bounded compliance work', () => {
     const failure = new Error('write failed')
     const started: number[] = []
     let drained = false
-    const run = mapConcurrent([0, 1, 2], 2, new AbortController().signal, async value => {
+    const run = mapConcurrent([0, 1, 2], 2, new AbortController().signal, async (value) => {
       started.push(value)
       if (value === 0) throw failure
       await blocked.promise

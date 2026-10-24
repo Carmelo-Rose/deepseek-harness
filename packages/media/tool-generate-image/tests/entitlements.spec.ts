@@ -8,6 +8,7 @@
  * the proof that mounting nothing changes nothing.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -121,8 +122,8 @@ async function mount(entitlements: Partial<EntitlementConfig>): Promise<Context>
   return ctx
 }
 
-function call(ctx: Context, args: unknown): ReturnType<Context['tools']['execute']> {
-  return ctx.tools.execute({
+function call(ctx: Context, args: unknown): ReturnType<typeof executeToolFixture> {
+  return executeToolFixture(ctx, {
     signal: testToolSignal,
     callId: ToolCallId(`call-${String(++counter)}`),
     name: 'generate_image',

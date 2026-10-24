@@ -3,7 +3,7 @@
 import { Toast, IconWarningTriangleOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ToolPreferencesNotice } from '../composer/tool-preferences.ts'
+import type { ToolPreferencesNotice } from '../contract/composer-tools.ts'
 
 /** Notice source and sequence-guarded dismissal callback. */
 export interface ToolShortcutsNoticeInjected {

@@ -22,7 +22,9 @@ export interface ComplianceChipInjected {
   readonly setFocus: (id: string | null) => void
   readonly focusInput: () => void
   readonly registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
-  readonly submit: (request: Parameters<ComposerSubmitInterceptor>[0], selection?: ComplianceSelection) => Promise<ComplianceSubmissionOutcome>
+  readonly submit: (
+    request: Parameters<ComposerSubmitInterceptor>[0], selection?: ComplianceSelection,
+  ) => Promise<ComplianceSubmissionOutcome>
   readonly materials: (ids: readonly DraftAttachmentId[]) => readonly ComplianceMaterial[]
   readonly createDrafts: (files: readonly File[]) => readonly DraftAttachmentId[]
   readonly releaseDrafts: (ids: readonly DraftAttachmentId[]) => void
@@ -133,6 +135,7 @@ export function ComplianceChip({
     const sent = new Set(request.attachmentIds)
     setFolderIds(ids => ids.filter(id => !sent.has(id)))
     setFolderProblem(null)
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the ref can change while submit awaits
     if (current.current.active) setFocus(null)
     return outcome
   }), [materials, registerSubmitInterceptor, setFocus, submit, t])

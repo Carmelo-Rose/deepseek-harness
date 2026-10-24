@@ -64,6 +64,7 @@ const toolStandard: StandardPropsOf<'tool.call.toolview'> = {
   inputActions: {
     captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
+    insertQuote: () => false,
     setDraft: () => undefined,
     persistDraft: () => undefined,
     addAttachments: () => true,

@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -5,12 +6,11 @@ import {
   mountAgentLoopTestDependencies, mountAgentLoopTestHarness, provideWorkingDirectoryFixture,
 } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'
 import { bindScopeParent } from '@deepseek-ai/dsh-scope'
 import { SessionId, type SessionEventMap, type UserMessage } from '@deepseek-ai/dsh-session'
-import { renderPrompt, TOOL_ORDER_REST } from '@deepseek-ai/dsh-system-prompt'
+import { TOOL_ORDER_REST } from '@deepseek-ai/dsh-system-prompt'
 import {
-  defineTool, RUN_CODE_NAME, ToolFeatureUnavailableError, type ToolPresentationMode,
+  defineTool, RUN_CODE_NAME, ToolFeatureUnavailableError,
 } from '@deepseek-ai/dsh-tools'
 
 const contexts: Context[] = []
@@ -18,12 +18,12 @@ afterEach(async () => {
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
 })
 
-async function setup(mode: ToolPresentationMode = 'native', toolOrder?: string[]) {
+async function setup(toolOrder?: string[]) {
   const ctx = new Context()
   contexts.push(ctx)
   provideWorkingDirectoryFixture(ctx)
   await mountAgentLoopTestDependencies(ctx, {
-    tools: { mode }, systemPrompt: { ...toolOrder === undefined ? {} : { toolOrder } },
+    systemPrompt: { ...toolOrder === undefined ? {} : { toolOrder } },
   })
   const harness = await mountAgentLoopTestHarness(ctx)
   const agent = await harness.create(SessionId('feature-agent'))
@@ -46,7 +46,7 @@ function user(feature?: string): UserMessage {
 }
 
 async function execute(ctx: Context, agent: Agent, name: string) {
-  return ctx.tools.execute({
+  return executeToolFixture(ctx, {
     agent, name, callId: ToolCallId('feature-call'), arguments: {}, signal: new AbortController().signal,
   })
 }
@@ -57,7 +57,7 @@ function names(ctx: Context, agent?: Agent) {
 
 describe('claimed-user tool features', () => {
   it('keeps dormant host tools unadvertised and uncallable while allowing their names in toolOrder', async () => {
-    const { ctx, agent } = await setup('native', ['media', TOOL_ORDER_REST])
+    const { ctx, agent } = await setup(['media', TOOL_ORDER_REST])
     ctx.tools.register(tool('ordinary'))
     ctx.tools.register(tool('media'), { feature: 'editing' })
     expect(ctx.tools.hasFeature('editing', agent)).toBe(true)
@@ -224,45 +224,3 @@ describe('claimed-user tool features', () => {
   })
 })
 
-class FeaturePtcRuntime extends PtcRuntime {
-  readonly language = 'typescript'
-  readonly isolation = 'fake'
-  behavior: (request: PtcRunRequest) => Promise<PtcRunResult> = async () => ({ logs: [] })
-
-  resolve(request: PtcRunRequest): PtcRunSpec {
-    return { ...request, cwd: request.cwd ?? process.cwd(), timeoutMs: request.timeoutMs ?? 120_000 }
-  }
-
-  run(request: PtcRunRequest): Promise<PtcRunResult> {
-    return this.behavior(request)
-  }
-}
-
-it('keeps PTC SDK/bindings and nested execution aligned with live feature availability', async () => {
-  const { ctx, harness, agent } = await setup('ptc')
-  await ctx.plugin(FeaturePtcRuntime)
-  const runtime = ctx.ptcRuntime as FeaturePtcRuntime
-  const unregister = ctx.tools.register(tool('media'), { feature: 'editing' })
-  expect(renderPrompt(await ctx.systemPrompt.assemble({ scope: agent }))).not.toContain('Use media.')
-  agent.send(user('editing'), 'next-turn', false)
-  harness.claim(agent, 'next-turn', 1)
-  const assembly = await ctx.systemPrompt.assemble({ scope: agent })
-  expect(assembly.tools.map(schema => schema.name)).toEqual([RUN_CODE_NAME])
-  expect(renderPrompt(assembly)).toContain('Use media.')
-  expect(await execute(ctx, agent, 'media')).toMatchObject({ isError: true, error: { info: { code: 'UNKNOWN_TOOL' } } })
-  runtime.behavior = async (request) => {
-    const binding = request.bindings[0]?.functions.media
-    expect(binding).toBeDefined()
-    expect(await binding!({})).toBe('media')
-    unregister()
-    await expect(binding!({})).rejects.toThrow('unknown tool "media"')
-    return { logs: [] }
-  }
-  const result = await ctx.tools.execute({
-    agent, name: RUN_CODE_NAME, callId: ToolCallId('feature-program'),
-    arguments: { description: 'Use feature tool', code: 'return await tools.media({})' },
-    signal: new AbortController().signal,
-  })
-  expect(result.isError).toBe(false)
-  expect(ctx.tools.hasFeature('editing', agent)).toBe(false)
-})

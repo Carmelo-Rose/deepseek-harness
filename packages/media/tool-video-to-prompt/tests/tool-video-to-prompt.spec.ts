@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -17,8 +18,8 @@ let ctx: Context
 let fiber: Awaited<ReturnType<Context['plugin']>>
 let counter = 0
 
-function call(name: string, args: unknown): ReturnType<typeof ctx.tools.execute> {
-  return ctx.tools.execute({
+function call(name: string, args: unknown): ReturnType<typeof executeToolFixture> {
+  return executeToolFixture(ctx, {
     signal: testToolSignal,
     callId: ToolCallId(`call-${++counter}`),
     name,
@@ -27,7 +28,7 @@ function call(name: string, args: unknown): ReturnType<typeof ctx.tools.execute>
 }
 
 /** Flatten a settled result's text blocks, the model-visible failure surface. */
-function text(out: Awaited<ReturnType<typeof ctx.tools.execute>>): string {
+function text(out: Awaited<ReturnType<typeof executeToolFixture>>): string {
   return out.content.map(block => (block.type === 'text' ? block.text : '')).join('')
 }
 

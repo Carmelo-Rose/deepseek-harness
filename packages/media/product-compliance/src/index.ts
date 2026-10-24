@@ -6,6 +6,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
 import type { AdmittedPromptContentPart, AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
+import type { StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
@@ -65,8 +66,16 @@ interface Execution {
   readonly jobId: string
 }
 
+/** Staged uploads keep the Session-facing file reference that inspection snapshots and prompts retain. */
+function stagedFileRef(staged: StagedAttachment, fallbackName: string): FileAttachmentRef {
+  const { attachment } = staged
+  return { attachmentId: attachment.attachmentId, name: attachment.name ?? fallbackName, bytes: attachment.bytes }
+}
+
 const reportRequest = z.object({ reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict()
-const resumeRequest = reportRequest.extend({ productId: z.string().min(1).transform(value => value as ComplianceProductId).optional() }).strict()
+const resumeRequest = reportRequest.extend({
+  productId: z.string().min(1).transform(value => value as ComplianceProductId).optional(),
+}).strict()
 const browseRequest = z.object({ rootId: z.string().min(1), relativePath: z.string() }).strict()
 const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
 const loginRequest = z.object({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
@@ -298,9 +307,13 @@ export class ProductCompliance extends TypertRemoteService {
       const uploads = this.ctx.get('fileUploads')
       if (source.files.length > 0 && uploads === undefined) throw invalid('File uploads are not configured on this Host')
       files = source.files.map((upload) => {
-        const file = uploads?.resolve(agent, upload.receiptId)
-        if (file === undefined) throw invalid('An uploaded file is unavailable or belongs to another Session; upload it again')
-        return { relativePath: safeRelativePath(upload.relativePath), file, ...(upload.part === undefined ? {} : { part: upload.part }) }
+        const staged = uploads?.resolve(agent, upload.receiptId)
+        if (staged === undefined) throw invalid('An uploaded file is unavailable or belongs to another Session; upload it again')
+        return {
+          relativePath: safeRelativePath(upload.relativePath),
+          file: stagedFileRef(staged, upload.relativePath),
+          ...(upload.part === undefined ? {} : { part: upload.part }),
+        }
       })
       text = source.text
       name = source.name
@@ -689,7 +702,10 @@ export class ProductCompliance extends TypertRemoteService {
     const storage = await this.storage()
     const report = storage.table('reports').get(id)
     if (report === undefined || report.owner !== agent.session.id) throw invalid('Report is unavailable in this Session')
-    const current = { ...this.executionState(report), products: report.products.map(product => ({ ...product, retryable: retryableProduct(product) })) }
+    const current = {
+      ...this.executionState(report),
+      products: report.products.map(product => ({ ...product, retryable: retryableProduct(product) })),
+    }
     if (current.state === 'interrupted') {
       this.assertAgent(agent)
       let pending = this.reconciliations.get(id)
@@ -739,8 +755,9 @@ export class ProductCompliance extends TypertRemoteService {
     const assets = new Map(products.flatMap(product => product.assets).map(asset => [asset.relativePath, asset]))
     for (const upload of source.files) {
       signal.throwIfAborted()
-      const file = this.ctx.get('fileUploads')?.resolve(agent, upload.receiptId)
-      if (file === undefined) throw invalid('An uploaded file is unavailable; upload it again')
+      const staged = this.ctx.get('fileUploads')?.resolve(agent, upload.receiptId)
+      if (staged === undefined) throw invalid('An uploaded file is unavailable; upload it again')
+      const file = stagedFileRef(staged, upload.relativePath)
       const asset = assets.get(upload.relativePath)
       const mediaType = asset?.kind === 'image' ? asset.mediaType : undefined
       if (mediaType === 'image/png' || mediaType === 'image/jpeg' || mediaType === 'image/webp' || mediaType === 'image/gif') {
@@ -821,7 +838,10 @@ export class ProductCompliance extends TypertRemoteService {
     return pending.finally(() => { if (this.controls.get(id) === tail) this.controls.delete(id) })
   }
 
-  private async launch(agent: Agent, report: ComplianceReport, signal: AbortSignal, message?: UserMessage, selected?: ReadonlySet<ComplianceProductId>): Promise<ComplianceStarted> {
+  private async launch(
+    agent: Agent, report: ComplianceReport, signal: AbortSignal, message?: UserMessage,
+    selected?: ReadonlySet<ComplianceProductId>,
+  ): Promise<ComplianceStarted> {
     const { error: previousError, ...current } = report
     void previousError
     report = current
@@ -875,7 +895,10 @@ export class ProductCompliance extends TypertRemoteService {
     return { reportId: report.id, jobId }
   }
 
-  private async run(agent: Agent, id: ComplianceReportId, signal: AbortSignal, job: JobHandle, selected?: ReadonlySet<ComplianceProductId>): Promise<JobOutcome> {
+  private async run(
+    agent: Agent, id: ComplianceReportId, signal: AbortSignal, job: JobHandle,
+    selected?: ReadonlySet<ComplianceProductId>,
+  ): Promise<JobOutcome> {
     signal = AbortSignal.any([signal, this.lifetime.signal])
     const storage = await this.storage()
     const storedReport = storage.table('reports').get(id)
@@ -889,7 +912,7 @@ export class ProductCompliance extends TypertRemoteService {
     const persist = createConcurrencyLimit(1, signal)
     const collectSerially = createConcurrencyLimit(1, signal)
     const runRecognition = createConcurrencyLimit(this.settings.imageConcurrency, signal)
-    let awaitingLogin = false
+    const loginState = { awaiting: false }
     const update = async (index: number, product: ComplianceProduct): Promise<void> => {
       await persist(async () => { report = await this.updateProduct(agent.session, report, index, product) })
     }
@@ -898,7 +921,7 @@ export class ProductCompliance extends TypertRemoteService {
       await mapConcurrent(report.products, this.settings.productConcurrency, signal, async (candidate, index) => {
         signal.throwIfAborted()
         this.assertAgent(agent)
-        if (awaitingLogin || (selected === undefined ? candidate.state === 'completed' : !selected.has(candidate.id))) return
+        if (loginState.awaiting || (selected === undefined ? candidate.state === 'completed' : !selected.has(candidate.id))) return
         let product: ComplianceProduct = candidate
         const collect = product.sourceUrl !== undefined && (product.assets.length === 0 || product.state === 'awaiting-user')
         job.updateProgress(`${index + 1}/${report.products.length} · ${product.name}`)
@@ -913,9 +936,9 @@ export class ProductCompliance extends TypertRemoteService {
           if (collect && product.sourceUrl !== undefined) {
             const sourceUrl = product.sourceUrl
             const collected = await collectSerially(async () => {
-              if (awaitingLogin) return undefined
+              if (loginState.awaiting) return undefined
               const collected = await this.browser().collect(id, sourceUrl, this.io(), signal)
-              if (collected.requiresLogin) awaitingLogin = true
+              if (collected.requiresLogin) loginState.awaiting = true
               return collected
             })
             if (collected === undefined) { await update(index, candidate); return }
@@ -962,7 +985,7 @@ export class ProductCompliance extends TypertRemoteService {
           await update(index, { ...product, state: 'failed', retryable: true, error: message })
         }
       })
-      if (awaitingLogin) {
+      if (loginState.awaiting) {
         report = { ...report, state: 'awaiting-user', updatedAt: Date.now() }
         await this.saveAndPublish(agent.session, report)
         return { status: 'completed', result: `商品违禁检测报告 ${id} 暂停：淘宝要求登录或验证，请在报告中扫码登录后继续。` }

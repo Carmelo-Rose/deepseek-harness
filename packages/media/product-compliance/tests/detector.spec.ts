@@ -99,7 +99,7 @@ describe('compliance detector', () => {
     ] }, { findings: [{ ...finding('other-brand', '别家店铺'), assetId: 'image' }] }])
     try {
       const inputs: ComplianceModelInput[] = []
-      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async input => { inputs.push(input) } })
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
       const assessment = inputs.find(input => input.phase === 'assess')!.userText
       expect(assessment).toContain('MINISO')
       expect(assessment).not.toContain('别家店铺')
@@ -124,18 +124,18 @@ describe('compliance detector', () => {
       let active = 0
       let maximum = 0
       let release!: () => void
-      const gate = new Promise<void>(resolve => { release = resolve })
+      const gate = new Promise<void>((resolve) => { release = resolve })
       const snapshots: string[][] = []
       const result = await inspectProduct(product, {
         ...options(model.url, io), imageConcurrency: 2,
-        runRecognition: async operation => {
+        runRecognition: async (operation) => {
           active += 1
           maximum = Math.max(maximum, active)
           if (active === 2) release()
           await gate
           try { return await operation() } finally { active -= 1 }
         },
-        onRecognition: async recognition => { snapshots.push(recognition.map(item => item.assetId)) },
+        onRecognition: async (recognition) => { snapshots.push(recognition.map(item => item.assetId)) },
       })
       expect(maximum).toBe(2)
       expect(result.recognition?.map(item => item.assetId)).toEqual(['image-0', 'image-1', 'image-2'])
@@ -146,7 +146,7 @@ describe('compliance detector', () => {
   it.each([
     { left: 'A款宽度40cm', right: 'B款宽度60cm', parameter: '宽度', leftVariant: 'A款', rightVariant: 'B款', leftValue: '40cm', rightValue: '60cm' },
     { left: '销量0件', right: '库存仅剩1件', parameter: '销量', leftVariant: null, rightVariant: null, leftValue: '0件', rightValue: '1件' },
-  ])('requires comparable subject and parameter evidence for $left and $right', async sample => {
+  ])('requires comparable subject and parameter evidence for $left and $right', async (sample) => {
     const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [
       { text: sample.left, location: 'L1' }, { text: sample.right, location: 'L2' },
     ] }] }
@@ -193,7 +193,7 @@ describe('compliance detector', () => {
       const first = await inspectProduct(product, options(model.url, io))
       expect(first.recognition).toHaveLength(2)
       let retained: readonly string[] = []
-      await expect(inspectProduct(first, { ...options(model.url, io), onRecognition: async recognition => {
+      await expect(inspectProduct(first, { ...options(model.url, io), onRecognition: async (recognition) => {
         retained = recognition.map(item => item.assetId)
         throw new Error('write interrupted')
       } })).rejects.toThrow('未能持久保存')

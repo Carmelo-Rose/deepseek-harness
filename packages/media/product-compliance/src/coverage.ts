@@ -10,7 +10,7 @@ export function uncheckedSectionCount(product: Pick<ComplianceProduct, 'sourceUr
   const parts = product.sourceUrl === undefined && product.assets.some(asset => asset.part === 'unclassified')
     ? [...new Set(product.coverage.map(section => section.part))]
     : ['title', 'main', 'sku', 'detail'] as const
-  return parts.filter(part => {
+  return parts.filter((part) => {
     const sections = product.coverage.filter(section => section.part === part)
     return sections.length !== 1 || sections[0]?.status !== 'complete'
   }).length

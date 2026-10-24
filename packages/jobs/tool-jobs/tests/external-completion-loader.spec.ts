@@ -149,7 +149,7 @@ describe('completion notices through REAL Loader and AgentLoop', () => {
     off()
     expect(admitted(f.owner, completionMessageId(f.id))).toEqual([])
     expect(f.ctx.jobs.pendingCompletions(f.owner.id)).toHaveLength(1)
-    expect(f.ctx.sessionProjections.stateOf(f.owner.session, 'jobCompletionDelivery')?.claimed).toEqual([])
+    expect((f.ctx.sessionProjections.stateOf(f.owner.session, 'jobCompletionDelivery') as { claimed: readonly string[] } | undefined)?.claimed).toEqual([])
     f.reconnect()
     await vi.waitFor(() => { expect(admitted(f.owner, completionMessageId(f.id))).toHaveLength(1) })
     await f.owner.whenIdle()

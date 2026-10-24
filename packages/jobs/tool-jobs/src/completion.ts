@@ -7,15 +7,6 @@ import type { JobId as JobIdType } from '@deepseek-ai/dsh-jobs'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { z } from 'zod'
 
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionStateMap {
-    /** Stable external completion-notice identities already admitted to model history. */
-    jobCompletionNotices: readonly MessageId[]
-    /** Queued notices and claims awaiting model admission in the current turn. */
-    jobCompletionDelivery: CompletionDeliveryState
-  }
-}
-
 /** Minimal inbox identities and unadmitted completion claims reconstructed from Session events. */
 export interface CompletionDeliveryState {
   readonly 'next-turn': readonly { readonly id: MessageId; readonly completion: boolean }[]
@@ -44,7 +35,7 @@ export function completionJobId(message: UserMessage): JobIdType | undefined {
   return JobId(message.id.slice(noticePrefix.length))
 }
 
-/** Fold of model-admitted notices, independent of pending inbox insertions or cancellations. */
+/** Fold of model-admitted notices (stable external completion-notice identities already in model history), independent of pending inbox insertions or cancellations. */
 export const completionNoticeProjection = {
   key: 'jobCompletionNotices',
   stateSchema: z.array(z.string().transform(MessageId)).readonly(),
@@ -54,7 +45,7 @@ export const completionNoticeProjection = {
     return [...state, event.data.id]
   },
   stateVersion: 1,
-} satisfies ProjectionDefinition<'jobCompletionNotices'>
+} satisfies ProjectionDefinition<'jobCompletionNotices', readonly MessageId[]>
 
 const deliveryEntrySchema = z.object({ id: z.string().transform(MessageId), completion: z.boolean() }).readonly()
 
@@ -89,4 +80,4 @@ export const completionDeliveryProjection = {
     return state
   },
   stateVersion: 1,
-} satisfies ProjectionDefinition<'jobCompletionDelivery'>
+} satisfies ProjectionDefinition<'jobCompletionDelivery', CompletionDeliveryState>

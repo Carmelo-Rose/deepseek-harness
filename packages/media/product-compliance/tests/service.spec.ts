@@ -12,8 +12,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import { createMessage, createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { AttachmentError } from '@deepseek-ai/dsh-attachment'
-import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
-import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
+import type { FileUploadReceiptId, StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
 import type { KvUnit } from '@deepseek-ai/dsh-storage'
 import type { ComplianceReportId, ComplianceReport, ComplianceControlId, ComplianceAssetId, ComplianceAsset, ComplianceFinding } from '../src/types.ts'
 import { Config } from '../src/config.ts'
@@ -148,7 +147,8 @@ describe('product inspection service through the Loader', () => {
     await ctx.plugin(StagedUploads)
     const uploads = ctx.get('fileUploads')
     if (!(uploads instanceof StagedUploads)) throw new Error('Upload fixture did not mount')
-    uploads.resolve.mockReturnValue(await ctx.attachments.saveFile({ name: '商品文案-1.txt', data: new TextEncoder().encode('上传的商品说明') }))
+    uploads.resolve.mockReturnValue({ type: 'file',
+      attachment: await ctx.attachments.saveFile({ name: '商品文案-1.txt', data: new TextEncoder().encode('上传的商品说明') }) })
     const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'materials', grouping: 'single',
       files: [{ receiptId: 'grouped-upload' as FileUploadReceiptId, relativePath: '商品文案-1.txt' }],
       groups: [{ name: '棉帽', paths: ['商品文案-1.txt'], text: '输入的商品说明' }],
@@ -332,16 +332,21 @@ describe('product inspection service through the Loader', () => {
     const endpoint = await model()
     const ctx = await context(await root(), endpoint.baseUrl)
     const agent = await owner(ctx)
-    const result = await ctx.agents.withInitiator(agent, () => ctx.tools.execute({
-      agent, signal: new AbortController().signal, callId: ToolCallId('inspection-check'), name: 'product_compliance_check', arguments: { text: 'MINISO 帽子' },
-    }))
+    const runTool = async (id: string, name: string, args: Record<string, unknown>) => {
+      const batch = await ctx.agents.withInitiator(agent, () => ctx.tools.execute({
+        calls: [{ type: 'tool-call', id: ToolCallId(id), name, arguments: JSON.stringify(args) }],
+        agent, signal: new AbortController().signal,
+      }))
+      const result = batch.results[0]?.result
+      if (result === undefined) throw new Error('Expected one tool result')
+      return result
+    }
+    const result = await runTool('inspection-check', 'product_compliance_check', { text: 'MINISO 帽子' })
     expect(result.isError).toBe(false)
     const acknowledgement = result.value as { reportId: ComplianceReportId; jobId: string }
     await ctx.jobs.wait(JobId(acknowledgement.jobId), 10_000, agent.id)
     const before = endpoint.requests.length
-    const read = await ctx.agents.withInitiator(agent, () => ctx.tools.execute({
-      agent, signal: new AbortController().signal, callId: ToolCallId('inspection-report'), name: 'product_compliance_report', arguments: { reportId: acknowledgement.reportId },
-    }))
+    const read = await runTool('inspection-report', 'product_compliance_report', { reportId: acknowledgement.reportId })
     expect(read.isError).toBe(false)
     expect(read.value).toContain('needs-evidence')
     expect(endpoint.requests).toHaveLength(before)
@@ -443,7 +448,7 @@ function observeReportUnit(ctx: Context, observe: (unit: KvUnit) => void): void 
 }
 
 class StagedUploads extends Service {
-  readonly resolve = vi.fn<(agent: unknown, receipt: FileUploadReceiptId) => FileAttachmentRef | undefined>()
+  readonly resolve = vi.fn<(agent: unknown, receipt: FileUploadReceiptId) => StagedAttachment | undefined>()
   constructor(ctx: Context) { super(ctx, 'fileUploads') }
 }
 
@@ -462,11 +467,12 @@ describe('inspection admission and retained evidence', () => {
     const imageReceipt = 'image-receipt' as FileUploadReceiptId
     const copyReceipt = 'copy-receipt' as FileUploadReceiptId
     staged.resolve.mockImplementation((receiver, receipt) => receiver !== agent ? undefined
-      : receipt === imageReceipt ? picture : receipt === copyReceipt ? copy : undefined)
+      : receipt === imageReceipt ? { type: 'file', attachment: picture }
+        : receipt === copyReceipt ? { type: 'file', attachment: copy } : undefined)
     if (previewLimited) vi.spyOn(ctx.attachments, 'saveImage').mockRejectedValueOnce(new AttachmentError('preview too large', 'IMAGE_TOO_LARGE'))
     const inject = vi.spyOn(agent, 'inject')
     const completed = new Promise<void>((resolve) => {
-      ctx.jobs.events.subscribe({ owner: agent.id }, event => { if (event.type === 'settled') resolve() })
+      ctx.jobs.events.subscribe({ owner: agent.id }, (event) => { if (event.type === 'settled') resolve() })
     })
     const userText = '请检测以下商品是否违规：\n保留这段原文'
     const started = await ctx.productCompliance.start(agent, {
@@ -751,7 +757,7 @@ describe('inspection admission and retained evidence', () => {
     if (!(staged instanceof StagedUploads)) throw new Error('Upload fixture did not mount')
     await expect(ctx.productCompliance.prepare(agent, { source }, signal())).rejects.toThrow('another Session')
     const file = await ctx.attachments.saveFile({ name: '标题.txt', data: new TextEncoder().encode('MINISO') })
-    staged.resolve.mockReturnValue(file)
+    staged.resolve.mockReturnValue({ type: 'file', attachment: file })
     const preview = await ctx.productCompliance.prepare(agent, {
       source: { ...source, grouping: 'single', name: '棉帽', text: '补充文案', files: [{ ...upload, part: 'title' }] },
     }, signal())
@@ -865,9 +871,9 @@ describe('shared browser guards and account states at the service', () => {
     const agent = await owner(ctx, 'serial-login-products')
     const asset: ComplianceAsset = { id: 'taobao-title' as ComplianceAssetId, relativePath: '标题.txt', part: 'title', kind: 'text',
       texts: [{ text: 'MINISO 棉帽', location: '标题.txt' }] }
-    const firstEntered = Promise.withResolvers<void>()
-    const secondEntered = Promise.withResolvers<void>()
-    const firstGate = Promise.withResolvers<void>()
+    const firstEntered = Promise.withResolvers<undefined>()
+    const secondEntered = Promise.withResolvers<undefined>()
+    const firstGate = Promise.withResolvers<undefined>()
     let calls = 0
     let active = 0
     let maxActive = 0
@@ -877,12 +883,12 @@ describe('shared browser guards and account states at the service', () => {
       maxActive = Math.max(maxActive, active)
       try {
         if (calls === 1) {
-          firstEntered.resolve()
+          firstEntered.resolve(undefined)
           await firstGate.promise
           return { name: '已采集商品', sourceUrl, assets: [asset], coverage: [{ part: 'title', status: 'complete' }], requiresLogin: false }
         }
         if (calls === 2) {
-          secondEntered.resolve()
+          secondEntered.resolve(undefined)
           return { ...collected, name: '验证商品', sourceUrl }
         }
         throw new Error('Collection continued after login was requested')
@@ -896,7 +902,7 @@ describe('shared browser guards and account states at the service', () => {
     const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls } }, signal())
     await firstEntered.promise
     expect(calls).toBe(1)
-    firstGate.resolve()
+    firstGate.resolve(undefined)
     await endpoint.entered
     await secondEntered.promise
     expect(maxActive).toBe(1)

@@ -6,11 +6,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-ui-trajectory/client'
-import { ComposerAttachments } from './ComposerAttachments.tsx'
+import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
+import { ComposerAttachments, type ComposerAttachmentsInjected } from './ComposerAttachments.tsx'
 import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
 
 /** Services required by this presentation plugin. */
-export const inject = ['slots', 'conversation']
+export const inject = ['slots', 'conversation', 'fileDrag']
 
 /** Stable rail source for the no-session composer bar. */
 const RAIL_PRESENTATION: ComposerAttachmentPresentation = { kind: 'rail' }
@@ -26,6 +27,7 @@ const ABSENT_PRESENTATION = {
 export function apply(ctx: ClientContext): void {
   ctx.slots.registerFactory({
     name: 'conversation.images.content', scope: 'root', locale: 'conversation',
+    inject: () => ({ fileDrag: ctx.fileDrag.actions }),
   }, MessageImagesContent)
   ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
     name: 'conversation.input.attachments',
@@ -33,7 +35,8 @@ export function apply(ctx: ClientContext): void {
     children: {
       'conversation.input.attachments.structured': { kind: 'single', scope: 'session' },
     },
-    inject: (sessionId: SessionId | undefined) => ({
+    inject: (sessionId: SessionId | undefined): ComposerAttachmentsInjected => ({
+      readFileDrag: ctx.fileDrag.read,
       hooks: {
         presentation: sessionId === undefined
           ? ABSENT_PRESENTATION

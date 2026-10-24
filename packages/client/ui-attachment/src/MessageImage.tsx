@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import {
-  IconLoadingOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, useNearViewport,
+  DraggableImage, IconLoadingOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, useNearViewport, type FileDragActions,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MessageImageLabels } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import css from './MessageImage.module.css'
@@ -79,10 +79,11 @@ function dimensionsOf(image: MessageImageSpec): { readonly width: number; readon
  * @param props.labels - resolved strings (tooltip, loading, retry, lightbox).
  * @returns the bounded thumbnail button, or the retry control on failure.
  */
-export function MessageImage({ image, load, variant, labels }: {
+export function MessageImage({ image, load, variant, labels, fileDrag }: {
   image: MessageImageSpec
   load: ImageLoader
   variant: 'single' | 'tile' | 'thumbnail'
+  fileDrag: FileDragActions
   labels: MessageImageLabels
 }) {
   const preview = 'preview' in image ? image.preview : undefined
@@ -175,14 +176,8 @@ export function MessageImage({ image, load, variant, labels }: {
               {loadingThumbnail ? <IconLoadingOutlineRegular className={css.spinner} /> : labels.loading}
             </span>
           )
-          : (
-            <img
-              src={src}
-              alt={label}
-              decoding="async"
-              style={fit === undefined ? undefined : { objectPosition: fit.objectPosition }}
-            />
-          )}
+          : <DraggableImage fileDrag={fileDrag} src={src} alt={label} name={preview?.name ?? attachment?.name ?? 'image'} decoding="async"
+            style={fit === undefined ? undefined : { objectPosition: fit.objectPosition }} />}
       </button>
       {open && src !== null && (
         <ImageLightbox
@@ -198,12 +193,13 @@ export function MessageImage({ image, load, variant, labels }: {
 
 /** Wrapping image group shared by user and assistant history: a lone image
  * renders large unless its owner requests compact tiles or contained list thumbnails. */
-export function ImageGallery({ images, load, align, compact = false, thumbnail = false, labels }: {
+export function ImageGallery({ images, load, align, compact = false, thumbnail = false, labels, fileDrag }: {
   images: readonly MessageImageSpec[]
   load: ImageLoader
   align: 'start' | 'end'
   compact?: boolean
   thumbnail?: boolean
+  fileDrag: FileDragActions
   labels: MessageImageLabels
 }) {
   if (images.length === 0) return null
@@ -216,6 +212,7 @@ export function ImageGallery({ images, load, align, compact = false, thumbnail =
           image={image}
           load={load}
           variant={variant}
+          fileDrag={fileDrag}
           labels={labels}
         />
       ))}

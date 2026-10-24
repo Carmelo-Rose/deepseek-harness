@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,7 +54,7 @@ it('boots the real calculators, skill provider and tool through a Loader composi
   await ctx.loader.await()
   expect((await ctx.skills.get('script-cut'))?.content).toContain('beatsJson')
   expect(ctx.tools.schemas().find(tool => tool.name === 'script_cut')?.description).toContain('不运行权限修复')
-  const result = await ctx.tools.execute({ name: 'script_cut', arguments: { action: 'publish' },
+  const result = await executeToolFixture(ctx, { name: 'script_cut', arguments: { action: 'publish' },
     callId: ToolCallId('script-cut-no-owner'), signal: new AbortController().signal })
   expect(result.isError).toBe(true)
   expect(result.content).toContainEqual({ type: 'text', text: 'Error: script_cut: an owning session is required' })

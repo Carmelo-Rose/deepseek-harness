@@ -13,6 +13,7 @@ import Sessions from '@deepseek-ai/dsh-session'
 import Llm, { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import Agents from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import Projections from '@deepseek-ai/dsh-session-projection'
@@ -48,6 +49,7 @@ export async function bootCompliance(root: string, config: Partial<Config> = {})
     ['@deepseek-ai/dsh-storage-domain', StorageDomain], ['@deepseek-ai/dsh-attachment-local', Attachments],
     ['@deepseek-ai/dsh-session', Sessions], ['@deepseek-ai/dsh-llm', Llm],
     ['@deepseek-ai/dsh-system-prompt', SystemPrompt], ['@deepseek-ai/dsh-tools', Tools],
+    ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
     ['@deepseek-ai/dsh-agent', Agents], ['@deepseek-ai/dsh-agent-loop', AgentLoop],
     ['@deepseek-ai/dsh-session-projection', Projections], ['@deepseek-ai/dsh-session-persistence-jsonl', Jsonl],
     ['@deepseek-ai/dsh-workspace', Workspace], ['@deepseek-ai/dsh-jobs-local', Jobs],
@@ -72,6 +74,7 @@ export async function bootCompliance(root: string, config: Partial<Config> = {})
     { name: '@deepseek-ai/dsh-session-persistence-jsonl', config: { root: join(root, 'sessions'), compression: 'none' } },
     { name: '@deepseek-ai/dsh-workspace' }, { name: '@deepseek-ai/dsh-llm' },
     { name: '@deepseek-ai/dsh-system-prompt' }, { name: '@deepseek-ai/dsh-tools' },
+    { name: '@deepseek-ai/dsh-tool-executor-native' },
     { name: '@deepseek-ai/dsh-agent' }, { name: '@deepseek-ai/dsh-agent-loop', config: { agents: [] } },
     { name: '@deepseek-ai/dsh-jobs-local' },
     { name: '@deepseek-ai/dsh-tool-jobs', config: { completionDelivery: 'quiet' } },

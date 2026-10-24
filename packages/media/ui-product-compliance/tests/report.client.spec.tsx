@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
 import { prefillQuestion } from '../src/client/prefill.ts'
 import {
-  assetPosition, checklist, coverageLine, filteredFindings, findingCounts, hasUncheckedMaterial, isRecordPlaceholder, otherFindings, productUrl, ruleLabel,
+  assetPosition, checklist, coverageLine, filteredFindings, findingCounts, hasUncheckedMaterial,
+  isRecordPlaceholder, otherFindings, productUrl, ruleLabel,
   uncheckedNotes,
 } from '../src/client/report-view.ts'
 import { ReportCard, cardHeadline } from '../src/client/ReportCard.tsx'
@@ -105,7 +106,10 @@ describe('conversation report card', () => {
     const unsubscribe = vi.fn()
     const subscribeReconnect = (listener: () => void) => { reconnect = listener; return unsubscribe }
     const readReport = vi.fn().mockRejectedValueOnce(new Error('transport')).mockResolvedValue(undefined)
-    const view = render(<ReportCard node={cardNode(published)} openReport={vi.fn()} readReport={readReport} subscribeReconnect={subscribeReconnect} t={t} />)
+    const view = render(
+      <ReportCard node={cardNode(published)} openReport={vi.fn()} readReport={readReport}
+        subscribeReconnect={subscribeReconnect} t={t} />,
+    )
     await screen.findByRole('alert')
     expect(screen.getByText('秋冬帽子')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: t('retryRead') }))

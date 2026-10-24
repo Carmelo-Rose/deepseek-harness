@@ -25,7 +25,7 @@ const network = vi.hoisted(() => ({
 vi.mock('node:dns/promises', async importOriginal => ({
   ...await importOriginal<typeof import('node:dns/promises')>(), lookup: async () => network.answers,
 }))
-vi.mock('node:net', async importOriginal => {
+vi.mock('node:net', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:net')>()
   return { ...real, connect: (options: import('node:net').TcpNetConnectOpts) => {
     options.lookup?.(options.host ?? '', { all: true }, (error, addresses) => {
@@ -87,9 +87,9 @@ beforeEach(async () => {
     } else response.writeHead(404).end()
   })
   const sockets = new Set<Duplex>()
-  origin.on('connection', socket => { sockets.add(socket); socket.once('close', () => { sockets.delete(socket) }) })
+  origin.on('connection', (socket) => { sockets.add(socket); socket.once('close', () => { sockets.delete(socket) }) })
   cleanup.push(async () => {
-    const closed = new Promise<void>(resolve => { origin.close(() => { resolve() }) })
+    const closed = new Promise<void>((resolve) => { origin.close(() => { resolve() }) })
     for (const socket of sockets) socket.destroy()
     await closed
   })
@@ -138,14 +138,14 @@ it('pins the upstream address and passes the origin TLS certificate through unch
   const certificate = new X509Certificate(await readFile(new URL('./fixtures/tls/cert.pem', import.meta.url)))
   expect(createHash('sha256').update(tls.getPeerCertificate().raw).digest('hex')).toBe(createHash('sha256').update(certificate.raw).digest('hex'))
   expect(network.targets).toEqual([{ host: '8.8.8.8', port: 443 }])
-  const closed = new Promise<void>(resolve => { socket.once('close', () => { resolve() }) })
+  const closed = new Promise<void>((resolve) => { socket.once('close', () => { resolve() }) })
   await tunnel.close()
   await closed
 })
 
-it.each(['127.0.0.1:443', 'item.taobao.com:80', 'taobao.com.evil.invalid:443'])('refuses CONNECT authority %s without an upstream connection', async authority => {
+it.each(['127.0.0.1:443', 'item.taobao.com:80', 'taobao.com.evil.invalid:443'])('refuses CONNECT authority %s without an upstream connection', async (authority) => {
   const proxy = new URL(endpoint)
-  await new Promise<void>(resolve => {
+  await new Promise<void>((resolve) => {
     const request = httpRequest({ hostname: proxy.hostname, port: proxy.port, method: 'CONNECT', path: authority })
     request.on('connect', (_response, socket) => { socket.destroy(); resolve() })
     request.on('error', () => { resolve() })
@@ -158,7 +158,7 @@ it('keeps a shared tunnel alive until its Loader-owned Host is disposed', async 
   const listen = vi.spyOn(TaobaoTunnel.prototype, 'listen')
   const ctx = await bootCompliance(root, { browserTunnelListenPort: 0 })
   cleanup.push(async () => { await ctx.fiber.dispose() })
-  const owned = await listen.mock.results[0]?.value
+  const owned = await listen.mock.results[0]?.value as string | undefined
   if (owned === undefined) throw new Error('Loader did not start the shared tunnel')
   expect(await taobaoTunnelIdentity(owned, 1000)).toMatch(/^[a-f0-9-]{36}$/u)
   await ctx.fiber.dispose()

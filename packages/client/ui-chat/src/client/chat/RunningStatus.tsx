@@ -14,6 +14,8 @@ interface RunningStatusProps {
   readonly startTime: number | undefined
   /** Host time the open model request was sent, while nothing has streamed back yet. */
   readonly awaitingModelSince?: number | undefined
+  /** Freeze the shown duration while the Client cannot observe the Session. */
+  readonly paused: boolean
   readonly t: ChatViewSlotProps['t']
 }
 
@@ -22,18 +24,18 @@ interface RunningStatusProps {
  * A model request that has returned nothing for {@link SLOW_MODEL_RESPONSE_MS} swaps the
  * label for an explicit "still waiting on the model" line so a provider stall never looks
  * like a frozen page.
- * @param props - Current Turn start time, open model-request time, and localized copy.
+ * @param props - Current Turn start time, open model-request time, pause state, and localized copy.
  * @returns the blue running indicator; mount only while the Session is running.
  */
-export const RunningStatus = memo(function RunningStatus({ startTime, awaitingModelSince, t }: RunningStatusProps) {
+export const RunningStatus = memo(function RunningStatus({ startTime, awaitingModelSince, paused, t }: RunningStatusProps) {
   const [now, setNow] = useState(Date.now)
   const clockStart = startTime ?? awaitingModelSince
   useEffect(() => {
-    if (clockStart === undefined) return
+    if (clockStart === undefined || paused) return
     setNow(Date.now())
     const timer = setInterval(() => { setNow(Date.now()) }, LIVE_RUN_CLOCK_INTERVAL_MS)
     return () => { clearInterval(timer) }
-  }, [clockStart])
+  }, [clockStart, paused])
   const duration = (since: number): string =>
     formatRunDuration(Math.max(1000, now - since), t).map(part => part.text).join('')
   const slow = awaitingModelSince !== undefined && now - awaitingModelSince >= SLOW_MODEL_RESPONSE_MS

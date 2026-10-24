@@ -26,6 +26,7 @@ import { HistoricalImageCache } from './historical-images.ts'
 import type { HistoricalImageLimits } from './historical-images.ts'
 import { ConversationViewRegistry } from './view-registry.ts'
 import { ConversationGroupRegistry } from './group-registry.ts'
+import { ConversationInteractionRegistry } from './interaction-registry.ts'
 import { UserTextRegistry } from './user-text-registry.ts'
 
 /** Observable faces published for one Session's Conversation assembly. */
@@ -195,19 +196,21 @@ export class UiConversation extends Service {
   readonly groups: ConversationGroupRegistry
   /** Pure text rules and parser snapshots, independent of durable Session assembly. */
   readonly userText: UserTextRegistry
+  /** Plugin-owned handlers for selection and context-menu gestures. */
+  readonly interactions: ConversationInteractionRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
   private readonly images: HistoricalImageCache
 
   /**
    * @param ctx - owning Client context.
    * @param sessions - Session Controller object layer.
-   * @param imageLimits - durable image read concurrency and full-resolution retention budget.
+   * @param imageLimits - durable image read concurrency and full-resolution retention budget; defaults to the Web assembly defaults.
    * @param developerAccess - current Gateway business-admin visibility; absent outside the Web assembly.
    */
   constructor(
     ctx: Context,
     private readonly sessions: ISessions,
-    imageLimits: HistoricalImageLimits,
+    imageLimits: HistoricalImageLimits = { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 },
     readonly developerAccess: ObservableSnapshot<boolean> = createSnapshotStore<boolean>(false),
   ) {
     super(ctx, 'uiConversation')
@@ -215,6 +218,7 @@ export class UiConversation extends Service {
     this.views = new ConversationViewRegistry(ctx)
     this.groups = new ConversationGroupRegistry(ctx, this.views)
     this.userText = new UserTextRegistry(ctx)
+    this.interactions = new ConversationInteractionRegistry(ctx)
     this.images = new HistoricalImageCache(ctx, sessions, imageLimits)
     const rebuild = (): void => {
       for (const record of this.bindings.values) record.binding.rebuild()

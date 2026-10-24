@@ -116,7 +116,9 @@ export function validateConfig(config: Config): Config {
   if (config.browserDnsServers.some(server => isIP(server) === 0)) {
     throw new Error('product-compliance: browser DNS servers must be IP addresses')
   }
-  if (config.browserTunnelListenPort !== undefined && (!Number.isSafeInteger(config.browserTunnelListenPort) || config.browserTunnelListenPort < 0 || config.browserTunnelListenPort > 65535)) {
+  if (config.browserTunnelListenPort !== undefined
+    && (!Number.isSafeInteger(config.browserTunnelListenPort) || config.browserTunnelListenPort < 0
+      || config.browserTunnelListenPort > 65535)) {
     throw new Error('product-compliance: browser tunnel listen port must be an integer')
   }
   if (config.browserTunnelUrl !== undefined) {

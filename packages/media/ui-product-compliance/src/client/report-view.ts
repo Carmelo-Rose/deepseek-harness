@@ -163,7 +163,7 @@ export function hasUncheckedMaterial(product: ComplianceProduct): boolean {
       || asset.kind === 'text' && (asset.texts?.length ?? 0) === 0)
     || (product.sourceUrl === undefined && product.assets.some(asset => asset.part === 'unclassified')
       ? product.coverage.some(section => section.status !== 'complete')
-      : (['title', 'main', 'sku', 'detail'] as const).some(part => {
+      : (['title', 'main', 'sku', 'detail'] as const).some((part) => {
         const sections = product.coverage.filter(section => section.part === part)
         return sections.length !== 1 || sections[0]?.status !== 'complete'
       }))

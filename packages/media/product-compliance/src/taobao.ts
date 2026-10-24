@@ -546,13 +546,13 @@ export class TaobaoCollector {
           failure: (error, generation) => {
             if (generation === this.generation && error instanceof TaobaoCollectorError && error.code === 'download-limit') this.budgetExceeded = true
           },
-          track: pending => {
+          track: (pending) => {
             this.requests.add(pending)
             void pending.finally(() => { this.requests.delete(pending) }).catch(() => undefined)
           },
         })
-        page.on('popup', popup => { void popup.close().catch(() => undefined) })
-        page.on('dialog', dialog => { void dialog.dismiss().catch(() => undefined) })
+        page.on('popup', (popup) => { void popup.close().catch(() => undefined) })
+        page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
       } catch (error) {
         await page.close().catch(() => undefined)
         throw error

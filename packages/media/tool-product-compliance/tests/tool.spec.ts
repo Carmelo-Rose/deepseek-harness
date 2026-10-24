@@ -5,8 +5,10 @@ import type { ProductCompliance } from '@deepseek-ai/dsh-product-compliance'
 import type {
   ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId,
 } from '@deepseek-ai/dsh-product-compliance/types'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import * as ToolPlugin from '../src/index.ts'
 
 class SchemaInspection extends Service {
@@ -43,7 +45,15 @@ function product(index: number, findings: readonly ComplianceFinding[]): Complia
 
 function execute(name: string, args: Record<string, unknown>) {
   return ctx.tools.execute({
-    callId: `compliance-call-${++callNumber}` as never, name, arguments: args, signal: new AbortController().signal, agent: owner,
+    calls: [{
+      type: 'tool-call', id: ToolCallId(`compliance-call-${++callNumber}`), name, arguments: JSON.stringify(args),
+    }],
+    signal: new AbortController().signal,
+    agent: owner,
+  }).then((batch) => {
+    const result = batch.results[0]?.result
+    if (result === undefined) throw new Error('Expected one tool result')
+    return result
   })
 }
 
@@ -51,7 +61,7 @@ function projection(result: Awaited<ReturnType<typeof execute>>): { text: string
   expect(result.isError).toBe(false)
   if (result.isError || typeof result.value !== 'string') throw new Error('Expected a report projection')
   expect(result.content).toEqual([{ type: 'text', text: result.value }])
-  const value: unknown = JSON.parse(result.value)
+  const value = JSON.parse(result.value) as Record<string, unknown>
   return { text: result.value, value }
 }
 
@@ -60,6 +70,7 @@ beforeEach(async () => {
   callNumber = 0
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(SchemaInspection)
   const service = ctx.get('productCompliance')
   if (!(service instanceof SchemaInspection)) throw new Error('Inspection fixture did not mount')
@@ -205,10 +216,13 @@ describe('product compliance request ownership and sources', () => {
     { name: 'product_compliance_check', args: { text: 'MINISO' } },
     { name: 'product_compliance_report', args: { reportId: REPORT } },
   ])('refuses an ownerless $name call', async ({ name, args }) => {
-    const result = await ctx.tools.execute({
-      callId: `ownerless-${name}` as never, name, arguments: args, signal: new AbortController().signal,
+    const batch = await ctx.tools.execute({
+      calls: [{
+        type: 'tool-call', id: ToolCallId(`ownerless-${name}`), name, arguments: JSON.stringify(args),
+      }],
+      signal: new AbortController().signal,
     })
-    expect(result).toMatchObject({ isError: true })
+    expect(batch.results[0]?.result).toMatchObject({ isError: true })
     expect(inspection.start).not.toHaveBeenCalled()
     expect(inspection.report).not.toHaveBeenCalled()
   })

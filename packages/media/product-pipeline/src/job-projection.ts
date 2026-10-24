@@ -2,14 +2,7 @@
 import { z } from 'zod'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionStateMap {
-    /** Product-job settlements already committed to this Session. */
-    productJobSettlements: readonly string[]
-  }
-}
-
-/** Idempotent settlement replay across the Session/domain acknowledgement window. */
+/** Idempotent settlement replay across the Session/domain acknowledgement window: product-job settlements already committed to this Session. */
 export const productJobSettlementProjection = {
   key: 'productJobSettlements', stateSchema: z.array(z.string()).readonly(),
   init: (): readonly string[] => [], stateVersion: 1,
@@ -17,4 +10,4 @@ export const productJobSettlementProjection = {
     if (event.type !== 'productPipeline/job-settled' || state.includes(event.data.jobId)) return state
     return [...state, event.data.jobId]
   },
-} satisfies ProjectionDefinition<'productJobSettlements'>
+} satisfies ProjectionDefinition<'productJobSettlements', readonly string[]>

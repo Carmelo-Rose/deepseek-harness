@@ -67,7 +67,8 @@ export async function submitCompliance(
     if (selection !== undefined && selection.groups.length > limits.maxProducts) {
       return { kind: 'error', text: actions.t('organizer.tooMany', { count: limits.maxProducts }) }
     }
-    const files = (selection?.materials ?? complianceMaterials(attachments)).map(material => ({ file: material.attachment.file, relativePath: material.relativePath }))
+    const files = (selection?.materials ?? complianceMaterials(attachments))
+      .map(material => ({ file: material.attachment.file, relativePath: material.relativePath }))
     const problem = complianceFileProblem(files, limits)
     if (problem !== undefined) {
       return { kind: 'error', text: actions.t(problem === 'duplicate'

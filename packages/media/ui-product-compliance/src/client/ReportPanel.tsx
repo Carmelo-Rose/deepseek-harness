@@ -83,7 +83,11 @@ export function ReportBody({ coordinates, selectedProductId, navigationRevision,
       notify(error instanceof ComplianceActionError ? error.message : t('operationFailed'))
     } finally { mutation.current = false; setPending(false) }
   }
-  const resume = (productId?: ComplianceProductId): void => { void run(async () => { await api.resume(sessionId, { reportId, ...(productId === undefined ? {} : { productId }) }) }) }
+  const resume = (productId?: ComplianceProductId): void => {
+    void run(async () => {
+      await api.resume(sessionId, { reportId, ...(productId === undefined ? {} : { productId }) })
+    })
+  }
   const ask = (product: ComplianceProduct): void => {
     const text = t('promptProduct', { reportId, productId: product.id, name: product.name })
     if (prefill(sessionId, text) === 'occupied') notify(t('draftOccupied'))
@@ -153,7 +157,9 @@ export function ReportBody({ coordinates, selectedProductId, navigationRevision,
           </MenuSurface></>}
       </section>)}
       <ProductChecklist view={selected} selectedFinding={selectedFinding} pending={pending}
-        onResume={() => { if (selected !== undefined) resume(selected.product.id) }} onLogin={() => { setLoginOpen(true) }} onSelectFinding={chooseFinding}
+        onResume={() => { if (selected !== undefined) resume(selected.product.id) }}
+        onLogin={() => { setLoginOpen(true) }}
+        onSelectFinding={chooseFinding}
         onAsk={() => { if (selected !== undefined) ask(selected.product) }} t={t} />
       <EvidenceInspector view={selected} finding={selectedFinding} onPreview={setPreview} t={t} />
     </div>

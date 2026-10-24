@@ -15,11 +15,11 @@
   en: d152484eb41ac6b4
   zh: 82bbd1ae631975a1
 /deepseek-ai-dsh-ui-product-compliance/use-this-package:
-  en: 502ec59a0beac009
-  zh: d3e16842cc22013d
+  en: 0c4ef9dc65115a5b
+  zh: bb26bb075896a687
 /deepseek-ai-dsh-ui-product-compliance/understand-the-implementation:
-  en: 1b4f2ef14a3d33d4
-  zh: 6f4c52b70309f2d9
+  en: 07f52b3aa742572e
+  zh: 4af70a8e85f569db
 /deepseek-ai-dsh-ui-product-compliance/further-exploration:
   en: 3721e9e04b545358
   zh: 0fc379685618aad3
@@ -30,17 +30,17 @@
   en: bf19bde7e0bf08c3
   zh: 67c2eab77a06a365
 /deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/what-the-model-sees:
-  en: b6306da47a1180e6
-  zh: 9e0627f4aa35ea28
+  en: 62cff6cfc18c391e
+  zh: 03af34ef60b0f646
 /deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/token-effect:
-  en: 0d2cfb1810174e7c
-  zh: 586763ba6241b001
+  en: edad42ac0110736b
+  zh: b29aab089113617d
 /deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/kv-cache-effect:
-  en: 8198c593c7d4d858
-  zh: 4df45ed84ae9f003
+  en: 1f7ae2a898b0c828
+  zh: c0c1e2b8759c64ba
 /deepseek-ai-dsh-ui-product-compliance/known-limitations-and-deferred-work:
-  en: c942b10f6ec3fad3
-  zh: b88d6b0d0810dded
+  en: a3a235ddf9c44eaf
+  zh: 1b771f22e566183b
 /deepseek-ai-dsh-ui-product-compliance/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

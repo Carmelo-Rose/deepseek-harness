@@ -23,7 +23,7 @@ const standard: GlobalStandardProps & SessionStandardProps = {
   useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused,
   usePanelInfo: unused, useResource: unused, useWorkspaces: unused,
   inputActions: {
-    captureInsertion: unused, insertText: unused, setDraft: unused, persistDraft: unused,
+    captureInsertion: unused, insertText: unused, insertQuote: unused, setDraft: unused, persistDraft: unused,
     addAttachments: unused, removeAttachment: unused, pruneAttachments: unused, submit: unused,
   },
   useRemoteAccess: () => true,

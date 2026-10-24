@@ -9,6 +9,7 @@
  * non-error result also proves the wire protocol this migration depends on.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { writeFile } from 'node:fs/promises'
 import { boot, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -25,7 +26,7 @@ try {
   if (schema === undefined) throw new Error('video_to_prompt tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 
-  const result = await ctx.tools.execute({
+  const result = await executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-video-to-prompt'),
     name: 'video_to_prompt',

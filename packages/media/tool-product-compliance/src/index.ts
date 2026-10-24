@@ -116,7 +116,8 @@ function modelReport(report: ComplianceReport, maximum: number): string {
   const fits = (): boolean => Buffer.byteLength(JSON.stringify(result), 'utf8') <= maximum
   for (const product of report.products) {
     const value = { id: product.id, name: product.name, state: product.state,
-      ...(product.error === undefined ? {} : { error: product.error }), ...(product.retryable === undefined ? {} : { retryable: product.retryable }),
+      ...(product.error === undefined ? {} : { error: product.error }),
+      ...(product.retryable === undefined ? {} : { retryable: product.retryable }),
       coverage: product.coverage, findings: [] as typeof products[number]['findings'] }
     products.push(value)
     if (!fits()) { products.pop(); result.truncated = true; break }

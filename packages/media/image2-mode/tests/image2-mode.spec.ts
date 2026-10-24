@@ -1754,7 +1754,7 @@ describe('Image2 restart recovery', () => {
     // Collected, never re-submitted.
     expect(calls.some(call => call.endsWith('/generate'))).toBe(false)
     expect(calls).toContain('/v1/api/result?id=task-7')
-    expect(ctx.sessionProjections.stateOf(session, 'image2OpenJobs')?.jobs).toEqual([])
+    expect((ctx.sessionProjections.stateOf(session, 'image2OpenJobs') as { jobs: readonly unknown[] } | undefined)?.jobs).toEqual([])
   })
 
   it('leaves a job that already ended alone', async () => {

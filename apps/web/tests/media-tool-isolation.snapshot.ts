@@ -233,7 +233,6 @@ it.skipIf(MODE === 'record')('isolates media tools for each recorded Web prompt 
     ...(bootstrap ? { replayOverride: script } : {}),
     compareReplaySession: !bootstrap,
     extraOverlayPath: [MEDIA_OVERLAY, overlay],
-    toolsMode: 'native',
     agentPresets: {
       default: 'media-tool-isolation',
       definitions: [{

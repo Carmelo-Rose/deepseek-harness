@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
+import { unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef, SaveFileAttachment, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
 import FileUploads from '@deepseek-ai/dsh-client-file-upload'
@@ -13,7 +14,7 @@ import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideo from '../src/index.ts'
-import type { DirectVideoRequest, VideoJobId } from '../src/direct-types.ts'
+import type { DirectVideoRequest, OpenVideoJobs, VideoJobId } from '../src/direct-types.ts'
 import { TestAttachments } from './attachments.ts'
 
 const VIDEO = Uint8Array.of(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d)
@@ -81,6 +82,7 @@ describe('direct video jobs', () => {
     const agent: Agent = {
       id: session.id,
       options: {},
+      model: unsupportedModel(),
       session,
       inbox,
       status: 'idle',
@@ -140,7 +142,7 @@ describe('direct video jobs', () => {
     })))
     const pending = ctx.get('videoGeneration')!.generate(request())
     await entered
-    const jobId = ctx.sessionProjections.stateOf(session, 'openVideoJobs')!.jobs[0]!.jobId
+    const jobId = (ctx.sessionProjections.stateOf(session, 'openVideoJobs') as OpenVideoJobs).jobs[0]!.jobId
     expect(await ctx.get('videoGeneration')!.cancel({ sessionId: other.id, jobId })).toEqual({ ok: false, error: { code: 'job-not-found' } })
     expect(await ctx.get('videoGeneration')!.cancel({ sessionId: sid, jobId })).toEqual({ ok: true, value: { stopped: true } })
     expect(await pending).toMatchObject({ ok: true, value: { status: 'stopped', reason: 'user' } })

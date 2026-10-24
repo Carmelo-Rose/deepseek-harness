@@ -32,16 +32,21 @@ export function createConcurrencyLimit(concurrency: number, signal: AbortSignal)
  * @param operation - Work performed once for each admitted input.
  * @returns Ordered results, or the first worker failure after every worker settles.
  */
-export async function mapConcurrent<T, R>(items: readonly T[], concurrency: number, signal: AbortSignal, operation: (item: T, index: number) => Promise<R>): Promise<R[]> {
+export async function mapConcurrent<T, R>(
+  items: readonly T[], concurrency: number, signal: AbortSignal,
+  operation: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
   const results: R[] = []
   let cursor = 0
   let failed = false
   const workers = Array.from({ length: Math.min(items.length, concurrency) }, async () => {
     while (!failed && cursor < items.length) {
       const index = cursor++
+      const item = items[index]
+      if (item === undefined) throw new Error(`mapConcurrent: missing item at index ${String(index)}`)
       try {
         signal.throwIfAborted()
-        results[index] = await operation(items[index]!, index)
+        results[index] = await operation(item, index)
       } catch (error) {
         failed = true
         throw error

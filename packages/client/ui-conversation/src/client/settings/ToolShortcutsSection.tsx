@@ -3,8 +3,8 @@
 import { Button, StateDot, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ComposerTool } from '../composer/tool-roster.ts'
-import type { ToolPreferencesSnapshot } from '../composer/tool-preferences.ts'
+import type { ComposerTool } from '../contract/composer-tools.ts'
+import type { ToolPreferencesSnapshot } from '../contract/composer-tools.ts'
 import css from './ToolShortcutsSection.module.css'
 
 /** Settings state and accepted preference actions. */

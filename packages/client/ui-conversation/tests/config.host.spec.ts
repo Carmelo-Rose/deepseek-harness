@@ -13,9 +13,9 @@ describe('ui-conversation host', () => {
     const ctx = new Context()
     const configuration = await liveConfig(ctx, { Config, apply })
     const { fiber } = configuration
-    expect(plainConfig(configuration.fiber.config)).toEqual({ busyEnter: DEFAULT_BUSY_ENTER_BEHAVIOR, pinnedToolIds: [] })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ busyEnter: DEFAULT_BUSY_ENTER_BEHAVIOR, pinnedToolIds: [] })
     await configuration.update({ busyEnter: 'steer', pinnedToolIds: [] })
-    expect(plainConfig(configuration.fiber.config)).toEqual({ busyEnter: 'steer', pinnedToolIds: [] })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ busyEnter: 'steer', pinnedToolIds: [] })
     await expect(configuration.update({ busyEnter: 'invalid' })).rejects.toThrow()
     await configuration.update({ pinnedToolIds: ['image2', 'future-tool'] })
     expect(plainConfig(fiber.config)).toMatchObject({ pinnedToolIds: ['image2', 'future-tool'] })

@@ -21,8 +21,8 @@
   en: 6704447e52ec295b
   zh: 9ed812d9e29d5533
 /deepseek-ai-dsh-sandbox-policy/use-this-package/minimal-configuration:
-  en: fac58149745d9b31
-  zh: 64a477854861f978
+  en: 1f85a61a098e4184
+  zh: c935ee6e86cb8e5c
 /deepseek-ai-dsh-sandbox-policy/use-this-package/capping-escalation:
   en: da888d12b0e7fa85
   zh: 0b7b45593fd3a120
@@ -45,8 +45,8 @@
   en: f21e3da7cefd6957
   zh: 73144bc2deed289e
 /deepseek-ai-dsh-sandbox-policy/understand-the-implementation/model-visible-text:
-  en: 999ecd77b3857811
-  zh: 2cc0a0b2aee08c17
+  en: af0d19c6de17a272
+  zh: d90e538f9ac85b77
 /deepseek-ai-dsh-sandbox-policy/understand-the-implementation/source-map:
   en: cc7dd675c9915f7d
   zh: d719c4f9de39873a
@@ -68,18 +68,21 @@
 /deepseek-ai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/workspace-write:
   en: 269d494ad304638d
   zh: a879c1d7cc03e6ac
+/deepseek-ai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/workspace-write-with-extra-directories:
+  en: 4305c3caeef38624
+  zh: aa1c4d2d16248128
 /deepseek-ai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/what-the-model-sees/danger-full-access:
   en: 4e28324a011422a1
   zh: bf31ffce30f06a09
 /deepseek-ai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/token-effect:
-  en: e3387fb6eeba1239
-  zh: 06a47393057d3e9b
+  en: fe4724cbdaa928b4
+  zh: 5c2d6d3d42e863a1
 /deepseek-ai-dsh-sandbox-policy/model-experience/current-file-sandbox-policy/kv-cache-effect:
   en: a16a657e0e5145fb
   zh: 4b19263a728990dc
 /deepseek-ai-dsh-sandbox-policy/known-limitations-and-deferred-work:
-  en: fed64f5858155c3b
-  zh: 0074a3f132ae2c66
+  en: 049bcc7a8b844c5c
+  zh: 5e76d8b5b2e2f04b
 /deepseek-ai-dsh-sandbox-policy/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

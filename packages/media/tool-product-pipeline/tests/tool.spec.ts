@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,7 +43,7 @@ afterEach(async () => {
 })
 
 function callProductSet(arguments_: unknown) {
-  return ctx.agents.withInitiator(owner, () => ctx.tools.execute({
+  return ctx.agents.withInitiator(owner, () => executeToolFixture(ctx, {
     agent: owner,
     signal: testToolSignal,
     callId: ToolCallId(`call-${String(++callCounter)}`),
@@ -325,7 +326,7 @@ describe('product_set on upload Hosts', () => {
       expect(schema?.description).toContain('成品下载')
       expect(schema?.description).not.toContain('成品目录')
 
-      const call = await uploadCtx.agents.withInitiator(uploadOwner, () => uploadCtx.tools.execute({
+      const call = await uploadCtx.agents.withInitiator(uploadOwner, () => executeToolFixture(uploadCtx, {
         agent: uploadOwner,
         signal: testToolSignal,
         callId: ToolCallId(`call-${String(++callCounter)}`),

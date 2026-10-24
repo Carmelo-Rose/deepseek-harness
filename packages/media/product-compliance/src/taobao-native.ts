@@ -33,7 +33,7 @@ export async function installTaobaoNative(page: Page, endpoint: string, options:
   const session = await page.context().newCDPSession(page)
   const generations = new Map<string, number>()
   let verified = false
-  session.on('Fetch.requestPaused', event => {
+  session.on('Fetch.requestPaused', (event) => {
     const responseStage = event.responseStatusCode !== undefined || event.responseErrorReason !== undefined
     const generation = generations.get(event.requestId) ?? options.generation()
     const pending = (async () => {
@@ -122,7 +122,7 @@ export async function installTaobaoNative(page: Page, endpoint: string, options:
     const response = await page.goto(probe, { waitUntil: 'domcontentloaded', timeout: options.timeoutMs })
     if (response === null || response.status() !== 200 || await response.text() !== `${identity}:native`) throw new TaobaoCollectorError('browser-proxy')
     if (await taobaoTunnelControl(endpoint, `/probe/${nonce}`, options.timeoutMs) !== 'registered') throw new TaobaoCollectorError('browser-proxy')
-    await page.evaluate(async url => {
+    await page.evaluate(async (url) => {
       try { await fetch(url, { mode: 'no-cors' }) }
       catch (error) {
         // The listener closes this synthetic CONNECT without TLS; its control record establishes use of the proxy.

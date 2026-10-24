@@ -49,7 +49,7 @@ export class TaobaoTunnel {
       })
       response.end(request.method === 'GET' ? body : undefined)
     })
-    this.server.on('connection', socket => {
+    this.server.on('connection', (socket) => {
       if (this.lifetime.signal.aborted || this.sockets.size >= this.options.maxConnections * 2) { socket.destroy(); return }
       this.sockets.add(socket)
       socket.setTimeout(this.options.timeoutMs, () => { socket.destroy() })
@@ -105,7 +105,7 @@ export class TaobaoTunnel {
     this.closing ??= (async () => {
       this.lifetime.abort()
       this.probes.clear()
-      const closed = new Promise<void>(resolve => { this.server.close(() => { resolve() }) })
+      const closed = new Promise<void>((resolve) => { this.server.close(() => { resolve() }) })
       for (const socket of this.sockets) socket.destroy()
       await Promise.allSettled([...this.pending])
       await closed
@@ -138,7 +138,7 @@ export class TaobaoTunnel {
       target.once('close', () => { this.sockets.delete(target); client.destroy() })
       client.once('close', () => { target.destroy() })
       target.on('error', () => { target.destroy(); client.destroy() })
-      const closed = new Promise<void>(resolve => { target.once('close', resolve) })
+      const closed = new Promise<void>((resolve) => { target.once('close', resolve) })
       await new Promise<void>((resolve, reject) => {
         target.once('connect', resolve)
         target.once('error', reject)
@@ -187,7 +187,7 @@ export async function taobaoTunnelIdentity(endpoint: string, timeoutMs: number):
  */
 export function taobaoTunnelControl(endpoint: string, path: string, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const request = get(new URL(path, endpoint), { agent: false, signal: AbortSignal.timeout(timeoutMs) }, response => {
+    const request = get(new URL(path, endpoint), { agent: false, signal: AbortSignal.timeout(timeoutMs) }, (response) => {
       let body = ''
       let bytes = 0
       response.on('data', (chunk: Buffer) => {

@@ -20,7 +20,7 @@ export interface ComplianceReportRefresh {
 export function createReportRefresh(): ComplianceReportRefresh {
   const listeners = new Map<string, Set<() => void>>()
   return {
-    request: address => { for (const listener of listeners.get(address) ?? []) listener() },
+    request: (address) => { for (const listener of listeners.get(address) ?? []) listener() },
     subscribe: (address, listener) => {
       const entries = listeners.get(address) ?? new Set<() => void>()
       entries.add(listener)
@@ -39,15 +39,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-function pause(signal: AbortSignal, duration: number): Promise<void> {
-  return new Promise((resolve) => {
-    const done = (): void => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve() }
-    const timer = setTimeout(done, duration)
-    signal.addEventListener('abort', done, { once: true })
-    if (signal.aborted) done()
-  })
-}
-
 /**
  * Stream snapshots while a report can change, with one read outstanding at a time.
  * @param api - Session-authorized report callback.
@@ -64,11 +55,12 @@ export function reportResource(api: Pick<ComplianceApi, 'report'>, refresh?: Com
         yield { ok: false, error: new RemoteError('gateway/internal', 'Invalid compliance report address.', {}) }
         return
       }
-      let requested = false
+      const poll = { requested: false }
+      const refreshRequested = (): boolean => poll.requested
       let wake: (() => void) | undefined
-      const unsubscribe = refresh?.subscribe(reportAddress(target.sessionId, target.reportId), () => { requested = true; wake?.() })
+      const unsubscribe = refresh?.subscribe(reportAddress(target.sessionId, target.reportId), () => { poll.requested = true; wake?.() })
       try { while (!aborted()) {
-        requested = false
+        poll.requested = false
         let running = false
         try {
           const report = await api.report(target.sessionId, { reportId: target.reportId }, signal)
@@ -82,8 +74,7 @@ export function reportResource(api: Pick<ComplianceApi, 'report'>, refresh?: Com
           if (!aborted()) yield { ok: false, error: new RemoteError('gateway/internal', 'Compliance report unavailable.', {}) }
           if (refresh === undefined) return
         }
-        if (refresh === undefined) await pause(signal, 1500)
-        else if (!requested && !aborted()) await new Promise<void>((resolve) => {
+        if (!refreshRequested() && !aborted()) await new Promise<void>((resolve) => {
           const done = (): void => {
             if (timer !== undefined) clearTimeout(timer)
             signal.removeEventListener('abort', done)
@@ -93,7 +84,7 @@ export function reportResource(api: Pick<ComplianceApi, 'report'>, refresh?: Com
           const timer = running ? setTimeout(done, 1500) : undefined
           wake = done
           signal.addEventListener('abort', done, { once: true })
-          if (signal.aborted || requested) done()
+          if (signal.aborted || refreshRequested()) done()
         })
       } } finally { unsubscribe?.() }
     },

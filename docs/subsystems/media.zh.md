@@ -416,11 +416,11 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('prepare') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>
 
 /**
- * Freeze intake before admitting one Session-owned background task.
+ * Freeze intake and record optional direct-composer input without starting a chat turn.
  * @param agent - receiving Agent.
  * @param request - normalized source selection.
  * @param signal - preadmission cancellation.
- * @returns stable report and background job ids.
+ * @returns stable report and background job ids; completion updates the report without a model notice.
  */
 @Remote('start') async start(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<ComplianceStarted>
 
@@ -450,12 +450,12 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('cancel') async cancel(agent: Agent, request: ComplianceReportRequest): Promise<{ cancelled: boolean }>
 
 /**
- * Continue only unfinished products after manual verification or interruption.
+ * Continue eligible unfinished inspection, reusing successful image recognition and retained results.
  * @param agent - receiving Agent.
- * @param request - report to continue.
+ * @param request - report and optional product to continue.
  * @returns the same report id and a new background execution id.
  */
-@Remote('resume') async resume(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceStarted>
+@Remote('resume') async resume(agent: Agent, request: ComplianceResumeRequest): Promise<ComplianceStarted>
 
 /**
  * Export a real Excel workbook from an owned report.

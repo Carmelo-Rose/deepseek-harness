@@ -23,7 +23,7 @@ const sid = SessionId('video-composer-test')
 const unused = (): never => { throw new Error('unused framework seat') }
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
 const inputActions: InputActions = {
-  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false,
+  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, insertQuote: () => false,
   setDraft: vi.fn(), persistDraft: vi.fn(), addAttachments: () => true,
   removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
 }

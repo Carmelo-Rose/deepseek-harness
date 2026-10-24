@@ -30,7 +30,7 @@ const observationSchema = z.object({
 const recognitionSchema = z.object({
   text: z.string().catch(''),
   observations: z.array(z.unknown()).max(1000),
-}).transform(answer => {
+}).transform((answer) => {
   let uncertain = false
   const observations = answer.observations.flatMap((item): Observation[] => {
     const parsed = observationSchema.safeParse(item)
@@ -269,7 +269,9 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
   finally { inFlight.delete(key) }
 }
 
-async function recognizeUncached(asset: ComplianceAsset, options: ComplianceDetectorOptions, key: string): Promise<ComplianceCachedRecognition> {
+async function recognizeUncached(
+  asset: ComplianceAsset, options: ComplianceDetectorOptions, key: string,
+): Promise<ComplianceCachedRecognition> {
   if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new RecognitionMaterialFailure('图片引用或尺寸缺失')
   let original: Buffer
   try {
@@ -378,7 +380,8 @@ function constrainedFinding(
       if (source === undefined || source.kind === 'unsupported' || source.part === 'sku' && evidence.variant === null) throw new Error('参数冲突未确认同一SKU')
       const facts = source.kind === 'text' ? source.texts?.map(item => item.text) ?? []
         : recognition.get(source.id)?.observations.filter(item => item.scope === 'product').map(item => item.description) ?? []
-      if (!grounded(evidence.quote, facts) || !grounded(comparison.parameter, [evidence.quote]) || !grounded(evidence.value, [evidence.quote])
+      if (!grounded(evidence.quote, facts) || !grounded(comparison.parameter, [evidence.quote])
+        || !grounded(evidence.value, [evidence.quote])
         || evidence.variant !== null && !grounded(evidence.variant, [evidence.quote])) throw new Error('参数冲突缺少对应参数、数值或规格原文')
       const location = source.kind === 'text' ? textEvidenceLocation(source, evidence.quote, maxTextCharacters) : undefined
       if (source.kind === 'text' && location === undefined) throw new Error('参数比较引文没有连续来源')
@@ -424,16 +427,27 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   if (!Number.isSafeInteger(imageConcurrency) || imageConcurrency < 1) throw new RangeError('图片并发数必须为正整数')
   const imageAssets = product.assets.filter(asset => asset.kind === 'image')
   const inFlight = options.recognitionFlights ?? new Map<string, Promise<ComplianceCachedRecognition>>()
-  const ready = new Map<number, { readonly asset: ComplianceAsset; readonly visual?: ComplianceCachedRecognition; readonly error?: unknown }>()
+  const ready = new Map<number, {
+    readonly asset: ComplianceAsset
+    readonly visual?: ComplianceCachedRecognition
+    readonly error?: unknown
+  }>()
   let nextRecognition = 0
   let persistenceFailure: AuditFailure | undefined
   let persistenceQueue = Promise.resolve()
-  const recordRecognition = async (index: number, result: { readonly asset: ComplianceAsset; readonly visual?: ComplianceCachedRecognition; readonly error?: unknown }): Promise<void> => {
+  const recordRecognition = async (
+    index: number, result: {
+      readonly asset: ComplianceAsset
+      readonly visual?: ComplianceCachedRecognition
+      readonly error?: unknown
+    },
+  ): Promise<void> => {
     const persist = persistenceQueue.then(async () => {
       if (persistenceFailure !== undefined) throw persistenceFailure
       ready.set(index, result)
       while (ready.has(nextRecognition)) {
-        const completed = ready.get(nextRecognition)!
+        const completed = ready.get(nextRecognition)
+        if (completed === undefined) break
         ready.delete(nextRecognition++)
         if (completed.visual === undefined) continue
         recognition.set(completed.asset.id, completed.visual)
@@ -442,29 +456,29 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
         catch (error) { throw new AuditFailure('图片识别结果未能持久保存，已停止检测', { cause: error }) }
       }
     })
-    persistenceQueue = persist.catch(error => {
+    persistenceQueue = persist.catch((error: unknown) => {
       persistenceFailure = error instanceof AuditFailure ? error : new AuditFailure('图片识别结果未能持久保存，已停止检测', { cause: error })
     })
     await persist
   }
   const imageResults = await mapConcurrent(imageAssets, imageConcurrency, options.signal, async (asset, index) => {
-      try {
-        const visual = await recognize(asset, options, inFlight)
-        const result = { asset, visual }
+    try {
+      const visual = await recognize(asset, options, inFlight)
+      const result = { asset, visual }
+      await recordRecognition(index, result)
+      return result
+    }
+    catch (error) {
+      options.signal.throwIfAborted()
+      const result = { asset, error }
+      if (error instanceof AuditFailure) {
         await recordRecognition(index, result)
-        return result
+        throw error
       }
-      catch (error) {
-        options.signal.throwIfAborted()
-        const result = { asset, error }
-        if (error instanceof AuditFailure) {
-          await recordRecognition(index, result)
-          throw error
-        }
-        await recordRecognition(index, result)
-        return result
-      }
-    })
+      await recordRecognition(index, result)
+      return result
+    }
+  })
   const byImage = new Map(imageResults.map(result => [result.asset.id, result]))
   const admitted: Array<{
     readonly assetId: string
@@ -559,5 +573,5 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   return { ...previous, state: failed ? 'failed' : 'completed', findings: [...new Map([...retained, ...unique.values()].map(finding => [
     `${finding.ruleId}:${finding.evidence.assetId ?? ''}:${finding.evidence.quote}:${finding.summary}`, finding,
   ])).values()], recognition: successfulRecognition, retryable,
-    ...(failed ? { error: '商品检查未完成，请查看未检测项后补查' } : {}) }
+  ...(failed ? { error: '商品检查未完成，请查看未检测项后补查' } : {}) }
 }

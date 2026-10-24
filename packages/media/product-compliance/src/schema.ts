@@ -65,14 +65,18 @@ export const complianceReportSchema: z.ZodType<ComplianceReport> = z.object({
         assetId: z.string().transform(value => value as ComplianceAssetId).optional(), quote: z.string(), location: z.string(),
         box: z.object({ x: z.number().nonnegative(), y: z.number().nonnegative(),
           width: z.number().positive(), height: z.number().positive() }).strict().optional(),
-        related: z.array(z.object({ assetId: z.string().transform(value => value as ComplianceAssetId), quote: z.string(), location: z.string() }).strict()).optional(),
+        related: z.array(z.object({
+          assetId: z.string().transform(value => value as ComplianceAssetId), quote: z.string(), location: z.string(),
+        }).strict()).optional(),
       }).strict(),
     }).strict()), error: z.string().optional(), retryable: z.boolean().optional(),
     recognition: z.array(z.object({
       key: z.string(), assetId: z.string().transform(value => value as ComplianceAssetId), text: z.string(), uncertain: z.boolean(),
       observations: z.array(z.object({ kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']),
         scope: z.enum(['product', 'shop', 'platform', 'uncertain']), description: z.string(),
-        box: z.object({ x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive() }).strict().optional(),
+        box: z.object({
+          x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive(),
+        }).strict().optional(),
       }).strict()),
     }).strict()).optional(),
   }).strict()),

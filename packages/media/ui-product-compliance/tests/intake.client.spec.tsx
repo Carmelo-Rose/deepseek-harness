@@ -54,7 +54,7 @@ function harness(options: {
     return true
   })
   const inputActions: InputActions = {
-    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false,
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertQuote: () => false, insertText: () => false,
     setDraft, persistDraft: () => undefined, addAttachments, removeAttachment: () => undefined,
     pruneAttachments: () => undefined, submit: unused,
   }
@@ -205,7 +205,7 @@ describe('compliance composer mode', () => {
 
   it('preserves a new draft and another selected mode while the inspection is being admitted', async () => {
     let complete: ((outcome: SubmitOutcome) => void) | undefined
-    const h = harness({ outcome: new Promise(resolve => { complete = resolve }) })
+    const h = harness({ outcome: new Promise((resolve) => { complete = resolve }) })
     const view = render(<ComplianceChip {...h.props} />)
     const pending = h.interceptor()(send())
     h.setInput({ draft: '新的追问' })

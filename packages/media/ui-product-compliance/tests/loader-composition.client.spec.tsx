@@ -195,7 +195,7 @@ function panelActions(entry: StoredEntry): ReportPanelActions {
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
 const setDraft = vi.fn()
 const inputActions: InputActions = {
-  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, setDraft,
+  captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertQuote: () => false, insertText: () => false, setDraft,
   persistDraft: () => undefined, addAttachments: () => true, removeAttachment: () => undefined,
   pruneAttachments: () => undefined, submit: unused,
 }

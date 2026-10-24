@@ -40,7 +40,9 @@ export function complianceMaterials(attachments: readonly ComposerAttachment[]):
  * @param textName - localized name of a separate copy-only product.
  * @returns folder groups and one group per loose file or ZIP, followed by copied text.
  */
-export function suggestedComplianceGroups(materials: readonly ComplianceMaterial[], text: string | undefined, textName: string): ComplianceMaterialGroup[] {
+export function suggestedComplianceGroups(
+  materials: readonly ComplianceMaterial[], text: string | undefined, textName: string,
+): ComplianceMaterialGroup[] {
   const groups = new Map<string, ComplianceMaterialGroup>()
   for (const material of materials) {
     const folder = (material.attachment.file.webkitRelativePath || '').split('/')[0]

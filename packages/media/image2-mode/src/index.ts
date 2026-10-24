@@ -18,7 +18,7 @@ import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-stat
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-session'
-import type { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-title'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
@@ -202,13 +202,6 @@ const INTERRUPTED_MESSAGE = '服务重启，任务中断，请重试'
  */
 export interface Image2OpenJobsState {
   readonly jobs: readonly Image2JobEventData[]
-}
-
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionStateMap {
-    /** Open Image2 jobs of one Session; host-only, never sent to clients. */
-    image2OpenJobs: Image2OpenJobsState
-  }
 }
 
 const EMPTY_OPEN_JOBS: Image2OpenJobsState = Object.freeze({ jobs: Object.freeze([]) })
@@ -642,7 +635,8 @@ export class Image2ModeService extends TypertRemoteService {
     // Restart recovery is optional too: without projections a job a restart
     // cut off simply stays open, which is the behavior before recovery existed.
     ctx.inject(['sessionProjections'], (scope: Context) => {
-      scope.sessionProjections.register({
+      // Open Image2 jobs of one Session; host-only, never sent to clients.
+      const openJobs = scope.sessionProjections.register({
         key: 'image2OpenJobs',
         stateVersion: 1,
         stateSchema: openJobsStateSchema,
@@ -650,7 +644,10 @@ export class Image2ModeService extends TypertRemoteService {
         apply: foldOpenJobs,
       })
       scope.on('session/created', (session) => {
-        this.recoverSession(scope.sessionProjections, session)
+        void openJobs.then(
+          (handle) => { this.recoverSession(handle, session) },
+          (error: unknown) => { this.ctx.logger.warn(`image2: open-job projection unavailable: ${String(error)}`) },
+        )
       })
     })
   }
@@ -1380,13 +1377,13 @@ export class Image2ModeService extends TypertRemoteService {
    * back. A job whose log never reached `image2/job-end` and that no live run
    * in this process owns was abandoned mid-flight; left alone its tiles would
    * spin forever. Runs after the creation announcement settles, never inside it.
-   * @param projections - the registry holding the `image2OpenJobs` fold.
+   * @param projections - the reader of the `image2OpenJobs` fold.
    * @param session - the Session just published in the store.
    */
-  private recoverSession(projections: SessionProjectionRegistry, session: Session): void {
+  private recoverSession(projections: ProjectionHandle<Image2OpenJobsState>, session: Session): void {
     queueMicrotask(() => {
       if (this.ctx.sessions.get(session.id) !== session) return
-      const open = projections.stateOf(session, 'image2OpenJobs')?.jobs ?? []
+      const open = projections.stateOf(session).jobs
       for (const { jobId } of open) {
         if (this.liveJobs.has(jobId)) continue
         this.enqueue(jobId, () => this.recoverJob(projections, session, jobId)).catch((error: unknown) => {
@@ -1403,16 +1400,16 @@ export class Image2ModeService extends TypertRemoteService {
    * rest never reached the vendor's queue in a way this process can find
    * again and settle failed, retryable in place. The job then ends like any
    * other: a closing event and, when the row exists, its history snapshot.
-   * @param projections - the registry holding the `image2OpenJobs` fold.
+   * @param projections - the reader of the `image2OpenJobs` fold.
    * @param session - the live Session the job belongs to.
    * @param jobId - the abandoned job.
    * @returns nothing, once the job is closed.
    */
-  private async recoverJob(projections: SessionProjectionRegistry, session: Session, jobId: Image2JobId): Promise<void> {
+  private async recoverJob(projections: ProjectionHandle<Image2OpenJobsState>, session: Session, jobId: Image2JobId): Promise<void> {
     // Re-checked under the per-job queue: a retry or an earlier recovery may
     // have closed or taken the job while this one waited its turn.
     if (this.liveJobs.has(jobId) || this.ctx.sessions.get(session.id) !== session) return
-    const stored = projections.stateOf(session, 'image2OpenJobs')?.jobs.find(job => job.jobId === jobId)
+    const stored = projections.stateOf(session).jobs.find(job => job.jobId === jobId)
     if (stored === undefined) return
     const data = image2JobEventValueOf(stored)
     const slots: Image2JobSlot[] = [...data.snapshot.slots]
