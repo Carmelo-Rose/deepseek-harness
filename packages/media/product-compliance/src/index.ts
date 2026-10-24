@@ -18,7 +18,7 @@ import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from '.
 import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
 import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
-import { createTaobaoTransport, TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
+import { createTaobaoTransport, normalizeTaobaoUrl, TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
 import type {
   ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
@@ -228,8 +228,12 @@ export class ProductCompliance extends TypertRemoteService {
     const limits = this.settings.limits
     if (source.kind === 'links') {
       if (source.urls.length > limits.maxProducts) throw invalid('Too many product links in this batch')
-      const urls = [...new Set(source.urls.map(url => url.trim()).filter(Boolean))]
-      if (urls.length === 0) throw invalid('Add at least one product link')
+      let urls: readonly string[]
+      try { urls = [...new Set(source.urls.map(normalizeTaobaoUrl))] }
+      catch (error) {
+        if (error instanceof TaobaoCollectorError && error.code === 'invalid-url') throw invalidLink()
+        throw error
+      }
       return { products: urls.map((url, index) => ({
         id: `product-${index + 1}` as ComplianceProductId, name: `商品 ${index + 1}`, sourceUrl: url,
         state: 'queued', assets: [], findings: [], coverage: [],
@@ -862,6 +866,10 @@ export class ProductCompliance extends TypertRemoteService {
 
 function invalid(message: string): RemoteError<'gateway/bad-request'> {
   return new RemoteError('gateway/bad-request', message, {})
+}
+
+function invalidLink(): RemoteError<'product-compliance/invalid-link'> {
+  return new RemoteError('product-compliance/invalid-link', 'Provide only valid Taobao or Tmall product links.', {})
 }
 
 function unavailable(

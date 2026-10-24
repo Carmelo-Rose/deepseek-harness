@@ -869,7 +869,7 @@ Source: [`packages/media/product-compliance/src/index.ts:53`](../packages/media/
 'productCompliance/report-published': CompliancePublished
 ```
 
-Source: [`packages/media/product-compliance/src/types.ts:216`](../packages/media/product-compliance/src/types.ts)
+Source: [`packages/media/product-compliance/src/types.ts:218`](../packages/media/product-compliance/src/types.ts)
 
 ### `productPipeline/*`
 

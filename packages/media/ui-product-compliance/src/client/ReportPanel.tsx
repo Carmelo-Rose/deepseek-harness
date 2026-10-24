@@ -1,7 +1,7 @@
 /** Resource-backed report workbench with one selected product and persistent evidence. */
 import { createContext, useContext, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Button, IconLoadingOutlineRegular, ImageLightbox, Modal, SegmentedControl, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconLoadingOutlineRegular, ImageLightbox, MenuSurface, Modal, SegmentedControl, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type { SidebarRightResourceParamsMap } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -139,12 +139,15 @@ export function ReportBody({ coordinates, selectedProductId, navigationRevision,
       {filters.map(item => <section key={item.value} id={`product-compliance-status-${item.value}-panel`} role="tabpanel"
         aria-labelledby={`product-compliance-status-${item.value}`} hidden={filter !== item.value} className={css.queuePanel}>
         {filter === item.value && <><header className={css.paneHeader}><h3>{t('productQueue')}</h3><span>{t('queueCount', { visible: visible.length, total: products.length })}</span></header>
-          <div className={css.productQueue} role="listbox" aria-label={t('productQueue')}>
+          <MenuSurface compact className={css.productQueue} role="listbox" aria-label={t('productQueue')}>
             {visible.map((view, index) => <ProductOption key={view.product.id} view={view}
               selected={view.product.id === selected?.product.id} onSelect={() => { chooseProduct(view) }}
-              onKeyDown={(event) => { walkListbox(event, index, visible.length, next => { chooseProduct(visible[next]!) }) }} t={t} />)}
+              onKeyDown={(event) => { walkListbox(event, index, visible.length, (next) => {
+                const target = visible[next]
+                if (target !== undefined) chooseProduct(target)
+              }) }} t={t} />)}
             {visible.length === 0 && <p className={css.empty}>{t('noFilteredProducts')}</p>}
-          </div></>}
+          </MenuSurface></>}
       </section>)}
       <ProductChecklist view={selected} selectedFinding={selectedFinding} pending={pending}
         onResume={resume} onLogin={() => { setLoginOpen(true) }} onSelectFinding={chooseFinding}
@@ -208,7 +211,9 @@ function ProductOption({ view, selected, onSelect, onKeyDown, t }: Copy & {
   const image = view.product.assets.find(asset => asset.kind === 'image')
   return <button type="button" role="option" aria-selected={selected} tabIndex={selected ? 0 : -1}
     className={css.productOption} onClick={onSelect} onKeyDown={onKeyDown}>
-    <span className={css.queueThumb}>{image === undefined ? <span className={css.thumbEmpty} /> : <EvidenceThumbImage asset={image} />}</span>
+    <span className={css.queueThumb}>
+      {image === undefined ? <span className={css.thumbEmpty} /> : <EvidenceThumbImage asset={image} />}
+    </span>
     <span className={css.productOptionCopy}><span className={css.productName}>{view.product.name}</span>
       <Verdict product={view.product} fixes={view.fixes.length} confirm={view.confirmations.length} t={t} /></span>
   </button>
@@ -248,13 +253,13 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
     {(product.state === 'queued' || product.state === 'running') && <p className={css.hint} role="status">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</p>}
     {product.state === 'completed' && covered !== '' && <p className={css.hint}>{t('coveredLine', { parts: covered })}</p>}
     {incomplete && <p className={css.coverageWarning}>{t('incompleteCoverage')}</p>}
-    <div className={css.problemList} role="listbox" aria-label={t('problemList')}>
+    <MenuSurface compact className={css.problemList} role="listbox" aria-label={t('problemList')}>
       <FindingGroup label={t('mustFix')} findings={fixes} view={view} selected={selectedFinding}
         onSelect={onSelectFinding} start={0} total={view.findings.length} t={t} />
       <FindingGroup label={t('mustConfirm')} findings={confirmations} view={view} selected={selectedFinding}
         onSelect={onSelectFinding} start={fixes.length} total={view.findings.length} t={t} />
       {view.findings.length === 0 && <p className={css.empty}>{product.state === 'completed' ? t('noFindings') : t('pendingResults')}</p>}
-    </div>
+    </MenuSurface>
     {product.state === 'completed' && <>
       {records.length > 0 && <section className={css.sheetGroup}><h4>{t('recordChecks')}</h4>
         <ul className={css.sheet} aria-label={t('sheetTitle')}>{records.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></section>}
@@ -286,7 +291,10 @@ function FindingGroup({ label, findings, view, selected, onSelect, start, total,
     {findings.map((finding, offset) => <li key={finding.id}><button type="button" role="option"
       aria-selected={finding.id === selected?.id} tabIndex={finding.id === selected?.id ? 0 : -1}
       className={css.findingOption} onClick={() => { onSelect(finding) }}
-      onKeyDown={(event) => { walkListbox(event, start + offset, total, (next) => { onSelect(view.findings[next]!) }) }}>
+      onKeyDown={(event) => { walkListbox(event, start + offset, total, (next) => {
+        const target = view.findings[next]
+        if (target !== undefined) onSelect(target)
+      }) }}>
       <span className={css.findingRule}>{findingRowName(view.rows, finding, t)}</span>
       <span className={css.findingSummary}>{finding.summary}</span>
       <span className={css.findingSuggestion}>{finding.suggestion}</span>
@@ -338,15 +346,15 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
     <header className={css.paneHeader}><h3>{t('problemDetails')}</h3></header>
     {view === undefined ? <p className={css.empty}>{t('noFilteredProducts')}</p>
       : finding === undefined ? <p className={css.empty}>{view.product.state === 'completed' ? t('noFindings') : t('pendingResults')}</p> : <>
-      <div className={css.evidenceHeading}><p>{t('detailRule', { rule: findingRowName(view.rows, finding, t) })}</p>
-        <span className={css.badge} data-status={finding.status === 'issue' ? 'issue' : 'confirm'}>{t(finding.status === 'issue' ? 'statusFix' : 'statusConfirm')}</span></div>
-      <p className={css.evidenceSummary}>{t('findingSummary', { text: finding.summary })}</p>
-      {position !== undefined && <p className={css.hint}>{t('evidencePosition', { position })}</p>}
-      {asset?.kind === 'image' ? <EvidencePreview asset={asset} finding={finding} onPreview={onPreview} t={t} />
-        : <div className={css.noImage}>{t('noImageEvidence')}</div>}
-      {finding.evidence.quote !== '' && <section className={css.evidenceText}><h4>{t('evidenceText')}</h4><blockquote>{finding.evidence.quote}</blockquote></section>}
-      {finding.suggestion !== '' && <section className={css.evidenceText}><h4>{t('suggestion')}</h4><p>{t('suggestionLine', { text: finding.suggestion })}</p></section>}
-    </>}
+        <div className={css.evidenceHeading}><p>{t('detailRule', { rule: findingRowName(view.rows, finding, t) })}</p>
+          <span className={css.badge} data-status={finding.status === 'issue' ? 'issue' : 'confirm'}>{t(finding.status === 'issue' ? 'statusFix' : 'statusConfirm')}</span></div>
+        <p className={css.evidenceSummary}>{t('findingSummary', { text: finding.summary })}</p>
+        {position !== undefined && <p className={css.hint}>{t('evidencePosition', { position })}</p>}
+        {asset?.kind === 'image' ? <EvidencePreview asset={asset} finding={finding} onPreview={onPreview} t={t} />
+          : <div className={css.noImage}>{t('noImageEvidence')}</div>}
+        {finding.evidence.quote !== '' && <section className={css.evidenceText}><h4>{t('evidenceText')}</h4><blockquote>{finding.evidence.quote}</blockquote></section>}
+        {finding.suggestion !== '' && <section className={css.evidenceText}><h4>{t('suggestion')}</h4><p>{t('suggestionLine', { text: finding.suggestion })}</p></section>}
+      </>}
   </aside>
 }
 

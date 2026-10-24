@@ -1,65 +1,38 @@
-/** Directory-aware browser selection; paths remain distinct from display filenames. */
+/** Composer attachment paths and pre-upload limits for one material product. */
 
-/** One pending file before Session-owned upload admission. */
-export interface PendingFile { readonly file: File; readonly relativePath: string }
+import type { ComplianceLimits } from '@deepseek-ai/dsh-product-compliance/types'
 
-/** The complete dropped selection exceeds the configured file-count limit. */
-export class FileCountLimitError extends Error {}
+/** Input problem that must keep the complete draft available for retry. */
+export type ComplianceFileProblem = 'duplicate' | 'files' | 'size'
 
 /**
- * Convert an ordinary or directory file input without losing nested paths.
- * @param files - browser-selected files.
- * @returns selections in browser order.
+ * Preserve a folder picker's relative path and give unnamed pasted images a stable path.
+ * @param file - browser-owned composer file.
+ * @param index - zero-based position in the submitted selection.
+ * @returns source-relative path sent beside the upload credential.
  */
-export function selectedFiles(files: Iterable<File>): PendingFile[] {
-  return Array.from(files, file => ({ file, relativePath: file.webkitRelativePath || file.name }))
+export function complianceFilePath(file: File, index: number): string {
+  return file.webkitRelativePath || file.name || `material-${String(index + 1)}`
 }
 
 /**
- * Keep one selection per exact relative path while retaining names in other folders.
- * @param previous - retained selections.
- * @param incoming - new selections.
- * @returns selections with unchanged path identities.
+ * Check limits that are knowable before any image upload begins.
+ * @param files - complete composer selection for this product.
+ * @param limits - Host-advertised intake limits.
+ * @returns the first actionable input problem, if any.
  */
-export function mergeFiles(previous: readonly PendingFile[], incoming: readonly PendingFile[]): PendingFile[] {
-  const paths = new Set(previous.map(item => item.relativePath))
-  return [...previous, ...incoming.filter((item) => {
-    if (paths.has(item.relativePath)) return false
+export function complianceFileProblem(
+  files: readonly { readonly file: File; readonly relativePath: string }[],
+  limits: ComplianceLimits,
+): ComplianceFileProblem | undefined {
+  if (files.length > limits.maxFiles) return 'files'
+  const paths = new Set<string>()
+  let bytes = 0
+  for (const item of files) {
+    if (paths.has(item.relativePath)) return 'duplicate'
     paths.add(item.relativePath)
-    return true
-  })]
-}
-
-/**
- * Read dropped directories in bounded batches; browsers without entries use flat files.
- * @param transfer - drop payload supplied by the browser.
- * @param maxFiles - deployment file-count limit.
- * @returns files with their directory paths.
- */
-export async function droppedFiles(transfer: DataTransfer, maxFiles: number): Promise<PendingFile[]> {
-  const items: readonly { readonly kind: string; readonly webkitGetAsEntry?: () => FileSystemEntry | null }[] = Array.from(transfer.items)
-  const entries = items.filter(item => item.kind === 'file').map(item => item.webkitGetAsEntry?.() ?? null)
-  if (!entries.some(entry => entry?.isDirectory)) return selectedFiles(transfer.files)
-  const output: PendingFile[] = []
-  const visit = async (entry: FileSystemEntry, parent: string): Promise<void> => {
-    const relativePath = `${parent}${entry.name}`
-    if (entry.isFile) {
-      if (output.length >= maxFiles) throw new FileCountLimitError('file-limit')
-      const file = await new Promise<File>((resolve, reject) =>{  (entry as FileSystemFileEntry).file(resolve, reject) })
-      output.push({ file, relativePath })
-      return
-    }
-    if (!entry.isDirectory) return
-    const reader = (entry as FileSystemDirectoryEntry).createReader()
-    while (true) {
-      const batch = await new Promise<FileSystemEntry[]>((resolve, reject) =>{  reader.readEntries(resolve, reject) })
-      if (batch.length === 0) break
-      for (const child of batch) await visit(child, `${relativePath}/`)
-    }
+    bytes += item.file.size
+    if (item.file.size > limits.maxFileBytes || bytes > limits.maxTotalBytes) return 'size'
   }
-  for (const entry of entries) {
-    if (entry === null) continue
-    await visit(entry, '')
-  }
-  return output
+  return undefined
 }

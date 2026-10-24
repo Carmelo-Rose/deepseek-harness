@@ -1,33 +1,33 @@
 // @vitest-environment jsdom
-/** The real Loader mounts the production entry and its Session-bound intake callbacks. */
+/** The real Loader mounts direct submission, report navigation, and localized Host failures. */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
-import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
-import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
-import type { InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
+import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { FileUploadReceiptId, FileUploadService } from '@deepseek-ai/dsh-client-file-upload/client'
+import type {
+  ComposerAttachment, ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { complianceUserMessage } from '../src/client/prompt.ts'
+import { ComplianceChip, type ComplianceChipInjected, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
 import { ComplianceToolView } from '../src/client/ComplianceToolView.tsx'
-import { ComplianceChip, type ComplianceChipProps, type ComplianceChipInjected } from '../src/client/ComplianceChip.tsx'
-import { ReportPanel } from '../src/client/ReportPanel.tsx'
-import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { ReportCard, ReportTitle, type ReportCardActions } from '../src/client/ReportCard.tsx'
+import { ReportPanel, type ReportPanelActions } from '../src/client/ReportPanel.tsx'
 import type { ComplianceApi } from '../src/client/api.ts'
+import { COMPLIANCE_USER_PROMPT_PREFIX } from '../src/client/prompt.ts'
 import * as Client from '../src/client/index.ts'
-import * as Host from '../src/index.ts'
 import { REPORT, SESSION, ASSET, PRODUCT, capabilities, report, t } from './fixtures.client.ts'
 
 vi.mock('@deepseek-ai/dsh-product-compliance/remote', () => ({ default: {} }))
@@ -37,13 +37,21 @@ let directory: string | undefined
 const SLOTS = 'test-compliance-slots'
 const SERVICES = 'test-compliance-services'
 const UI = '@deepseek-ai/dsh-ui-product-compliance/client'
+const DRAFT = 'loader-draft' as DraftAttachmentId
 type StartCall = (...args: Parameters<ComplianceApi['start']>) => Promise<RemoteResult<ComplianceStarted>>
-type PrepareCall = (...args: Parameters<ComplianceApi['prepare']>) => Promise<RemoteResult<Awaited<ReturnType<ComplianceApi['prepare']>>>>
 
 class RemoteService extends Service {
   readonly mounts = vi.fn()
   constructor(ctx: Context) { super(ctx, 'remote') }
   $mount(value: object): void { this.mounts(value) }
+}
+
+function submitRequest(text: string): ComposerSubmitRequest {
+  return {
+    sessionId: SESSION, text, draftText: text, references: [], attachmentIds: [],
+    mode: 'queue', signal: new AbortController().signal,
+    composerFocus: { id: 'product-compliance', direct: true },
+  }
 }
 
 async function load() {
@@ -53,7 +61,6 @@ async function load() {
   const starts = vi.fn<StartCall>(async () => ({
     ok: true, value: { reportId: REPORT, jobId: 'job-one' },
   }))
-  const prepares = vi.fn<PrepareCall>(async () => ({ ok: true, value: { products: report.products } }))
   const uploads = vi.fn<FileUploadService['upload']>(async () => ({ ok: true, value: {
     receiptId: 'generic-receipt' as FileUploadReceiptId,
     file: { attachmentId: 'stored-attachment' as AttachmentId, name: 'a.png', bytes: 5 },
@@ -62,7 +69,6 @@ async function load() {
   const scope = vi.fn<() => { id: SessionId } | undefined>(() => ({ id: SESSION }))
   const composer = { state: { getSnapshot: () => input }, setDraft: vi.fn(), focus: vi.fn() }
   const calls = {
-    browse: vi.fn(async (_session: SessionId) => ({ ok: true, value: { relativePath: '', entries: [] } })),
     report: vi.fn(async (_session: SessionId) => ({ ok: true, value: report })),
     cancel: vi.fn(async (_session: SessionId) => ({ ok: true, value: { cancelled: true } })),
     resume: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reportId: REPORT, jobId: 'job-resume' } })),
@@ -83,6 +89,16 @@ async function load() {
   const definitions = new Set<string>()
   const tabs = new Set<string>()
   const tabDefinitions = new Map<string, { canOpen: (address: string) => boolean; title: () => string }>()
+  const toolFocusSet = vi.fn()
+  const toolFocusRelease = vi.fn()
+  const registerSubmitInterceptor = vi.fn((_sessionId: SessionId, _interceptor: ComposerSubmitInterceptor) => () => undefined)
+  const draft: ComposerAttachment = { kind: 'file', id: DRAFT, file: new File(['file'], 'folder/file.txt') }
+  const createDrafts = vi.fn((_sessionId: SessionId, files: readonly File[]) => files.map(file => ({ ...draft, file })))
+  const resolveDraftAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => ids.includes(DRAFT) ? [draft] : [])
+  const serializeDraftAttachments = vi.fn(async () => ({ attachments: [{
+    type: 'file' as const, receiptId: 'ordinary-receipt' as FileUploadReceiptId,
+  }] }))
+  const releaseDraftAttachment = vi.fn()
   let remote: RemoteService | undefined
   const slots = { name: SLOTS, apply(ctx: Context): void { ctx.plugin(SlotRegistry) } }
   const services = {
@@ -91,13 +107,18 @@ async function load() {
       remote = new RemoteService(ctx)
       ctx.provide('remote.productCompliance', {
         capabilities: vi.fn(async () => ({ ok: true, value: capabilities })),
-        list: vi.fn(async () => ({ ok: true, value: [] })), start: starts, prepare: prepares, ...calls,
+        list: vi.fn(async () => ({ ok: true, value: [] })), start: starts, ...calls,
       })
       ctx.provide('sessions', { scope })
       ctx.provide('locale', { register: () => () => undefined, bind: () => t })
       ctx.provide('conversation', {
         input: { for: () => composer },
-        toolFocus: { set: vi.fn(), storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }) },
+        toolFocus: {
+          set: toolFocusSet, release: toolFocusRelease,
+          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+        },
+        registerSubmitInterceptor, createDrafts, resolveDraftAttachments,
+        serializeDraftAttachments, releaseDraftAttachment,
       })
       ctx.provide('fileUpload', { upload: uploads })
       ctx.provide('sidebarRight', { openResourceIn: openResource })
@@ -143,8 +164,11 @@ async function load() {
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(file).href } })
   await context.loader.await()
   if (remote === undefined) throw new Error('Remote did not mount')
-  return { ctx: context, remote, starts, prepares, uploads, openResource, resources, definitions, tabs,
-    calls, scope, composer, tabDefinitions }
+  return {
+    ctx: context, remote, starts, uploads, openResource, resources, definitions, tabs, calls, scope, composer,
+    tabDefinitions, toolFocusSet, toolFocusRelease, registerSubmitInterceptor, createDrafts,
+    resolveDraftAttachments, serializeDraftAttachments, releaseDraftAttachment,
+  }
 }
 
 function unused(): never { throw new Error('this surface does not consume that framework seat') }
@@ -152,15 +176,27 @@ function unused(): never { throw new Error('this surface does not consume that f
 function injection(entry: StoredEntry): Omit<ComplianceChipInjected, 'hooks'> {
   if (typeof entry.inject !== 'function') throw new Error('missing Session injection')
   const face = (entry.inject as (sessionId: SessionId) => Record<string, unknown>)(SESSION)
-  if (typeof face.api !== 'object' || face.api === null || typeof face.openReport !== 'function' || typeof face.setFocus !== 'function') throw new Error('incomplete intake face')
+  if (typeof face.submit !== 'function' || typeof face.setFocus !== 'function'
+    || typeof face.registerSubmitInterceptor !== 'function') throw new Error('incomplete intake face')
   return face as Omit<ComplianceChipInjected, 'hooks'>
+}
+
+function isReportPanelActions(value: Record<string, unknown>): value is Record<string, unknown> & ReportPanelActions {
+  return typeof value.api === 'object' && value.api !== null && typeof value.prefill === 'function'
+}
+
+function panelActions(entry: StoredEntry): ReportPanelActions {
+  if (typeof entry.inject !== 'function') throw new Error('missing report actions')
+  const face = Reflect.apply(entry.inject, undefined, [])
+  if (!isReportPanelActions(face)) throw new Error('incomplete report actions')
+  return face
 }
 
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
 const setDraft = vi.fn()
 const inputActions: InputActions = {
   captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, setDraft,
-  persistDraft: () => undefined, addAttachments: () => false, removeAttachment: () => undefined,
+  persistDraft: () => undefined, addAttachments: () => true, removeAttachment: () => undefined,
   pruneAttachments: () => undefined, submit: unused,
 }
 
@@ -204,27 +240,47 @@ afterEach(async () => {
 })
 
 describe('Loader-composed product compliance UI', () => {
-  it('fills the selected links into the composer without starting work or opening the report', async () => {
-    const { ctx, starts, openResource, remote } = await load()
-    const entry = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
-    if (entry === undefined) throw new Error('missing intake contribution')
+  it('mounts direct mode, hides the model seat, and starts without an ordinary chat turn', async () => {
+    const loaded = await load()
+    const entry = loaded.ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
+    if (entry === undefined) throw new Error('missing direct-mode contribution')
     expect(entry.component).toBe(ComplianceChip)
-    expect(remote.mounts).toHaveBeenCalledOnce()
-    render(<ComplianceChip {...chipProps(entry)} />)
-    fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-    const link = 'https://item.taobao.com/item.htm?id=123'
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: link } })
-    fireEvent.click(screen.getByRole('button', { name: '填入对话' }))
-    expect(setDraft).toHaveBeenCalledWith(complianceUserMessage([link]))
-    expect(starts).not.toHaveBeenCalled()
-    expect(openResource).not.toHaveBeenCalled()
+    expect(loaded.remote.mounts).toHaveBeenCalledOnce()
+    expect(loaded.ctx.slots.entries('tool.call.toolview').find(item => item.options.key === 'product_compliance_check')?.component)
+      .toBe(ComplianceToolView)
+
+    const actions = injection(entry)
+    actions.setFocus('product-compliance')
+    expect(loaded.toolFocusSet).toHaveBeenCalledWith(SESSION, 'product-compliance', { hidesModelSeat: true })
+    actions.focusInput()
+    expect(loaded.composer.focus).toHaveBeenCalledOnce()
+    await expect(actions.submit(submitRequest(`${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://item.taobao.com/item.htm?id=123`)))
+      .resolves.toEqual({ kind: 'success' })
+    expect(loaded.starts).toHaveBeenCalledWith(SESSION, {
+      source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] },
+    }, expect.any(AbortSignal))
+    expect(loaded.openResource).toHaveBeenCalledWith(
+      SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined,
+    )
+
+    const file = new File(['x'], 'folder.zip')
+    expect(actions.createDrafts([file])).toEqual([DRAFT])
+    expect(loaded.createDrafts).toHaveBeenCalledWith(SESSION, [file])
+    actions.releaseDrafts([DRAFT])
+    expect(loaded.releaseDraftAttachment).toHaveBeenCalledWith(DRAFT)
+    actions.setFocus(null)
+    expect(loaded.toolFocusSet).toHaveBeenLastCalledWith(SESSION, null, { hidesModelSeat: false })
+
+    const view = render(<ComplianceChip {...chipProps(entry)} />)
+    fireEvent.click(screen.getByRole('button', { name: t('composer.open') }))
+    expect(setDraft).toHaveBeenCalledWith(COMPLIANCE_USER_PROMPT_PREFIX)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(ctx.slots.entries('tool.call.toolview').find(item => item.options.key === 'product_compliance_check')?.component).toBe(ComplianceToolView)
+    expect(loaded.registerSubmitInterceptor).toHaveBeenCalledWith(SESSION, expect.any(Function))
+    view.unmount()
   })
 
   it('renders the persisted report summary and navigates within its receiving Session', async () => {
-    const { ctx, starts, prepares, openResource } = await load()
+    const { ctx, starts, openResource } = await load()
     const entry = ctx.slots.entries('conversation.chat.node').find(item => item.options.key === 'product-compliance')
     if (entry === undefined) throw new Error('missing report card contribution')
     expect(entry.component).toBe(ReportCard)
@@ -241,41 +297,38 @@ describe('Loader-composed product compliance UI', () => {
     expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
       { params: { product: PRODUCT } })
     expect(starts).not.toHaveBeenCalled()
-    expect(prepares).not.toHaveBeenCalled()
   })
 
-  it('localizes stable Host failure reasons and hides unclassified diagnostics', async () => {
+  it('localizes structured Host failures, including invalid links, and hides diagnostics', async () => {
     const { ctx, starts } = await load()
-    const entry = ctx.slots.entries('conversation.input.left')[0]!
-    const { api } = injection(entry)
-    const request = { source: { kind: 'links' as const, urls: ['https://item.taobao.com/item.htm?id=123'] }, partOverrides: [] }
+    const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]
+    if (entry === undefined) throw new Error('missing report panel')
+    const { api } = panelActions(entry)
+    const request = { source: { kind: 'links' as const, urls: ['https://item.taobao.com/item.htm?id=123'] } }
     starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('product-compliance/unavailable',
       'private-host-configuration', { reason: 'model-configuration' }) })
     await expect(api.start(SESSION, request)).rejects.toThrow('检测服务尚未配置视觉模型，请联系管理员完成配置后重试')
+    starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('product-compliance/invalid-link',
+      'private-invalid-url', {}) })
+    await expect(api.start(SESSION, request)).rejects.toThrow(t('submit.invalidLink'))
     starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private-unclassified-error', {}) })
     await expect(api.start(SESSION, request)).rejects.toThrow('操作没有完成，请稍后重试')
   })
 
-  it('wires every report and private browser operation to its Session and preserves upload failures', async () => {
-    const { ctx, calls, uploads, prepares, scope, composer, tabDefinitions } = await load()
+  it('wires report, private browser, image upload, and report-prefill operations to the Session', async () => {
+    const { ctx, calls, uploads, scope, composer, tabDefinitions } = await load()
     const tab = tabDefinitions.get('@deepseek-ai/dsh-ui-product-compliance')
     expect(tab?.canOpen(`dsh-resource://product-compliance/${SESSION}/${REPORT}`)).toBe(true)
     expect(tab?.canOpen('https://example.com')).toBe(false)
     expect(tab?.title()).toBe('商品检测报告')
     render(<ReportTitle {...standardSeat()} useTabInfo={unused} t={t} />)
     expect(screen.getByText('商品检测报告')).toBeTruthy()
-    Host.apply(ctx)
-    expect(Host.name).toBe('ui-product-compliance')
-    const entry = ctx.slots.entries('conversation.input.left')[0]
-    if (entry === undefined) throw new Error('missing intake')
-    const label = entry.options.label
-    expect(typeof label === 'function' ? label() : label).toBe('商品违禁检测')
-    const { api, setFocus } = injection(entry)
-    setFocus('product-compliance')
+    const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]
+    if (entry === undefined) throw new Error('missing report panel')
+    const { api, prefill } = panelActions(entry)
     const target = { reportId: REPORT }
     const control = await api.takeControl(SESSION, target)
     const leased = { ...target, ...control }
-    await api.browse(SESSION, { rootId: 'p', relativePath: '' })
     await api.report(SESSION, target)
     await api.cancel(SESSION, target)
     await api.resume(SESSION, target)
@@ -286,8 +339,6 @@ describe('Loader-composed product compliance UI', () => {
     await api.releaseControl(SESSION, leased)
     await api.logout(SESSION)
     await api.account(SESSION)
-    await api.prepare(SESSION, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] }, partOverrides: [] }, new AbortController().signal)
-    expect(prepares).toHaveBeenCalledOnce()
     const login = await api.loginOpen(SESSION)
     await api.loginFrame(SESSION, login.controlId)
     await api.loginInput(SESSION, login.controlId, { kind: 'text', text: 'private' })
@@ -299,36 +350,19 @@ describe('Loader-composed product compliance UI', () => {
     await expect(api.upload(SESSION, new File(['x'], 'a.png'), 'P/a.png', new AbortController().signal))
       .resolves.toEqual({ receiptId: 'generic-receipt', relativePath: 'P/a.png' })
     uploads.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private', {}) })
-    await expect(api.upload(SESSION, new File([], 'a.png'), 'P/a.png', new AbortController().signal)).rejects.toThrow('文件上传没有完成')
-    const panel = ctx.slots.entries('sidebar.right.pane.tab')[0]
-    if (panel === undefined || typeof panel.inject !== 'function') throw new Error('missing panel')
-    const actions = (panel.inject as () => { prefill: (id: SessionId, text: string) => string })()
-    expect(actions.prefill(SESSION, 'question')).toBe('filled')
+    await expect(api.upload(SESSION, new File([], 'a.png'), 'P/a.png', new AbortController().signal))
+      .rejects.toThrow('文件上传没有完成')
+    expect(prefill(SESSION, 'question')).toBe('filled')
     expect(composer.setDraft).toHaveBeenCalledWith('question')
     scope.mockReturnValueOnce(undefined)
-    expect(actions.prefill(SESSION, 'question')).toBe('occupied')
-  })
-
-  it('keeps the prepared tool selected until its exit control is used', async () => {
-    const { ctx } = await load()
-    const entry = ctx.slots.entries('conversation.input.left')[0]!
-    const props = { ...chipProps(entry), setFocus: vi.fn() }
-    props.useToolFocus = select => select('product-compliance')
-    render(<ComplianceChip {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: '商品违禁检测' }))
-    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: 'https://item.taobao.com/item.htm?id=123' } })
-    fireEvent.click(screen.getByRole('button', { name: '填入对话' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(props.setFocus).not.toHaveBeenCalledWith(null)
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
-    expect(props.setFocus).toHaveBeenLastCalledWith(null)
+    expect(prefill(SESSION, 'question')).toBe('occupied')
   })
 
   it('reads an owned report tab and rejects a foreign tab address', async () => {
     const { ctx } = await load()
-    const entry = ctx.slots.entries('conversation.input.left')[0]!
-    const { api } = injection(entry)
+    const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]
+    if (entry === undefined) throw new Error('missing report panel')
+    const actions = panelActions(entry)
     const tabInfo: ReturnType<Parameters<typeof ReportPanel>[0]['useTabInfo']> = {
       sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane' as PaneId },
       tab: { id: 'tab' as TabId, kind: 'product-compliance', contentId: 'report', title: 'report', visible: true,
@@ -337,18 +371,21 @@ describe('Loader-composed product compliance UI', () => {
       },
     }
     function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
-    function useResource(_address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> { return { status: 'live', value: report, failure: undefined } }
-    const props = { ...standardSeat(), api, prefill: () => 'filled' as const, useTabInfo: () => tabInfo, t }
+    function useResource(_address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
+      return { status: 'live', value: report, failure: undefined }
+    }
+    const props = { ...standardSeat(), ...actions, useTabInfo: () => tabInfo, t }
     const view = render(<ReportPanel {...props} />)
     expect(screen.getByRole('alert')).toBeTruthy()
     view.rerender(<ReportPanel {...props} useTabInfo={() => ({ ...tabInfo,
-      tab: { ...tabInfo.tab, navigation: { ...tabInfo.tab.navigation, address: `dsh-resource://product-compliance/${SESSION}/${REPORT}` } },
+      tab: { ...tabInfo.tab, navigation: { ...tabInfo.tab.navigation,
+        address: `dsh-resource://product-compliance/${SESSION}/${REPORT}` } },
     })} useResource={useResource} />)
     expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
   })
 
-  it('removes intake, report cards, resources, and tab ownership on unload', async () => {
-    const { ctx, resources, definitions, tabs } = await load()
+  it('removes direct mode, report views, resources, tab ownership, and focus ownership on unload', async () => {
+    const { ctx, resources, definitions, tabs, toolFocusRelease } = await load()
     expect(resources.size).toBe(2)
     expect(definitions.has('product-compliance')).toBe(true)
     expect(tabs.has('@deepseek-ai/dsh-ui-product-compliance')).toBe(true)
@@ -361,5 +398,6 @@ describe('Loader-composed product compliance UI', () => {
     expect(resources.size).toBe(0)
     expect(definitions.size).toBe(0)
     expect(tabs.size).toBe(0)
+    expect(toolFocusRelease).toHaveBeenCalledWith('product-compliance')
   })
 })

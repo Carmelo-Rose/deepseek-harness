@@ -1,5 +1,5 @@
 ---
-description: "Inspect product material batches, review saved evidence, and complete private Taobao login from the conversation."
+description: "Submit product links, copy, screenshots, files, ZIP files, or a folder directly from the composer, then review saved evidence and complete private Taobao login."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Check product links, pasted copy, screenshots, folders, ZIP files, and configured company drives from the conversation. Preview product grouping and material sections before submitting a material batch. Open the saved report to filter findings, inspect original evidence, download Excel, or prepare a follow-up without restarting detection.
+Start product inspection directly from the composer with links, copy, screenshots, images, files, ZIP files, or one selected folder. The mode routes the captured input without an ordinary conversation-model turn and opens the saved report after submission succeeds. Use the report to filter findings, inspect original evidence, download Excel, or prepare a follow-up without restarting inspection.
 
 ## Table of Contents
 
@@ -31,9 +31,15 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 - name: '@deepseek-ai/dsh-ui-product-compliance'
 ```
 
-Open Product compliance in the composer tool row; its chip carries the Beta tag. This version offers Taobao links only. Paste one link per line and choose Fill conversation to prepare an editable request, then send it from the composer to start checking. The chip stays selected until its exit control is used. When the shared Taobao browser is signed out, Scan to sign in opens its login page inside the dialog; the fill action stays disabled until sign-in completes. Signed-in account details are hidden. The material and shared-drive forms stay in the code but are hidden.
+Open Product compliance in the composer tool row; its chip carries the Beta tag. Activation fills `请检测以下商品是否违规：` into the real draft and keeps the mode selected until its exit control is used. Continue with links or copy, paste a screenshot, or choose **Files / ZIP** or **Choose folder**. The folder action shows the selected file count. Send from the composer to start inspection; there is no source dialog, tab, grouping preview, or section confirmation.
 
-One compact tool row records the submission. The collapsible report card shows batch progress or change and confirmation counts, with a verdict for each product. It starts expanded, shows the first five products, and reveals the rest on demand. Viewing a product opens the results pane at that product; submission leaves the pane closed. The results pane is a three-pane workbench: an overlapping product-status filter and risk-sorted product queue, the selected product's grouped inspection sheet, and a persistent evidence pane with the marked image, quoted text, location, and suggested change. The Unchecked filter includes unfinished products and missing or partial collection. Internal price and approval records remain separate from automated confirmations, OK rows share an expandable summary, and store banners and reviews remain out of scope. A failed product shows its cause and Retry; when Taobao asks for verification mid-batch, Scan to sign in continues the batch afterwards. Rule ids, the model, and coordinates stay in the Excel export and the audit records.
+- Any attachment or selected folder takes precedence: all files and entered copy form one `materials` product, and URLs in the copy are not fetched. A folder or ZIP remains one product.
+- With no attachments, every URL in the entered text becomes one `links` product after Host validation. A non-Taobao or invalid URL produces an inline input problem without creating a failed report.
+- With no attachments or URLs, the entered text becomes one copy-only `materials` product. The fixed sentence alone produces an add-content prompt and remains editable.
+
+Ordinary composer files reuse their completed upload receipts. Images, pasted screenshots, and folder contents upload only when needed, and folder files keep their relative paths. A failed submission retains the full draft, attachments, and folder selection. A successful submission releases consumed attachments, clears the folder selection, restores the fixed sentence, keeps the mode active, and opens the report on the right.
+
+The Host publication creates and updates one collapsible report card without a model tool-call row. The card shows batch progress or change and confirmation counts, with a verdict for each product. It starts expanded, shows the first five products, and reveals the rest on demand. The automatically opened results pane is a three-pane workbench: an overlapping product-status filter and risk-sorted product queue, the selected product's grouped inspection sheet, and a persistent evidence pane with the marked image, quoted text, location, and suggested change. The Unchecked filter includes unfinished products and missing or partial collection. Internal price and approval records remain separate from automated confirmations, OK rows share an expandable summary, and store banners and reviews remain out of scope. A failed product shows its cause and Retry; when Taobao asks for verification, Scan to sign in continues the batch afterwards. Rule ids, the model, and coordinates stay in the Excel export and the audit records.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -41,7 +47,7 @@ One compact tool row records the submission. The collapsible report card shows b
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The generated Agent-scoped Remote face supplies all Host operations. The UI retains unsent form state, while report and image reads use the shared resource model. One publication identity folds lifecycle updates into one conversation card. Object URLs leave with their preview, and login input has a separate transient lifetime from report data.
+The composer submit interceptor claims only this focused direct mode, converts the captured draft and attachments to the existing `links` or `materials` request, and never falls back to the ordinary prompt path. Generic files cite the composer's staged receipts; images and folder files use the same file-upload service on demand. The UI releases browser-owned attachments only after Host admission, while report and image reads use the shared resource model. One publication identity folds lifecycle updates into one conversation card. Object URLs leave with their preview, and login input has a separate transient lifetime from report data.
 
 </details>
 
@@ -63,15 +69,15 @@ The generated Agent-scoped Remote face supplies all Host operations. The UI reta
 
 #### What the model sees
 
-A sent inspection draft is an ordinary user message with the prefix `请检测以下商品是否违规：` and one product link per line. The model starts the batch through `product_compliance_check`. A sent follow-up includes `reportId` and optional `productId` and asks the model to read saved results through `product_compliance_report`. Filling the draft, viewing results, and operating the temporary login page supply no model input.
+A direct inspection submission is intercepted before the ordinary prompt path. The fixed sentence is removed from the material text, no ordinary user message is created, and the main conversation model does not call `product_compliance_check`. The configured inspection model still receives the selected product evidence as described by the [inspection kernel](../product-compliance/README.md). A sent follow-up includes `reportId` and optional `productId` and asks the conversation model to read saved results through `product_compliance_report`. Editing the draft, viewing results, and operating the temporary login page supply no model input.
 
 #### Token effect
 
-A sent request or follow-up has the ordinary user-message cost. Opening, filtering, and previewing saved report content starts no model round.
+A direct inspection request incurs the kernel's inspection-model calls but no ordinary conversation-model turn. A sent report follow-up has the ordinary user-message cost. Opening, filtering, and previewing saved report content starts no model round.
 
 #### KV Cache effect
 
-A sent request or follow-up appends after the reusable request prefix. Browser interactions do not alter model history.
+A direct inspection request does not append an ordinary message to the reusable conversation prefix. A sent follow-up does append to the conversation. Browser interactions do not alter model history.
 
 ## Known Limitations and Deferred Work
 
@@ -79,8 +85,10 @@ A sent request or follow-up appends after the reusable request prefix. Browser i
 
 These limits apply to the browser UI.
 
-- **Unsent intake is local** — selections survive closing the dialog while its composer entry remains mounted, but not a page refresh. Submitted reports live on the Host.
-- **Drive availability is Host availability** — reconnecting the browser computer alone cannot mount a drive missing from the Host process. Refresh shows the current Host probe.
+- **One material product per submission** — attachments, a folder, or a ZIP are not split automatically. Submit another product separately.
+- **No pre-submit organizer** — the composer does not preview or correct grouping, accept a dragged folder, or browse configured company shared drives. The Host retains its shared-drive operations for other callers.
+- **Material formats stay bounded** — images, TXT, Markdown, CSV, TSV, XLSX, and ZIP are inspected. PDF, Word, legacy XLS, and unsupported spreadsheet content are reported as not inspected.
+- **Unsubmitted browser files are local** — a page refresh can discard them. Submitted reports live on the Host, and submission failures retain the current draft for retry.
 - **Browser interaction requires an active lease** — an unavailable or expired login window must be reopened; a failed release does not continue collection.
 
 <a id="dev-note"></a>

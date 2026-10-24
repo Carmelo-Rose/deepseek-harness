@@ -1,8 +1,8 @@
 /** Plain callbacks passed to the UI, with no framework service objects. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest,
-  ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceDirectory, ComplianceProduct, ComplianceProductId,
+  ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame,
+  ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceProductId,
   CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId, ComplianceReportRequest,
   ComplianceStartRequest, ComplianceStarted, ComplianceUpload,
 } from '@deepseek-ai/dsh-product-compliance/types'
@@ -18,13 +18,9 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
 /** Displayable failure whose message comes only from this plugin's locale dictionary. */
 export class ComplianceActionError extends Error {}
 
-/** Session-authorized operations consumed by intake and report views. */
+/** Session-authorized operations consumed by direct submission and report views. */
 export interface ComplianceApi {
   readonly capabilities: (sessionId: SessionId, signal?: AbortSignal) => Promise<ComplianceCapabilities>
-  readonly browse: (sessionId: SessionId, request: ComplianceBrowseRequest, signal?: AbortSignal) => Promise<ComplianceDirectory>
-  readonly prepare: (
-    sessionId: SessionId, request: ComplianceStartRequest, signal?: AbortSignal,
-  ) => Promise<{ products: readonly ComplianceProduct[] }>
   readonly start: (sessionId: SessionId, request: ComplianceStartRequest, signal?: AbortSignal) => Promise<ComplianceStarted>
   readonly report: (sessionId: SessionId, request: ComplianceQueryRequest, signal?: AbortSignal) => Promise<ComplianceReport>
   readonly list: (sessionId: SessionId, signal?: AbortSignal) => Promise<readonly CompliancePublished[]>

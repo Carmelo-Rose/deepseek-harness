@@ -871,7 +871,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/report-published': CompliancePublished
 ```
 
-来源：[`packages/media/product-compliance/src/types.ts:216`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:218`](../packages/media/product-compliance/src/types.ts)
 
 ### `productPipeline/*`
 

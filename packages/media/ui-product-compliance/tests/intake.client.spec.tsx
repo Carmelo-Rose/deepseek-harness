@@ -1,201 +1,192 @@
 // @vitest-environment jsdom
-/** Intake admits only a signed-in Taobao browser and fills an editable inspection request. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+/** The compliance mode owns direct Send, shared attachment actions, and inline retry feedback. */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComplianceAccount } from '@deepseek-ai/dsh-product-compliance/types'
-import { type ComplianceApi } from '../src/client/api.ts'
-import { IntakePanel, driveSource } from '../src/client/IntakePanel.tsx'
-import { complianceUserMessage } from '../src/client/prompt.ts'
-import { mergeFiles, selectedFiles } from '../src/client/files.ts'
-import { SESSION, REPORT, capabilities, makeApi, t } from './fixtures.client.ts'
+import type {
+  ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState, SubmitOutcome,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { ComplianceChip, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
+import { COMPLIANCE_USER_PROMPT_PREFIX } from '../src/client/prompt.ts'
+import { SESSION, t } from './fixtures.client.ts'
 
-const ACCOUNT: ComplianceAccount = { state: 'logged-in', nick: '公司账号' }
-const LINK = 'https://item.taobao.com/item.htm?id=123'
+const FIRST = 'folder-first' as DraftAttachmentId
+const SECOND = 'folder-second' as DraftAttachmentId
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-function renderIntake(api: ComplianceApi, overrides: {
-  open?: boolean
-  close?: () => void
-  openReport?: (id: typeof REPORT) => void
-} = {}) {
-  const close = overrides.close ?? vi.fn()
-  const openReport = overrides.openReport ?? vi.fn()
-  const notify = vi.fn()
-  const inputActions = { setDraft: vi.fn() }
-  const view = render(<IntakePanel sessionId={SESSION} open={overrides.open ?? true} api={api}
-    inputActions={inputActions} onClose={close} openReport={openReport} notify={notify} t={t} />)
-  return { ...view, close, openReport, notify, inputActions }
+function unused(): never { throw new Error('this framework seat is not used by the chip') }
+
+function send(overrides: Partial<ComposerSubmitRequest> = {}): ComposerSubmitRequest {
+  return {
+    sessionId: SESSION, text: `${COMPLIANCE_USER_PROMPT_PREFIX}\n商品文案`,
+    draftText: `${COMPLIANCE_USER_PROMPT_PREFIX}\n商品文案`, references: [], attachmentIds: [],
+    mode: 'queue', signal: new AbortController().signal,
+    composerFocus: { id: 'product-compliance', direct: true }, ...overrides,
+  }
 }
 
-describe('link intake', () => {
-  it('keeps same-named files in distinct product folders', () => {
-    const first = new File(['first'], 'a.png')
-    const second = new File(['second'], 'a.png')
-    Object.defineProperty(first, 'webkitRelativePath', { value: 'P1/主图/a.png' })
-    Object.defineProperty(second, 'webkitRelativePath', { value: 'P2/主图/a.png' })
-    const files = selectedFiles([first, second])
-    expect(mergeFiles(files, [files[0]!]).map(item => item.relativePath)).toEqual(['P1/主图/a.png', 'P2/主图/a.png'])
+function folderInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"][webkitdirectory]')
+  if (input === null) throw new Error('folder input was not rendered')
+  return input
+}
+
+function harness(options: {
+  readonly focus?: string | null
+  readonly draft?: string
+  readonly attachmentIds?: readonly DraftAttachmentId[]
+  readonly addAttachments?: boolean
+  readonly folderIds?: readonly DraftAttachmentId[]
+  readonly outcome?: SubmitOutcome | Promise<SubmitOutcome>
+} = {}) {
+  let focus = options.focus === undefined ? 'product-compliance' : options.focus
+  let input: InputState = {
+    draft: options.draft ?? '', attachmentIds: options.attachmentIds ?? [], draftRev: 0,
+    phase: 'plain', occurrences: [], queue: [],
+  }
+  let interceptor: ComposerSubmitInterceptor | undefined
+  const setDraft = vi.fn((draft: string) => { input = { ...input, draft } })
+  const addAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => {
+    if (options.addAttachments === false) return false
+    input = { ...input, attachmentIds: [...input.attachmentIds, ...ids] }
+    return true
+  })
+  const inputActions: InputActions = {
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false,
+    setDraft, persistDraft: () => undefined, addAttachments, removeAttachment: () => undefined,
+    pruneAttachments: () => undefined, submit: unused,
+  }
+  const setFocus = vi.fn((value: string | null) => { focus = value })
+  const focusInput = vi.fn()
+  const pickAttachments = vi.fn()
+  const createDrafts = vi.fn(() => options.folderIds ?? [FIRST, SECOND])
+  const releaseDrafts = vi.fn()
+  const submit = vi.fn(async () => await (options.outcome ?? { kind: 'success' as const }))
+  const unregister = vi.fn()
+  const props: ComplianceChipProps = {
+    sessionId: SESSION,
+    useSession: unused, useProjection: unused, useConversation: unused, useChat: unused, useTrajectory: unused,
+    useInput: select => select(input), inputActions,
+    useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
+    useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
+    useSessionAccess: () => true, useWorkspaceAccess: () => true,
+    pickAttachments, setFocus, focusInput,
+    registerSubmitInterceptor: (candidate) => { interceptor = candidate; return unregister },
+    submit, createDrafts, releaseDrafts,
+    useToolFocus: select => select(focus), t,
+  }
+  return {
+    props, setDraft, addAttachments, setFocus, focusInput, pickAttachments, createDrafts, releaseDrafts,
+    submit, unregister,
+    interceptor: () => {
+      if (interceptor === undefined) throw new Error('submit interceptor was not registered')
+      return interceptor
+    },
+    setInput: (next: Partial<InputState>) => { input = { ...input, ...next } },
+    setFocusValue: (next: string | null) => { focus = next },
+  }
+}
+
+describe('compliance composer mode', () => {
+  it('activates with the fixed sentence, focuses the editor, and exposes file/ZIP and folder actions', () => {
+    const h = harness({ focus: null, draft: '已有文案' })
+    const view = render(<ComplianceChip {...h.props} />)
+    fireEvent.click(screen.getByRole('button', { name: t('composer.open') }))
+    expect(h.setFocus).toHaveBeenCalledWith('product-compliance')
+    expect(h.setDraft).toHaveBeenCalledWith(`${COMPLIANCE_USER_PROMPT_PREFIX}\n已有文案`)
+    expect(h.focusInput).toHaveBeenCalledOnce()
+
+    view.rerender(<ComplianceChip {...h.props} />)
+    fireEvent.click(screen.getByRole('button', { name: t('selectFiles') }))
+    expect(h.pickAttachments).toHaveBeenCalledOnce()
+    const folder = folderInput()
+    expect(folder.multiple).toBe(true)
+    expect(folder.getAttribute('webkitdirectory')).toBe('')
+    const click = vi.spyOn(folder, 'click').mockImplementation(() => undefined)
+    fireEvent.click(screen.getByRole('button', { name: t('selectFolder') }))
+    expect(click).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: t('close') }))
+    expect(h.setFocus).toHaveBeenLastCalledWith(null)
   })
 
-  it('requires a selected drive root and folder before constructing a source', () => {
-    expect(() => driveSource('', { relativePath: '', entries: [] }, 'single')).toThrow('root-required')
-    expect(() => driveSource('p', null, 'single')).toThrow('root-required')
-    expect(driveSource('p', { relativePath: 'P1', entries: [] }, 'subfolders')).toEqual({ kind: 'drive', rootId: 'p', relativePath: 'P1', grouping: 'subfolders' })
+  it('adds a chosen folder through shared drafts, preserves File paths, and shows its live file count', () => {
+    const h = harness({ folderIds: [FIRST, SECOND] })
+    render(<ComplianceChip {...h.props} />)
+    const first = new File(['a'], 'a.png')
+    const second = new File(['b'], 'b.txt')
+    Object.defineProperty(first, 'webkitRelativePath', { value: '商品A/主图/a.png' })
+    Object.defineProperty(second, 'webkitRelativePath', { value: '商品A/b.txt' })
+    fireEvent.change(folderInput(), { target: { files: [first, second] } })
+    expect(h.createDrafts).toHaveBeenCalledWith([first, second])
+    expect(h.addAttachments).toHaveBeenCalledWith([FIRST, SECOND])
+    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
+      .toContain(t('composer.folderCount', { count: 2 }))
+    expect(h.releaseDrafts).not.toHaveBeenCalled()
   })
 
-  it('fills the pasted links into the composer after the shared account is ready', async () => {
-    const api = makeApi()
-    const { inputActions, openReport, close } = renderIntake(api)
-    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-    expect(document.body.textContent).not.toContain('公司账号')
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: ` ${LINK} \n\n${LINK.replace('123', '456')} ` } })
-    fireEvent.click(screen.getByRole('button', { name: '填入对话' }))
-    expect(inputActions.setDraft).toHaveBeenCalledWith(complianceUserMessage([LINK, LINK.replace('123', '456')]))
-    expect(close).toHaveBeenCalledOnce()
-    expect(openReport).not.toHaveBeenCalled()
-    expect(api.start).not.toHaveBeenCalled()
-    expect(api.upload).not.toHaveBeenCalled()
-    expect(api.prepare).not.toHaveBeenCalled()
-    expect(api.list).not.toHaveBeenCalled()
+  it('releases refused folder drafts and displays an ordinary inline problem', () => {
+    const h = harness({ addAttachments: false, folderIds: [FIRST] })
+    render(<ComplianceChip {...h.props} />)
+    fireEvent.change(folderInput(), {
+      target: { files: [new File(['a'], 'a.txt')] },
+    })
+    expect(h.releaseDrafts).toHaveBeenCalledWith([FIRST])
+    expect(screen.getByRole('status').textContent).toBe(t('submit.attachmentsBusy'))
+    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent).toContain(t('composer.folder'))
   })
 
-  it('keeps starting disabled until the account probe answers', async () => {
-    let finish: ((value: ComplianceAccount) => void) | undefined
-    const api = makeApi({ account: vi.fn(async () => await new Promise<ComplianceAccount>((resolve) => { finish = resolve })) })
-    renderIntake(api)
-    expect(screen.getByRole('status').textContent).toContain('正在检查淘宝登录状态')
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: LINK } })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '填入对话' }).disabled).toBe(true)
-    await act(async () => { finish?.(ACCOUNT) })
-    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: '填入对话' }).disabled).toBe(false) })
+  it('keeps direct mode active, consumes the folder count, and restores the fixed sentence after success', async () => {
+    const h = harness({ draft: '', folderIds: [FIRST] })
+    render(<ComplianceChip {...h.props} />)
+    fireEvent.change(folderInput(), {
+      target: { files: [new File(['a'], 'a.txt')] },
+    })
+    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
+      .toContain(t('composer.folderCount', { count: 1 }))
+
+    await act(async () => {
+      await expect(h.interceptor()(send({ attachmentIds: [FIRST] }))).resolves.toEqual({ kind: 'success' })
+    })
+    expect(h.setDraft).toHaveBeenLastCalledWith(COMPLIANCE_USER_PROMPT_PREFIX)
+    expect(screen.getByRole('button', { name: t('title') })).toBeTruthy()
+    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent).toContain(t('composer.folder'))
+    expect(h.setFocus).not.toHaveBeenCalledWith(null)
   })
 
-  it.each([
-    [{ state: 'logged-out' } as const, '淘宝未登录或登录已失效，先扫码登录再检测', '扫码登录'],
-    [{ state: 'busy' } as const, '淘宝浏览器正在被其他人使用（登录或检测中），稍后点刷新', '刷新'],
-    [{ state: 'unavailable', reason: 'not-configured' } as const, '检测服务还没配置淘宝浏览器，请联系管理员', '刷新'],
-    [{ state: 'unavailable', reason: 'not-running' } as const, '连不上服务机上的淘宝浏览器，请联系管理员启动它', '刷新'],
-  ])('explains %j and offers its one next action', async (account, message, action) => {
-    const probe = vi.fn<(session: typeof SESSION, signal?: AbortSignal) => Promise<ComplianceAccount>>()
-      .mockResolvedValueOnce(account).mockResolvedValue(ACCOUNT)
-    const api = makeApi({ account: probe })
-    renderIntake(api)
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain(message)
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: LINK } })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '填入对话' }).disabled).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: action }))
-    if (action === '刷新') {
-      await waitFor(() => { expect(probe).toHaveBeenCalledTimes(2) })
-      await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: '填入对话' }).disabled).toBe(false)
-    } else {
-      await screen.findByRole('dialog', { name: '登录淘宝（公司共用账号）' })
-    }
+  it('turns submission failures into an inline input problem without exposing a technical error', async () => {
+    const h = harness({
+      draft: `${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://example.com/product`,
+      outcome: { kind: 'error', text: t('submit.invalidLink') },
+    })
+    render(<ComplianceChip {...h.props} />)
+    await act(async () => {
+      await expect(h.interceptor()(send({
+        text: `${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://example.com/product`,
+      }))).resolves.toEqual({ kind: 'error' })
+    })
+    expect(screen.getByRole('status').textContent).toBe(t('submit.invalidLink'))
+    expect(document.body.textContent).not.toContain('product-compliance/invalid-link')
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.releaseDrafts).not.toHaveBeenCalled()
   })
 
-  it('opens the login window and enables the batch after a successful sign-in', async () => {
-    const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
-    const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:login') })
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
-    try {
-      const api = makeApi({
-        account: vi.fn().mockResolvedValueOnce({ state: 'logged-out' }).mockResolvedValue(ACCOUNT),
-        loginOpen: vi.fn(async () => ({ controlId: 'control' as import('@deepseek-ai/dsh-product-compliance/types').ComplianceControlId })),
-        loginFrame: vi.fn(async () => ({ data: new Uint8Array([1]), width: 100, height: 100, hostname: 'login.taobao.com' })),
-        loginClose: vi.fn(async () => ACCOUNT),
-      })
-      renderIntake(api)
-      fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: LINK } })
-      await screen.findByRole('alert')
-      fireEvent.click(screen.getByRole('button', { name: '扫码登录' }))
-      await screen.findByRole('img', { name: '淘宝登录页面' })
-      fireEvent.click(screen.getByRole('button', { name: '我已登录' }))
-      await waitFor(() => { expect(screen.queryByRole('dialog', { name: '登录淘宝（公司共用账号）' })).toBeNull() })
-      await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: '填入对话' }).disabled).toBe(false)
-      expect(api.loginClose).toHaveBeenCalledOnce()
-    } finally {
-      if (createDescriptor === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
-      else Object.defineProperty(URL, 'createObjectURL', createDescriptor)
-      if (revokeDescriptor === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
-      else Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor)
-    }
+  it('declines an earlier ordinary Send and rejects a captured direct Send after mode exit', async () => {
+    const h = harness({ focus: 'product-compliance' })
+    const view = render(<ComplianceChip {...h.props} />)
+    await expect(h.interceptor()(send({ composerFocus: { id: 'image2', direct: true } }))).resolves.toBeNull()
+    expect(h.submit).not.toHaveBeenCalled()
+
+    h.setFocusValue(null)
+    view.rerender(<ComplianceChip {...h.props} />)
+    await expect(h.interceptor()(send())).resolves.toEqual({ kind: 'error', text: t('submit.modeChanged') })
+    expect(h.submit).not.toHaveBeenCalled()
+    view.unmount()
+    expect(h.unregister).toHaveBeenCalledOnce()
   })
 
-  it('reprobes the account when the login window closes without one', async () => {
-    const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
-    const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:login') })
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
-    try {
-      const probe = vi.fn<(session: typeof SESSION, signal?: AbortSignal) => Promise<ComplianceAccount>>()
-        .mockResolvedValueOnce({ state: 'logged-out' }).mockResolvedValue(ACCOUNT)
-      const api = makeApi({
-        account: probe,
-        loginOpen: vi.fn(async () => ({ controlId: 'control' as import('@deepseek-ai/dsh-product-compliance/types').ComplianceControlId })),
-        loginFrame: vi.fn(async () => ({ data: new Uint8Array([1]), width: 100, height: 100, hostname: 'login.taobao.com' })),
-        loginClose: vi.fn().mockRejectedValue(new Error('private-release')),
-      })
-      renderIntake(api)
-      await screen.findByRole('alert')
-      fireEvent.click(screen.getByRole('button', { name: '扫码登录' }))
-      await screen.findByRole('img', { name: '淘宝登录页面' })
-      fireEvent.click(screen.getByRole('button', { name: '我已登录' }))
-      await waitFor(() => { expect(screen.queryByRole('dialog', { name: '登录淘宝（公司共用账号）' })).toBeNull() })
-      await waitFor(() => { expect(probe).toHaveBeenCalledTimes(2) })
-      await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-      expect(document.body.textContent).not.toContain('private-release')
-    } finally {
-      if (createDescriptor === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
-      else Object.defineProperty(URL, 'createObjectURL', createDescriptor)
-      if (revokeDescriptor === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
-      else Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor)
-    }
-  })
-
-  it('keeps intake closed until opened and retries a failed source probe', async () => {
-    const api = makeApi({ capabilities: vi.fn().mockRejectedValueOnce(new Error('private')).mockResolvedValue(capabilities) })
-    const props = { sessionId: SESSION, api, inputActions: { setDraft: vi.fn() },
-      onClose: vi.fn(), openReport: vi.fn(), notify: vi.fn(), t }
-    const view = render(<IntakePanel {...props} open={false} />)
-    expect(api.capabilities).not.toHaveBeenCalled()
-    expect(api.account).not.toHaveBeenCalled()
-    view.rerender(<IntakePanel {...props} open />)
-    await screen.findByRole('alert')
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    await waitFor(() => { expect(api.capabilities).toHaveBeenCalledTimes(2) })
-    fireEvent.click(screen.getAllByRole('button', { name: '关闭' })[0]!)
-    expect(props.onClose).toHaveBeenCalled()
-  })
-
-  it('leaves saved report history in the conversation', async () => {
-    const api = makeApi()
-    renderIntake(api)
-    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-    expect(screen.queryByText('本次对话的检测报告')).toBeNull()
-    expect(api.list).not.toHaveBeenCalled()
-  })
-
-  it('contains an account probe rejection and offers a refresh', async () => {
-    const probe = vi.fn<(session: typeof SESSION, signal?: AbortSignal) => Promise<ComplianceAccount>>()
-      .mockRejectedValueOnce(new Error('private')).mockResolvedValue(ACCOUNT)
-    const api = makeApi({ account: probe })
-    renderIntake(api)
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('连不上服务机上的淘宝浏览器，请联系管理员启动它')
-    expect(document.body.textContent).not.toContain('private')
-    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
-    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-  })
-
-  it('keeps the start disabled while the link field is empty', async () => {
-    renderIntake(makeApi())
-    await waitFor(() => { expect(screen.queryByText('正在检查淘宝登录状态')).toBeNull() })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '填入对话' }).disabled).toBe(true)
-    fireEvent.change(screen.getByRole('textbox', { name: '商品链接，每行一条' }), { target: { value: '   ' } })
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '填入对话' }).disabled).toBe(true)
+  it('hides itself while another composer mode owns focus', () => {
+    const h = harness({ focus: 'image2' })
+    const view = render(<ComplianceChip {...h.props} />)
+    expect(view.container.childElementCount).toBe(0)
   })
 })

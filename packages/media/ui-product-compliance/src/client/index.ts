@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TypertRemoteNamespace, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -19,6 +19,7 @@ import { ComplianceActionError, parseReportAddress, reportAddress, type Complian
 import { reportResource, imageResource } from './report-resource.ts'
 import { prefillQuestion } from './prefill.ts'
 import { zh, en } from './locales.ts'
+import { submitCompliance } from './submission.ts'
 
 /** Required browser services; all registrations leave with this plugin fiber. */
 export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation', 'resources', 'fileUpload', 'sidebarRight', 'sidebarRightTabs']
@@ -38,7 +39,8 @@ export async function apply(ctx: Context): Promise<void> {
     signal?.throwIfAborted()
     if (!response.ok) {
       throw new ComplianceActionError(response.error.code === 'product-compliance/unavailable'
-        ? t(`error.${response.error.details.reason}`) : t('operationFailed'))
+        ? t(`error.${response.error.details.reason}`)
+        : response.error.code === 'product-compliance/invalid-link' ? t('submit.invalidLink') : t('operationFailed'))
     }
     return response.value
   }
@@ -46,9 +48,7 @@ export async function apply(ctx: Context): Promise<void> {
   const remote = (): TypertRemoteNamespace<'productCompliance'> => ctx.get('remote.productCompliance') as TypertRemoteNamespace<'productCompliance'>
   const api: ComplianceApi = {
     capabilities: (session, signal) => value(remote().capabilities(session, {}), signal),
-    browse: (session, request, signal) => value(remote().browse(session, request), signal),
-    prepare: (session, request, signal) => value(remote().prepare(session, request, signal)),
-    start: (session, request, signal) => value(remote().start(session, request, signal)),
+    start: (session, request, signal) => value(remote().start(session, request, signal), signal),
     report: (session, request, signal) => value(remote().report(session, request), signal),
     list: (session, signal) => value(remote().list(session, {}), signal),
     cancel: (session, request, signal) => value(remote().cancel(session, request), signal),
@@ -92,14 +92,39 @@ export async function apply(ctx: Context): Promise<void> {
     canOpen: address => parseReportAddress(address) !== undefined,
     title: () => t('reportTitle'),
   }), 'product-compliance: report tab')
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left', id: 'product-compliance', order: 41, locale, label: () => t('title'),
-    inject: (sessionId: SessionId) => ({
-      api, openReport: (reportId: ComplianceReportId) => { open(sessionId, reportId) },
-      setFocus: (focused: string | null) => { ctx.conversation.toolFocus.set(sessionId, focused) },
-      hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
-    }),
-  }, ComplianceChip))
+  ctx.slots.inject('conversation.input.left', () => {
+    const unregister = ctx.slots.register({
+      name: 'conversation.input.left', id: 'product-compliance', order: 41, locale, label: () => t('title'),
+      inject: (sessionId: SessionId) => ({
+        setFocus: (focused: string | null) => {
+          ctx.conversation.toolFocus.set(sessionId, focused, { hidesModelSeat: focused === 'product-compliance' })
+        },
+        focusInput: () => {
+          const scope = ctx.sessions.scope(sessionId)
+          if (scope !== undefined) ctx.conversation.input.for(scope).focus()
+        },
+        registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
+          ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
+        submit: (request: Parameters<typeof submitCompliance>[0]) => submitCompliance(request, {
+          api,
+          resolveAttachments: ids => ctx.conversation.resolveDraftAttachments(ids),
+          serializeAttachments: ids => ctx.conversation.serializeDraftAttachments(ids),
+          releaseAttachment: (attachmentId) => { ctx.conversation.releaseDraftAttachment(attachmentId) },
+          openReport: (reportId) => { open(sessionId, reportId) },
+          t,
+        }),
+        createDrafts: (files: readonly File[]) => ctx.conversation.createDrafts(sessionId, files).map(file => file.id),
+        releaseDrafts: (ids: readonly DraftAttachmentId[]) => {
+          for (const id of ids) ctx.conversation.releaseDraftAttachment(id)
+        },
+        hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
+      }),
+    }, ComplianceChip)
+    return () => {
+      unregister()
+      ctx.conversation.toolFocus.release('product-compliance')
+    }
+  })
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
     name: 'tool.call.toolview', key: 'product_compliance_check', locale,
   }, ComplianceToolView))

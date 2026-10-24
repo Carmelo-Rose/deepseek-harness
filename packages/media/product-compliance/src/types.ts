@@ -200,6 +200,8 @@ export type ComplianceAccount =
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** Link input rejected before report or browser work starts. */
+    'product-compliance/invalid-link': Record<string, never>
     /** Actionable setup and source failures; clients localize the stable reason. */
     'product-compliance/unavailable': {
       readonly reason: 'model-configuration' | 'browser-configuration' | 'source-unavailable' | 'browser-busy' | 'report-configuration'

@@ -1,75 +1,53 @@
 // @vitest-environment jsdom
-/** Dropped folders preserve their complete directory tree and fail as one selection. */
-import { describe, expect, it, vi } from 'vitest'
-import { droppedFiles } from '../src/client/files.ts'
+/** Material paths and pre-upload limits stay deterministic across composer sources. */
+import { describe, expect, it } from 'vitest'
+import type { ComplianceLimits } from '@deepseek-ai/dsh-product-compliance/types'
+import { complianceFilePath, complianceFileProblem } from '../src/client/files.ts'
+import { capabilities } from './fixtures.client.ts'
 
-function fileEntry(name: string, file: File, error?: DOMException): FileSystemFileEntry {
-  // Browser entries have native readonly members; these callbacks model their async result.
-  return {
-    name, isFile: true, isDirectory: false,
-    file: (success, failure) => { if (error === undefined) success(file); else failure?.(error) },
-  } as FileSystemFileEntry
+const limits: ComplianceLimits = capabilities.limits
+
+function nested(contents: string, name: string, relativePath: string): File {
+  const file = new File([contents], name)
+  Object.defineProperty(file, 'webkitRelativePath', { value: relativePath })
+  return file
 }
 
-function directory(name: string, batches: readonly FileSystemEntry[][]): FileSystemDirectoryEntry {
-  let index = 0
-  return {
-    name, isFile: false, isDirectory: true,
-    createReader: () => ({ readEntries: (success: FileSystemEntriesCallback) => { success(batches[index++] ?? []) } }),
-  } as FileSystemDirectoryEntry
-}
-
-function transfer(entries: readonly (FileSystemEntry | null)[], files: readonly File[] = []): DataTransfer {
-  const itemList = Object.assign(entries.map(entry => ({
-    kind: 'file', type: '', webkitGetAsEntry: () => entry, getAsFile: () => null, getAsString: vi.fn(),
-  })), { add: () => null, clear: vi.fn(), remove: vi.fn() })
-  const fileList = Object.assign([...files], { item: (index: number) => files[index] ?? null })
-  return {
-    dropEffect: 'none', effectAllowed: 'all', types: [], items: itemList, files: fileList,
-    clearData: vi.fn(), getData: () => '', setData: vi.fn(), setDragImage: vi.fn(),
-  }
-}
-
-describe('directory drops', () => {
-  it('reads every directory batch and retains equal filenames under different folders', async () => {
-    const first = new File(['first'], 'same.png')
-    const second = new File(['second'], 'same.png')
-    const root = directory('batch', [
-      [directory('P1', [[fileEntry('same.png', first)]])],
-      [directory('P2', [[fileEntry('same.png', second)]])],
-    ])
-    expect(await droppedFiles(transfer([null, root]), 10)).toEqual([
-      { file: first, relativePath: 'batch/P1/same.png' },
-      { file: second, relativePath: 'batch/P2/same.png' },
-    ])
+describe('composer material files', () => {
+  it('preserves folder-relative paths and gives unnamed pasted images stable paths', () => {
+    expect(complianceFilePath(nested('a', 'same.png', 'P1/主图/same.png'), 0)).toBe('P1/主图/same.png')
+    expect(complianceFilePath(new File(['b'], 'same.png'), 1)).toBe('same.png')
+    expect(complianceFilePath(new File(['c'], ''), 2)).toBe('material-3')
   })
 
-  it('uses the flat browser fallback when directory entries are unavailable', async () => {
-    const image = new File(['image'], 'clipboard.png')
-    const fallback = transfer([null], [image])
-    const item = fallback.items[0]
-    if (item === undefined) throw new Error('drop fixture missing')
-    Reflect.deleteProperty(item, 'webkitGetAsEntry')
-    expect(await droppedFiles(fallback, 10)).toEqual([{ file: image, relativePath: 'clipboard.png' }])
+  it('accepts equal filenames in different folders but rejects an exact duplicate path', () => {
+    const first = nested('first', 'same.png', 'P1/same.png')
+    const second = nested('second', 'same.png', 'P2/same.png')
+    expect(complianceFileProblem([
+      { file: first, relativePath: complianceFilePath(first, 0) },
+      { file: second, relativePath: complianceFilePath(second, 1) },
+    ], limits)).toBeUndefined()
+    expect(complianceFileProblem([
+      { file: first, relativePath: 'P1/same.png' },
+      { file: second, relativePath: 'P1/same.png' },
+    ], limits)).toBe('duplicate')
   })
 
-  it('stops at the file count limit before requesting another file', async () => {
-    const read = vi.fn<FileSystemFileEntry['file']>()
-    const second = fileEntry('second.png', new File([], 'second.png'))
-    Object.defineProperty(second, 'file', { value: read })
-    const root = directory('batch', [[fileEntry('first.png', new File([], 'first.png')), second]])
-    await expect(droppedFiles(transfer([root]), 1)).rejects.toThrow('file-limit')
-    expect(read).not.toHaveBeenCalled()
-  })
+  it('checks file count, one-file size, and cumulative size before upload', () => {
+    const tiny = new File(['x'], 'tiny.txt')
+    expect(complianceFileProblem(Array.from({ length: 3 }, (_, index) => ({
+      file: tiny, relativePath: `${String(index)}.txt`,
+    })), { ...limits, maxFiles: 2 })).toBe('files')
 
-  it('rejects an unreadable child rather than silently dropping it from the preview', async () => {
-    const root = directory('batch', [[fileEntry('broken.png', new File([], 'broken.png'), new DOMException('unreadable', 'NotReadableError'))]])
-    await expect(droppedFiles(transfer([root]), 10)).rejects.toThrow('unreadable')
-  })
-  it('retains valid files around entries that expose neither native entry type', async () => {
-    const unknown = { name: 'unsupported', isFile: false, isDirectory: false } as FileSystemEntry
-    const root = directory('batch', [[unknown, fileEntry('ok.png', new File([], 'ok.png'))]])
-    expect((await droppedFiles(transfer([root]), 10)).map(item => item.relativePath)).toEqual(['batch/ok.png'])
-  })
+    const large = new File(['12345'], 'large.txt')
+    expect(complianceFileProblem([{ file: large, relativePath: large.name }], {
+      ...limits, maxFileBytes: 4,
+    })).toBe('size')
 
+    const first = new File(['123'], 'first.txt')
+    const second = new File(['456'], 'second.txt')
+    expect(complianceFileProblem([
+      { file: first, relativePath: first.name }, { file: second, relativePath: second.name },
+    ], { ...limits, maxFileBytes: 10, maxTotalBytes: 5 })).toBe('size')
+  })
 })

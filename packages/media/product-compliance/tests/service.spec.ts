@@ -334,7 +334,7 @@ async function seedReports(ctx: Context, reports: readonly ComplianceReport[]): 
 
 const signal = (): AbortSignal => new AbortController().signal
 const textSource = { kind: 'session' as const, attachmentIds: [], text: 'MINISO 棉帽', grouping: 'single' as const }
-const productLink = 'https://item.taobao.com/item.htm?id=123'
+const productLink = 'https://item.taobao.com/item.htm?id=12345'
 const collected: TaobaoCollection = { name: '棉帽', sourceUrl: productLink, assets: [], coverage: [], requiresLogin: true }
 
 function observeReportUnit(ctx: Context, observe: (unit: KvUnit) => void): void {
@@ -554,15 +554,31 @@ describe('inspection admission and retained evidence', () => {
     expect(ctx.jobs.list(agent.id)).toEqual([])
   })
 
-  it('previews unique links and rejects missing browser configuration or link limits', async () => {
+  it('normalizes unique links, accepts share links and rejects missing browser configuration or link limits', async () => {
     const ctx = await context(await root(), undefined, [], { limits: { ...Config().limits, maxProducts: 2 } })
     const agent = await owner(ctx)
-    const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [productLink, ` ${productLink} `] } }, signal())
+    const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [productLink, `${productLink}&spm=tracking`] } }, signal())
     expect(preview.products).toHaveLength(1)
     expect(preview.products[0]).toMatchObject({ sourceUrl: productLink, state: 'queued' })
-    await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [' '] } }, signal())).rejects.toThrow('at least one')
+    const shared = await ctx.productCompliance.prepare(agent, {
+      source: { kind: 'links', urls: ['【淘宝】复制 https://e.tb.cn/h.abc123，打开淘宝'] },
+    }, signal())
+    expect(shared.products[0]).toMatchObject({ sourceUrl: 'https://e.tb.cn/h.abc123', state: 'queued' })
     await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [productLink, productLink, productLink] } }, signal())).rejects.toThrow('Too many')
     await expect(ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())).rejects.toThrow('shared Taobao browser')
+  })
+
+  it('rejects an invalid link before browser, report storage or job admission', async () => {
+    const ctx = await context(await root())
+    const agent = await owner(ctx)
+    const storage = vi.spyOn(ctx.storageDomain, 'open')
+    const start = vi.spyOn(ctx.jobs, 'start')
+    await expect(ctx.productCompliance.start(agent, {
+      source: { kind: 'links', urls: ['https://example.com/product/123'] },
+    }, signal())).rejects.toMatchObject({ code: 'product-compliance/invalid-link', details: {} })
+    expect(storage).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
+    expect(ctx.jobs.list(agent.id)).toEqual([])
   })
 
   it('checks upload receipts, section choices and input limits before preview', async () => {
@@ -700,7 +716,7 @@ describe('shared browser guards and account states at the service', () => {
     vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
     vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
     const holder = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
-    await expect(ctx.productCompliance.start(other, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=456'] } }, signal())).rejects.toThrow('Another batch')
+    await expect(ctx.productCompliance.start(other, { source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=45678'] } }, signal())).rejects.toThrow('Another batch')
     await expect(ctx.productCompliance.resume(agent, { reportId: waiting.id })).rejects.toThrow('Another batch')
     await expect(ctx.productCompliance.loginOpen(other, {})).rejects.toThrow('running')
     await expect(ctx.productCompliance.logout(other, {})).rejects.toThrow('Finish or cancel')
@@ -869,7 +885,7 @@ describe('inspection browser ownership at the service', () => {
     vi.spyOn(TaobaoCollector.prototype, 'collect').mockResolvedValue(collected)
     vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
     vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
-    const results = await Promise.allSettled(['123', '456'].map(id => ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [`https://item.taobao.com/item.htm?id=${id}`] } }, signal())))
+    const results = await Promise.allSettled(['12345', '45678'].map(id => ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [`https://item.taobao.com/item.htm?id=${id}`] } }, signal())))
     expect(results.filter(item => item.status === 'fulfilled')).toHaveLength(1)
     expect(results.filter(item => item.status === 'rejected')).toHaveLength(1)
     const success = results.find(item => item.status === 'fulfilled')

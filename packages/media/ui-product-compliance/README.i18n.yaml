@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/ui-product-compliance/README.md
 /:
-  en: 6ff6b6b409bb7725
-  zh: 5c524294a3dcbbbb
+  en: 679418dcdae413da
+  zh: 17c64cdb22ded465
 /deepseek-ai-dsh-ui-product-compliance:
   en: 84be12aa097c7352
   zh: 8027e7390dc56d5d
 /deepseek-ai-dsh-ui-product-compliance/summary:
-  en: 34cd91141dd4d131
-  zh: f9d744df3eadd5ea
+  en: b43af74a30826f45
+  zh: ab26b37e588cb72e
 /deepseek-ai-dsh-ui-product-compliance/table-of-contents:
   en: d152484eb41ac6b4
   zh: 82bbd1ae631975a1
 /deepseek-ai-dsh-ui-product-compliance/use-this-package:
-  en: 0a4ff5289d3f95d8
-  zh: 6557a5706714006c
+  en: 502ec59a0beac009
+  zh: d3e16842cc22013d
 /deepseek-ai-dsh-ui-product-compliance/understand-the-implementation:
-  en: e0dd20d423511833
-  zh: 55c805bd57f21592
+  en: 1b4f2ef14a3d33d4
+  zh: 6f4c52b70309f2d9
 /deepseek-ai-dsh-ui-product-compliance/further-exploration:
   en: 3721e9e04b545358
   zh: 0fc379685618aad3
@@ -30,17 +30,17 @@
   en: bf19bde7e0bf08c3
   zh: 67c2eab77a06a365
 /deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/what-the-model-sees:
-  en: 1ce2cff2e3dda688
-  zh: 8a4cd526cc4fa2f5
+  en: b6306da47a1180e6
+  zh: 9e0627f4aa35ea28
 /deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/token-effect:
-  en: 76ec8b32b6c1ee20
-  zh: 986ad6c49a887f1c
+  en: 0d2cfb1810174e7c
+  zh: 586763ba6241b001
 /deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/kv-cache-effect:
-  en: 6a430a303e8bd25f
-  zh: 2c337eed620cdad6
+  en: 8198c593c7d4d858
+  zh: 4df45ed84ae9f003
 /deepseek-ai-dsh-ui-product-compliance/known-limitations-and-deferred-work:
-  en: 946e5b79146b86cf
-  zh: 5c8291088ca3268e
+  en: c942b10f6ec3fad3
+  zh: b88d6b0d0810dded
 /deepseek-ai-dsh-ui-product-compliance/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

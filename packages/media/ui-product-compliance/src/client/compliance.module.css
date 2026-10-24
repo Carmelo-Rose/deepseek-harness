@@ -1,27 +1,21 @@
-.intakeModal,
 .loginModal {
-  width: min(860px, 100%);
+  width: min(1080px, 100%);
   max-height: 100%;
   font-size: 13px;
   line-height: 20px;
   color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-.loginModal { width: min(1080px, 100%); }
 .modalContent { min-height: 0; overflow: hidden; }
 .modalContent > :not(:last-child) { flex: none; }
-.modalContent > :last-child { min-height: 0; overflow: auto; scrollbar-gutter: stable; }
-.intakeModal > :last-child,
+.modalContent > :last-child {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
 .loginModal > :last-child { flex: none; }
-.sourceTabs { position: sticky; top: 0; z-index: 1; min-width: 0; padding: 0; margin: 0; border: 0; background: var(--dsw-alias-bg-layer-2); }
-.sourceTabs [role='tab'] { padding-inline: 4px; white-space: nowrap; font-weight: 500; }
-.intakeFooter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; width: 100%; }
-.intakeFooter > p { flex: 1 1 240px; margin: 0; }
-.intakeFooter > p:empty { display: none; }
-.intakeFooter > .actions { flex: 1 0 auto; }
-
-.intake,
-.fields,
 .loginBody,
 .report {
   display: flex;
@@ -30,12 +24,8 @@
   min-width: 0;
 }
 
-.fields { margin: 0; padding: 0; border: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field input,
-.field textarea,
-.preview select,
-.filters select {
+.field input {
   box-sizing: border-box;
   min-width: 0;
   width: 100%;
@@ -46,60 +36,12 @@
   color: var(--dsw-alias-label-primary);
   font: inherit;
 }
-.field textarea { resize: vertical; min-height: 84px; }
-.field input::placeholder,
-.field textarea::placeholder { color: var(--dsw-alias-label-secondary); }
-.field input:focus-visible,
-.field textarea:focus-visible,
-.preview select:focus-visible,
-.filters select:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+.field input::placeholder { color: var(--dsw-alias-label-secondary); }
+.field input:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .actions > span:first-child { margin-right: auto; }
 .hint { color: var(--dsw-alias-label-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.warning { margin: 0; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
-.secondaryDetails summary,
-.evidenceDetails summary { cursor: pointer; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
-.secondaryDetails > :not(summary),
-.evidenceDetails > :not(summary) { margin-top: 12px; }
-.secondaryDetails summary:focus-visible,
-.evidenceDetails summary:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
-.path { overflow-wrap: anywhere; min-width: 0; }
 .notice { color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; margin: 0; }
-.dropZone { border: 1px dashed var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); padding: 18px; text-align: center; }
-.dropZone p { margin: 0 0 6px; }
-.dropZone small { display: block; margin-bottom: 12px; color: var(--dsw-alias-label-secondary); }
-.dropZone .actions { justify-content: center; }
-.dropZone:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
-.fileList ul,
-.directory ul,
-.preview ul,
-.assetList { list-style: none; padding: 0; margin: 8px 0; }
-.fileList ul,
-.directory ul { max-height: 180px; overflow: auto; padding-right: 6px; }
-.fileList li,
-.directory li,
-.assetList li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
-.fileList li > span:first-child,
-.assetList li > span:first-child { flex: 1; }
-.fileList button,
-.directory li button { background: transparent; border: 0; color: var(--dsw-alias-label-primary); font: inherit; cursor: pointer; text-align: left; padding: 4px; }
-.grouping { display: flex; flex-wrap: wrap; gap: 10px 18px; border: 0; margin: 0; padding: 0; }
-.grouping legend { margin-bottom: 8px; font-weight: 500; }
-.grouping label,
-.confirm { display: inline-flex; align-items: flex-start; gap: 6px; }
-.grouping small { flex-basis: 100%; }
-.grouping input,
-.confirm input { flex: none; margin-top: 3px; accent-color: var(--dsw-alias-link); }
-.rootList { display: flex; flex-wrap: wrap; gap: 8px; }
-.directory { min-height: 80px; border-top: 0.5px solid var(--dsw-alias-border-l1); padding-top: 10px; }
-.directory .actions { justify-content: space-between; }
-.preview { border-top: 0.5px solid var(--dsw-alias-border-l1); padding-top: 12px; }
-.preview h3,
-.findings h3 { font-size: 14px; font-weight: 500; margin: 0; }
-.preview details { margin: 10px 0; }
-.previewAsset { display: grid; grid-template-columns: minmax(0, 1fr) 120px; align-items: center; gap: 8px; padding: 5px 0; }
-.previewAsset small { grid-column: 1 / -1; }
-.preview select { padding: 5px 6px; }
 .loading { display: flex; align-items: center; justify-content: center; padding: 28px 12px; min-height: 80px; }
 .spinner { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -211,7 +153,7 @@
 .quietRows > summary { color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .quietRows > summary:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
 .productPanel > .sheet { margin: 12px 16px 0; }
-.rowMark { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-border-l2); }
+.rowMark { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-border-l2); }
 .sheet [data-row='ok'] .rowMark { background: var(--dsw-alias-state-success-primary); }
 .rowName { overflow-wrap: anywhere; }
 .rowResult { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
@@ -269,8 +211,6 @@
   .findingOption { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'rule badge' 'summary summary' 'suggestion suggestion' 'position position'; }
   .sheet li { grid-template-columns: 10px minmax(0, 1fr); }
   .rowResult { grid-column: 2; }
-  .previewAsset { grid-template-columns: minmax(0, 1fr) 100px; }
-  .dropZone { padding: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

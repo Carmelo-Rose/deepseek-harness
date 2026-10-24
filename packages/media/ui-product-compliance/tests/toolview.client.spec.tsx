@@ -4,7 +4,6 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { ComplianceToolView } from '../src/client/ComplianceToolView.tsx'
-import { complianceUserMessage } from '../src/client/prompt.ts'
 import { t } from './fixtures.client.ts'
 
 afterEach(cleanup)
@@ -22,11 +21,6 @@ function props(phase: 'preparing' | 'start' | 'result', urls?: readonly string[]
 }
 
 describe('conversational inspection submission', () => {
-  it('fills a stable ordinary user message with one link per line', () => {
-    expect(complianceUserMessage(['https://item.taobao.com/item.htm?id=1', 'https://detail.tmall.com/item.htm?id=2']))
-      .toBe('请检测以下商品是否违规：\nhttps://item.taobao.com/item.htm?id=1\nhttps://detail.tmall.com/item.htm?id=2')
-  })
-
   it.each(['preparing', 'start'] as const)('shows one progress line during %s', (phase) => {
     const view = render(<ComplianceToolView {...props(phase, ['https://item.taobao.com/item.htm?id=1'])} />)
     expect(screen.getByRole('status').textContent).toBe('正在提交检测')

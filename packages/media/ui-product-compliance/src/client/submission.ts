@@ -1,0 +1,107 @@
+/** Direct composer submission without an ordinary chat-model turn. */
+
+import type {
+  ComposerAttachment, ComposerFileAttachment, ComposerSubmitRequest, DraftAttachmentId,
+  SubmitAttachment, SubmitOutcome,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComplianceReportId, ComplianceUpload } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceApi } from './api.ts'
+import { ComplianceActionError } from './api.ts'
+import { complianceFilePath, complianceFileProblem } from './files.ts'
+import { complianceSource, routeComplianceDraft } from './prompt.ts'
+
+/** Runtime-owned services needed by one direct submission. */
+export interface ComplianceSubmissionActions {
+  readonly api: ComplianceApi
+  readonly resolveAttachments: (ids: readonly DraftAttachmentId[]) => readonly ComposerAttachment[]
+  readonly serializeAttachments: (
+    ids: readonly DraftAttachmentId[],
+  ) => Promise<{ readonly attachments: readonly SubmitAttachment[] }>
+  readonly releaseAttachment: (id: DraftAttachmentId) => void
+  readonly openReport: (reportId: ComplianceReportId) => void
+  readonly t: TranslateNS<'productCompliance'>
+}
+
+function isFileAttachment(attachment: ComposerAttachment): attachment is ComposerFileAttachment {
+  return attachment.kind === 'file'
+}
+
+/**
+ * Validate, authorize, and start one product inspection from a captured composer send.
+ * @param request - immutable direct-submit attempt captured by the composer.
+ * @param actions - Session-bound upload, Host, navigation, and attachment actions.
+ * @returns a settled composer outcome; failures retain the captured draft and attachments.
+ */
+export async function submitCompliance(
+  request: ComposerSubmitRequest,
+  actions: ComplianceSubmissionActions,
+): Promise<SubmitOutcome> {
+  const route = routeComplianceDraft(request.text, request.attachmentIds.length > 0)
+  if (route.kind === 'empty') return { kind: 'error', text: actions.t('submit.addContent') }
+
+  const attachments = actions.resolveAttachments(request.attachmentIds)
+  if (attachments.length !== request.attachmentIds.length) {
+    return { kind: 'error', text: actions.t('uploadFailed') }
+  }
+
+  try {
+    const { limits } = await actions.api.capabilities(request.sessionId, request.signal)
+    if (route.kind === 'links' && route.urls.length > limits.maxProducts) {
+      return { kind: 'error', text: actions.t('submit.tooManyLinks', { count: limits.maxProducts }) }
+    }
+    if (route.kind === 'materials' && route.text !== undefined && route.text.length > limits.maxTextCharacters) {
+      return { kind: 'error', text: actions.t('submit.textTooLong', { count: limits.maxTextCharacters }) }
+    }
+
+    const files = attachments.map((attachment, index) => ({
+      file: attachment.file,
+      relativePath: complianceFilePath(attachment.file, index),
+    }))
+    const problem = complianceFileProblem(files, limits)
+    if (problem !== undefined) {
+      return { kind: 'error', text: actions.t(problem === 'duplicate'
+        ? 'fileDuplicate' : problem === 'files' ? 'tooManyFiles' : 'tooLarge') }
+    }
+
+    const ordinary = attachments.filter(isFileAttachment)
+    let serialized: { readonly attachments: readonly SubmitAttachment[] }
+    try {
+      serialized = ordinary.length === 0
+        ? { attachments: [] }
+        : await actions.serializeAttachments(ordinary.map(attachment => attachment.id))
+    } catch (error: unknown) {
+      void error
+      return { kind: 'error', text: actions.t('uploadFailed') }
+    }
+    const uploads: ComplianceUpload[] = []
+    let ordinaryIndex = 0
+    for (let index = 0; index < attachments.length; index += 1) {
+      const attachment = attachments[index]
+      const file = files[index]
+      if (attachment === undefined || file === undefined) continue
+      if (attachment.kind === 'image') {
+        uploads.push(await actions.api.upload(request.sessionId, attachment.file, file.relativePath, request.signal))
+        continue
+      }
+      const serializedAttachment = serialized.attachments[ordinaryIndex]
+      ordinaryIndex += 1
+      if (serializedAttachment?.type !== 'file') return { kind: 'error', text: actions.t('uploadFailed') }
+      uploads.push({
+        receiptId: serializedAttachment.receiptId as ComplianceUpload['receiptId'],
+        relativePath: file.relativePath,
+      })
+    }
+
+    const started = await actions.api.start(request.sessionId, { source: complianceSource(route, uploads) }, request.signal)
+    for (const id of request.attachmentIds) actions.releaseAttachment(id)
+    try { actions.openReport(started.reportId) }
+    catch (error: unknown) {
+      // The admitted report remains successful; a navigation failure must not restore consumed attachments for a duplicate retry.
+      void error
+    }
+    return { kind: 'success' }
+  } catch (error: unknown) {
+    return { kind: 'error', text: error instanceof ComplianceActionError ? error.message : actions.t('operationFailed') }
+  }
+}
