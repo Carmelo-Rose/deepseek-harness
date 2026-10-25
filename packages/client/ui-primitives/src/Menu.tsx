@@ -121,7 +121,7 @@ export function MenuItemButton({
   )
 }
 
-function ItemText({ label, tag }: { label: ReactNode, tag?: string | undefined }) {
+function ItemText({ label, tag }: { label: ReactNode; tag?: string | undefined }) {
   if (tag === undefined) return <span className={css.itemLabel}>{label}</span>
   return (
     <span className={clsx(css.itemLabel, css.itemLabelTagged)}>
