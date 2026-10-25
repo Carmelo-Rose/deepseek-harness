@@ -1,10 +1,13 @@
 - dialog "Settings":
+  - text: Settings
   - navigation:
-    - text: Settings
     - button "General"
-    - button "Shortcuts"
+    - button "Preferences"
   - button "Close"
-  - heading "Shortcuts" [level=2]
+  - heading "Preferences" [level=2]
+  - text: Answer style Concise leads with the conclusion and shortens the answer
+  - button "Answer style": Default
+  - heading "Shortcuts" [level=3]
   - paragraph: Choose which available tools stay in the composer
   - list:
     - listitem:

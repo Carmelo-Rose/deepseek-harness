@@ -90,7 +90,20 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * layer and every registrant already depends on it for `ctx.configForms`.
      */
     'settings.general.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
+    /**
+     * One personal-preference row inside the Preferences section (composer
+     * shortcuts page), above the shortcut toggles. Same contract as
+     * `settings.general.item`: options `id` and `order`, the row draws its own
+     * label, and the owner passes no props. Declared at runtime by
+     * ui-conversation's Preferences section.
+     */
+    'settings.preferences.item': { kind: 'list'; scope: 'root'; owner: SettingsPreferencesItemOwnerProps }
   }
+}
+/** Owner share of a Preferences row (the section supplies nothing). */
+export interface SettingsPreferencesItemOwnerProps {
+  /** Marker field: item owner props are intentionally empty. */
+  children?: never
 }
 /** Owner share of a General preference row (the section supplies nothing). */
 export interface SettingsGeneralItemOwnerProps {

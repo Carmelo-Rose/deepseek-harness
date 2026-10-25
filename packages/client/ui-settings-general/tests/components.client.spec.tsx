@@ -103,13 +103,14 @@ it('shows only the supported interaction preferences and keeps the accepted choi
   const form = createSnapshotStore(accepted)
   const setPreference = vi.fn().mockRejectedValue(new Error('write failed'))
   render(<InteractionPreferenceRow {...kit} t={t} usePreference={bindSnapshotSelector(form)} setPreference={setPreference} />)
-  const select = screen.getByRole('combobox', { name: 'Answer style' }) as HTMLSelectElement
-  expect(Array.from(select.options, option => option.textContent)).toEqual(['Default', 'Concise'])
-  expect(select.value).toBe('default')
-  fireEvent.change(select, { target: { value: 'concise' } })
+  const trigger = screen.getByRole('button', { name: 'Answer style' })
+  expect(trigger.textContent).toBe('Default')
+  fireEvent.click(trigger)
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Default', 'Concise'])
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Concise' }))
   expect(setPreference).toHaveBeenCalledWith('concise')
   await waitFor(() => { expect(screen.getByText(en['interactionPreference.error'])).toBeTruthy() })
-  expect(select.value).toBe('default')
+  expect(trigger.textContent).toBe('Default')
 })
 
 describe('chrome content', () => {

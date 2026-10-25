@@ -32,6 +32,7 @@ function tabFixture(
   const reset = vi.fn()
   const props = {
     usePreference: bindSnapshotSelector(preference), useTools: bindSnapshotSelector(roster), setPinned, reset, t,
+    renderSlot: () => null,
   } as ComponentProps<typeof ToolShortcutsSection>
   return { preference, roster, props, setPinned, reset }
 }
@@ -43,6 +44,16 @@ it('renders the registered roster with intent-specific accessible switch names',
   expect(screen.getByRole('switch', { name: 'Remove Image 2 from the composer' }).getAttribute('aria-checked')).toBe('true')
   expect(screen.getByRole('switch', { name: 'Pin Video to the composer' }).getAttribute('aria-checked')).toBe('false')
   expect(screen.queryByText('removed-tool')).toBeNull()
+})
+
+it('renders injected preference rows above the shortcut toggles', () => {
+  const { props } = tabFixture()
+  render(<ToolShortcutsSection {...props} renderSlot={() => <div>Answer style</div>} />)
+  expect(screen.getByRole('heading', { level: 2, name: en['shortcuts.title'] })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 3, name: en['shortcuts.toolsTitle'] })).toBeTruthy()
+  const injected = screen.getByText('Answer style')
+  const toggle = screen.getByRole('switch', { name: 'Pin Video to the composer' })
+  expect(injected.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 it('routes pin changes and restore-defaults clicks to the injected callbacks', () => {

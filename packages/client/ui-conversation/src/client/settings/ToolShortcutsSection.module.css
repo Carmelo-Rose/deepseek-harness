@@ -17,6 +17,13 @@
   font-weight: 500;
 }
 
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+}
+
 .description,
 .empty,
 .unavailable {

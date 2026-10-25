@@ -234,6 +234,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   ctx.slots.inject('settings.section', () => slots.register({
     name: 'settings.section', id: 'shortcuts', order: 5, locale: NS,
     label: () => t('shortcuts.title'),
+    children: { 'settings.preferences.item': { kind: 'list', scope: 'root' } },
     inject: (): ToolShortcutsInjected => ({
       hooks: { preference: toolPreferences.snapshot, tools: concreteConversation(ctx).composerToolRoster() },
       setPinned: (id, enabled) => { void toolPreferences.setPinned(id, enabled) },

@@ -103,8 +103,8 @@ export function apply(ctx: ClientContext): void {
       if (!await interactionPreference.set('interactionPreference', value)) throw new Error('Preference write was refused')
     },
   })
-  ctx.effect(() => ctx.configForms.whileServed(['system-prompt'], () => ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item', id: 'interaction-preference', order: 30, locale: NS,
+  ctx.effect(() => ctx.configForms.whileServed(['system-prompt'], () => ctx.slots.inject('settings.preferences.item', () => ctx.slots.register({
+    name: 'settings.preferences.item', id: 'interaction-preference', order: 10, locale: NS,
     inject: interactionPreferenceInjected,
   }, InteractionPreferenceRow))))
   // Version information follows the core preferences.

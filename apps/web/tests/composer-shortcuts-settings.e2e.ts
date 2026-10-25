@@ -18,7 +18,7 @@ const DEFAULTS = ['image2', 'image-to-prompt', 'video-to-prompt']
 async function settings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
-  await dialog.getByRole('button', { name: 'Shortcuts', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Preferences', exact: true }).click()
   await dialog.getByRole('button', { name: 'Restore defaults', exact: true }).waitFor()
   return dialog
 }
