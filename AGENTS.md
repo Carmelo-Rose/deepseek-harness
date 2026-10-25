@@ -110,6 +110,10 @@ make web|dev-web|desktop|dev-desktop|build  # the same commands; ARGS='--no-open
 
 If a required `gh`, `pnpm`, build, test, or generator command fails because the sandbox blocks credentials, network, IPC, watching, or nested `sandbox-exec`, retry unchanged with the narrowest host escalation. Require sandbox evidence; never bypass test failures or the product sandbox.
 
+### Direct checks need a user command
+
+Run `/dsh-check` only when the user message starts with it; nothing else authorizes checks. Report unverified evidence otherwise ([details](.agents/skills/dsh-pre-push-checks/SKILL.md)).
+
 ### Run relevant checks locally
 
 Before pushing, follow [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md); report only commands run. After `gh stack sync`, validate immediately; do not merge before checks pass.

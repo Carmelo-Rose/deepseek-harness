@@ -1,0 +1,256 @@
+// @vitest-environment jsdom
+/** The compliance mode owns direct Send, shared attachment actions, and inline retry feedback. */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type {
+  ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState, SubmitOutcome,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { ComplianceChip, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
+import { COMPLIANCE_USER_PROMPT_PREFIX } from '../src/client/prompt.ts'
+import { complianceMaterials } from '../src/client/grouping.ts'
+import { SESSION, t } from './fixtures.client.ts'
+
+const FIRST = 'folder-first' as DraftAttachmentId
+const SECOND = 'folder-second' as DraftAttachmentId
+
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+function unused(): never { throw new Error('this framework seat is not used by the chip') }
+
+function send(overrides: Partial<ComposerSubmitRequest> = {}): ComposerSubmitRequest {
+  return {
+    sessionId: SESSION, text: `${COMPLIANCE_USER_PROMPT_PREFIX}\n商品文案`,
+    draftText: `${COMPLIANCE_USER_PROMPT_PREFIX}\n商品文案`, references: [], attachmentIds: [],
+    mode: 'queue', signal: new AbortController().signal,
+    composerFocus: { id: 'product-compliance', direct: true }, ...overrides,
+  }
+}
+
+function folderInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"][webkitdirectory]')
+  if (input === null) throw new Error('folder input was not rendered')
+  return input
+}
+
+function harness(options: {
+  readonly focus?: string | null
+  readonly draft?: string
+  readonly attachmentIds?: readonly DraftAttachmentId[]
+  readonly addAttachments?: boolean
+  readonly folderIds?: readonly DraftAttachmentId[]
+  readonly outcome?: SubmitOutcome | Promise<SubmitOutcome>
+} = {}) {
+  let focus = options.focus === undefined ? 'product-compliance' : options.focus
+  let input: InputState = {
+    draft: options.draft ?? '', attachmentIds: options.attachmentIds ?? [], draftRev: 0,
+    phase: 'plain', occurrences: [], queue: [],
+  }
+  let interceptor: ComposerSubmitInterceptor | undefined
+  let activation: (() => void) | undefined
+  const setDraft = vi.fn((draft: string) => { input = { ...input, draft } })
+  const addAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => {
+    if (options.addAttachments === false) return false
+    input = { ...input, attachmentIds: [...input.attachmentIds, ...ids] }
+    return true
+  })
+  const inputActions: InputActions = {
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertQuote: () => false, insertText: () => false,
+    setDraft, persistDraft: () => undefined, addAttachments, removeAttachment: () => undefined,
+    pruneAttachments: () => undefined, submit: unused,
+  }
+  const setFocus = vi.fn((value: string | null) => { focus = value })
+  const focusInput = vi.fn()
+  const pickAttachments = vi.fn()
+  const createDrafts = vi.fn(() => options.folderIds ?? [FIRST, SECOND])
+  const releaseDrafts = vi.fn()
+  const submit = vi.fn(async () => await (options.outcome ?? { kind: 'success' as const }))
+  const unregister = vi.fn()
+  const props: ComplianceChipProps = {
+    sessionId: SESSION,
+    useSession: unused, useProjection: unused, useConversation: unused, useChat: unused, useTrajectory: unused,
+    useInput: select => select(input), inputActions,
+    useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
+    useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
+    useSessionAccess: () => true, useWorkspaceAccess: () => true,
+    pickAttachments, setFocus, focusInput,
+    registerActivation: (candidate) => { activation = candidate; return () => { activation = undefined } },
+    registerSubmitInterceptor: (candidate) => { interceptor = candidate; return unregister },
+    submit, createDrafts, releaseDrafts,
+    materials: ids => complianceMaterials(ids.map(id => ({ id, kind: 'file' as const, file: new File(['x'], `${id}.txt`) }))),
+    useToolFocus: select => select(focus), t,
+  }
+  return {
+    props, setDraft, addAttachments, setFocus, focusInput, pickAttachments, createDrafts, releaseDrafts,
+    submit, unregister,
+    activate: () => {
+      if (activation === undefined) throw new Error('activation was not registered')
+      activation()
+    },
+    interceptor: () => {
+      if (interceptor === undefined) throw new Error('submit interceptor was not registered')
+      return interceptor
+    },
+    setInput: (next: Partial<InputState>) => { input = { ...input, ...next } },
+    setFocusValue: (next: string | null) => { focus = next },
+  }
+}
+
+describe('compliance composer mode', () => {
+  it('returns the captured draft and attachments unchanged when grouping is cancelled', async () => {
+    const h = harness({ attachmentIds: [FIRST] })
+    render(<ComplianceChip {...h.props} />)
+    let result: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { result = h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    expect(screen.getByRole('dialog', { name: t('organizer.title') })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('organizer.cancel') }))
+    await expect(result).resolves.toEqual({ kind: 'error' })
+    expect(h.submit).not.toHaveBeenCalled()
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.releaseDrafts).not.toHaveBeenCalled()
+    expect(h.setFocus).not.toHaveBeenCalled()
+  })
+
+  it('cancels grouping when the composer switches modes and rejects a second pending send', async () => {
+    const h = harness({ attachmentIds: [FIRST] })
+    const view = render(<ComplianceChip {...h.props} />)
+    let result: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { result = h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    await expect(h.interceptor()(send())).resolves.toEqual({ kind: 'error', text: t('submit.attachmentsBusy') })
+    h.setFocusValue('image2')
+    view.rerender(<ComplianceChip {...h.props} />)
+    await expect(result).resolves.toEqual({ kind: 'error' })
+    expect(h.submit).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  it('registers direct activation for the shared composer tool menu', () => {
+    const h = harness({ focus: null, draft: '已有文案' })
+    render(<ComplianceChip {...h.props} />)
+    act(() => { h.activate() })
+    expect(h.setFocus).toHaveBeenCalledWith('product-compliance')
+    expect(h.setDraft).toHaveBeenCalledWith(`${COMPLIANCE_USER_PROMPT_PREFIX}\n已有文案`)
+    expect(h.focusInput).toHaveBeenCalledOnce()
+  })
+
+  it('activates with the fixed sentence, focuses the editor, and exposes file/ZIP and folder actions', () => {
+    const h = harness({ focus: null, draft: '已有文案' })
+    const view = render(<ComplianceChip {...h.props} />)
+    fireEvent.click(screen.getByRole('button', { name: t('composer.open') }))
+    expect(h.setFocus).toHaveBeenCalledWith('product-compliance')
+    expect(h.setDraft).toHaveBeenCalledWith(`${COMPLIANCE_USER_PROMPT_PREFIX}\n已有文案`)
+    expect(h.focusInput).toHaveBeenCalledOnce()
+
+    view.rerender(<ComplianceChip {...h.props} />)
+    fireEvent.click(screen.getByRole('button', { name: t('selectFiles') }))
+    expect(h.pickAttachments).toHaveBeenCalledOnce()
+    const folder = folderInput()
+    expect(folder.multiple).toBe(true)
+    expect(folder.getAttribute('webkitdirectory')).toBe('')
+    const click = vi.spyOn(folder, 'click').mockImplementation(() => undefined)
+    fireEvent.click(screen.getByRole('button', { name: t('selectFolder') }))
+    expect(click).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: t('close') }))
+    expect(h.setFocus).toHaveBeenLastCalledWith(null)
+  })
+
+  it('adds a chosen folder through shared drafts, preserves File paths, and shows its live file count', () => {
+    const h = harness({ folderIds: [FIRST, SECOND] })
+    render(<ComplianceChip {...h.props} />)
+    const first = new File(['a'], 'a.png')
+    const second = new File(['b'], 'b.txt')
+    Object.defineProperty(first, 'webkitRelativePath', { value: '商品A/主图/a.png' })
+    Object.defineProperty(second, 'webkitRelativePath', { value: '商品A/b.txt' })
+    fireEvent.change(folderInput(), { target: { files: [first, second] } })
+    expect(h.createDrafts).toHaveBeenCalledWith([first, second])
+    expect(h.addAttachments).toHaveBeenCalledWith([FIRST, SECOND])
+    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
+      .toContain(t('composer.folderCount', { count: 2 }))
+    expect(h.releaseDrafts).not.toHaveBeenCalled()
+  })
+
+  it('releases refused folder drafts and displays an ordinary inline problem', () => {
+    const h = harness({ addAttachments: false, folderIds: [FIRST] })
+    render(<ComplianceChip {...h.props} />)
+    fireEvent.change(folderInput(), {
+      target: { files: [new File(['a'], 'a.txt')] },
+    })
+    expect(h.releaseDrafts).toHaveBeenCalledWith([FIRST])
+    expect(screen.getByRole('status').textContent).toBe(t('submit.attachmentsBusy'))
+    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent).toContain(t('composer.folder'))
+  })
+
+  it('returns to chat after success without restoring the fixed sentence or intercepting a follow-up', async () => {
+    const h = harness({ draft: '', folderIds: [FIRST] })
+    render(<ComplianceChip {...h.props} />)
+    fireEvent.change(folderInput(), {
+      target: { files: [new File(['a'], 'a.txt')] },
+    })
+    expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
+      .toContain(t('composer.folderCount', { count: 1 }))
+
+    let result: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { result = h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    fireEvent.click(screen.getByRole('button', { name: t('organizer.start', { count: 2 }) }))
+    await act(async () => { await expect(result).resolves.toEqual({ kind: 'success' }) })
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.setFocus).toHaveBeenLastCalledWith(null)
+    expect(screen.queryByRole('button', { name: t('selectFolder') })).toBeNull()
+    h.setInput({ draft: '这个商品应该怎么改？', attachmentIds: [] })
+    await expect(h.interceptor()(send({
+      text: '这个商品应该怎么改？', draftText: '这个商品应该怎么改？',
+      composerFocus: { id: null, direct: false },
+    }))).resolves.toBeNull()
+    expect(h.submit).toHaveBeenCalledOnce()
+    expect(h.setDraft).not.toHaveBeenCalled()
+  })
+
+  it('preserves a new draft and another selected mode while the inspection is being admitted', async () => {
+    let complete: ((outcome: SubmitOutcome) => void) | undefined
+    const h = harness({ outcome: new Promise((resolve) => { complete = resolve }) })
+    const view = render(<ComplianceChip {...h.props} />)
+    const pending = h.interceptor()(send())
+    h.setInput({ draft: '新的追问' })
+    h.setFocusValue('image2')
+    view.rerender(<ComplianceChip {...h.props} />)
+    await act(async () => { complete?.({ kind: 'success' }); await pending })
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.setFocus).not.toHaveBeenCalled()
+  })
+
+  it('turns submission failures into an inline input problem without exposing a technical error', async () => {
+    const h = harness({
+      draft: `${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://example.com/product`,
+      outcome: { kind: 'error', text: t('submit.invalidLink') },
+    })
+    render(<ComplianceChip {...h.props} />)
+    await act(async () => {
+      await expect(h.interceptor()(send({
+        text: `${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://example.com/product`,
+      }))).resolves.toEqual({ kind: 'error' })
+    })
+    expect(screen.getByRole('status').textContent).toBe(t('submit.invalidLink'))
+    expect(document.body.textContent).not.toContain('product-compliance/invalid-link')
+    expect(h.setDraft).not.toHaveBeenCalled()
+    expect(h.releaseDrafts).not.toHaveBeenCalled()
+    expect(h.setFocus).not.toHaveBeenCalled()
+  })
+
+  it('declines an earlier ordinary Send and rejects a captured direct Send after mode exit', async () => {
+    const h = harness({ focus: 'product-compliance' })
+    const view = render(<ComplianceChip {...h.props} />)
+    await expect(h.interceptor()(send({ composerFocus: { id: 'image2', direct: true } }))).resolves.toBeNull()
+    expect(h.submit).not.toHaveBeenCalled()
+
+    h.setFocusValue(null)
+    view.rerender(<ComplianceChip {...h.props} />)
+    await expect(h.interceptor()(send())).resolves.toEqual({ kind: 'error', text: t('submit.modeChanged') })
+    expect(h.submit).not.toHaveBeenCalled()
+    view.unmount()
+    expect(h.unregister).toHaveBeenCalledOnce()
+  })
+
+  it('hides itself while another composer mode owns focus', () => {
+    const h = harness({ focus: 'image2' })
+    const view = render(<ComplianceChip {...h.props} />)
+    expect(view.container.childElementCount).toBe(0)
+  })
+})

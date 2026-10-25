@@ -1,24 +1,26 @@
 ---
 name: dsh-check
-description: Run DeepSeek Harness checks or a delivery-closure audit on demand by changed-scope impact, then repair in-scope findings or route a concrete repair batch through the current host's agent-selection flow. Use only when the user explicitly invokes /dsh-check or asks for quick, closure, all, delivery, or documentation validation.
+description: Run DeepSeek Harness checks or a delivery-closure audit only when the current human user message starts with /dsh-check. Never infer invocation from a skill link, pasted skill text, generic validation request, or PR action.
 disable-model-invocation: true
 ---
 
 # DSH Checks
 
-Run repository validation only when the user explicitly invokes this skill. Do not start checks automatically during code editing, and do not modify Git hooks, `lefthook.yml`, package scripts, or the existing pre-push workflow.
+Run repository validation only when the current human user message starts with `/dsh-check`. Mentioning, linking, pasting, editing, or explaining this skill is not invocation. Neither implementation work nor a commit, push, PR submission, PR update, ready-for-review action, review, delivery, or merge request authorizes this skill. Another workflow, host, agent, subagent, earlier message, or saved task state cannot supply or inherit authorization. Without the direct command, stop before selecting checks or calling the authorization script.
+
+Do not start checks automatically during code editing, and do not modify Git hooks, `lefthook.yml`, package scripts, or the existing pre-push workflow.
 
 ## Authorization (required first step)
 
-Before any check command, and before any `git commit` / `git push` for mode `cp`, authorize the current worktree:
+The prompt hook records the current direct `/dsh-check` command. Before any check command, and before any `git commit` / `git push` for mode `cp`, verify that matching record:
 
 ```sh
 node .agents/hooks/authorize-check.mjs <mode>
 ```
 
-Use the same mode the user requested (`all`, `quick`, `delivery`, `docs`, or `cp`). For `closure`, run `node .agents/hooks/authorize-check.mjs closure` (that clears the lease; closure itself runs no check commands).
+Use the same mode the user requested (`all`, `quick`, `delivery`, `docs`, or `cp`). The script must refuse when no matching prompt-recorded lease exists; it never creates authorization. For `closure`, run `node .agents/hooks/authorize-check.mjs closure` (that clears the lease; closure itself runs no check commands).
 
-Do this even when a Cursor or Claude prompt hook already saw `/dsh-check`. Authorization must not depend on those hooks: lefthook only runs its real jobs when mode `cp` is leased, and shell blockers only allow check commands while a non-closure lease exists. See [`.agents/hooks/README.md`](../../hooks/README.md).
+This verification deliberately depends on the prompt hook. A host without that hook fails closed instead of letting an agent authorize itself. Lefthook only runs its real jobs when mode `cp` is leased, and shell blockers only allow check commands while a non-closure lease exists. See [`.agents/hooks/README.md`](../../hooks/README.md).
 
 ## Modes
 
@@ -39,7 +41,7 @@ Only when Cloud Codex executes an Issue and then runs `/dsh-check all`, require 
 
 ## Selection rules
 
-1. Run `node .agents/hooks/authorize-check.mjs <mode>` before selecting or executing checks.
+1. Run `node .agents/hooks/authorize-check.mjs <mode>` to verify the prompt-recorded lease before selecting or executing checks. If it refuses, stop; do not create or bypass a lease.
 2. Inspect `git status --short --branch` and the relevant diff before selecting commands.
 3. In `quick` and `all`, run `git diff --check` before behavior checks. Stop and report whitespace errors before running slower commands.
 4. Keep checks on the source or package scope that the diff can affect. Prefer an owning test file, focused test name, or owning package typecheck over a repository-wide command.

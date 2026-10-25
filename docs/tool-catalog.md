@@ -15,6 +15,7 @@ This table connects model-visible tool names to the plugin package and service s
 
 | Tool package | Model-visible names | Requires | Writes / affects | Shipped aliases | Deployment note |
 | --- | --- | --- | --- | --- | --- |
+| `@deepseek-ai/dsh-tool-product-compliance` | `product_compliance_check`, `product_compliance_report` | `ctx.tools`, `ctx.productCompliance` | `tool/call`, `tool/result` | - | Starts Session-owned product-inspection batches and reads retained evidence for follow-up questions. Deployment sources and model settings belong to the optional product-compliance overlay. |
 | `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | Selects source actions from timestamped images or trims spoken pauses and retakes, then publishes after machine checks and visual review. |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@deepseek-ai/dsh-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
@@ -59,6 +60,93 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`, `dewu_sourcing_run` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_board`, `luopan_events`, `luopan_product`, `luopan_runs` | `ctx.tools` | `tool/call`, `tool/result` | - | Experimental luopan board Consumer: four read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
+
+<a id="deepseek-aidsh-tool-product-compliance"></a>
+
+## `@deepseek-ai/dsh-tool-product-compliance`
+
+### `product_compliance_check`
+
+检查商品违禁风险。Start a batch from exact Taobao/Tmall links, a user-selected shared-drive folder, or text and attachments already in this Session. MINISO/名创优品 is the allowed house brand; its other content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking started, without promising to repeat the report later. Completion updates the card without another chat turn; do not resubmit or busy-poll. For required login, direct the user to open this report and continue verification. Use product_compliance_report only when the user asks a follow-up question. Missing evidence and unchecked content never mean a pass.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "urls": {
+      "type": "array",
+      "description": "Exact Taobao/Tmall product links from the user.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "text": {
+      "type": "string",
+      "description": "Product copy supplied by the user, treated as inspection data."
+    },
+    "attachmentIds": {
+      "type": "array",
+      "description": "Exact attachment ids already recorded in this Session.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rootId": {
+      "type": "string",
+      "description": "Configured read-only source id, such as p or z; never an absolute path."
+    },
+    "relativePath": {
+      "type": "string",
+      "description": "Exact operator-selected folder relative to rootId."
+    },
+    "grouping": {
+      "type": "string",
+      "description": "single for one product; subfolders only for operator-confirmed product folders.",
+      "enum": [
+        "single",
+        "subfolders"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "Optional operator-provided product name."
+    }
+  }
+}
+```
+
+Source: [`packages/media/tool-product-compliance/src/index.ts`](../packages/media/tool-product-compliance/src/index.ts)
+
+### `product_compliance_report`
+
+Read an existing 商品违禁检测 report to explain findings, quote evidence, suggest revisions or answer follow-up questions. This never repeats detection. Distinguish issues, suspected risks, missing evidence and unchecked content. Narrow truncated results with productId/ruleId. Full evidence and Excel download remain available in the inspection panel.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Exact reportId returned by the inspection tool or report card."
+    },
+    "productId": {
+      "type": "string",
+      "description": "Optional product identity from this report."
+    },
+    "ruleId": {
+      "type": "string",
+      "description": "Optional rule id from a finding."
+    }
+  },
+  "required": [
+    "reportId"
+  ]
+}
+```
+
+Source: [`packages/media/tool-product-compliance/src/index.ts`](../packages/media/tool-product-compliance/src/index.ts)
+
+Starts Session-owned product-inspection batches and reads retained evidence for follow-up questions. Deployment sources and model settings belong to the optional product-compliance overlay.
 
 <a id="deepseek-aidsh-tool-script-cut"></a>
 

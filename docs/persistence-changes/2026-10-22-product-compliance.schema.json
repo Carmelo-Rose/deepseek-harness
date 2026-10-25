@@ -1,0 +1,574 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {
+      "key": "event:productCompliance/model-input",
+      "kind": "event",
+      "event": "productCompliance/model-input",
+      "surface": false,
+      "digest": "fdd5284a9862d8739149a05c9da161984c5f2e0eb3047fbac0706b3aff9408b6",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 18,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 19,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "input",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "productId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "reportId",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "images",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "phase",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "responseFormat",
+                "type": 14,
+                "optional": true
+              },
+              {
+                "name": "rulesVersion",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "system",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "thinking",
+                "type": 16,
+                "optional": true
+              },
+              {
+                "name": "userText",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "array",
+            "element": 5
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "box",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "file",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "mediaType",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "x",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "y",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "attachmentId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "bytes",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 3,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "baseUrl",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "disableThinking",
+                "type": 10,
+                "optional": true
+              },
+              {
+                "name": "maxTokens",
+                "type": 7,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "timeoutMs",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "union",
+            "types": [
+              12,
+              13
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "assess"
+          },
+          {
+            "kind": "literal",
+            "value": "recognize"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "type": 15,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "json_object"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "type",
+                "type": 17,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "disabled"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "productCompliance/model-input"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productCompliance/model-output",
+      "kind": "event",
+      "event": "productCompliance/model-output",
+      "surface": false,
+      "digest": "ba91f60a824033c63907e2bccb6390cc89e59ee404e1ac1840700cb66b641f7b",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 5,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "inputId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "productId",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "raw",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "reportId",
+                "type": 2,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": "productCompliance/model-output"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:productCompliance/report-published",
+      "kind": "event",
+      "event": "productCompliance/report-published",
+      "surface": false,
+      "digest": "fd74d2e0abb6787baa67aa439a39bffc5dbbfa26cb8076bb99671084edeae897",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 15,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 16,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "confirm",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "failedProducts",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "findings",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "issues",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "items",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "products",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "reportId",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "state",
+                "type": 13,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "array",
+            "element": 4
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "confirm",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "issues",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "productId",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 5,
+                "optional": true
+              },
+              {
+                "name": "state",
+                "type": 6,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "awaiting-user"
+          },
+          {
+            "kind": "literal",
+            "value": "completed"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "literal",
+            "value": "queued"
+          },
+          {
+            "kind": "literal",
+            "value": "running"
+          },
+          {
+            "kind": "literal",
+            "value": "cancelled"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8,
+              9,
+              11,
+              12,
+              14
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "interrupted"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "productCompliance/report-published"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}

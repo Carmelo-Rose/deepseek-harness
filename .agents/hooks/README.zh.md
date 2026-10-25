@@ -8,7 +8,7 @@
 
 | 路径 | 作用 |
 |---|---|
-| `authorize-check.mjs` | 跨 Agent CLI：写入或清除工作区检查租约 |
+| `authorize-check.mjs` | 跨 Agent CLI：确认由用户消息钩子记录的租约，或在 closure 时清除租约 |
 | `check-state.mjs` | 操作系统临时目录下的共享租约文件 |
 | `track-check-permission.mjs` | Prompt 钩子：在 `/dsh-check` 时授权，否则清除 |
 | `block-default-checks.mjs` | Shell/PreToolUse 钩子：无租约时拒绝检查命令 |
@@ -22,12 +22,12 @@
 
 Git 任务始终通过 [`lefthook.yml`](../../lefthook.yml) 调用这些脚本。
 
-## 跨 Agent 路径
+## 用户显式授权路径
 
-每次 `/dsh-check` 运行都以：
+用户消息钩子是检查租约唯一的常规写入方，并且只在当前用户消息以 `/dsh-check` 开头时写入。每次运行随后用以下命令确认对应租约：
 
 ```sh
 node .agents/hooks/authorize-check.mjs <mode>
 ```
 
-开头。Prompt 钩子仍是便利手段。授权不得依赖它们，这样没有 Cursor/Claude 钩子接线的 Agent 仍能为 `cp` 解锁 lefthook，并在存在对应钩子时满足 shell 拦截。
+CLI 不能创建租约。没有接入用户消息钩子的 Host 必须拒绝运行；Agent 不得自行调用该钩子或用其他方式制造授权。技能链接、粘贴的技能正文、泛泛的验证请求，以及提交、推送、PR、评审、交付或合并操作都不构成检查授权。

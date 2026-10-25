@@ -2,6 +2,8 @@
 
 English | [中文](media.zh.md)
 
+The optional [product inspection service](../../packages/media/product-compliance/README.md) owns `ComplianceSource`, `ComplianceStartRequest`, `ComplianceReport` and the Agent-scoped `ctx.productCompliance` methods. A direct request's optional `userText` records its original text and resolved attachments as a user message without starting a chat turn; omitting it creates no extra message. Explicit material groups assign original upload paths and copy to individual products. Reports retain recognition results for targeted retries and distinguish recoverable failures from unavailable or unsupported material; inspection excludes store headers and platform controls. It snapshots selected material, records external inspection inputs and publishes replayable report summaries; completion never injects a model notice or wakes chat. Its [tools](../../packages/media/tool-product-compliance/README.md) submit checks and read saved findings; its [Web entry](../../packages/media/ui-product-compliance/README.md) owns grouping, evidence and manual login controls. Login frames and input are transient and do not enter Session history. The checklist answers in the saved report are decided in an [Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.md).
+
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
 [`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. Its optional `includeReferenceModels` request runs four hidden reference models alongside the primary run, with GPT Image 2/2.5 interchanged against the primary (Sunburst uses Image 2); each has an independent status/image checkpoint, and regeneration restores the flag from history. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context. When a composition mounts [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy), `generate` and `retrySlot` admit the primary model, HD size, and slot count before calling the kernel; quota is spent only for committed images. Reference images spend their model quota, and Nano Banana 2 also spends the 4K quota. A composition that mounts no policy runs every option unmetered.
@@ -380,6 +382,182 @@ async upload(request: MediaUploadRequest): Promise<UploadedMedia>
 ```
 
 Source: [`packages/media/media-upload/src/index.ts`](../../packages/media/media-upload/src/index.ts)
+
+<a id="ctxproductcompliance--productcompliance"></a>
+
+### `ctx.productCompliance` — `ProductCompliance`
+
+Shared business service for direct Web interactions and model-facing tools.
+
+```ts cordis-catalog
+/**
+ * Probe configured roots on each request so a reconnected drive becomes available immediately.
+ * @param agent - receiving Agent resolved by the Gateway.
+ * @param _request - empty request.
+ * @returns source labels, current availability, and intake limits.
+ */
+@Remote('capabilities') async capabilities(agent: Agent, _request: {}): Promise<ComplianceCapabilities>
+
+/**
+ * Browse one configured read-only source.
+ * @param agent - receiving Agent.
+ * @param request - source id and relative folder.
+ * @returns directory entries without Host paths.
+ */
+@Remote('browse') async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory>
+
+/**
+ * Resolve upload authority and show the exact product grouping without invoking a model.
+ * @param agent - receiving Agent.
+ * @param request - selected source and operator-confirmed section overrides.
+ * @param signal - caller cancellation.
+ * @returns normalized products with explicit uninspected files.
+ */
+@Remote('prepare') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>
+
+/**
+ * Freeze intake and record optional direct-composer input without starting a chat turn.
+ * @param agent - receiving Agent.
+ * @param request - normalized source selection.
+ * @param signal - preadmission cancellation.
+ * @returns stable report and background job ids; completion updates the report without a model notice.
+ */
+@Remote('start') async start(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<ComplianceStarted>
+
+/**
+ * Read only a report owned by the receiving Session; optional filters do not call the model.
+ * Running rows without a live execution or admission are exposed as interrupted.
+ * @param agent - receiving Agent.
+ * @param request - report and optional product/rule selectors.
+ * @returns persisted evidence and coverage with the current execution state.
+ */
+@Remote('report') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>
+
+/**
+ * List this Session's reports without exposing another Session's existence.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns newest report summaries first.
+ */
+@Remote('list') async list(agent: Agent, _request: {}): Promise<readonly CompliancePublished[]>
+
+/**
+ * Cancel an owned batch and retain every committed result.
+ * @param agent - receiving Agent.
+ * @param request - owned report id.
+ * @returns whether a live or waiting batch was cancelled.
+ */
+@Remote('cancel') async cancel(agent: Agent, request: ComplianceReportRequest): Promise<{ cancelled: boolean }>
+
+/**
+ * Continue eligible unfinished inspection, reusing successful image recognition and retained results.
+ * @param agent - receiving Agent.
+ * @param request - report and optional product to continue.
+ * @returns the same report id and a new background execution id.
+ */
+@Remote('resume') async resume(agent: Agent, request: ComplianceResumeRequest): Promise<ComplianceStarted>
+
+/**
+ * Export a real Excel workbook from an owned report.
+ * @param agent - receiving Agent.
+ * @param request - owned report id.
+ * @returns temporary workbook bytes and a display filename.
+ */
+@Remote('exportReport') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>
+
+/**
+ * Read original evidence only after checking report and Session ownership.
+ * @param agent - receiving Agent.
+ * @param request - report and evidence asset ids.
+ * @param signal - caller cancellation.
+ * @returns immutable source bytes with their admitted media type.
+ */
+@Remote('asset') async asset( agent: Agent, request: ComplianceReportRequest & { readonly assetId: ComplianceAssetId }, signal: AbortSignal, ): Promise<{ data: Uint8Array; mediaType: string; name: string }>
+
+/**
+ * Acquire temporary control of this report's waiting browser.
+ * @param agent - receiving Agent.
+ * @param request - waiting report.
+ * @returns a short-lived control lease.
+ */
+@Remote('takeControl') async takeControl(agent: Agent, request: ComplianceReportRequest): Promise<{ controlId: ComplianceControlId }>
+
+/**
+ * Read one transient login frame; the bytes never enter attachment storage.
+ * @param agent - receiving Agent.
+ * @param request - report and live control lease.
+ * @returns temporary JPEG frame.
+ */
+@Remote('browserFrame') async browserFrame(agent: Agent, request: ComplianceControlRequest): Promise<ComplianceBrowserFrame>
+
+/**
+ * Forward one ephemeral input action without recording its contents or original errors.
+ * @param agent - receiving Agent.
+ * @param request - owned browser lease and input action.
+ * @returns acknowledgement only.
+ */
+@Remote('browserInput') async browserInput( agent: Agent, request: ComplianceControlRequest & { readonly action: ComplianceBrowserAction }, ): Promise<{ ok: true }>
+
+/**
+ * Close the operator's control lease without signing out of Taobao.
+ * @param agent - receiving Agent.
+ * @param request - owned report and lease.
+ * @returns acknowledgement only.
+ */
+@Remote('releaseControl') async releaseControl(agent: Agent, request: ComplianceControlRequest): Promise<{ ok: true }>
+
+/**
+ * Sign out of the tenant-private inspection browser after all batches release it.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns acknowledgement after the profile has been removed.
+ */
+@Remote('logout') async logout(agent: Agent, _request: {}): Promise<{ ok: true }>
+
+/**
+ * Check the Taobao browser before a batch starts, so the operator signs in first instead of failing later.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns signed-in state, or why the browser cannot be used.
+ */
+@Remote('account') async account(agent: Agent, _request: {}): Promise<ComplianceAccount>
+
+/**
+ * Open the Taobao login page under a short-lived control lease; no report is involved.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns the control lease for frames and input.
+ */
+@Remote('loginOpen') async loginOpen(agent: Agent, _request: {}): Promise<{ controlId: ComplianceControlId }>
+
+/**
+ * Read one transient login frame.
+ * @param agent - receiving Agent.
+ * @param request - live login lease.
+ * @returns temporary JPEG frame.
+ */
+@Remote('loginFrame') async loginFrame(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceBrowserFrame>
+
+/**
+ * Forward one login input action without recording its contents.
+ * @param agent - receiving Agent.
+ * @param request - live login lease and action.
+ * @returns acknowledgement only.
+ */
+@Remote('loginInput') async loginInput( agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }, ): Promise<{ ok: true }>
+
+/**
+ * Close the login window and report the resulting account state.
+ * @param agent - receiving Agent.
+ * @param request - login lease to end.
+ * @returns the account state after the window closed.
+ */
+@Remote('loginClose') async loginClose(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceAccount>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/media/product-compliance/src/index.ts`](../../packages/media/product-compliance/src/index.ts)
 
 <a id="ctxproductpipeline--productpipeline"></a>
 

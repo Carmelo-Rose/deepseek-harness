@@ -17,6 +17,9 @@ export interface ProductPackagePolicy {
  */
 export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolicy>> = {
   'packages/core/agent-tool-presentation': { category: 'optional', reason: 'Deprecated selector retained for existing executor configurations.' },
+  'packages/media/product-compliance': { category: 'optional', reason: 'Company product-inspection overlay with deployment-owned sources and model configuration.' },
+  'packages/media/tool-product-compliance': { category: 'optional', reason: 'Company product-inspection overlay with deployment-owned sources and model configuration.' },
+  'packages/media/ui-product-compliance': { category: 'optional', reason: 'Company product-inspection overlay with deployment-owned sources and model configuration.' },
   'packages/browser-use/browser-use': { category: 'optional', reason: 'Service definition used by explicitly selected browser providers.' },
   'packages/computer-use/computer-use': { category: 'optional', reason: 'Service definition used by explicitly selected computer providers.' },
   'packages/lsp/lsp': { category: 'optional', reason: 'Service definition for deployment-configured language servers.' },
