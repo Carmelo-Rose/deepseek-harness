@@ -66,11 +66,18 @@
 }
 
 .toolLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 1 1 120px;
   min-width: 0;
-  overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 18px;
+}
+
+.toolName {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .actions {

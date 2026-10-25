@@ -209,6 +209,21 @@
   white-space: nowrap;
 }
 
+.itemLabelTagged {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: visible;
+}
+
+.itemLabelText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+
 .shortcut {
   flex: none;
   margin-inline-start: auto;

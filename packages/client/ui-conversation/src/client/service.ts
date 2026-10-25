@@ -74,7 +74,7 @@ export interface IConversation {
    */
   readonly toolPlaceholder: ComposerToolPlaceholder
   /**
-   * Live {id,label} roster of the registered `conversation.input.left`
+   * Live {id,label,tag?} roster of the registered `conversation.input.left`
    * entries, for a composer-tool chip's own mode switcher. The InputBar no
    * longer hands this down as owner props, and a plugin cannot import its
    * siblings — so it reads the roster through this service instead.

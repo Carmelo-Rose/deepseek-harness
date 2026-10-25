@@ -1,0 +1,17 @@
+/* Status capsule beside a composer-tool name: smaller than `Tag` so it fits
+   the 24px chip segment, with the same info tint as the plugin manager's
+   beta tag. Weight is set here so a menu or settings row matches the chip. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+}

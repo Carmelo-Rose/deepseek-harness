@@ -35,6 +35,7 @@ export function apply(ctx: Context): void {
     const unregister = ctx.slots.register({
       name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
       label: () => t('chip.label'),
+      tag: () => t('composer.beta'),
       inject: (sessionId: SessionId) => ({
         ...ctx.conversation.composerToolChip(sessionId),
         setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },

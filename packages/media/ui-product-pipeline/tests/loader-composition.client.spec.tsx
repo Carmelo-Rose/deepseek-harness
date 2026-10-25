@@ -258,6 +258,7 @@ describe('real Loader composition', () => {
     expect(remote.mounts).toHaveBeenCalledOnce()
     expect(chipEntry.component).toBe(ProductPipelineChip)
     expect(chipEntry.options.label).toBeDefined()
+    expect(typeof chipEntry.options.tag === 'function' ? chipEntry.options.tag() : chipEntry.options.tag).toBe('实验')
     // `StoredEntry` keeps the inject factory with its declared parameters
     // erased to `never[]`, so this restates the session-scoped call the
     // registration declared; the face it returns stays erased and is checked.

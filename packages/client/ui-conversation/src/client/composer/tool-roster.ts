@@ -14,6 +14,11 @@ export interface ComposerTool {
   readonly id: string
   /** The entry's resolved list label, in the active locale. */
   readonly label: string
+  /**
+   * Localized status capsule, when the entry declared `tag`. Absent when the
+   * entry has no capsule, so callers render the name alone.
+   */
+  readonly tag?: string
 }
 
 /**
@@ -41,7 +46,9 @@ export function composerToolRoster(
     for (const entry of entries) {
       const id = entry.options.id
       if (id === undefined) continue
-      tools.push({ id, label: resolveSlotLabel(entry.options.label) ?? id })
+      const label = resolveSlotLabel(entry.options.label) ?? id
+      const tag = resolveSlotLabel(entry.options.tag)
+      tools.push(tag === undefined ? { id, label } : { id, label, tag })
     }
     snapshot = tools
     return snapshot

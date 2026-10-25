@@ -157,9 +157,10 @@ export async function apply(ctx: Context): Promise<void> {
     id: PRODUCT_PIPELINE_TOOL_ID,
     order: 40,
     locale: NS,
-    // The tool row names this entry in menus that do not mount it (overflow,
-    // and the focused chip's tool switch), so the label is required.
+    // Menus that do not mount this entry (overflow, and the focused chip's
+    // tool switch) read the label and the idle chip's status capsule from here.
     label: () => t('chip.label'),
+    tag: () => t('chip.beta'),
     store,
     inject: (sessionId: SessionId) => ({
       ...listing,

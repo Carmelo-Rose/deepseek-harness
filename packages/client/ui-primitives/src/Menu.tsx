@@ -9,6 +9,7 @@ import { isBehindModal } from './useModalLayer.ts'
 import { observeComposition } from './keyboard-composition.ts'
 import { focusWithoutRing } from './focus.ts'
 import { ShortcutKeys } from './ShortcutKeys.tsx'
+import { StatusTag } from './StatusTag.tsx'
 import { MenuSurface } from './MenuSurface.tsx'
 import css from './Menu.module.css'
 
@@ -21,6 +22,11 @@ export interface MenuItem {
   shortcut?: { keys: readonly string[]; aria?: string | undefined }
   /** Leading icon (figma .Menu_cell gap 8). */
   icon?: ReactNode
+  /**
+   * Localized status capsule beside the label. It is hidden from the
+   * accessible name, so the row stays named by `label`.
+   */
+  tag?: string
   /** Destructive row: error-colored text/icon and danger hover fill. */
   danger?: boolean
   /** Nested card opened to the right on hover/focus. */
@@ -112,6 +118,16 @@ export function MenuItemButton({
         {shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={shortcut.keys} className={css.shortcutKeys} /></span>}
       </button>
     </div>
+  )
+}
+
+function ItemText({ label, tag }: { label: ReactNode; tag?: string | undefined }) {
+  if (tag === undefined) return <span className={css.itemLabel}>{label}</span>
+  return (
+    <span className={clsx(css.itemLabel, css.itemLabelTagged)}>
+      <span className={css.itemLabelText}>{label}</span>
+      <span aria-hidden="true"><StatusTag>{tag}</StatusTag></span>
+    </span>
   )
 }
 
@@ -503,7 +519,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
           }}
         >
           {entry.icon !== undefined && <span className={css.itemIcon}>{entry.icon}</span>}
-          <span className={css.itemLabel}>{entry.label}</span>
+          <ItemText label={entry.label} tag={entry.tag} />
           {entry.shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={entry.shortcut.keys} className={css.shortcutKeys} /></span>}
           {/* Selection marker is a trailing check (figma .Menu_cell) unless the fill mode carries it. */}
           {selected && selection === 'check' && <IconCheckOutlineRegular className={css.check} />}
@@ -523,7 +539,7 @@ export function Menu({ open, anchor, items = [], children, selectedId, selectedI
                   onClick={() => { onSelect?.(sub.id); refocusAfterSelection() }}
                 >
                   {sub.icon !== undefined && <span className={css.itemIcon}>{sub.icon}</span>}
-                  <span className={css.itemLabel}>{sub.label}</span>
+                  <ItemText label={sub.label} tag={sub.tag} />
                   {sub.shortcut !== undefined && <span aria-hidden="true" className={css.shortcut}><ShortcutKeys keys={sub.shortcut.keys} className={css.shortcutKeys} /></span>}
                   {subSelected && selection === 'check' && <IconCheckOutlineRegular className={css.check} />}
                 </button>

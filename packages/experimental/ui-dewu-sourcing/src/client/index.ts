@@ -32,6 +32,7 @@ export function apply(ctx: Context): void {
     order: 42,
     locale: NS,
     label: () => t('chip.label'),
+    tag: () => t('chip.beta'),
     inject: (sessionId: SessionId): DewuSourcingChipInjected => ({
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
