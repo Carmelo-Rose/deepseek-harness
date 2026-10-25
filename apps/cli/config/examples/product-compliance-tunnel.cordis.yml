@@ -1,0 +1,8 @@
+# Mount in exactly one long-running management Host, without the ordinary product-compliance overlay.
+- insert:
+    - id: product-compliance-tunnel
+      name: '@deepseek-ai/dsh-product-compliance'
+      config:
+        browserTunnelListenPort: !!js Number(process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_PORT)
+        browserAllowFakeIp: !!js process.env.PRODUCT_COMPLIANCE_ALLOW_FAKE_IP === '1'
+        browserDnsServers: !!js "process.env.PRODUCT_COMPLIANCE_DNS_SERVERS ? process.env.PRODUCT_COMPLIANCE_DNS_SERVERS.split(',').map(value => value.trim()) : []"

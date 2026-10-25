@@ -19,7 +19,7 @@ import { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
 import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
 import { unsupportedModel, createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
+import { installSessionReadTestServices, testBlankOf, testSessionPersistence } from './test-remote.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -109,7 +109,7 @@ async function commandHarness(
     currentSelection: () => ({ provider: 'fixture', model: 'fixture-model' }),
     saveSelection: () => Promise.resolve(),
   } as never)
-  const agents = new ApiSessionAgentController(ctx)
+  const agents = new ApiSessionAgentController(ctx, testBlankOf(ctx))
   const resolveAgent = vi.spyOn(agents, 'resolveAgent').mockImplementation(id => Promise.resolve(id === agent.id
     ? { agent }
     : { error: new RemoteError('session/not-found', 'missing', { sessionId: id }) }))

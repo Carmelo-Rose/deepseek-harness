@@ -16,7 +16,7 @@ import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,
 } from '../src/agent.ts'
-import { installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
+import { installSessionReadTestServices, testBlankOf, testSessionPersistence } from './test-remote.ts'
 
 const roots: Context[] = []
 
@@ -41,7 +41,7 @@ async function harness(): Promise<{ ctx: Context; agents: ApiSessionAgentControl
     currentSelection: () => ({ provider: 'fixture', model: 'fixture-model' }),
     saveSelection: () => Promise.resolve(),
   } as never)
-  const agents = new ApiSessionAgentController(ctx)
+  const agents = new ApiSessionAgentController(ctx, testBlankOf(ctx))
   agents.initialize()
   return { ctx, agents }
 }

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/native-taobao-browser/guide.md
+/:
+  en: 8760fe3ea0d80e97
+  zh: f6bed7f35eeb4b6a
+/shared-taobao-chrome-requires-a-connect-proxy:
+  en: 41f62ae0ab6b42f7
+  zh: 6cc71b5e15fa6346
+/shared-taobao-chrome-requires-a-connect-proxy/change:
+  en: bf37a68fd5904fe8
+  zh: 45f191f63314448a
+/shared-taobao-chrome-requires-a-connect-proxy/migration:
+  en: 2ff77076b3e7137a
+  zh: 7fc53037af068e5d

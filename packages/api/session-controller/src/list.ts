@@ -6,11 +6,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { ImageAttachmentLimits } from '@deepseek-ai/dsh-attachment'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
-import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
+import type { ProjectionHandle, ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
+import { isSessionListActivity } from './activity.ts'
 import {
   SESSION_SEARCH_RESULT_LIMIT,
   SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS,
@@ -38,28 +39,6 @@ const imageLimitsSchema = z.object({
   mediaTypes: z.array(z.string()),
 }) as unknown as z.ZodType<ImageAttachmentLimits>
 
-/** True when one committed event starts an Image2 generation job. */
-function isImage2JobStart(event: SessionEvent): boolean {
-  return event.type.startsWith('image2/job-start')
-}
-
-/** Direct video checkpoints publish chat artifacts without model Turns. */
-function isVideoGeneration(event: SessionEvent): boolean {
-  return event.type.startsWith('video/generation')
-}
-
-/**
- * True when one committed event publishes a luopan report card. Report
- * Sessions run without the model, so no `user/message` ever marks them
- * active; the card itself is their activity, exactly like an Image2 job
- * start. Compared with `startsWith` for the same reason as above: the owning
- * package's SessionEventMap merge is not part of this compilation, so a
- * literal comparison would narrow against a type this package cannot see.
- */
-function isLuopanReportPublished(event: SessionEvent): boolean {
-  return event.type.startsWith('luopan/report-published')
-}
-
 /**
  * Advance the Session-list metadata projection by one committed event.
  * @param state - metadata before the event.
@@ -70,11 +49,9 @@ export function applySessionListMetadata(
   state: SessionListMetadata,
   event: SessionEvent,
 ): SessionListMetadata {
-  const activity = isImage2JobStart(event) || isLuopanReportPublished(event) || isVideoGeneration(event)
-  const blank = state.blank && event.type !== 'turn/start' && !activity
-  const lastPromptAt = activity || (event.type === 'user/message' && event.data.source.kind === 'user')
-    ? event.time
-    : state.lastPromptAt
+  const activity = isSessionListActivity(event)
+  const blank = state.blank && !activity
+  const lastPromptAt = activity && event.type !== 'turn/start' ? event.time : state.lastPromptAt
   return blank === state.blank && lastPromptAt === state.lastPromptAt
     ? state
     : { blank, lastPromptAt }
@@ -99,6 +76,8 @@ export function truncateUnicodeCodePoints(value: string, maximum: number): strin
 
 /** Owns list projection registration, bounded cold summaries, and authorized search. */
 export class ApiSessionList {
+  private sessionListMetadata!: ProjectionHandle<SessionListMetadata>
+
   /**
    * @param ctx - Host context carrying Session, query, persistence, and projection services.
    * @param workSliceMs - Resolved positive integral list-work budget in milliseconds.
@@ -110,13 +89,13 @@ export class ApiSessionList {
    * @returns when all required registrations are ready.
    */
   async initialize(): Promise<void> {
-    await this.ctx.sessionProjections.register<'sessionListMetadata', SessionListMetadata>({
+    this.sessionListMetadata = await this.ctx.sessionProjections.register<'sessionListMetadata', SessionListMetadata>({
       key: 'sessionListMetadata',
       stateSchema: sessionListMetadataSchema,
       init: () => ({ blank: true, lastPromptAt: null }),
       apply: applySessionListMetadata,
       wire: { viewSchema: sessionListMetadataSchema, view: state => state },
-      stateVersion: 1,
+      stateVersion: 2,
     })
     await this.ctx.sessionProjections.register<'imageLimits', null>({
       key: 'imageLimits',
@@ -130,6 +109,15 @@ export class ApiSessionList {
       },
       stateVersion: 1,
     })
+  }
+
+  /**
+   * Whether the folded prefix contains no turn, human prompt, or standalone activity.
+   * @param session - attached Session whose list metadata is current.
+   * @returns whether listing and blank-Session reuse treat this Session as blank.
+   */
+  isBlank(session: Session): boolean {
+    return this.sessionListMetadata.stateOf(session).blank
   }
 
   /**

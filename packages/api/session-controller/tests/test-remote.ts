@@ -9,7 +9,7 @@ import type {
   AttachmentAdmissionPart,
   ImageAttachmentLimits,
 } from '@deepseek-ai/dsh-attachment'
-import type { SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionProjectionsValue } from '../src/types.ts'
 import {
   SessionPersistenceNotFoundError,
@@ -232,6 +232,18 @@ class TestSessionQuery extends SessionQueryEngine {
 export function installSessionReadTestServices(ctx: Context): void {
   if (ctx.get('sessionProjections') === undefined) new SessionProjectionRegistry(ctx)
   if (ctx.get('sessionQuery') === undefined) new TestSessionQuery(ctx)
+}
+
+/**
+ * Blank predicate for controller harnesses that omit the Session list service.
+ * @param ctx - test context carrying the Agent registry.
+ * @returns whether the Session's turn boundary has no started turn.
+ */
+export function testBlankOf(ctx: Context): (session: Session) => boolean {
+  return (session) => {
+    const boundary = ctx.get('agents')?.turnBoundaryOf(session)
+    return boundary === undefined || (boundary.openTurnStartSeq === null && boundary.lastTurn === 0)
+  }
 }
 
 async function installControllers(

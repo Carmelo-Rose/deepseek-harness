@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for product-compliance.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/user/guide/product-compliance.md
+/check-product-content:
+  en: bf2955e34b9095c9
+  zh: 9e8afa4aea7f6a91
+/check-product-content/submit-from-the-composer:
+  en: aadb691197040a8f
+  zh: 18688739293608ba
+/check-product-content/review-the-result:
+  en: 32b0f8766429fba3
+  zh: 5da71e4b352debef
+/check-product-content/enable-the-plugin:
+  en: 44ed620eb6c6aaf1
+  zh: 015a8228b427c47a

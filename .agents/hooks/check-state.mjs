@@ -60,6 +60,7 @@ export function readState(root) {
     typeof parsed !== 'object'
     || parsed === null
     || parsed.root !== root
+    || parsed.source !== 'user-prompt'
     || typeof parsed.mode !== 'string'
     || !VALID_MODES.has(parsed.mode)
     || typeof parsed.token !== 'string'
@@ -90,6 +91,7 @@ export function writeState(root, mode) {
     path,
     `${JSON.stringify({
       root,
+      source: 'user-prompt',
       mode,
       token: randomUUID() + randomUUID(),
       expiresAt: Date.now() + STATE_TTL_MS,

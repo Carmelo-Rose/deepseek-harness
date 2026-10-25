@@ -193,6 +193,11 @@ export interface JobSpec {
   /** Creating tool invocation, retained in the durable lifecycle records. */
   toolCall?: JobToolCall
   /**
+   * Set false to suppress a process-local `dsh-tool-jobs` notice; true or
+   * omission enables it. External providers keep their durable notice policy.
+   */
+  notifyOnCompletion?: boolean
+  /**
    * Optional UTF-8 byte cap for each complete model-facing completion notice or
    * output read, including controller status metadata. Independent of ring
    * retention: it bounds the consuming model surface, never observers.
