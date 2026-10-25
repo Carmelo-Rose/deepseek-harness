@@ -74,7 +74,7 @@ The composer uses a minimum 16px draft font on coarse-pointer devices to avoid f
 
 The composer measures its expanded control groups after size, content, visibility, or font-loading changes. If they cannot share a line, the row sets `--dsh-composer-model-text-display: none` and `--dsh-composer-model-icon-display: block` for the model seat; their defaults are `block` and `none`. Wrapping remains available if even the icon cannot fit. Composer tools occupy one shortcut row; pinned tools that do not fit and unpinned tools open from **More**. A focused unpinned tool stays visible until its mode exits, and overflowed tools remain mounted.
 
-Composer pins persist as the Host-backed Conversation setting `pinnedToolIds`. The Web composition supplies the defaults `image2`, `image-to-prompt`, and `video-to-prompt`; users change them at **Settings → Shortcuts**, and Restore defaults removes the saved override. Composer, More, and Shortcuts list only currently mounted, tenant-authorized tools; saved IDs remain in `pinnedToolIds` while their tools are unavailable.
+Composer pins persist as the Host-backed Conversation setting `pinnedToolIds`. The Web composition supplies the defaults `image2`, `image-to-prompt`, and `video-to-prompt`; users change them at **Settings → Preferences**, under the **Shortcuts** heading, and Restore defaults removes the saved override. The Preferences section also renders rows registered into `settings.preferences.item` above the shortcut toggles. Composer, More, and Shortcuts list only currently mounted, tenant-authorized tools; saved IDs remain in `pinnedToolIds` while their tools are unavailable.
 
 The context meter follows the [statistics-control radius](../../../docs/ui-radius.md#radius-scale).
 

@@ -74,7 +74,7 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 
 控件组的尺寸、内容、可见性或字体加载状态变化后，composer 测量展开状态下的控件组。若无法排在同一行，控制栏为模型位设置 `--dsh-composer-model-text-display: none` 和 `--dsh-composer-model-icon-display: block`；两者默认值分别为 `block` 和 `none`。若连图标也放不下，仍允许换行。composer 工具占据一行快捷入口；未能放入的已固定工具和未固定工具可从**更多**菜单打开。已聚焦的未固定工具会保持显示，直到退出该模式；溢出的工具仍保持挂载。
 
-快捷入口保存为 Host 侧的 Conversation 设置 `pinnedToolIds`。Web 组合提供默认值 `image2`、`image-to-prompt` 和 `video-to-prompt`；用户可在**设置 → 快捷入口**中修改，恢复默认会移除已保存的覆盖值。输入框、更多菜单和快捷入口设置只列出当前已挂载且租户已授权的工具；工具不可用时，已保存的 ID 仍保留在 `pinnedToolIds` 中。
+快捷入口保存为 Host 侧的 Conversation 设置 `pinnedToolIds`。Web 组合提供默认值 `image2`、`image-to-prompt` 和 `video-to-prompt`；用户可在**设置 → 个人偏好**的**快捷入口**标题下修改，恢复默认会移除已保存的覆盖值。该分区还会在快捷入口开关上方渲染注册进 `settings.preferences.item` 的行。输入框、更多菜单和快捷入口设置只列出当前已挂载且租户已授权的工具；工具不可用时，已保存的 ID 仍保留在 `pinnedToolIds` 中。
 
 上下文占用率入口遵循[统计控件圆角规则](../../../docs/ui-radius.zh.md#radius-scale)。
 
