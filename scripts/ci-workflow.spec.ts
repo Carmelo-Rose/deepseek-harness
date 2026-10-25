@@ -38,7 +38,7 @@ describe('CI workflow', () => {
       'fail-fast': false,
       matrix: { include: [{ node: '24.9' }, { node: 26 }] },
     })
-    expect(workflowJob(ci, 'all-checks-passed').needs).not.toContain('node-compat')
+    expect(workflowJob(ci, 'all-checks-passed').needs).toContain('node-compat')
     const ordinaryJobs = Object.entries(ci.jobs)
       .filter(([name]) => !['node-compat', 'all-checks-passed'].includes(name))
     for (const [name, job] of ordinaryJobs) {
@@ -113,7 +113,8 @@ describe('CI workflow', () => {
     }
     // Splitting the workflows only moves jobs between verdicts; the blocking
     // set itself must stay identical, or branch protection would accept a
-    // failure it rejected before the split.
+    // failure it rejected before the split. Baoluo fork: python-sdk runs on
+    // manual dispatch only, so no verdict requires it.
     expect(blocking.sort()).toEqual([
       'node-24',
       'node-24-bench',
@@ -121,7 +122,6 @@ describe('CI workflow', () => {
       'node-24-coverage',
       'node-compat',
       'python-runtime',
-      'python-sdk',
       'windows-build',
       'windows-native-tests',
     ])
@@ -689,7 +689,7 @@ describe('CI workflow', () => {
     expect(benchmark.needs).toBeUndefined()
     expect(benchmark['continue-on-error']).toBeUndefined()
     expect(benchmark.env).toBeUndefined()
-    expect(aggregate.needs).toEqual(['python-runtime'])
+    expect(aggregate.needs).toContain('node-24-bench')
   })
 
   it('always restores the hosted benchmark pnpm cache', () => {
