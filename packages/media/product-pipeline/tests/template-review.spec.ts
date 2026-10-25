@@ -101,6 +101,33 @@ it('reuses the latest generated sample across a manifest-only revision without r
   expect(external.resume).not.toHaveBeenCalled()
 })
 
+it('reuses a generated sample when a later matching failure exists', async () => {
+  const f = await fixture()
+  const external = vendor()
+  await f.ledger.vendor(external, context).generate(request).result
+  const [campaignKey, campaign] = [...f.table.entries()][0]!
+  const sample = Object.values(campaign.samples)[0]!
+  await f.table.put(campaignKey, {
+    ...campaign,
+    samples: {
+      ...campaign.samples,
+      ['f'.repeat(64)]: {
+        ...sample,
+        manifestHash: 'e'.repeat(64),
+        state: 'failed',
+        reason: 'later collection failed',
+        result: undefined,
+      },
+    },
+  })
+
+  const revised = { ...context, manifestHash: '9'.repeat(64) }
+  expect(await f.ledger.vendor(external, revised).generate(request).result).toEqual(success)
+  expect(Object.keys(f.table.get(campaignKey)?.samples ?? {})).toHaveLength(2)
+  expect(external.generate).toHaveBeenCalledTimes(1)
+  expect(external.resume).not.toHaveBeenCalled()
+})
+
 it('atomically caps concurrent distinct samples at 18 including four historical submissions', async () => {
   const f = await fixture()
   const external = vendor()

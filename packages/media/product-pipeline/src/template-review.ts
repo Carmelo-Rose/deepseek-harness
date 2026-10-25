@@ -200,10 +200,15 @@ export class TemplateReviewLedger {
     const current = this.domain.table('campaigns').get(this.campaignKey)
     if (current === undefined) throw new ProductPipelineStateFailure('template review campaign lookup', new Error('initialized campaign is absent'))
     let latestMatchingKey: string | undefined
+    let latestGeneratedMatchingKey: string | undefined
     for (const [storedKey, sample] of Object.entries(current.samples)) {
-      if (matchesSampleIntent(sample, context, requestHash)) latestMatchingKey = storedKey
+      if (!matchesSampleIntent(sample, context, requestHash)) continue
+      latestMatchingKey = storedKey
+      if (sample.state === 'generated') latestGeneratedMatchingKey = storedKey
     }
-    const sampleKey = current.samples[requestedSampleKey] === undefined ? latestMatchingKey ?? requestedSampleKey : requestedSampleKey
+    const sampleKey = current.samples[requestedSampleKey] === undefined
+      ? latestGeneratedMatchingKey ?? latestMatchingKey ?? requestedSampleKey
+      : requestedSampleKey
     const runningKey = hash([context.workflowId, context.sourceHashes, context.sampleKey, requestHash])
     if (this.running.has(runningKey)) throw new TemplateReviewFailure('sample-busy', 'this template sample is already running; wait for its original run')
     this.running.add(runningKey)

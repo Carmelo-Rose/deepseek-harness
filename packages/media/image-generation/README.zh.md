@@ -44,7 +44,7 @@ kind: "package-reference"
 
 对于 `async` 厂商响应，`options.onTaskAccepted({ slotIndex, taskId, model, deadline })` 必须等消费方持久写入完成后才兑现，内核随后才开始轮询或下载。检查点写入拒绝时，该槽以 `errorCode: 'task-checkpoint-failed'` 结束，并保留任务 ID。取结果失败也会保留 ID；附件成功提交后才清除。进程重启后，`resume({ taskId, model }, { deadline })` 会按原有的绝对 epoch 毫秒截止时间收集同一个任务。原截止时间已过时，可以通过一次有界结果查询收取供应商已返回的图片；查询和图片下载使用新的配置时限。若仍处理中或查询结果不确定，则保留任务 ID 并失败，不再轮询。省略 `deadline` 时使用配置的整轮预算。
 
-结果查询返回 HTTP 401/403，不能据此认定已接单任务失败。内核持续有限轮询至原时限，每次查询重新解析配置的凭据，因此修复查询凭据后可以恢复同一任务，不提交新请求。到时限仍被拒绝鉴权时，该槽保留任务 ID 并返回 `errorCode: 'query-auth-failed'`；消费方必须报告结果尚未确认并保留恢复状态。只有成功查询明确返回 `status: 'failed'` 才使用 `vendor-task-failed`。
+结果查询返回 HTTP 401/403，不能据此认定已接单任务失败。原时限内，内核会持续有限轮询，并在每次查询时重新解析配置的凭据。原时限过后， `resume` 只进行一次有界结果查询；若返回 401/403，本次调用会以 `errorCode: 'query-auth-failed'` 结束并保留任务 ID。消费方可以修复凭据后再次调用 `resume`，不提交新任务。查询时限结束且收到 401/403 的槽位会保留任务 ID，并返回 `errorCode: 'query-auth-failed'`；消费方必须报告结果尚未确认并保留恢复状态。只有成功查询明确返回 `status: 'failed'` 才使用 `vendor-task-failed`。
 
 异步提交的响应丢失，或响应没有可用图片及任务 ID 时，以 `errorCode: 'submission-outcome-unknown'` 结算，不自动重新提交。消费方负责明确报告并决定是否手动重试，因为是否接单和计费尚不明确。准入和请求校验失败仍在提交前拒绝兑现。其他稳定错误码区分厂商请求拒绝、已接受任务失败、截止时间耗尽及保存失败。
 
