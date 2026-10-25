@@ -161,8 +161,11 @@ export class EntitlementPolicyService extends Service {
     // Intl throws RangeError here rather than at the first quota read.
     localDay(config.resetTimezone, Date.now())
     this.resetTimezone = config.resetTimezone
+  }
 
-    ctx.sessionProjections.register({
+  /** Open atomic metering and import legacy usage once without modifying its domain. */
+  protected async [Service.init](): Promise<void> {
+    await this.ctx.sessionProjections.register({
       key: 'entitlements',
       stateVersion: 1,
       stateSchema: zod.null(),
@@ -176,10 +179,6 @@ export class EntitlementPolicyService extends Service {
         view: () => this.wireView(),
       },
     })
-  }
-
-  /** Open atomic metering and import legacy usage once without modifying its domain. */
-  protected async [Service.init](): Promise<void> {
     const domain = await this.ctx.storageDomain.open(entitlementMeteringDomainSpec)
     this.ctx.effect(() => async () => {
       this.disposing = true
