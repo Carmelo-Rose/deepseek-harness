@@ -49,21 +49,26 @@ function evaluateCondition(expression: string, cancelled: boolean, results: stri
   }, { timeout: 1000 }) as boolean
 }
 
-const verdicts = [['ci.yml', 'all-checks-passed'], ['ci-windows.yml', 'windows-checks-passed'], ['ci-python.yml', 'python-checks-passed']] as const
+const verdicts = [
+  ['ci.yml', 'all-checks-passed', false],
+  ['ci-windows.yml', 'windows-checks-passed', false],
+  ['ci-python.yml', 'python-checks-passed', true],
+] as const
 
 describe('master-only platform scheduling', () => {
-  it.each(verdicts.flatMap(([file, job]) => ['success', 'failure', 'skipped', 'cancelled'].map(result => [file, job, result] as const)))(
-    '%s %s reports %s dependencies in active runs but never starts a cancelled-run verdict', (file, job, result) => {
+  it.each(verdicts.flatMap(([file, job, pullRequest]) => ['success', 'failure', 'skipped', 'cancelled'].map(result => [file, job, result, pullRequest] as const)))(
+    '%s %s reports %s dependencies in active runs but never starts a cancelled-run verdict', (file, job, result, pullRequest) => {
       const aggregate = workflow(file).jobs[job]!
       const results = aggregate.needs!.map(() => 'success')
       results[0] = result
       const condition = aggregate.if as string
       // A status function prevents Actions from implicitly gating on success().
       expect(condition).toContain('!cancelled()')
-      expect(evaluateCondition(condition, false, results)).toBe(true)
+      // The fork runs Linux and Windows checks only on manual dispatch; CI Python also gates pull requests.
+      expect(evaluateCondition(condition, false, results, 'workflow_dispatch')).toBe(true)
+      expect(evaluateCondition(condition, false, results, 'pull_request')).toBe(pullRequest)
       expect(evaluateCondition(condition, true, results)).toBe(false)
       expect(evaluateCondition(condition, false, results, 'push')).toBe(false)
-      expect(evaluateCondition(condition, false, results, 'workflow_dispatch')).toBe(true)
       const failureStep = aggregate.steps!.find(step => step.name === 'Fail if any needed job did not succeed')!
       expect(evaluateCondition(failureStep.if!, false, results)).toBe(result !== 'success')
       expect(failureStep.run).toContain('exit 1')

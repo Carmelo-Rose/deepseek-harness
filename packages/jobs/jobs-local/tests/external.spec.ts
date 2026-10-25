@@ -7,6 +7,7 @@ import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { JobEvent } from '@deepseek-ai/dsh-jobs'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { bindScopeParent, createScope, scopeOf } from '@deepseek-ai/dsh-scope'
 import { externalProvider } from './external-provider.ts'
 
@@ -16,6 +17,7 @@ afterEach(async () => { await Promise.all(contexts.splice(0).map(ctx => ctx.fibe
 async function setup(maxConcurrentJobsPerOwner?: number) {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalJobRegistry, maxConcurrentJobsPerOwner === undefined ? {} : { maxConcurrentJobsPerOwner })
   ctx.jobs.attachController('durable-test')
