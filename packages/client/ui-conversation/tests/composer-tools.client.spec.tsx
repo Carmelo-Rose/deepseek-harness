@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useCallback, useEffect } from 'react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -59,11 +59,11 @@ function Chip({ id, registerActivation, activate, counts }: {
   return <button type="button" data-chip={id} onClick={onActivate}>{id} chip</button>
 }
 
-function fixture() {
-  const tools = createSnapshotStore<readonly ComposerTool[]>([
-    { id: 'alpha', label: 'Alpha' },
-    { id: 'beta', label: 'Beta' },
-  ])
+function fixture(roster: readonly ComposerTool[] = [
+  { id: 'alpha', label: 'Alpha' },
+  { id: 'beta', label: 'Beta' },
+]) {
+  const tools = createSnapshotStore(roster)
   const preference = createSnapshotStore<ToolPreferencesSnapshot>({
     ids: ['alpha', 'beta'], status: 'ready', writable: true, busy: false,
   })
@@ -127,4 +127,19 @@ it('does not reopen More when width returns to overflow after all chips fit', ()
   act(() => { layout.update?.(['alpha']) })
   expect(view.container.querySelector('[data-tools-more]')?.hasAttribute('hidden')).toBe(false)
   expect(screen.queryByRole('menuitem', { name: 'Beta' })).toBeNull()
+})
+
+it('shows a composer-tool tag in More and leaves untagged tools unlabeled', () => {
+  layout.visible = []
+  const { props } = fixture([
+    { id: 'alpha', label: 'Alpha' },
+    { id: 'beta', label: 'Beta', tag: '实验' },
+  ])
+  render(<ComposerTools {...props} />)
+
+  fireEvent.click(screen.getByRole('button', { name: 'shortcuts.more' }))
+  const beta = screen.getByRole('menuitem', { name: 'Beta' })
+  const alpha = screen.getByRole('menuitem', { name: 'Alpha' })
+  expect(within(beta).getByText('实验')).toBeTruthy()
+  expect(within(alpha).queryByText('实验')).toBeNull()
 })

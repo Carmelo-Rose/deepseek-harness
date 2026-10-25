@@ -121,6 +121,7 @@ describe('real Loader composition', () => {
     const chip = entry(ctx)
     expect(chip.component).toBe(DewuSourcingChip)
     expect(typeof chip.options.label === 'function' ? chip.options.label() : chip.options.label).toBe('1688 筛款')
+    expect(typeof chip.options.tag === 'function' ? chip.options.tag() : chip.options.tag).toBe('实验')
     const face = (chip.inject as (sessionId: string) => { setFocus: (id: string | null) => void })('session-1')
     face.setFocus('dewu-sourcing')
     expect(setToolFocus).toHaveBeenCalledWith('session-1', 'dewu-sourcing')

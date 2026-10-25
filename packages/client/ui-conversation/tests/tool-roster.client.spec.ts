@@ -50,3 +50,21 @@ it('refreshes localized names and removes withdrawn tools without changing a sta
   expect(roster.getSnapshot()).toEqual([])
   unsubscribe()
 })
+
+it('carries a localized status tag and omits it when the entry declares none', async () => {
+  const { slots, locale, roster } = await fixture()
+  slots.register({
+    name: 'conversation.input.left', id: 'video', order: 20,
+    label: 'Video', tag: () => locale.getSnapshot().active === 'en' ? 'Beta' : '实验',
+  }, () => null)
+  slots.register({ name: 'conversation.input.left', id: 'image', order: 10, label: 'Image' }, () => null)
+  expect(roster.getSnapshot()).toEqual([
+    { id: 'image', label: 'Image' },
+    { id: 'video', label: 'Video', tag: 'Beta' },
+  ])
+  locale.set({ active: 'zh', locales: [], revision: 1 })
+  expect(roster.getSnapshot()).toEqual([
+    { id: 'image', label: 'Image' },
+    { id: 'video', label: 'Video', tag: '实验' },
+  ])
+})

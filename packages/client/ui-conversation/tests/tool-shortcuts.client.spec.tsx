@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ComponentProps } from 'react'
@@ -66,6 +66,20 @@ it.each([
   expect(screen.getByRole('button', { name: en['shortcuts.restoreDefaults'] }).hasAttribute('disabled')).toBe(true)
   if (status === 'loading') expect(screen.getByRole('status', { name: en['shortcuts.loading'] })).toBeTruthy()
   if (status === 'unavailable') expect(screen.getByRole('alert').textContent).toBe(en['shortcuts.unavailable'])
+})
+
+it('shows a composer-tool tag beside the settings name and leaves untagged tools unlabeled', () => {
+  const { props } = tabFixture(undefined, [
+    { id: 'image2', label: 'Image 2' },
+    { id: 'video2', label: 'Video', tag: 'Beta' },
+  ])
+  render(<ToolShortcutsSection {...props} />)
+  const video = screen.getByText('Video').closest('li')
+  const image = screen.getByText('Image 2').closest('li')
+  if (video === null || image === null) throw new Error('expected a settings row for each tool')
+  expect(within(video).getByText('Beta')).toBeTruthy()
+  expect(within(image).queryByText('Beta')).toBeNull()
+  expect(screen.getByRole('switch', { name: 'Pin Video to the composer' })).toBeTruthy()
 })
 
 it('shows the registered-tools empty state', () => {

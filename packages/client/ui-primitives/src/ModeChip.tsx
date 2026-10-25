@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import { Menu, type MenuEntry } from './Menu.tsx'
+import { StatusTag } from './StatusTag.tsx'
 import css from './ModeChip.module.css'
 
 /**
@@ -87,7 +88,7 @@ function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disab
     >
       {icon !== undefined && <span className={css.icon}>{icon}</span>}
       {children !== undefined && <span className={css.text}>{children}</span>}
-      {tag !== undefined && <span className={css.tag}>{tag}</span>}
+      {tag !== undefined && <StatusTag>{tag}</StatusTag>}
       {menu && <IconChevronDownOutlineRegular className={clsx(css.chevron, expanded && css.chevronOpen)} />}
     </button>
   )

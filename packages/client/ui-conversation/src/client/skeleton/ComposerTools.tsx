@@ -67,7 +67,11 @@ export function ComposerTools({ renderSlot, pickAttachments, useTools, usePrefer
       pinned={preference.ids.includes(tool.id)} focused={focusedId === tool.id} />)}
     <span className={css.more} data-tools-more>
       <Menu open={open && remaining.length > 0} portal side="top"
-        items={remaining.map(tool => ({ id: tool.id, label: tool.label }))}
+        items={remaining.map(tool => ({
+          id: tool.id,
+          label: tool.label,
+          ...(tool.tag === undefined ? {} : { tag: tool.tag }),
+        }))}
         onClose={() => { setOpen(false) }}
         onSelect={(id) => {
           setOpen(false)

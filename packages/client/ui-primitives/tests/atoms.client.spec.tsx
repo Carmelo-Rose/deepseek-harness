@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createRef, useState } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Button, ConnectionIndicator, Input, Menu, MenuItemButton, Modal, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
 import { POINTER_GRACE_MS } from '../src/pointer-grace.ts'
@@ -502,6 +502,24 @@ describe('Menu', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('draws a status tag beside a menu label without renaming the row', () => {
+    render(
+      <Menu
+        open
+        anchor={<span>trigger</span>}
+        items={[
+          { id: 'plain', label: 'Plain' },
+          { id: 'beta', label: 'Beta', tag: '实验' },
+        ]}
+        onSelect={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    const beta = screen.getByRole('menuitem', { name: 'Beta' })
+    expect(within(beta).getByText('实验')).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Plain' }).querySelector('[data-status-tag]')).toBeNull()
   })
 
   it('a list click does not bubble to the anchor row (portal synthetic-event path)', () => {

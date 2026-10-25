@@ -1,6 +1,6 @@
 /** User settings for pinned composer shortcuts. */
 
-import { Button, StateDot, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, StateDot, StatusTag, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComposerTool } from '../contract/composer-tools.ts'
@@ -55,7 +55,10 @@ export function ToolShortcutsSection({ usePreference, useTools, setPinned, reset
             const pinned = preference.ids.includes(tool.id)
             return (
               <li key={tool.id} className={css.tool}>
-                <span className={css.toolLabel}>{tool.label}</span>
+                <span className={css.toolLabel}>
+                  <span className={css.toolName}>{tool.label}</span>
+                  {tool.tag !== undefined && <StatusTag>{tool.tag}</StatusTag>}
+                </span>
                 <Switch
                   checked={pinned}
                   label={t(pinned ? 'shortcuts.unpin' : 'shortcuts.pin', { label: tool.label })}
