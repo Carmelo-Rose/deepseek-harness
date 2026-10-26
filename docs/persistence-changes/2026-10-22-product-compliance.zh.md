@@ -9,7 +9,7 @@ kind: persistence-change
 
 ## 概述
 
-新增商品检测请求与响应审计事件及报告摘要事件，并记录 JSON 对象响应模式、审计输入中可选的关闭思考标记、可选的批次计数与原因，以及可选的逐商品名称、生命周期状态、要改数、需确认数和失败原因。
+新增商品检查请求、响应审计事件和报告摘要事件，包括 JSON 对象响应格式、审计输入上的可选 thinking 关闭标志、可选批次计数与原因，以及可选的单商品名称、生命周期状态、问题数、待确认数、未检测下限、可重试性和失败原因。
 
 ## 目录
 
@@ -36,19 +36,19 @@ changes:
     decision: same-version
   - root: "event:productCompliance/report-published"
     previous: null
-    after: "fd74d2e0abb6787baa67aa439a39bffc5dbbfa26cb8076bb99671084edeae897"
+    after: "c3a095ab827f8193502d89a77eb98083600972020f534705ea01832de7ff0bbd"
     decision: same-version
 ```
 
 <a id="compatibility"></a>
 ## 兼容性
 
-已有记录仍然有效。检测输入审计中的 responseFormat 与 disableThinking 在读取时可缺省：缺失表示未记录该值，绝不推断已使用 JSON 对象模式或已关闭思考。当前写入方在发送请求前保存实际响应模式与思考决策。报告计数、原因和 items 同样可选：缺失表示未记录，不代表检查无问题或整批完成。逐商品 items 保留原商品标识；空的内部资料占位不计入需确认数。旧读取方忽略不认识的字段；当前读取方对没有 items 的发布记录仅显示批次摘要。事件判别字段和写入版本均不变。凭据和人工登录内容仍不进入审计。
+已有记录仍然有效。检查输入审计中的 responseFormat 与 disableThinking 读取时可选：缺失表示当时未记录，不代表使用 JSON 对象模式或启用了 thinking。当前写入方在发送请求前记录确切的响应模式和 thinking 决策。报告计数、原因和 items 可选：缺失表示当时未记录，不代表结果干净或批次已完成。单商品 items 保留原商品身份；空的内部记录占位符不计入待确认数。单商品的 unchecked 与 retryable 可选：缺失表示当时未记录，读取方把覆盖情况显示为未知或不完整，并且不显示定向续查操作，而不是假定结果干净或不可重试。旧读取方忽略未知字段；新读取方在没有 items 时只显示批次摘要。事件判别字段和写入版本均不变。凭据和交互登录内容仍不写入日志。
 
 <a id="verification"></a>
 ## 验证
 
-node node_modules/vitest/vitest.mjs run packages/media/ui-product-compliance/tests/publication.client.spec.ts：4 通过，覆盖没有 items 的发布记录随后接收逐商品进度并保留同一张卡片。product-compliance-materials 录制会话的定向刷新和只读回放各通过一次。TypeScript SDK 商品检测投影：2 通过。Python SDK 商品检测投影：2 通过。两个 SDK 的旧版路径均省略 items。node node_modules/tsx/dist/cli.mjs scripts/persistence-changes.ts --check --json：79 个根类型与 30 条历史记录一致。
+node_modules/.bin/vitest run packages/media/product-compliance/tests packages/media/tool-product-compliance/tests packages/media/ui-product-compliance/tests：473 通过，1 跳过。pnpm run verify-persistence-changes 显示当前根与已记录历史一致。
 
 <a id="dev-note"></a>
 ## 开发备注
