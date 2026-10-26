@@ -268,7 +268,7 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
   // `absence` versions the uncertainty rule: results cached under an older rule still carry the old flag.
   const key = createHash('sha256').update(JSON.stringify({ file: asset.file.attachmentId, model: options.model.model,
     baseUrl: options.model.baseUrl, width: options.limits.tileWidth, height: options.limits.tileHeight,
-    overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION, absence: 1 })).digest('hex')
+    overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION, absence: 2 })).digest('hex')
   const cached = options.cache.get(key)
   if (cached !== undefined) return cached
   const pending = inFlight.get(key)
@@ -316,8 +316,10 @@ async function recognizeUncached(
     }
   }
   const productObservations = observations.filter(observation => observation.scope === 'product')
+  // Fragments of unclear ownership only matter when nothing on the image was read as product content;
+  // otherwise they are listed in the report details and the read content stands.
   const value = { key, text: [...new Set(productObservations.filter(observation => observation.kind === 'text').map(observation => observation.description))].join('\n'), observations,
-    uncertain: uncertain || observations.some(observation => observation.scope === 'uncertain') }
+    uncertain: uncertain || productObservations.length === 0 && observations.some(observation => observation.scope === 'uncertain') }
   options.cache.set(key, value)
   return value
 }
@@ -386,6 +388,8 @@ function constrainedFinding(
     && !grounded(candidate.quote, [known.text, ...known.observations.filter(item => item.scope === 'product').map(item => item.description)])))) throw new Error('图片问题未在商品内容观察中找到')
   if (candidate.ruleId === 'parameter-conflict') {
     const comparison = candidate.comparison
+    // Equal values for the same variant is no conflict at all; nothing was lost by dropping the claim.
+    if (comparison !== undefined && comparison.left.variant === comparison.right.variant && comparison.left.value === comparison.right.value) return undefined
     if (comparison === undefined || comparison.left.variant !== comparison.right.variant || comparison.left.value === comparison.right.value) throw new Error('参数冲突缺少同一规格的比较依据')
     for (const evidence of [comparison.left, comparison.right]) {
       const source = product.assets.find(item => item.id === evidence.assetId || item.relativePath === evidence.assetId)

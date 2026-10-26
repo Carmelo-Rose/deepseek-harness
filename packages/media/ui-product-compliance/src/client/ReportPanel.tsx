@@ -9,7 +9,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { imageAddress } from './report-resource.ts'
-import { assetPosition, checklist, coverageLine, hasUncheckedMaterial, isRecordPlaceholder, productUrl, sortProducts, uncheckedNotes, type ChecklistResult } from './report-view.ts'
+import { assetPosition, checklist, coverageLine, hasUncheckedMaterial, isRecordPlaceholder, productUrl, sortProducts, unattributedNotes, uncheckedNotes, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
 import css from './compliance.module.css'
 
@@ -39,6 +39,7 @@ interface ProductView {
   readonly fixes: readonly ComplianceFinding[]
   readonly confirmations: readonly ComplianceFinding[]
   readonly notes: readonly string[]
+  readonly fragments: readonly string[]
   readonly unchecked: boolean
   readonly paused: 'interrupted' | 'cancelled' | undefined
 }
@@ -186,7 +187,7 @@ function productView(product: ComplianceProduct, state: ComplianceReport['state'
   const confirmations = findings.filter(finding => finding.status !== 'issue')
   return {
     product, rows, fixes, confirmations, findings: [...fixes, ...confirmations], notes: uncheckedNotes(product),
-    unchecked: hasUncheckedMaterial(product),
+    fragments: unattributedNotes(product), unchecked: hasUncheckedMaterial(product),
     paused: (state === 'interrupted' || state === 'cancelled') && (product.state === 'running' || product.state === 'queued') ? state : undefined,
   }
 }
@@ -244,7 +245,7 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
   readonly onAsk: () => void
 }) {
   if (view === undefined) return <section className={css.productPanel} aria-label={t('selectedProduct')}><p className={css.empty}>{t('noFilteredProducts')}</p></section>
-  const { product, rows, fixes, confirmations, notes } = view
+  const { product, rows, fixes, confirmations, notes, fragments } = view
   const covered = coverageLine(product, t)
   const source = productUrl(product.sourceUrl)
   const records = rows.filter(row => row.status === 'record')
@@ -290,6 +291,8 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
       <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details>}
     {(product.state === 'completed' || product.state === 'failed') && notes.length > 0 && <div className={css.uncheckedNotes}>
       <strong>{t('uncheckedTitle')}</strong><ul>{notes.map(note => <li key={note}>{note}</li>)}</ul></div>}
+    {product.state === 'completed' && fragments.length > 0 && <details className={css.quietRows}><summary>{t('fragmentsSummary', { count: fragments.length })}</summary>
+      <ul className={css.uncheckedNotes}>{fragments.map(note => <li key={note}>{note}</li>)}</ul></details>}
     <div className={css.productActions}>{product.state === 'completed' && <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button>}</div>
   </section>
 }

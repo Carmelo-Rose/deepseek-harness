@@ -106,7 +106,9 @@ describe('compliance detector', () => {
       expect(assessment).not.toContain('销量0')
       expect(assessment).not.toContain('归属不明')
       expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
-      expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+      // The unclear fragment is kept for the report details, but the image's read content stands.
+      expect(result.findings.some(item => item.status === 'unchecked')).toBe(false)
+      expect(result.recognition?.[0]?.observations.some(item => item.scope === 'uncertain' && item.description === '归属不明')).toBe(true)
     } finally { await model.close() }
   })
 
@@ -426,17 +428,34 @@ describe('compliance detector', () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'screen.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'screen.png', kind: 'image', part: 'main', file, width: 10, height: 10 }] }
-    const answer = (note: string): unknown => ({ text: 'MINISO', observations: [
-      { kind: 'logo', scope: 'product', description: 'MINISO' }, { kind: 'person', scope: 'uncertain', description: note },
-    ] })
-    const absent = await modelFixture([answer('页面中未见可辨识人像'), { findings: [] }])
-    const blurred = await modelFixture([answer('右下角文字模糊，未见完整内容'), { findings: [] }])
+    const absent = await modelFixture([{ text: 'MINISO', observations: [
+      { kind: 'logo', scope: 'product', description: 'MINISO' }, { kind: 'person', scope: 'uncertain', description: '页面中未见可辨识人像' },
+    ] }, { findings: [] }])
+    const blurred = await modelFixture([{ text: '', observations: [{ kind: 'text', scope: 'uncertain', description: '右下角文字模糊，未见完整内容' }] }])
     try {
       const clear = await inspectProduct(product, options(absent.url, io))
       expect(clear.findings.some(item => item.status === 'unchecked')).toBe(false)
+      // An absence note is not even listed as a fragment.
+      expect(clear.recognition?.[0]?.observations.some(item => item.scope === 'uncertain')).toBe(false)
       const unclear = await inspectProduct(product, options(blurred.url, io))
       expect(unclear.findings.some(item => item.status === 'unchecked' && item.summary.includes('无法确认是商品内容'))).toBe(true)
     } finally { await absent.close(); await blurred.close() }
+  })
+
+  it('drops a parameter conflict whose two values are equal without recording an unchecked item', async () => {
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [
+      { text: '款式2带宽3.8cm', location: 'L1' }, { text: '款式3带宽3.8cm', location: 'L2' },
+    ] }] }
+    const model = await modelFixture([{ findings: [{ ...finding('parameter-conflict', '款式2带宽3.8cm'), comparison: {
+      parameter: '带宽',
+      left: { assetId: 'text', quote: '款式2带宽3.8cm', variant: null, value: '3.8cm' },
+      right: { assetId: 'text', quote: '款式3带宽3.8cm', variant: null, value: '3.8cm' },
+    } }] }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings.some(item => item.ruleId === 'parameter-conflict')).toBe(false)
+      expect(result.findings.some(item => item.status === 'unchecked')).toBe(false)
+    } finally { await model.close() }
   })
 
   it('commits input before calling the provider and stops when the audit write fails', async () => {

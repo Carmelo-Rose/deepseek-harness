@@ -12,7 +12,7 @@ import { prefillQuestion } from '../src/client/prefill.ts'
 import {
   assetPosition, checklist, coverageLine, filteredFindings, findingCounts, hasUncheckedMaterial,
   isRecordPlaceholder, otherFindings, productUrl, ruleLabel,
-  uncheckedNotes,
+  unattributedNotes, uncheckedNotes,
 } from '../src/client/report-view.ts'
 import { ReportCard, cardHeadline } from '../src/client/ReportCard.tsx'
 import { ComplianceActionError, parseReportAddress, reportAddress } from '../src/client/api.ts'
@@ -437,6 +437,18 @@ describe('inspection sheet', () => {
     expect(screen.getByText('SKU未检测')).toBeTruthy()
     expect(otherFindings({ ...report.products[0]!, findings: [extra, unchecked] })).toEqual([extra])
     expect(uncheckedNotes({ ...report.products[0]!, findings: [unchecked, unchecked] })).toEqual(['SKU未检测'])
+  })
+
+  it('lists unclear fragments only on images whose product content was read', () => {
+    const base = report.products[0]!
+    const asset = base.assets[0]!
+    const recognition = (observations: NonNullable<typeof base.recognition>[number]['observations']) => ({
+      key: 'k', assetId: asset.id, text: '', uncertain: false, observations })
+    const withProduct = recognition([{ kind: 'text', scope: 'product', description: 'MINISO' },
+      { kind: 'text', scope: 'uncertain', description: '参数按钮' }, { kind: 'other', scope: 'uncertain', description: '参数按钮' }])
+    expect(unattributedNotes({ ...base, recognition: [withProduct] })).toEqual([`${asset.relativePath}：参数按钮`])
+    expect(unattributedNotes({ ...base, recognition: [recognition([{ kind: 'text', scope: 'uncertain', description: '参数按钮' }])] })).toEqual([])
+    expect(unattributedNotes({ ...base, recognition: undefined })).toEqual([])
   })
 
   it('shows run progress and stops the batch', async () => {

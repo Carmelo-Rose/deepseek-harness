@@ -16,7 +16,7 @@ Check the product count and material assignments before confirming. Cancelling t
 
 Supported material formats are images, TXT, Markdown, CSV, TSV, XLSX, and ZIP. PDF, Word, legacy XLS, and unsupported spreadsheet content are listed as not inspected. Groups are confirmed by you rather than inferred from the number of images. This entry does not accept a dragged folder or browse company shared drives; the Host retains its shared-drive capability for other callers.
 
-Inspection covers product titles, main images, detail content, SKUs, and promotional copy embedded in the product material. Store headers, platform controls, store banners, and customer reviews are excluded. Uncertain content remains uninspected. Missing authorization is not proof of infringement; different SKU parameters and sales versus inventory are not contradictions by themselves.
+Inspection covers product titles, main images, detail content, SKUs, and promotional copy embedded in the product material. Store headers, platform controls, store banners, and customer reviews are excluded. Content whose scope is unclear remains uninspected. Small fragments of unclear ownership on an image whose product content was read are only listed in the report details and do not mark the product as partly unchecked. Missing authorization is not proof of infringement; different SKU parameters and sales versus inventory are not contradictions by themselves.
 
 ## Review the result
 

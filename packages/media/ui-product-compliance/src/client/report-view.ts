@@ -190,6 +190,21 @@ export function uncheckedNotes(product: ComplianceProduct): string[] {
 }
 
 /**
+ * List fragments the model could not attribute to the product, on images whose product content was still read.
+ * @param product - saved product result, including retained image recognition.
+ * @returns de-duplicated "file: description" lines; images with no product content are reported as unchecked instead.
+ */
+export function unattributedNotes(product: ComplianceProduct): string[] {
+  const notes = (product.recognition ?? []).flatMap((recognition) => {
+    if (!recognition.observations.some(observation => observation.scope === 'product')) return []
+    const name = product.assets.find(asset => asset.id === recognition.assetId)?.relativePath ?? ''
+    return recognition.observations.filter(observation => observation.scope === 'uncertain')
+      .map(observation => name === '' ? observation.description : `${name}：${observation.description}`)
+  })
+  return [...new Set(notes)]
+}
+
+/**
  * Name where an asset sits on the listing, such as "主图第 2 张".
  * @param product - product owning the asset.
  * @param assetId - evidence asset.
