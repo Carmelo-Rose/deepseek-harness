@@ -167,6 +167,52 @@ describe('compliance composer mode', () => {
     expect(h.releaseDrafts).not.toHaveBeenCalled()
   })
 
+  it('takes a dropped folder before the shared composer drop and adds its files like a folder pick', async () => {
+    const h = harness({ folderIds: [FIRST, SECOND] })
+    render(<ComplianceChip {...h.props} />)
+    const shared = vi.fn()
+    document.addEventListener('drop', shared)
+    const file = new File(['a'], 'a.png')
+    const entry = {
+      isFile: false, isDirectory: true, name: '商品A', fullPath: '/商品A',
+      createReader: () => {
+        let done = false
+        return {
+          readEntries: (resolve: (entries: unknown[]) => void) => {
+            resolve(done ? [] : [{ isFile: true, isDirectory: false, name: 'a.png', fullPath: '/商品A/a.png', file: (ok: (f: File) => void) => { ok(file) } }])
+            done = true
+          },
+        }
+      },
+    }
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { types: ['Files'], items: [{ kind: 'file', webkitGetAsEntry: () => entry }] },
+    })
+    await act(async () => { document.body.dispatchEvent(drop); await Promise.resolve() })
+    document.removeEventListener('drop', shared)
+    expect(drop.defaultPrevented).toBe(true)
+    expect(shared).not.toHaveBeenCalled()
+    await vi.waitFor(() => { expect(h.createDrafts).toHaveBeenCalledWith([file]) })
+    expect(file.webkitRelativePath).toBe('商品A/a.png')
+    expect(h.addAttachments).toHaveBeenCalledWith([FIRST, SECOND])
+  })
+
+  it('leaves a drop without folders to the shared composer drop', () => {
+    const h = harness()
+    render(<ComplianceChip {...h.props} />)
+    const shared = vi.fn()
+    document.addEventListener('drop', shared)
+    const drop = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { types: ['Files'], items: [{ kind: 'file', webkitGetAsEntry: () => ({ isFile: true, isDirectory: false }) }] },
+    })
+    document.body.dispatchEvent(drop)
+    document.removeEventListener('drop', shared)
+    expect(shared).toHaveBeenCalledOnce()
+    expect(h.createDrafts).not.toHaveBeenCalled()
+  })
+
   it('releases refused folder drafts and displays an ordinary inline problem', () => {
     const h = harness({ addAttachments: false, folderIds: [FIRST] })
     render(<ComplianceChip {...h.props} />)

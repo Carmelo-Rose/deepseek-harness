@@ -11,15 +11,13 @@ describe('product compliance report layout', () => {
     expect(css).toMatch(
       /\.workbench\s*\{[^}]*grid-template-columns:\s*minmax\(180px, 220px\) minmax\(320px, 1fr\) minmax\(260px, 0\.9fr\);/,
     )
-    expect(css).toMatch(
-      /@container compliance-product[^@]*\.findingOption\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto;/,
-    )
+    expect(css).toMatch(/\.findingOption\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto;/)
+    expect(css).toMatch(/\.findingOption\s*\{[^}]*grid-template-areas:\s*'rule badge' 'summary summary' 'position position';/)
     expect(css).toMatch(/@container compliance-report \(max-width: 760px\) \{[\s\S]*?\.workbench\s*\{[^}]*flex-direction:\s*column;/)
     const narrow = media(860)
     expect(narrow).toMatch(/\.workbench\s*\{[^}]*flex-direction:\s*column;/)
     expect(narrow).toMatch(/\.queuePanel\s*\{[^}]*max-height:\s*260px;/)
     const mobile = media(600)
-    expect(mobile).toMatch(/\.findingOption\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto;/)
     expect(mobile).toMatch(/\.sheet li\s*\{[^}]*grid-template-columns:\s*10px minmax\(0, 1fr\);/)
     expect(`${narrow}\n${mobile}`).not.toMatch(/display:\s*none/)
   })

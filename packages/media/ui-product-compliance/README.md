@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Start product inspection directly from the composer with links, copy, screenshots, images, files, ZIP files, or one selected folder. The mode routes the captured input without an ordinary conversation-model turn. The conversation card names up to three problems per product and folds clean products into one line; the saved report opens on the right only when you choose View report or a problem, which selects that problem's evidence. Use the report to filter findings, inspect original evidence, download Excel, or prepare a follow-up without restarting inspection.
+Start product inspection directly from the composer with links, copy, screenshots, images, files, ZIP files, or one selected or dropped folder. The mode routes the captured input without an ordinary conversation-model turn. The conversation card names up to three problems per product and folds clean products into one line; the saved report opens on the right only when you choose View report or a problem, which selects that problem's evidence. Use the report to filter findings, inspect original evidence, download Excel, or prepare a follow-up without restarting inspection.
 
 ## Table of Contents
 
@@ -31,9 +31,9 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 - name: '@deepseek-ai/dsh-ui-product-compliance'
 ```
 
-Open Product compliance in the composer tool row; its chip carries the Beta tag. Activation fills `请检测以下商品是否违规：` into the real draft. Continue with links or copy, paste screenshots, or choose **Files / ZIP** or **Choose folder**. Send opens a product organizer when attachments are present. Review product names, thumbnails, filenames, and counts; merge selected groups, split their files, or move individual materials before choosing **Inspect N products**. The inspection covers product titles, main images, details, SKUs, and promotional copy; store headers, avatars, and platform controls are excluded.
+Open Product compliance in the composer tool row; its chip carries the Beta tag. Activation fills `请检测以下商品是否违规：` into the real draft. Continue with links or copy, paste screenshots, choose **Files / ZIP** or **Choose folder**, or drop a folder into the composer. Send opens a product organizer when attachments are present. Review product names, thumbnails, filenames, and counts; merge selected groups, split their files, or move individual materials before choosing **Inspect N products**. The inspection covers product titles, main images, details, SKUs, and promotional copy; store headers, avatars, and platform controls are excluded.
 
-- Attachments take precedence over links in entered copy. Each loose file or screenshot starts as one suggested product, each selected folder starts as one group, and each ZIP remains one assignable archive. The organizer submits the operator-confirmed groups over original upload paths; the Host expands archives within their assigned product.
+- Attachments take precedence over links in entered copy. Each loose file or screenshot starts as one suggested product, each selected or dropped folder starts as one group, and each ZIP remains one assignable archive. The organizer submits the operator-confirmed groups over original upload paths; the Host expands archives within their assigned product.
 - Copied text starts as a separately named product. Move it to the intended product or merge its group; text is assigned once and is never duplicated across products. Cancel returns the complete captured draft and attachments, and a rejected start keeps edited groups available for retry.
 - With no attachments, every URL in the entered text becomes one `links` product after Host validation. A non-Taobao or invalid URL produces an inline input problem without creating a failed report.
 - With no attachments or URLs, the entered text becomes one copy-only `materials` product. The fixed sentence alone produces an add-content prompt and remains editable.
@@ -87,7 +87,7 @@ A direct inspection request appends its user message without requesting a model 
 These limits apply to the browser UI.
 
 - **Grouping needs operator confirmation** — selection structure supplies suggestions, without inferring which screenshots depict the same product. ZIP contents stay together within their assigned product.
-- **Folder intake uses the picker** — the composer does not accept a dragged folder or browse configured company shared drives. The Host retains shared-drive operations for other callers.
+- **Folder intake uses the picker or a drop** — compliance mode expands a dropped folder into its files; other modes keep the ordinary composer drop, which refuses a directory. The composer does not browse configured company shared drives, and the Host retains shared-drive operations for other callers.
 - **Material formats stay bounded** — images, TXT, Markdown, CSV, TSV, XLSX, and ZIP are inspected. PDF, Word, legacy XLS, and unsupported spreadsheet content are reported as not inspected.
 - **Unsubmitted browser files are local** — a page refresh can discard them. Submitted reports live on the Host, and submission failures retain the current draft for retry.
 - **Browser interaction requires an active lease** — an unavailable or expired login window must be reopened; a failed release does not continue collection.

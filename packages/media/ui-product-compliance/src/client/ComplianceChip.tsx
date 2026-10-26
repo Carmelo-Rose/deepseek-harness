@@ -12,6 +12,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { complianceDraft, routeComplianceDraft } from './prompt.ts'
 import { suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
 import { MaterialOrganizer } from './MaterialOrganizer.tsx'
+import { readDroppedFolders } from './drop-folders.ts'
 import type { ComplianceSubmissionOutcome, ComplianceSubmissionProblem } from './submission.ts'
 import css from './compliance.module.css'
 
@@ -69,6 +70,44 @@ export function ComplianceChip({
     inputActions.setDraft(complianceDraft(draft))
     focusInput()
   }, [draft, focusInput, inputActions, setFocus])
+
+  const chooseFolder = useCallback((files: readonly File[]): void => {
+    if (files.length === 0) return
+    setFolderProblem(null)
+    try {
+      const ids = createDrafts([...files])
+      if (!inputActions.addAttachments(ids)) {
+        releaseDrafts(ids)
+        setFolderProblem(t('submit.attachmentsBusy'))
+        return
+      }
+      setFolderIds(previous => [...previous, ...ids])
+    } catch (error: unknown) {
+      void error
+      setFolderProblem(t('fileReadFailed'))
+    }
+  }, [createDrafts, inputActions, releaseDrafts, t])
+  const dropFolder = useRef(chooseFolder)
+  dropFolder.current = chooseFolder
+
+  // Dropping a folder never raises Chrome's "upload all files?" prompt (only the picker does). The shared
+  // composer drop would refuse a browser directory, so while this mode is active a drop that carries one
+  // is taken over here, before that handler, and expanded into files with their folder paths.
+  useEffect(() => {
+    if (!active) return undefined
+    const onDrop = (event: DragEvent): void => {
+      if (event.dataTransfer === null || !event.dataTransfer.types.includes('Files')) return
+      const dropped = readDroppedFolders(event.dataTransfer.items)
+      if (dropped === null) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      // The shared drop handler resets its drag overlay itself; with it skipped, `dragend` is its other reset.
+      window.dispatchEvent(new Event('dragend'))
+      dropped.then((files) => { dropFolder.current(files) }, () => { setFolderProblem(t('fileReadFailed')) })
+    }
+    window.addEventListener('drop', onDrop, true)
+    return () => { window.removeEventListener('drop', onDrop, true) }
+  }, [active, t])
 
   useEffect(() => registerActivation(activate), [activate, registerActivation])
   useEffect(() => {
@@ -142,23 +181,6 @@ export function ComplianceChip({
 
   if (focusedId !== null && !active) return null
 
-  const chooseFolder = (files: FileList | null): void => {
-    if (files === null || files.length === 0) return
-    setFolderProblem(null)
-    try {
-      const ids = createDrafts(Array.from(files))
-      if (!inputActions.addAttachments(ids)) {
-        releaseDrafts(ids)
-        setFolderProblem(t('submit.attachmentsBusy'))
-        return
-      }
-      setFolderIds(previous => [...previous, ...ids])
-    } catch (error: unknown) {
-      void error
-      setFolderProblem(t('fileReadFailed'))
-    }
-  }
-
   return <>
     {organizer !== null && <MaterialOrganizer materials={organizer.materials}
       initialGroups={suggestedComplianceGroups(organizer.materials, organizer.text, t('organizer.textProduct'))}
@@ -180,7 +202,7 @@ export function ComplianceChip({
     {active && draftRoute.kind === 'links' && <span className={css.hint}>{t('composer.linkCount', { count: draftRoute.urls.length })}</span>}
     {active && <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '' }}
       aria-label={t('selectFolder')} onChange={(event) => {
-        chooseFolder(event.currentTarget.files)
+        chooseFolder(Array.from(event.currentTarget.files ?? []))
         event.currentTarget.value = ''
       }} />}
     {(submitProblem ?? folderProblem) !== null
