@@ -400,8 +400,9 @@ function constrainedFinding(
     : asset?.relativePath ?? '商品资料'
   return {
     id: randomUUID(), ruleId: candidate.ruleId, status,
-    summary: rule?.requiredEvidence === 'business-record' ? `${rule.label}待核验：现有素材不能证明相关事实或证明资料是否齐备` : candidate.summary,
-    suggestion: rule?.requiredEvidence === 'business-record' ? rule.description : candidate.suggestion,
+    // The quote already shows what was claimed; the fixed copy only says what is missing and what to do.
+    summary: rule?.requiredEvidence === 'business-record' ? `${rule.label}缺证明资料` : candidate.summary,
+    suggestion: rule?.requiredEvidence === 'business-record' ? rule.action ?? rule.description : candidate.suggestion,
     evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: candidate.quote, location,
       ...(related.length === 0 ? {} : { related }),
       ...(box === undefined ? {} : { box }) },
@@ -503,14 +504,14 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
         retryable ||= !(error instanceof RecognitionMaterialFailure)
         unreadable.add(asset.id)
         options.onError?.('recognize', error)
-        findings.push(unchecked(asset, '图片识别失败或返回内容无法校验，该图片未完成检查'))
+        findings.push(unchecked(asset, '图片识别失败，未检查'))
         continue
       }
       const visual = imageResult !== undefined && 'visual' in imageResult ? imageResult.visual : undefined
       if (visual !== undefined) {
-        if (visual.uncertain) findings.push(unchecked(asset, '图片含有无法确认属于商品内容的区域，请人工确认；店铺与平台内容已排除'))
+        if (visual.uncertain) findings.push(unchecked(asset, '部分区域无法确认是商品内容，请人工看一下'))
         if (!visual.observations.some(observation => observation.scope === 'product')) {
-          findings.push(unchecked(asset, '图片未取得可确认的商品内容，请补充商品标题、主图、SKU或详情素材'))
+          findings.push(unchecked(asset, '图片里没认出商品内容，请补充素材'))
           continue
         }
       }
@@ -543,12 +544,12 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
           dropped += 1
         }
       }
-      if (dropped > 0) findings.push(unchecked(undefined, `有 ${dropped} 条模型结论在素材中找不到对应原文或位置，已丢弃，相关内容请人工复核`))
+      if (dropped > 0) findings.push(unchecked(undefined, `${dropped} 条结论找不到原文，已丢弃，请人工复核`))
     } catch (error) {
       options.signal.throwIfAborted()
       if (error instanceof AuditFailure) throw error
       options.onError?.('assess', error)
-      findings.push(unchecked(undefined, '模型检查未完成或证据无法定位，不能据此判断无问题'))
+      findings.push(unchecked(undefined, '检查未完成，不能判定无问题'))
       failed = true
       retryable = true
     }
@@ -556,7 +557,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   for (const rule of COMPLIANCE_RULES.filter(item => ['price-floor', 'approval-status', 'parameter-accuracy'].includes(item.id))) {
     if (!findings.some(finding => finding.ruleId === rule.id)) findings.push({
       id: randomUUID(), ruleId: rule.id, status: 'needs-evidence', summary: `${rule.label}缺少核验依据`,
-      suggestion: rule.description, evidence: { quote: '', location: '商品资料' },
+      suggestion: rule.action ?? rule.description, evidence: { quote: '', location: '商品资料' },
     })
   }
   for (const coverage of product.coverage.filter(item => item.status !== 'complete')) {

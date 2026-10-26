@@ -182,7 +182,7 @@ describe('product inspection service through the Loader', () => {
     await expect(ctx.productCompliance.resume(agent, { reportId: report.id, productId: first.id })).rejects.toThrow('no recoverable')
   })
 
-  it('publishes per-product counts without counting empty internal-record placeholders', () => {
+  it('publishes per-product counts and the first named problems without empty internal-record placeholders', () => {
     const finding = (ruleId: string, status: ComplianceFinding['status'], quote: string): ComplianceFinding => ({
       id: `${ruleId}:${status}:${quote}`, ruleId, status, summary: ruleId, suggestion: '复核', evidence: { quote, location: '商品资料' },
     })
@@ -200,10 +200,14 @@ describe('product inspection service through the Loader', () => {
     expect(summarizeComplianceReport(report)).toEqual({
       reportId: report.id, state: 'failed', products: 4, findings: 7, issues: 1, confirm: 2, unchecked: 16, failedProducts: 2, reason: '页面加载超时',
       items: [
-        { productId: 'one', name: '帽子', state: 'completed', issues: 1, confirm: 2, unchecked: 4, retryable: false },
-        { productId: 'two', name: '杯子', state: 'completed', issues: 0, confirm: 0, unchecked: 4, retryable: false },
-        { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0, unchecked: 4, retryable: false },
-        { productId: 'four', name: '商品 4', state: 'failed', issues: 0, confirm: 0, unchecked: 4, retryable: false, reason: '页面加载超时' },
+        { productId: 'one', name: '帽子', state: 'completed', issues: 1, confirm: 2, unchecked: 4, retryable: false, highlights: [
+          { findingId: 'other-brand:issue:NIKE', ruleId: 'other-brand', kind: 'fix', summary: 'other-brand' },
+          { findingId: 'japanese:suspected:かな', ruleId: 'japanese', kind: 'confirm', summary: 'japanese' },
+          { findingId: 'price-floor:needs-evidence:满59.9包邮', ruleId: 'price-floor', kind: 'confirm', summary: 'price-floor' },
+        ] },
+        { productId: 'two', name: '杯子', state: 'completed', issues: 0, confirm: 0, unchecked: 4, retryable: false, highlights: [] },
+        { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0, unchecked: 4, retryable: false, highlights: [] },
+        { productId: 'four', name: '商品 4', state: 'failed', issues: 0, confirm: 0, unchecked: 4, retryable: false, reason: '页面加载超时', highlights: [] },
       ],
     })
   })

@@ -28,7 +28,7 @@ import { TaobaoTunnel } from './taobao-tunnel.ts'
 import type {
   ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
-  ComplianceProductId, CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
+  ComplianceProductId, CompliancePublished, CompliancePublishedFinding, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
   ComplianceReportRequest, ComplianceResumeRequest, ComplianceStarted, ComplianceStartRequest, ComplianceMaterialGroup,
 } from './types.ts'
 
@@ -99,6 +99,7 @@ export function summarizeComplianceReport(report: ComplianceReport): ComplianceP
         || asset.kind === 'text' && (asset.texts?.length ?? 0) === 0).length),
     retryable: retryableProduct(product),
     ...(product.error === undefined ? {} : { reason: product.error }),
+    highlights: highlights(product.findings),
   }))
   const failed = report.products.filter(product => product.state === 'failed' || product.state === 'awaiting-user')
   const reason = failed.find(product => product.error !== undefined)?.error ?? report.error
@@ -130,6 +131,16 @@ function isConfirmation(finding: ComplianceProduct['findings'][number]): boolean
 function findingCounts(findings: ComplianceProduct['findings']): { issues: number; confirm: number } {
   return { issues: findings.filter(finding => finding.status === 'issue').length,
     confirm: findings.filter(isConfirmation).length }
+}
+
+/** The card names at most this many problems per product; the report holds the rest. */
+const CARD_HIGHLIGHTS = 3
+
+function highlights(findings: ComplianceProduct['findings']): CompliancePublishedFinding[] {
+  const fixes = findings.filter(finding => finding.status === 'issue')
+  return [...fixes, ...findings.filter(isConfirmation)].slice(0, CARD_HIGHLIGHTS).map(finding => ({
+    findingId: finding.id, ruleId: finding.ruleId, kind: finding.status === 'issue' ? 'fix' : 'confirm', summary: finding.summary,
+  }))
 }
 
 function completionSummary(report: ComplianceReport): string {

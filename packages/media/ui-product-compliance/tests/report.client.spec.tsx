@@ -151,16 +151,47 @@ describe('conversation report card', () => {
     expect(screen.getByText('秋冬帽子')).toBeTruthy()
   })
 
-  it('keeps the first five products compact and reveals all products on request', () => {
+  it('keeps the first five products with problems compact and reveals the rest on request', () => {
     const items = Array.from({ length: 7 }, (_, index) => ({ ...item, productId: `product-${index}` as ComplianceProductId,
-      name: `商品 ${index + 1}`, issues: 0, confirm: 0 }))
+      name: `商品 ${index + 1}`, issues: 1, confirm: 0 }))
     render(<ReportCard {...cardActions} node={cardNode({ ...published, products: 7, items })} openReport={vi.fn()} t={t} />)
-    expect(screen.getAllByText(t('rowOk'))).toHaveLength(5)
+    expect(screen.getAllByText('1 处要改')).toHaveLength(5)
     expect(screen.queryByText('商品 6')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '还有 2 个' }))
     expect(screen.getByText('商品 7')).toBeTruthy()
-    expect(screen.getAllByText(t('rowOk'))).toHaveLength(7)
     expect(screen.queryByRole('button', { name: '还有 2 个' })).toBeNull()
+  })
+
+  it('names up to three problems per product, opens the chosen one, and folds clean products into one line', () => {
+    const openReport = vi.fn()
+    const named: NonNullable<CompliancePublished['items']> = [
+      { ...item, issues: 2, confirm: 2, highlights: [
+        { findingId: 'f1', ruleId: 'other-brand', kind: 'fix', summary: '主图出现 NIKE' },
+        { findingId: 'f2', ruleId: 'exaggerated-claim', kind: 'fix', summary: '“全网最低”' },
+        { findingId: 'f3', ruleId: 'functional-claim', kind: 'confirm', summary: '功能性宣称缺证明资料' },
+      ] },
+      ...Array.from({ length: 3 }, (_, index) => ({ ...item, productId: `clean-${index}` as ComplianceProductId,
+        name: `干净商品 ${index + 1}`, issues: 0, confirm: 0, unchecked: 0, highlights: [] })),
+    ]
+    render(<ReportCard {...cardActions} node={cardNode({ ...published, products: 4, items: named })} openReport={openReport} t={t} />)
+    expect(screen.getByText('主图出现 NIKE')).toBeTruthy()
+    expect(screen.getByText('他牌信息')).toBeTruthy()
+    expect(screen.getAllByText('要改')).toHaveLength(2)
+    expect(screen.getByText('需确认')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /功能性宣称缺证明资料/ }))
+    expect(openReport).toHaveBeenLastCalledWith(REPORT, PRODUCT, 'f3')
+    fireEvent.click(screen.getByRole('button', { name: '还有 1 条' }))
+    expect(openReport).toHaveBeenLastCalledWith(REPORT, PRODUCT)
+    expect(screen.queryByText('干净商品 1')).toBeNull()
+    expect(screen.getByText('另有 3 个商品未发现问题')).toBeTruthy()
+  })
+
+  it('turns the report button into a sign-in action while Taobao waits for login', () => {
+    const openReport = vi.fn()
+    render(<ReportCard {...cardActions} node={cardNode({ ...published, state: 'awaiting-user', items: [{ ...item, state: 'awaiting-user' }] })}
+      openReport={openReport} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '去登录' }))
+    expect(openReport).toHaveBeenLastCalledWith(REPORT)
   })
 
   it('shows real progress and distinguishes failed, waiting, and uncertain products', () => {
@@ -337,6 +368,15 @@ describe('inspection sheet', () => {
     expect(detail?.textContent).not.toContain('FIRST')
   })
 
+  it('selects the finding named by the conversation card', () => {
+    const { useResource } = reportReader(report)
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} selectedProductId={PRODUCT}
+      selectedFindingId="finding-two" api={makeApi()} prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    const selected = within(screen.getByRole('listbox', { name: '问题列表' })).getByRole('option', { name: /需要授权依据/ })
+    expect(selected.getAttribute('aria-selected')).toBe('true')
+    expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('补充授权证明')
+  })
+
   it('states the verdict, the fix with its evidence, and every sheet row', () => {
     const { useResource } = reportReader(report)
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
@@ -354,9 +394,10 @@ describe('inspection sheet', () => {
     expect(other).toBeTruthy()
     const infringement = screen.getByText('侵权').closest('li')
     expect(infringement?.textContent).toContain('需要授权依据')
-    expect(infringement?.textContent).toContain('补充授权证明')
-    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('要对照内部价格表核对，系统查不了')
-    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('要对照审核 / 签批记录核对，系统查不了')
+    fireEvent.click(within(infringement as HTMLElement).getByRole('option'))
+    expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('补充授权证明')
+    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('需对照内部价格表')
+    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('需对照审核 / 签批记录')
     expect(screen.getByText('日文').closest('li')?.textContent).toContain('未检测')
     expect(screen.getByText('店铺头像 / 店招、售后评价').closest('li')?.textContent).toContain('本版不查')
     expect(screen.queryByText('没检查到的内容')).toBeNull()
@@ -367,8 +408,8 @@ describe('inspection sheet', () => {
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(currentProduct().getByText(t('verdictClean'), { selector: '[data-verdict="ok"]' })).toBeTruthy()
-    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('要对照内部价格表核对，系统查不了')
-    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('要对照审核 / 签批记录核对，系统查不了')
+    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('需对照内部价格表')
+    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('需对照审核 / 签批记录')
     expect(screen.getByText('侵权').closest('li')?.textContent).toContain(t('rowOk'))
     expect(screen.queryByRole('button', { name: '查看原图' })).toBeNull()
   })
@@ -380,7 +421,7 @@ describe('inspection sheet', () => {
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(currentProduct().getByText('1 处要改')).toBeTruthy()
     expect(currentProduct().queryByText('1 处需确认')).toBeNull()
-    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('要对照内部价格表核对，系统查不了')
+    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('需对照内部价格表')
     expect(isRecordPlaceholder(placeholder)).toBe(true)
     expect(isRecordPlaceholder({ ...placeholder, evidence: { quote: '¥9.9', location: '商品资料' } })).toBe(false)
   })

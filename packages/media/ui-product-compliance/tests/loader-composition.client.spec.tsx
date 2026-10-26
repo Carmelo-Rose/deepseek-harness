@@ -265,9 +265,7 @@ describe('Loader-composed product compliance UI', () => {
       source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] },
       userText: `${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://item.taobao.com/item.htm?id=123`,
     }, expect.any(AbortSignal))
-    expect(loaded.openResource).toHaveBeenCalledWith(
-      SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined,
-    )
+    expect(loaded.openResource).not.toHaveBeenCalled()
 
     const file = new File(['x'], 'folder.zip')
     expect(actions.createDrafts([file])).toEqual([DRAFT])
@@ -297,11 +295,16 @@ describe('Loader-composed product compliance UI', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
     expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined)
     view.rerender(<ReportCard {...props} node={{ ...props.node, data: { ...props.node.data,
-      items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0, unchecked: 0 }],
+      items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0, unchecked: 0, highlights: [
+        { findingId: 'f1', ruleId: 'other-brand', kind: 'fix', summary: '主图出现 NIKE' },
+      ] }],
     } }} />)
     fireEvent.click(screen.getByRole('button', { name: 'P1 1 处要改' }))
     expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
       { params: { product: PRODUCT } })
+    fireEvent.click(screen.getByRole('button', { name: /主图出现 NIKE/ }))
+    expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
+      { params: { product: PRODUCT, finding: 'f1' } })
     expect(starts).not.toHaveBeenCalled()
   })
 

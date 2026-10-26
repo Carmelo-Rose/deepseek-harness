@@ -78,9 +78,12 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
       return { receiptId: result.value.receiptId, relativePath }
     },
   }
-  const open = (sessionId: SessionId, reportId: ComplianceReportId, productId?: ComplianceProductId): void => {
+  const open = (sessionId: SessionId, reportId: ComplianceReportId, productId?: ComplianceProductId, findingId?: string): void => {
+    const params = productId === undefined ? undefined : {
+      product: productId, ...(findingId === undefined ? {} : { finding: findingId }),
+    }
     ctx.sidebarRight.openResourceIn(sessionId, reportAddress(sessionId, reportId),
-      productId === undefined ? undefined : { params: { product: productId } })
+      params === undefined ? undefined : { params })
   }
   const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
     const scope = ctx.sessions.scope(sessionId)
@@ -119,7 +122,6 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
           resolveAttachments: ids => ctx.conversation.resolveDraftAttachments(ids),
           serializeAttachments: ids => ctx.conversation.serializeDraftAttachments(ids),
           releaseAttachment: (attachmentId) => { ctx.conversation.releaseDraftAttachment(attachmentId) },
-          openReport: (reportId) => { open(sessionId, reportId) },
           t,
         }, selection),
         createDrafts: (files: readonly File[]) => ctx.conversation.createDrafts(sessionId, files).map(file => file.id),
@@ -140,7 +142,9 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'product-compliance', locale,
     inject: (sessionId: SessionId) => ({
-      openReport: (reportId: ComplianceReportId, productId?: ComplianceProductId) => { open(sessionId, reportId, productId) },
+      openReport: (reportId: ComplianceReportId, productId?: ComplianceProductId, findingId?: string) => {
+        open(sessionId, reportId, productId, findingId)
+      },
       readReport: async (reportId: ComplianceReportId, signal: AbortSignal) => { await api.report(sessionId, { reportId }, signal) },
       subscribeReconnect: (listener: () => void) => ctx.on('connection/reset', listener),
     }),

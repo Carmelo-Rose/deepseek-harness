@@ -10,8 +10,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
   interface SidebarRightResourceParamsMap {
-    /** Product selected when opening an inspection report from its conversation card. */
-    'product-compliance': { readonly product?: ComplianceProductId }
+    /** Product, and optionally its finding, selected when opening an inspection report from its conversation card. */
+    'product-compliance': { readonly product?: ComplianceProductId; readonly finding?: string }
   }
 }
 
