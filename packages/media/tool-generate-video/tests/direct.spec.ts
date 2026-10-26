@@ -203,7 +203,7 @@ describe('direct video jobs', () => {
     expect(ctx.get('videoGeneration')).toBeUndefined()
   })
 
-  it('closes an abandoned persisted job after Session restoration without resubmitting it', () => {
+  it('closes an abandoned persisted job after Session restoration without resubmitting it', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     const original = ctx.sessions.create(SessionId('original-video-session'))
@@ -212,8 +212,10 @@ describe('direct video jobs', () => {
       status: 'running', content: [],
     })
     const restored = ctx.sessions.create(sid, { seed: original.snapshotEvents() })
-    const last = restored.snapshotEvents().at(-1)
-    expect(last).toMatchObject({ type: 'video/generation', data: { jobId: 'abandoned-video', status: 'stopped', reason: 'restart' } })
+    await vi.waitFor(() => {
+      const closing = restored.snapshotEvents().filter(event => event.type === 'video/generation').at(-1)
+      expect(closing).toMatchObject({ type: 'video/generation', data: { jobId: 'abandoned-video', status: 'stopped', reason: 'restart' } })
+    })
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -232,7 +234,7 @@ describe('direct video jobs', () => {
       startSeconds: 0,
     })).rejects.toThrow('hat-remake: source video was not uploaded for this Session')
 
-    expect(uploads.resolve(owner.agent, staged.receiptId)).toEqual(staged.file)
+    expect(uploads.resolve(owner.agent, staged.receiptId)).toEqual({ type: 'file', attachment: staged.file })
     expect(other.agent.session.snapshotEvents()).toEqual([])
     expect(fetch).not.toHaveBeenCalled()
     await owner.dispose()
@@ -305,10 +307,12 @@ describe('direct video jobs', () => {
     })
 
     const restored = ctx.sessions.create(SessionId('remake-restart-restored'), { seed: original.snapshotEvents() })
-    const last = restored.snapshotEvents().at(-1)
-    expect(last).toMatchObject({
-      type: 'video/generation',
-      data: { jobId: 'abandoned-hat-remake', prompt: '保持帽型', status: 'stopped', reason: 'restart', remake: metadata },
+    await vi.waitFor(() => {
+      const closing = restored.snapshotEvents().filter(event => event.type === 'video/generation').at(-1)
+      expect(closing).toMatchObject({
+        type: 'video/generation',
+        data: { jobId: 'abandoned-hat-remake', prompt: '保持帽型', status: 'stopped', reason: 'restart', remake: metadata },
+      })
     })
     expect(fetch).not.toHaveBeenCalled()
   })

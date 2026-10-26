@@ -157,7 +157,7 @@ describe('QuoteNode composer lifecycle', () => {
     shell.insertQuote(quote)
     shell.paste('answer')
     shell.submit('queue')
-    expect(sink).toHaveBeenCalledWith('> selected source text\n\nanswer', [], 'queue', expect.any(AbortSignal))
+    expect(sink).toHaveBeenCalledWith('> selected source text\n\nanswer', [], 'queue', expect.any(AbortSignal), expect.any(Object))
     expect(shell.snapshot.draft).toBe('')
     shell.editor.getEditorState().read(() => { expect($getRoot().getTextContent()).toBe('') })
   })
@@ -167,7 +167,7 @@ describe('QuoteNode composer lifecycle', () => {
     shell.insertQuote('first')
     shell.insertQuote('second')
     shell.submit('queue')
-    expect(sink).toHaveBeenCalledWith('> first\n\n> second', [], 'queue', expect.any(AbortSignal))
+    expect(sink).toHaveBeenCalledWith('> first\n\n> second', [], 'queue', expect.any(AbortSignal), expect.any(Object))
   })
 
   it('restores the complete rich document when an optimistic send fails', async () => {

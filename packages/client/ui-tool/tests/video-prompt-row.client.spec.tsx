@@ -115,7 +115,7 @@ describe('VideoPromptRow output modules', () => {
     expect(writeText).toHaveBeenCalledWith(STORYBOARD)
   })
 
-  it('holds copy success feedback for 1500ms', async () => {
+  it('holds copy success feedback for 1000ms', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -123,11 +123,11 @@ describe('VideoPromptRow output modules', () => {
 
     fireEvent.click(view.getByRole('button', { name: '复制总结' }))
     // Flush the clipboard promise without relying on waitFor's setTimeout
-    // (this case fakes setTimeout to pin the 1500ms echo).
+    // (this case fakes setTimeout to pin the 1000ms echo).
     await act(async () => { await Promise.resolve() })
     expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
 
-    act(() => { vi.advanceTimersByTime(1499) })
+    act(() => { vi.advanceTimersByTime(999) })
     expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
 
     act(() => { vi.advanceTimersByTime(1) })

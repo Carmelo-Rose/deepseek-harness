@@ -158,7 +158,7 @@ async function serveSessionAttachment(
   inspect: NonNullable<SessionMediaReferencesConfig['inspect']>,
 ): Promise<Response> {
   const fail = (status: number, text: string): Response =>
-    new Response(request.method === 'HEAD' ? null : text, { status, headers: BASE_HEADERS })
+    new Response(request.method === 'HEAD' ? null : text, { status, headers: NO_STORE })
   const params = new URL(request.url).searchParams
   const rawSessionId = params.get('sessionId')
   const attachmentId = params.get('attachmentId')
@@ -175,7 +175,7 @@ async function serveSessionAttachment(
   const ref = referencedFile(inspection.events, attachmentId)
   if (ref === undefined) return fail(404, 'attachment not referenced')
   const headers = {
-    ...BASE_HEADERS,
+    ...NO_STORE,
     'Content-Type': mime.lookup(ref.name) || 'application/octet-stream',
     'Content-Length': String(ref.bytes),
     'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(ref.name)}`,
