@@ -27,20 +27,21 @@ it('ships the confirmed 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes'
   expect(bundledReleaseNotes).toEqual([{
     id: '2026-10-22',
     confirmed: true,
-    features: [item('图片、视频反推提示词升级为千问 Qwen3.8 Omni Flash，理解更准确；日常对话切换到 DeepSeek，响应更快更稳定。', 'Image and video reverse prompting now uses Qwen3.8 Omni Flash for better understanding; everyday conversations now use DeepSeek for faster, more stable responses.')],
-    improvements: [],
-    fixes: [],
+    features: [
+      item('图片、视频反推提示词升级为千问 Qwen3.8 Omni Flash，理解更准确；日常对话切换到 DeepSeek，响应更快更稳定。', 'Image and video reverse prompting now uses Qwen3.8 Omni Flash for better understanding; everyday conversations now use DeepSeek for faster, more stable responses.'),
+      item('马克华菲围巾模板转为正式，支持九页详情和参数卡。'),
+    ],
+    improvements: [item('优化围巾人脸衔接、文字背景和细节页效果。')],
+    fixes: [item('修复马克华菲帽子放大预览只显示一张的问题，可翻看全部九页。')],
   }, {
     id: '2026-10-21',
     confirmed: true,
     features: [
       item('侧边栏里可以把会话拖进别的工作区，也能拖回「未分组」。'),
-      item('马克华菲围巾模板转为正式，支持九页详情和参数卡。'),
     ],
-    improvements: [item('优化围巾人脸衔接、文字背景和细节页效果。')],
+    improvements: [],
     fixes: [
       item('不在图片生成里时点「查看」，也能直接切过去并定位到刚保存的灵感模板。'),
-      item('修复马克华菲帽子放大预览只显示一张的问题，可翻看全部九页。'),
     ],
   }, {
     id: '2026-10-20',

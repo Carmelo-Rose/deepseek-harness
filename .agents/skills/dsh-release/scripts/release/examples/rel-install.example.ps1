@@ -17,6 +17,9 @@ $cfg  = 'D:\hyk_sort\dsh-lan\config\gateway.config.yaml'
 function Step([string]$m) { "[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m }
 if (Test-Path $rel) { throw "release dir already exists, refusing to reuse it: $rel" }
 if (-not (Test-Path "$work\.dsh-build\client-build-environment.json")) { throw "no client build record in $work - build first" }
+Step 'release notes: released entries unchanged'
+node "$t\check-release-notes.mjs" --repo $work --live $live
+if ($LASTEXITCODE -ne 0) { throw 'released release notes changed; move the changes to the next unreleased entry' }
 $pidBefore = (Get-NetTCPConnection -State Listen -LocalPort 9090 | Select-Object -First 1).OwningProcess
 Step "gateway pid before = $pidBefore"
 

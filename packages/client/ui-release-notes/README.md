@@ -83,6 +83,6 @@ None; the plugin contributes no model request, tool, prompt, or Session event.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Add the next confirmed entry in the release pull request. Its id is the date written in the notes file. Ship a client build that contains the file.
+Add the next confirmed entry in the release pull request. Its id is the date written in the notes file. Ship a client build that contains the file. Once an entry ships in a client build, do not edit it again: add a later-dated entry for new changes.
 
 </details>
