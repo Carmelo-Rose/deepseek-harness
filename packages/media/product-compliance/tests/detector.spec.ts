@@ -415,10 +415,28 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(textProduct(), { ...options(model.url), onError: (stage) => { dropped.push(stage) } })
       expect(result.state).toBe('completed')
-      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('已丢弃'))).toBe(true)
+      const note = result.findings.find(item => item.status === 'unchecked' && item.summary.includes('已丢弃'))
+      expect(note?.summary).toContain('「NIKE需要检查」问题引用了不存在的素材')
       expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
       expect(dropped).toEqual(['finding'])
     } finally { await model.close() }
+  })
+
+  it('does not flag a page as partly unreadable when the model only notes something is absent', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'screen.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'screen.png', kind: 'image', part: 'main', file, width: 10, height: 10 }] }
+    const answer = (note: string): unknown => ({ text: 'MINISO', observations: [
+      { kind: 'logo', scope: 'product', description: 'MINISO' }, { kind: 'person', scope: 'uncertain', description: note },
+    ] })
+    const absent = await modelFixture([answer('页面中未见可辨识人像'), { findings: [] }])
+    const blurred = await modelFixture([answer('右下角文字模糊，未见完整内容'), { findings: [] }])
+    try {
+      const clear = await inspectProduct(product, options(absent.url, io))
+      expect(clear.findings.some(item => item.status === 'unchecked')).toBe(false)
+      const unclear = await inspectProduct(product, options(blurred.url, io))
+      expect(unclear.findings.some(item => item.status === 'unchecked' && item.summary.includes('无法确认是商品内容'))).toBe(true)
+    } finally { await absent.close(); await blurred.close() }
   })
 
   it('commits input before calling the provider and stops when the audit write fails', async () => {

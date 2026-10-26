@@ -252,12 +252,23 @@ async function completion(
   return JSON.parse(content.replace(/^```(?:json)?\s*/u, '').replace(/\s*```$/u, ''))
 }
 
+/**
+ * Tell a note that something is absent ("页面中未见可辨识人像") from a region the model could not read.
+ * @param description - the model's uncertain observation.
+ * @returns whether it only states an absence, so no region needs a human look.
+ */
+function reportsAbsence(description: string): boolean {
+  return /未见|未发现|未出现|没有|没见|不存在|并无|看不到/u.test(description)
+    && !/无法|不确定|难以|模糊|看不清|不清晰|遮挡|截断/u.test(description)
+}
+
 async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOptions,
   inFlight: Map<string, Promise<ComplianceCachedRecognition>>): Promise<ComplianceCachedRecognition> {
   if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new RecognitionMaterialFailure('图片引用或尺寸缺失')
+  // `absence` versions the uncertainty rule: results cached under an older rule still carry the old flag.
   const key = createHash('sha256').update(JSON.stringify({ file: asset.file.attachmentId, model: options.model.model,
     baseUrl: options.model.baseUrl, width: options.limits.tileWidth, height: options.limits.tileHeight,
-    overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION })).digest('hex')
+    overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION, absence: 1 })).digest('hex')
   const cached = options.cache.get(key)
   if (cached !== undefined) return cached
   const pending = inFlight.get(key)
@@ -295,6 +306,7 @@ async function recognizeUncached(
     if (textLength > options.limits.maxTextCharacters) throw new Error('图片识别文字超限')
     uncertain ||= answer.uncertain || answer.observations.length === 0 && answer.text.trim() !== ''
     for (const { box: reported, ...observation } of answer.observations) {
+      if (observation.scope === 'uncertain' && reportsAbsence(observation.description)) continue
       // A slightly oversized box still locates the observation; only the coordinates are clipped.
       const clipped = reported === undefined ? undefined : clipBox(reported, box.width, box.height)
       observations.push({
@@ -407,6 +419,19 @@ function constrainedFinding(
       ...(related.length === 0 ? {} : { related }),
       ...(box === undefined ? {} : { box }) },
   }
+}
+
+/**
+ * Name a discarded model conclusion and why it did not hold.
+ * @param item - the raw conclusion the model returned.
+ * @param error - the validation failure that discarded it.
+ * @returns a short operator-facing note.
+ */
+function discardNote(item: unknown, error: unknown): string {
+  const raw = typeof item === 'object' && item !== null && 'summary' in item ? (item as { summary: unknown }).summary : undefined
+  const summary = typeof raw === 'string' && raw.trim() !== '' ? raw.trim().slice(0, 20) : '未命名结论'
+  const reason = error instanceof Error && !(error instanceof z.ZodError) && /\p{Script=Han}/u.test(error.message) ? error.message : '格式或原文无法核对'
+  return `「${summary}」${reason}`
 }
 
 /**
@@ -533,7 +558,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       const userText = JSON.stringify({ product: product.name, coverage: product.coverage, assets: admitted })
       if (userText.length > options.limits.maxTextCharacters) throw new Error('商品文字总量超限')
       const result = assessmentSchema.parse(await completion('assess', COMPLIANCE_ASSESSMENT_INSTRUCTION + '\n规则：' + JSON.stringify(COMPLIANCE_RULES), userText, [], options))
-      let dropped = 0
+      const discarded: string[] = []
       for (const item of result.findings) {
         try {
           const finding = constrainedFinding(findingSchema.parse(item), product, recognition, options.limits.maxTextCharacters)
@@ -541,10 +566,13 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
         } catch (error) {
           // One unverifiable observation is discarded; the verified ones still stand.
           options.onError?.('finding', error)
-          dropped += 1
+          discarded.push(discardNote(item, error))
         }
       }
-      if (dropped > 0) findings.push(unchecked(undefined, `${dropped} 条结论找不到原文，已丢弃，请人工复核`))
+      if (discarded.length > 0) {
+        const shown = discarded.slice(0, 3).join('；')
+        findings.push(unchecked(undefined, `${discarded.length} 条结论已丢弃，请人工复核：${shown}${discarded.length > 3 ? '等' : ''}`))
+      }
     } catch (error) {
       options.signal.throwIfAborted()
       if (error instanceof AuditFailure) throw error
