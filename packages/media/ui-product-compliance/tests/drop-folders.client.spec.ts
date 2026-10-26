@@ -2,18 +2,39 @@
 import { describe, expect, it } from 'vitest'
 import { readDroppedFolders } from '../src/client/drop-folders.ts'
 
+/** The drop walk reads entry identity and children only; every other DOM member fails loudly. */
+function unsupported(): never {
+  throw new Error('the folder-drop tests never read this DOM member')
+}
+
+const filesystem: FileSystem = {
+  name: 'test',
+  get root() { return directoryEntry('/', []) },
+}
+
+function entryBase(fullPath: string, isFile: boolean) {
+  return {
+    name: fullPath.split('/').at(-1) ?? '',
+    fullPath,
+    isFile,
+    isDirectory: !isFile,
+    filesystem,
+    getParent: unsupported,
+  }
+}
+
 function fileEntry(fullPath: string, content = 'x'): FileSystemFileEntry {
   const name = fullPath.split('/').at(-1) ?? ''
   return {
-    isFile: true, isDirectory: false, name, fullPath,
+    ...entryBase(fullPath, true),
     file: (resolve: (file: File) => void) => { resolve(new File([content], name)) },
-  } as unknown as FileSystemFileEntry
+  }
 }
 
 /** Serves its children in batches of `batch`, like Chrome's 100-entry `readEntries`. */
 function directoryEntry(fullPath: string, children: readonly FileSystemEntry[], batch = 2): FileSystemDirectoryEntry {
   return {
-    isFile: false, isDirectory: true, name: fullPath.split('/').at(-1) ?? '', fullPath,
+    ...entryBase(fullPath, false),
     createReader: () => {
       let offset = 0
       return {
@@ -23,11 +44,24 @@ function directoryEntry(fullPath: string, children: readonly FileSystemEntry[], 
         },
       }
     },
-  } as unknown as FileSystemDirectoryEntry
+    getDirectory: unsupported,
+    getFile: unsupported,
+  }
+}
+
+/** Array storage plus the list methods; only iteration is exercised by the drop walk. */
+class DropItems extends Array<DataTransferItem> implements DataTransferItemList {
+  add(): DataTransferItem { return unsupported() }
+  clear(): void { this.length = 0 }
+  remove(): void { this.length = 0 }
 }
 
 function items(entries: readonly (FileSystemEntry | null)[]): DataTransferItemList {
-  return entries.map(entry => ({ kind: 'file', webkitGetAsEntry: () => entry })) as unknown as DataTransferItemList
+  const list = new DropItems()
+  for (const entry of entries) {
+    list.push({ kind: 'file', type: 'image/png', getAsFile: () => null, getAsString: () => {}, webkitGetAsEntry: () => entry })
+  }
+  return list
 }
 
 describe('readDroppedFolders', () => {
@@ -53,10 +87,16 @@ describe('readDroppedFolders', () => {
   })
 
   it('rejects when a directory cannot be read', async () => {
-    const broken = {
-      isFile: false, isDirectory: true, name: 'B', fullPath: '/B',
-      createReader: () => ({ readEntries: (_: unknown, reject: (error: Error) => void) => { reject(new Error('denied')) } }),
-    } as unknown as FileSystemDirectoryEntry
+    const broken: FileSystemDirectoryEntry = {
+      ...entryBase('/B', false),
+      createReader: () => ({
+        readEntries: (_success: (entries: FileSystemEntry[]) => void, error: (cause: DOMException) => void) => {
+          error(new DOMException('denied'))
+        },
+      }),
+      getDirectory: unsupported,
+      getFile: unsupported,
+    }
     await expect(readDroppedFolders(items([broken]))).rejects.toThrow('denied')
   })
 })
