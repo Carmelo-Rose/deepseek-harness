@@ -263,9 +263,7 @@ describe('Loader-composed product compliance UI', () => {
       source: { kind: 'links', urls: ['https://item.taobao.com/item.htm?id=123'] },
       userText: `${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://item.taobao.com/item.htm?id=123`,
     }, expect.any(AbortSignal))
-    expect(loaded.openResource).toHaveBeenCalledWith(
-      SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined,
-    )
+    expect(loaded.openResource).not.toHaveBeenCalled()
 
     const file = new File(['x'], 'folder.zip')
     expect(actions.createDrafts([file])).toEqual([DRAFT])

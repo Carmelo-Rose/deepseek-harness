@@ -9,7 +9,7 @@ import { ComplianceActionError, type ComplianceApi } from '../src/client/api.ts'
 import { COMPLIANCE_USER_PROMPT_PREFIX, complianceDraft, complianceSource, routeComplianceDraft } from '../src/client/prompt.ts'
 import { submitCompliance, type ComplianceSubmissionActions } from '../src/client/submission.ts'
 import { complianceMaterials } from '../src/client/grouping.ts'
-import { REPORT, SESSION, capabilities, makeApi, t } from './fixtures.client.ts'
+import { SESSION, capabilities, makeApi, t } from './fixtures.client.ts'
 
 const FIRST = 'draft-first' as DraftAttachmentId
 const SECOND = 'draft-second' as DraftAttachmentId
@@ -41,17 +41,15 @@ function nested(contents: string, name: string, relativePath: string): File {
 function harness(overrides: Partial<ComplianceSubmissionActions> = {}) {
   const api = makeApi()
   const releaseAttachment = vi.fn()
-  const openReport = vi.fn()
   const actions: ComplianceSubmissionActions = {
     api,
     resolveAttachments: () => [],
     serializeAttachments: vi.fn(async () => ({ attachments: [] })),
     releaseAttachment,
-    openReport,
     t,
     ...overrides,
   }
-  return { actions, api: actions.api, releaseAttachment, openReport }
+  return { actions, api: actions.api, releaseAttachment }
 }
 
 describe('direct input routing', () => {
@@ -100,7 +98,7 @@ describe('direct compliance submission', () => {
     } }, expect.any(AbortSignal))
   })
   it('submits every extracted link without serializing attachments', async () => {
-    const { actions, api, releaseAttachment, openReport } = harness()
+    const { actions, api, releaseAttachment } = harness()
     await expect(submitCompliance(send(`${COMPLIANCE_USER_PROMPT_PREFIX}\n${TAOBAO}\n${TMALL}`), actions))
       .resolves.toEqual({ kind: 'success' })
     expect(api.start).toHaveBeenCalledWith(SESSION, {
@@ -110,7 +108,6 @@ describe('direct compliance submission', () => {
     expect(actions.serializeAttachments).not.toHaveBeenCalled()
     expect(api.upload).not.toHaveBeenCalled()
     expect(releaseAttachment).not.toHaveBeenCalled()
-    expect(openReport).toHaveBeenCalledWith(REPORT)
   })
 
   it('reuses ordinary-file receipts, uploads images, and preserves folder paths and order', async () => {
@@ -123,7 +120,7 @@ describe('direct compliance submission', () => {
       receiptId: imageReceipt, relativePath,
     }))
     const api = makeApi({ upload })
-    const { actions, releaseAttachment, openReport } = harness({
+    const { actions, releaseAttachment } = harness({
       api, resolveAttachments: () => [image, spreadsheet], serializeAttachments,
     })
 
@@ -141,7 +138,6 @@ describe('direct compliance submission', () => {
       ],
     }, userText: `${COMPLIANCE_USER_PROMPT_PREFIX}\n${copy}` }, expect.any(AbortSignal))
     expect(releaseAttachment.mock.calls).toEqual([[FIRST], [SECOND]])
-    expect(openReport).toHaveBeenCalledWith(REPORT)
   })
 
   it('keeps the fixed sentence when no actual content exists', async () => {
@@ -178,11 +174,10 @@ describe('direct compliance submission', () => {
     const api = makeApi({ start: vi.fn(async () => {
       throw new ComplianceActionError(t('submit.invalidLink'))
     }) })
-    const { actions, releaseAttachment, openReport } = harness({ api })
+    const { actions, releaseAttachment } = harness({ api })
     await expect(submitCompliance(send(`${COMPLIANCE_USER_PROMPT_PREFIX}\nhttps://example.com/product`), actions))
       .resolves.toEqual({ kind: 'error', text: t('submit.invalidLink') })
     expect(releaseAttachment).not.toHaveBeenCalled()
-    expect(openReport).not.toHaveBeenCalled()
   })
 
   it('keeps every attachment available when a materials start fails', async () => {
@@ -190,7 +185,7 @@ describe('direct compliance submission', () => {
     const api = makeApi({ start: vi.fn(async () => {
       throw new ComplianceActionError(t('operationFailed'))
     }) })
-    const { actions, releaseAttachment, openReport } = harness({
+    const { actions, releaseAttachment } = harness({
       api, resolveAttachments: () => [attachment],
       serializeAttachments: vi.fn(async () => ({ attachments: [{
         type: 'file' as const, receiptId: 'receipt' as FileUploadReceiptId,
@@ -199,7 +194,6 @@ describe('direct compliance submission', () => {
     await expect(submitCompliance(send(`${COMPLIANCE_USER_PROMPT_PREFIX}\n商品文案`, [FIRST]), actions))
       .resolves.toEqual({ kind: 'error', text: t('operationFailed') })
     expect(releaseAttachment).not.toHaveBeenCalled()
-    expect(openReport).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -233,7 +227,7 @@ describe('direct compliance submission', () => {
       ...capabilities, limits: { ...capabilities.limits, ...limits },
     })) })
     const serializeAttachments = vi.fn(async () => ({ attachments: [] }))
-    const { actions, releaseAttachment, openReport } = harness({
+    const { actions, releaseAttachment } = harness({
       api, resolveAttachments: () => attachments, serializeAttachments,
     })
     await expect(submitCompliance(send(text, ids), actions)).resolves.toEqual({ kind: 'error', text: message })
@@ -241,7 +235,6 @@ describe('direct compliance submission', () => {
     expect(api.upload).not.toHaveBeenCalled()
     expect(api.start).not.toHaveBeenCalled()
     expect(releaseAttachment).not.toHaveBeenCalled()
-    expect(openReport).not.toHaveBeenCalled()
   })
 
   it('contains missing drafts and upload failures without consuming any attachment', async () => {
@@ -258,7 +251,6 @@ describe('direct compliance submission', () => {
     await expect(submitCompliance(send(COMPLIANCE_USER_PROMPT_PREFIX, [FIRST]), failed.actions))
       .resolves.toEqual({ kind: 'error', text: t('operationFailed') })
     expect(failed.releaseAttachment).not.toHaveBeenCalled()
-    expect(failed.openReport).not.toHaveBeenCalled()
 
     const ordinary = fileAttachment(FIRST, new File(['copy'], 'copy.txt'))
     const serialization = harness({
@@ -268,14 +260,12 @@ describe('direct compliance submission', () => {
     await expect(submitCompliance(send(COMPLIANCE_USER_PROMPT_PREFIX, [FIRST]), serialization.actions))
       .resolves.toEqual({ kind: 'error', text: t('uploadFailed') })
     expect(serialization.releaseAttachment).not.toHaveBeenCalled()
-    expect(serialization.openReport).not.toHaveBeenCalled()
   })
 
   it('preserves the draft and reports an unknown outcome after a start transport failure', async () => {
-    const { actions, api, releaseAttachment, openReport } = harness({ api: makeApi({ start: vi.fn(async () => { throw new Error('transport') }) }) })
+    const { actions, api, releaseAttachment } = harness({ api: makeApi({ start: vi.fn(async () => { throw new Error('transport') }) }) })
     await expect(submitCompliance(send(TAOBAO), actions)).resolves.toEqual({ kind: 'error', uncertain: true, text: t('submit.unknownOutcome') })
     expect(api.start).toHaveBeenCalledOnce()
     expect(releaseAttachment).not.toHaveBeenCalled()
-    expect(openReport).not.toHaveBeenCalled()
   })
 })

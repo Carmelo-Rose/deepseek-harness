@@ -207,6 +207,15 @@ export interface CompliancePublishedItem {
   readonly retryable?: boolean
   /** Operator-facing collection or inspection failure. */
   readonly reason?: string
+  /** First few changes, then confirmations, so the card can name problems; absent in earlier publications. */
+  readonly highlights?: readonly CompliancePublishedFinding[]
+}
+/** One named problem on the card; the evidence stays in the report. */
+export interface CompliancePublishedFinding {
+  readonly findingId: string
+  readonly ruleId: string
+  readonly kind: 'fix' | 'confirm'
+  readonly summary: string
 }
 /** Published summary retained in the conversation without the full evidence payload. */
 export interface CompliancePublished {

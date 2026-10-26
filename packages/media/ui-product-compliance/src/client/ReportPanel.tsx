@@ -22,6 +22,7 @@ type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'productC
 type ReportBodyProps = Pick<PanelProps, 'useResource' | 't'> & ReportPanelActions & {
   readonly coordinates: ReportCoordinates
   readonly selectedProductId?: ComplianceProductId | undefined
+  readonly selectedFindingId?: string | undefined
   readonly navigationRevision?: number
 }
 type Copy = Pick<PanelProps, 't'>
@@ -53,11 +54,13 @@ export function ReportPanel(props: PanelProps) {
   const selected = params as SidebarRightResourceParamsMap['product-compliance'] | undefined
   return coordinates === undefined ? <p role="alert" className={css.notice}>{props.t('unavailable')}</p>
     : <ReportBody key={address} coordinates={coordinates} api={props.api} prefill={props.prefill}
-      selectedProductId={selected?.product} navigationRevision={revision} useResource={props.useResource} t={props.t} />
+      selectedProductId={selected?.product} selectedFindingId={selected?.finding}
+      navigationRevision={revision} useResource={props.useResource} t={props.t} />
 }
 
 /** Saved reports refresh through the shared resource provider, never a second local copy. */
-export function ReportBody({ coordinates, selectedProductId, navigationRevision, api, prefill, useResource, t }: ReportBodyProps) {
+export function ReportBody({ coordinates, selectedProductId, selectedFindingId, navigationRevision,
+  api, prefill, useResource, t }: ReportBodyProps) {
   const { sessionId, reportId } = coordinates
   const [pending, setPending] = useState(false)
   const mutation = useRef(false)
@@ -66,7 +69,7 @@ export function ReportBody({ coordinates, selectedProductId, navigationRevision,
   const [notice, setNotice] = useState<{ seq: number; text: string } | null>(null)
   const [filterChoice, setFilterChoice] = useState<{ navigation: string; value: ProductFilter } | null>(null)
   const [productChoice, setProductChoice] = useState<{ navigation: string; id: ComplianceProductId } | null>(null)
-  const [findingChoice, setFindingChoice] = useState<{ productId: ComplianceProductId; id: string } | null>(null)
+  const [findingChoice, setFindingChoice] = useState<{ navigation: string; productId: ComplianceProductId; id: string } | null>(null)
   const resource = useResource<'product-compliance'>(reportAddress(sessionId, reportId))
   const refresh = (): void => { api.refreshReport(sessionId, reportId) }
   const report = resource.value
@@ -100,13 +103,15 @@ export function ReportBody({ coordinates, selectedProductId, navigationRevision,
 
   const active = report.state === 'running' || report.state === 'awaiting-user'
   const finished = report.products.filter(product => product.state === 'completed').length
-  const navigation = `${navigationRevision ?? 'none'}:${selectedProductId ?? ''}`
+  const navigation = `${navigationRevision ?? 'none'}:${selectedProductId ?? ''}:${selectedFindingId ?? ''}`
   const filter = filterChoice?.navigation === navigation ? filterChoice.value : 'all'
   const products = sortProducts(report.products).map(product => productView(product, report.state))
   const visible = products.filter(product => matchesFilter(product, filter))
   const requestedProduct = productChoice?.navigation === navigation ? productChoice.id : selectedProductId
   const selected = visible.find(view => view.product.id === requestedProduct) ?? visible[0]
-  const chosenFindingId = findingChoice !== null && findingChoice.productId === selected?.product.id ? findingChoice.id : undefined
+  // A finding named by the card holds until the operator picks another product or finding here.
+  const chosenFindingId = findingChoice?.navigation === navigation && findingChoice.productId === selected?.product.id ? findingChoice.id
+    : selected !== undefined && selected.product.id === selectedProductId ? selectedFindingId : undefined
   const selectedFinding = selected?.findings.find(finding => finding.id === chosenFindingId)
     ?? (selected === undefined ? undefined : defaultFinding(selected))
   const chooseProduct = (view: ProductView): void => {
@@ -114,7 +119,7 @@ export function ReportBody({ coordinates, selectedProductId, navigationRevision,
     setFindingChoice(null)
   }
   const chooseFinding = (finding: ComplianceFinding): void => {
-    if (selected !== undefined) setFindingChoice({ productId: selected.product.id, id: finding.id })
+    if (selected !== undefined) setFindingChoice({ navigation, productId: selected.product.id, id: finding.id })
   }
   const filters = [
     { value: 'all' as const, label: t('filterAll') },
@@ -310,7 +315,6 @@ function FindingGroup({ label, findings, view, selected, onSelect, start, total,
       }) }}>
       <span className={css.findingRule}>{findingRowName(view.rows, finding, t)}</span>
       <span className={css.findingSummary}>{finding.summary}</span>
-      <span className={css.findingSuggestion}>{finding.suggestion}</span>
       <span className={css.findingPosition}>{assetPosition(view.product, finding.evidence.assetId, t) ?? finding.evidence.location}</span>
       <span className={css.badge} data-status={finding.status === 'issue' ? 'issue' : 'confirm'}>{t(finding.status === 'issue' ? 'statusFix' : 'statusConfirm')}</span>
     </button></li>)}

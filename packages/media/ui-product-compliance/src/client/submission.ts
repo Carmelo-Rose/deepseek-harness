@@ -5,7 +5,7 @@ import type {
   SubmitAttachment, SubmitOutcome,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ComplianceReportId, ComplianceUpload } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceUpload } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ComplianceApi } from './api.ts'
 import { ComplianceActionError } from './api.ts'
 import { complianceFileProblem } from './files.ts'
@@ -26,7 +26,6 @@ export interface ComplianceSubmissionActions {
     ids: readonly DraftAttachmentId[],
   ) => Promise<{ readonly attachments: readonly SubmitAttachment[] }>
   readonly releaseAttachment: (id: DraftAttachmentId) => void
-  readonly openReport: (reportId: ComplianceReportId) => void
   readonly t: TranslateNS<'productCompliance'>
 }
 
@@ -106,16 +105,12 @@ export async function submitCompliance(
 
     request.signal.throwIfAborted()
     starting = true
-    const started = await actions.api.start(request.sessionId, {
+    await actions.api.start(request.sessionId, {
       source: selection === undefined ? complianceSource(route, uploads)
         : { kind: 'materials', grouping: 'single', files: uploads, groups: selection.groups }, userText: request.text,
     }, request.signal)
     for (const id of request.attachmentIds) actions.releaseAttachment(id)
-    try { actions.openReport(started.reportId) }
-    catch (error: unknown) {
-      // The admitted report remains successful; a navigation failure must not restore consumed attachments for a duplicate retry.
-      void error
-    }
+    // The conversation card names the problems; the report opens only when the operator asks for it.
     return { kind: 'success' }
   } catch (error: unknown) {
     const uncertain = starting && !(error instanceof ComplianceActionError)
