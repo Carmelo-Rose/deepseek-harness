@@ -18,7 +18,7 @@ import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceChip, type ComplianceChipInjected, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
@@ -26,11 +26,11 @@ import { ComplianceToolView } from '../src/client/ComplianceToolView.tsx'
 import { ReportCard, ReportTitle, type ReportCardActions } from '../src/client/ReportCard.tsx'
 import { ReportPanel, type ReportPanelActions } from '../src/client/ReportPanel.tsx'
 import type { ComplianceApi } from '../src/client/api.ts'
+import { inject, mountProductCompliance } from '../src/client/mount.ts'
 import { COMPLIANCE_USER_PROMPT_PREFIX } from '../src/client/prompt.ts'
-import * as Client from '../src/client/index.ts'
 import { REPORT, SESSION, ASSET, PRODUCT, capabilities, report, t } from './fixtures.client.ts'
 
-vi.mock('@deepseek-ai/dsh-product-compliance/remote', () => ({ default: {} }))
+const CONTRIBUTION: TypertRemoteContribution = { package: '@deepseek-ai/dsh-ui-product-compliance', descriptors: [] }
 
 let context: Context | undefined
 let directory: string | undefined
@@ -148,7 +148,9 @@ async function load() {
   context.baseUrl = pathToFileURL(directory).href + '/'
   await context.plugin(Loader)
   context.loader.builtins.include = Include
-  const modules = new Map<string, unknown>([[SLOTS, slots], [SERVICES, services], [UI, { ...Client, name: UI }]])
+  const modules = new Map<string, unknown>([[SLOTS, slots], [SERVICES, services], [UI, {
+    inject, apply: (ctx: Context) => mountProductCompliance(ctx, CONTRIBUTION), name: UI,
+  }]])
   const internal: ModuleLoaderV2 = {
     version: 'v2', loadCache: new Map(),
     async import(specifier) {
@@ -293,11 +295,16 @@ describe('Loader-composed product compliance UI', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
     expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined)
     view.rerender(<ReportCard {...props} node={{ ...props.node, data: { ...props.node.data,
-      items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0, unchecked: 0 }],
+      items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0, unchecked: 0, highlights: [
+        { findingId: 'f1', ruleId: 'other-brand', kind: 'fix', summary: '主图出现 NIKE' },
+      ] }],
     } }} />)
     fireEvent.click(screen.getByRole('button', { name: 'P1 1 处要改' }))
     expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
       { params: { product: PRODUCT } })
+    fireEvent.click(screen.getByRole('button', { name: /主图出现 NIKE/ }))
+    expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
+      { params: { product: PRODUCT, finding: 'f1' } })
     expect(starts).not.toHaveBeenCalled()
   })
 

@@ -21,6 +21,7 @@ function Step([string]$name, [scriptblock]$body) {
 
 if (Test-Path $Rel) { throw "release dir already exists, refusing to reuse it: $Rel" }
 if (-not (Test-Path "$Work\.dsh-build\client-build-environment.json")) { throw "no client build record in $Work - build first" }
+Step 'release notes: released entries unchanged' { node "$tmp\check-release-notes.mjs" --repo $Work --live $LiveRel }
 New-Item -ItemType Directory -Force "$Rel\tarballs" | Out-Null
 
 Push-Location $Work

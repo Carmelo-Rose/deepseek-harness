@@ -23,7 +23,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 | 目录 | 内容 | 是否只读 |
 |---|---|---|
 | `scripts/verify/` | 重启后核对：`release-check.ps1`、`smoke-page.ps1`（+`.mjs`、`smoke-expect.json`）、`scan-tenants.mjs`、`latest-spawn.mjs`、`smoke-func.mjs`、`scan-product-jobs.mjs`、`scan-classifier.mjs`、`scan-templates.mjs`、`classifier-real.mjs` | 只读；`smoke-func --paid` 与 `classifier-real` 会调用外部接口，前者生图计费 |
-| `scripts/release/` | 发布：`dev-apply.ps1`、`dev-head.ps1 -Installed <提交>`（只读，看 `dsh-dev` 比已装候选多了什么）、`cand-build.ps1`、`cand-install.ps1`、`cand-pack.mts`、`cand-assemble.mjs`（`cand-install.ps1` 调用；bundle 版本沿用线上 bundle 自己的版本，安装脚本自动找线上 `tarballs\` 里唯一的 `baoluo-deployment-bundle-*.tgz`，2026-10-21 起不再写死 1.0.1）、`cand-assemble-fb.mjs`（含 feedback-ledger 的另一条装配路径，热修包装脚本 `rel-install` 用）、`pin-vitest.cjs`、`cand-verify.mjs`、`seal-cand.mjs`、`seal-run.ps1 -Src -Rt -Gw [-LiveRt]`、`switch-repo-root.ps1` | **写操作，需要用户的发布命令**（`dev-head.ps1` 除外） |
+| `scripts/release/` | 发布：`dev-apply.ps1`、`dev-head.ps1 -Installed <提交>`（只读，看 `dsh-dev` 比已装候选多了什么）、`check-release-notes.mjs --repo <目录> --live <线上 release 目录>`（只读，逐条比对已发布的更新日志）、`cand-build.ps1`、`cand-install.ps1`、`cand-pack.mts`、`cand-assemble.mjs`（`cand-install.ps1` 调用；bundle 版本沿用线上 bundle 自己的版本，安装脚本自动找线上 `tarballs\` 里唯一的 `baoluo-deployment-bundle-*.tgz`，2026-10-21 起不再写死 1.0.1）、`cand-assemble-fb.mjs`（含 feedback-ledger 的另一条装配路径，热修包装脚本 `rel-install` 用）、`pin-vitest.cjs`、`cand-verify.mjs`、`seal-cand.mjs`、`seal-run.ps1 -Src -Rt -Gw [-LiveRt]`、`switch-repo-root.ps1` | **写操作，需要用户的发布命令**（`dev-head.ps1`、`check-release-notes.mjs` 只读） |
 | `scripts/release/examples/` | 2026-10-20 热修发布的三个包装脚本（`rel-install.example.ps1`、`overlay.example.ps1`、`switch.example.ps1`）。里面的 release 名和提交号都是 `<...>` 占位符，复制后改成本次的值；占位符没改完脚本会拒绝运行 | 写操作 |
 | `scripts/real-run/` | 商品套图真实出图工具（`pset-*`），见下文「商品套图真实出图」 | **会发起真实任务、会为已有用户生成一次性登录链接，只在用户点名时用** |
 
@@ -59,7 +59,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 ## A. 发布（只在用户下了发布命令后做）
 
-0. **更新日志核对（构建前必做）**：更新日志是打进客户端 bundle 的 `packages/client/ui-release-notes/src/notes/release-notes.json`，不跟服务器走，发布后再补就得再发一次。先看该文件里最新的已确认 `id` 是否覆盖本次发布（通常 = 发布当天日期，且条目包含上次发布之后的用户可见改动）。没覆盖就：按上次条目之后已合并的 PR 起草新条目，规则 = 每版 3–5 条、分「新功能 / 改进 / 修复」、大白话只写用户看得到的业务功能（不写 PR 号和实现）、`confirmed: true`；`en` 可省（schema 里是可选项，缺省回退中文）。把草稿给用户确认，确认后写进该文件并随发布提交一起构建。没有用户确认不要写入，也不要跳过这一步直接构建。
+0. **更新日志核对（构建前必做）**：更新日志是打进客户端 bundle 的 `packages/client/ui-release-notes/src/notes/release-notes.json`，不跟服务器走，发布后再补就得再发一次。**已发布条目一律冻结**：构建前先在候选 clone 上跑 `node C:\Users\AILAB\dsh-tmp\check-release-notes.mjs --repo <候选 clone> --live <线上 release 目录>`（线上目录取 `release-check.ps1` 的 `repoRoot`，不是候选目录）。任何 `CHANGED` / `MISSING` / `RETROACTIVE` 都停止发布，先把改动移到下一个未发布条目。脚本里 `OK` 的 id 已经在线，不能改；`PENDING` 的条目还未发布，可以继续修改，把本次发布的内容并进这一条（id 取发布当天日期，未发布期间可改）；没有任何 `PENDING` 时新增一条 id 晚于线上最新的条目。`cand-install.ps1` 和热修模板会在安装前自动再跑同一检查，手动这步用于提前发现。新条目 id 必须晚于线上最新 id；同一天第二次发布不要新建同日条目，内容并入下一次新增条目。起草规则 = 每版 3–5 条、分「新功能 / 改进 / 修复」、大白话只写用户看得到的业务功能（不写 PR 号和实现）、`confirmed: true`；`en` 可省（schema 里是可选项，缺省回退中文）。把草稿给用户确认，确认后写进该文件并随发布提交一起构建。没有用户确认不要写入，也不要跳过这一步直接构建。
    - **探针跟着功能走（同一份 PR 清单顺手过三个问题）**：核对脚本里「没有会直接报错」的部分不怕，「没有也照样 PASS」的部分才危险。所以对上次发布以来合并的每个 PR 问一遍，并把答案写成一行记进本次发布记录（例如「新入口：无 / 新上游或新 key：无 / 新必填配置：无」），这样「没检查」和「检查了没有」能看出区别：
      1. **有没有新增或改名的入口？** 有 → 改 `scripts/verify/smoke-expect.json`，并同步到服务机。否则新入口消失了 `smoke-page` 也照样 PASS。
      2. **有没有新接的上游或新 key（生图、视频、识别等厂商）？** 有 → 给 `scripts/verify/smoke-func.mjs` 加探针。否则 key 过期了照样 PASS。
@@ -78,6 +78,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 ### 常规发布的坑（2026-10-21 常规发布，全程约 15 分钟 + 重启）
 
 - **更新日志会被测试锁死**：`ui-release-notes/tests/notes.client.spec.ts` 和 `overlay.client.spec.tsx` 写死了最新条目的 id 和文案，加新条目必须同步改这两个测试，再跑 `npx vitest run packages/client/ui-release-notes`。三个分组都是必填数组，没内容就写 `[]`（界面上空组不显示标题）。用户偏好：只写中文；「不要哪一条」是指删掉那一条，不是删掉整个分组。
+- **已发布的更新日志不能回写**：2026-10-21 发布之后补进 10-21 条目的 3 条新内容，会让下一次从 main 发版改写线上历史，已点过「知道了」的用户也不会再看到这 3 条。已发布 id 一律冻结，新内容进下一个未发布条目；A.0 的 `check-release-notes.mjs` 会拦。
 - **更新日志不在前端入口文件里**：在 `node_modules\@deepseek-ai\dsh-client-ui-release-notes\lib\client.js`，所以新包的入口 `index-*.js` 文件名和线上一样是正常的；核实时搜这个文件里的日期。
 - **cand-install 每次都会踩 vitest 坑**（10-20、10-21 连续两次）：npm 报 `Cannot read properties of null (reading 'children')`。release 目录里只剩 `package.json`、lock、`tarballs`，没有 `node_modules` 时，写一个续装脚本（`pin-vitest.cjs` → `npm install` → `cand-verify.mjs`）改写死的名字续装，约 2 分钟。`npm warn allow-scripts 6 packages` 历次都有，不是新问题。
 - **先看线上有没有别人挂着没重启的发布**：`release-check` 输出的 `repoRoot` 如果不是 9090 进程启动时的那一套、封印报 `file changed after export`、租户后端在 "another release"，多半是另一个会话已经切好但没重启。10-21 碰到的是另一套网关目录（Console `projects.yaml` 的 `dsh-gateway` cwd 已指过去，runtime 只是上一版的复制品）。这种情况新 runtime 要**对着 Console 里配的那个网关目录**封印，不是当前进程用的那个，并告诉用户这次重启会两套一起生效。
@@ -92,7 +93,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 2. bundle + scp 到服务机 `dsh-dev` 的同名分支，再 `cand-build.ps1`（约 4 分钟）。
 3. 服务机上依次运行三个包装脚本（示例在 `scripts/release/examples/`，复制到服务机后把 `<...>` 占位符改成本次的值；`rel-install` 里还会调用 `cand-assemble-fb.mjs` 和 `pin-vitest.cjs`）：`rel-install-*`（打包 → 用线上 lock 做种子装 → 钉 vitest 版本 → `npm install` → 校验 → 封印）；`overlay-*`（给网关 overlay 加一行配置，**必须在封印之前做**，先备份）；`switch-*`（校验封印 → 只改 `repoRoot` → 再校验 → 确认网关进程号没变）。
 4. overlay 为什么要在封印前改：封印覆盖策略文件。线上上一版的封印在一次手改后其实已经对不上（`verify-management.mjs` 报 `file changed after export`），网关照常跑，因为网关启动时不校验封印——不要依赖这一点。旧 runtime 遇到不认识的新配置项会忽略（配置 schema 非严格），所以 overlay 先改、runtime 后换，不影响回滚。
-5. **热修必须同步回 main**，否则下次从 main 打包的发布会把修复弄丢；同样把更新日志的那一行补进 main 的对应条目。
+5. **热修必须同步回 main**，否则下次从 main 打包的发布会把修复弄丢；更新日志写进 main 的**下一个未发布条目**，已发布的 id 一律不改（构建前用 `check-release-notes.mjs` 比对，见 A.0）。
 
 ## B. 核对（用户说"已重启"之后，或随时只读检查）
 
