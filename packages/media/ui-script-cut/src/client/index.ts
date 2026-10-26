@@ -16,7 +16,7 @@ import { Title } from './Title.tsx'
 import { Tail } from './Tail.tsx'
 import { scriptCutTurnDefinition } from './turn.ts'
 import { viewSchema } from './wire.ts'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { Config } from '../config.ts'
 import { prefillDraft, type PrefillResult } from './prefill.ts'
 export { Config } from '../config.ts'
@@ -30,7 +30,9 @@ export const inject = ['slots', 'conversation', 'uiConversation', 'locale', 'ses
  */
 export function apply(ctx: Context, config: Config): void {
   const previewId = '@deepseek-ai/dsh-ui-script-cut'
-  ctx.effect(() => ctx.locale.register('scriptCut', { zh, en }), 'ui-script-cut: copy')
+  ctx.effect(() => ctx.locale.register('scriptCut', {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-script-cut: copy')
   const t = ctx.locale.bind('scriptCut')
   ctx.effect(() => ctx.sidebarRightTabs.register({ id: previewId, kind: 'script-cut', patterns: ['dsh-resource://script-cut/**'], priority: 'builtin', title: () => t('review') }), 'ui-script-cut: sidebar type')
   const callbacks = (sessionId: SessionId) => ({

@@ -40,8 +40,10 @@
   text-align: center;
   cursor: pointer;
 }
-.durationChoice:hover,
-.templateCard:hover { background: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) {
+  .durationChoice:hover,
+  .templateCard:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
 :is(.durationChoice, .templateCard)[aria-checked='true'] {
   border-color: var(--dsw-alias-state-business-primary);
   background: var(--dsw-alias-state-business-tertiary);

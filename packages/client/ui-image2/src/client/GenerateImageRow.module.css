@@ -97,8 +97,10 @@
   cursor: pointer;
 }
 
-.inspect:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .inspect:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .body {
@@ -146,8 +148,10 @@
   transition: border-color 100ms ease;
 }
 
-.tileButton:hover {
-  border-color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .tileButton:hover {
+    border-color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .tileImage {
@@ -214,10 +218,16 @@
   transition: opacity 100ms ease;
 }
 
-.tile:hover .tileChrome,
 .tile:focus-within .tileChrome {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .tile:hover .tileChrome {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* Circular icon FAB on the hover chrome (paperclip / download). */
@@ -237,8 +247,10 @@
   cursor: pointer;
 }
 
-.tileAction:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+@media (hover: hover) {
+  .tileAction:hover {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+  }
 }
 
 .tileSelect {
@@ -259,11 +271,16 @@
   transition: opacity 100ms ease;
 }
 
-.tile:hover .tileSelect,
 .tile:focus-within .tileSelect,
 .tile[data-selected] .tileSelect,
 .tile[data-selecting] .tileSelect {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .tile:hover .tileSelect {
+    opacity: 1;
+  }
 }
 
 .tileSelect input {
@@ -315,10 +332,16 @@
   white-space: nowrap;
 }
 
-.tile:hover .tileDimensions,
 .tile:focus-within .tileDimensions {
   opacity: 1;
   visibility: visible;
+}
+
+@media (hover: hover) {
+  .tile:hover .tileDimensions {
+    opacity: 1;
+    visibility: visible;
+  }
 }
 
 .tileLongOpen {
@@ -538,9 +561,11 @@
   cursor: pointer;
 }
 
-.tileRetry:hover:enabled {
-  border-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .tileRetry:hover:enabled {
+    border-color: var(--dsw-alias-state-business-primary);
+    color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .tileRetry:disabled {
@@ -594,8 +619,10 @@
   cursor: pointer;
 }
 
-.failureDetailToggle:hover {
-  color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .failureDetailToggle:hover {
+    color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .failureDetailText {
@@ -645,8 +672,10 @@
   cursor: pointer;
 }
 
-.downgradeAction:hover {
-  border-color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .downgradeAction:hover {
+    border-color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .failures {
@@ -730,9 +759,11 @@
   cursor: pointer;
 }
 
-.batchChromeButton:hover:enabled {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .batchChromeButton:hover:enabled {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .batchChromeButton[data-copied] {

@@ -128,7 +128,9 @@ describe('ui-image2 client plugin', () => {
     }
     apply(ctx as never)
 
-    expect(locale.register).toHaveBeenCalledWith('image2', { zh: expect.anything() as string, en: expect.anything() as string })
+    expect(locale.register).toHaveBeenCalledWith('image2', expect.objectContaining({
+      zh: expect.anything() as string, en: expect.anything() as string,
+    }))
     expect(slots.inject).toHaveBeenCalledWith('tool.call.toolview', expect.any(Function))
     interface RegisterOptions {
       name: string

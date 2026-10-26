@@ -20,8 +20,10 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.idle:hover {
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .idle:hover {
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 /* Focused: business tertiary fill with the primary label, so an engaged mode
@@ -55,9 +57,14 @@
   opacity: 0.5;
 }
 
-.segment:hover:not(:disabled),
 .segment:focus-visible:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .segment:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .segment:focus-visible {
@@ -131,11 +138,16 @@
   cursor: pointer;
 }
 
-.back:hover,
 .back:focus-visible,
-.exit:hover,
 .exit:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .back:hover,
+  .exit:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .back:focus-visible,

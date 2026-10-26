@@ -19,7 +19,7 @@ import {
   type ProductPipelineCandidateListing,
 } from './ProductPipelineChip.tsx'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
 import { uploadOriginals } from './upload.ts'
 
@@ -38,7 +38,9 @@ export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation']
  */
 export async function apply(ctx: Context): Promise<void> {
   const store = createProductPipelineStore()
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-product-pipeline: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-product-pipeline: dictionaries')
   const t = ctx.locale.bind(NS)
   await ctx.remote.$mount(productPipelineRemote)
 

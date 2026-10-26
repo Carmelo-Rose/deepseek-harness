@@ -65,8 +65,10 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.copyButton:hover:not(:disabled) {
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .copyButton:hover:not(:disabled) {
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .copyButton:focus-visible {

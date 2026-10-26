@@ -176,8 +176,10 @@
   cursor: pointer;
 }
 
-.entry:hover {
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .entry:hover {
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .entry:focus-visible {

@@ -65,8 +65,10 @@
   cursor: pointer;
 }
 
-.close:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+@media (hover: hover) {
+  .close:hover {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+  }
 }
 
 /* Everything that changes the boxes, kept off the picture so the picture
@@ -94,8 +96,10 @@
   cursor: pointer;
 }
 
-.tool:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+@media (hover: hover) {
+  .tool:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+  }
 }
 
 .tool:disabled {
@@ -200,9 +204,11 @@
   cursor: pointer;
 }
 
-.boxRemove:hover:not(:disabled) {
-  border-color: var(--dsw-alias-state-error-primary);
-  color: var(--dsw-alias-state-error-primary);
+@media (hover: hover) {
+  .boxRemove:hover:not(:disabled) {
+    border-color: var(--dsw-alias-state-error-primary);
+    color: var(--dsw-alias-state-error-primary);
+  }
 }
 
 .boxRemove:disabled {
@@ -233,9 +239,11 @@
   cursor: pointer;
 }
 
-.boxRatio:hover:not(:disabled) {
-  border-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .boxRatio:hover:not(:disabled) {
+    border-color: var(--dsw-alias-state-business-primary);
+    color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .boxRatio:disabled {

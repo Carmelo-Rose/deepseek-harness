@@ -160,9 +160,14 @@
   opacity: 0.45;
 }
 
-.continue:hover:not(:disabled),
 .continue:focus-visible:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .continue:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .continue:focus-visible {

@@ -122,6 +122,16 @@ function dictionariesIn(file: string): Dictionary[] {
     }
   }
 
+  /** Resolve an object literal or a module-scope identifier naming one, including through spreads. */
+  const resolveLiteral = (expression: ts.Expression | undefined, seen: Set<string> = new Set()): ts.ObjectLiteralExpression | undefined => {
+    const unwrapped = unwrap(expression)
+    if (unwrapped === undefined) return undefined
+    if (ts.isObjectLiteralExpression(unwrapped)) return unwrapped
+    if (!ts.isIdentifier(unwrapped) || seen.has(unwrapped.text)) return undefined
+    seen.add(unwrapped.text)
+    return resolveLiteral(moduleConsts.get(unwrapped.text), seen)
+  }
+
   for (const statement of source.statements) {
     if (!ts.isVariableStatement(statement)) continue
     if (statement.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) !== true) continue
@@ -130,7 +140,10 @@ function dictionariesIn(file: string): Dictionary[] {
       const literal = unwrap(decl.initializer)
       if (literal === undefined || !ts.isObjectLiteralExpression(literal)) continue
       if (localeOf(decl.name.text) === undefined) continue
-      found.push({ file: rel, name: decl.name.text, keys: keysOf(literal), templates: templatesOf(literal) })
+      found.push({
+        file: rel, name: decl.name.text,
+        keys: keysOf(literal, resolveLiteral), templates: templatesOf(literal, resolveLiteral),
+      })
     }
   }
 
@@ -176,7 +189,7 @@ function dictionariesIn(file: string): Dictionary[] {
         // The namespace expression's source text identifies the pair, so the
         // zh and en calls for one namespace meet and calls for different
         // namespaces stay apart.
-        found.push({ file: rel, name: `${tag.text}@register:${ns.getText(source)}`, keys: keysOf(dictionary), templates: templatesOf(dictionary) })
+        found.push({ file: rel, name: `${tag.text}@register:${ns.getText(source)}`, keys: keysOf(dictionary, resolveLiteral), templates: templatesOf(dictionary, resolveLiteral) })
       }
     }
     if (ts.isArrayLiteralExpression(node) && node.elements.length >= 2) {
@@ -188,7 +201,7 @@ function dictionariesIn(file: string): Dictionary[] {
         if (tag === undefined || !ts.isStringLiteral(tag)) continue
         if (literal === undefined || !ts.isObjectLiteralExpression(literal)) continue
         if (!SHIPPED_LOCALE_IDS.some(id => id === tag.text)) continue
-        found.push({ file: rel, name: `${tag.text}@inline:${site}`, keys: keysOf(literal), templates: templatesOf(literal) })
+        found.push({ file: rel, name: `${tag.text}@inline:${site}`, keys: keysOf(literal, resolveLiteral), templates: templatesOf(literal, resolveLiteral) })
       }
     }
     ts.forEachChild(node, visit)
@@ -197,10 +210,18 @@ function dictionariesIn(file: string): Dictionary[] {
   return found
 }
 
-/** Literal templates; shared spread dictionaries are checked at their own declaration. */
-function templatesOf(literal: ts.ObjectLiteralExpression): Readonly<Record<string, string>> {
+/** Resolve an object literal or a module-scope identifier naming one. */
+type ResolveLiteral = (expression: ts.Expression | undefined) => ts.ObjectLiteralExpression | undefined
+
+/** Literal templates, including keys inherited through spreads. */
+function templatesOf(literal: ts.ObjectLiteralExpression, resolve: ResolveLiteral): Readonly<Record<string, string>> {
   const templates: Record<string, string> = {}
   for (const property of literal.properties) {
+    if (ts.isSpreadAssignment(property)) {
+      const spread = resolve(property.expression)
+      if (spread !== undefined) Object.assign(templates, templatesOf(spread, resolve))
+      continue
+    }
     if (!ts.isPropertyAssignment(property) || !ts.isStringLiteralLike(property.initializer)) continue
     if (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) {
       templates[property.name.text] = property.initializer.text
@@ -209,14 +230,19 @@ function templatesOf(literal: ts.ObjectLiteralExpression): Readonly<Record<strin
   return templates
 }
 
-/** Declared property names of an object literal, sorted. */
-function keysOf(literal: ts.ObjectLiteralExpression): string[] {
-  const keys: string[] = []
+/** Declared property names of an object literal, including keys inherited through spreads. */
+function keysOf(literal: ts.ObjectLiteralExpression, resolve: ResolveLiteral): string[] {
+  const keys = new Set<string>()
   for (const prop of literal.properties) {
+    if (ts.isSpreadAssignment(prop)) {
+      const spread = resolve(prop.expression)
+      if (spread !== undefined) for (const key of keysOf(spread, resolve)) keys.add(key)
+      continue
+    }
     if (!ts.isPropertyAssignment(prop)) continue
-    if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) keys.push(prop.name.text)
+    if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) keys.add(prop.name.text)
   }
-  return keys.sort()
+  return [...keys].sort()
 }
 
 /** Look through `satisfies`/`as`/parenthesized wrappers to the literal. */

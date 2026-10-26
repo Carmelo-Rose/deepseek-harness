@@ -69,9 +69,11 @@
   right: 0;
 }
 
-.trackArrow:hover:not(:disabled) {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+@media (hover: hover) {
+  .trackArrow:hover:not(:disabled) {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+  }
 }
 
 .trackArrow:disabled {
@@ -103,9 +105,11 @@
   transition: border-color 100ms ease, background-color 100ms ease;
 }
 
-.card:hover {
-  border-color: var(--dsw-alias-border-l3);
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--dsw-alias-border-l3);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .card:focus-visible {
@@ -195,11 +199,18 @@
   -webkit-user-drag: element;
 }
 
-.manageRow:hover,
 .manageRow:focus-visible {
   outline: none;
   border-color: var(--dsw-alias-border-l2);
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .manageRow:hover {
+    outline: none;
+    border-color: var(--dsw-alias-border-l2);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .handle {
@@ -248,9 +259,11 @@
   cursor: pointer;
 }
 
-.iconAction:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .iconAction:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .confirm {

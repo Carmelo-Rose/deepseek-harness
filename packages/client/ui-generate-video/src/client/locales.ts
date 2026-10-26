@@ -189,3 +189,21 @@ export const en: Record<GenerateVideoKey, string> = {
   'editAgain': 'Edit again',
   'editHint': 'Review and send to generate again',
 }
+
+/** English fallback for Japanese until a translation lands. */
+export const ja = { ...en }
+
+/** English fallback for Spanish until a translation lands. */
+export const es = { ...en }
+
+/** English fallback for French until a translation lands. */
+export const fr = { ...en }
+
+/** English fallback for German until a translation lands. */
+export const de = { ...en }
+
+/** English fallback for Russian until a translation lands. */
+export const ru = { ...en }
+
+/** English fallback for Portuguese until a translation lands. */
+export const pt = { ...en }

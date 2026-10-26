@@ -31,3 +31,21 @@ export const en = {
   'error.unknown': 'Issue creation could not be confirmed. Your content is retained; check the project GitHub Issues before submitting again.',
   'error.conflict': 'The content differs from the original request. Contact the service administrator to confirm the result.',
 } satisfies Record<FeatureRequestKey, string>
+
+/** English fallback for Japanese until a translation lands. */
+export const ja = { ...en }
+
+/** English fallback for Spanish until a translation lands. */
+export const es = { ...en }
+
+/** English fallback for French until a translation lands. */
+export const fr = { ...en }
+
+/** English fallback for German until a translation lands. */
+export const de = { ...en }
+
+/** English fallback for Russian until a translation lands. */
+export const ru = { ...en }
+
+/** English fallback for Portuguese until a translation lands. */
+export const pt = { ...en }

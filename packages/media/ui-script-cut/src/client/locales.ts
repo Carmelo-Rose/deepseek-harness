@@ -75,3 +75,21 @@ export const en = {
   'request.retry.trim': 'Retry spoken-pause trim taskId={id}, preserving published versions. Read the task and previous error, rerun trim with the recorded parameters, inspect the cut-point image, record the review, then publish.',
 } satisfies Record<ScriptCutKey, string>
 declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { scriptCut: ScriptCutKey } }
+
+/** English fallback for Japanese until a translation lands. */
+export const ja = { ...en }
+
+/** English fallback for Spanish until a translation lands. */
+export const es = { ...en }
+
+/** English fallback for French until a translation lands. */
+export const fr = { ...en }
+
+/** English fallback for German until a translation lands. */
+export const de = { ...en }
+
+/** English fallback for Russian until a translation lands. */
+export const ru = { ...en }
+
+/** English fallback for Portuguese until a translation lands. */
+export const pt = { ...en }

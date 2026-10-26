@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { AccountAction } from './AccountAction.tsx'
-import { en, zh, type GatewayAccountKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type GatewayAccountKey } from './locales.ts'
 
 export type { AccountActionProps, GatewayAccount } from './AccountAction.tsx'
 export type { GatewayAccountKey } from './locales.ts'
@@ -22,7 +22,9 @@ export const inject = ['slots', 'locale']
  * which keeps the seat in every composition this package is not mounted in.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register('gatewayAccount', { zh, en }), 'ui-gateway-account: dictionaries')
+  ctx.effect(() => ctx.locale.register('gatewayAccount', {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-gateway-account: dictionaries')
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher',
     priority: -10,

@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ReleaseNoteScope } from '../types.ts'
 import { decideReleasePrompt } from './account.ts'
-import { en, zh, type ReleaseNoteKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type ReleaseNoteKey } from './locales.ts'
 import { bundledLatestConfirmedId, bundledReleaseNotes } from './notes.ts'
 import { ReleaseNotesOverlay, ReleaseNotesRow, type ReleaseNotesInjected } from './ReleaseNotes.tsx'
 import { writeSeen } from './seen.ts'
@@ -42,7 +42,9 @@ export function apply(ctx: Context): void {
     remember,
     hooks: { language },
   })
-  ctx.effect(() => ctx.locale.register('release-notes', { zh, en }), 'ui-release-notes: dictionaries')
+  ctx.effect(() => ctx.locale.register('release-notes', {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-release-notes: dictionaries')
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'release-notes', order: 101, locale: 'release-notes', store, inject: injected,
   }, ReleaseNotesRow))

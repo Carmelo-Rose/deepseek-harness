@@ -18,7 +18,7 @@ import { reportDefinition } from './report-definition.ts'
 import { ComplianceActionError, parseReportAddress, reportAddress, type ComplianceApi } from './api.ts'
 import { reportResource, imageResource, createReportRefresh } from './report-resource.ts'
 import { prefillQuestion } from './prefill.ts'
-import { zh, en } from './locales.ts'
+import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
 import { submitCompliance } from './submission.ts'
 import { complianceMaterials, type ComplianceSelection } from './grouping.ts'
 
@@ -33,7 +33,9 @@ export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 
 export async function apply(ctx: Context): Promise<void> {
   const locale = 'productCompliance'
   const id = '@deepseek-ai/dsh-ui-product-compliance'
-  ctx.effect(() => ctx.locale.register(locale, { zh, en }), 'product-compliance: locale')
+  ctx.effect(() => ctx.locale.register(locale, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'product-compliance: locale')
   const t = ctx.locale.bind(locale)
   async function value<T>(result: Promise<RemoteResult<T>>, signal?: AbortSignal): Promise<T> {
     const response = await result

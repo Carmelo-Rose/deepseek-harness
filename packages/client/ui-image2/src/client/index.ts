@@ -13,7 +13,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { GenerateImageRow } from './GenerateImageRow.tsx'
 import type { GenerateImageFace } from './slots.ts'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { apply as applyComposer, inject as composerInject } from './composer.ts'
 import { useImagesAsReferences } from './reference-handoff.ts'
 
@@ -39,7 +39,9 @@ export const inject = ['slots', 'conversation', 'locale', 'sessions']
  * @param ctx - client root context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-image2: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-image2: dictionaries')
 
   ctx.slots.inject('tool.call.toolview', () => {
     const conversation = ctx.conversation

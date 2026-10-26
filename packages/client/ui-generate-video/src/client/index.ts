@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { VideoChatNode } from './VideoChatNode.tsx'
 import { videoDefinition } from './video-definition.ts'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { VideoChip } from './VideoChip.tsx'
 import { VideoUsePrompt } from './VideoUsePrompt.tsx'
 import { hatRemakeAttachments } from './hat-remake.ts'
@@ -26,7 +26,9 @@ export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConvers
  * @param ctx - browser context with the Session and conversation services.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register('generateVideo', { zh, en }), 'ui-generate-video: dictionaries')
+  ctx.effect(() => ctx.locale.register('generateVideo', {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-generate-video: dictionaries')
   const store = createVideoStore()
   ctx.uiConversation.events.register(videoDefinition)
   const t = ctx.locale.bind('generateVideo')

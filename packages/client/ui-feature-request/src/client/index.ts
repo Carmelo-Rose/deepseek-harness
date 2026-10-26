@@ -9,7 +9,7 @@ import type { FeatureRequestAvailability } from '../types.ts'
 import { createRequestStore } from './store.ts'
 import { RequestFooter, RequestForm, type FeatureRequestFormInjected } from './RequestForm.tsx'
 import { availability, submit } from './transport.ts'
-import { en, zh, type FeatureRequestKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type FeatureRequestKey } from './locales.ts'
 
 export type { createRequestStore } from './store.ts'
 
@@ -40,7 +40,9 @@ export function apply(ctx: Context): void {
     }).finally(() => { read = null })
     return read
   }
-  ctx.effect(() => ctx.locale.register('feature-request', { zh, en }), 'feature-request: dictionaries')
+  ctx.effect(() => ctx.locale.register('feature-request', {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'feature-request: dictionaries')
   ctx.effect(() => () => { active = false; lifecycle.abort() }, 'feature-request: HTTP lifecycle')
   void refresh()
   const injected = (): FeatureRequestFormInjected => ({

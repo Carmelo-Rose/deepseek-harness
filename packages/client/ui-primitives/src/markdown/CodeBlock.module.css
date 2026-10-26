@@ -80,9 +80,11 @@
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.copyButton:hover {
-  background-color: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .copyButton:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .copyButton:focus-visible {

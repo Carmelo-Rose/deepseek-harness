@@ -40,9 +40,11 @@
   transition: border-color 100ms ease, color 100ms ease;
 }
 
-.empty:hover:not(:disabled) {
-  border-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .empty:hover:not(:disabled) {
+    border-color: var(--dsw-alias-state-business-primary);
+    color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .empty:focus-visible {

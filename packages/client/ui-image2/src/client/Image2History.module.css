@@ -89,9 +89,11 @@
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.row:hover {
-  border-color: var(--dsw-alias-border-l2);
-  box-shadow: 0 1px 4px var(--dsw-alias-border-l1);
+@media (hover: hover) {
+  .row:hover {
+    border-color: var(--dsw-alias-border-l2);
+    box-shadow: 0 1px 4px var(--dsw-alias-border-l1);
+  }
 }
 
 .rowHeader {
@@ -176,8 +178,10 @@
   transition: transform 160ms ease;
 }
 
-.thumb:hover .thumbImage {
-  transform: scale(1.03);
+@media (hover: hover) {
+  .thumb:hover .thumbImage {
+    transform: scale(1.03);
+  }
 }
 
 @keyframes thumbShimmer {
@@ -213,8 +217,10 @@
   cursor: pointer;
 }
 
-.thumbFailed:hover {
-  color: var(--dsw-alias-label-secondary);
+@media (hover: hover) {
+  .thumbFailed:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
 }
 
 .thumbChrome {
@@ -227,9 +233,14 @@
   transition: opacity 100ms ease;
 }
 
-.thumb:hover .thumbChrome,
 .thumb:focus-within .thumbChrome {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .thumb:hover .thumbChrome {
+    opacity: 1;
+  }
 }
 
 .thumbAction {
@@ -248,8 +259,10 @@
   transition: transform 100ms ease;
 }
 
-.thumbAction:hover {
-  transform: scale(1.08);
+@media (hover: hover) {
+  .thumbAction:hover {
+    transform: scale(1.08);
+  }
 }
 
 /* Coarse pointers have no hover to reveal with, so the actions stay out. */
@@ -297,9 +310,11 @@
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.copyPrompt:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .copyPrompt:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .copyPrompt[data-copied] {
@@ -333,9 +348,11 @@
   cursor: pointer;
 }
 
-.iconAction:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .iconAction:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .iconAction[data-favorite] {

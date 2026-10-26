@@ -36,3 +36,21 @@ export const en = {
   close: 'Close',
   'delete.desc': 'Workspace “{name}” and its sessions will be removed from the interface. Files move to administrator retention; contact an administrator to restore or remove them.',
 } satisfies Record<ManagedWorkspaceKey, string>
+
+/** English fallback for Japanese until a translation lands. */
+export const ja = { ...en }
+
+/** English fallback for Spanish until a translation lands. */
+export const es = { ...en }
+
+/** English fallback for French until a translation lands. */
+export const fr = { ...en }
+
+/** English fallback for German until a translation lands. */
+export const de = { ...en }
+
+/** English fallback for Russian until a translation lands. */
+export const ru = { ...en }
+
+/** English fallback for Portuguese until a translation lands. */
+export const pt = { ...en }

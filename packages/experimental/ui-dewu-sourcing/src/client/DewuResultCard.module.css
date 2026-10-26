@@ -56,8 +56,10 @@
   cursor: pointer;
 }
 
-.csvButton:hover {
-  color: var(--dsw-alias-label-secondary);
+@media (hover: hover) {
+  .csvButton:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
 }
 
 .csvButton:focus-visible {
@@ -88,8 +90,10 @@
   user-select: none;
 }
 
-.sectionHead:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+@media (hover: hover) {
+  .sectionHead:hover {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+  }
 }
 
 .sectionHead:focus-visible {
@@ -215,9 +219,11 @@
   white-space: nowrap;
 }
 
-.open:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+@media (hover: hover) {
+  .open:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 }
 
 .fallback,

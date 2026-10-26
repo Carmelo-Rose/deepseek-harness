@@ -191,9 +191,14 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.search:hover,
 .search:focus-visible {
   border-color: var(--dsw-alias-border-l3);
+}
+
+@media (hover: hover) {
+  .search:hover {
+    border-color: var(--dsw-alias-border-l3);
+  }
 }
 
 .iconButton {
@@ -210,9 +215,11 @@
   cursor: pointer;
 }
 
-.iconButton:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .iconButton:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .iconButton:disabled {
@@ -242,9 +249,14 @@
   cursor: pointer;
 }
 
-.folderRow:hover,
 .folderRow:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .folderRow:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .folderName {
@@ -287,9 +299,11 @@
   cursor: pointer;
 }
 
-.codeRow:hover,
-.templateBody:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .codeRow:hover,
+  .templateBody:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .codeRow[data-selected] {
@@ -353,10 +367,16 @@
   text-decoration: none;
 }
 
-.download:hover,
 .download:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+@media (hover: hover) {
+  .download:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 /* ---- Right pane: range cards and the template shelf. ---- */
@@ -397,8 +417,10 @@
   cursor: pointer;
 }
 
-.rangeCard:hover {
-  border-color: var(--dsw-alias-border-l3);
+@media (hover: hover) {
+  .rangeCard:hover {
+    border-color: var(--dsw-alias-border-l3);
+  }
 }
 
 .rangeCard[data-selected] {
