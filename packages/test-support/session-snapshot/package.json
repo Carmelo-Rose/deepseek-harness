@@ -60,6 +60,7 @@
     "@deepseek-ai/dsh-subagent": "workspace:*",
     "@deepseek-ai/dsh-subprocess-local": "workspace:*",
     "@deepseek-ai/dsh-system-prompt": "workspace:*",
+    "@deepseek-ai/dsh-tool-executor-native": "workspace:*",
     "@deepseek-ai/dsh-tool-generate-image": "workspace:*",
     "@deepseek-ai/dsh-tool-generate-video": "workspace:*",
     "@deepseek-ai/dsh-tool-image-to-prompt": "workspace:*",

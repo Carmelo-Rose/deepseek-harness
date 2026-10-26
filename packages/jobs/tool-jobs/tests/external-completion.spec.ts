@@ -1,6 +1,6 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
 import type { Agent, InboxTarget } from '@deepseek-ai/dsh-agent'
 import { createInboxStub, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
@@ -20,6 +20,17 @@ import { completionMessageId, completionNoticeProjection } from '../src/completi
 const contexts: Context[] = []
 afterEach(async () => { await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose())) })
 
+/** Satisfies the AgentRegistry requirement while yielding no projection state. */
+class UnavailableSessionProjections extends Service {
+  constructor(ctx: Context) {
+    super(ctx, 'sessionProjections')
+  }
+
+  async register(): Promise<{ stateOf: () => undefined }> {
+    return { stateOf: () => undefined }
+  }
+}
+
 async function setup(withProjection = true) {
   const ctx = new Context()
   contexts.push(ctx)
@@ -27,6 +38,7 @@ async function setup(withProjection = true) {
   ctx.on('session/flush', async () => {})
   await ctx.plugin(AgentRegistry)
   if (withProjection) await ctx.plugin(SessionProjections)
+  else await ctx.plugin(UnavailableSessionProjections)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(LocalJobRegistry)

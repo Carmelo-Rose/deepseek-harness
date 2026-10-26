@@ -13,6 +13,7 @@ import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -51,7 +52,7 @@ async function boot(root: string, sessionsRoot = join(root, 'sessions'), jobConf
   const modules = new Map<string, unknown>([
     ['sessions', SessionStore], ['projections', SessionProjections], ['persistence', JsonlSessionPersistence],
     ['llm', LlmRuntime], ['prompt', SystemPrompt], ['tools', ToolRuntime], ['agents', AgentRegistry],
-    ['loop', AgentLoop], ['jobs', LocalJobRegistry], ['job-tools', ToolJobs],
+    ['executor', NativeToolExecutor], ['loop', AgentLoop], ['jobs', LocalJobRegistry], ['job-tools', ToolJobs],
   ])
   ctx.loader.builtins.include = class extends Include {
     override import(name: string): unknown {
@@ -65,7 +66,7 @@ async function boot(root: string, sessionsRoot = join(root, 'sessions'), jobConf
   await writeFile(config, [
     '- name: sessions', '- name: projections', '- name: persistence', '  config:',
     '    root: ' + JSON.stringify(sessionsRoot), '    compression: none',
-    '- name: llm', '- name: prompt', '- name: tools', '- name: agents', '- name: loop',
+    '- name: llm', '- name: prompt', '- name: tools', '- name: agents', '- name: executor', '- name: loop',
     '  config:', '    agents: []', '- name: jobs', '- name: job-tools', '  config:',
     '    completionDelivery: ' + JSON.stringify(jobConfig.completionDelivery ?? 'wakeup'),
     ...Object.entries(jobConfig).filter(([key]) => key !== 'completionDelivery')
