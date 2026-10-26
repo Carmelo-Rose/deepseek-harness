@@ -356,6 +356,12 @@ export default defineConfig({
         // The access entry imports its generated Remote contribution, which exists only in lib;
         // the Web snapshot exercises the built entry, while source tests cover mountAccess.
         'packages/api/remote-access/src/client/index.ts',
+        // The compliance entry imports its generated Remote contribution, which exists only in lib;
+        // product-compliance-input.e2e.ts exercises the built entry, while source tests cover mountProductCompliance.
+        'packages/media/ui-product-compliance/src/client/index.ts',
+        // The pipeline entry imports its generated Remote contribution, which exists only in lib;
+        // the product-pipeline e2e lanes exercise the built entry, while source tests cover mountProductPipeline.
+        'packages/media/ui-product-pipeline/src/client/index.ts',
         // Slash/command/input round: per-file gaps deferred with the same
         // client-lane debt. TODO(gui): cover and remove with the lane above.
         'packages/client/ui-commands/src/index.ts',

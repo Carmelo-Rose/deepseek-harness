@@ -19,14 +19,12 @@ import type { ComposerTool, InputActions, InputState } from '@deepseek-ai/dsh-cl
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('@deepseek-ai/dsh-product-pipeline/remote', () => ({ default: {} }))
-
 import {
   ProductPipelineChip, type ProductPipelineChipProps,
 } from '../src/client/ProductPipelineChip.tsx'
-import * as ProductPipelineClient from '../src/client/index.ts'
+import { inject, mountProductPipeline } from '../src/client/mount.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -123,6 +121,7 @@ function isChipInjected(face: Record<string, unknown>): face is ChipInjected {
 const SLOTS = 'test-product-pipeline-client-slots'
 const SERVICES = 'test-product-pipeline-client-services'
 const UI = '@deepseek-ai/dsh-ui-product-pipeline/client'
+const CONTRIBUTION: TypertRemoteContribution = { package: '@deepseek-ai/dsh-ui-product-pipeline', descriptors: [] }
 
 let root: string | undefined
 let context: Context | undefined
@@ -208,7 +207,7 @@ async function loadComposition(): Promise<Bench> {
   const modules = new Map<string, unknown>([
     [SLOTS, slotRuntime],
     [SERVICES, services],
-    [UI, { ...ProductPipelineClient, name: UI }],
+    [UI, { inject, apply: (ctx: Context) => mountProductPipeline(ctx, CONTRIBUTION), name: UI }],
   ])
   const internal: ModuleLoaderV2 = {
     version: 'v2',

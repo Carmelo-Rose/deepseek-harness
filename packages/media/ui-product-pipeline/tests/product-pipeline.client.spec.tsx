@@ -2,9 +2,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('@deepseek-ai/dsh-product-pipeline/remote', () => ({ default: {} }))
-
 import type {
   ComposerTool, InputActions, InputState,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -13,12 +10,15 @@ import type {
   ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
   ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
+import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
-import { apply, inject } from '../src/client/index.ts'
+import { inject, mountProductPipeline } from '../src/client/mount.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { productSetUserMessage } from '../src/client/prompt.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
+
+const CONTRIBUTION: TypertRemoteContribution = { package: '@deepseek-ai/dsh-ui-product-pipeline', descriptors: [] }
 
 // Any translate key resolves here, so a shared common-vocabulary key falls
 // through to its echo the way the locale service's lookup chain does.
@@ -991,7 +991,7 @@ describe('product-pipeline client entry', () => {
       },
       sessions: {},
     }
-    const loading = apply(ctx as never)
+    const loading = mountProductPipeline(ctx as never, CONTRIBUTION)
     expect(ctx.remote.$mount).toHaveBeenCalled()
     expect(registers).toEqual([])
 
@@ -1047,7 +1047,7 @@ describe('product-pipeline client entry', () => {
       },
       sessions: {},
     }
-    await apply(ctx as never)
+    await mountProductPipeline(ctx as never, CONTRIBUTION)
     await expect(injected?.listCandidates?.()).resolves.toEqual({
       browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
     })
@@ -1130,7 +1130,7 @@ describe('product-pipeline client entry', () => {
       },
       sessions: {},
     }
-    await apply(ctx as never)
+    await mountProductPipeline(ctx as never, CONTRIBUTION)
 
     await expect(injected?.listTemplates?.()).rejects.toThrow('remote offline')
     await expect(injected?.listTemplates?.()).rejects.toThrow('no verified template')
