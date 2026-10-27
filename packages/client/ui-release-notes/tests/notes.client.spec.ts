@@ -35,7 +35,6 @@ it('ships the confirmed 2026-10-27, 2026-10-22, 2026-10-21, 2026-10-20 and 2026-
     fixes: [
       item('合规详情里不清楚的片段会列出来。', 'Unclear passages in a compliance detail are listed.'),
       item('避免把「不存在」类说明误判为不可读。', 'Explanations that something does not exist are no longer treated as unreadable.'),
-      item('相关媒体和合规小修已随正式版 77a80f8 发出。', 'Related media and compliance fixes shipped with release 77a80f8.'),
     ],
   }, {
     id: '2026-10-22',

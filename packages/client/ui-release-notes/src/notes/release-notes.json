@@ -22,10 +22,6 @@
         {
           "zh": "避免把「不存在」类说明误判为不可读。",
           "en": "Explanations that something does not exist are no longer treated as unreadable."
-        },
-        {
-          "zh": "相关媒体和合规小修已随正式版 77a80f8 发出。",
-          "en": "Related media and compliance fixes shipped with release 77a80f8."
         }
       ]
     },
