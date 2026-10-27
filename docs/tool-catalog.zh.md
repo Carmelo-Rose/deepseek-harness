@@ -71,7 +71,7 @@
 
 ### `product_compliance_check`
 
-检查商品违禁风险。根据准确的淘宝／天猫链接、用户选定的共享盘文件夹，或本会话已有的文字及附件启动批次。MINISO／名创优品属于自家品牌，其他内容规则仍适用。禁止编造附件标识或服务端路径。返回 reportId 和后台 jobId；进度和结果会以报告卡片显示在对话里。只用一句话告知用户检查已开始，不承诺之后复述报告，然后等待完成通知；不要重复提交或频繁轮询。需要登录时，引导用户打开本报告完成验证并继续。仅当用户追问时使用 product_compliance_report。缺失依据和未检测内容不能解释为通过。
+检查商品违禁风险。根据准确的淘宝／天猫链接、一条拼多多商家后台 goods_detail 链接（mms.pinduoduo.com）、用户选定的共享盘文件夹，或本会话已有的文字及附件启动批次。MINISO／名创优品属于自家品牌，其他内容规则仍适用。禁止编造附件标识或服务端路径。返回 reportId 和后台 jobId；进度和结果会以报告卡片显示在对话里。只用一句话告知用户检查已开始，不承诺之后复述报告，然后等待完成通知；不要重复提交或频繁轮询。需要登录时，引导用户打开本报告完成验证并继续。仅当用户追问时使用 product_compliance_report。缺失依据和未检测内容不能解释为通过。
 
 ```json
 {
@@ -79,7 +79,7 @@
   "properties": {
     "urls": {
       "type": "array",
-      "description": "Exact Taobao/Tmall product links from the user.",
+      "description": "Exact Taobao/Tmall product links, or one Pinduoduo merchant goods_detail link (mms.pinduoduo.com), from the user.",
       "items": {
         "type": "string"
       }

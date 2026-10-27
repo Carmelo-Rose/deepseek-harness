@@ -38,7 +38,7 @@ kind: "package-reference"
 | `browserTunnelUrl` | 省略 | 共享 Chrome 使用的 IPv4 回环 CONNECT 代理，例如 `http://127.0.0.1:9334`；配置 `browserCdpUrl` 时必填。 |
 | `browserTunnelListenPort` | 省略 | 仅在一个常驻 Host 启动共享监听器；零表示分配端口并记录其 URL。其他租户 Host 只填写 `browserTunnelUrl`。 |
 | `browserProfileDir` | 省略 | 检测浏览器后备使用的租户私有绝对目录。 |
-| `browserAllowFakeIp` | `false` | 接受 TUN 代理为白名单淘宝域名返回的 fake-ip DNS 地址（`198.18.0.0/15`）。 |
+| `browserAllowFakeIp` | `false` | 接受 TUN 代理为共享隧道允许的域名返回的 fake-ip DNS 地址（`198.18.0.0/15`）。 |
 | `browserDnsServers` | `[]` | 本 Host 所拥有的监听器或私有浏览器使用的 DNS 服务器 IP。配置后每个 CONNECT 连接仅解析 IPv4 A 记录；空列表使用系统 DNS。所有结果都必须符合公网地址策略，TCP 连接直接使用已检查的数字地址。引用共享隧道的租户使用该监听器的 DNS 策略。 |
 | `limits` | Loader 默认值 | 文件数、商品数、字节、文本、像素及图片重叠分块限制。 |
 
@@ -46,7 +46,9 @@ kind: "package-reference"
 
 Chrome 自己发送 HTTPS 请求并处理 TLS 协商、Cookie 和重定向。回环 CONNECT 隧道限制目标域名、拒绝内网 DNS 结果，并直接连接已检查的地址，不解密 TLS。CDP 按已配置的单文件和总字节限制读取解压后的响应流；超限或中断的资源保持未检测。图片下载使用同一 Chrome 上下文。私有浏览器自动配置自己拥有的临时隧道。共享 Chrome 需要 `browserTunnelUrl`、匹配的 `--proxy-server` 启动参数，以及一个共享监听器。共享 Chrome 必须对所有协议使用同一个固定代理，不使用 PAC 规则、按协议直连或绕过例外。打开任何商品或登录网址前，每个自有页面都必须通过 Chrome 取得监听器身份，并完成本地 HTTPS CONNECT 探针；HTTP 或 HTTPS 代理缺失时拒绝继续。启动和环境设置见[共享浏览器迁移说明](../../../docs/upgrade-guide/v0.2.1-rc.2/native-taobao-browser/guide.zh.md)。租户使用 Chrome 期间，隧道 Host 必须持续运行；停止它之前先停止租户采集。无需安装证书，原生网络请求也不能保证淘宝不再要求账号验证。
 
-Host 在创建报告或启动浏览器上下文前，使用已有淘宝和天猫规则规范化每个 `links` 项。支持商品直链以及已识别的 `m.tb.cn`、`e.tb.cn` 和 `s.click.taobao.com` 分享链接。任意一个无效或非淘宝网址都会以 `product-compliance/invalid-link` 拒绝整个请求，不创建失败报告。
+Host 在创建报告或启动浏览器上下文前规范化每个 `links` 项。淘宝和天猫商品网址，以及已识别的 `m.tb.cn`、`e.tb.cn` 和 `s.click.taobao.com` 分享链接，仍使用原有规则。带 `goods_id` 或 `id` 的 `mms.pinduoduo.com` 网址会改写成 `https://mms.pinduoduo.com/goods/goods_detail?goods_id=…`，不会打开编辑商品路径。任意一个无效网址都会以 `product-compliance/invalid-link` 拒绝整个请求，不创建失败报告。
+
+拼多多检测只读取商品详情页右侧的手机预览 iframe（`decoration_preview` 或 `yangkeduo`）。它缓慢向下滚动，看到「产品参数」标题就停止。该标题以上的图片交给现有视觉模型。参数卡片、标题以下的内容，以及左侧商家表单，都不是检测输入。这条路径不提交、不编辑、不发布商品。预览 iframe 显示登录页时，点击「预览」旁边的「刷新」恢复。没有预览的商家登录页会使该商品失败，并且不会打开淘宝登录窗口。共享 CONNECT 隧道同时允许 `pinduoduo.com`、`yangkeduo.com` 和 `pddpic.com`。淘宝页面路由仍然只允许淘宝和天猫目标。
 
 所有 Remote 操作按 Agent 寻址。上传回执和会话附件只在接收 Agent 下解析；报告及证据读取还需匹配报告所属的原始会话。直接请求提供 `userText` 时，原始文字与已解析的附件会在任务接单后保存为用户消息，显示在可见报告卡片之前；省略时不额外创建用户消息。记录输入不会启动对话模型回合。没有文件名的会话图片会获得安全的显示名称，并保留附件标识。素材路径始终为相对路径；检测前会拒绝重复路径、不安全路径，以及超过已配置文件数、字节、商品数、文字和像素限制的请求。
 
@@ -74,6 +76,7 @@ Host 在创建报告或启动浏览器上下文前，使用已有淘宝和天猫
 - [检测界面](../ui-product-compliance/README.zh.md) — 导入、证据和登录操作。
 - [后台任务](../../jobs/jobs/README.zh.md) — 进度、取消和归属。
 - [共用淘宝浏览器](../../../.agents/notes/implemented/architecture/2026-10-23-product-compliance-shared-taobao-browser.zh.md) — 为什么所有租户共用一个已登录的 Chrome。
+- [拼多多预览](../../../.agents/notes/implemented/feature/2026-10-27-pinduoduo-preview-compliance.zh.md) — 为什么商家后台商品链接只读手机预览，并在「产品参数」处停止。
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -98,6 +101,7 @@ Host 在创建报告或启动浏览器上下文前，使用已有淘宝和天猫
 
 - 检测图片、TXT、Markdown、CSV、TSV、XLSX 和 ZIP。Word、PDF、旧版 XLS 及不支持的表格内容不检测，缺失项会明确列出。
 - 真实淘宝登录、公司网络、共享盘权限和大文件夹导入需在目标服务机验收；来源受限或不完整时不会标成覆盖完整。
+- 真实的拼多多商家登录、预览滚动，以及 `pinduoduo.com`、`yangkeduo.com`、`pddpic.com` 以外的图片地址，需要在目标服务机验收。单元测试使用假预览，不会打开拼多多。
 - 首版直接使用视觉模型，不依赖服务机 OCR。Logo 标准及内部审批、授权记录需要另行提供，才能作确定核验。
 - 浏览器资料属于租户私有部署数据；不能让多个租户 Host 共用，也不能放进发布目录。
 
@@ -107,6 +111,6 @@ Host 在创建报告或启动浏览器上下文前，使用已有淘宝和天猫
 <details>
 <summary>维护上下文 — 点击展开</summary>
 
-本地测试使用真实 Loader 组合和 Chromium，并提供合成的平台响应；这些测试不能证明真实淘宝可用。
+本地测试使用真实 Loader 组合和 Chromium，并提供合成的平台响应；这些测试不能证明真实淘宝可用。拼多多测试使用假的手机预览，不会打开商家站点。
 
 </details>

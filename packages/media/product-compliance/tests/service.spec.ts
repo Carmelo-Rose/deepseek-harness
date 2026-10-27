@@ -19,6 +19,7 @@ import { Config } from '../src/config.ts'
 import ProductCompliance, { complianceFailureReason, summarizeComplianceReport } from '../src/index.ts'
 import { complianceDomain } from '../src/schema.ts'
 import { RULES_VERSION } from '../src/rules.ts'
+import { PinduoduoCollector, PinduoduoCollectorError } from '../src/pinduoduo.ts'
 import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER, type TaobaoCollection } from '../src/taobao.ts'
 import { ComplianceSourceError } from '../src/sources.ts'
 import * as sources from '../src/sources.ts'
@@ -999,6 +1000,49 @@ describe('operator-facing failure explanations', () => {
   it('explains source and unexpected failures without repeating raw text', () => {
     expect(complianceFailureReason(new ComplianceSourceError('/private/source'))).toContain('共享盘')
     expect(complianceFailureReason(new Error('/private/leak'))).not.toContain('/private')
+  })
+
+  it.each(['invalid-url', 'preview-login', 'preview-missing', 'browser-operation', 'download-limit', 'blocked-network', 'timeout'] as const)('explains a %s Pinduoduo preview failure in Chinese', (code) => {
+    expect(complianceFailureReason(new PinduoduoCollectorError(code))).toMatch(/[一-龥]/u)
+  })
+})
+
+describe('Pinduoduo goods_detail routing', () => {
+  const canonical = 'https://mms.pinduoduo.com/goods/goods_detail?goods_id=1021551655728'
+
+  it('canonicalizes a merchant link beside a Taobao link and rejects a buyer link', async () => {
+    const ctx = await context(await root())
+    const agent = await owner(ctx)
+    const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [
+      'https://item.taobao.com/item.htm?id=12345&spm=1',
+      `详情 https://mms.pinduoduo.com/goods/goods_edit?id=1021551655728&page_num=12，`,
+    ] } }, signal())
+    expect(preview.products.map(product => product.sourceUrl)).toEqual(['https://item.taobao.com/item.htm?id=12345', canonical])
+    await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [
+      'https://mobile.yangkeduo.com/goods.html?goods_id=1021551655728',
+    ] } }, signal())).rejects.toMatchObject({ code: 'product-compliance/invalid-link' })
+  })
+
+  it('collects a merchant goods_detail link from the preview path and does not collect it as Taobao', async () => {
+    const path = await root()
+    const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx, 'pdd-preview-route')
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    const taobao = vi.spyOn(TaobaoCollector.prototype, 'collect')
+    const collect = vi.spyOn(PinduoduoCollector.prototype, 'collect').mockResolvedValue({
+      name: '棉帽', sourceUrl: canonical, assets: [], coverage: [], requiresLogin: false, stoppedAtHeading: true,
+    })
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'links', urls: [`https://mms.pinduoduo.com/goods/goods_detail?id=1021551655728&page_num=12`] },
+    }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    expect(collect).toHaveBeenCalledTimes(1)
+    expect(collect.mock.calls[0]?.[1]).toBe(canonical)
+    expect(taobao).not.toHaveBeenCalled()
+    const report = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    expect(report.products[0]).toMatchObject({ name: '棉帽', sourceUrl: canonical })
+    expect(JSON.stringify(report)).not.toContain('左侧')
   })
 })
 

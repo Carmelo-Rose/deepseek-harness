@@ -138,12 +138,14 @@ export function taobaoPublicAddress(address: string, allowFakeIp = false): boole
  * @param dnsServers - optional private resolver configuration; otherwise use OS DNS.
  * @param allowFakeIp - deployment opt-in for the TUN fake-ip range.
  * @param signal - cancellation and lookup deadline supplied by the connection owner.
+ * @param admit - destination check. The default admits Taobao and Tmall hosts only.
  * @returns addresses that must be used directly, without another hostname lookup.
  */
 export async function resolveTaobaoAddresses(
   input: string, dnsServers: readonly string[] | undefined, allowFakeIp: boolean, signal: AbortSignal,
+  admit: (input: string) => URL = taobaoNetworkUrl,
 ): Promise<LookupAddress[]> {
-  const url = taobaoNetworkUrl(input)
+  const url = admit(input)
   let resolver: Resolver | undefined
   if (dnsServers !== undefined && dnsServers.length > 0) {
     resolver = new Resolver()

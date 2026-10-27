@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-与[检测服务](../product-compliance/README.zh.md)、工具和后台任务一起，在[可选 Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml)中挂载 `@deepseek-ai/dsh-tool-product-compliance`。`product_compliance_check` 每次接受一种来源：`urls`、配置的 `rootId` 加 `relativePath`，或 `text` 加本会话所属的 `attachmentIds`。`product_compliance_report` 读取准确的 `reportId`，可用 `productId` 或 `ruleId` 缩小结果。
+与[检测服务](../product-compliance/README.zh.md)、工具和后台任务一起，在[可选 Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml)中挂载 `@deepseek-ai/dsh-tool-product-compliance`。`product_compliance_check` 每次接受一种来源：`urls`、配置的 `rootId` 加 `relativePath`，或 `text` 加本会话所属的 `attachmentIds`。`urls` 是准确的淘宝或天猫商品链接，或一条 `mms.pinduoduo.com` 上的拼多多商家后台 goods_detail 链接。`product_compliance_report` 读取准确的 `reportId`，可用 `productId` 或 `ruleId` 缩小结果。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -67,7 +67,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-`product_compliance_check` 返回报告及任务 id，说明进度和结果会以报告卡片显示在对话里，并要求 Agent 只用一句话告知已开始、不承诺之后复述报告，也不等待完成通知。完成时更新报告卡片，不唤醒对话模型。批次因淘宝登录暂停时，操作员在报告中继续。`product_compliance_report` 响应用户主动追问，返回包含商品覆盖情况与问题的有界 JSON；截断时说明下一步查询方式。两项工具都不暴露浏览器控制方法或登录输入。
+`product_compliance_check` 返回报告及任务 id，说明进度和结果会以报告卡片显示在对话里，并要求 Agent 只用一句话告知已开始、不承诺之后复述报告，也不等待完成通知。完成时更新报告卡片，不唤醒对话模型。批次因淘宝登录暂停时，操作员在报告中继续。拼多多商家后台链接使用同一工具；证据是「产品参数」标题以上的手机预览图片，刷新仍无法离开的登录页会使该商品失败，而不会打开淘宝登录窗口。`product_compliance_report` 响应用户主动追问，返回包含商品覆盖情况与问题的有界 JSON；截断时说明下一步查询方式。两项工具都不暴露浏览器控制方法或登录输入。
 
 #### Token effect
 

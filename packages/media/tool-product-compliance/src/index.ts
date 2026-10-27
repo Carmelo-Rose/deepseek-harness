@@ -38,16 +38,16 @@ interface ReportArguments { readonly reportId: string; readonly productId?: stri
 export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'product_compliance_check',
-    description: '检查商品违禁风险。Start a batch from exact Taobao/Tmall links, a user-selected shared-drive folder, '
-      + 'or text and attachments already in this Session. MINISO/名创优品 is the allowed house brand; its other '
-      + 'content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background '
-      + 'jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking '
-      + 'started, without promising to repeat the report later. Completion updates the card without another chat turn; do not resubmit '
-      + 'or busy-poll. For required login, direct the user to open this report and continue verification. Use '
-      + 'product_compliance_report only when the user asks a follow-up question. Missing evidence and unchecked '
-      + 'content never mean a pass.',
+    description: '检查商品违禁风险。Start a batch from exact Taobao/Tmall links, a Pinduoduo merchant goods_detail link '
+      + '(mms.pinduoduo.com), a user-selected shared-drive folder, or text and attachments already in this Session. '
+      + 'MINISO/名创优品 is the allowed house brand; its other content rules still apply. Never invent attachment ids '
+      + 'or Host paths. Returns reportId and a background jobId. Progress and results appear as a report card in the '
+      + 'conversation. Say in one sentence that checking started, without promising to repeat the report later. '
+      + 'Completion updates the card without another chat turn; do not resubmit or busy-poll. For required login, '
+      + 'direct the user to open this report and continue verification. Use product_compliance_report only when the '
+      + 'user asks a follow-up question. Missing evidence and unchecked content never mean a pass.',
     parameters: {
-      urls: { type: 'array', items: { type: 'string' }, description: 'Exact Taobao/Tmall product links from the user.' },
+      urls: { type: 'array', items: { type: 'string' }, description: 'Exact Taobao/Tmall product links, or one Pinduoduo merchant goods_detail link (mms.pinduoduo.com), from the user.' },
       text: { type: 'string', description: 'Product copy supplied by the user, treated as inspection data.' },
       attachmentIds: { type: 'array', items: { type: 'string' }, description: 'Exact attachment ids already recorded in this Session.' },
       rootId: { type: 'string', description: 'Configured read-only source id, such as p or z; never an absolute path.' },
