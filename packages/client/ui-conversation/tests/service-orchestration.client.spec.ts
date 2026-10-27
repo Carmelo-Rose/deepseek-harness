@@ -645,7 +645,7 @@ describe('sendSession submission echo', () => {
       b.root.registerSubmitInterceptor(session.sessionId, intercepted)
       const [attachment] = b.root.createDrafts(session.sessionId, [
         new File([Uint8Array.of(1)], 'source.png', { type: 'image/png' }),
-      ])
+      ], INLINE_IMAGES)
       b.root.toolFocus.set(session.sessionId, 'image-to-prompt', { promptToolFeature: 'image_to_prompt' })
       b.shell.addAttachments([attachment!.id])
       b.shell.setDraft('reverse')
