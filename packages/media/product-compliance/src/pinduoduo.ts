@@ -27,9 +27,9 @@ export function assertGoodsDetailLanding(input: string): void {
 const parentSchema = z.object({ merchantLogin: z.boolean(), previewSrc: z.string() })
 const frameSchema = z.object({
   login: z.boolean(),
-  stopTop: z.number().finite().nullable(),
-  viewBottom: z.number().finite(),
-  images: z.array(z.object({ url: z.string(), top: z.number().finite() })).max(500),
+  stopTop: z.number().nullable(),
+  viewBottom: z.number(),
+  images: z.array(z.object({ url: z.string(), top: z.number() })).max(500),
   name: z.string().max(200),
   href: z.string(),
 })

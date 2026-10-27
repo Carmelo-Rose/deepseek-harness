@@ -225,6 +225,7 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve()
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve() }, ms)
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Cancellation preserves the exact caller-provided reason.
     const abort = (): void => { clearTimeout(timer); reject(signal.reason) }
     if (signal.aborted) abort()
     else signal.addEventListener('abort', abort, { once: true })

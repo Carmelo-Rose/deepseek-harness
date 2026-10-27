@@ -68,11 +68,12 @@ export const PDD_SCROLL = `(() => {
   return moved;
 })()`
 
-/** Click the 刷新 control that shares a parent with 预览. Any other label is ignored. */
+/** Click the 刷新 control that shares a parent with the innermost 预览 label. Any other label is ignored. */
 export const PDD_REFRESH = `(() => {
   const label = (el) => (el.innerText || el.textContent || '').replace(/\\s+/g, '');
   const nodes = Array.from(document.querySelectorAll('button,a,[role="button"],span,div'));
-  const preview = nodes.find((el) => label(el) === '预览');
+  const labelled = nodes.filter((el) => label(el) === '预览');
+  const preview = labelled.at(-1);
   const scope = preview && preview.parentElement;
   if (!scope) return '';
   const refresh = Array.from(scope.querySelectorAll('button,a,[role="button"],span,div')).find((el) => label(el) === '刷新');

@@ -1015,7 +1015,7 @@ describe('Pinduoduo goods_detail routing', () => {
     const agent = await owner(ctx)
     const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [
       'https://item.taobao.com/item.htm?id=12345&spm=1',
-      `详情 https://mms.pinduoduo.com/goods/goods_edit?id=1021551655728&page_num=12，`,
+      '详情 https://mms.pinduoduo.com/goods/goods_edit?id=1021551655728&page_num=12，',
     ] } }, signal())
     expect(preview.products.map(product => product.sourceUrl)).toEqual(['https://item.taobao.com/item.htm?id=12345', canonical])
     await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'links', urls: [
@@ -1034,7 +1034,7 @@ describe('Pinduoduo goods_detail routing', () => {
       name: '棉帽', sourceUrl: canonical, assets: [], coverage: [], requiresLogin: false, stoppedAtHeading: true,
     })
     const started = await ctx.productCompliance.start(agent, {
-      source: { kind: 'links', urls: [`https://mms.pinduoduo.com/goods/goods_detail?id=1021551655728&page_num=12`] },
+      source: { kind: 'links', urls: ['https://mms.pinduoduo.com/goods/goods_detail?id=1021551655728&page_num=12'] },
     }, signal())
     await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
     expect(collect).toHaveBeenCalledTimes(1)

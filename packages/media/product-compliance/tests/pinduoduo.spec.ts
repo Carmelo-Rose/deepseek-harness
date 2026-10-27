@@ -14,7 +14,8 @@ import {
   inspectionTunnelUrl, normalizeInspectionUrl, normalizePinduoduoUrl, pddFrameLooksLikeLogin,
   pddLoginCopy, pinduoduoNetworkUrl, PinduoduoCollectorError,
 } from '../src/pinduoduo-policy.ts'
-import { TaobaoCollector, TaobaoCollectorError, taobaoNetworkUrl } from '../src/taobao.ts'
+import { TaobaoCollector, TaobaoCollectorError } from '../src/taobao.ts'
+import { taobaoNetworkUrl } from '../src/taobao-policy.ts'
 import type { ComplianceReportId } from '../src/types.ts'
 
 const goods = '1021551655728'
@@ -154,8 +155,8 @@ describe('preview capture above 产品参数', () => {
     })])
     const result = await capturePddPreview(session.driver, canonical, limits(), session.io, signal(), session.wait)
     expect(session.opened).toEqual([canonical])
-    expect(session.driver.scroll).not.toHaveBeenCalled()
-    expect(session.driver.refresh).not.toHaveBeenCalled()
+    expect(session.scroll).not.toHaveBeenCalled()
+    expect(session.refresh).not.toHaveBeenCalled()
     expect(session.waits).toEqual([])
     expect(result.requiresLogin).toBe(false)
     expect(result.stoppedAtHeading).toBe(true)
@@ -178,7 +179,7 @@ describe('preview capture above 产品参数', () => {
       shot({ viewportBottom: 700, stopTop: 180, images: [{ url: 'https://img.pddpic.com/card.jpg', top: 220 }] }),
     ])
     const result = await capturePddPreview(session.driver, canonical, limits(), session.io, signal(), session.wait)
-    expect(session.driver.scroll).toHaveBeenCalledOnce()
+    expect(session.scroll).toHaveBeenCalledOnce()
     expect(session.waits).toEqual([PDD_PREVIEW_SCROLL_DELAY_MS])
     expect(result.stoppedAtHeading).toBe(true)
     expect(result.assets.map(asset => asset.sourceUrl)).toEqual(['https://img.pddpic.com/main.jpg'])
@@ -190,18 +191,18 @@ describe('preview capture above 产品参数', () => {
       shot({ stopTop: 300, images: [{ url: 'https://img.pddpic.com/main.jpg', top: 20 }] }),
     ])
     const result = await capturePddPreview(recovered.driver, canonical, limits(), recovered.io, signal(), recovered.wait)
-    expect(recovered.driver.refresh).toHaveBeenCalledOnce()
+    expect(recovered.refresh).toHaveBeenCalledOnce()
     expect(result.assets.map(asset => asset.sourceUrl)).toEqual(['https://img.pddpic.com/main.jpg'])
     expect(result.stoppedAtHeading).toBe(true)
 
     const merchant = driver([shot({ merchantLogin: true, previewMissing: true })])
     await expect(capturePddPreview(merchant.driver, canonical, limits(), merchant.io, signal(), merchant.wait))
       .rejects.toMatchObject({ code: 'preview-login' })
-    expect(merchant.driver.refresh).not.toHaveBeenCalled()
+    expect(merchant.refresh).not.toHaveBeenCalled()
 
     const stuck = driver(Array.from({ length: PDD_PREVIEW_REFRESH_LIMIT + 1 }, () => shot({ previewLogin: true })))
     await expect(capturePddPreview(stuck.driver, canonical, limits(), stuck.io, signal(), stuck.wait)).rejects.toMatchObject({ code: 'preview-login' })
-    expect(stuck.driver.refresh).toHaveBeenCalledTimes(PDD_PREVIEW_REFRESH_LIMIT)
+    expect(stuck.refresh).toHaveBeenCalledTimes(PDD_PREVIEW_REFRESH_LIMIT)
 
     const missing = driver(Array.from({ length: PDD_PREVIEW_REFRESH_LIMIT + 1 }, () => shot({ previewMissing: true })))
     await expect(capturePddPreview(missing.driver, canonical, limits(), missing.io, signal(), missing.wait))
@@ -211,7 +212,7 @@ describe('preview capture above 产品参数', () => {
   it('stops scrolling at the step limit and does not call the pause after the preview stops moving', async () => {
     const limited = driver([shot({ viewportBottom: 800, images: [{ url: 'https://img.pddpic.com/main.jpg', top: 30 }] })])
     const open = await capturePddPreview(limited.driver, canonical, limits(), limited.io, signal(), limited.wait)
-    expect(limited.driver.scroll).toHaveBeenCalledTimes(PDD_PREVIEW_SCROLL_LIMIT)
+    expect(limited.scroll).toHaveBeenCalledTimes(PDD_PREVIEW_SCROLL_LIMIT)
     expect(limited.waits).toHaveLength(PDD_PREVIEW_SCROLL_LIMIT)
     expect(open.stoppedAtHeading).toBe(false)
     expect(open.coverage.find(item => item.part === 'main')?.status).not.toBe('complete')
@@ -219,7 +220,7 @@ describe('preview capture above 产品参数', () => {
 
     const stuck = driver([shot({ viewportBottom: 800, images: [{ url: 'https://img.pddpic.com/main.jpg', top: 30 }] })], false)
     await capturePddPreview(stuck.driver, canonical, limits(), stuck.io, signal(), stuck.wait)
-    expect(stuck.driver.scroll).toHaveBeenCalledOnce()
+    expect(stuck.scroll).toHaveBeenCalledOnce()
     expect(stuck.waits).toEqual([])
   })
 
@@ -269,11 +270,11 @@ describe('Pinduoduo collector', () => {
   const io = { saveFile: vi.fn() }
 
   it('fails a landing that leaves goods_detail or the merchant host', () => {
-    expect(() => assertGoodsDetailLanding(canonical)).not.toThrow()
-    expect(() => assertGoodsDetailLanding('https://mms.pinduoduo.com/goods/goods_edit?goods_id=1')).toThrow(PinduoduoCollectorError)
-    expect(() => assertGoodsDetailLanding('https://mms.pinduoduo.com/goods/goods_edit?goods_id=1')).toThrow(/could not be read/u)
-    expect(() => assertGoodsDetailLanding('http://mms.pinduoduo.com/goods/goods_detail?goods_id=1')).toThrow(/not allowed/u)
-    expect(() => assertGoodsDetailLanding('https://mobile.yangkeduo.com/goods.html')).toThrow(/not allowed/u)
+    expect(() => { assertGoodsDetailLanding(canonical) }).not.toThrow()
+    expect(() => { assertGoodsDetailLanding('https://mms.pinduoduo.com/goods/goods_edit?goods_id=1') }).toThrow(PinduoduoCollectorError)
+    expect(() => { assertGoodsDetailLanding('https://mms.pinduoduo.com/goods/goods_edit?goods_id=1') }).toThrow(/could not be read/u)
+    expect(() => { assertGoodsDetailLanding('http://mms.pinduoduo.com/goods/goods_detail?goods_id=1') }).toThrow(/not allowed/u)
+    expect(() => { assertGoodsDetailLanding('https://mobile.yangkeduo.com/goods.html') }).toThrow(/not allowed/u)
   })
 
   it('admits only preview hosts and maps browser failures without opening an invalid link', async () => {
@@ -377,6 +378,8 @@ function driver(reads: readonly PddPreviewRead[], moved = true) {
   const waits: number[] = []
   const opened: string[] = []
   const fetched: string[] = []
+  const refresh = vi.fn(async () => {})
+  const scroll = vi.fn(async () => moved)
   const preview: PddPreviewDriver & { leftForm: string } = {
     leftForm: '商品标题 左侧表单违禁词',
     async open(url) { opened.push(url) },
@@ -386,8 +389,8 @@ function driver(reads: readonly PddPreviewRead[], moved = true) {
       cursor += 1
       return next
     },
-    refresh: vi.fn(async () => {}),
-    scroll: vi.fn(async () => moved),
+    refresh,
+    scroll,
     async fetchImage(url) {
       fetched.push(url)
       return { body: png, mediaType: 'image/png' }
@@ -398,7 +401,7 @@ function driver(reads: readonly PddPreviewRead[], moved = true) {
       attachmentId: `file-${name}` as FileAttachmentRef['attachmentId'], name, bytes: data.byteLength,
     })),
   }
-  return { driver: preview, waits, opened, fetched, io, wait: async (ms: number) => { waits.push(ms) } }
+  return { driver: preview, refresh, scroll, waits, opened, fetched, io, wait: async (ms: number) => { waits.push(ms) } }
 }
 
 interface Box { top: number; left: number; width: number; height: number; bottom: number; right: number }
@@ -445,7 +448,7 @@ class El {
 }
 
 function matches(element: El, selector: string): boolean {
-  return selector.split(',').some(part => {
+  return selector.split(',').some((part) => {
     const token = part.trim()
     if (token === '*') return true
     const role = /^\[role="([^"]+)"\]$/u.exec(token)
@@ -485,5 +488,6 @@ function dom(scrollY = 0, innerHeight = 800) {
 }
 
 function evaluate(script: string, page: ReturnType<typeof dom>) {
-  return { value: JSON.parse(JSON.stringify(runInContext(script, page.context))), ...page }
+  const value: unknown = JSON.parse(JSON.stringify(runInContext(script, page.context)))
+  return { value, ...page }
 }
