@@ -125,7 +125,7 @@ export class TaobaoCollector {
   private readonly ownPages = new Set<Page>()
   private owner: ComplianceReportId | undefined
   private lease: { readonly id: ComplianceControlId; expiresAt: number } | undefined
-  private collection: Promise<TaobaoCollection> | undefined
+  private collection: Promise<unknown> | undefined
   private collectionAbort: AbortController | undefined
   private controlTail: Promise<void> = Promise.resolve()
   private controlPending = 0
@@ -177,6 +177,40 @@ export class TaobaoCollector {
       throw new TaobaoCollectorError('browser-operation')
     }).finally(() => {
       this.capture = false
+      this.collection = undefined
+      this.collectionAbort = undefined
+      this.operationSignal = undefined
+    })
+    this.collection = pending
+    return pending
+  }
+
+  /**
+   * Run one page task under the same browser lock as product collection.
+   * @param reportId - report holding this browser until release.
+   * @param signal - caller cancellation. Abort closes the page.
+   * @param admit - destination check for this page. Taobao collection does not use this method.
+   * @param task - reads the page. The caller closes nothing; this method closes the page.
+   * @returns the task result. Taobao collector errors and other thrown values pass through; the caller maps them.
+   */
+  withPage<T>(
+    reportId: ComplianceReportId, signal: AbortSignal, admit: (input: string) => URL, task: (page: Page) => Promise<T>,
+  ): Promise<T> {
+    this.assertOpen()
+    if (this.collection !== undefined || this.controlPending > 0 || (this.owner !== undefined && this.owner !== reportId) || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
+    this.owner = reportId
+    this.lease = undefined
+    this.collectionAbort = new AbortController()
+    const combined = AbortSignal.any([
+      signal, this.collectionAbort.signal, this.lifetime.signal, AbortSignal.timeout(this.options.timeoutMs),
+    ])
+    this.operationSignal = combined
+    const pending = this.runPage(admit, task, combined).catch((error: unknown) => {
+      if (signal.aborted) signal.throwIfAborted()
+      this.options.onError?.(error)
+      if (error instanceof TaobaoCollectorError) throw error
+      throw error
+    }).finally(() => {
       this.collection = undefined
       this.collectionAbort = undefined
       this.operationSignal = undefined
@@ -517,7 +551,7 @@ export class TaobaoCollector {
   }
 
   /** Open a page owned by this process; in shared mode it carries its own network policy. */
-  private async newPage(context: BrowserContext, imageOnly = false): Promise<Page> {
+  private async newPage(context: BrowserContext, imageOnly = false, admit?: (input: string) => URL): Promise<Page> {
     const page = await context.newPage()
     this.ownPages.add(page)
     page.on('close', () => { this.ownPages.delete(page) })
@@ -536,6 +570,7 @@ export class TaobaoCollector {
         await page.setViewportSize(VIEWPORT)
         await installTaobaoNative(page, await this.getTunnelUrl(), {
           timeoutMs: this.options.timeoutMs, maxFileBytes: this.options.maxFileBytes, maxRequests: this.options.maxAssets, imageOnly,
+          ...(admit === undefined ? {} : { admit }),
           generation: () => this.generation,
           consume: (bytes, generation) => {
             if (generation !== this.generation) throw new TaobaoCollectorError('browser-operation')
@@ -578,6 +613,23 @@ export class TaobaoCollector {
     this.assertOpen()
     this.context ??= this.openContext().catch((error: unknown) => { this.context = undefined; throw error })
     return this.context
+  }
+
+  private async runPage<T>(admit: (input: string) => URL, task: (page: Page) => Promise<T>, signal: AbortSignal): Promise<T> {
+    this.generation += 1
+    this.totalBytes = 0
+    this.budgetExceeded = false
+    const context = await this.getContext()
+    signal.throwIfAborted()
+    const page = await this.newPage(context, false, admit)
+    this.activePage = page
+    const abort = (): void => { void page.close().catch(() => undefined) }
+    signal.addEventListener('abort', abort, { once: true })
+    try { return await task(page) }
+    finally {
+      signal.removeEventListener('abort', abort)
+      if (!page.isClosed()) await page.close().catch(() => undefined)
+    }
   }
 
   private async currentPage(): Promise<Page> {
@@ -824,8 +876,23 @@ export class TaobaoCollector {
   }
 
   private async download(input: URL, referer: string, signal: AbortSignal): Promise<CachedImage> {
+    return await this.fetchAdmittedImage(input, referer, signal, taobaoNetworkUrl)
+  }
+
+  /**
+   * Download one image through an admitted browser page.
+   * The caller must already hold this collector's page lock. Taobao collection passes {@link taobaoNetworkUrl}.
+   * @param input - absolute image URL.
+   * @param referer - page URL sent as the referrer.
+   * @param signal - caller cancellation. Abort closes the download page.
+   * @param admit - destination check for this download page and its redirects.
+   * @returns image bytes and a media type that starts with `image/`.
+   */
+  async fetchAdmittedImage(
+    input: URL, referer: string, signal: AbortSignal, admit: (value: string) => URL,
+  ): Promise<{ body: Uint8Array; mediaType: string }> {
     if (this.transport === undefined) {
-      const page = await this.newPage(await this.getContext(), true)
+      const page = await this.newPage(await this.getContext(), true, admit)
       const abort = (): void => { void page.close().catch(() => undefined) }
       signal.addEventListener('abort', abort, { once: true })
       try {
@@ -850,7 +917,7 @@ export class TaobaoCollector {
       if (response.body.byteLength > this.options.maxFileBytes || this.totalBytes + response.body.byteLength > this.options.maxTotalBytes) throw new TaobaoCollectorError('download-limit')
       this.totalBytes += response.body.byteLength
       if (response.status >= 300 && response.status < 400 && response.headers.location !== undefined) {
-        url = taobaoNetworkUrl(new URL(response.headers.location, url).toString())
+        url = admit(new URL(response.headers.location, url).toString())
         continue
       }
       if (response.status < 200 || response.status >= 300 || !response.headers['content-type']?.startsWith('image/')) throw new TaobaoCollectorError('browser-operation')

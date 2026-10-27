@@ -23,7 +23,9 @@ import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from '.
 import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
 import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
-import { normalizeTaobaoUrl, TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
+import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
+import { PinduoduoCollector } from './pinduoduo.ts'
+import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
 import { TaobaoTunnel } from './taobao-tunnel.ts'
 import type {
   ComplianceAccount, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceBrowseRequest, ComplianceCapabilities,
@@ -163,6 +165,17 @@ function completionSummary(report: ComplianceReport): string {
  * @returns one Chinese sentence naming the cause and the next step.
  */
 export function complianceFailureReason(error: unknown): string {
+  if (error instanceof PinduoduoCollectorError) {
+    return {
+      'invalid-url': '这不是拼多多商家后台的商品链接，请检查链接',
+      'preview-login': '拼多多商家后台或右侧预览仍是登录页。预览旁有「刷新」时会先点它；请在服务机浏览器登录后再试',
+      'preview-missing': '没有找到商品详情右侧的手机预览，请确认打开的是商品详情页',
+      'browser-operation': '拼多多预览读取失败，请重试',
+      'download-limit': '预览图片超过下载上限，请联系管理员调高限制',
+      'blocked-network': '预览跳转到了不允许访问的网站，无法检测',
+      timeout: '拼多多预览加载超时，请重试',
+    }[error.code]
+  }
   if (error instanceof TaobaoCollectorError) {
     return {
       'invalid-url': '这不是淘宝或天猫的商品链接，请检查链接',
@@ -193,6 +206,7 @@ export class ProductCompliance extends TypertRemoteService {
   private domain: Promise<Domain<typeof complianceDomain>> | undefined
   private readonly active = new Map<ComplianceReportId, Execution>()
   private collector: TaobaoCollector | undefined
+  private pddCollector: PinduoduoCollector | undefined
   private tunnel: TaobaoTunnel | undefined
   private browserOwner: ComplianceReportId | undefined
   private closing = false
@@ -287,9 +301,11 @@ export class ProductCompliance extends TypertRemoteService {
     if (source.kind === 'links') {
       if (source.urls.length > limits.maxProducts) throw invalid('Too many product links in this batch')
       let urls: readonly string[]
-      try { urls = [...new Set(source.urls.map(normalizeTaobaoUrl))] }
+      try { urls = [...new Set(source.urls.map(normalizeInspectionUrl))] }
       catch (error) {
-        if (error instanceof TaobaoCollectorError && error.code === 'invalid-url') throw invalidLink()
+        if (error instanceof TaobaoCollectorError || error instanceof PinduoduoCollectorError) {
+          if (error.code === 'invalid-url') throw invalidLink()
+        }
         throw error
       }
       return { products: urls.map((url, index) => ({
@@ -833,6 +849,15 @@ export class ProductCompliance extends TypertRemoteService {
     return this.collector
   }
 
+  private pinduoduo(): PinduoduoCollector {
+    this.pddCollector ??= new PinduoduoCollector(this.browser(), {
+      timeoutMs: this.settings.visionTimeoutMs,
+      maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
+      maxImagePixels: this.settings.limits.maxImagePixels, maxAssets: this.settings.limits.maxFiles,
+    })
+    return this.pddCollector
+  }
+
   private async modelKey(): Promise<string> {
     const credentials = this.ctx.get('credentials')
     const value = credentials === undefined ? process.env[this.settings.visionApiKeyEnv]
@@ -948,7 +973,9 @@ export class ProductCompliance extends TypertRemoteService {
             const sourceUrl = product.sourceUrl
             const collected = await collectSerially(async () => {
               if (loginState.awaiting) return undefined
-              const collected = await this.browser().collect(id, sourceUrl, this.io(), signal)
+              const collected = isPinduoduoMerchantUrl(sourceUrl)
+                ? await this.pinduoduo().collect(id, sourceUrl, this.io(), signal)
+                : await this.browser().collect(id, sourceUrl, this.io(), signal)
               if (collected.requiresLogin) loginState.awaiting = true
               return collected
             })
@@ -1053,7 +1080,7 @@ function invalid(message: string): RemoteError<'gateway/bad-request'> {
 }
 
 function invalidLink(): RemoteError<'product-compliance/invalid-link'> {
-  return new RemoteError('product-compliance/invalid-link', 'Provide only valid Taobao or Tmall product links.', {})
+  return new RemoteError('product-compliance/invalid-link', 'Provide only valid Taobao, Tmall, or Pinduoduo merchant goods_detail links.', {})
 }
 
 function unavailable(

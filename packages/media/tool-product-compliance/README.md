@@ -23,7 +23,7 @@ Ask the conversation agent to inspect product links, selected source folders, pa
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount `@deepseek-ai/dsh-tool-product-compliance` beside the [inspection service](../product-compliance/README.md), tools and jobs in the [optional Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml). `product_compliance_check` accepts one source: `urls`, a configured `rootId` plus `relativePath`, or `text` and owned `attachmentIds`. `product_compliance_report` reads an exact `reportId`, optionally narrowed by `productId` or `ruleId`.
+Mount `@deepseek-ai/dsh-tool-product-compliance` beside the [inspection service](../product-compliance/README.md), tools and jobs in the [optional Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml). `product_compliance_check` accepts one source: `urls`, a configured `rootId` plus `relativePath`, or `text` and owned `attachmentIds`. `urls` are exact Taobao or Tmall product links, or one Pinduoduo merchant goods_detail link on `mms.pinduoduo.com`. `product_compliance_report` reads an exact `reportId`, optionally narrowed by `productId` or `ruleId`.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -67,7 +67,7 @@ Schemas remain stable until the plugin or their definitions change.
 
 #### What the model sees
 
-`product_compliance_check` returns report and job ids, tells the agent that progress and results appear as a report card in the conversation, and asks it to say in one sentence that checking started without promising to repeat the report or waiting for a completion notice. Completion updates the report card without waking the conversation model. When a batch pauses for Taobao sign-in, the operator continues in the report. `product_compliance_report` answers user-requested follow-ups with bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
+`product_compliance_check` returns report and job ids, tells the agent that progress and results appear as a report card in the conversation, and asks it to say in one sentence that checking started without promising to repeat the report or waiting for a completion notice. Completion updates the report card without waking the conversation model. When a batch pauses for Taobao sign-in, the operator continues in the report. A Pinduoduo merchant link uses the same tool; its evidence is the phone-preview images above 产品参数, and a login wall that refresh does not clear fails the product instead of opening the Taobao sign-in window. `product_compliance_report` answers user-requested follow-ups with bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
 
 #### Token effect
 

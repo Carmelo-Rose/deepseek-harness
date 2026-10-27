@@ -10,6 +10,8 @@ export interface TaobaoNativeOptions {
   readonly maxFileBytes: number
   readonly maxRequests: number
   readonly imageOnly: boolean
+  /** Destination check. Omitted pages admit only Taobao and Tmall hosts. */
+  readonly admit?: (input: string) => URL
   readonly generation: () => number
   readonly consume: (bytes: number, generation: number) => void
   readonly response: (url: URL, result: TaobaoTransportResponse, generation: number) => void
@@ -51,7 +53,8 @@ export async function installTaobaoNative(page: Page, endpoint: string, options:
           await session.send('Fetch.continueRequest', { requestId })
           return
         }
-        const url = taobaoNetworkUrl(request.url)
+        const admit = options.admit ?? taobaoNetworkUrl
+        const url = admit(request.url)
         if (event.responseErrorReason !== undefined) throw new TaobaoCollectorError('browser-operation')
         if (event.responseStatusCode === undefined) {
           if (generations.size >= options.maxRequests) throw new TaobaoCollectorError('download-limit')
@@ -68,7 +71,7 @@ export async function installTaobaoNative(page: Page, endpoint: string, options:
         const headers = event.responseHeaders ?? []
         const location = headers.find(header => header.name.toLowerCase() === 'location')?.value
         if (event.responseStatusCode >= 300 && event.responseStatusCode < 400) {
-          if (location !== undefined) taobaoNetworkUrl(new URL(location, url).toString())
+          if (location !== undefined) admit(new URL(location, url).toString())
           await session.send('Fetch.continueRequest', { requestId })
           return
         }

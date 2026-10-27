@@ -25,6 +25,6 @@ Status: implemented
 
 - 一个账号就是单点故障。账号掉线后，所有租户都会看到登录提示，直到有人在弹窗里或服务机屏幕上重新扫码。
 - 所有租户的检测共用一个 Chrome 进程。每次检测各占一个标签页，现有的进程内控制租约仍会让页面跳转逐个进行。
-- AILAB 服务机上的 Clash 运行在 TUN fake-ip 模式，会把所有域名解析到 `198.18.0.0/15`，因此固定的公网地址检查会拦掉全部淘宝流量。`browserAllowFakeIp`（`PRODUCT_COMPLIANCE_ALLOW_FAKE_IP=1`）只对允许的淘宝和阿里域名放行这一网段，默认关闭。
+- AILAB 服务机上的 Clash 运行在 TUN fake-ip 模式，会把所有域名解析到 `198.18.0.0/15`，因此固定的公网地址检查会拦掉隧道已允许的流量。`browserAllowFakeIp`（`PRODUCT_COMPLIANCE_ALLOW_FAKE_IP=1`）对共享隧道允许的域名放行这一网段，默认关闭。
 - 同一部署用 DeepSeek 做综合判断，必须开启 `visionDisableThinking`；否则思考会用光输出额度，判断结果为空。
 - 浏览器在哪里运行不影响[检查表报告](../feature/2026-10-22-product-inspection-checklist-report.zh.md)。
