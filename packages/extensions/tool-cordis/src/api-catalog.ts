@@ -6177,8 +6177,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CompliancePublished {\n    readonly reportId: ComplianceReportId;\n    readonly state: ComplianceReport[\'state\'];\n    readonly products: number;\n    readonly findings: number;\n    readonly issues?: number;\n    readonly confirm?: number;\n    readonly unchecked?: number;\n    readonly failedProducts?: number;\n    readonly reason?: string;\n    readonly items?: readonly CompliancePublishedItem[];\n}',
   },
   {
+    name: 'CompliancePublishedFinding',
+    declaration: 'export interface CompliancePublishedFinding {\n    readonly findingId: string;\n    readonly ruleId: string;\n    readonly kind: \'fix\' | \'confirm\';\n    readonly summary: string;\n}',
+  },
+  {
     name: 'CompliancePublishedItem',
-    declaration: 'export interface CompliancePublishedItem {\n    readonly productId: ComplianceProductId;\n    readonly name: string;\n    readonly state: ComplianceProduct[\'state\'];\n    readonly issues: number;\n    readonly confirm: number;\n    readonly unchecked?: number;\n    readonly retryable?: boolean;\n    readonly reason?: string;\n}',
+    declaration: 'export interface CompliancePublishedItem {\n    readonly productId: ComplianceProductId;\n    readonly name: string;\n    readonly state: ComplianceProduct[\'state\'];\n    readonly issues: number;\n    readonly confirm: number;\n    readonly unchecked?: number;\n    readonly retryable?: boolean;\n    readonly reason?: string;\n    readonly highlights?: readonly CompliancePublishedFinding[];\n}',
   },
   {
     name: 'ComplianceQueryRequest',

@@ -389,7 +389,8 @@ function constrainedFinding(
   if (candidate.ruleId === 'parameter-conflict') {
     const comparison = candidate.comparison
     // Equal values for the same variant is no conflict at all; nothing was lost by dropping the claim.
-    if (comparison !== undefined && comparison.left.variant === comparison.right.variant && comparison.left.value === comparison.right.value) return undefined
+    if (comparison !== undefined && comparison.left.variant === comparison.right.variant
+      && comparison.left.value === comparison.right.value) return undefined
     if (comparison === undefined || comparison.left.variant !== comparison.right.variant || comparison.left.value === comparison.right.value) throw new Error('参数冲突缺少同一规格的比较依据')
     for (const evidence of [comparison.left, comparison.right]) {
       const source = product.assets.find(item => item.id === evidence.assetId || item.relativePath === evidence.assetId)
@@ -432,7 +433,7 @@ function constrainedFinding(
  * @returns a short operator-facing note.
  */
 function discardNote(item: unknown, error: unknown): string {
-  const raw = typeof item === 'object' && item !== null && 'summary' in item ? (item as { summary: unknown }).summary : undefined
+  const raw = typeof item === 'object' && item !== null && 'summary' in item ? item.summary : undefined
   const summary = typeof raw === 'string' && raw.trim() !== '' ? raw.trim().slice(0, 20) : '未命名结论'
   const reason = error instanceof Error && !(error instanceof z.ZodError) && /\p{Script=Han}/u.test(error.message) ? error.message : '格式或原文无法核对'
   return `「${summary}」${reason}`

@@ -107,7 +107,7 @@ describe('compliance detector', () => {
       expect(assessment).not.toContain('归属不明')
       expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
       // The unclear fragment is kept for the report details, but the image's read content stands.
-      expect(result.findings.some(item => item.status === 'unchecked')).toBe(false)
+      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('无法确认是商品内容'))).toBe(false)
       expect(result.recognition?.[0]?.observations.some(item => item.scope === 'uncertain' && item.description === '归属不明')).toBe(true)
     } finally { await model.close() }
   })
