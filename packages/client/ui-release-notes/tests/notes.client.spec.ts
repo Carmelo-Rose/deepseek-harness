@@ -22,9 +22,21 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-22')
+it('ships the confirmed 2026-10-27, 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-10-27')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-10-27',
+    confirmed: true,
+    features: [
+      item('违禁检测卡片能点名具体问题。', 'Prohibited-content cards now name the specific problem.'),
+      item('合规检测支持拖入文件夹。', 'Compliance checks accept a dropped folder.'),
+    ],
+    improvements: [],
+    fixes: [
+      item('合规详情里不清楚的片段会列出来。', 'Unclear passages in a compliance detail are listed.'),
+      item('避免把「不存在」类说明误判为不可读。', 'Explanations that something does not exist are no longer treated as unreadable.'),
+    ],
+  }, {
     id: '2026-10-22',
     confirmed: true,
     features: [

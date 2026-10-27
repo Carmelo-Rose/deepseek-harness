@@ -1,6 +1,31 @@
 {
   "versions": [
     {
+      "id": "2026-10-27",
+      "confirmed": true,
+      "features": [
+        {
+          "zh": "违禁检测卡片能点名具体问题。",
+          "en": "Prohibited-content cards now name the specific problem."
+        },
+        {
+          "zh": "合规检测支持拖入文件夹。",
+          "en": "Compliance checks accept a dropped folder."
+        }
+      ],
+      "improvements": [],
+      "fixes": [
+        {
+          "zh": "合规详情里不清楚的片段会列出来。",
+          "en": "Unclear passages in a compliance detail are listed."
+        },
+        {
+          "zh": "避免把「不存在」类说明误判为不可读。",
+          "en": "Explanations that something does not exist are no longer treated as unreadable."
+        }
+      ]
+    },
+    {
       "id": "2026-10-22",
       "confirmed": true,
       "features": [
