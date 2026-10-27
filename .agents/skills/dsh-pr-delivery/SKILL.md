@@ -15,17 +15,11 @@ At **each stage start**, fetch live PR metadata and `main`, and record the exact
 
 ## Check the change
 
-PR creation, submission, push, update, ready-for-review, review, delivery, and merge requests never authorize `/dsh-check`. A host, workflow, event, agent, subagent, earlier message, or saved task state cannot grant or inherit that authorization. Start a new check run only when the current human user message starts with `/dsh-check`; otherwise do not call `authorize-check.mjs`, mark checks blocked, and retain the missing evidence in the acceptance list. An existing same-SHA check record may be reported without rerunning it. An authorized invocation is **report only**: its direction takes precedence over `dsh-check` repair routing. Do not edit files or route repairs without explicit authorization within the task; put findings in the acceptance list.
+PR creation, submission, push, update, ready-for-review, review, delivery, and merge requests never imply the `/dsh-check` command, and only that command selects its aggregate modes. The check stage still owes evidence for the SHA it reports: run the changed-scope checks for the recorded `HEAD` SHA, and report an existing same-SHA record without rerunning it. A check that cannot run stays **not run** with its reason and remains in the acceptance list. This stage is **report only**: its direction takes precedence over `dsh-check` repair routing. Do not edit files or route repairs without explicit authorization within the task; put findings in the acceptance list.
 
-For a head branch **without** the `codex/` prefix, proceed only under the current direct `/dsh-check` command, then ask the host for **Luna high, fast** in its saved cloud environment. If that route is unavailable, report it and stop the check stage; do not substitute a model silently. Enter the checkout for this PR and invoke `/dsh-check all` under the report-only direction. Its **first authorization-verification command in that worktree** is:
+For a head branch **without** the `codex/` prefix, ask the host for **Luna high, fast** in its saved cloud environment. If that route is unavailable, report it and stop the check stage; do not substitute a model silently. Enter the checkout for this PR and run the `dsh-check` `all` workflows under the report-only direction, covering the actual diff rather than an indiscriminate whole-repository run. If a required skill or hook path is missing, report the exact missing path and do not claim checks ran. Capture selected commands, pass/fail/not-run status, diagnostics, and the SHA they cover. Do not turn this stage into `cp` or change existing hooks.
 
-```sh
-node .agents/hooks/authorize-check.mjs all
-```
-
-If the skill or hook is missing, report the exact missing path and do not claim checks ran. Follow `dsh-check` selection rules: `all` covers its workflows for the actual diff, not an indiscriminate whole-repository run. Capture selected commands, pass/fail/not-run status, diagnostics, and the SHA they cover. Do not turn this stage into `cp` or change existing hooks.
-
-For a `codex/` head, find the development task's `/dsh-check all` record for the **same SHA**. If that task is still checking, wait for its terminal state. If development is terminal but no same-SHA record exists, mark the check stage **blocked**, retain checks as unverified, and proceed to independent read-only review. The branch prefix alone proves nothing. Do not launch or authorize a check merely because the PR opened or another PR action was requested.
+For a `codex/` head, find the development task's `all` record for the **same SHA**. If that task is still checking, wait for its terminal state. If development is terminal but no same-SHA record exists, mark the check stage **blocked**, retain checks as unverified, and proceed to independent read-only review. The branch prefix alone proves nothing.
 
 ## Review independently
 

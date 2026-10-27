@@ -5,7 +5,7 @@ description: Use at the start of any DeepSeek Harness development task, from any
 
 # DSH Playbooks
 
-Classify the task, follow its playbook, and read the linked skill at the step that uses it. This skill adds no checks of its own: [AGENTS.md](../../../AGENTS.md) owns repository rules, [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects commands, and [dsh-pr-delivery](../dsh-pr-delivery/SKILL.md) owns everything after a PR opens. Read or run `dsh-check` only when the current human user message starts with `/dsh-check`; implementation, commit, push, PR, review, delivery, and merge work never imply that command.
+Classify the task, follow its playbook, and read the linked skill at the step that uses it. This skill adds no checks of its own: [AGENTS.md](../../../AGENTS.md) owns repository rules, [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects commands, and [dsh-pr-delivery](../dsh-pr-delivery/SKILL.md) owns everything after a PR opens. Read or run `dsh-check` only when the current human user message starts with `/dsh-check`; implementation, commit, push, PR, review, delivery, and merge work never imply that command, and only that command selects its aggregate modes. Relevant evidence for the task itself needs no command: follow [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) and report unrun evidence as unverified.
 
 Write host-neutral steps. Where a playbook says "independent reviewer", use the current host's agent-selection flow; do not assume a particular subagent syntax, model name, or slash command.
 

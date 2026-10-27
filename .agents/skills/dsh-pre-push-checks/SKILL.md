@@ -1,13 +1,11 @@
 ---
 name: dsh-pre-push-checks
-description: Select pre-push evidence only after the current human user directly authorizes checks. A push, PR action, or request to finish work never authorizes validation.
+description: Select pre-push evidence for the outgoing change and report unrun evidence as unverified. Repository-wide aggregates still need an explicit user request.
 ---
 
 # DSH Pre-Push Checks
 
-This skill cannot authorize checks. Use it to run relevant local evidence only when the current human user directly requested those checks; a commit, push, force-push, `gh stack sync`, PR submission, PR update, ready-for-review action, review, delivery, or merge request is not authorization. Without a current direct check command, do not run the commands below; report their evidence as unverified and let the gated Git hooks skip check jobs.
-
-When authorized, run relevant local evidence once before a `deepseek-harness` push. The sole ordering exception is `gh stack sync`, which may publish a cascading rebase before the rewritten layers can be validated; validate them immediately afterward and do not merge until the evidence passes. Git hooks are intentionally narrow: pre-commit fixes staged lint, checks staged whitespace, and guards vendored-source metadata; pre-push runs only the incremental repository typecheck. CI owns exhaustive coverage and the platform matrix.
+Run the relevant local evidence for a `deepseek-harness` push once, before the push. Report evidence you did not run as unverified rather than stopping to request it. The sole ordering exception is `gh stack sync`, which may publish a cascading rebase before the rewritten layers can be validated; validate them immediately afterward and do not merge until the evidence passes. Git hooks are intentionally narrow: pre-commit fixes staged lint, checks staged whitespace, and guards vendored-source metadata; pre-push runs only the incremental repository typecheck. CI owns exhaustive coverage and the platform matrix.
 
 ## Inspect the outgoing change
 
