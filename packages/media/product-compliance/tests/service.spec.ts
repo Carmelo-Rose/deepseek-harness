@@ -1157,7 +1157,7 @@ describe('inspection browser ownership at the service', () => {
   it.each([
     { error: new ComplianceSourceError('Source incomplete'), expected: '素材读取失败，请检查共享盘连接后重试' },
     { error: new Error('https://login.taobao.com/private/path?cookie=fixture-secret'), expected: '检测过程出错，请重试；多次失败请联系管理员查看日志' },
-    { error: new TaobaoCollectorError('browser-unavailable'), expected: '连不上服务机上的淘宝浏览器，请联系管理员启动它' },
+    { error: new TaobaoCollectorError('browser-unavailable'), expected: '连不上服务机上的检测浏览器（淘宝和拼多多共用这台），请联系管理员启动它' },
     { error: new TaobaoCollectorError('browser-operation'), expected: '打开商品页面失败，可能是网络问题或淘宝页面改版，请重试' },
   ])('retains safe localized unchecked evidence when collection fails ($expected)', async ({ error, expected }) => {
     const path = await root()
