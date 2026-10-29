@@ -52,6 +52,7 @@ interface ConversationAttachmentFace {
     mode: InputSubmitMode,
     signal?: AbortSignal,
     promptToolFeature?: string,
+    accept?: () => void,
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
@@ -137,8 +138,8 @@ export class InputHub implements SessionInputResolver {
       inputTriggers: () => this.controller(actx),
       popup: () => this.popup(actx),
       inbox: session.projections.faceOf('inbox') as ObservableSnapshot<InboxState | undefined>,
-      defaultSink: (text, attachmentIds, mode, signal, projection) =>
-        this.sink(binding.sessionId, session, text, attachmentIds, mode, signal, projection),
+      defaultSink: (text, attachmentIds, mode, signal, projection, accept) =>
+        this.sink(binding.sessionId, session, text, attachmentIds, mode, signal, projection, accept),
       quoteRemoveLabel: () => this.t('quote.remove'),
       quoteInsertionAllowed: () => {
         const state = session.getSnapshot()
@@ -251,10 +252,10 @@ export class InputHub implements SessionInputResolver {
   }
 
   /**
-   * Default sink: optimistic clear + prompt. The session is always a real
-   * host entity (materialized when its workspace was picked), so there is
-   * exactly one path; a failed first prompt is an ordinary prompt failure
-   * (banner via promptError, draft restored only while untouched).
+   * Default sink: prompt while the composer holds the sent draft. The session
+   * is always a real host entity (materialized when its workspace was picked),
+   * so there is exactly one path; a refused or failed prompt is an ordinary
+   * prompt failure (banner via promptError, draft kept in the composer).
    */
   private async sink(
     sessionId: SessionId,
@@ -263,7 +264,8 @@ export class InputHub implements SessionInputResolver {
     attachmentIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal: AbortSignal,
-    projection?: SinkProjection,
+    projection: SinkProjection | undefined,
+    accept: () => void,
   ): Promise<SubmitOutcome> {
     if (text === '' && attachmentIds.length === 0) return { kind: 'success' }
     const conversation = this.conversation()
@@ -285,7 +287,7 @@ export class InputHub implements SessionInputResolver {
     if (projection?.composerFocus?.direct === true) {
       return { kind: 'error', text: this.t('error.composerToolChanged') }
     }
-    return conversation.sendSession(session, text, attachmentIds, mode, signal, promptToolFeature)
+    return conversation.sendSession(session, text, attachmentIds, mode, signal, promptToolFeature, accept)
   }
 
   /**

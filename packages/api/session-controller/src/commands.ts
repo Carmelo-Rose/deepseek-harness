@@ -7,13 +7,13 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
 import { AttachmentError, displayImageTarget } from '@deepseek-ai/dsh-attachment'
 import type {
-  AttachmentAdmissionPart, ImageAttachmentRef, ImageDisplayPolicy,
+  AttachmentAdmissionPart, ImageDisplayPolicy,
 } from '@deepseek-ai/dsh-attachment'
 import type { FileUploadReceiptId, StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import type {} from '@deepseek-ai/dsh-tools'
 import {
-  ReasoningEffortId, assistantStreamChunks, createUserMessage, freezeMessage,
+  ReasoningEffortId, createUserMessage, freezeMessage,
 } from '@deepseek-ai/dsh-llm'
 import type { MessageSource } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
@@ -30,7 +30,6 @@ import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,
-  ApiSessionNotFound,
   ApiSessionPresetConflict,
   ApiSessionSubagentOwnership,
   apiSessionSubagentOwnershipError,
@@ -388,44 +387,15 @@ export class SessionCommandController {
   }
 
   /**
-   * Read one durable image after proving the Session log references it.
-   *
-   * The `display` version is derived under the deployment display policy and
-   * cached by the attachment store, so the first read of one attachment pays
-   * the encode and every later read is a cache hit.
-   * @param request - Session and attachment identities used for authorization, and the requested version.
-   * @returns the durable attachment reference, the returned bytes' media type, and those bytes base64-encoded.
+   * Read one durable image using the supplied reference without consulting Session history.
+   * @param request - image reference and gateway permission scope; Session existence is not checked.
+   * @returns the verified reference, returned media type, and base64-encoded requested image version.
    */
   async attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue> {
-    let ref: ImageAttachmentRef | undefined
-    try {
-      using observation = await this.ctx.sessionQuery.observeSession(request.sessionId, { projectionMode: 'none' })
-      if (observation.source === 'prepared' && observation.header.cwd === undefined) {
-        throw new ApiSessionNotFound(`session "${request.sessionId}" not found`)
-      }
-      ref = referencedImage(observation.events, String(request.attachmentId))
-    } catch (error) {
-      if (error instanceof ApiSessionNotFound
-        || (error instanceof SessionQueryError && error.code === 'SESSION_QUERY_SESSION_NOT_FOUND')) {
-        throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId })
-      }
-      throw new RemoteError(
-        'gateway/internal',
-        `attachment authorization unavailable for session "${request.sessionId}": ${String(error)}`,
-        {},
-      )
-    }
-    if (ref === undefined) {
-      throw new RemoteError(
-        'session/attachment-invalid',
-        'Image is not referenced by this session.',
-        { reason: 'ATTACHMENT_NOT_REFERENCED' },
-      )
-    }
     try {
       switch (request.variant) {
         case 'original': {
-          const stored = await this.ctx.attachments.readImage(ref)
+          const stored = await this.ctx.attachments.readImage(request.attachment)
           return {
             attachment: stored.ref,
             mediaType: stored.ref.mediaType,
@@ -433,8 +403,9 @@ export class SessionCommandController {
           }
         }
         case 'display': {
-          const derived = await this.ctx.attachments
-            .readImageRequest(ref, displayImageTarget(ref, this.displayImage))
+          const derived = await this.ctx.attachments.readImageRequest(
+            request.attachment, displayImageTarget(request.attachment, this.displayImage),
+          )
           return {
             attachment: derived.attachment,
             mediaType: derived.mediaType,
@@ -626,144 +597,4 @@ function hasPromptRequest(agent: Agent, requestId: SessionRequestId): boolean {
     const source = event.data.source
     return source.kind === 'user' && 'rpcId' in source && source.rpcId === requestId
   })
-}
-function imageBlockIn(
-  content: unknown,
-  match: (ref: ImageAttachmentRef) => boolean,
-): ImageAttachmentRef | undefined {
-  if (!Array.isArray(content)) return undefined
-  for (const value of content) {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) continue
-    const block = value as { readonly type?: unknown; readonly attachment?: unknown }
-    if (block.type === 'image' && typeof block.attachment === 'object' && block.attachment !== null) {
-      const ref = block.attachment as ImageAttachmentRef
-      if (match(ref)) return ref
-    }
-  }
-  return undefined
-}
-
-/** Search tool-result presentation metadata for committed image references. */
-function toolResultMetaImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
-  if (event.type !== 'tool/result') return undefined
-  const meta = (event.data as { meta?: unknown }).meta
-  if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return undefined
-  const images = (meta as { images?: unknown }).images
-  if (!Array.isArray(images)) return undefined
-  for (const item of images) {
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
-    const ref = item as ImageAttachmentRef
-    if (typeof ref.attachmentId === 'string' && ref.attachmentId !== '' && match(ref)) return ref
-  }
-  return undefined
-}
-
-/** Search Image2 task results for one persisted main or reference-model image across snapshot generations. */
-function image2ResultImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
-  if (!event.type.startsWith('image2/job-')) return undefined
-  const data = event.data as {
-    snapshot?: {
-      slots?: unknown
-      referenceModels?: unknown
-      referenceModelsV2?: unknown
-      referenceModelsV3?: unknown
-    }
-  }
-  for (const results of [
-    data.snapshot?.slots,
-    data.snapshot?.referenceModels,
-    data.snapshot?.referenceModelsV2,
-    data.snapshot?.referenceModelsV3,
-  ]) {
-    if (!Array.isArray(results)) continue
-    for (const result of results) {
-      if (typeof result !== 'object' || result === null || Array.isArray(result)) continue
-      const image = (result as { image?: unknown }).image
-      if (typeof image !== 'object' || image === null || Array.isArray(image)) continue
-      const ref = image as ImageAttachmentRef
-      if (match(ref)) return ref
-    }
-  }
-  return undefined
-}
-
-/** Search one committed panel split for its source collage or a cut panel. */
-function image2SplitImageIn(event: SessionEvent, match: (ref: ImageAttachmentRef) => boolean): ImageAttachmentRef | undefined {
-  if (!event.type.startsWith('image2/split')) return undefined
-  const data = event.data as { source?: unknown; panels?: unknown }
-  const source = data.source
-  if (typeof source === 'object' && source !== null && match(source as ImageAttachmentRef)) {
-    return source as ImageAttachmentRef
-  }
-  if (!Array.isArray(data.panels)) return undefined
-  for (const item of data.panels) {
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
-    const ref = item as ImageAttachmentRef
-    if (match(ref)) return ref
-  }
-  return undefined
-}
-
-/** Read only first-party declared content fields; unknown event payloads stay opaque. */
-function imageInEvent(
-  event: SessionEvent,
-  match: (ref: ImageAttachmentRef) => boolean,
-): ImageAttachmentRef | undefined {
-  const data = event.data as {
-    readonly content?: unknown
-    readonly message?: { readonly content?: unknown }
-    readonly inserted?: unknown
-    readonly summary?: unknown
-    readonly rawOutput?: unknown
-  }
-  // First-party event payloads can be present without their producer plugin mounted.
-  const type: string = event.type
-  switch (type) {
-    case 'user/message':
-    case 'tool/ptc-dispatch':
-      return imageBlockIn(data.content, match)
-    case 'system/message':
-    case 'developer/message':
-    case 'team/message/queued':
-      return imageBlockIn(data.message?.content, match)
-    case 'tool/result':
-      return imageBlockIn(data.message?.content, match) ?? toolResultMetaImageIn(event, match)
-    case 'agent/inbox/spliced': {
-      const messages = data.inserted
-      if (!Array.isArray(messages)) return undefined
-      for (const message of messages as readonly unknown[]) {
-        if (typeof message !== 'object' || message === null || Array.isArray(message)) continue
-        const found = imageBlockIn((message as { readonly content?: unknown }).content, match)
-        if (found !== undefined) return found
-      }
-      return undefined
-    }
-    case 'compaction/summary':
-      return imageBlockIn(data.summary, match) ?? imageBlockIn(data.rawOutput, match)
-    case 'assistant/message': {
-      const found = imageBlockIn(data.message?.content, match)
-      if (found !== undefined) return found
-      break
-    }
-    case 'assistant/attempt': break
-    // Image2 job results and panel splits persist their images outside any message content.
-    default: return image2ResultImageIn(event, match) ?? image2SplitImageIn(event, match)
-  }
-  const assistant = event as SessionEvent<'assistant/message' | 'assistant/attempt'>
-  for (const chunk of assistantStreamChunks(assistant.data.stream, 'block-end')) {
-    const found = imageBlockIn([chunk.block], match)
-    if (found !== undefined) return found
-  }
-  return undefined
-}
-
-function referencedImage(
-  events: readonly SessionEvent[],
-  attachmentId: string,
-): ImageAttachmentRef | undefined {
-  for (const event of events) {
-    const found = imageInEvent(event, ref => String(ref.attachmentId) === attachmentId)
-    if (found !== undefined) return found
-  }
-  return undefined
 }

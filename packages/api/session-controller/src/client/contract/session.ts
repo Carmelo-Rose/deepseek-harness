@@ -8,7 +8,7 @@
  * dispatch) stay on the class, invisible out here.
  */
 import type {
-  AttachmentIdType, FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant, ImageMediaType,
+  FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant, ImageMediaType,
 } from '@deepseek-ai/dsh-attachment'
 import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
@@ -38,6 +38,11 @@ export interface BeginSubmissionInput {
   readonly text: string
   /** Ordered image previews and durable file metadata matching the upcoming prompt attachments. */
   readonly attachments: readonly PendingSubmissionAttachment[]
+  /**
+   * Called once when the Host accepted the prompt, in the same update that
+   * publishes the echo, whether the receipt or an Inbox row showed it first.
+   */
+  readonly onAccept?: () => void
   /** Settlement callback fired exactly once when the echo retires. */
   readonly onRetire?: (retirement: PendingSubmissionRetirement) => void
 }
@@ -68,18 +73,24 @@ export interface ISession {
   /** Host-computed projection values by key (the useProjection seat). */
   readonly projections: ProjectionsFace
   /**
-   * Register one local submission echo in `snapshot.pendingSubmissions`,
-   * synchronously, before the caller serializes and sends the prompt. The
-   * Chat echoes persist until durable admission; transcript identities also
-   * wait for the Inbox claim watermark so stale queue rows stay suppressed.
-   * Queued echoes retire on queue acceptance. Identified failures retire
-   * submissions that have not already reached durable admission.
+   * Register one local submission echo before the caller serializes and sends
+   * the prompt. The echo reconciles against Host events from then on, and
+   * enters `snapshot.pendingSubmissions` once the Host accepted the prompt:
+   * when {@link prompt} reports the receipt or an Inbox row carrying the
+   * request id arrives, whichever comes first. The Chat echoes persist until
+   * durable admission; transcript identities also wait for the Inbox claim
+   * watermark so stale queue rows stay suppressed. Queued echoes retire on
+   * queue acceptance. Identified failures retire submissions that have not
+   * already reached durable admission.
    * @param input - echo content and the optional settlement callback.
    * @returns the minted identity for {@link prompt} plus the pre-prompt abandon path.
    */
   beginSubmission(input: BeginSubmissionInput): SubmissionHandle
   /**
-   * Send a prompt into the session.
+   * Send a prompt into the session. The Host can hold the prompt at its
+   * admission stage, so the call can stay open; acceptance publishes the
+   * prompt's echo and moves a blank Session to engaging, before the call
+   * returns when an Inbox row carrying the request id arrives first.
    * @param content - text plus browser-owned temporary image uploads.
    * @param mode - 'queue' appends a turn; 'steer' interrupts the running one.
    * @param signal - optional caller cancellation for the complete admission round-trip.
@@ -102,13 +113,13 @@ export interface ISession {
    */
   engage(): void
   /**
-   * Resolve one durable image referenced by this session.
-   * @param attachmentId - opaque id found in the folded session log.
+   * Resolve one stored image using this Session's gateway permission scope.
+   * @param attachment - complete image reference from the folded session log.
    * @param variant - which version to read; `display` is the small derived version tiles show.
    * @returns the authenticated reference, the decoded bytes, and those bytes' media type.
    */
   readAttachment(
-    attachmentId: AttachmentIdType,
+    attachment: ImageAttachmentRef,
     variant: ImageDisplayVariant,
   ): Promise<RemoteResult<{
     attachment: ImageAttachmentRef

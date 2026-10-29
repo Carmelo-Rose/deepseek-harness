@@ -531,7 +531,7 @@ describe('Chat inject API', () => {
 
     const loaded = await injected.loadImage(ATTACHMENT, 'display')
     expect(loaded).toEqual(expect.any(String))
-    expect(b.session.readAttachment).toHaveBeenCalledWith(ATTACHMENT.attachmentId, 'display')
+    expect(b.session.readAttachment).toHaveBeenCalledWith(ATTACHMENT, 'display')
     expect(injected.loadImage.peek?.(ATTACHMENT, 'display')).toBe(loaded)
     await b.runtime.dispose()
   })

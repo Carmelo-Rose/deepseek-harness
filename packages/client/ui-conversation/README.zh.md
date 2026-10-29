@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ui-conversation` 拥有与 target 无关的 Conversation 组装和共享浏览器 shell。它消费 Session Controller 的 `SessionEventLikeEntry` feed，通过 `ctx.uiConversation` 暴露不依赖 React 的注册表与逐 Session binding，并通过 `ctx.uiSession` 提供 `useConversation`、`useInput` 和 `inputActions` 标准 props。它的逐 Session 持久化图片 URL 缓存会为每个附件解析一个经会话授权的浏览器 URL，并随 Session binding 释放而撤销，使所有 target 共用一次 `session.attachment` 读取。`messageImageLoader(sessionId)` 将解析与 cache-peek 方法绑定到 target props。`ctx.conversation.composerToolChip(sessionId)` 向 composer-tool entry 提供逐 Session focus 和共享工具列表。Chat 等 target 是独立包，各自注册 Definition、snapshot builder、View 和 renderer。
+`ui-conversation` 拥有与 target 无关的 Conversation 组装和共享浏览器 shell。它消费 Session Controller 的 `SessionEventLikeEntry` 流，通过 `ctx.uiConversation` 暴露不依赖 React 的注册表和按 Session 管理的 binding，并通过 `ctx.uiSession` 提供 `useConversation`、`useInput` 与 `inputActions` 标准 props。它还拥有按 Session 管理的图片 URL 缓存：根据 `ImageAttachmentRef` 与 `ImageDisplayVariant` 解析经过 Gateway 授权的浏览器 URL，并在 Session binding 释放时一并清理；不同 Conversation target 对同一引用和版本共享一次 `session.attachment` 读取。`ctx.uiConversation.imageUrl(sessionId, attachment, variant)` 与 `messageImageLoader(sessionId)` 为 target props 提供解析和缓存读取操作。`ctx.conversation.composerToolChip(sessionId)` 为 composer-tool 条目提供按 Session 管理的焦点和共享工具名册。Chat 等具体 target 属于独立包，各自注册 Definition、快照构建器、View 和渲染器。
 
 ## 目录
 
@@ -61,7 +61,7 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 
 [Message quotes](../../session/message-quotes/README.zh.md) 通过相同的 UserText 扩展点注册引用匹配与渲染。 每个用户文本容器和草稿编辑器各自拥有独立的悬停卡片分组，其中的 quote 原文弹层会立即互相替换。
 
-现有语义 `DraftSnapshot` 在 references 旁保留 quote 文本及 clipboard 坐标范围。存储接受较早的字符串和仅含 reference 的草稿；Session 切换、Workspace 转移以及发送失败恢复通过现有编辑器 runtime 保留原子 quote。`inputActions.insertQuote(text)` 仅在输入框处于 plain 模式时插入非空选区。提交产出普通 Markdown 文本；待发送回显、队列行、steering 行和持久消息使用同一文本匹配器。
+现有语义 `DraftSnapshot` 在 references 旁保留 quote 文本及 clipboard 坐标范围。存储接受较早的字符串和仅含 reference 的草稿；Session 切换和 Workspace 转移通过现有编辑器 runtime 保留原子 quote，发送失败时它们留在编辑器中。`inputActions.insertQuote(text)` 仅在输入框处于 plain 模式时插入非空选区。提交产出普通 Markdown 文本；待发送回显、队列行、steering 行和持久消息使用同一文本匹配器。
 
 `UiConversation.interactions` 拥有插件对文本选择和右键手势的注册。每个注册项提供同步处理函数，其 ID 选择对应的 keyed Slot 组件；插件通过 Slot injection 机制渲染。处理函数调用 `open()` 展示，需要替代浏览器默认行为时单独调用 `preventDefault()`。Chat 提供 DOM 选区和区域内布局；机制不从 DOM 位置推断原始来源数据或 Markdown 偏移。
 
@@ -72,9 +72,11 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 
 在粗指针设备上，composer 的草稿字号至少为 16px，以避免获得焦点时浏览器自动放大；更大的字号偏好仍然生效。
 
-控件组的尺寸、内容、可见性或字体加载状态变化后，composer 测量展开状态下的控件组。若无法排在同一行，控制栏为模型位设置 `--dsh-composer-model-text-display: none` 和 `--dsh-composer-model-icon-display: block`；两者默认值分别为 `block` 和 `none`。若连图标也放不下，仍允许换行。composer 工具占据一行快捷入口；未能放入的已固定工具和未固定工具可从**更多**菜单打开。已聚焦的未固定工具会保持显示，直到退出该模式；溢出的工具仍保持挂载。composer 工具条目声明了本地化的 `tag` 时，**更多**和**设置 → 个人偏好**里的**快捷入口**列表会用空闲芯片的状态胶囊显示这段文字；没有 `tag` 的条目不显示胶囊。
+Composer 在尺寸、内容、可见性或字体加载变化后测量展开后的控件组。控件无法同行时，输入行会为 model seat 设置 `--dsh-composer-model-text-display: none` 和 `--dsh-composer-model-icon-display: block`；默认值分别是 `block` 和 `none`。model seat 按自身内容宽度测量，最多 360px，因此长名称仍会完整计入测量。连图标也放不下时，仍允许换行。
 
-快捷入口保存为 Host 侧的 Conversation 设置 `pinnedToolIds`。Web 组合提供默认值 `image2`、`image-to-prompt` 和 `video-to-prompt`；用户可在**设置 → 个人偏好**的**快捷入口**标题下修改，恢复默认会移除已保存的覆盖值。该分区还会在快捷入口开关上方渲染注册进 `settings.preferences.item` 的行。输入框、更多菜单和快捷入口设置只列出当前已挂载且租户已授权的工具；工具不可用时，已保存的 ID 仍保留在 `pinnedToolIds` 中。
+Composer 工具占据一行快捷项；放不下的置顶工具和未置顶工具会从 **More** 打开。获得焦点的未置顶工具会保持可见，直到退出该模式；溢出工具仍会保持挂载。composer-tool 条目提供本地化的 `tag` 时，**More** 和 **Settings → Preferences** 下的 **Shortcuts** 列表会在空闲 chip 的状态胶囊中显示该文本；未提供 `tag` 的条目不显示标签。
+
+Composer 置顶项保存在 Host 持有的 Conversation setting `pinnedToolIds` 中。Web composition 默认置顶 `image2`、`image-to-prompt` 和 `video-to-prompt`；用户可在 **Settings → Preferences → Shortcuts** 中修改，Restore defaults 会移除已保存的覆盖。Preferences 区还会在快捷项开关上方显示注册到 `settings.preferences.item` 的行。Composer、More 和 Shortcuts 只列出当前已挂载且经过租户授权的工具；工具不可用时，保存的 ID 仍保留在 `pinnedToolIds` 中。
 
 上下文占用率入口遵循[统计控件圆角规则](../../../docs/ui-radius.zh.md#radius-scale)。
 
@@ -84,7 +86,7 @@ composer 在挂载、切换 Session 和解除锁定时使用共享的[文字输�
 
 Gateway 普通成员即使开启代码工作工具也看不到 Trajectory；只有有效业务角色为 `admin` 时保留。身份读取完成前及失败时隐藏，独立 Web 仍保留原有工具。关闭代码工作工具时，外壳仅隐藏 Trajectory；其他插件贡献的 View 仍然可用。可用 View 少于两个时隐藏 View 标签栏。在 Trajectory 激活时关闭代码工作工具会返回 Chat；已保存的 View 偏好和 Session 记录保持不变。开启后，Trajectory 恢复可用。View 所有者接收可用列表，使导航操作跟随相同的可见性。
 
-root 作用域的 `conversation.session.header.views.actions` list 有注册项时，标签行中的 View 标签之后显示带提示框的**更多会话视图**按钮。它打开的菜单以该 list 的注册项为菜单行。每个注册项接收 `entries`（按注册顺序的头部之外的 View，含 `id`、`label`、`pinned` 与 `active`；不含 Chat）、在本 Session 选择 View 的 `onOpen(id)`、`onPinnedChange(id, pinned)`，以及关闭菜单的 `onDismiss()`。头部在内存中保存所有 Session 共用的已收起 View id 列表；标签栏不显示已收起的 View，并将已注册的 Chat 放在首位，确保它始终留在更多菜单外。插件重新加载时 Pin 选择重置，不读取旧 localStorage 值。标签栏是否显示按可用 View 计算，不按已固定的 View 计算，因此其他 View 全部收起时，标签栏和“更多”仍然显示。收起当前激活的 View 会立即隐藏其标签，但不会切走其内容。更多菜单仅包含头部之外的 View，通过 `active` 标识当前 View。头部读取当前行可用宽度，为更多按钮与内边距预留 48px，每个标签估算 120px，其余 View 按注册顺序进入更多。单个 ResizeObserver 观察标签行，使窗口缩放和侧栏展开能够更新分组；当前选中项变化不改变顺序。标签行移除时断开观察。如果环境没有 ResizeObserver，仍按初始宽度计算，但不继续观察。当前 View 收起时，更多按钮高亮并在提示框中显示其名称。不逐项测量标签。至少保留一个优先展示的外部标签，长标题截断并通过提示框提供全名。未注册 View 的 id 保留在内存 Pin 列表中，直到插件重新加载。
+root 作用域的 `conversation.session.header.views.actions` list 有注册项时，标签行中的 View 标签之后显示带提示框的**更多会话视图**按钮。它打开的菜单以该 list 的注册项为菜单行。每个注册项接收 `entries`（按注册顺序的头部之外的 View，含 `id`、`label`、`pinned` 与 `active`；不含 Chat）、在本 Session 选择 View 的 `onOpen(id)`、`onPinnedChange(id, pinned)`，以及关闭菜单的 `onDismiss()`。头部在内存中保存所有 Session 共用的已收起 View id 列表；标签栏不显示已收起的 View，并将已注册的 Chat 放在首位，确保它始终留在更多菜单外。插件重新加载时 Pin 选择重置，不读取旧 localStorage 值。标签栏是否显示按可用 View 计算，不按已固定的 View 计算，因此其他 View 全部收起时，标签栏和“更多”仍然显示。收起当前激活的 View 会立即隐藏其标签，但不会切走其内容。更多菜单仅包含头部之外的 View，通过 `active` 标识当前 View。头部读取当前行可用宽度，为更多按钮与内边距预留 48px，每个标签估算 120px，其余 View 按注册顺序进入更多。单个 ResizeObserver 观察标签行，使窗口缩放和侧栏展开能够更新分组；当前选中项变化不改变顺序。标签行移除时断开观察。如果环境没有 ResizeObserver，仍按初始宽度计算，但不继续观察。当前 View 收起时，更多按钮高亮。每个标签按字符宽度估算文本宽度；只有估算结果超过 88px 单元格时，才通过提示框提供全名。至少保留一个优先展示的外部标签。未注册 View 的 id 保留在内存 Pin 列表中，直到插件重新加载。
 
 输入框注册「文件」命令动作，负责其标题、可用性和原生文件选择器回调。菜单可用性与实际调用都读取已挂载输入框当前的附件接收策略。输入框卸载或锁定后该动作不可用，插件 dispose（资源释放）时移除注册。回调绑定留在输入模块内部。
 
@@ -98,11 +100,11 @@ composer 工具 entry 会通过 `conversation.input.left` 收到 `registerActiva
 
 已认领的命令是草稿开头的一个原子 chip，认领与该 chip 同生共灭。删除参数和分隔空格不影响认领。光标到达 chip 边缘时，第一次 Backspace 或 Delete 选中整个 chip，再按一次才删除它并释放认领，参数保留为普通文字；按其他键、点击或移动光标会取消选中。在 chip 前插入文字或换行会把它还原为字面 token 并释放认领，撤销会连同认领一起恢复被删除的 chip。持久化的草稿记录 chip 的 token，刷新后命令目录解析出认领即重建 chip；在此之前先编辑了草稿则保留字面 token，Enter 仍会把它作为命令提交。所有命令和语言使用相同规则，包括 `/goal`、`/目标`、`/plan` 和 `/计划`。输入法组合输入期间，命令提示和普通占位文字持续隐藏，直到编辑器提交最终文字且对应输入为空时才重新显示。
 
-工作区选择使用 `uiWorkspace.openWorkspace` 准备目标并提交导航。草稿内容（包括结构化引用）和附件仅在该请求仍为当前请求时，通过它的同步准备回调搬移；后续导航或所有者释放会保留原草稿。
+工作区选择使用 `uiWorkspace.openWorkspace` 准备目标并提交导航。草稿内容（包括结构化引用）和附件仅在该请求仍为当前请求、且没有在途提交时，通过它的同步准备回调搬移；后续导航、所有者释放或在途提交都会把原草稿留在它的 Session 中。
 
 本包占据 root 作用域 `main` 中的 `conversation` key。其 `main.conversation` 外壳将常驻的 `conversation.header` 放在可选 Session 的 `conversation.content` Component Factory 外。未选中 Session 时，头部仍承载根作用域导航；标题、操作和 View 标签保留在严格 Session 子组件中。Factory 拥有共享正文与 Composer，通过其标准 Hook 读取当前 Session，并公开 strict-Session `views` 与 root-scoped `widthControls` 两个局部位置。默认 adapter 渲染现有 `conversation.session` entry，主 occurrence 选择宽度拖拽条；嵌入式 occurrence 可以替换 `views`、省略拖拽条，且不渲染主 Header。共享正文与 Composer 注册 queue dock 和 Todo dock。Todo dock 在 composer 上方使用共享面板 elevation；其中的行分别以共享 idle、ongoing 与 done 标记表示待处理、进行中与已完成。`ctx.uiSession.provide()` 从同一个 Session binding 物化 Conversation 与 input source，并将 `inputActions` 作为稳定标准 prop 提供。
 
-blank Session 保留 header 的 leading 与 corner 控件，包括右侧栏展开入口，同时隐藏标题、actions、utilities 和 View tabs。选择 Workspace 会创建这些控件所需的 Session，无需先发送消息。没有选中 Session 时，strict header 不挂载；常驻 header 在 macOS 桌面保留 40px 的窗口顶条，由它自己作为拖拽行持有，在 Web、Windows 或 Linux 上不预留空白高度。侧栏各入口仍遵循自身的数据与执行环境要求。 已开始的 Session 在可用 View 少于两个时使用单行标题栏，仅在渲染标签行时保留其高度。
+blank Session 保留 header 的 leading 与 corner 控件，包括右侧栏展开入口，同时隐藏标题、actions、utilities 和 View tabs。选择 Workspace 会创建这些控件所需的 Session，无需先发送消息。没有选中 Session 时，strict header 不挂载；常驻 header 在 macOS 桌面保留 40px 的窗口顶条，由它自己作为拖拽行持有，在 Web、Windows 或 Linux 上不预留空白高度。侧栏各入口仍遵循自身的数据与执行环境要求。 已开始的 Session 在可用 View 少于两个时使用单行标题栏，仅在渲染标签行时保留其高度。标题与 actions 放不下时，标题区域会裁剪它们，并在 utilities 之前渐隐其末端；utilities 始终完整可见且可点击；标题与 actions slot 中的浮层通过 portal 渲染，不受该裁剪影响。
 
 View 选择规则固定：有效且已注册的持久化选择优先，其次是已注册的 `chat`，否则不渲染 View；绝不选择第一个已注册 View。Shell phase 只组合 Session lifecycle 与 active-target set，不读取任何 target-specific 快照。
 
@@ -126,13 +128,17 @@ Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命
 
 每次输入框提交都携带原始发生时间、操作来源、投递意图以及会话模型和运行状态快照，贯穿异步命令裁决。快照还记录会话是否仍为空白，以及会话记录的 Agent preset id。普通消息通知在引用序列化前发出一次，纯附件提交也遵循这一规则；已处理或认领的命令不发出通知。快照读取与通知消费异常不能阻断发送。在桌面端，该通知报告 `send_button_click`，携带 `is_new_session`（会话为空白时为 true）和表示 preset 类别的 `agent_preset`：`cordis` 记为 `creator`；`ptc`、`minimal` 与 `standard` 沿用各自的 id；其他 preset 记为 `other`。会话未记录 preset 时省略 `agent_preset`。不发送自定义 preset 的 id。
 
-输入框工具插件在其输入 entry 的 slot 被撤销时调用 `toolFocus.release(id)` 释放焦点。注册表只清空仍聚焦于该 id 的会话，同时清除其模型控件隐藏声明与提示词功能声明。先前捕获的发送选择保持不变；直接生成拦截器不可用时会拒绝旧提交，而之后的普通发送使用当前焦点。
+Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输入条目的焦点。注册表只清除仍聚焦于该 id 的 Session，同时清除其 model-seat 与 prompt-feature 声明。已捕获的 Send 选择保持不变；直接 interceptor 不可用时只拒绝那次已捕获的尝试，后续普通 Send 使用当前焦点。
 
-默认发送采用乐观提交：Enter 在同一事务里清空草稿、occurrence 表和撤销历史，composer 保持 `plain`，发送作为 detached attempt 运行，发送期间可以继续输入和提交。`sendSession` 在序列化之前用投递模式注册 Session 提交回显（`session.beginSubmission`），并在 `pendingSubmissions` 中保留图片与文件的选择顺序；Session 根据该模式与当前运行状态推导位置，因此空闲发送进入 transcript（文本记录），繁忙时 Queue 进入 QueueDock，繁忙时 Steer 进入 pending-steering 区域。随后让出一帧，文件和已上传的图片引用已暂存凭证；没有上传的图片（例如 continuable 子代理草稿里的图片）经浏览器原生 `FileReader` data-URL 路径编码。命令提交也用同一凭证表示通用文件，因此发送 `/goal` 或 `/plan` 时不会再次读取这些浏览器文件。提示词复用提交 `requestId`；Session 按同一 `rpcId` 关联展示接管，并仅退休回显一次。多个并发发送失败时，在用户编辑还原内容之前按提交顺序合并还原；命令提交保持冻结的 `submitting` 阶段。Detached attempt 持有附件 id，直到 admission 完成或 Session scope 销毁。回显以 observed 退休时，durable 图片缓存立即公开每个预览 URL，读取 admitted 附件后用规范化 URL 替换预览，并在各 URL 停止使用后撤销，同时释放文件卡。选中的通用文件以及普通 Session 草稿里的图片在加入时就进入同一个先进先出的后台上传队列，发送会等到每一项都取得凭证；`maxConcurrentFileUploads` 默认允许两个 Worker transport 同时运行，Conversation 服务在切换 Session 时继续持有排队和运行中的传输操作及字节进度，移除草稿会跳过排队中的传输或中止正在运行的传输。浏览器 shell 暴露 `__DSH_HOST_PATHS__` 时（桌面应用），拖入或粘贴的文件夹以及拖入、选择或粘贴的带真实路径的非图片文件会成为 `@路径` chip；图片仍然上传。拖放和粘贴通过浏览器 entry API 识别目录；该 API 不可用或没有返回 entry 时，粘贴项沿用普通文件处理。文件选择器不能选择目录。引用需要启用 `ui-reference` 插件，原路径也必须仍可由模型的文件工具读取。工作区内的路径使用相对形式，其他路径保留绝对形式。整批文件先校验再插入，保留来源顺序和已选中的文字，引用之间有空白分隔，含空格的路径使用闭合引号。没有该桥的浏览器会拒绝拖入或粘贴的文件夹，桌面端无法获取文件夹路径时单独报错。continuable 子代理允许粘贴和拖入 PNG、JPEG、WebP、GIF 图片，沿用相同的投影限制并以内联方式发送，因为 Host 只为普通 Session 暂存上传；包含通用文件、不支持的图片格式或目录的批次会在进入草稿前整批拒绝。它们的发送同样注册本地回显；continuation 请求携带回显的 `requestId`，Host 把它记录为子会话消息的 `rpcId`。
+普通 Send 会等待 Host。Enter 会把草稿文本、引用 chip 和附件捕获为一次提交。Composer 进入 `sending` 状态，编辑器和附件栏变为只读，并显示发送进度，直到 Host 通过 prompt 回执或携带相同 request id 的 Inbox 行接受提示。只有接受后，草稿、附件、出现位置表和撤销历史才会在一个事务中清空，并且发生在 echo 渲染之前。拒绝或失败会让 composer 恢复为 `plain`，保留原草稿和附件，因此同一时间只允许一条消息在途。只读阶段结束时若焦点落在文档正文，Desktop 会把焦点还给编辑器，移动端则移到 composer 卡片且不重新打开键盘；用户在此期间聚焦的控件会保留焦点。
 
-排队提交的本地回显在禁用的编辑、删除、插话按钮旁显示“发送中…”；折叠后的队列在标题栏保留发送状态。匹配的 Host 队列行替换回显后，各操作按原有的纯文本内容和运行状态要求启用。仅收到提示词确认不会启用队列操作。提交失败会移除回显并显示错误；输入框为空或仍保留上一次自动恢复的内容时，composer 恢复失败草稿，保留用户随后输入的文字。
+`sendSession` 在序列化前按投递模式注册 Session 提交 echo（`session.beginSubmission`）。Host 接受提示后，Session 才会在 `pendingSubmissions` 中发布它，并根据注册时的投递模式和运行状态确定位置：空闲发送进入 transcript，繁忙时 Queue 发送进入 QueueDock，Steer 发送进入待处理 steering 区域。随后它等待一个绘制帧，并使用文件和已上传图片的暂存凭证；可继续的 subagent 草稿中尚未上传的图片通过浏览器原生 `FileReader` data URL 路径编码。命令提交也使用通用文件的凭证，因此发送 `/goal` 或 `/plan` 不会再次读取浏览器文件。提示复用提交的 `requestId`；Session 在展示接管时按 `rpcId` 关联并恰好退休一次 echo。命令提交会保持冻结的 `submitting` 阶段。
 
-Send 和 Stop 按钮禁用时不显示提示气泡，轮次结束后由 Stop 切换成禁用 Send 的按钮也遵循此规则。普通 composer 运行时，如果草稿为空或输入不可用，主指针操作保持为 Stop。可提交的文字或附件会把同一位置切换为 Send；清空或成功提交草稿后恢复 Stop。繁忙态 Enter 设置为普通 Session 与可继续 child 选择 Queue 或 Steer 投递，运行中的 Send 按钮按 plain Enter 解析出的同一模式投递；当它在普通消息草稿上可用（没有待上传文件）时，其标签以该模式命名（排队发送或插话发送），因此该设置同时约束 Enter 与按钮，而 Cmd/Ctrl+Enter 仍使用另一模式；空闲会话、空草稿与 `/` 命令行保留普通的 Send 标签。它们的 QueueDock 行共享 Edit、Remove 与 Steer，空草稿也共享 steer-all 组合键。One-shot child 继续只读。Plan Mode 与 active goal 不改变附件入口。可继续 child 保留独立的 Send 与 Stop 操作，允许粘贴或拖入图片，但不提供「文件」菜单项；parent 离线时，Send 与 composer 手势锁定，但在线 inbox 的 QueueDock 控制仍可使用（[决策](../../../.agents/notes/archived/bug-fix/2026-08-20-running-draft-primary-send.md)、[inbox 控制](../../subagent/subagent/README.zh.md)）。
+观察到 echo 退休后，图片预览会立即使用持久缓存；取回已接收附件后切换到规范 URL，最后一次使用结束时撤销每个 URL，并释放文件卡片。已接受的提示若 echo 未被观察到便退休，会释放其附件；Session 作用域释放时也会释放 Host 尚未接受的消息附件。普通 Session 草稿中的通用文件和图片在加入时就进入 FIFO 后台上传队列，Send 会等待每个凭证。`maxConcurrentFileUploads` 默认允许两个 Worker transport 同时活动；导航到其他 Session 时，Conversation 服务会保留排队与活动操作及字节进度；移除草稿会跳过排队传输或中止活动传输。Desktop 浏览器 shell 暴露 `__DSH_HOST_PATHS__` 时，拖入或粘贴的目录，以及带真实路径的非图片文件会成为 `@path` chip；图片仍会上传。拖放和粘贴通过浏览器 entry API 识别目录；API 不存在或未返回 entry 时，粘贴内容按普通文件处理。文件选择器不能选择目录。引用要求启用 `ui-reference` 插件，且原路径仍可供模型文件工具读取；工作区内路径使用相对路径，其他路径保留绝对路径。插入前会验证整个批次，保留来源顺序与所选文本，并使用以空格分隔、闭合引号的引用。没有 bridge 的浏览器会拒绝拖入或粘贴目录；Desktop 未报告路径的目录也会单独拒绝。可继续的 subagent 接受符合相同投影限制的 PNG、JPEG、WebP 和 GIF 粘贴与拖放图片，并以内联方式发送，因为 Host 只为普通 Session 暂存上传；含通用文件、不支持格式图片或目录的批次会在接收前拒绝。此类发送注册相同的本地 echo，续接请求携带 echo 的 `requestId`，Host 会将其记为 child 消息的 `rpcId`。
+
+排队提交的本地回显在禁用的编辑、删除、插话按钮旁显示“发送中…”；折叠后的队列在标题栏保留发送状态。匹配的 Host 队列行替换回显后，各操作按原有的纯文本内容和运行状态要求启用。仅收到提示词确认不会启用队列操作。被拒绝或失败的提交不会公开回显，草稿留在 composer 中并显示错误提示。Agent 接纳阶段的拒绝（`session/prompt-rejected`）显示它自带的文字；若 `presented` 表明拒绝它的插件会在自己的界面里说明，composer 不再提示。
+
+Send 和 Stop 按钮禁用时不显示提示气泡，轮次结束后由 Stop 切换成禁用 Send 的按钮也遵循此规则。普通 composer 运行时，如果草稿为空或输入不可用，主指针操作保持为 Stop。可提交的文字或附件会把同一位置切换为 Send；清空或成功提交草稿后恢复 Stop。消息等待 Host 接收期间，该位置显示发送进度，旁边另有独立的 Stop。繁忙态 Enter 设置为普通 Session 与可继续 child 选择 Queue 或 Steer 投递，运行中的 Send 按钮按 plain Enter 解析出的同一模式投递；当它在普通消息草稿上可用（没有待上传文件）时，其标签以该模式命名（排队发送或插话发送），因此该设置同时约束 Enter 与按钮，而 Cmd/Ctrl+Enter 仍使用另一模式；空闲会话、空草稿与 `/` 命令行保留普通的 Send 标签。它们的 QueueDock 行共享 Edit、Remove 与 Steer，空草稿也共享 steer-all 组合键。One-shot child 继续只读。Plan Mode 与 active goal 不改变附件入口。可继续 child 保留独立的 Send 与 Stop 操作，允许粘贴或拖入图片，但不提供「文件」菜单项；parent 离线时，Send 与 composer 手势锁定，但在线 inbox 的 QueueDock 控制仍可使用（[决策](../../../.agents/notes/archived/bug-fix/2026-08-20-running-draft-primary-send.md)、[inbox 控制](../../subagent/subagent/README.zh.md)）。
 
 文件标签和可编辑的 skill 引用共用覆盖整个引用的悬停背景，并跟随输入框的行高与文字基线。首次点击立即由已注册的引用来源负责打开预览，包括双击序列的第一次点击。后续点击保留原生文本选择行为；已有非折叠选区时，指针点击不打开预览。预览不改变草稿、剪贴板文本或提交内容。
 

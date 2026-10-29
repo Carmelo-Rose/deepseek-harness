@@ -54,7 +54,7 @@ describe('MessageImage', () => {
     expect(load).toHaveBeenCalledWith(attachment, 'display')
   })
 
-  it('loads a session-authorized URL, bounds the thumbnail, and clicks into the original', async () => {
+  it('loads a Gateway-authorized URL, bounds the thumbnail, and clicks into the original', async () => {
     const load = vi.fn((_attachment: unknown, variant: unknown) =>
       Promise.resolve(variant === 'original' ? 'blob:history-full' : 'blob:history'))
     const view = render(<MessageImage fileDrag={fileDrag} image={{ attachment }} load={load} variant="single" labels={labels} />)
