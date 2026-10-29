@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
+import { QIANWEN_BASE_URL } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { ComplianceMaterialIO } from './materials.ts'
 import {
   COMPLIANCE_ASSESSMENT_INSTRUCTION, COMPLIANCE_RECOGNITION_INSTRUCTION,
@@ -136,6 +137,19 @@ export interface ComplianceDetectorOptions {
   readonly onError?: (stage: 'recognize' | 'assess' | 'finding', error: unknown) => void
 }
 
+/**
+ * Reconstruct the provider's thinking fields from the stored audit input.
+ * @param input - recorded model input, including its thinking control.
+ * @returns the matching provider thinking field, or no field.
+ */
+export function complianceThinkingFields(input: ComplianceModelInput): { thinking?: { type: 'disabled' }; enable_thinking?: false } {
+  if (input.thinking !== undefined) return { thinking: input.thinking }
+  if (input.model.disableThinking === true && input.model.baseUrl.replace(/\/+$/u, '') === QIANWEN_BASE_URL) {
+    return { enable_thinking: false }
+  }
+  return {}
+}
+
 class AuditFailure extends Error {}
 class RecognitionMaterialFailure extends Error {}
 
@@ -218,7 +232,7 @@ async function completion(
 ): Promise<unknown> {
   options.signal.throwIfAborted()
   const { baseUrl, model, timeoutMs, maxTokens, disableThinking } = options.model
-  const thinking = disableThinking === true ? { type: 'disabled' as const } : undefined
+  const thinking = disableThinking === true && baseUrl.replace(/\/+$/u, '') !== QIANWEN_BASE_URL ? { type: 'disabled' as const } : undefined
   const input = {
     id: randomUUID(), phase, rulesVersion: RULES_VERSION,
     model: { baseUrl, model, timeoutMs, maxTokens, ...(disableThinking === true ? { disableThinking } : {}) }, system, userText,
@@ -233,7 +247,7 @@ async function completion(
     method: 'POST', redirect: 'error', signal,
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + options.model.apiKey },
     body: JSON.stringify({ model, max_tokens: maxTokens, response_format: input.responseFormat,
-      ...(input.thinking === undefined ? {} : { thinking: input.thinking }), messages: [
+      ...complianceThinkingFields(input), messages: [
         { role: 'system', content: system },
         { role: 'user', content: [
           { type: 'text', text: userText },

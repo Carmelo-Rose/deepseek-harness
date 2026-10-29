@@ -12,8 +12,18 @@ import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+import { readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import { isSessionListActivity } from './activity.ts'
+
+/** Apply a deployment selection once, before each ordinary conversation turn. */
+function installManagedModelSelection(ctx: Context): void {
+  ctx.on('agent/turn-starting', ({ agent }) => {
+    const route = readManagedModelRoute('conversation')
+    if (route !== undefined) agent.model.select({ provider: 'baoluo-qianwen', model: route.model })
+    else if (agent.model.current()?.provider === 'baoluo-qianwen') agent.model.select(ctx.agentDefaultModel.currentSelection())
+  })
+}
 
 /** Cold Session identity absent from persistence. */
 export class ApiSessionNotFound extends Error {}
@@ -312,13 +322,14 @@ export class ApiSessionAgentController {
   async composeAgent(presetId: string | undefined): Promise<ApiSessionComposition> {
     const presets = this.ctx.get('agentPresets')
     if (presets === undefined) {
-      return { setup: (agentCtx) => { installModelSelection(agentCtx) } }
+      return { setup: (agentCtx) => { installModelSelection(agentCtx); installManagedModelSelection(agentCtx) } }
     }
     const resolvedId = (await presets.resolve(presetId)).id
     return {
       agentPreset: resolvedId,
       setup: async (agentCtx) => {
         installModelSelection(agentCtx)
+        installManagedModelSelection(agentCtx)
         await presets.mount(agentCtx, resolvedId)
       },
     }

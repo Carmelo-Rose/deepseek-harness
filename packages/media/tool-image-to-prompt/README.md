@@ -11,7 +11,6 @@ The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a C
 
 ## Summary
 
-
 Give the model the `image_to_prompt` tool: one call turns an image — a URL, a data URL, or the latest user-attached session image — into a single always-Chinese text-to-image prompt covering subject, style, composition, lighting, tone, and lens or texture. Config points it at any OpenAI-compatible vision endpoint, and an optional `focus` appends a “特别侧重” line to the fixed instruction. Choose it when the model must describe an existing image for re-generation; it returns plain text the session model can output directly.
 
 ## Table of Contents
@@ -35,6 +34,8 @@ Give the model the `image_to_prompt` tool: one call turns an image — a URL, a 
 
 <a id="config"></a>
 ## Config
+
+The gateway model policy can select a Qianwen model for each image reverse request; without a policy the configured endpoint and credential remain in use.
 
 | Key | Default | Meaning |
 |---|---|---|

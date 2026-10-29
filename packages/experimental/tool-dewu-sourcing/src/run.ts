@@ -37,6 +37,7 @@ import type { CatalogItem } from './catalog.ts'
 import { listCatalogOffers, listDirectOffers } from './catalog.ts'
 import type { ResolvedSourcingConfig } from './config.ts'
 import { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
+import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { JudgeCandidate } from './judge.ts'
 import { readSourcingRows, resolveReportDir, tallySourcing, writeSourcingReport } from './report.ts'
 import type { SourcingRow, SourcingTally } from './report.ts'
@@ -379,7 +380,9 @@ export async function runSourcing(
   signal: AbortSignal,
 ): Promise<SourcingRunResult> {
   const startedAt = Date.now()
-  const apiKey = resolveJudgeApiKey(config.judgeApiKeyEnv)
+  const route = readManagedModelRoute('dewuJudge')
+  if (route) config = { ...config, judgeBaseUrl: QIANWEN_BASE_URL, judgeModel: route.model }
+  const apiKey = route ? readManagedQianwenKey() : resolveJudgeApiKey(config.judgeApiKeyEnv)
   if (apiKey === undefined) {
     throw new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
   }

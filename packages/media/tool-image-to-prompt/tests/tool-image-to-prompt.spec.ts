@@ -1,4 +1,7 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
@@ -46,11 +49,11 @@ afterEach(async () => {
 const jsonResponse = (value: unknown): Response =>
   new Response(JSON.stringify(value), { status: 200, headers: { 'content-type': 'application/json' } })
 
-const requestBody = (fetchMock: ReturnType<typeof vi.fn>): {
+const requestBody = (fetchMock: ReturnType<typeof vi.fn>, call = 0): {
   model: string
   max_tokens: number
   messages: { role: string; content: unknown[] }[]
-} => JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as never
+} => JSON.parse((fetchMock.mock.calls[call]?.[1] as { body?: string } | undefined)?.body as string) as never
 
 describe('image_to_prompt schema', () => {
   it('registers imageUrl and focus as optional', () => {
@@ -73,6 +76,30 @@ describe('image_to_prompt is HMR-safe', () => {
 })
 
 describe('image_to_prompt execute()', () => {
+  it('reads a managed image route at the start of each invocation', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'image-model-route-'))
+    const policy = join(directory, 'routes.json')
+    const key = join(directory, 'key')
+    process.env.DSH_MODEL_ROUTING_FILE = policy
+    process.env.DSH_QIANWEN_KEY_FILE = key
+    writeFileSync(key, 'managed-key')
+    const fetchMock = vi.fn(async (_url: string | URL, _init?: RequestInit) => jsonResponse({ choices: [{ message: { content: '提示词' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      writeFileSync(policy, JSON.stringify({ version: 1, routes: { imageToPrompt: { provider: 'qianwen', model: 'qwen3.8-flash' } } }))
+      expect((await call('image_to_prompt', { imageUrl: 'https://example.test/a.png' })).isError).toBe(false)
+      expect(fetchMock.mock.calls[0]?.[0]).toBe('https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions')
+      expect(requestBody(fetchMock).model).toBe('qwen3.8-flash')
+      expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: 'Bearer managed-key' })
+      writeFileSync(policy, JSON.stringify({ version: 1, routes: { imageToPrompt: { provider: 'qianwen', model: 'qwen3.8-max' } } }))
+      await call('image_to_prompt', { imageUrl: 'https://example.test/b.png' })
+      expect(requestBody(fetchMock, 1).model).toBe('qwen3.8-max')
+    } finally {
+      delete process.env.DSH_MODEL_ROUTING_FILE
+      delete process.env.DSH_QIANWEN_KEY_FILE
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
   /** Run a call whose vendor keeps failing past the prompt-reverse backoff (3+6+12+24s). */
   async function callThroughRetries(args: Record<string, unknown>): Promise<Awaited<ReturnType<typeof call>>> {
     vi.useFakeTimers()

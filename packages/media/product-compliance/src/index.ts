@@ -10,6 +10,7 @@ import type { StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
@@ -407,6 +408,7 @@ export class ProductCompliance extends TypertRemoteService {
     const existing = this.starts.get(key)
     if (existing !== undefined) return existing
     const pending = (async (): Promise<ComplianceStarted> => {
+      const managed = readManagedModelRoute('complianceVision')
       const { products } = await this.prepare(agent, parsed, signal)
       signal.throwIfAborted()
       this.assertAgent(agent)
@@ -414,7 +416,7 @@ export class ProductCompliance extends TypertRemoteService {
         if (this.browserOwner !== undefined) throw unavailable('Another batch is using the Taobao browser; finish or cancel it first', 'browser-busy')
         this.browser()
       }
-      await this.modelKey()
+      await this.modelKey(managed !== undefined)
       signal.throwIfAborted()
       let message: UserMessage | undefined
       if (parsed.userText !== undefined) {
@@ -427,7 +429,7 @@ export class ProductCompliance extends TypertRemoteService {
       const now = Date.now()
       const report: ComplianceReport = {
         version: 1, id: randomUUID() as ComplianceReportId, owner: agent.session.id,
-        createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: this.settings.visionModel,
+        createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: managed ? `qianwen/${managed.model}` : this.settings.visionModel,
         state: 'running', products,
       }
       return await this.control(report.id, async () => await this.launch(agent, report, signal, message))
@@ -509,7 +511,8 @@ export class ProductCompliance extends TypertRemoteService {
       const execution = this.active.get(report.id)
       if (execution !== undefined) return { reportId: report.id, jobId: execution.jobId }
       if (report.rulesVersion !== RULES_VERSION) throw unavailable('Inspection rules changed; start a new report using the current rules', 'report-configuration')
-      if (report.model !== this.settings.visionModel) throw unavailable('Inspection model changed; start a new report using the current model', 'report-configuration')
+      const managed = readManagedModelRoute('complianceVision')
+      if (report.model !== (managed ? `qianwen/${managed.model}` : this.settings.visionModel)) throw unavailable('Inspection model changed; start a new report using the current model', 'report-configuration')
       if (productId !== undefined && !report.products.some(product => product.id === productId)) throw invalid('Product is unavailable in this report')
       const eligible = report.products.filter(product => (productId === undefined || product.id === productId) && retryableProduct(product))
       if (eligible.length === 0) throw invalid('This selection has no recoverable inspection work; upload missing or unsupported material in a new report')
@@ -517,7 +520,7 @@ export class ProductCompliance extends TypertRemoteService {
         if (this.browserOwner !== undefined && this.browserOwner !== report.id) throw unavailable('Another batch is using the Taobao browser', 'browser-busy')
         this.browser()
       }
-      await this.modelKey()
+      await this.modelKey(managed !== undefined)
       this.assertAgent(agent)
       return await this.launch(agent, { ...report, state: 'running', updatedAt: Date.now() }, this.lifetime.signal, undefined, new Set(eligible.map(product => product.id)))
     })
@@ -858,7 +861,8 @@ export class ProductCompliance extends TypertRemoteService {
     return this.pddCollector
   }
 
-  private async modelKey(): Promise<string> {
+  private async modelKey(managed = false): Promise<string> {
+    if (managed) return readManagedQianwenKey()
     const credentials = this.ctx.get('credentials')
     const value = credentials === undefined ? process.env[this.settings.visionApiKeyEnv]
       : (await credentials.resolve(credentialRef(this.settings.visionApiKeyEnv)))?.value
@@ -953,7 +957,8 @@ export class ProductCompliance extends TypertRemoteService {
       await persist(async () => { report = await this.updateProduct(agent.session, report, index, product) })
     }
     try {
-      const apiKey = await this.modelKey()
+      const managed = report.model.startsWith('qianwen/')
+      const apiKey = await this.modelKey(managed)
       await mapConcurrent(report.products, this.settings.productConcurrency, signal, async (candidate, index) => {
         signal.throwIfAborted()
         this.assertAgent(agent)
@@ -992,9 +997,9 @@ export class ProductCompliance extends TypertRemoteService {
           const inspected = await inspectProduct(product, {
             io: this.io(), limits: this.settings.limits, signal, cache,
             imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
-            model: { baseUrl: this.settings.visionBaseUrl, apiKey, model: this.settings.visionModel,
+            model: { baseUrl: managed ? QIANWEN_BASE_URL : this.settings.visionBaseUrl, apiKey, model: managed ? report.model.slice('qianwen/'.length) : report.model,
               timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
-              ...(this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
+              ...(managed || this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
             beforeModel: async (input) => {
               signal.throwIfAborted()
               agent.session.append('productCompliance/model-input', { reportId: id, productId, input })

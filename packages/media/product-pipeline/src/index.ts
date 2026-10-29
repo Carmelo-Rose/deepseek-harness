@@ -66,6 +66,7 @@ import {
   DEFAULT_ANGLE_VISION_API_KEY_ENV,
   DEFAULT_ANGLE_VISION_BASE_URL,
   DEFAULT_ANGLE_VISION_MODEL,
+  resolveManagedAngleVision,
   type AngleVisionConfig,
 } from './vision-angle.ts'
 import type {
@@ -1301,7 +1302,7 @@ export class ProductPipeline extends Service {
           },
           workflowsDir: this.resolved.workflowsDir, templatesDir: this.resolved.templatesDir, shadowsDir: this.resolved.shadowsDir,
           signal, perFolderCutouts: this.resolved.perFolderCutouts, paidSlotConcurrency: this.resolved.paidSlotConcurrency,
-          paidSlotsEnabled: this.resolved.paidSlotsEnabled, angleVision: this.resolved.angleVision,
+          paidSlotsEnabled: this.resolved.paidSlotsEnabled, angleVision: resolveManagedAngleVision(this.resolved.angleVision),
           anglePrototype: this.resolved.anglePrototype,
           scheduler: this.cutouts, imageGeneration: this.ctx.imageGeneration, attachments: this.ctx.attachments, detailFolder,
           ...(reviewLedger === undefined ? {} : { templateReview: {

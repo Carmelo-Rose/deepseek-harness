@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ANGLE_VISION_ATTEMPTS, classifyProductAngleVision } from '../src/vision-angle.ts'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { ANGLE_VISION_ATTEMPTS, classifyProductAngleVision, resolveManagedAngleVision } from '../src/vision-angle.ts'
+import { classifyCloudMainSource } from '../src/cloud-main-source.ts'
 
 const originalFetch = globalThis.fetch
+
+const requestBody = (fetchMock: ReturnType<typeof vi.fn>, call = 0): {
+  model: string
+  enable_thinking?: boolean
+  thinking?: unknown
+} => JSON.parse((fetchMock.mock.calls[call]?.[1] as { body?: string } | undefined)?.body as string) as never
 
 afterEach(() => {
   globalThis.fetch = originalFetch
@@ -40,6 +50,42 @@ describe('classifyProductAngleVision', () => {
       label: '左斜视角',
       confidence: 0.92,
     })
+  })
+
+  it('sends Qianwen thinking control on a managed angle request', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({
+      choices: [{ message: { content: '{"slot":2,"label":"左斜视角","confidence":0.92}' } }],
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    await classifyProductAngleVision({ ...config, qianwen: true }, 'key', Buffer.from('jpeg'), 'image/jpeg', new AbortController().signal)
+    const body = requestBody(fetchMock)
+    expect(body.enable_thinking).toBe(false)
+    expect(body.thinking).toBeUndefined()
+  })
+
+  it('keeps whole-product classification on its original route when angle routing changes', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'angle-route-'))
+    const policy = join(directory, 'policy.json')
+    const key = join(directory, 'key')
+    process.env.DSH_MODEL_ROUTING_FILE = policy
+    process.env.DSH_QIANWEN_KEY_FILE = key
+    writeFileSync(key, 'managed-key')
+    writeFileSync(policy, JSON.stringify({ version: 1, routes: { productAngle: { provider: 'qianwen', model: 'qwen3.8-flash' } } }))
+    const mock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: '{"kind":"full","confidence":0.9,"reason":"ok","slot":2,"label":"左斜视角"}' } }] }))
+    vi.stubGlobal('fetch', mock)
+    try {
+      const angle = resolveManagedAngleVision(config)
+      await classifyCloudMainSource(config, Buffer.from('image'), new AbortController().signal, 256, 'image/jpeg', 'legacy-key')
+      await classifyProductAngleVision(angle, angle.apiKey!, Buffer.from('image'), 'image/jpeg', new AbortController().signal)
+      expect(mock.mock.calls[0]?.[0]).toBe(`${config.baseUrl}/chat/completions`)
+      expect(requestBody(mock).model).toBe(config.model)
+      expect(mock.mock.calls[1]?.[0]).toBe('https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions')
+      expect(requestBody(mock, 1).model).toBe('qwen3.8-flash')
+    } finally {
+      delete process.env.DSH_MODEL_ROUTING_FILE
+      delete process.env.DSH_QIANWEN_KEY_FILE
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 
   it('accepts slot 6 from the main classifier', async () => {

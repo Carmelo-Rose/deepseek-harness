@@ -9,6 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
+网关模型策略可独立指定角度识别模型；云主图整品识别和详情分类继续使用既有分类器配置。
 
 基于完整商品原图通过云端 Image2 生成主图，SKU 保留本地抠图与 WhiteField 流程。主图、SKU、详情各分支独立交付到 `detailRoot`。云端主图要求配置商品根目录、附件存储、视觉分类器和生图厂商；本地分支还要求 ComfyUI 与 Toolbox 网关。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 挂载商品工具和选择面板。
 

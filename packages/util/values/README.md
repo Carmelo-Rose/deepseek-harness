@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+Server-side consumers can use `@deepseek-ai/dsh-util-values/managed-model-routing` to read a gateway model policy and separate Qianwen credential. An unset `DSH_MODEL_ROUTING_FILE` retains the caller's configuration; a configured but unreadable file, invalid policy or missing required credential fails. A null route retains the existing configuration.
+
 Callers can validate lossless JSON, read streamed arguments, detach a JSON snapshot, freeze a published value, compare JSON-compatible data, or terminate an unreachable branch without importing a capability package. Each streamed call uses its own `PartialArguments` reader; `PartialArguments.EMPTY` is a shared sealed view with no fields.
 
 ## Table of Contents

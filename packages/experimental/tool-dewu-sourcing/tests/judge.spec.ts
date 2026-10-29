@@ -22,6 +22,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const requestBody = (fetchMock: ReturnType<typeof vi.fn>): { enable_thinking?: boolean; thinking?: unknown } =>
+  JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as never
+
 describe('resolveJudgeApiKey', () => {
   it('returns undefined for a missing or empty env value', () => {
     expect(resolveJudgeApiKey('ARK_API_KEY', {})).toBeUndefined()
@@ -31,6 +34,14 @@ describe('resolveJudgeApiKey', () => {
 })
 
 describe('judgeSameProduct', () => {
+  it('uses Qianwen thinking control on the Qianwen endpoint', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: '{"match_rank":null}' } }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    await judgeSameProduct({ ...settings, baseUrl: 'https://maas.qianwenaiapi.com/compatible-mode/v1' }, 'key', query, candidates, new AbortController().signal)
+    const body = requestBody(fetchMock)
+    expect(body.enable_thinking).toBe(false)
+    expect(body.thinking).toBeUndefined()
+  })
   it('short-circuits an empty candidate list to none', async () => {
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)

@@ -359,6 +359,8 @@ export class ReactLoopAgent implements Agent {
     let turnEnds: TurnEndReason | null = null
     let target: InboxTarget = 'next-turn'
     try {
+      this.dispatch.emit('agent/turn-starting', { turn, signal })
+      signal.throwIfAborted()
       while (true) {
         signal.throwIfAborted()
         const step = phase.step + 1

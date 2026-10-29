@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-使用 `video_to_prompt` 可将视频转为中英双语逐镜头拉片、画面与音频风格总结，以及可复用的视频生成提示词。本工具与帽子参考工作流共用配置的 `videoPromptAnalysis` 端点、模型、密钥和超时。
+使用 `video_to_prompt` 可将视频转为中英双语逐镜头拉片、画面与音频风格总结，以及可复用的视频生成提示词。部署未指定管理策略时，本工具与帽子参考工作流共用 `videoPromptAnalysis` 配置；管理策略可单独切换视频反推，帽子参考工作流沿用原配置。
 
 ## 概述
 

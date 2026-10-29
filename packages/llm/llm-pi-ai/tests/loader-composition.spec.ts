@@ -38,7 +38,7 @@ afterEach(async () => {
 })
 
 /** Boot the dormant composition: a bare `llm-pi-ai` row with no config at all. */
-async function loadComposition(): Promise<{ ctx: Context; settingsPath: string }> {
+async function loadComposition(managedBaseUrl?: string): Promise<{ ctx: Context; settingsPath: string }> {
   root = await mkdtemp(join(tmpdir(), 'dsh-pi-composition-'))
   await writeFile(join(root, '.credentials.yaml'), 'version: 1\nrefs:\n  PI_COMPOSITION_KEY: key-from-store\n', { mode: 0o600 })
 
@@ -55,6 +55,18 @@ async function loadComposition(): Promise<{ ctx: Context; settingsPath: string }
     "  name: '@deepseek-ai/dsh-authorization'",
     '- id: llm-pi-ai',
     "  name: '@deepseek-ai/dsh-llm-pi-ai'",
+    ...(managedBaseUrl === undefined ? [] : [
+      '- id: llm-pi-ai-qianwen',
+      "  name: '@deepseek-ai/dsh-llm-pi-ai'",
+      '  config:',
+      '    providers:',
+      '      baoluo-qianwen:',
+      '        api: openai-completions',
+      `        baseURL: ${managedBaseUrl}`,
+      '        apiKeyEnv: DSH_QIANWEN_MANAGED_KEY',
+      '        models:',
+      '          - id: qwen3.8-flash',
+    ]),
     '',
   ].join('\n'))
 
@@ -87,6 +99,20 @@ async function loadComposition(): Promise<{ ctx: Context; settingsPath: string }
 }
 
 describe('llm-pi-ai real dormant composition', () => {
+  it('mounts the managed provider beside the normal provider and reads its separate key', async () => {
+    const server = await mockServer([{ events: textEvents }])
+    const { ctx } = await loadComposition(server.url)
+    const keyPath = join(root!, 'qianwen-key')
+    await writeFile(keyPath, 'managed-secret')
+    vi.stubEnv('DSH_QIANWEN_KEY_FILE', keyPath)
+    await vi.waitFor(() => {
+      expect(ctx.llm.listProviders().map(provider => provider.id)).toContain('baoluo-qianwen')
+    })
+    const result = await assemble(ctx, { provider: 'baoluo-qianwen', model: 'qwen3.8-flash', messages: [] })
+    expect(result.message.content).toEqual([{ type: 'text', text: 'hello' }])
+    expect(server.headers[0]?.authorization).toBe('Bearer managed-secret')
+  })
+
   it('boots with zero routes and registers one the moment settings supply a profile', async () => {
     vi.stubEnv('PI_COMPOSITION_KEY', '')
     const server = await mockServer([{ events: textEvents }])

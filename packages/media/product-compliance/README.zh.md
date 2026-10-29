@@ -23,6 +23,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+网关模型策略可为新检测任务选择千问视觉模型；任务记录模型身份，续跑时要求当前选择一致。审计输入中的模型地址和关闭思考选项可重建千问请求的 `enable_thinking: false`；历史记录显式保存的 `thinking` 字段优先。
+
 通过 [Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml) 挂载服务。[用户指南](../../../docs/user/guide/product-compliance.zh.md) 介绍从输入框直接提交和查看报告。需要已有 Agent、附件、后台任务及 storage-domain 服务；可选工具和界面包共用本服务。接收 Agent 需要一个 tool-jobs 控制器，内置 Web 预设已经提供；不要在 Host 重复挂载，否则会重复投递完成通知。
 
 | 字段 | 默认值 | 含义 |

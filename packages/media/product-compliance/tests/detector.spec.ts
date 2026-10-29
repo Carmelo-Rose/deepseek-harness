@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { once } from 'node:events'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
-import { complianceImageTiles, inspectProduct, type ComplianceDetectorOptions, type ComplianceModelInput } from '../src/detector.ts'
+import { complianceImageTiles, complianceThinkingFields, inspectProduct, type ComplianceDetectorOptions, type ComplianceModelInput } from '../src/detector.ts'
 import type { ComplianceMaterialIO } from '../src/materials.ts'
 import { COMPLIANCE_RULES, RULES_VERSION } from '../src/rules.ts'
 import type { ComplianceAssetId, ComplianceLimits, ComplianceProduct, ComplianceProductId } from '../src/types.ts'
@@ -15,6 +15,9 @@ const limits: ComplianceLimits = {
   tileWidth: 20, tileHeight: 20, tileOverlap: 5,
 }
 const signal = (): AbortSignal => AbortSignal.timeout(10_000)
+
+const requestBody = (fetchMock: ReturnType<typeof vi.fn>): { enable_thinking?: boolean; thinking?: unknown } =>
+  JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as never
 
 async function modelFixture(answers: readonly unknown[]): Promise<{ url: string; requests: string[]; close: () => Promise<void> }> {
   const requests: string[] = []
@@ -288,6 +291,26 @@ describe('compliance detector', () => {
       expect(input?.thinking).toEqual({ type: 'disabled' })
       expect(request.thinking).toEqual(input?.thinking)
     } finally { await model.close() }
+  })
+
+  it('records and sends Qianwen thinking control without the DeepSeek field', async () => {
+    const mock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ choices: [{ message: { content: '{"findings":[]}' }, finish_reason: 'stop' }] }))
+    vi.stubGlobal('fetch', mock)
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const settings = options('https://maas.qianwenaiapi.com/compatible-mode/v1')
+      await inspectProduct(textProduct(), {
+        ...settings, model: { ...settings.model, disableThinking: true },
+        beforeModel: async (input) => { inputs.push(input) },
+      })
+      expect(inputs[0]?.model.disableThinking).toBe(true)
+      expect(inputs[0]?.thinking).toBeUndefined()
+      expect(complianceThinkingFields(inputs[0]!)).toEqual({ enable_thinking: false })
+      const request = requestBody(mock)
+      expect(request.enable_thinking).toBe(false)
+      expect(request.thinking).toBeUndefined()
+      expect(complianceThinkingFields({ ...inputs[0]!, thinking: { type: 'disabled' } })).toEqual({ thinking: { type: 'disabled' } })
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('accepts grounded mixed text and image findings and limits boxes to copied image observations', async () => {

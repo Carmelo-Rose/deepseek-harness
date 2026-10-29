@@ -5400,6 +5400,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.status - the status just entered (the transition\'s destination). Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
+    name: 'agent/turn-starting',
+    mode: 'emit',
+    signature: '\'agent/turn-starting\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; signal: AbortSignal }): void',
+    summary: 'Observe a turn after its durable `turn/start` and before the first step is claimed.',
+    description: 'Observe a turn after its durable `turn/start` and before the first step is claimed. Listeners run synchronously, so a throwing listener fails the turn but never defers the turn\'s synchronous start.',
+    parameters: [{ name: 'payload', description: '.signal - the turn abort signal.' }],
+  },
+  {
     name: 'agent/turn-stopping',
     mode: 'serial',
     signature: '\'agent/turn-stopping\'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; signal: AbortSignal }): Promise<void> | void',

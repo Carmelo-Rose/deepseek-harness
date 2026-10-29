@@ -11,6 +11,8 @@ The reverse-prompt kernel shared by the `image_to_prompt` and `video_to_prompt` 
 
 ## Summary
 
+When `disableThinking` is set, the request sends Qianwen's `enable_thinking: false` parameter; callers select it only for compatible models.
+
 Shared kernel behind `image_to_prompt` and `video_to_prompt`: one OpenAI-compatible `chat/completions` call, the credential resolution that precedes it, and the focus suffix that follows each tool's pinned instruction. The two tools differ only in the tool-name error prefix, the vendor's endpoint label, the media content part, and the optional focus text, so those are the parameters. The media part is a factory because the image tool appends a second, focus-carrying text part.
 
 ## Table of Contents

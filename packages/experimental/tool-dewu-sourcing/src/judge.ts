@@ -12,6 +12,7 @@
  */
 
 import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
+import { QIANWEN_BASE_URL } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 
 /** Ark endpoint, model, and budget for one same-product judgement. */
 export interface JudgeSettings {
@@ -168,7 +169,8 @@ export async function judgeSameProduct(
   const body = JSON.stringify({
     model: settings.model,
     max_tokens: 128,
-    ...effort.length > 0 ? { reasoning_effort: effort } : { thinking: { type: 'disabled' } },
+    ...(settings.baseUrl === QIANWEN_BASE_URL ? { enable_thinking: false }
+      : effort.length > 0 ? { reasoning_effort: effort } : { thinking: { type: 'disabled' } }),
     messages: [
       { role: 'system', content: JUDGE_INSTRUCTION },
       { role: 'user', content },
