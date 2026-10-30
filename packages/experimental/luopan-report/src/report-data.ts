@@ -132,9 +132,9 @@ export async function authorizeReportAccess(
     // resumable report from a cross-tenant guess at a plausible id.
     const stat = await ctx.sessionPersistence.stat(sid)
     if (stat === undefined) throw new DeliveryError(404, 'not found')
-    await ctx.sessionController.create({ sessionId: sid })
-    session = ctx.sessions.get(sid)
-    if (session === undefined) throw new DeliveryError(502, 'session unavailable')
+    const result = await ctx.sessionController.resolveAgent(sid)
+    if ('error' in result) throw result.error
+    session = result.agent.session
   }
   const reports = luopanReportsOf(ctx, session)
   const ref = reports.find(entry => entry.reportId === reportId)

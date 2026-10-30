@@ -182,6 +182,7 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
       url: `/?session=${SESSION_ID}&report=1`,
       duplicate: false,
     })
+    expect(await publishReport(workspace.id)).toEqual({ ...deliveryResult, duplicate: true })
     const metadata = await scaffold.hostFetch(REPORT_META_PATH, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
