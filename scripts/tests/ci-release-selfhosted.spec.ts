@@ -163,8 +163,20 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
   })
 }
 
-it.each(['release-publish.yml', 'release-vendor-publish.yml'])('keeps %s manual and entirely hosted', (file) => {
+it.each(['release-publish.yml', 'release-vendor-publish.yml'])('keeps %s manual, with publishing on hosted runners', (file) => {
   const publish = workflow(file)
   expect(Object.keys(publish.on)).toEqual(['workflow_dispatch'])
-  for (const job of Object.values(publish.jobs)) expect(job['runs-on']).toBe(hosted)
+  const trustedDispatch = { ...trustedPush, 'github.event_name': 'workflow_dispatch' }
+  for (const [jobId, job] of Object.entries(publish.jobs)) {
+    // A job without the switch is pinned hosted; a switched job still resolves to
+    // hosted for every untrusted repository, actor, and failover-off context.
+    if (!job['runs-on'].includes('${{')) {
+      expect(job['runs-on'], jobId).toBe(hosted)
+      continue
+    }
+    expect(evaluate(job['runs-on'], trustedDispatch), jobId).toEqual(selfhosted)
+    expect(evaluate(job['runs-on'], { ...trustedDispatch, 'vars.DSH_CI_FAILOVER_LINUX': '' }), jobId).toBe(hosted)
+    expect(evaluate(job['runs-on'], { ...trustedDispatch, 'github.actor': 'dependabot[bot]' }), jobId).toBe(hosted)
+    expect(evaluate(job['runs-on'], { ...trustedDispatch, 'github.repository': 'outsider/fork' }), jobId).toBe(hosted)
+  }
 })
