@@ -164,7 +164,7 @@
 .findingGroup > ul { list-style: none; padding: 0; margin: 0; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .findingGroup li { border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .findingOption { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; width: 100%; padding: 9px 8px; border: 0; background: transparent; color: inherit; font: inherit; line-height: 18px; text-align: left; cursor: pointer; }
-.findingOption::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-state-warn-label); }
+.findingOption::before { content: ''; width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-state-warn-label); }
 .findingOption[data-status='issue']::before { background: var(--dsw-alias-state-error-primary); }
 .findingOption[aria-selected='true'] { background: var(--dsw-alias-interactive-bg-hover); }
 
