@@ -55,7 +55,7 @@ it('reviews product groups and returns to the captured draft without starting in
   const composer = page.locator('[data-composer-card]')
   const input = composer.locator('[data-composer-input][contenteditable="true"]')
   await input.waitFor({ timeout: 15_000 })
-  await page.getByRole('button', { name: '更多', exact: true }).click()
+  await composer.getByRole('button', { name: '更多', exact: true }).click()
   await page.getByRole('menuitem', { name: '商品违禁检测', exact: true }).click()
 
   await expect.poll(() => input.textContent()).toBe(PREFIX)
@@ -78,7 +78,7 @@ it('reviews product groups and returns to the captured draft without starting in
   }
   const selected = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
 
-  await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  await composer.getByRole('button', { name: '发送消息', exact: true }).click()
   const organizer = page.getByRole('dialog', { name: '确认商品分组', exact: true })
   await organizer.waitFor()
   await expect.poll(() => organizer.getByRole('textbox', { name: '商品名称', exact: true }).count()).toBe(2)
