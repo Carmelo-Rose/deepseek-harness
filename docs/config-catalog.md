@@ -1354,7 +1354,7 @@ export interface InspectorOptions {
 ## `@deepseek-ai/dsh-experimental-luopan-report`
 
 - `inject`: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
-- `source`: [`packages/experimental/luopan-report/src/index.ts:98`](../packages/experimental/luopan-report/src/index.ts)
+- `source`: [`packages/experimental/luopan-report/src/index.ts:97`](../packages/experimental/luopan-report/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the luopan report host plugin. */
