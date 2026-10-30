@@ -102,7 +102,7 @@ export interface ComplianceFinding {
     readonly quote: string
     readonly location: string
     readonly box?: ComplianceBox | undefined
-    /** Additional grounded statements needed to reproduce a parameter comparison. */
+    /** Other source locations for the same observation or a comparison. */
     readonly related?: readonly { readonly assetId: ComplianceAssetId; readonly quote: string; readonly location: string }[] | undefined
   }
 }
@@ -121,6 +121,20 @@ export interface ComplianceProduct {
   readonly assets: readonly ComplianceAsset[]
   readonly coverage: readonly ComplianceCoverage[]
   readonly findings: readonly ComplianceFinding[]
+  /** Digest of the reference rows used in this inspection; absent if the workbook was unavailable. */
+  readonly masterVersion?: string | undefined
+  /** Workbook row explicitly selected by the operator for this product. */
+  readonly masterSelectedRow?: number | undefined
+  /** Reference values actually used, retained for review even when the source workbook changes. */
+  readonly masterRecord?: {
+    readonly sheet: string
+    readonly row: number
+    readonly code: string
+    readonly name: string
+    readonly composition: string
+    readonly size: string
+    readonly approval: 'checked' | 'unchecked' | 'unknown'
+  } | undefined
   readonly error?: string | undefined
   /** Successful image recognition retained for safe partial retries; absent in earlier reports. */
   readonly recognition?: readonly ComplianceRecognition[] | undefined

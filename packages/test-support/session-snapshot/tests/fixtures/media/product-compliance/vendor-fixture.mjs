@@ -22,6 +22,7 @@ export function apply(ctx) {
     return await next()
   })
   ctx.effect(async () => {
+    let classification = 0
     let recognition = 0
     let assessment = 0
     const receive = async (request, response) => {
@@ -35,21 +36,56 @@ export function apply(ctx) {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       const instruction = body.messages[0].content
       let content
-      if (instruction.includes('商品素材识别器')) {
+      if (instruction.includes('品牌介绍图片分类器')) {
+        classification += 1
+        content = { classification: 'brand-intro' }
+      } else if (instruction.includes('商品素材识别器')) {
         recognition += 1
-        content = { text: 'MINISO', observations: [{ kind: 'brand', scope: 'product', description: 'MINISO' }] }
-      } else {
+        const requestText = body.messages[1].content.find(part => part.type === 'text')?.text
+        if (requestText?.includes('识别这张160×160像素图片')) {
+          content = { text: 'MINI SO U', personPhotos: [], observations: [{
+            kind: 'brand', scope: 'product', description: '左上角红色购物袋形Logo，内有白色文字“MINI SO U”',
+            box: { x: 16, y: 16, width: 40, height: 48 },
+          }] }
+        } else if (requestText?.includes('识别这张1×1像素图片')) {
+          content = { text: 'MINISO', observations: [{ kind: 'brand', scope: 'product', description: 'MINISO' },
+            { kind: 'person', scope: 'product', description: '戴帽子的模特' }], aiWatermark: { status: 'missing', scope: 'product' } }
+        } else throw new Error('fixture received an unexpected recognition image')
+      } else if (instruction.includes('公司商品内容检查员')) {
         assessment += 1
         const assets = JSON.parse(body.messages[1].content[0].text).assets
         const title = assets.find(asset => asset.part === 'title')
         if (title === undefined) throw new Error('fixture requires a retained title asset')
+        const logo = assets.find(asset => asset.relativePath === '主图/2.png')
+        const verification = logo?.logoVerification?.find(item => item.referenceId === 'fixture-shopping-bag')
+        if (verification?.referenceFile?.attachmentId === undefined
+          || !Number.isFinite(verification.box?.width) || verification.box.width <= 0
+          || !Number.isFinite(verification.box?.height) || verification.box.height <= 0
+          || !['differenceRatio', 'localDifferenceRatio', 'outlineDifferenceRatio'].every(key => Number.isFinite(verification?.[key]))) {
+          throw new Error('fixture requires recorded approved Logo comparison evidence')
+        }
+        const logoQuote = '左上角红色购物袋形Logo，内有白色文字“MINI SO U”'
+        const logoBox = { x: 16, y: 16, width: 40, height: 48 }
         content = { findings: [
           { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'MINISO', location: 'L1',
             summary: '自有品牌不应成为他牌问题', suggestion: '保留自有品牌' },
           { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'NIKE', location: 'L2',
             summary: '标题素材出现其他品牌NIKE', suggestion: '删除与本商品无关的其他品牌信息' },
+          { ruleId: 'functional-claim', status: 'needs-evidence', scope: 'product', assetId: title.assetId, quote: '「软糯感」面料 TWEED', location: 'L3',
+            summary: '功能性宣称缺证明资料', suggestion: '补检测报告' },
+          { ruleId: 'exaggerated-claim', status: 'issue', scope: 'product', assetId: title.assetId, quote: '国家级品质，全网最低', location: 'L4',
+            summary: '商品宣传含广告极限用语', suggestion: '删除极限用语' },
+          { ruleId: 'functional-claim', status: 'needs-evidence', scope: 'product', assetId: title.assetId, quote: '抗菌率99%', location: 'L6',
+            summary: '抗菌宣称缺检测依据', suggestion: '补抗菌检测报告' },
+          { ruleId: 'typo', status: 'suspected', scope: 'product', assetId: logo.assetId, quote: logoQuote,
+            location: '主图/2.png 左上角Logo', box: logoBox, summary: 'Logo字母疑似异常待核', suggestion: '核验Logo拼写与标准版本' },
+          { ruleId: 'logo-presence-position', status: 'suspected', scope: 'product', assetId: logo.assetId, quote: logoQuote,
+            location: '主图/2.png 左上角Logo', box: logoBox, summary: '主图Logo非标准购物袋样式待核', suggestion: '核对批准Logo样本' },
+          { ruleId: 'logo-consistency', status: 'suspected', scope: 'product', assetId: title.assetId, quote: logoQuote,
+            location: '主图/2.png 左上角Logo', box: logoBox, summary: '主图Logo文字疑似误识待核版本', suggestion: '核对Logo版本及大小',
+            logoCheck: { kind: 'standard', referenceId: 'fixture-shopping-bag' } },
         ] }
-      }
+      } else throw new Error('fixture received an unexpected vision instruction')
       response.writeHead(200, { 'content-type': 'application/json' })
         .end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }] }))
     }
@@ -74,8 +110,8 @@ export function apply(ctx) {
         server.close(error => error ? reject(error) : resolve())
         server.closeAllConnections()
       })
-      if (recognition !== 1 || assessment !== 1) {
-        throw new Error(`expected one recognition and one assessment, received ${recognition}/${assessment}`)
+      if (classification !== 1 || recognition !== 2 || assessment !== 1) {
+        throw new Error(`expected one classification, two recognitions and one assessment, received ${classification}/${recognition}/${assessment}`)
       }
     }
   }, 'productComplianceSnapshot.externalVision')

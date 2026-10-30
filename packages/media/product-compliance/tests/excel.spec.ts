@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { exportComplianceExcel } from '../src/excel.ts'
+import { RULES_VERSION } from '../src/rules.ts'
 import type { ComplianceAssetId, ComplianceFindingStatus, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
 
 describe('compliance Excel export', () => {
@@ -100,4 +101,70 @@ describe('compliance Excel export', () => {
     expect(workbook.getWorksheet('未检测项')?.getCell('C2').text).toBe('https://img.example.test/1')
     expect(workbook.getWorksheet('未检测项')?.getCell('C3').text).toBe(base.sourceUrl)
   })
+
+  it('exports the retained workbook evidence for matched products and marks missing evidence', async () => {
+    const report: ComplianceReport = {
+      version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+      createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: 'test', model: 'fixture',
+      products: [
+        { id: 'matched' as ComplianceProductId, name: '已匹配', state: 'completed', assets: [], coverage: [], findings: [],
+          masterRecord: { sheet: '2026秋冬款', row: 58, code: '62608275', name: '=HYPERLINK("https://example.test")',
+            composition: '100%棉', size: '55cm-60cm', approval: 'checked' } },
+        { id: 'pending' as ComplianceProductId, name: '未匹配', state: 'completed', assets: [], coverage: [], findings: [] },
+        { id: 'unchecked' as ComplianceProductId, name: '未勾选', state: 'completed', assets: [], coverage: [], findings: [],
+          masterRecord: { sheet: '2026秋冬款', row: 59, code: '62608276', name: '测试',
+            composition: '/', size: '均码', approval: 'unchecked' } },
+        { id: 'unknown' as ComplianceProductId, name: '状态未知', state: 'completed', assets: [], coverage: [], findings: [],
+          masterRecord: { sheet: '2026秋冬款', row: 60, code: '62608277', name: '测试',
+            composition: '', size: '', approval: 'unknown' } },
+      ],
+    }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
+    const summary = workbook.getWorksheet('商品汇总')
+    expect(summary?.getCell('L1').text).toBe('表格核对依据')
+    expect(summary?.getCell('L2').text).toBe('已选定表格商品')
+    expect(summary?.getCell('M2').text).toBe('2026秋冬款')
+    expect(summary?.getCell('N2').value).toBe(58)
+    expect(summary?.getCell('O2').text).toBe('62608275')
+    expect(summary?.getCell('P2').type).toBe(ExcelJS.ValueType.String)
+    expect(summary?.getCell('P2').text).toBe('=HYPERLINK("https://example.test")')
+    expect(summary?.getCell('Q2').text).toBe('100%棉')
+    expect(summary?.getCell('R2').text).toBe('55cm-60cm')
+    expect(summary?.getCell('S2').text).toBe('☑ 已勾选')
+    expect(summary?.getCell('L3').text).toBe('未匹配或未取得表格依据')
+    expect(summary?.getCell('S4').text).toBe('☐ 未勾选，需人工审核')
+    expect(summary?.getCell('S5').text).toBe('状态不明，需人工审核')
+  })
+
+
+  it('does not report a current clean result when the workbook check has no retained outcome', async () => {
+    const report: ComplianceReport = {
+      version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+      createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: RULES_VERSION, model: 'fixture',
+      products: [
+        { id: 'missing' as ComplianceProductId, name: '缺表格结果', state: 'completed', assets: [], findings: [],
+          coverage: (['title', 'main', 'sku', 'detail'] as const).map(part => ({ part, status: 'complete' as const })) },
+        { id: 'pending' as ComplianceProductId, name: '等待人工选行', state: 'completed', assets: [],
+          findings: [{ id: '1', ruleId: 'master-code', status: 'needs-evidence', summary: '未匹配', suggestion: '人工选择',
+            evidence: { quote: '', location: '商品表格' } }],
+          coverage: (['title', 'main', 'sku', 'detail'] as const).map(part => ({ part, status: 'complete' as const })) },
+      ],
+    }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
+    const summary = workbook.getWorksheet('商品汇总')
+    expect(summary?.getCell('C2').text).toBe('部分未检测')
+    expect(summary?.getCell('D2').text).toBe('部分内容未检测')
+    expect(summary?.getCell('H2').value).toBe(1)
+    expect(summary?.getCell('L2').text).toBe('未匹配或未取得表格依据')
+    expect(summary?.getCell('C3').text).toBe('待核验')
+    expect(summary?.getCell('H3').value).toBe(0)
+    const unchecked = workbook.getWorksheet('未检测项')
+    expect(unchecked?.getCell('A2').text).toBe('缺表格结果')
+    expect(unchecked?.getCell('E2').text).toBe('master-source')
+    expect(unchecked?.getCell('H2').text).toBe('商品表格核对结果缺失，未检测')
+    expect(unchecked?.rowCount).toBe(2)
+  })
+
 })

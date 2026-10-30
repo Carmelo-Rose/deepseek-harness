@@ -66,7 +66,7 @@ it('fetches the macOS optional tarball only for Darwin, with an empty cache for 
     const bytes = await readFile(join(directory, 'package.tgz'))
     packages.set(name, { manifest, bytes })
     if (name === providerName) {
-      const result = await execa('tar', ['-tzf', join(directory, 'package.tgz')])
+      const result = await execa('tar', ['-tzf', 'package.tgz'], { cwd: directory })
       expect(result.stdout).toContain('package/native/bin/darwin-arm64/dsh-cua-native')
     }
   }

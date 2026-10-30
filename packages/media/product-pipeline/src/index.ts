@@ -25,7 +25,7 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
-import { flatProductOutputName, listProductCandidates } from './candidates.ts'
+import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
 import { handleProductDownloadHttp, PRODUCT_DOWNLOAD_PATH } from './download.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import {
@@ -84,6 +84,7 @@ import type {
   ProductPipelineListCandidatesResult,
   ProductPipelineListCandidatesValue,
   ProductPipelineRejected,
+  ProductPipelineRootUnavailable,
   ProductPipelineStartRequest,
   ProductPipelineStartResult,
   ProductPipelineSuccess,
@@ -1074,7 +1075,7 @@ export class ProductPipeline extends Service {
    * by configured brand/business folders when present. Absolute paths stay on
    * the Host; callers receive paths relative to `sourceRoot`.
    * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
-   * @returns sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.
+   * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
    */
   @Remote('listCandidates')
   async listCandidates(
@@ -1103,8 +1104,7 @@ export class ProductPipeline extends Service {
       } else {
         for (const folder of this.resolved.browseFolders.filter(folder => folder === request.browseFolder)) {
           const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
-          const info = await stat(absolute)
-          if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
+          await assertProductFolder(absolute)
           const found = await listProductCandidates(absolute, publishedNames === null ? this.resolved.detailRoot : undefined,
             relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix))
           candidates.push(...found.map(candidate => ({
@@ -1120,6 +1120,15 @@ export class ProductPipeline extends Service {
         candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
       }))
     } catch (error: unknown) {
+      if (error instanceof ProductRootFailureError) {
+        // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
+        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
+        return rejected<ProductPipelineRootUnavailable>({
+          code: 'root-unavailable',
+          reason: error.reason,
+          message: productRootFailureText(error),
+        })
+      }
       return rejected<ProductPipelineInvalidRequest>({
         code: 'invalid-request',
         message: asError(error).message,
@@ -1677,6 +1686,7 @@ async function runTestProductSet(
  * Directory names already published under a flat `detailRoot`.
  * @param detailRoot - configured output root; the first publish creates it.
  * @returns the published names, empty while the root does not exist yet.
+ * @throws {ProductRootFailureError} when the root is denied or unreachable.
  */
 async function listPublishedNames(detailRoot: string): Promise<ReadonlySet<string>> {
   try {
@@ -1684,7 +1694,7 @@ async function listPublishedNames(detailRoot: string): Promise<ReadonlySet<strin
     return new Set(entries.filter(entry => entry.isDirectory()).map(entry => entry.name))
   } catch (error: unknown) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return new Set()
-    throw asError(error)
+    throw toRootFailure(error, 'published output root', detailRoot)
   }
 }
 

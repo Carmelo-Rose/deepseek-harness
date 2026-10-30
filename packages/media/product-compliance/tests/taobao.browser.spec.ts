@@ -31,7 +31,7 @@ function evidenceStore(): { files: Uint8Array[]; saveFile: (data: Uint8Array, na
   } }
 }
 
-describe.skipIf(executable === undefined)('Taobao browser with synthetic platform responses', () => {
+describe.skipIf(executable === undefined)('Taobao browser with synthetic platform responses', { timeout: 30_000 }, () => {
   it('reads the current ICE payload and captures description loaded by a visible nested scroller', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-taobao-ice-context-'))
     const image = await sharp({ create: { width: 32, height: 24, channels: 3, background: 'red' } }).png().toBuffer()

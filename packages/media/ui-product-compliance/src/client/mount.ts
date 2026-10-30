@@ -56,6 +56,8 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
     start: (session, request, signal) => value(remote().start(session, request, signal), signal),
     report: (session, request, signal) => value(remote().report(session, request), signal),
     refreshReport: (session, reportId) => { reportRefresh.request(reportAddress(session, reportId)) },
+    masterChoices: (session, request, signal) => value(remote().masterChoices(session, request), signal),
+    selectMaster: async (session, request, signal) => { await value(remote().selectMaster(session, request), signal) },
     list: (session, signal) => value(remote().list(session, {}), signal),
     cancel: (session, request, signal) => value(remote().cancel(session, request), signal),
     resume: (session, request, signal) => value(remote().resume(session, request), signal),

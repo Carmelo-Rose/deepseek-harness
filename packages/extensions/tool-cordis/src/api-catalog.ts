@@ -2683,6 +2683,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'persisted evidence and coverage with the current execution state.',
       },
       {
+        signature: '@Remote(\'masterChoices\') async masterChoices(agent: Agent, request: { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId }): Promise<{ version: string rows: readonly { readonly row: number; readonly code: string; readonly name: string }[] }>',
+        description: 'List reference rows for an owned product when an operator needs to select the correct record.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report and product identifiers.' }],
+        returns: 'the current reference version and rows suitable for operator selection.',
+      },
+      {
+        signature: '@Remote(\'selectMaster\') async selectMaster(agent: Agent, request: { readonly reportId: ComplianceReportId readonly productId: ComplianceProductId readonly row: number readonly version: string }): Promise<void>',
+        description: 'Recheck one owned product against the explicitly selected reference row.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report, product, selected row and reference version.' }],
+        returns: 'completion after the updated report has been persisted and published.',
+      },
+      {
         signature: '@Remote(\'list\') async list(agent: Agent, _request: {}): Promise<readonly CompliancePublished[]>',
         description: 'List this Session\'s reports without exposing another Session\'s existence.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: '_request', description: 'empty request.' }],
@@ -2836,7 +2848,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote(\'listCandidates\') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
         description: 'List product folders containing an immediate `原图/` directory, grouped by configured brand/business folders when present. Absolute paths stay on the Host; callers receive paths relative to `sourceRoot`.',
         parameters: [{ name: 'request', description: 'selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.' }],
-        returns: 'sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.',
+        returns: 'candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.',
       },
       {
         signature: '@Remote(\'listTemplates\') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>',
@@ -6617,7 +6629,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceProduct',
-    declaration: 'export interface ComplianceProduct {\n    readonly id: ComplianceProductId;\n    readonly name: string;\n    readonly sourceUrl?: string | undefined;\n    readonly state: \'queued\' | \'running\' | \'awaiting-user\' | \'completed\' | \'failed\' | \'cancelled\';\n    readonly assets: readonly ComplianceAsset[];\n    readonly coverage: readonly ComplianceCoverage[];\n    readonly findings: readonly ComplianceFinding[];\n    readonly error?: string | undefined;\n    readonly recognition?: readonly ComplianceRecognition[] | undefined;\n    readonly retryable?: boolean | undefined;\n}',
+    declaration: 'export interface ComplianceProduct {\n    readonly id: ComplianceProductId;\n    readonly name: string;\n    readonly sourceUrl?: string | undefined;\n    readonly state: \'queued\' | \'running\' | \'awaiting-user\' | \'completed\' | \'failed\' | \'cancelled\';\n    readonly assets: readonly ComplianceAsset[];\n    readonly coverage: readonly ComplianceCoverage[];\n    readonly findings: readonly ComplianceFinding[];\n    readonly masterVersion?: string | undefined;\n    readonly masterSelectedRow?: number | undefined;\n    readonly masterRecord?: {\n        readonly sheet: string;\n        readonly row: number;\n        readonly code: string;\n        readonly name: string;\n        readonly composition: string;\n        readonly size: string;\n        readonly approval: \'checked\' | \'unchecked\' | \'unknown\';\n    } | undefined;\n    readonly error?: string | undefined;\n    readonly recognition?: readonly ComplianceRecognition[] | undefined;\n    readonly retryable?: boolean | undefined;\n}',
   },
   {
     name: 'ComplianceProductId',
@@ -8869,7 +8881,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineFailure',
-    declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown;',
+    declaration: 'export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown | ProductPipelineRootUnavailable;',
   },
   {
     name: 'ProductPipelineInvalidRequest',
@@ -8885,7 +8897,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineListCandidatesResult',
-    declaration: 'export type ProductPipelineListCandidatesResult = ProductPipelineSuccess<ProductPipelineListCandidatesValue> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
+    declaration: 'export type ProductPipelineListCandidatesResult = ProductPipelineSuccess<ProductPipelineListCandidatesValue> | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>;',
   },
   {
     name: 'ProductPipelineListCandidatesValue',
@@ -8914,6 +8926,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductPipelineResult',
     declaration: 'export interface ProductPipelineResult {\n    readonly range?: ProductPipelineRange;\n    readonly recoveryRoot?: string;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly stagingRoot: string;\n    readonly publishedRoot?: string;\n    readonly warnings: readonly string[];\n    readonly mains: readonly MainRecord[];\n    readonly failedMain: readonly FailedMainFrame[];\n    readonly skus: readonly SkuRecord[];\n    readonly slots: readonly ImageSlotRecord[];\n    readonly failedSlots: readonly FailedModelSlot[];\n    readonly failedBranches: readonly PipelineBranchFailure[];\n}',
+  },
+  {
+    name: 'ProductPipelineRootUnavailable',
+    declaration: 'export interface ProductPipelineRootUnavailable {\n    readonly code: \'root-unavailable\';\n    readonly reason: \'missing\' | \'denied\' | \'unavailable\';\n    readonly message: string;\n}',
   },
   {
     name: 'ProductPipelineSessionNotFound',

@@ -434,6 +434,22 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('report') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>
 
 /**
+ * List reference rows for an owned product when an operator needs to select the correct record.
+ * @param agent - receiving Agent.
+ * @param request - owned report and product identifiers.
+ * @returns the current reference version and rows suitable for operator selection.
+ */
+@Remote('masterChoices') async masterChoices(agent: Agent, request: { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId }): Promise<{ version: string rows: readonly { readonly row: number; readonly code: string; readonly name: string }[] }>
+
+/**
+ * Recheck one owned product against the explicitly selected reference row.
+ * @param agent - receiving Agent.
+ * @param request - owned report, product, selected row and reference version.
+ * @returns completion after the updated report has been persisted and published.
+ */
+@Remote('selectMaster') async selectMaster(agent: Agent, request: { readonly reportId: ComplianceReportId readonly productId: ComplianceProductId readonly row: number readonly version: string }): Promise<void>
+
+/**
  * List this Session's reports without exposing another Session's existence.
  * @param agent - receiving Agent.
  * @param _request - empty request.
@@ -633,7 +649,7 @@ downloadHref(relativePath: string): string
  * by configured brand/business folders when present. Absolute paths stay on
  * the Host; callers receive paths relative to `sourceRoot`.
  * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
- * @returns sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.
+ * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
  */
 @Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
 

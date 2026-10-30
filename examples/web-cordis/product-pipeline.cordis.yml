@@ -104,3 +104,26 @@
         dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\workspace\\claude\\code\\luopan\\data\\compass.db'
     - id: ui-tool-luopan
       name: '@deepseek-ai/dsh-experimental-ui-tool-luopan'
+    # 商品违禁检测：复用 9333 上带 PDD 登录态的共享 Chrome；CDP 掉了自动启动 9333 任务，9334 是本 Host 的 CONNECT 隧道。
+    - id: product-compliance
+      name: '@deepseek-ai/dsh-product-compliance'
+      config:
+        logoReferences: !!js "[{ id: 'miniso-shopping-bag', path: process.env.PRODUCT_COMPLIANCE_LOGO_REFERENCE || 'D:/hyk_sort/dev-data/product-compliance/logo-standards/miniso-shopping-bag.png' }]"
+        masterWorkbookPath: !!js process.env.PRODUCT_COMPLIANCE_MASTER_PATH || 'D:/hyk_sort/data/product-compliance/名创爆款.xlsx'
+        roots: !!js "[{ id: 'p', label: 'P盘', path: process.env.PRODUCT_COMPLIANCE_P_ROOT || process.env.PRODUCT_DETAIL_ROOT || 'P:/团队空间/包罗/【Agent生成导出-待审】' }, { id: 'z', label: 'Z盘', path: process.env.PRODUCT_COMPLIANCE_Z_ROOT || process.env.PRODUCT_SOURCE_ROOT || 'Z:/' }]"
+        visionBaseUrl: !!js process.env.PRODUCT_COMPLIANCE_VISION_BASE_URL || 'https://api.deepseek.com'
+        visionModel: !!js process.env.PRODUCT_COMPLIANCE_VISION_MODEL || 'deepseek-flash'
+        visionApiKeyEnv: !!js process.env.PRODUCT_COMPLIANCE_VISION_KEY_ENV || 'DEEPSEEK_API_KEY'
+        visionDisableThinking: !!js (process.env.PRODUCT_COMPLIANCE_VISION_BASE_URL || 'https://api.deepseek.com').includes('deepseek')
+        browserCdpUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_CDP_URL || 'http://127.0.0.1:9333'
+        browserTunnelUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_URL || 'http://127.0.0.1:9334'
+        browserTunnelListenPort: !!js Number(process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_PORT || 9334)
+        browserStartTask: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_START_TASK || 'pdd-compliance-chrome-9333-stable'
+        browserStartTimeoutMs: !!js Number(process.env.PRODUCT_COMPLIANCE_BROWSER_START_TIMEOUT_MS || 30000)
+        browserAllowFakeIp: !!js process.env.PRODUCT_COMPLIANCE_ALLOW_FAKE_IP === '1'
+        browserDnsServers: !!js "process.env.PRODUCT_COMPLIANCE_DNS_SERVERS ? process.env.PRODUCT_COMPLIANCE_DNS_SERVERS.split(',').map(value => value.trim()) : []"
+        browserProfileDir: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_DIR || 'D:\\hyk_sort\\dev-data\\product-compliance-browser'
+    - id: tool-product-compliance
+      name: '@deepseek-ai/dsh-tool-product-compliance'
+    - id: ui-product-compliance
+      name: '@deepseek-ai/dsh-ui-product-compliance'

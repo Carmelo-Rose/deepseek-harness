@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-10-29-product-compliance-person-photos.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-29-product-compliance-person-photos.md
+/agent-note-person-photo-watermark-inspection:
+  en: 3130ee568d219b0d
+  zh: d0e63b1ba6322a54
+/agent-note-person-photo-watermark-inspection/problem:
+  en: e7fd1f7a2d09c3ed
+  zh: 992f7a6773d8f7a1
+/agent-note-person-photo-watermark-inspection/decision:
+  en: 9d930c00559ee82f
+  zh: cf884ab7128282d5
+/agent-note-person-photo-watermark-inspection/alternatives-considered:
+  en: 7327045b03195b09
+  zh: 8b83d792f4af3b6e
+/agent-note-person-photo-watermark-inspection/consequences:
+  en: 12d8d6ff3969aaca
+  zh: 2062df3a43617937

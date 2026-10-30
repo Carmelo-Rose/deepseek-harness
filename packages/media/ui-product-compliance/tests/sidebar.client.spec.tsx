@@ -43,12 +43,13 @@ describe('sidebar report', () => {
     expect(input).toEqual([clean, fixOne, confirm, failed, fixTwo, login, pending])
   })
 
-  it('keeps unobserved internal-record placeholders and coverage notes out of sorting priority', () => {
+  it('keeps historical internal-record findings and coverage notes out of sorting priority', () => {
     const placeholder = finding('price', 'needs-evidence', 'price-floor')
     const records = product('records', 'completed', [{ ...placeholder, evidence: { quote: '', location: '商品资料' } }])
     const unchecked = product('unchecked', 'completed', [finding('missing', 'unchecked')])
     const observedPrice = product('observed-price', 'completed', [placeholder])
-    expect(sortProducts([records, unchecked, observedPrice])).toEqual([observedPrice, records, unchecked])
+    const brand = product('brand', 'completed', [finding('brand', 'issue')])
+    expect(sortProducts([records, unchecked, observedPrice, brand])).toEqual([brand, records, unchecked, observedPrice])
   })
 
   it('keeps every observation reachable from the problem list', () => {

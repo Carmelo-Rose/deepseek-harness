@@ -1,5 +1,5 @@
 /** Session-owned product inspection, immutable evidence, and interactive collection. */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { basename, isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -18,10 +18,13 @@ import { z } from 'zod'
 import { createConcurrencyLimit, mapConcurrent } from './concurrency.ts'
 import { uncheckedSectionCount } from './coverage.ts'
 import { Config, validateConfig } from './config.ts'
+import { loadLogoStandards } from './logo-standards.ts'
+import { readMasterWorkbook, type MasterWorkbookSnapshot } from './master-workbook.ts'
+import { evaluateMasterProduct } from './master-evaluate.ts'
 import { complianceDomain, complianceQuerySchema, complianceStartSchema } from './schema.ts'
 import { browseComplianceSource, containedDirectory, safeRelativePath, snapshotComplianceSource, ComplianceSourceError } from './sources.ts'
 import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from './materials.ts'
-import { inspectProduct, type ComplianceCachedRecognition, type ComplianceModelInput } from './detector.ts'
+import { AuditFailure, inspectProduct, type ComplianceCachedRecognition, type ComplianceDetectorOptions, type ComplianceModelInput } from './detector.ts'
 import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
 import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
@@ -80,8 +83,16 @@ const resumeRequest = reportRequest.extend({
   productId: z.string().min(1).transform(value => value as ComplianceProductId).optional(),
 }).strict()
 const browseRequest = z.object({ rootId: z.string().min(1), relativePath: z.string() }).strict()
+const masterRequest = reportRequest.extend({ productId: z.string().min(1).transform(value => value as ComplianceProductId) }).strict()
+const masterSelectRequest = masterRequest.extend({
+  row: z.number().int().positive(), version: z.string().regex(/^[a-f0-9]{64}$/u),
+}).strict()
 const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
 const loginRequest = z.object({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
+function masterVersion(snapshot: MasterWorkbookSnapshot): string {
+  return createHash('sha256').update(JSON.stringify(snapshot.rows)).digest('hex')
+}
+
 /** Business rules whose placeholder needs internal records the inspection never has. */
 const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-accuracy'])
 
@@ -166,6 +177,7 @@ function completionSummary(report: ComplianceReport): string {
  * @returns one Chinese sentence naming the cause and the next step.
  */
 export function complianceFailureReason(error: unknown): string {
+  if (error instanceof AuditFailure) return '检测记录保存失败，检测已停止，请联系管理员检查存储'
   if (error instanceof PinduoduoCollectorError) {
     return {
       'invalid-url': '这不是拼多多商家后台的商品链接，请检查链接',
@@ -174,7 +186,7 @@ export function complianceFailureReason(error: unknown): string {
       'browser-operation': '拼多多预览读取失败，请重试',
       'download-limit': '预览图片超过下载上限，请联系管理员调高限制',
       'blocked-network': '预览跳转到了不允许访问的网站，无法检测',
-      timeout: '拼多多预览加载超时，请重试',
+      timeout: '拼多多预览采集超时，详情未检测，请重试或联系管理员检查采集时限',
     }[error.code]
   }
   if (error instanceof TaobaoCollectorError) {
@@ -204,6 +216,7 @@ export class ProductCompliance extends TypertRemoteService {
   static Config = Config
 
   private readonly settings: Config
+  private logoReferences: NonNullable<ComplianceDetectorOptions['logoComparison']>['references'] = []
   private domain: Promise<Domain<typeof complianceDomain>> | undefined
   private readonly active = new Map<ComplianceReportId, Execution>()
   private collector: TaobaoCollector | undefined
@@ -227,6 +240,7 @@ export class ProductCompliance extends TypertRemoteService {
       throw new Error('product-compliance: browserProfileDir must be an absolute, tenant-private directory')
     }
     ctx.effect(async () => {
+      this.logoReferences = await loadLogoStandards(this.settings, this.io(), this.lifetime.signal)
       if (this.settings.browserTunnelListenPort !== undefined) {
         this.tunnel = new TaobaoTunnel({
           dnsServers: this.settings.browserDnsServers, allowFakeIp: this.settings.browserAllowFakeIp,
@@ -456,6 +470,81 @@ export class ProductCompliance extends TypertRemoteService {
       products: report.products.filter(product => parsed.productId === undefined || product.id === parsed.productId).map(product => ({
         ...product, findings: product.findings.filter(finding => parsed.ruleId === undefined || finding.ruleId === parsed.ruleId),
       })),
+    }
+  }
+
+  /**
+   * List reference rows for an owned product when an operator needs to select the correct record.
+   * @param agent - receiving Agent.
+   * @param request - owned report and product identifiers.
+   * @returns the current reference version and rows suitable for operator selection.
+   */
+  @Remote('masterChoices')
+  async masterChoices(agent: Agent, request: { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId }): Promise<{
+    version: string
+    rows: readonly { readonly row: number; readonly code: string; readonly name: string }[]
+  }> {
+    const parsed = masterRequest.parse(request)
+    const report = await this.ownedReport(agent, parsed.reportId)
+    const product = report.products.find(item => item.id === parsed.productId)
+    if (product === undefined || product.state !== 'completed' || report.rulesVersion !== RULES_VERSION) {
+      throw unavailable('该商品需要先按当前规则完成检测', 'report-configuration')
+    }
+    const snapshot = await this.masterWorkbook(this.lifetime.signal)
+    this.assertAgent(agent)
+    const version = masterVersion(snapshot)
+    if (product.masterVersion !== undefined && product.masterVersion !== version) {
+      throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
+    }
+    return { version, rows: snapshot.rows.map(row => ({ row: row.row, code: row.code, name: row.name })) }
+  }
+
+  /**
+   * Recheck one owned product against the explicitly selected reference row.
+   * @param agent - receiving Agent.
+   * @param request - owned report, product, selected row and reference version.
+   * @returns completion after the updated report has been persisted and published.
+   */
+  @Remote('selectMaster')
+  async selectMaster(agent: Agent, request: {
+    readonly reportId: ComplianceReportId
+    readonly productId: ComplianceProductId
+    readonly row: number
+    readonly version: string
+  }): Promise<void> {
+    const parsed = masterSelectRequest.parse(request)
+    await this.control(parsed.reportId, async () => {
+      const report = await this.ownedReport(agent, parsed.reportId)
+      if (this.active.has(report.id)) throw unavailable('检测仍在进行，请完成后选择商品', 'browser-busy')
+      const index = report.products.findIndex(item => item.id === parsed.productId)
+      const product = report.products[index]
+      if (product === undefined || product.state !== 'completed' || report.rulesVersion !== RULES_VERSION) {
+        throw unavailable('该商品需要先按当前规则完成检测', 'report-configuration')
+      }
+      const snapshot = await this.masterWorkbook(this.lifetime.signal)
+      this.assertAgent(agent)
+      const version = masterVersion(snapshot)
+      if (version !== parsed.version || product.masterVersion !== undefined && product.masterVersion !== version) {
+        throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
+      }
+      if (!snapshot.rows.some(item => item.row === parsed.row)) throw invalid('表格中没有所选商品，请重新选择')
+      const result = evaluateMasterProduct(product, snapshot, { selectedRow: parsed.row, sheetName: this.settings.masterSheetName })
+      const updated: ComplianceProduct = { ...product, masterVersion: version, masterSelectedRow: parsed.row,
+        ...(result.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName, ...result.match.row } } : {}),
+        findings: [...product.findings.filter(finding => !finding.ruleId.startsWith('master-')), ...result.findings] }
+      await this.updateProduct(agent.session, report, index, updated)
+    })
+  }
+
+  private async masterWorkbook(signal: AbortSignal): Promise<MasterWorkbookSnapshot> {
+    const path = this.settings.masterWorkbookPath
+    if (path === undefined || !isAbsolute(path)) throw unavailable('商品表格未配置，请联系管理员', 'report-configuration')
+    try {
+      return await readMasterWorkbook(path, this.settings.masterSheetName, this.settings.masterWorkbookLimits, signal)
+    } catch (error) {
+      signal.throwIfAborted()
+      this.ctx.logger('productCompliance').warn('Product reference workbook could not be read', describe(error))
+      throw unavailable('商品表格读取失败，请联系管理员检查文件和工作表', 'report-configuration')
     }
   }
 
@@ -835,10 +924,12 @@ export class ProductCompliance extends TypertRemoteService {
     if (this.collector !== undefined) return this.collector
     const cdpUrl = this.settings.browserCdpUrl
     const profileDir = this.settings.browserProfileDir
+    const startTask = cdpUrl === undefined ? '' : this.settings.browserStartTask.trim()
     if (cdpUrl === undefined && profileDir === undefined) throw unavailable('Configure the shared Taobao browser before checking Taobao links', 'browser-configuration')
     this.collector = new TaobaoCollector({
       ...(cdpUrl === undefined ? {} : { cdpUrl }), ...(profileDir === undefined ? {} : { profileDir }),
       ...(this.settings.browserTunnelUrl === undefined ? {} : { tunnelUrl: this.settings.browserTunnelUrl }),
+      ...(startTask === '' ? {} : { startTask, startTimeoutMs: this.settings.browserStartTimeoutMs }),
       allowFakeIp: this.settings.browserAllowFakeIp,
       channel: this.settings.browserChannel,
       onError: (error) => { this.ctx.logger('productCompliance').warn('Taobao browser operation failed', describe(error)) },
@@ -854,7 +945,7 @@ export class ProductCompliance extends TypertRemoteService {
 
   private pinduoduo(): PinduoduoCollector {
     this.pddCollector ??= new PinduoduoCollector(this.browser(), {
-      timeoutMs: this.settings.visionTimeoutMs,
+      timeoutMs: this.settings.visionTimeoutMs, previewTimeoutMs: this.settings.pddPreviewTimeoutMs,
       maxFileBytes: this.settings.limits.maxFileBytes, maxTotalBytes: this.settings.limits.maxTotalBytes,
       maxImagePixels: this.settings.limits.maxImagePixels, maxAssets: this.settings.limits.maxFiles,
     })
@@ -959,6 +1050,13 @@ export class ProductCompliance extends TypertRemoteService {
     try {
       const managed = report.model.startsWith('qianwen/')
       const apiKey = await this.modelKey(managed)
+      let master: MasterWorkbookSnapshot | undefined
+      try { master = await this.masterWorkbook(signal) }
+      catch (error) {
+        signal.throwIfAborted()
+        this.ctx.logger('productCompliance').warn('Workbook checks are incomplete', describe(error))
+      }
+      const referenceVersion = master === undefined ? undefined : masterVersion(master)
       await mapConcurrent(report.products, this.settings.productConcurrency, signal, async (candidate, index) => {
         signal.throwIfAborted()
         this.assertAgent(agent)
@@ -973,6 +1071,36 @@ export class ProductCompliance extends TypertRemoteService {
             finding.ruleId !== 'coverage' || finding.status !== 'unchecked' || finding.summary !== previousError),
         }
         await update(index, product)
+        const productId = product.id
+        const detectorOptions: ComplianceDetectorOptions = {
+          io: this.io(), limits: this.settings.limits, signal, cache,
+          logoComparison: { settings: this.settings.logoComparison, references: this.logoReferences,
+            sizeToleranceRatio: this.settings.logoSizeToleranceRatio, claimPaddingPixels: this.settings.logoClaimPaddingPixels },
+          imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
+          model: { baseUrl: managed ? QIANWEN_BASE_URL : this.settings.visionBaseUrl, apiKey,
+            model: managed ? report.model.slice('qianwen/'.length) : this.settings.visionModel,
+            timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
+            ...(managed || this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
+          beforeModel: async (input) => {
+            signal.throwIfAborted()
+            agent.session.append('productCompliance/model-input', { reportId: id, productId, input })
+            await this.ctx.sessions.flush(agent.session)
+          },
+          onRecognition: async (recognition) => {
+            signal.throwIfAborted()
+            product = { ...product, recognition }
+            await update(index, product)
+          },
+          onError: (stage, error) => {
+            this.ctx.logger('productCompliance').warn(`Product ${productId} of report ${id}: ${stage} failed`, describe(error))
+          },
+          afterModel: async (output) => {
+            signal.throwIfAborted()
+            this.lifetime.signal.throwIfAborted()
+            agent.session.append('productCompliance/model-output', { reportId: id, productId, ...output })
+            await this.ctx.sessions.flush(agent.session)
+          },
+        }
         try {
           if (collect && product.sourceUrl !== undefined) {
             const sourceUrl = product.sourceUrl
@@ -993,34 +1121,25 @@ export class ProductCompliance extends TypertRemoteService {
               return
             }
           }
-          const productId = product.id
-          const inspected = await inspectProduct(product, {
-            io: this.io(), limits: this.settings.limits, signal, cache,
-            imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
-            model: { baseUrl: managed ? QIANWEN_BASE_URL : this.settings.visionBaseUrl, apiKey, model: managed ? report.model.slice('qianwen/'.length) : report.model,
-              timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
-              ...(managed || this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
-            beforeModel: async (input) => {
-              signal.throwIfAborted()
-              agent.session.append('productCompliance/model-input', { reportId: id, productId, input })
-              await this.ctx.sessions.flush(agent.session)
-            },
-            onRecognition: async (recognition) => {
-              signal.throwIfAborted()
-              product = { ...product, recognition }
-              await update(index, product)
-            },
-            onError: (stage, error) => {
-              this.ctx.logger('productCompliance').warn(`Product ${productId} of report ${id}: ${stage} failed`, describe(error))
-            },
-            afterModel: async (output) => {
-              signal.throwIfAborted()
-              this.lifetime.signal.throwIfAborted()
-              agent.session.append('productCompliance/model-output', { reportId: id, productId, ...output })
-              await this.ctx.sessions.flush(agent.session)
-            },
+          const inspected = await inspectProduct(product, detectorOptions)
+          const sameReference = candidate.masterVersion === undefined || referenceVersion === undefined
+            || candidate.masterVersion === referenceVersion
+          const snapshot = sameReference ? master : undefined
+          const evaluation = evaluateMasterProduct(inspected, snapshot, {
+            sheetName: this.settings.masterSheetName,
+            ...(candidate.masterSelectedRow === undefined || !sameReference ? {} : { selectedRow: candidate.masterSelectedRow }),
           })
-          await update(index, inspected)
+          const { masterRecord: previousMasterRecord, ...withoutMasterRecord } = inspected
+          void previousMasterRecord
+          const verified: ComplianceProduct = { ...withoutMasterRecord,
+            ...(snapshot === undefined || referenceVersion === undefined ? {} : { masterVersion: referenceVersion }),
+            ...(evaluation.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName, ...evaluation.match.row } } : {}),
+            retryable: inspected.retryable === true || snapshot === undefined && sameReference,
+            findings: [...inspected.findings.filter(finding => !finding.ruleId.startsWith('master-')), ...evaluation.findings.map(finding =>
+              !sameReference && finding.ruleId === 'master-source'
+                ? { ...finding, summary: '商品表格已更新，原报告不能继续对照', suggestion: '重新提交商品进行检测' } : finding)] }
+
+          await update(index, verified)
         } catch (error) {
           if (signal.aborted) throw error
           const message = complianceFailureReason(error)
@@ -1036,7 +1155,7 @@ export class ProductCompliance extends TypertRemoteService {
       const complete = report.products.every(product => product.state === 'completed')
       report = { ...report, state: complete ? 'completed' : 'failed', updatedAt: Date.now() }
       await this.saveAndPublish(agent.session, report)
-      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} 已完成，共 ${report.products.length} 个商品。\n${completionSummary(report)}\n请直接用一两句话点出重点商品和主要问题类别，不要分点、不要逐条复述，也不要调用 product_compliance_report；细节在对话卡片和结果页，用户追问时再读取。` }
+      return { status: complete ? 'completed' : 'failed', result: `商品违禁检测报告 ${id} ${complete ? '已完成' : '检测未完成'}，共 ${report.products.length} 个商品。\n${completionSummary(report)}\n请直接用一两句话点出重点商品和主要问题类别，不要分点、不要逐条复述，也不要调用 product_compliance_report；细节在对话卡片和结果页，用户追问时再读取。` }
     } catch (error) {
       // Shutdown keeps the last committed result; reopening marks running reports interrupted.
       if (this.closing) return { status: 'killed', detail: 'Host stopped; continue the interrupted report after reopening' }

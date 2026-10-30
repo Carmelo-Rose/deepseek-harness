@@ -6,11 +6,11 @@ English | [中文](2026-10-27-pinduoduo-preview-compliance.zh.md)
 
 ## Problem
 
-Product inspection already checks Taobao and Tmall listings. Merchants also paste a Pinduoduo merchant-backend URL. The phone preview on goods_detail is a long image stack, and the heading 产品参数 is where that listing's buyer-facing images end. The form on the left is the merchant editor, not the page a buyer sees. The preview often opens on a login page. Inspecting the form, or adding a second tool, would check the wrong text and split the checklist.
+Product inspection checks Taobao and Tmall listings as well as Pinduoduo merchant-backend links. The merchant form on the left is not the buyer-facing page; the right preview supplies the detail image sequence, including product parameters. The preview can open on a login page. Inspecting the form or adding a second tool would check the wrong text and split the checklist.
 
 ## Decision
 
-`product_compliance_check` still owns the batch. A `mms.pinduoduo.com` link is rewritten to `https://mms.pinduoduo.com/goods/goods_detail?goods_id=…` before navigation. An edit-product path is not opened. Collection reads only the `decoration_preview` or `yangkeduo` iframe, scrolls it slowly, and stops when 产品参数 is visible. Images above that heading are stored and sent through the existing vision recognition path. The parameter card, content below the heading, and the left form are not inspection inputs. The path does not submit, edit, or publish. `requiresLogin` stays false. A preview login is recovered by clicking 刷新 beside 预览. A merchant login page with no preview fails that product. The shared CONNECT tunnel also admits `pinduoduo.com`, `yangkeduo.com`, and `pddpic.com`. Taobao page routing still uses `taobaoNetworkUrl` alone. Preview image bytes are downloaded on a separate page that uses the Pinduoduo admit function, the same guard Taobao image downloads use.
+`product_compliance_check` owns the batch and canonicalizes a merchant link to goods_detail. It scrolls the decoration preview to collect the complete detail sequence, and reads the title, carousel and SKU images from a buyer preview whose product ID matches. A sequence that cannot be reconciled remains incomplete. Pure brand-introduction detail images are excluded; mixed or unclear images are not silently excluded. The path does not submit, edit, or publish. A preview login is refreshed beside 预览; a merchant login without a preview fails the product. The shared CONNECT tunnel admits the required Pinduoduo image and page domains, while Taobao page routing retains its own policy. Preview images reuse cached responses or are fetched through the owned tab.
 
 ## Alternatives considered
 

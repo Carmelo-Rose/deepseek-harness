@@ -9,46 +9,49 @@ export const PDD_PARENT_READ = `(() => {
   const text = (document.body && document.body.innerText || '').slice(0, 2500);
   const login = text.includes('打开拼多多商家版App扫码登录') || (text.includes('扫码登录') && text.includes('账号登录'));
   const frames = Array.from(document.querySelectorAll('iframe'));
-  const preview = frames.find((frame) => /decoration_preview|yangkeduo/i.test(frame.getAttribute('src') || ''));
+  const preview = frames.find((frame) => /decoration_preview/i.test(frame.getAttribute('src') || ''));
   return { merchantLogin: login && !preview, previewSrc: preview ? (preview.getAttribute('src') || '') : '' };
 })()`
 
-/** Preview iframe: login wall, visible 产品参数 heading, and images above the current viewport. */
+/** Read only the title and identity from the buyer preview for the same product. */
+export const PDD_TITLE_READ = `(() => {
+  const goods = window.rawData && window.rawData.store && window.rawData.store.initDataObj && window.rawData.store.initDataObj.goods;
+  return { goodsId: goods && goods.goodsID != null ? String(goods.goodsID) : '', name: goods && typeof goods.goodsName === 'string' ? goods.goodsName.slice(0, 201) : '' };
+})()`
+
+/** Read only image lists and option labels from the same buyer preview as the title. */
+export const PDD_BUYER_IMAGES = `(() => {
+  const goods = window.rawData && window.rawData.store && window.rawData.store.initDataObj && window.rawData.store.initDataObj.goods;
+  if (!goods) return null;
+  const gallery = (items) => Array.isArray(items) ? { total: items.length, urls: items.slice(0, 500).map(item => typeof item?.url === 'string' ? item.url : '') } : null;
+  const skus = Array.isArray(goods.skus) ? { total: goods.skus.length, items: goods.skus.slice(0, 500).map(item => ({
+    goodsId: item?.goodsId == null ? '' : String(item.goodsId),
+    url: typeof item?.thumbUrl === 'string' ? item.thumbUrl : '',
+    label: Array.isArray(item?.specs) ? item.specs.map(spec => typeof spec?.spec_key === 'string' && typeof spec?.spec_value === 'string' ? spec.spec_key + ':' + spec.spec_value : '').filter(Boolean).join(' / ') : '',
+  })) } : null;
+  return { goodsId: goods.goodsID == null ? '' : String(goods.goodsID), main: gallery(goods.topGallery), detail: gallery(goods.detailGallery), sku: skus };
+})()`
+
+/** Preview iframe: login wall and product images in the scrolling document. */
 export const PDD_FRAME_READ = `(() => {
   const text = (document.body && document.body.innerText || '').slice(0, 2500);
   const login = text.includes('打开拼多多商家版App扫码登录') || (text.includes('扫码登录') && text.includes('账号登录'))
     || /(?:^|\\.)(?:login|passport)\\./i.test(location.hostname)
     || /\\/(?:login|passport)(?:[/.?]|$)/i.test(location.pathname);
+  const viewTop = scrollY;
   const viewBottom = scrollY + innerHeight;
-  let stopTop = null;
-  const nodes = document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,div,section,strong,b');
-  for (const el of nodes) {
-    const raw = (el.innerText || '').trim();
-    const first = raw.split(String.fromCharCode(10))[0].trim();
-    if (first !== '产品参数') continue;
-    if (el.childElementCount > 0 && raw !== '产品参数') continue;
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) continue;
-    const style = getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') continue;
-    if (rect.bottom <= 0 || rect.top >= innerHeight) continue;
-    stopTop = rect.top + scrollY;
-    break;
-  }
+  const viewWidth = innerWidth;
   const images = [];
   for (const img of Array.from(document.querySelectorAll('img')).slice(0, 500)) {
-    const alt = (img.getAttribute('alt') || img.getAttribute('title') || '').trim();
     const rect = img.getBoundingClientRect();
     const top = rect.top + scrollY;
-    const visible = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
-    if (alt === '产品参数' && visible && (stopTop === null || top < stopTop)) stopTop = top;
     const url = img.currentSrc || img.src || img.getAttribute('data-src') || '';
     if (!url.startsWith('https://') || rect.width < 8 || rect.height < 8) continue;
-    images.push({ url, top });
+    images.push({ url, top, bottom: top + rect.height, left: rect.left, width: rect.width });
   }
   const heading = document.querySelector('h1');
   const name = heading ? (heading.innerText || '').trim().split(String.fromCharCode(10))[0].slice(0, 80) : '';
-  return { login, stopTop, viewBottom, images, name, href: location.href };
+  return { login, viewTop, viewBottom, viewWidth, images, name, href: location.href };
 })()`
 
 /** One slow step inside the preview iframe. */
@@ -67,6 +70,26 @@ export const PDD_SCROLL = `(() => {
   }
   return moved;
 })()`
+
+/** Load preview images inside the buyer preview so their responses can be reused, four at a time. */
+export const PDD_WARM = `(async (list) => {
+  const load = (url) => new Promise((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(() => resolve(false), 15000);
+    image.onload = () => { clearTimeout(timer); resolve(true); };
+    image.onerror = () => { clearTimeout(timer); resolve(false); };
+    image.src = url;
+  });
+  const queue = list.slice(0, 500);
+  const worker = async () => {
+    const url = queue.shift();
+    if (url === undefined) return;
+    await load(url);
+    await worker();
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return true;
+})`
 
 /** Click the 刷新 control that shares a parent with the innermost 预览 label. Any other label is ignored. */
 export const PDD_REFRESH = `(() => {

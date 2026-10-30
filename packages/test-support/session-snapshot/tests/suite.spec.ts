@@ -153,6 +153,13 @@ function staleRefreshFixtures(dir: string): void {
   writeFileSync(join(dir, 'plain-turn', 'tool-schemas.1.expected.json'), '{"initial":[{"name":"stale-child"}],"changes":[]}\n')
   writeFileSync(join(dir, 'plain-turn', 'system-prompt.1.expected.md'), 'STALE CHILD PROMPT\n')
 
+  const pinBehaviorFile = join(dir, 'pin-turn', 'behavior.json')
+  const pinBehavior = JSON.parse(readFileSync(pinBehaviorFile, 'utf8')) as { logs: { lines: unknown[] }[] }
+  pinBehavior.logs[0]!.lines.push({
+    type: 'hook/result', seq: 9, time: 100, data: { marker: 'refresh-cwd', path: '{{CWD}}/proof.txt' },
+  })
+  writeFileSync(pinBehaviorFile, `${JSON.stringify(pinBehavior, null, 2)}\n`)
+
   const plainBehaviorFile = join(dir, 'plain-turn', 'behavior.json')
   const plainBehavior = JSON.parse(readFileSync(plainBehaviorFile, 'utf8')) as Record<string, unknown>
   plainBehavior.echoEnv = true
@@ -222,6 +229,7 @@ describe('defineAcpSnapshotSuite: refresh write-back', () => {
 
     const pinSession = readFileSync(join(refreshDir, 'pin-turn', 'session.v3.jsonl'), 'utf8')
     expect(pinSession).toContain('"cwd":"{{cwd}}"')
+    expect(pinSession).toContain('"marker":"refresh-cwd","path":"{{cwd}}/proof.txt"')
     expect(readFileSync(join(refreshDir, 'pin-turn', 'session.jsonl'), 'utf8'))
       .not.toContain('"version"')
     expect(pinSession.match(/"text":"{{system}}"/g)).toHaveLength(2)
@@ -680,6 +688,13 @@ describe('scenarioSkipped', () => {
     expect(scenarioSkipped(posix, false, 'linux')).toBe(false)
     expect(scenarioSkipped(posix, false, 'darwin')).toBe(false)
     expect(scenarioSkipped(authored, false, 'win32')).toBe(false)
+  })
+
+  it('runs windowsOnly scenarios only on Windows', () => {
+    const windows: Scenario = { name: 'windows', hasModelTurn: true, recorded: false, windowsOnly: true }
+    expect(scenarioSkipped(windows, false, 'win32')).toBe(false)
+    expect(scenarioSkipped(windows, false, 'linux')).toBe(true)
+    expect(scenarioSkipped(windows, false, 'darwin')).toBe(true)
   })
 
   it('skips pwshOnly scenarios when the host lacks pwsh, and runs them otherwise', () => {

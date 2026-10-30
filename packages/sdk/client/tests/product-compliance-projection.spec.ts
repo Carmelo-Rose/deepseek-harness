@@ -29,11 +29,22 @@ it.each(['current', 'legacy'] as const)('retains %s inspection inputs, raw answe
     .map((line): unknown => JSON.parse(line)).filter(inspectionEvent)
   expect(nativeEvents).toEqual(expected.nativeEvents)
   expect(nativeEvents.map(event => event.type)).toEqual([
-    'productCompliance/report-published', 'productCompliance/report-published',
-    'productCompliance/model-input', 'productCompliance/model-output',
-    'productCompliance/report-published', 'productCompliance/report-published',
-    'productCompliance/model-input', 'productCompliance/model-output',
-    'productCompliance/report-published', 'productCompliance/report-published',
+    'productCompliance/report-published',
+    'productCompliance/report-published',
+    'productCompliance/model-input',
+    'productCompliance/model-output',
+    'productCompliance/report-published',
+    'productCompliance/model-input',
+    'productCompliance/model-output',
+    'productCompliance/report-published',
+    'productCompliance/report-published',
+    'productCompliance/model-input',
+    'productCompliance/model-output',
+    'productCompliance/report-published',
+    'productCompliance/model-input',
+    'productCompliance/model-output',
+    'productCompliance/report-published',
+    'productCompliance/report-published',
   ])
   expect(JSON.stringify(nativeEvents)).not.toContain('snapshot-only-key')
   const projectedEvents = nativeEvents.map((event) => {

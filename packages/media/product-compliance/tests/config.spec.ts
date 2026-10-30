@@ -2,6 +2,59 @@ import { describe, expect, it } from 'vitest'
 import { Config, validateConfig } from '../src/config.ts'
 
 describe('compliance deployment configuration', () => {
+  it('accepts named absolute Logo standards and rejects ambiguous or relative sources', () => {
+    const config = Config()
+    expect(config.logoReferences).toEqual([])
+    config.logoReferences = [{ id: 'approved', path: `${process.cwd()}/approved.png` }]
+    expect(validateConfig(config)).toBe(config)
+    config.logoReferences.push({ id: 'approved', path: `${process.cwd()}/other.png` })
+    expect(() => validateConfig(config)).toThrow('Logo standards')
+    config.logoReferences = [{ id: 'approved', path: 'relative.png' }]
+    expect(() => validateConfig(config)).toThrow('Logo standards')
+  })
+
+  it('bounds Logo localization, comparison and original-image size tolerances', () => {
+    for (const value of [-0.1, 1.1, NaN, Infinity]) {
+      const config = Config()
+      config.logoComparison = { ...config.logoComparison, minRegionOverlapRatio: value }
+      expect(() => validateConfig(config)).toThrow('Logo comparison ratios')
+    }
+    for (const value of [-1, 9, 0.5]) {
+      const config = Config()
+      config.logoComparison = { ...config.logoComparison, alignmentSearchPixels: value }
+      expect(() => validateConfig(config)).toThrow('Logo alignment')
+    }
+    const config = Config()
+    config.logoSizeToleranceRatio = 1.1
+    expect(() => validateConfig(config)).toThrow('Logo alignment')
+    config.logoSizeToleranceRatio = 0.05
+    config.logoComparison = { ...config.logoComparison, localWindowSize: config.logoComparison.sampleWidth + 1 }
+    expect(() => validateConfig(config)).toThrow('comparison window')
+  })
+  it('bounds preview collection time', () => {
+    const config = Config()
+    expect(config.pddPreviewTimeoutMs).toBe(300_000)
+    for (const value of [999, 1000.5, 900_001]) {
+      config.pddPreviewTimeoutMs = value
+      expect(() => validateConfig(config)).toThrow('pddPreviewTimeoutMs')
+    }
+  })
+
+  it('validates the workbook path, worksheet and bounded reader limits', () => {
+    const config = Config()
+    expect(config.masterSheetName).toBe('2026秋冬款')
+    expect(config.masterWorkbookPath).toBeUndefined()
+    expect(config.masterWorkbookLimits.maxEntries).toBeGreaterThan(2748)
+    config.masterWorkbookPath = 'relative.xlsx'
+    expect(() => validateConfig(config)).toThrow('workbook path must be absolute')
+    delete config.masterWorkbookPath
+    config.masterSheetName = ' '
+    expect(() => validateConfig(config)).toThrow('workbook sheet name and limits')
+    config.masterSheetName = '2026秋冬款'
+    config.masterWorkbookLimits.maxRows = 0.5
+    expect(() => validateConfig(config)).toThrow('workbook sheet name and limits')
+  })
+
   it('resolves defaults and accepts distinct read-only roots and credential-free HTTP endpoints', () => {
     const config = Config()
     config.roots = [{ id: 'p-drive', label: 'P', path: '/configured/p' }, { id: 'z_drive', label: 'Z', path: '/configured/z' }]
@@ -91,5 +144,26 @@ describe('compliance deployment configuration', () => {
       config.browserTunnelUrl = url
       expect(() => validateConfig(config)).toThrow('browserTunnelUrl')
     }
+  })
+
+  it('defaults shared Chrome auto-start off and requires a CDP endpoint when a task is named', () => {
+    const config = Config()
+    expect(config.browserStartTask).toBe('')
+    expect(config.browserStartTimeoutMs).toBe(30_000)
+    config.browserStartTask = 'dsh-compliance-chrome-9333'
+    expect(() => validateConfig(config)).toThrow('browserStartTask requires browserCdpUrl')
+    config.browserTunnelUrl = 'http://127.0.0.1:9334'
+    config.browserCdpUrl = 'http://127.0.0.1:9333'
+    expect(validateConfig(config).browserStartTask).toBe('dsh-compliance-chrome-9333')
+    config.browserStartTask = '   '
+    expect(validateConfig(config).browserStartTask).toBe('   ')
+    config.browserStartTimeoutMs = 1000
+    expect(validateConfig(config).browserStartTimeoutMs).toBe(1000)
+  })
+
+  it.each([999, 120_001, 1.5, Infinity, -1])('rejects an invalid browser start timeout %s', (value) => {
+    const config = Config()
+    config.browserStartTimeoutMs = value
+    expect(() => validateConfig(config)).toThrow('browserStartTimeoutMs')
   })
 })

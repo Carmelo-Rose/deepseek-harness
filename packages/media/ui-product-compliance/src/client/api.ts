@@ -18,12 +18,25 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
 /** Displayable failure whose message comes only from this plugin's locale dictionary. */
 export class ComplianceActionError extends Error {}
 
+/** One workbook row offered for a product in its owning session. */
+export interface ComplianceMasterChoice { readonly row: number; readonly code: string; readonly name: string }
+/** Workbook version and rows used for a single explicit choice. */
+export interface ComplianceMasterChoices { readonly version: string; readonly rows: readonly ComplianceMasterChoice[] }
+
 /** Session-authorized operations consumed by direct submission and report views. */
 export interface ComplianceApi {
   readonly capabilities: (sessionId: SessionId, signal?: AbortSignal) => Promise<ComplianceCapabilities>
   readonly start: (sessionId: SessionId, request: ComplianceStartRequest, signal?: AbortSignal) => Promise<ComplianceStarted>
   readonly report: (sessionId: SessionId, request: ComplianceQueryRequest, signal?: AbortSignal) => Promise<ComplianceReport>
   readonly refreshReport: (sessionId: SessionId, reportId: ComplianceReportId) => void
+  readonly masterChoices: (sessionId: SessionId, request: { reportId: ComplianceReportId; productId: ComplianceProductId },
+    signal?: AbortSignal) => Promise<ComplianceMasterChoices>
+  readonly selectMaster: (sessionId: SessionId, request: {
+    reportId: ComplianceReportId
+    productId: ComplianceProductId
+    row: number
+    version: string
+  }, signal?: AbortSignal) => Promise<void>
   readonly list: (sessionId: SessionId, signal?: AbortSignal) => Promise<readonly CompliancePublished[]>
   readonly cancel: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<{ cancelled: boolean }>
   readonly resume: (sessionId: SessionId, request: ComplianceResumeRequest, signal?: AbortSignal) => Promise<ComplianceStarted>

@@ -985,8 +985,8 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
   })
 
   for (const scenario of sdkScenarios) {
-    const scenarioTest = recording
-      && (scenario.manifest.recording === 'authored' || scenario.manifest.sessionFormat !== undefined)
+    const scenarioTest = (scenario.manifest.platform === 'win32' && process.platform !== 'win32')
+      || (recording && (scenario.manifest.recording === 'authored' || scenario.manifest.sessionFormat !== undefined))
       ? it.skip
       : it
     scenarioTest(`${mode}s ${scenario.name} through dsh --profile ${scenario.manifest.profile}`, async () => {

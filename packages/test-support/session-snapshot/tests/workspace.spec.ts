@@ -21,17 +21,33 @@ describe('workspace snapshots', () => {
     await Promise.all(roots.splice(0).map(path => rm(path, { recursive: true, force: true })))
   })
 
-  it('captures readable text, binary bytes, links, and empty directories in path order', async () => {
+  it('captures readable text, binary bytes, and empty directories in path order', async () => {
     const directory = await root()
     await writeFile(join(directory, 'a.txt'), 'hello\n')
     await writeFile(join(directory, 'b.bin'), Buffer.from([0xff, 0x01]))
     await mkdir(join(directory, 'empty'))
-    await symlink('a.txt', join(directory, 'link'))
 
     expect(await captureWorkspaceSnapshot(directory)).toEqual([
       { path: 'a.txt', kind: 'text', content: 'hello\n' },
       { path: 'b.bin', kind: 'binary', base64: '/wE=' },
       { path: 'empty', kind: 'empty-directory' },
+    ])
+  })
+
+  it('captures symlinks with their literal targets in path order', async ({ skip }) => {
+    const directory = await root()
+    await writeFile(join(directory, 'a.txt'), 'hello\n')
+    try {
+      await symlink('a.txt', join(directory, 'link'))
+    } catch (error) {
+      if (process.platform === 'win32' && error instanceof Error && 'code' in error && error.code === 'EPERM') {
+        skip('Windows symlink creation requires Developer Mode or an elevated test runner')
+      }
+      throw error
+    }
+
+    expect(await captureWorkspaceSnapshot(directory)).toEqual([
+      { path: 'a.txt', kind: 'text', content: 'hello\n' },
       { path: 'link', kind: 'symlink', target: 'a.txt' },
     ])
   })

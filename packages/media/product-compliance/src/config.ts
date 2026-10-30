@@ -1,8 +1,18 @@
 /** Deployment configuration for product inspection and bounded intake. */
 import { isIP } from 'node:net'
+import { isAbsolute } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type { ComplianceLimits } from './types.ts'
+import type { LogoMatchSettings } from './logo-compare.ts'
+
+/** An operator-approved Logo image kept outside the release directory. */
+export interface ComplianceLogoStandard {
+  /** Stable name recorded with comparison evidence. */
+  readonly id: string
+  /** Absolute path to the approved image; transparency excludes its surrounding background. */
+  readonly path: string
+}
 
 /** A read-only directory visible under a stable, non-path identifier. */
 export interface ComplianceRoot {
@@ -18,14 +28,41 @@ export interface ComplianceRoot {
 export interface Config {
   /** Read-only source folders; missing or disconnected folders remain visible as unavailable. */
   roots: ComplianceRoot[]
+  /** Approved Logo images; an empty list leaves visual verification to the model. */
+  logoReferences: ComplianceLogoStandard[]
+  /** Local pattern comparison and bounded region-search settings. */
+  logoComparison: LogoMatchSettings
+  /** Maximum relative width or height difference treated as equal Logo sizing. */
+  logoSizeToleranceRatio: number
+  /** Maximum native-pixel margin when associating a claim with its verified Logo region. */
+  logoClaimPaddingPixels: number
+  /** Absolute path of the operator-maintained workbook; absence leaves workbook checks incomplete. */
+  masterWorkbookPath?: string
+  /** Worksheet containing the current product reference records. */
+  masterSheetName: string
+  /** Bounds for the workbook index and selected XML entries. */
+  masterWorkbookLimits: {
+    /** Maximum ZIP directory entries. */
+    maxEntries: number
+    /** Maximum decompressed bytes per selected XML entry. */
+    maxXmlBytes: number
+    /** Maximum worksheet rows. */
+    maxRows: number
+    /** Maximum characters per selected cell. */
+    maxCellCharacters: number
+    /** Maximum workbook shared strings. */
+    maxSharedStrings: number
+  }
   /** OpenAI-compatible model base URL, without the chat/completions suffix. */
   visionBaseUrl: string
   /** Provider model name shared by recognition and contextual assessment. */
   visionModel: string
   /** Secret reference resolved for each execution, never written into its report. */
   visionApiKeyEnv: string
-  /** Upper bound for one model call and browser collection, in milliseconds. */
+  /** Upper bound for one model call and individual browser operations, in milliseconds. */
   visionTimeoutMs: number
+  /** Deadline for Pinduoduo preview capture; browser startup and cleanup can finish later. */
+  pddPreviewTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
@@ -42,6 +79,10 @@ export interface Config {
   browserTunnelListenPort?: number
   /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
   browserProfileDir?: string
+  /** Interactive Windows scheduled task that starts the shared Chrome when its DevTools endpoint is down; empty disables auto-start. */
+  browserStartTask: string
+  /** Total wait for the shared Chrome DevTools endpoint after starting its task, in milliseconds. */
+  browserStartTimeoutMs: number
   /** Accept a TUN proxy's fake-ip DNS answers (198.18.0.0/15) for allow-listed Taobao hosts. */
   browserAllowFakeIp: boolean
   /** Installed Chromium channel, such as chrome or msedge. */
@@ -61,10 +102,37 @@ export interface Config {
 /** Loader validation and explicit defaults for every deployment-varying limit. */
 export const Config: Schema<Config> = z.object({
   roots: z.array(z.object({ id: z.string().required(), label: z.string().required(), path: z.string().required() })).default([]),
+  logoReferences: z.array(z.object({ id: z.string().required(), path: z.string().required() })).default([]),
+  logoComparison: z.object({
+    sampleWidth: z.number().min(32).max(512).default(128),
+    colorTolerance: z.number().min(0).max(1).default(0.16),
+    pixelThreshold: z.number().min(0).max(1).default(0.1),
+    maxDifferenceRatio: z.number().min(0).max(1).default(0.025),
+    localWindowSize: z.number().min(1).default(16),
+    maxLocalDifferenceRatio: z.number().min(0).max(1).default(0.15),
+    searchPaddingRatio: z.number().min(0).max(2).default(0.5),
+    minSourceWidth: z.number().min(1).default(32),
+    maxAspectRatioError: z.number().min(0).max(1).default(0.08),
+    minRegionOverlapRatio: z.number().min(0).max(1).default(0.6),
+    maxSearchPixels: z.number().min(1).default(500_000),
+    alignmentSearchPixels: z.number().min(0).max(8).default(2),
+  }).default({}),
+  logoSizeToleranceRatio: z.number().min(0).max(1).default(0.05),
+  logoClaimPaddingPixels: z.number().min(0).max(32).default(8),
+  masterWorkbookPath: z.string(),
+  masterSheetName: z.string().default('2026秋冬款'),
+  masterWorkbookLimits: z.object({
+    maxEntries: z.number().min(1).default(10000),
+    maxXmlBytes: z.number().min(1).default(16 * 1024 * 1024),
+    maxRows: z.number().min(1).default(100000),
+    maxCellCharacters: z.number().min(1).default(16384),
+    maxSharedStrings: z.number().min(1).default(500000),
+  }).default({}),
   visionBaseUrl: z.string().default('https://api.deepseek.com'),
   visionModel: z.string().default('deepseek-flash'),
   visionApiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
   visionTimeoutMs: z.number().min(1000).default(90_000),
+  pddPreviewTimeoutMs: z.number().min(1000).max(900_000).default(300_000),
   visionMaxTokens: z.number().min(256).default(8192),
   visionDisableThinking: z.boolean().default(false),
   productConcurrency: z.number().min(1).max(16).default(2),
@@ -73,6 +141,8 @@ export const Config: Schema<Config> = z.object({
   browserTunnelUrl: z.string(),
   browserTunnelListenPort: z.number().min(0).max(65535),
   browserProfileDir: z.string(),
+  browserStartTask: z.string().default(''),
+  browserStartTimeoutMs: z.number().min(1000).max(120_000).default(30_000),
   browserAllowFakeIp: z.boolean().default(false),
   browserChannel: z.string().default('chrome'),
   browserExecutablePath: z.string(),
@@ -102,7 +172,37 @@ export function validateConfig(config: Config): Config {
   for (const value of [config.productConcurrency, config.imageConcurrency]) {
     if (!Number.isSafeInteger(value) || value < 1 || value > 16) throw new Error('product-compliance: concurrency must be an integer between 1 and 16')
   }
+  if (!Number.isSafeInteger(config.pddPreviewTimeoutMs) || config.pddPreviewTimeoutMs < 1000 || config.pddPreviewTimeoutMs > 900_000) {
+    throw new Error('product-compliance: pddPreviewTimeoutMs must be an integer between 1000 and 900000')
+  }
+  if (config.masterWorkbookPath !== undefined && !isAbsolute(config.masterWorkbookPath)) throw new Error('product-compliance: workbook path must be absolute')
+  if (config.masterSheetName.trim() === '' || Object.values(config.masterWorkbookLimits).some(value => !Number.isSafeInteger(value) || value < 1)) {
+    throw new Error('product-compliance: workbook sheet name and limits must be valid')
+  }
   const ids = new Set<string>()
+  for (const reference of config.logoReferences) {
+    if (!/^[\w-]+$/u.test(reference.id) || ids.has(reference.id) || !isAbsolute(reference.path)) {
+      throw new Error('product-compliance: Logo standards need unique names and absolute image paths')
+    }
+    ids.add(reference.id)
+  }
+  if (config.logoReferences.length > config.limits.maxFiles) throw new Error('product-compliance: too many Logo standards')
+  ids.clear()
+  const comparison = config.logoComparison
+  for (const key of ['sampleWidth', 'localWindowSize', 'minSourceWidth', 'maxSearchPixels'] as const) {
+    if (!Number.isSafeInteger(comparison[key]) || comparison[key] < 1) throw new Error('product-compliance: Logo comparison sizes must be positive integers')
+  }
+  for (const key of ['colorTolerance', 'pixelThreshold', 'maxDifferenceRatio', 'maxLocalDifferenceRatio', 'maxAspectRatioError', 'minRegionOverlapRatio'] as const) {
+    if (!Number.isFinite(comparison[key]) || comparison[key] < 0 || comparison[key] > 1) throw new Error('product-compliance: Logo comparison ratios must be between zero and one')
+  }
+  if (!Number.isFinite(comparison.searchPaddingRatio) || comparison.searchPaddingRatio < 0 || comparison.searchPaddingRatio > 2
+    || comparison.localWindowSize > comparison.sampleWidth) throw new Error('product-compliance: Logo search padding or comparison window is invalid')
+  if (!Number.isSafeInteger(comparison.alignmentSearchPixels)
+    || comparison.alignmentSearchPixels < 0 || comparison.alignmentSearchPixels > 8
+    || !Number.isSafeInteger(config.logoClaimPaddingPixels) || config.logoClaimPaddingPixels < 0 || config.logoClaimPaddingPixels > 32
+    || !Number.isFinite(config.logoSizeToleranceRatio) || config.logoSizeToleranceRatio < 0 || config.logoSizeToleranceRatio > 1) {
+    throw new Error('product-compliance: Logo alignment or size tolerance is invalid')
+  }
   for (const root of config.roots) {
     if (!/^[\w-]+$/u.test(root.id) || ids.has(root.id)) throw new Error('product-compliance: source root ids must be unique names')
     ids.add(root.id)
@@ -138,6 +238,13 @@ export function validateConfig(config: Config): Config {
     if (!['http:', 'ws:'].includes(cdp.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(cdp.hostname)) {
       throw new Error('product-compliance: browserCdpUrl must point at a Chrome on this Host (http://127.0.0.1:<port>)')
     }
+  }
+  if (config.browserStartTask.trim() !== '' && config.browserCdpUrl === undefined) {
+    throw new Error('product-compliance: browserStartTask requires browserCdpUrl')
+  }
+  if (!Number.isSafeInteger(config.browserStartTimeoutMs)
+    || config.browserStartTimeoutMs < 1000 || config.browserStartTimeoutMs > 120_000) {
+    throw new Error('product-compliance: browserStartTimeoutMs must be an integer between 1000 and 120000')
   }
   return config
 }

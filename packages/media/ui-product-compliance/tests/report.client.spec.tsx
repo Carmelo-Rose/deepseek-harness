@@ -45,7 +45,8 @@ function queueProduct(id: string, name: string, findings: ComplianceProduct['fin
   const assets = report.products[0]!.assets.map(asset => ({ ...asset,
     file: { attachmentId: 'queue-image' as NonNullable<typeof asset.file>['attachmentId'], name: asset.relativePath, bytes: 1 },
   }))
-  return { ...report.products[0]!, id: id as ComplianceProductId, name, state, coverage, findings, assets }
+  return { ...report.products[0]!, id: id as ComplianceProductId, name, state, coverage, findings, assets,
+    recognition: assets.filter(asset => asset.kind === 'image').map(asset => ({ key: asset.id, assetId: asset.id, text: 'OTHER', observations: [], uncertain: false })) }
 }
 
 function queueFinding(id: string, status: ComplianceFinding['status'], summary: string, quote = '', suggestion = ''): ComplianceFinding {
@@ -384,7 +385,7 @@ describe('inspection sheet', () => {
     expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
     expect(screen.getByText('整批共 1 个商品')).toBeTruthy()
     expect(currentProduct().getByText('1 处要改 · 1 处需确认')).toBeTruthy()
-    expect(screen.getByText('已检查：主图 1 张')).toBeTruthy()
+    expect(screen.queryByText(/^已读取素材：/)).toBeNull()
     expect(screen.getByText('发现其他品牌信息')).toBeTruthy()
     expect(screen.getByText('主图第 1 张')).toBeTruthy()
     expect(screen.getByText('OTHER')).toBeTruthy()
@@ -396,11 +397,120 @@ describe('inspection sheet', () => {
     expect(infringement?.textContent).toContain('需要授权依据')
     fireEvent.click(within(infringement as HTMLElement).getByRole('option'))
     expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('补充授权证明')
-    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('需对照内部价格表')
-    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('需对照审核 / 签批记录')
-    expect(screen.getByText('日文').closest('li')?.textContent).toContain('未检测')
-    expect(screen.getByText('店铺头像 / 店招、售后评价').closest('li')?.textContent).toContain('本版不查')
-    expect(screen.queryByText('没检查到的内容')).toBeNull()
+    expect(screen.queryByText('价格（破价）')).toBeNull()
+    expect(screen.queryByText('审核状态（未获准上架）')).toBeNull()
+    expect(screen.getByText('日文').closest('li')?.textContent).toContain('范围未完整')
+    expect(screen.queryByText('售后评价')).toBeNull()
+    expect(screen.getByText('没检查到的内容')).toBeTruthy()
+  })
+
+  it('explains incomplete checklist results beside the specific missing material', () => {
+    const incomplete = queueProduct('pdd-partial', '拼多多商品', [
+      { id: 'main', ruleId: 'source-coverage', status: 'unchecked', summary: '独立主图未取得', suggestion: '补充', evidence: { quote: '', location: '主图' } },
+      { id: 'sku', ruleId: 'source-coverage', status: 'unchecked', summary: '独立 SKU 未取得', suggestion: '补充', evidence: { quote: '', location: 'SKU' } },
+      { id: 'detail', ruleId: 'source-coverage', status: 'unchecked', summary: '停点前部分未检测', suggestion: '补充', evidence: { quote: '', location: '详情' } },
+    ], 'completed', [{ part: 'title', status: 'complete' }, { part: 'main', status: 'missing' },
+      { part: 'sku', status: 'missing' }, { part: 'detail', status: 'partial' }])
+    const { useResource } = reportReader({ ...report, products: [incomplete] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    const panel = currentProduct()
+    expect(panel.getByText('检测范围不完整，不能确认整件商品是否通过')).toBeTruthy()
+    expect(panel.getByText('这里的数量是受素材缺失影响的检查项目数，不是缺少的图片数')).toBeTruthy()
+    const summary = panel.getByText(/^\d+ 项无法确认整件商品是否通过$/)
+    expect(panel.getByText('日文').closest('li')?.textContent).toContain('范围未完整')
+    for (const note of ['独立主图未取得', '独立 SKU 未取得', '停点前部分未检测']) {
+      expect(panel.getByText(note)).toBeTruthy()
+      expect(panel.getByText(note).compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+
+  it('does not claim unreadable or unconfirmed legacy material was checked', () => {
+    const legacy = { ...queueProduct('legacy', '旧报告', []), coverage: [], recognition: undefined }
+    const { useResource } = reportReader({ ...report, products: [legacy] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    const panel = currentProduct()
+    expect(panel.queryByText(/^已检查：/)).toBeNull()
+    expect(panel.queryByText(/^已读取素材：/)).toBeNull()
+    expect(panel.getByText('主图：缺少完整覆盖记录')).toBeTruthy()
+  })
+
+  it.each(['running', 'failed'] as const)('does not claim a %s product has read materials', (state) => {
+    const product = { ...queueProduct(state, '尚未完成的商品', [], state), recognition: [
+      { key: 'recognized', assetId: ASSET, text: 'OTHER', observations: [], uncertain: false },
+    ] }
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(currentProduct().queryByText(/^已读取素材：/)).toBeNull()
+    expect(currentProduct().queryByText(/^已检查：/)).toBeNull()
+  })
+
+  it('does not mark unclassified uploads or complete image coverage clean without saved recognition', () => {
+    const base = { ...queueProduct('legacy-image', '旧图片', []), recognition: undefined }
+    const { sourceUrl: _sourceUrl, ...local } = base
+    const unclassified = { ...local, coverage: [], assets: base.assets.map(asset => ({ ...asset, part: 'unclassified' as const })) }
+    expect(hasUncheckedMaterial(unclassified)).toBe(true)
+    expect(hasUncheckedMaterial(base)).toBe(true)
+    const recognized = { ...unclassified, recognition: [{ key: 'k', assetId: ASSET, text: 'x', observations: [], uncertain: false }] }
+    expect(hasUncheckedMaterial(recognized)).toBe(false)
+  })
+
+  it('summarizes read unclassified images and text without counting unreadable images', () => {
+    const base = queueProduct('upload', '直接上传', [])
+    const image = { ...base.assets[0]!, part: 'unclassified' as const }
+    const text = { id: 'upload-text' as ComplianceAssetId, relativePath: '说明.txt', part: 'unclassified' as const,
+      kind: 'text' as const, texts: [{ text: '商品介绍', location: 'L1' }] }
+    const product = { ...base, assets: [image, text], coverage: [] }
+    expect(coverageLine(product, t)).toBe('未分类 1 张 · 未分类文字')
+    expect(coverageLine({ ...product, recognition: [] }, t)).toBe('未分类文字')
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(currentProduct().getByText('已读取素材：未分类 1 张 · 未分类文字')).toBeTruthy()
+  })
+
+  it('does not show a clean evidence conclusion when no material was read', () => {
+    const product = { ...queueProduct('empty', '空报告', []), assets: [], coverage: [] }
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    const details = within(screen.getByRole('complementary', { name: '问题详情' }))
+    expect(details.queryByText('已检内容未发现问题')).toBeNull()
+    expect(details.getByText('无法确认完整检测范围')).toBeTruthy()
+  })
+
+  it('shows a saved unchecked finding alongside other incomplete coverage', () => {
+    const product = queueProduct('mixed', '缺口商品', [
+      { id: 'missing', ruleId: 'source-coverage', status: 'unchecked', summary: '主图未完整取得：主图没有收集', suggestion: '', evidence: { quote: '', location: '主图' } },
+    ], 'completed', [{ part: 'title', status: 'complete' }, { part: 'main', status: 'missing', reason: '主图没有收集' },
+      { part: 'sku', status: 'missing', reason: '没有 SKU 图片' }, { part: 'detail', status: 'partial', reason: '详情图不完整' }])
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    const panel = currentProduct()
+    expect(panel.getByText('主图未完整取得：主图没有收集')).toBeTruthy()
+    expect(panel.queryByText('主图：主图没有收集')).toBeNull()
+    expect(panel.getByText('SKU：没有 SKU 图片')).toBeTruthy()
+    expect(panel.getByText('详情：详情图不完整')).toBeTruthy()
+  })
+
+  it('shows excluded brand introductions separately from read images', () => {
+    const base = queueProduct('brand', '商品', [])
+    const first = { ...base.assets[0]!, part: 'detail' as const }
+    const second = { ...first, id: SECOND_ASSET }
+    const product: ComplianceProduct = { ...base, assets: [first, second], recognition: [
+      { key: first.id, assetId: first.id, text: '', uncertain: false,
+        observations: [{ kind: 'layout', scope: 'shop', description: '品牌介绍图已跳过检测' }] },
+      { key: second.id, assetId: second.id, text: '商品', uncertain: false, observations: [] },
+    ] }
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(currentProduct().getByText('已读取素材：详情 1 张')).toBeTruthy()
+    expect(currentProduct().getByText('已跳过品牌介绍图：详情第 1 张')).toBeTruthy()
+    expect(hasUncheckedMaterial(product)).toBe(false)
   })
 
   it('reports a clean completed product without inventing an issue', () => {
@@ -408,8 +518,9 @@ describe('inspection sheet', () => {
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(currentProduct().getByText(t('verdictClean'), { selector: '[data-verdict="ok"]' })).toBeTruthy()
-    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('需对照内部价格表')
-    expect(screen.getByText('审核状态（未获准上架）').closest('li')?.textContent).toContain('需对照审核 / 签批记录')
+    expect(screen.queryByText('价格（破价）')).toBeNull()
+    expect(screen.queryByText('审核状态（未获准上架）')).toBeNull()
+    expect(screen.getByText('商品成分与尺寸（对照表格）').closest('li')?.textContent).toContain(t('rowOk'))
     expect(screen.getByText('侵权').closest('li')?.textContent).toContain(t('rowOk'))
     expect(screen.queryByRole('button', { name: '查看原图' })).toBeNull()
   })
@@ -421,7 +532,7 @@ describe('inspection sheet', () => {
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(currentProduct().getByText('1 处要改')).toBeTruthy()
     expect(currentProduct().queryByText('1 处需确认')).toBeNull()
-    expect(screen.getByText('价格（破价）').closest('li')?.textContent).toContain('需对照内部价格表')
+    expect(screen.queryByText('价格（破价）')).toBeNull()
     expect(isRecordPlaceholder(placeholder)).toBe(true)
     expect(isRecordPlaceholder({ ...placeholder, evidence: { quote: '¥9.9', location: '商品资料' } })).toBe(false)
   })
@@ -654,12 +765,43 @@ describe('inspection sheet', () => {
     expect(currentProduct().getByText('已取消', { selector: '[data-verdict="pending"]' })).toBeTruthy()
   })
 
+  it('shows missing AI watermarks as changes rather than model authorization requests', () => {
+    const product: ComplianceProduct = { ...report.products[0]!, state: 'completed', findings: [{
+      id: 'watermark', ruleId: 'person-ai-watermark', status: 'issue', summary: '人物图右下角缺少AI生成水印',
+      suggestion: '在图片右下角标注“AI生成”', evidence: { assetId: ASSET, quote: '原图右下角清晰可见，未标注“AI生成”水印', location: 'person.png' },
+    }] }
+    const rows = checklist(product)
+    expect(rows.find(row => row.row.key === 'row.aiWatermark')).toMatchObject({ status: 'fix', findings: [{ id: 'watermark' }] })
+    expect(rows.some(row => row.row.rules.includes('model-approval'))).toBe(false)
+    expect(ruleLabel('person-ai-watermark', t)).toBe('人物图 AI 水印')
+    expect(ruleLabel('model-approval', t)).toBe('模特审核')
+    const historical = { ...product, findings: [{ ...product.findings[0]!, ruleId: 'model-approval', status: 'needs-evidence' as const }] }
+    expect(checklist(historical).find(row => row.row.key === 'rule.model')?.status).toBe('confirm')
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.getAllByText('人物图（右下角 AI生成 水印）').length).toBeGreaterThan(0)
+    expect(screen.queryByText('模特（授权 / AI 证明）')).toBeNull()
+    expect(screen.getByText('改法：在图片右下角标注“AI生成”')).toBeTruthy()
+  })
+
+  it('omits review checks from the inspection sheet', () => {
+    const product = report.products[0]!
+    const rows = checklist(product)
+    expect(rows.some(row => row.row.rules.includes('store-reviews'))).toBe(false)
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    expect(screen.queryByText('售后评价')).toBeNull()
+    expect(screen.queryByText('本版不查')).toBeNull()
+  })
+
   it('answers every sheet row for one product and names its sections', () => {
     const product = report.products[0]!
     const rows = checklist(product)
     expect(rows.find(row => row.row.key === 'row.otherBrand')?.status).toBe('fix')
     expect(rows.find(row => row.row.key === 'row.infringement')?.status).toBe('confirm')
-    expect(rows.find(row => row.row.key === 'row.price')?.status).toBe('record')
+    expect(rows.some(row => row.row.key === 'row.price')).toBe(false)
     expect(rows.find(row => row.row.key === 'row.japanese')?.status).toBe('unchecked')
     expect(rows.find(row => row.row.key === 'row.logoPosition')?.status).toBe('unchecked')
     expect(checklist({ ...product, state: 'running' }).find(row => row.row.key === 'row.japanese')?.status).toBe('unchecked')
@@ -670,8 +812,12 @@ describe('inspection sheet', () => {
       texts: [{ text: '名创优品', location: 'L1' }],
     }] }
     expect(assetPosition(withText, 'title', t)).toBe('标题文字')
-    expect(coverageLine(product, t)).toBe('主图 1 张')
-    expect(coverageLine(withText, t)).toBe('标题 · 主图 1 张')
+    expect(coverageLine(product, t)).toBe('')
+    expect(coverageLine(withText, t)).toBe('标题')
+    const recognized = { ...withText, recognition: [{ key: 'recognized', assetId: ASSET, text: 'OTHER', observations: [], uncertain: false }] }
+    expect(coverageLine(recognized, t)).toBe('标题 · 主图 1 张')
+    expect(coverageLine({ ...recognized, findings: [...recognized.findings, { id: 'failed-image', ruleId: 'source-coverage',
+      status: 'unchecked', summary: '图片识别失败', suggestion: '补查', evidence: { assetId: ASSET, quote: '', location: '主图' } }] }, t)).toBe('标题')
   })
 
   it('keeps the existing finding filters and URL guards', () => {
@@ -724,7 +870,7 @@ describe('inspection sheet', () => {
   it('shows both sides of a parameter conflict and opens the comparison image', () => {
     const product = richProduct()
     const first = product.findings[0]!
-    const compared: ComplianceProduct = { ...product, findings: [{ ...first, ruleId: 'parameter-conflict',
+    const compared: ComplianceProduct = { ...product, findings: [{ ...first, ruleId: 'master-composition',
       evidence: { ...first.evidence, quote: '主图：100% 羊毛', related: [{ assetId: SECOND_ASSET, quote: '详情：100% 棉', location: '详情参数表' }] } }] }
     const useResource = richResource({ ...report, products: [compared] })
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
@@ -837,5 +983,137 @@ describe('inspection sheet', () => {
     expect(parseReportAddress('https://example.com/product-compliance/session/report')).toBeUndefined()
     expect(parseReportAddress('dsh-resource://product-compliance/session/%2fetc%2fpasswd')).toBeUndefined()
     expect(parseReportAddress('dsh-resource://product-compliance/session/%')).toBeUndefined()
+  })
+})
+
+
+describe('current inspection scope', () => {
+  it('hides excluded historical findings without hiding active findings', () => {
+    const removed = ['price-floor', 'approval-status', 'functional-claim', 'page-code', 'false-claim', 'parameter-accuracy', 'parameter-conflict']
+      .map((ruleId, index) => ({ ...queueFinding(`removed-${index}`, 'issue', `排除项-${index}`), ruleId }))
+    const product = queueProduct('scope', '商品', [...removed, queueFinding('brand', 'issue', '有效他牌问题')])
+    const { useResource } = reportReader({ ...report, rulesVersion: 'miniso-content-2026-10-29.12', products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    expect(screen.getByText('有效他牌问题')).toBeTruthy()
+    for (let index = 0; index < removed.length; index += 1) expect(screen.queryByText(`排除项-${index}`)).toBeNull()
+    expect(screen.getByText('此报告按旧标准生成，需重新检测以核对当前标准及表格')).toBeTruthy()
+  })
+
+  it('does not mark a clean historical report as checked against the new workbook', () => {
+    const product = queueProduct('legacy', '历史商品', [])
+    const { useResource } = reportReader({ ...report, rulesVersion: 'miniso-content-2026-10-29.12', products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    expect(screen.getByText('此报告按旧标准生成，需重新检测以核对当前标准及表格')).toBeTruthy()
+    expect(document.querySelector('[data-verdict="ok"]')).toBeNull()
+  })
+})
+
+
+describe('workbook product selection', () => {
+  it('searches scoped choices and confirms the selected row against the returned version', async () => {
+    const finding: ComplianceFinding = { id: 'source', ruleId: 'master-source', status: 'needs-evidence',
+      summary: '表格中未匹配商品', suggestion: '选择表格商品', evidence: { quote: '', location: '商品资料' } }
+    const product = queueProduct('scope-master', '商品 A', [finding])
+    const { useResource } = reportReader({ ...report, products: [product] })
+    const api = makeApi({
+      masterChoices: vi.fn(async () => ({ version: 'book-version', rows: [
+        { row: 5, code: '10000001', name: '毛毯' }, { row: 9, code: '10000002', name: '帽子' },
+      ] })), selectMaster: vi.fn(async () => {}) })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    expect(api.masterChoices).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '选择表格商品' }))
+    expect(await screen.findByText('10000001 · 毛毯 · 第 5 行')).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索货号或商品名称' }), { target: { value: '帽子' } })
+    expect(screen.queryByText('10000001 · 毛毯 · 第 5 行')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: '10000002 · 帽子 · 第 9 行' }))
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索货号或商品名称' }), { target: { value: '毛毯' } })
+    expect(screen.getByRole('button', { name: '确认商品' }).hasAttribute('disabled')).toBe(true)
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索货号或商品名称' }), { target: { value: '帽子' } })
+    fireEvent.click(screen.getByRole('radio', { name: '10000002 · 帽子 · 第 9 行' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认商品' }))
+    await waitFor(() => { expect(api.selectMaster).toHaveBeenCalledWith(SESSION,
+      { reportId: REPORT, productId: product.id, row: 9, version: 'book-version' }) })
+    await waitFor(() => { expect(api.refreshReport).toHaveBeenCalledWith(SESSION, REPORT) })
+    expect(screen.queryByRole('dialog', { name: '选择表格商品' })).toBeNull()
+  })
+
+  it('keeps selection visible on stale or failed saves and offers re-reading the workbook', async () => {
+    const finding: ComplianceFinding = { id: 'code', ruleId: 'master-code', status: 'unchecked',
+      summary: '商品编码未确认', suggestion: '核对', evidence: { quote: '', location: '商品资料' } }
+    const product = queueProduct('scope-master', '商品 A', [finding])
+    const { useResource } = reportReader({ ...report, products: [product] })
+    const api = makeApi({ masterChoices: vi.fn(async () => ({ version: 'old', rows: [{ row: 5, code: '10000001', name: '毛毯' }] })),
+      selectMaster: vi.fn(async () => { throw new Error('stale') }) })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '选择表格商品' }))
+    fireEvent.click(await screen.findByRole('radio', { name: '10000001 · 毛毯 · 第 5 行' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认商品' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('未能保存选择，请重新读取表格后再试')
+    expect(api.refreshReport).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '重新读取表格' }))
+    await waitFor(() => { expect(api.masterChoices).toHaveBeenCalledTimes(2) })
+  })
+
+  it('keeps the report and permits a retry when the workbook cannot be read', async () => {
+    const product = queueProduct('unavailable', '商品 A', [])
+    const { useResource } = reportReader({ ...report, products: [product] })
+    const masterChoices = vi.fn().mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValueOnce({ version: 'book-version', rows: [{ row: 5, code: '10000001', name: '毛毯' }] })
+    const api = makeApi({ masterChoices })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '选择表格商品' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('无法读取商品表，请检查表格后重新读取')
+    expect(currentProduct().getByText('商品 A')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '重新读取表格' }))
+    expect(await screen.findByRole('radio', { name: '10000001 · 毛毯 · 第 5 行' })).toBeTruthy()
+  })
+
+  it('allows correcting finished current reports, but not running or historical reports', () => {
+    const product = queueProduct('plain', '商品 A', [])
+    const { useResource } = reportReader({ ...report, products: [product] })
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    expect(screen.getByRole('button', { name: '选择表格商品' })).toBeTruthy()
+    const historical = reportReader({ ...report, rulesVersion: 'miniso-content-2026-10-29.12', products: [product] })
+    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn()} useResource={historical.useResource} t={t} />)
+    expect(screen.queryByRole('button', { name: '选择表格商品' })).toBeNull()
+    const finding: ComplianceFinding = { id: 'source', ruleId: 'master-source', status: 'needs-evidence',
+      summary: '表格中未匹配商品', suggestion: '选择表格商品', evidence: { quote: '', location: '商品资料' } }
+    const running = reportReader({ ...report, state: 'running', products: [{ ...product, state: 'running', findings: [finding] }] })
+    view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn()} useResource={running.useResource} t={t} />)
+    expect(screen.queryByRole('button', { name: '选择表格商品' })).toBeNull()
+  })
+})
+
+
+describe('retained workbook evidence', () => {
+  it('shows the matched row and original reference values', () => {
+    const product: ComplianceProduct = { ...queueProduct('reference', '商品 A', []),
+      masterVersion: 'book-version', masterRecord: { sheet: '2026秋冬款', row: 58, code: '62608275', name: '商品 A',
+        composition: '100%棉', size: '55cm-60cm', approval: 'checked' } }
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    expect(screen.getByText('2026秋冬款 · 第 58 行')).toBeTruthy()
+    expect(screen.getByText('62608275')).toBeTruthy()
+    expect(screen.getByText('100%棉')).toBeTruthy()
+    expect(screen.getByText('55cm-60cm')).toBeTruthy()
+    expect(screen.getByText('已勾选')).toBeTruthy()
+  })
+
+  it('does not call a current report clean when no workbook match was retained', () => {
+    const product = { ...queueProduct('unmatched', '商品 A', []), masterRecord: undefined }
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn()} useResource={useResource} t={t} />)
+    expect(screen.getByText('尚未确认对应的表格商品')).toBeTruthy()
+    expect(document.querySelector('[data-verdict="ok"]')).toBeNull()
   })
 })

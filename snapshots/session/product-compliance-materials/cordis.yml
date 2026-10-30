@@ -83,6 +83,11 @@
     - id: product-compliance
       name: '@deepseek-ai/dsh-product-compliance'
       config:
+        masterWorkbookPath: !!js process.cwd() + '/reference.xlsx'
+        logoReferences:
+          - id: fixture-shopping-bag
+            path: !!js process.cwd() + '/logo-reference.png'
+        imageConcurrency: 1
         visionBaseUrl: https://product-compliance.snapshot.invalid/v1
         visionModel: compliance-fixture
         visionApiKeyEnv: COMPLIANCE_SNAPSHOT_VISION_KEY

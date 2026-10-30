@@ -1,9 +1,9 @@
 /** Real Loader paths for source ownership, durable reports, and background cancellation. */
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer, type Server } from 'node:http'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import ExcelJS from 'exceljs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,7 @@ import { Config } from '../src/config.ts'
 import ProductCompliance, { complianceFailureReason, summarizeComplianceReport } from '../src/index.ts'
 import { complianceDomain } from '../src/schema.ts'
 import { RULES_VERSION } from '../src/rules.ts'
+import { readMasterWorkbook } from '../src/master-workbook.ts'
 import { PinduoduoCollector, PinduoduoCollectorError } from '../src/pinduoduo.ts'
 import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER, type TaobaoCollection } from '../src/taobao.ts'
 import { ComplianceSourceError } from '../src/sources.ts'
@@ -100,7 +101,177 @@ async function model(hold: boolean | number = false, failFirst = false) {
     maxActiveRequests: () => maxActiveRequests, release: () => { release?.() } }
 }
 
+async function writeMaster(
+  path: string, rows: readonly { code: string; composition: string; size: string; approval: string }[],
+): Promise<void> {
+  const book = new ExcelJS.Workbook()
+  const sheet = book.addWorksheet('2026秋冬款')
+  sheet.getCell('B1').value = '运营可以上架'
+  sheet.getCell('C1').value = '名创货号'
+  sheet.getCell('E1').value = '聚水潭名称'
+  sheet.getCell('F1').value = '成分'
+  sheet.getCell('J1').value = '尺寸（不含须）'
+  for (const [index, row] of rows.entries()) {
+    const position = index + 2
+    sheet.getCell(`B${position}`).value = row.approval
+    sheet.getCell(`C${position}`).value = row.code
+    sheet.getCell(`E${position}`).value = `${row.code} 帽子`
+    sheet.getCell(`F${position}`).value = row.composition
+    sheet.getCell(`J${position}`).value = row.size
+  }
+  await book.xlsx.writeFile(path)
+}
+
+function referenceProduct(code: string): ComplianceReport['products'][number] {
+  return { id: 'workbook-product' as ComplianceReport['products'][number]['id'], name: '棒球帽', state: 'completed', retryable: true,
+    assets: [{ id: 'detail-reference' as ComplianceAssetId, relativePath: 'detail/parameters.txt', part: 'detail', kind: 'text',
+      texts: [{ text: `商品编码：MINISO-${code}\n商品材质：100%棉\n商品尺寸：55cm-60cm`, location: 'L1-L3' }] }],
+    coverage: [], findings: [{ id: 'prior-incomplete', ruleId: 'source-coverage', status: 'unchecked',
+      summary: '待补查', suggestion: '补查', evidence: { quote: '', location: '商品资料' } }] }
+}
+
 describe('product inspection service through the Loader', () => {
+  it('reads a configured reference through the Loader and retains precise workbook findings', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const reference = join(path, 'reference.xlsx')
+    await writeMaster(reference, [{ code: '62608275', composition: '100%聚酯纤维', size: '55cm-60cm', approval: '☐' }])
+    const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference })
+    const agent = await owner(ctx, 'workbook-reference')
+    const product = referenceProduct('62608275')
+    const seeded = storedReport(agent.session.id, { state: 'completed', products: [product] })
+    await seedReports(ctx, [seeded])
+    const started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const report = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    const findings = report.products[0]!.findings
+    expect(report.products[0]!.masterVersion).toMatch(/^[a-f0-9]{64}$/u)
+    expect(findings.find(item => item.ruleId === 'master-code')).toBeUndefined()
+    const composition = findings.find(item => item.ruleId === 'master-composition')
+    expect(composition).toMatchObject({ status: 'issue', evidence: { assetId: 'detail-reference', quote: '商品材质：100%棉' } })
+    expect(composition?.evidence.location).toContain('F2')
+    expect(report.products[0]!.masterRecord).toMatchObject({ size: '55cm-60cm' })
+    expect(findings.find(item => item.ruleId === 'master-size')).toBeUndefined()
+    expect(findings.find(item => item.ruleId === 'master-approval')).toMatchObject({ status: 'needs-evidence',
+      evidence: { quote: '☐', location: '2026秋冬款 B2' } })
+  })
+
+  it('requires an owned report and an unchanged reference when choosing an unmatched product', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const reference = join(path, 'reference.xlsx')
+    const rows = [{ code: '62608275', composition: '100%棉', size: '55cm-60cm', approval: '☑' }]
+    await writeMaster(reference, rows)
+    const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference })
+    const agent = await owner(ctx, 'workbook-owner')
+    const foreign = await owner(ctx, 'workbook-foreign')
+    const product = referenceProduct('99999999')
+    const seeded = storedReport(agent.session.id, { state: 'completed', products: [product] })
+    await seedReports(ctx, [seeded])
+    const started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const before = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(before.products[0]!.findings.find(item => item.ruleId === 'master-code')).toMatchObject({ status: 'needs-evidence' })
+    await expect(ctx.productCompliance.masterChoices(foreign, { reportId: seeded.id, productId: product.id })).rejects.toThrow()
+    const choices = await ctx.productCompliance.masterChoices(agent, { reportId: seeded.id, productId: product.id })
+    expect(choices.rows).toMatchObject([{ row: 2, code: '62608275' }])
+    const selection = { reportId: seeded.id, productId: product.id, row: 2, version: choices.version }
+    await expect(ctx.productCompliance.selectMaster(foreign, selection)).rejects.toThrow()
+    await ctx.productCompliance.selectMaster(agent, selection)
+    const selected = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(selected.products[0]!.masterSelectedRow).toBe(2)
+    const code = selected.products[0]!.findings.find(item => item.ruleId === 'master-code')
+    expect(code).toMatchObject({ status: 'issue', evidence: { assetId: 'detail-reference', quote: '商品编码：MINISO-99999999' } })
+    expect(code?.evidence.location).toContain('C2')
+    expect(selected.products[0]!.findings.some(item => item.ruleId === 'master-approval')).toBe(false)
+    const published = agent.session.snapshotEvents().filter(event => event.type === 'productCompliance/report-published')
+    expect(published.length).toBeGreaterThan(0)
+    await writeMaster(reference, [{ ...rows[0]!, composition: '100%聚酯纤维' }])
+    const select = ctx.productCompliance.selectMaster(agent, selection)
+    await expect(select).rejects.toThrow('商品表格已更新')
+    expect(await ctx.productCompliance.report(agent, { reportId: seeded.id })).toEqual(selected)
+  })
+
+  it('retries workbook reconciliation when the configured file becomes available', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const reference = join(path, 'missing-reference.xlsx')
+    const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference })
+    const agent = await owner(ctx, 'reference-recovery')
+    const product = referenceProduct('62608275')
+    const seeded = storedReport(agent.session.id, { state: 'completed', products: [product] })
+    await seedReports(ctx, [seeded])
+    let started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    let report = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(report.products[0]!.findings.find(item => item.ruleId === 'master-source')).toMatchObject({ status: 'unchecked' })
+    expect(report.products[0]!.retryable).toBe(true)
+    await writeMaster(reference, [{ code: '62608275', composition: '100%棉', size: '55cm-60cm', approval: '☑' }])
+    started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    report = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(report.products[0]!.findings.some(item => item.ruleId === 'master-source')).toBe(false)
+    expect(report.products[0]!.findings.some(item => item.ruleId === 'master-code')).toBe(false)
+    expect(report.products[0]!.masterVersion).toMatch(/^[a-f0-9]{64}$/u)
+  })
+
+  it('keeps a previously versioned workbook retryable when the file is temporarily unavailable', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const reference = join(path, 'reference.xlsx')
+    const backup = join(path, 'reference-away.xlsx')
+    await writeMaster(reference, [{ code: '62608275', composition: '100%棉', size: '55cm-60cm', approval: '☑' }])
+    const snapshot = await readMasterWorkbook(reference, '2026秋冬款', {
+      maxEntries: 10000, maxXmlBytes: 16777216, maxRows: 100000, maxCellCharacters: 16384, maxSharedStrings: 500000,
+    }, signal())
+    const version = createHash('sha256').update(JSON.stringify(snapshot.rows)).digest('hex')
+    const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference })
+    const agent = await owner(ctx, 'versioned-reference-recovery')
+    const product = { ...referenceProduct('62608275'), masterVersion: version }
+    const seeded = storedReport(agent.session.id, { state: 'completed', products: [product] })
+    await seedReports(ctx, [seeded])
+    await rename(reference, backup)
+    let started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    let report = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(report.products[0]!.masterVersion).toBe(version)
+    expect(report.products[0]!.retryable).toBe(true)
+    expect(report.products[0]!.findings.find(item => item.ruleId === 'master-source')).toMatchObject({ status: 'unchecked' })
+    await rename(backup, reference)
+    started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    report = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(report.products[0]!.findings.some(item => item.ruleId === 'master-source')).toBe(false)
+    expect(report.products[0]!.masterVersion).toBe(version)
+  })
+
+  it('keeps duplicate workbook codes unresolved until a row is chosen', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const reference = join(path, 'reference.xlsx')
+    await writeMaster(reference, [
+      { code: '62608275', composition: '100%棉', size: '55cm-60cm', approval: '☑' },
+      { code: '62608275', composition: '100%聚酯纤维', size: '55cm-60cm', approval: '☐' },
+    ])
+    const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference })
+    const agent = await owner(ctx, 'duplicate-workbook')
+    const product = referenceProduct('62608275')
+    const seeded = storedReport(agent.session.id, { state: 'completed', products: [product] })
+    await seedReports(ctx, [seeded])
+    const started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const report = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    const code = report.products[0]!.findings.find(item => item.ruleId === 'master-code')
+    expect(code).toMatchObject({ status: 'needs-evidence' })
+    expect(code?.summary).toContain('多个')
+    const choices = await ctx.productCompliance.masterChoices(agent, { reportId: seeded.id, productId: product.id })
+    expect(choices.rows).toHaveLength(2)
+    await ctx.productCompliance.selectMaster(agent, { reportId: seeded.id, productId: product.id, row: 3, version: choices.version })
+    const selected = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(selected.products[0]!.findings.find(item => item.ruleId === 'master-composition')).toMatchObject({ status: 'issue' })
+    expect(selected.products[0]!.findings.find(item => item.ruleId === 'master-approval')).toMatchObject({ status: 'needs-evidence' })
+  })
+
   it('keeps unclassified uploads out of inferred missing-section counts', () => {
     const asset: ComplianceAsset = { id: 'unclassified' as ComplianceAssetId, relativePath: 'copy.txt', part: 'unclassified',
       kind: 'text', texts: [{ text: '商品资料', location: 'copy.txt' }] }
@@ -160,7 +331,10 @@ describe('product inspection service through the Loader', () => {
 
   it('previews text-only confirmed groups and retries only a selected legacy partial product', async () => {
     const endpoint = await model()
-    const ctx = await context(await root(), endpoint.baseUrl)
+    const path = await root()
+    const reference = join(path, 'reference.xlsx')
+    await writeMaster(reference, [{ code: '62608275', composition: '100%棉', size: '55cm-60cm', approval: '☑' }])
+    const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference })
     const agent = await owner(ctx)
     const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'materials', grouping: 'single', files: [], groups: [
       { name: '帽子', paths: [], text: '帽子文案' }, { name: '杯子', paths: [], text: '杯子文案' },
@@ -237,13 +411,15 @@ describe('product inspection service through the Loader', () => {
   it('reopens shutdown work as interrupted while retaining each committed product', async () => {
     const endpoint = await model(2)
     const path = await root()
+    const reference = join(path, 'reference.xlsx')
+    await writeMaster(reference, [{ code: '62608275', composition: '100%棉', size: '55cm-60cm', approval: '☑' }])
     const source = join(path, 'materials')
     for (const folder of ['A', 'B']) {
       await mkdir(join(source, folder), { recursive: true })
       await writeFile(join(source, folder, '标题.txt'), 'MINISO 帽子')
     }
     const roots = [{ id: 'p', label: 'P盘', path: source }]
-    const ctx = await context(path, endpoint.baseUrl, roots, { productConcurrency: 1 })
+    const ctx = await context(path, endpoint.baseUrl, roots, { productConcurrency: 1, masterWorkbookPath: reference })
     const agent = await owner(ctx)
     const started = await ctx.productCompliance.start(agent, {
       source: { kind: 'drive', rootId: 'p', relativePath: '', grouping: 'subfolders' },
@@ -254,7 +430,7 @@ describe('product inspection service through the Loader', () => {
       .toMatchObject({ state: 'running', items: [{ state: 'completed' }, { state: 'running' }] })
     await ctx.fiber.dispose()
     endpoint.release()
-    const restarted = await context(path, endpoint.baseUrl, roots, { productConcurrency: 1 })
+    const restarted = await context(path, endpoint.baseUrl, roots, { productConcurrency: 1, masterWorkbookPath: reference })
     const restoredOwner = (await restarted.agents.resume({ resumeSessionId: agent.session.id,
       agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
     const report = await restarted.productCompliance.report(restoredOwner, { reportId: started.reportId })
@@ -280,7 +456,7 @@ describe('product inspection service through the Loader', () => {
     expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, first.id)).status).toBe('completed')
     const report = await ctx.productCompliance.report(first, { reportId: started.reportId })
     expect(report.state).toBe('completed')
-    expect(report.products[0]?.findings.some(finding => finding.status === 'needs-evidence')).toBe(true)
+    expect(report.products[0]?.findings.some(finding => finding.ruleId === 'master-source' && finding.status === 'unchecked')).toBe(true)
     expect(endpoint.requests[0]).toContain('棉质帽子')
     expect(first.session.snapshotEvents().filter(event => event.type === 'productCompliance/model-input')).toHaveLength(1)
     expect(first.session.snapshotEvents().filter(event => event.type === 'productCompliance/model-output')).toHaveLength(1)
@@ -353,7 +529,8 @@ describe('product inspection service through the Loader', () => {
     const before = endpoint.requests.length
     const read = await runTool('inspection-report', 'product_compliance_report', { reportId: acknowledgement.reportId })
     expect(read.isError).toBe(false)
-    expect(read.value).toContain('needs-evidence')
+    expect(read.value).toContain('master-source')
+    expect(read.value).toContain('unchecked')
     expect(endpoint.requests).toHaveLength(before)
   })
 
@@ -363,9 +540,14 @@ describe('product inspection service through the Loader', () => {
     const agent = await owner(ctx)
     const started = await ctx.productCompliance.start(agent, { source: { kind: 'session', attachmentIds: [], text: 'MINISO 帽子', grouping: 'single' } }, new AbortController().signal)
     expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('failed')
+    const failed = await ctx.jobs.read(JobId(started.jobId), agent.id)
+    expect(failed.result).toContain(`商品违禁检测报告 ${started.reportId} 检测未完成，共 1 个商品。`)
+    expect(failed.result).toContain('；未完成：')
     expect((await ctx.productCompliance.report(agent, { reportId: started.reportId })).state).toBe('failed')
     const resumed = await ctx.productCompliance.resume(agent, { reportId: started.reportId })
     await ctx.jobs.wait(JobId(resumed.jobId), 10_000, agent.id)
+    const completed = await ctx.jobs.read(JobId(resumed.jobId), agent.id)
+    expect(completed.result).toContain(`商品违禁检测报告 ${started.reportId} 已完成，共 1 个商品。`)
     expect((await ctx.productCompliance.report(agent, { reportId: started.reportId })).state).toBe('completed')
   })
 
@@ -990,6 +1172,20 @@ describe('shared browser guards and account states at the service', () => {
     vi.spyOn(TaobaoCollector.prototype, 'account').mockResolvedValueOnce({ loggedIn: false })
     expect(await ctx.productCompliance.loginClose(agent, { controlId: 'stale-control' as ComplianceControlId })).toEqual({ state: 'logged-out' })
   })
+
+  it('passes a configured start task to the shared collector before link collection', async () => {
+    const ctx = await context(await root(), undefined, [], {
+      browserCdpUrl: 'http://127.0.0.1:9333', browserTunnelUrl: 'http://127.0.0.1:9334',
+      browserStartTask: 'dsh-test-task', browserStartTimeoutMs: 1500,
+    })
+    const agent = await owner(ctx, 'start-task')
+    vi.spyOn(TaobaoCollector.prototype, 'collect').mockResolvedValueOnce(collected)
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    expect((await ctx.productCompliance.report(agent, { reportId: started.reportId })).state).toBe('awaiting-user')
+  })
 })
 
 describe('operator-facing failure explanations', () => {
@@ -1023,6 +1219,20 @@ describe('Pinduoduo goods_detail routing', () => {
     ] } }, signal())).rejects.toMatchObject({ code: 'product-compliance/invalid-link' })
   })
 
+  it('reports a missing preview without claiming that its images were checked', async () => {
+    const path = await root()
+    const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx, 'pdd-preview-missing')
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    vi.spyOn(PinduoduoCollector.prototype, 'collect').mockRejectedValue(new PinduoduoCollectorError('preview-missing'))
+    const started = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [canonical] } }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const report = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    expect(report.products[0]).toMatchObject({ state: 'failed', assets: [] })
+    expect(report.products[0]?.error).toContain('没有找到商品详情右侧的手机预览')
+  })
+
   it('collects a merchant goods_detail link from the preview path and does not collect it as Taobao', async () => {
     const path = await root()
     const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })
@@ -1031,7 +1241,7 @@ describe('Pinduoduo goods_detail routing', () => {
     vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
     const taobao = vi.spyOn(TaobaoCollector.prototype, 'collect')
     const collect = vi.spyOn(PinduoduoCollector.prototype, 'collect').mockResolvedValue({
-      name: '棉帽', sourceUrl: canonical, assets: [], coverage: [], requiresLogin: false, stoppedAtHeading: true,
+      name: '棉帽', sourceUrl: canonical, assets: [], coverage: [], requiresLogin: false,
     })
     const started = await ctx.productCompliance.start(agent, {
       source: { kind: 'links', urls: ['https://mms.pinduoduo.com/goods/goods_detail?id=1021551655728&page_num=12'] },

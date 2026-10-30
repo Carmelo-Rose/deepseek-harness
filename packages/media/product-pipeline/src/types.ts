@@ -201,8 +201,20 @@ export interface ProductPipelineAdmissionUnknown {
   readonly message: string
 }
 
+/**
+ * A configured product root could not be read on the Host. The message names the
+ * failure kind only; absolute Host paths and configured folder names stay on the Host.
+ */
+export interface ProductPipelineRootUnavailable {
+  readonly code: 'root-unavailable'
+  /** Why the root failed to read: absent, not permitted, or unreachable from this Host session. */
+  readonly reason: 'missing' | 'denied' | 'unavailable'
+  readonly message: string
+}
+
 /** Stable business failures returned by the product-pipeline Remote. */
-export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown
+export type ProductPipelineFailure =
+  | ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown | ProductPipelineRootUnavailable
 
 /** Successful public operation result. */
 export interface ProductPipelineSuccess<T> {
@@ -251,7 +263,7 @@ export interface ProductPipelineListCandidatesValue {
 /** Result returned by the `listCandidates` Remote operation. */
 export type ProductPipelineListCandidatesResult =
   | ProductPipelineSuccess<ProductPipelineListCandidatesValue>
-  | ProductPipelineRejected<ProductPipelineInvalidRequest>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>
 
 /** Empty request for the `capabilities` Remote operation. */
 export interface ProductPipelineCapabilitiesRequest {}

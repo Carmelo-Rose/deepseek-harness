@@ -843,7 +843,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/model-input': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly input: ComplianceModelInput }
 ```
 
-来源：[`packages/media/product-compliance/src/index.ts:56`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:60`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancemodel-output--log-only"></a>
 
@@ -857,7 +857,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/model-output': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly inputId: string; readonly raw: string }
 ```
 
-来源：[`packages/media/product-compliance/src/index.ts:61`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:65`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancereport-published--log-only"></a>
 
@@ -871,7 +871,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/report-published': CompliancePublished
 ```
 
-来源：[`packages/media/product-compliance/src/types.ts:262`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:276`](../packages/media/product-compliance/src/types.ts)
 
 ### `productPipeline/*`
 
@@ -884,7 +884,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/cloud-input': ProductPipelineCloudInputEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:375`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:387`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-end--log-only"></a>
 
@@ -895,7 +895,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:373`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:385`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-settled--log-only"></a>
 
@@ -906,7 +906,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/job-settled': ProductPipelineJobSettledEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:379`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:391`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -917,7 +917,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:371`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:383`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinemain-plan--log-only"></a>
 
@@ -928,7 +928,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productPipeline/main-plan': ProductPipelineMainPlanEventData
 ```
 
-来源：[`packages/media/product-pipeline/src/types.ts:377`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:389`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -4156,7 +4156,7 @@ SHA-256: `184dcba8ed7396b280e2d29c55f01fb651aa4728af21e084a476c80f197c9284`
 
 SHA-256: `2ade73d1866fee4c5b855e99a94fa2a0f857c8e711cb96fabfaa9d04a2ccfba5`
 
-来源：[`packages/media/product-compliance/src/detector.ts:74`](../packages/media/product-compliance/src/detector.ts)
+来源：[`packages/media/product-compliance/src/detector.ts:118`](../packages/media/product-compliance/src/detector.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4180,7 +4180,7 @@ SHA-256: `2ade73d1866fee4c5b855e99a94fa2a0f857c8e711cb96fabfaa9d04a2ccfba5`
 
 SHA-256: `3da964c1192a04c82b2bb4cf41b03b42259e539b7af161c2cbdcc56858fabe6b`
 
-来源：[`packages/media/product-compliance/src/types.ts:221`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:235`](../packages/media/product-compliance/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4205,7 +4205,7 @@ SHA-256: `3da964c1192a04c82b2bb4cf41b03b42259e539b7af161c2cbdcc56858fabe6b`
 
 SHA-256: `0ff9f3ae06bb757f8ef53d0c23b3bdd60c34bcf0795d23e95354902062360e36`
 
-来源：[`packages/media/product-compliance/src/types.ts:214`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:228`](../packages/media/product-compliance/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4232,7 +4232,7 @@ SHA-256: `dfa9082e22b342268e7789c5bfa75116df7c155f8516a329b7b915c75f37b30d`
 
 SHA-256: `83ce9d1efd5b1819078809251d45f481a4d0f7ab5332ae06e4c1404aa8b40640`
 
-来源：[`packages/media/product-compliance/src/types.ts:197`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:211`](../packages/media/product-compliance/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5911,7 +5911,7 @@ SHA-256: `f6c0610970d880447429028938c3d17d7641812c1de0c81449c9e198238162e7`
 
 SHA-256: `f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173`
 
-来源：[`packages/media/product-pipeline/src/types.ts:334`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:346`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5933,7 +5933,7 @@ SHA-256: `f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173`
 
 SHA-256: `7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871`
 
-来源：[`packages/media/product-pipeline/src/types.ts:322`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:334`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5957,7 +5957,7 @@ SHA-256: `7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871`
 
 SHA-256: `2f3e1f84c8b585062d3dc108fa22330a5db5adadb89a1a68cbcd7cc733a3dd3a`
 
-来源：[`packages/media/product-pipeline/src/types.ts:354`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:366`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5979,7 +5979,7 @@ SHA-256: `2f3e1f84c8b585062d3dc108fa22330a5db5adadb89a1a68cbcd7cc733a3dd3a`
 
 SHA-256: `80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178`
 
-来源：[`packages/media/product-pipeline/src/types.ts:305`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:317`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5999,7 +5999,7 @@ SHA-256: `80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178`
 
 SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
-来源：[`packages/media/product-pipeline/src/types.ts:319`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:331`](../packages/media/product-pipeline/src/types.ts)
 
 以下类型之一：
 
@@ -6017,7 +6017,7 @@ SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
 SHA-256: `5d995efa2cadcb074e0cf5ae307d9648ed17888cd21a4b7640d6299d52222504`
 
-来源：[`packages/media/product-pipeline/src/types.ts:345`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:357`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7960,7 +7960,7 @@ SHA-256: `cbabcf7f57ff24eedafc5db2ca1713d586748f2db6736c2aeedaa0885864aafa`
 
 SHA-256: `8b37bbda892e213725807bfcdd6aa8643fdb8a377987598dfaa736a230724e4d`
 
-来源：[`packages/media/product-compliance/src/detector.ts:78`](../packages/media/product-compliance/src/detector.ts)
+来源：[`packages/media/product-compliance/src/detector.ts:122`](../packages/media/product-compliance/src/detector.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7976,7 +7976,7 @@ SHA-256: `8b37bbda892e213725807bfcdd6aa8643fdb8a377987598dfaa736a230724e4d`
 
 SHA-256: `6652af3bbbafc7805f0d06abd14b4aba5c4639337d1d3043c20b158ac2f20355`
 
-来源：[`packages/media/product-compliance/src/detector.ts:91`](../packages/media/product-compliance/src/detector.ts)
+来源：[`packages/media/product-compliance/src/detector.ts:135`](../packages/media/product-compliance/src/detector.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7998,7 +7998,7 @@ SHA-256: `5eeb5f1b8e0b47c5ccc15aa263121d08513253838ad6f1b226a22068fee5e8ae`
 
 SHA-256: `893797e8f698f9cac2d9e8844749498b365b22f6d211d7f448506211d120c90f`
 
-来源：[`packages/media/product-pipeline/src/types.ts:359`](../packages/media/product-pipeline/src/types.ts)
+来源：[`packages/media/product-pipeline/src/types.ts:371`](../packages/media/product-pipeline/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -8592,7 +8592,7 @@ SHA-256: `17d1afb770d9941936130996da00dc86782cfef731d8d6526162c301256a4ac3`
 
 SHA-256: `4b5e23d7dc8cad50da3d227583b885ce79a47d9831f69ee02ac5ed0ec3e2685e`
 
-来源：[`packages/media/product-compliance/src/index.ts:56`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:60`](../packages/media/product-compliance/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -8606,7 +8606,7 @@ SHA-256: `4b5e23d7dc8cad50da3d227583b885ce79a47d9831f69ee02ac5ed0ec3e2685e`
 
 SHA-256: `4fc5d0c0492eb943aa0ea0ad444a0a0d726104365453c7ba6f7ff14922b3466d`
 
-来源：[`packages/media/product-compliance/src/index.ts:61`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:65`](../packages/media/product-compliance/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10557,7 +10557,7 @@ SHA-256: `7ec75571aa08c9133513c5bd582dc5d547cc99c777af8dff902b0d7982c4aac7`
 
 SHA-256: `37ff65426bcf130f045d3a59ef2a4648eb170cd30280cbd024108a2e9b4401d1`
 
-来源：[`packages/media/product-compliance/src/detector.ts:88`](../packages/media/product-compliance/src/detector.ts) · [`packages/web/web-search-deepseek/src/provider.ts:82`](../packages/web/web-search-deepseek/src/provider.ts)
+来源：[`packages/media/product-compliance/src/detector.ts:132`](../packages/media/product-compliance/src/detector.ts) · [`packages/web/web-search-deepseek/src/provider.ts:82`](../packages/web/web-search-deepseek/src/provider.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10791,7 +10791,7 @@ SHA-256: `edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf`
 
 SHA-256: `c8ec3017eb6ea678ea380c08909377f9ca34c70e4542a1fab4231378612eead2`
 
-来源：[`packages/media/product-compliance/src/detector.ts:86`](../packages/media/product-compliance/src/detector.ts)
+来源：[`packages/media/product-compliance/src/detector.ts:130`](../packages/media/product-compliance/src/detector.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

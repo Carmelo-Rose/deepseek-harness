@@ -3164,21 +3164,48 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-compliance`
 
 - `inject`: `agents` · `attachments` · `sessions` · `jobs` · `storageDomain`
-- `source`: [`packages/media/product-compliance/src/config.ts:18`](../packages/media/product-compliance/src/config.ts)
+- `source`: [`packages/media/product-compliance/src/config.ts:28`](../packages/media/product-compliance/src/config.ts)
 
 ```ts config-catalog
 /** Deployment choices; unavailable shared drives do not prevent activation. */
 export interface Config {
   /** Read-only source folders; missing or disconnected folders remain visible as unavailable. */
   roots: ComplianceRoot[]
+  /** Approved Logo images; an empty list leaves visual verification to the model. */
+  logoReferences: ComplianceLogoStandard[]
+  /** Local pattern comparison and bounded region-search settings. */
+  logoComparison: LogoMatchSettings
+  /** Maximum relative width or height difference treated as equal Logo sizing. */
+  logoSizeToleranceRatio: number
+  /** Maximum native-pixel margin when associating a claim with its verified Logo region. */
+  logoClaimPaddingPixels: number
+  /** Absolute path of the operator-maintained workbook; absence leaves workbook checks incomplete. */
+  masterWorkbookPath?: string
+  /** Worksheet containing the current product reference records. */
+  masterSheetName: string
+  /** Bounds for the workbook index and selected XML entries. */
+  masterWorkbookLimits: {
+    /** Maximum ZIP directory entries. */
+    maxEntries: number
+    /** Maximum decompressed bytes per selected XML entry. */
+    maxXmlBytes: number
+    /** Maximum worksheet rows. */
+    maxRows: number
+    /** Maximum characters per selected cell. */
+    maxCellCharacters: number
+    /** Maximum workbook shared strings. */
+    maxSharedStrings: number
+  }
   /** OpenAI-compatible model base URL, without the chat/completions suffix. */
   visionBaseUrl: string
   /** Provider model name shared by recognition and contextual assessment. */
   visionModel: string
   /** Secret reference resolved for each execution, never written into its report. */
   visionApiKeyEnv: string
-  /** Upper bound for one model call and browser collection, in milliseconds. */
+  /** Upper bound for one model call and individual browser operations, in milliseconds. */
   visionTimeoutMs: number
+  /** Deadline for Pinduoduo preview capture; browser startup and cleanup can finish later. */
+  pddPreviewTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
@@ -3195,6 +3222,10 @@ export interface Config {
   browserTunnelListenPort?: number
   /** Absolute tenant-private browser profile outside the release tree; used only without a shared Chrome. */
   browserProfileDir?: string
+  /** Interactive Windows scheduled task that starts the shared Chrome when its DevTools endpoint is down; empty disables auto-start. */
+  browserStartTask: string
+  /** Total wait for the shared Chrome DevTools endpoint after starting its task, in milliseconds. */
+  browserStartTimeoutMs: number
   /** Accept a TUN proxy's fake-ip DNS answers (198.18.0.0/15) for allow-listed Taobao hosts. */
   browserAllowFakeIp: boolean
   /** Installed Chromium channel, such as chrome or msedge. */
@@ -3219,6 +3250,42 @@ export interface ComplianceRoot {
   readonly label: string
   /** Host directory available to this tenant's process; never sent to browsers. */
   readonly path: string
+}
+
+/** An operator-approved Logo image kept outside the release directory. */
+export interface ComplianceLogoStandard {
+  /** Stable name recorded with comparison evidence. */
+  readonly id: string
+  /** Absolute path to the approved image; transparency excludes its surrounding background. */
+  readonly path: string
+}
+
+/** Explicit localization, image-quality and comparison limits. */
+export interface LogoMatchSettings {
+  /** Width used for uniformly scaled pattern comparisons. */
+  readonly sampleWidth: number
+  /** Maximum normalized RGB distance from the reference's dominant foreground color. */
+  readonly colorTolerance: number
+  /** Per-pixel perceptual color tolerance passed to pixelmatch. */
+  readonly pixelThreshold: number
+  /** Maximum fraction of changed pixels across the Logo or its silhouette. */
+  readonly maxDifferenceRatio: number
+  /** Side length of the local difference window in comparison pixels. */
+  readonly localWindowSize: number
+  /** Maximum changed-pixel fraction in any local window. */
+  readonly maxLocalDifferenceRatio: number
+  /** Search extension on each side, relative to the supplied region dimensions. */
+  readonly searchPaddingRatio: number
+  /** Minimum intersection-over-union of the compared rectangle and its supporting observation. */
+  readonly minRegionOverlapRatio: number
+  /** Minimum original-image width and height required for a readable Logo. */
+  readonly minSourceWidth: number
+  /** Maximum relative aspect-ratio change before comparison. */
+  readonly maxAspectRatioError: number
+  /** Maximum original-pixel adjustment of position and width after an initial mismatch. */
+  readonly alignmentSearchPixels: number
+  /** Maximum decoded pixels in a reference or one localization search. */
+  readonly maxSearchPixels: number
 }
 
 /** A bounded intake or model limit exposed by deployment configuration. */
@@ -3253,7 +3320,7 @@ export interface ComplianceLimits {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:136`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:138`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -4919,7 +4986,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-image-to-prompt`
 
 - `inject`: `tools`
-- `source`: [`packages/media/tool-image-to-prompt/src/index.ts:30`](../packages/media/tool-image-to-prompt/src/index.ts)
+- `source`: [`packages/media/tool-image-to-prompt/src/index.ts:31`](../packages/media/tool-image-to-prompt/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the `image_to_prompt` tool. */

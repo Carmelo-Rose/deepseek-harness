@@ -133,6 +133,10 @@ describe('snapshot manifest', () => {
     })
   })
 
+  it('parses a Windows-only snapshot requirement', () => {
+    expect(parseSnapshotManifest('version: 1\nprofile: acp\nplatform: win32\n').platform).toBe('win32')
+  })
+
   it('parses independently optional header and input fields', () => {
     expect(parseSnapshotManifest([
       'version: 1',
@@ -179,7 +183,7 @@ describe('snapshot manifest', () => {
     ['version: 1\nprofile: acp\nheader:\n  class: base\n  promptChanges: 1.5\n', 'manifest.header.promptChanges must be a non-negative integer'],
     ['version: 1\nprofile: acp\nheader:\n  class: base\n  systemPromptSource: ../bad\n', 'manifest.header.systemPromptSource must be a lower-kebab-case name or corpus-relative path'],
     ['version: 1\nprofile: acp\nreplay:\n  override: false\n', 'manifest.replay.override must equal true'],
-    ['version: 1\nprofile: acp\nplatform: windows\n', 'manifest.platform must be posix or pwsh'],
+    ['version: 1\nprofile: acp\nplatform: windows\n', 'manifest.platform must be posix, pwsh, or win32'],
     ['version: 1\nprofile: acp\npermission: root\n', 'manifest.permission must be read-only, workspace-write, or danger-full-access'],
     ['version: 1\nprofile: acp\nenvironment:\n  lower: value\n', 'manifest.environment must map uppercase environment names to strings'],
     ['version: 1\nprofile: acp\nworkspace: {}\n', 'manifest.workspace must not be empty'],

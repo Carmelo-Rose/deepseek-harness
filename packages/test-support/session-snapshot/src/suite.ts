@@ -202,6 +202,8 @@ export interface Scenario {
    * test is skipped on Windows; its fixtures stay guarded on every platform.
    */
   posixOnly?: boolean
+  /** Whether the scenario requires a Windows host. */
+  windowsOnly?: boolean
   /**
    * Whether the scenario boots a composition that needs a usable `pwsh`
    * (the pwsh-tool-turn scenario). The run test is skipped when the suite's
@@ -214,7 +216,8 @@ export interface Scenario {
 /**
  * Whether a scenario's run test is skipped for this mode and host: record mode
  * skips authored (non-`recorded`) scenarios and explicit historical Session
- * generations, {@link Scenario.posixOnly} scenarios skip on Windows, and
+ * generations, {@link Scenario.posixOnly} scenarios skip on Windows,
+ * {@link Scenario.windowsOnly} scenarios skip elsewhere, and
  * {@link Scenario.pwshOnly} scenarios skip when the caller's `hasPwsh` probe
  * is false.
  *
@@ -233,6 +236,7 @@ export function scenarioSkipped(
 ): boolean {
   if (recording && (!scenario.recorded || scenario.sessionFormat !== undefined)) return true
   if (scenario.posixOnly === true && platform === 'win32') return true
+  if (scenario.windowsOnly === true && platform !== 'win32') return true
   return scenario.pwshOnly === true && hasPwsh !== true
 }
 
@@ -1305,8 +1309,7 @@ export function defineAcpSnapshotSuite(options: SnapshotSuiteOptions): void {
   scenarioSuite('snapshot scenarios', () => {
     for (const scenario of scenarios) {
       // In RECORD mode, only re-run the `recorded` (live-API) scenarios; the `authored` ones
-      // (sidecar-driven errors/cancel) are never re-recorded. `posixOnly` scenarios skip on Windows;
-      // `pwshOnly` scenarios skip when the caller's `hasPwsh` probe is false.
+      // (sidecar-driven errors/cancel) are never re-recorded. Host requirements select runnable scenarios.
       it.skipIf(scenarioSkipped(scenario, RECORDING, process.platform, options.hasPwsh))(`snapshot: ${scenario.name} matches the expected outputs`, async ({ expect }) => {
         const dir = join(snapshotsDir, scenario.name)
         const manifestPath = join(dir, 'snapshot.yml')
@@ -1366,7 +1369,7 @@ export function defineAcpSnapshotSuite(options: SnapshotSuiteOptions): void {
         // Record writes live model fixtures; keyless refresh writes every comparable replayed
         // fixture. Pinning JSONL keeps prefixes but moves prompts and schemas into sidecars.
         const portableFixture = scenario.workspaceParent === undefined
-          ? tokenizeSessionFixtureCwd
+          ? (log: string): string => tokenizeSessionFixtureCwd(log, ctx)
           : (log: string): string => log
         const writesSessionFixtures = writesCurrentSessionFixtures(manifest, mode)
           && ((RECORDING && scenario.recorded && scenario.hasModelTurn) || (REFRESHING && comparesLog))

@@ -8,3 +8,4 @@ header:
 permission: workspace-write
 workspace:
   final: true
+platform: posix

@@ -7,6 +7,8 @@ import sharp from 'sharp'
 import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceControlId, ComplianceCoverage, ComplianceReportId } from './types.ts'
+import { ensureCdpBrowser, type BrowserStartResult } from './browser-start.ts'
+import { imageAsset } from './image-asset.ts'
 import { decodeTaobaoText, parseTaobaoData, parseTaobaoPayload, taobaoChallengeHtml, type TaobaoDom } from './taobao-parse.ts'
 import { normalizeTaobaoUrl, taobaoItemId, taobaoNetworkUrl, TaobaoCollectorError, type TaobaoTransport, type TaobaoTransportResponse } from './taobao-policy.ts'
 import { TaobaoTunnel } from './taobao-tunnel.ts'
@@ -23,6 +25,10 @@ export interface TaobaoCollectorOptions {
   /** Applies to an owned private tunnel; an external shared listener owns its DNS policy. */
   readonly allowFakeIp?: boolean
   readonly profileDir?: string
+  /** Interactive Windows scheduled task that starts the shared Chrome when its DevTools endpoint is down. */
+  readonly startTask?: string
+  /** Total wait for the shared Chrome DevTools endpoint after starting its task, in milliseconds. */
+  readonly startTimeoutMs?: number
   readonly channel: string
   readonly executablePath?: string
   readonly timeoutMs: number
@@ -113,7 +119,8 @@ const DOM_READ = `(() => {
   return {title,itemId,main:main.slice(0,limit),sku:sku.slice(0,limit),detail:detail.slice(0,limit),detailText,payloads,challenge,truncated:main.length>limit||sku.length>limit||detail.length>limit};
 })()`
 
-interface CachedImage { readonly body: Uint8Array; readonly mediaType: string }
+/** Image bytes cached from one page response. */
+export interface CachedImage { readonly body: Uint8Array; readonly mediaType: string }
 
 /** One report (or the login window) at a time may navigate or acquire human control in this process. */
 export class TaobaoCollector {
@@ -123,9 +130,14 @@ export class TaobaoCollector {
   private tunnelReady: Promise<string> | undefined
   private activePage: Page | undefined
   private readonly ownPages = new Set<Page>()
+  private readonly pageClosures = new Map<Page, Promise<void>>()
   private owner: ComplianceReportId | undefined
   private lease: { readonly id: ComplianceControlId; expiresAt: number } | undefined
   private collection: Promise<unknown> | undefined
+  private acquisitionCleanup: Promise<void> | undefined
+  private acquisitionPoisoned = false
+  private loginOpening: Promise<{ controlId: ComplianceControlId }> | undefined
+  private loginClosing: Promise<void> | undefined
   private collectionAbort: AbortController | undefined
   private controlTail: Promise<void> = Promise.resolve()
   private controlPending = 0
@@ -161,7 +173,7 @@ export class TaobaoCollector {
   collect(reportId: ComplianceReportId, url: string, io: TaobaoCollectionIO, signal: AbortSignal): Promise<TaobaoCollection> {
     this.assertOpen()
     const source = normalizeTaobaoUrl(url)
-    if (this.collection !== undefined || this.controlPending > 0 || (this.owner !== undefined && this.owner !== reportId) || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
+    if (this.collection !== undefined || this.acquisitionCleanup !== undefined || this.acquisitionPoisoned || this.loginClosing !== undefined || this.controlPending > 0 || (this.owner !== undefined && this.owner !== reportId) || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
     this.owner = reportId
     this.lease = undefined
     this.collectionAbort = new AbortController()
@@ -190,27 +202,37 @@ export class TaobaoCollector {
    * @param reportId - report holding this browser until release.
    * @param signal - caller cancellation. Abort closes the page.
    * @param admit - destination check for this page. Taobao collection does not use this method.
-   * @param task - reads the page. The caller closes nothing; this method closes the page.
+   * @param task - reads the page with the operation cancellation signal. The caller closes nothing; this method closes the page.
+   * @param totalTimeoutMs - deadline for the complete page task, in milliseconds.
    * @returns the task result. Taobao collector errors and other thrown values pass through; the caller maps them.
    */
   withPage<T>(
-    reportId: ComplianceReportId, signal: AbortSignal, admit: (input: string) => URL, task: (page: Page) => Promise<T>,
+    reportId: ComplianceReportId, signal: AbortSignal, admit: (input: string) => URL,
+    task: (page: Page, signal: AbortSignal) => Promise<T>, totalTimeoutMs: number,
   ): Promise<T> {
     this.assertOpen()
-    if (this.collection !== undefined || this.controlPending > 0 || (this.owner !== undefined && this.owner !== reportId) || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
+    if (this.collection !== undefined || this.acquisitionCleanup !== undefined || this.acquisitionPoisoned || this.loginClosing !== undefined || this.controlPending > 0 || (this.owner !== undefined && this.owner !== reportId) || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
     this.owner = reportId
     this.lease = undefined
     this.collectionAbort = new AbortController()
+    this.images.clear()
+    this.payloads = []
+    this.capture = true
+    const deadline = AbortSignal.timeout(totalTimeoutMs)
     const combined = AbortSignal.any([
-      signal, this.collectionAbort.signal, this.lifetime.signal, AbortSignal.timeout(this.options.timeoutMs),
+      signal, this.collectionAbort.signal, this.lifetime.signal, deadline,
     ])
     this.operationSignal = combined
     const pending = this.runPage(admit, task, combined).catch((error: unknown) => {
       if (signal.aborted) signal.throwIfAborted()
       this.options.onError?.(error)
+      if (deadline.aborted && combined.reason === deadline.reason) throw new TaobaoCollectorError('timeout')
       if (error instanceof TaobaoCollectorError) throw error
       throw error
     }).finally(() => {
+      this.capture = false
+      this.images.clear()
+      this.payloads = []
       this.collection = undefined
       this.collectionAbort = undefined
       this.operationSignal = undefined
@@ -220,13 +242,22 @@ export class TaobaoCollector {
   }
 
   /**
+   * Return image responses cached for the current page task.
+   * The caller must hold this collector's page lock; entries are discarded when the task ends.
+   * @returns a read-only view of the exact response URLs and their bytes.
+   */
+  pageImages(): ReadonlyMap<string, CachedImage> {
+    return this.images
+  }
+
+  /**
    * Acquire a temporary human-control lease for a report paused at login.
    * @param reportId - current browser owner.
    * @returns opaque control authority; another client must wait or release its lease.
    */
   async takeControl(reportId: ComplianceReportId): Promise<{ controlId: ComplianceControlId }> {
     this.assertOwner(reportId)
-    if (this.collection !== undefined || this.controlPending > 0 || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
+    if (this.collection !== undefined || this.acquisitionCleanup !== undefined || this.acquisitionPoisoned || this.loginClosing !== undefined || this.controlPending > 0 || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
     const id = randomUUID() as ComplianceControlId
     this.lease = { id, expiresAt: Date.now() + this.options.controlLeaseMs }
     return this.enqueueControl(async () => {
@@ -328,27 +359,34 @@ export class TaobaoCollector {
    */
   async beginLogin(): Promise<{ controlId: ComplianceControlId }> {
     this.assertOpen()
-    if (this.collection !== undefined || this.controlPending > 0 || (this.owner !== undefined && this.owner !== TAOBAO_LOGIN_OWNER)
+    if (this.collection !== undefined || this.acquisitionCleanup !== undefined || this.acquisitionPoisoned
+      || this.loginOpening !== undefined || this.loginClosing !== undefined || this.controlPending > 0
+      || (this.owner !== undefined && this.owner !== TAOBAO_LOGIN_OWNER)
       || this.lease !== undefined && this.lease.expiresAt > Date.now()) throw new TaobaoCollectorError('browser-busy')
     this.owner = TAOBAO_LOGIN_OWNER
-    try {
-      const context = await this.getContext()
-      const page = this.activePage !== undefined && !this.activePage.isClosed() && this.ownPages.has(this.activePage)
-        ? this.activePage
-        : await this.newPage(context)
-      this.activePage = page
-      // Take the lease before navigating: acquiring it retires in-flight requests, which would drop the QR code.
-      const control = await this.takeControl(TAOBAO_LOGIN_OWNER)
-      await page.bringToFront()
-      await page.goto(LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: this.options.timeoutMs })
-      return control
-    } catch (error) {
-      this.lease = undefined
-      this.owner = undefined
-      this.options.onError?.(error)
-      if (error instanceof TaobaoCollectorError) throw error
-      throw new TaobaoCollectorError('browser-operation')
-    }
+    const opening = (async (): Promise<{ controlId: ComplianceControlId }> => {
+      try {
+        const context = await this.getContext()
+        const page = this.activePage !== undefined && !this.activePage.isClosed() && this.ownPages.has(this.activePage)
+          ? this.activePage
+          : await this.newPage(context)
+        this.activePage = page
+        // Take the lease before navigating: acquiring it retires in-flight requests, which would drop the QR code.
+        const control = await this.takeControl(TAOBAO_LOGIN_OWNER)
+        await page.bringToFront()
+        await page.goto(LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: this.options.timeoutMs })
+        this.assertOpen()
+        return control
+      } catch (error) {
+        this.lease = undefined
+        this.owner = undefined
+        this.options.onError?.(error)
+        if (error instanceof TaobaoCollectorError) throw error
+        throw new TaobaoCollectorError('browser-operation')
+      }    })()
+    this.loginOpening = opening
+    try { return await opening }
+    finally { if (this.loginOpening === opening) this.loginOpening = undefined }
   }
 
   /**
@@ -356,10 +394,17 @@ export class TaobaoCollector {
    * @param controlId - lease returned by beginLogin.
    */
   async endLogin(controlId: ComplianceControlId): Promise<void> {
+    if (this.loginClosing !== undefined) { await this.loginClosing; return }
     if (this.owner !== TAOBAO_LOGIN_OWNER) return
-    if (this.lease?.id === controlId) await this.releaseControl(TAOBAO_LOGIN_OWNER, controlId)
-    await this.release(TAOBAO_LOGIN_OWNER)
-    await Promise.all([...this.ownPages].map(page => page.close().catch(() => undefined)))
+    const closing = (async (): Promise<void> => {
+      if (this.lease?.id === controlId) await this.releaseControl(TAOBAO_LOGIN_OWNER, controlId)
+      await this.release(TAOBAO_LOGIN_OWNER)
+      const results = await Promise.allSettled([...this.ownPages].map(page => this.closeOwnedPage(page)))
+      if (results.some(result => result.status === 'rejected')) throw new TaobaoCollectorError('browser-operation')
+    })()
+    this.loginClosing = closing
+    try { await closing }
+    finally { if (this.loginClosing === closing) this.loginClosing = undefined }
   }
 
   /**
@@ -386,7 +431,7 @@ export class TaobaoCollector {
     this.collectionAbort?.abort()
     await this.collection?.catch(() => undefined)
     await this.controlTail
-    await this.activePage?.mouse.up().catch(() => undefined)
+    if (this.acquisitionCleanup === undefined) await this.activePage?.mouse.up().catch(() => undefined)
     this.lease = undefined
     this.owner = undefined
     this.generation += 1
@@ -400,8 +445,8 @@ export class TaobaoCollector {
     const pending = (async (): Promise<void> => {
       if (this.options.cdpUrl !== undefined) {
         // The shared browser stays up for every tenant; signing out only clears its cookies.
-        await (await this.getContext()).clearCookies()
-        await this.stopContext()
+        await this.getContext()
+        await this.stopContext(async (context) => { await context.clearCookies() })
         return
       }
       await this.stopContext()
@@ -524,30 +569,55 @@ export class TaobaoCollector {
     }
   }
 
-  /** Attach to the shared Chrome; routing is per page so other tenants' tabs are never intercepted. */
+  /** Attach to the shared Chrome, starting its configured task once when the endpoint is down. */
   private async connectShared(cdpUrl: string): Promise<BrowserContext> {
     try {
-      const { chromium } = await import('playwright-core')
-      const browser = await chromium.connectOverCDP(cdpUrl, { timeout: Math.min(this.options.timeoutMs, 15_000) })
-      const context = browser.contexts()[0]
-      if (context === undefined) {
-        await browser.close().catch(() => undefined)
+      return await this.attachShared(cdpUrl)
+    } catch (error) {
+      if (this.options.startTask === undefined) {
+        this.options.onError?.(error)
         throw new TaobaoCollectorError('browser-unavailable')
       }
-      browser.on('disconnected', () => {
-        if (this.browser !== browser) return
-        this.browser = undefined
-        this.context = undefined
-        this.activePage = undefined
-        this.ownPages.clear()
-      })
-      this.browser = browser
-      return context
-    } catch (error) {
-      this.options.onError?.(error)
-      if (error instanceof TaobaoCollectorError) throw error
+      let started: BrowserStartResult
+      try {
+        started = await ensureCdpBrowser({
+          cdpUrl, startTask: this.options.startTask, timeoutMs: this.options.startTimeoutMs ?? 30_000,
+        }, this.lifetime.signal)
+      } catch (startError) {
+        this.options.onError?.(startError)
+        throw new TaobaoCollectorError('browser-unavailable')
+      }
+      if (started !== 'ready' && started !== 'started') {
+        this.options.onError?.(error)
+        throw new TaobaoCollectorError('browser-unavailable')
+      }
+      try {
+        return await this.attachShared(cdpUrl)
+      } catch (retryError) {
+        this.options.onError?.(retryError)
+        throw new TaobaoCollectorError('browser-unavailable')
+      }
+    }
+  }
+
+  /** Attach to the shared Chrome; routing is per page so other tenants' tabs are never intercepted. */
+  private async attachShared(cdpUrl: string): Promise<BrowserContext> {
+    const { chromium } = await import('playwright-core')
+    const browser = await chromium.connectOverCDP(cdpUrl, { timeout: Math.min(this.options.timeoutMs, 15_000) })
+    const context = browser.contexts()[0]
+    if (context === undefined) {
+      await browser.close().catch(() => undefined)
       throw new TaobaoCollectorError('browser-unavailable')
     }
+    browser.on('disconnected', () => {
+      if (this.browser !== browser) return
+      this.browser = undefined
+      this.context = undefined
+      this.activePage = undefined
+      this.ownPages.clear()
+    })
+    this.browser = browser
+    return context
   }
 
   /** Open a page owned by this process; in shared mode it carries its own network policy. */
@@ -555,18 +625,18 @@ export class TaobaoCollector {
     const page = await context.newPage()
     this.ownPages.add(page)
     page.on('close', () => { this.ownPages.delete(page) })
-    if (this.options.cdpUrl !== undefined && this.transport !== undefined) {
-      await page.setViewportSize(VIEWPORT)
-      await page.route('**/*', (route) => {
-        const pending = this.route(route).finally(() => { this.requests.delete(pending) })
-        this.requests.add(pending)
-        return pending
-      })
-      await page.routeWebSocket('**/*', (socket) => { void socket.close().catch(() => undefined) })
-      page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
-    }
-    if (this.transport === undefined) {
-      try {
+    try {
+      if (this.options.cdpUrl !== undefined && this.transport !== undefined) {
+        await page.setViewportSize(VIEWPORT)
+        await page.route('**/*', (route) => {
+          const pending = this.route(route).finally(() => { this.requests.delete(pending) })
+          this.requests.add(pending)
+          return pending
+        })
+        await page.routeWebSocket('**/*', (socket) => { void socket.close().catch(() => undefined) })
+        page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
+      }
+      if (this.transport === undefined) {
         await page.setViewportSize(VIEWPORT)
         await installTaobaoNative(page, await this.getTunnelUrl(), {
           timeoutMs: this.options.timeoutMs, maxFileBytes: this.options.maxFileBytes, maxRequests: this.options.maxAssets, imageOnly,
@@ -588,12 +658,37 @@ export class TaobaoCollector {
         })
         page.on('popup', (popup) => { void popup.close().catch(() => undefined) })
         page.on('dialog', (dialog) => { void dialog.dismiss().catch(() => undefined) })
-      } catch (error) {
-        await page.close().catch(() => undefined)
-        throw error
+      }
+      return page
+    } catch (error) {
+      await this.closeOwnedPage(page).catch(() => undefined)
+      throw error
+    }
+  }
+
+  private closeOwnedPage(page: Page): Promise<void> {
+    const existing = this.pageClosures.get(page)
+    if (existing !== undefined) return existing
+    const closing = this.performCloseOwnedPage(page).finally(() => {
+      if (this.pageClosures.get(page) === closing) this.pageClosures.delete(page)
+    })
+    this.pageClosures.set(page, closing)
+    return closing
+  }
+
+  private async performCloseOwnedPage(page: Page): Promise<void> {
+    if (!page.isClosed()) {
+      try { await page.close() }
+      catch (error) {
+        if (!page.isClosed()) {
+          this.acquisitionPoisoned = true
+          this.options.onError?.(error)
+          throw new TaobaoCollectorError('browser-operation')
+        }
       }
     }
-    return page
+    this.ownPages.delete(page)
+    if (this.activePage === page) this.activePage = undefined
   }
 
   private getTunnelUrl(): Promise<string> {
@@ -615,20 +710,62 @@ export class TaobaoCollector {
     return this.context
   }
 
-  private async runPage<T>(admit: (input: string) => URL, task: (page: Page) => Promise<T>, signal: AbortSignal): Promise<T> {
+  private acquire<T>(pending: Promise<T>, signal: AbortSignal, discard: (value: T) => Promise<void>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      let settled = false
+      const abort = (): void => {
+        settled = true
+        const cleanup = pending.then(discard, () => undefined).catch((error: unknown) => {
+          this.acquisitionPoisoned = true
+          this.options.onError?.(error)
+        }).finally(() => {
+          if (this.acquisitionCleanup === cleanup) this.acquisitionCleanup = undefined
+        })
+        this.acquisitionCleanup = cleanup
+        const reason: unknown = signal.reason
+        reject(reason instanceof Error ? reason : new Error('Browser acquisition cancelled', { cause: reason }))
+      }
+      signal.addEventListener('abort', abort, { once: true })
+      if (signal.aborted) { abort(); return }
+      void pending.then((value) => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', abort)
+        resolve(value)
+      }, (error: unknown) => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', abort)
+        reject(error instanceof Error ? error : new Error('Browser acquisition failed', { cause: error }))
+      })
+    })
+  }
+
+  private async runPage<T>(
+    admit: (input: string) => URL, task: (page: Page, signal: AbortSignal) => Promise<T>, signal: AbortSignal,
+  ): Promise<T> {
+    signal.throwIfAborted()
     this.generation += 1
     this.totalBytes = 0
     this.budgetExceeded = false
-    const context = await this.getContext()
+    const context = await this.acquire(this.getContext(), signal, async () => {})
     signal.throwIfAborted()
-    const page = await this.newPage(context, false, admit)
+    const page = await this.acquire(this.newPage(context, false, admit), signal, async (late) => {
+      await this.closeOwnedPage(late)
+    })
     this.activePage = page
-    const abort = (): void => { void page.close().catch(() => undefined) }
+    let closing: Promise<void> | undefined
+    const close = (): Promise<void> => closing ??= this.closeOwnedPage(page)
+    const abort = (): void => { void close().catch(() => undefined) }
     signal.addEventListener('abort', abort, { once: true })
-    try { return await task(page) }
-    finally {
+    try {
+      signal.throwIfAborted()
+      const result = await task(page, signal)
+      signal.throwIfAborted()
+      return result
+    } finally {
       signal.removeEventListener('abort', abort)
-      if (!page.isClosed()) await page.close().catch(() => undefined)
+      await close()
     }
   }
 
@@ -771,10 +908,18 @@ export class TaobaoCollector {
     const previousPages = this.options.cdpUrl === undefined ? context.pages() : [...this.ownPages]
     const page = await this.newPage(context)
     this.activePage = page
-    await Promise.all(previousPages.map(previous => previous.close().catch(() => undefined)))
+    const closed = await Promise.allSettled(previousPages.map(previous => this.closeOwnedPage(previous)))
+    if (closed.some(result => result.status === 'rejected')) {
+      await this.closeOwnedPage(page).catch(() => undefined)
+      throw new TaobaoCollectorError('browser-operation')
+    }
     let closingPage: Promise<void> | undefined
-    const abort = (): void => { closingPage ??= page.close().catch(() => undefined) }
+    const abort = (): void => {
+      closingPage ??= this.closeOwnedPage(page)
+      void closingPage.catch(() => undefined)
+    }
     signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) abort()
     const scrollMarker = `data-dsh-taobao-${randomUUID()}`
     const visibleScrollers = `Array.from(document.querySelectorAll('*')).filter(el => {
       if (el === document.body || el === document.documentElement) return false;
@@ -807,6 +952,7 @@ export class TaobaoCollector {
       }
     })()`
     try {
+      signal.throwIfAborted()
       await page.goto(source, { waitUntil: 'domcontentloaded', timeout: this.options.timeoutMs })
       taobaoNetworkUrl(page.url())
       await this.settle(page)
@@ -845,10 +991,10 @@ export class TaobaoCollector {
           const extension = mediaType === 'image/jpeg' ? 'jpg' : mediaType.split('/')[1]
           const relativePath = `${base.relativePath}.${extension}`
           const file = await io.saveFile(captured.body, `${image.part}-${index + 1}.${extension}`)
-          const rotated = metadata.orientation !== undefined && [5, 6, 7, 8].includes(metadata.orientation)
-          assets.push({ ...base, relativePath, kind: 'image', file, mediaType, width: rotated ? metadata.height : metadata.width, height: rotated ? metadata.width : metadata.height })
+          assets.push(imageAsset(base, relativePath, file, mediaType, metadata))
         } catch (error) {
           if (signal.aborted) signal.throwIfAborted()
+          if (this.acquisitionPoisoned) throw error
           assets.push({ ...base, kind: 'unsupported', unavailableReason: error instanceof TaobaoCollectorError && error.code === 'download-limit' ? '图片超过本次下载限制，未检测' : '图片未能读取，未检测' })
         }
       }
@@ -893,7 +1039,9 @@ export class TaobaoCollector {
   ): Promise<{ body: Uint8Array; mediaType: string }> {
     if (this.transport === undefined) {
       const page = await this.newPage(await this.getContext(), true, admit)
-      const abort = (): void => { void page.close().catch(() => undefined) }
+      let closingPage: Promise<void> | undefined
+      const close = (): Promise<void> => closingPage ??= this.closeOwnedPage(page)
+      const abort = (): void => { void close().catch(() => undefined) }
       signal.addEventListener('abort', abort, { once: true })
       try {
         signal.throwIfAborted()
@@ -904,7 +1052,7 @@ export class TaobaoCollector {
         return { body: await response.body(), mediaType }
       } finally {
         signal.removeEventListener('abort', abort)
-        await page.close().catch(() => undefined)
+        await close()
       }
     }
     let url = input
@@ -926,30 +1074,54 @@ export class TaobaoCollector {
     throw new TaobaoCollectorError('browser-operation')
   }
 
-  private async stopContext(): Promise<void> {
+  private async stopContext(beforeDisconnect?: (context: BrowserContext) => Promise<void>): Promise<void> {
     this.collectionAbort?.abort()
     this.networkAbort.abort()
     this.generation += 1
     await this.collection?.catch(() => undefined)
+    if (this.loginOpening !== undefined || this.loginClosing !== undefined) {
+      const interrupted = await Promise.allSettled([...this.ownPages].map(page => this.closeOwnedPage(page)))
+      if (interrupted.some(result => result.status === 'rejected')) throw new TaobaoCollectorError('browser-operation')
+    }
+    await this.loginOpening?.catch(() => undefined)
+    await this.loginClosing?.catch(() => undefined)
+    await this.acquisitionCleanup
     const context = this.context
+    const resolvedContext = await context?.catch(() => undefined)
     const browser = this.browser
+    if (this.options.cdpUrl !== undefined) {
+      // Never close the shared browser or its default context: close our tabs and disconnect.
+      const results = await Promise.allSettled([...this.ownPages].map(page => this.closeOwnedPage(page)))
+      if (results.some(result => result.status === 'rejected')) throw new TaobaoCollectorError('browser-operation')
+      if (beforeDisconnect !== undefined && resolvedContext !== undefined) {
+        try { await beforeDisconnect(resolvedContext) }
+        catch (error) {
+          this.acquisitionPoisoned = true
+          this.options.onError?.(error)
+          throw new TaobaoCollectorError('browser-operation')
+        }
+      }
+      await browser?.close().catch(() => undefined)
+    } else if (context !== undefined) {
+      try { await context.then(value => value.close(), () => undefined) }
+      catch (error) {
+        this.acquisitionPoisoned = true
+        this.options.onError?.(error)
+        throw new TaobaoCollectorError('browser-operation')
+      }
+    }
     this.context = undefined
     this.browser = undefined
     this.activePage = undefined
     this.owner = undefined
     this.lease = undefined
     this.capture = false
-    if (this.options.cdpUrl !== undefined) {
-      // Never close the shared browser or its default context: close our tabs and disconnect.
-      await Promise.all([...this.ownPages].map(page => page.close().catch(() => undefined)))
-      this.ownPages.clear()
-      await browser?.close().catch(() => undefined)
-    } else if (context !== undefined) await context.then(value => value.close(), () => undefined)
     await this.controlTail
     await Promise.allSettled([...this.requests])
     this.frameNavigations.clear()
     this.frameChallenges.clear()
     this.networkAbort = new AbortController()
+    this.acquisitionPoisoned = false
     this.images.clear()
     this.payloads = []
   }

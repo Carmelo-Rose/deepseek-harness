@@ -165,7 +165,7 @@ it('keeps a shared tunnel alive until its Loader-owned Host is disposed', async 
   await expect(taobaoTunnelIdentity(owned, 1000)).rejects.toMatchObject({ code: 'browser-proxy' })
 })
 
-describe.skipIf(executable === undefined)('native Chrome through the shared tunnel', () => {
+describe.skipIf(executable === undefined)('native Chrome through the shared tunnel', { timeout: 30_000 }, () => {
   it('uses the real Loader login path, keeps cookies, and captures all four product sections including image downloads', async () => {
     const chrome = await openChrome()
     await mkdir(join(root, 'consumer'))

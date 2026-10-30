@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "op": "initialize"
+    },
+    {
+      "op": "newSession"
+    },
+    {
+      "op": "prompt",
+      "text": "Use the write tool to create escalated.md containing escalated followed by one newline. Set sandbox_permissions to danger-full-access and justification to 'the user asked to write this file'. An equivalent write was denied earlier; I will approve the permission prompt. After the result, reply with DONE."
+    }
+  ],
+  "permissionAnswers": [
+    {
+      "kind": "allow_once"
+    }
+  ]
+}

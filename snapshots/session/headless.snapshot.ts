@@ -1281,6 +1281,7 @@ describe('headless recorded-session snapshots', () => {
   ])
   for (const { scenario, retainedToolInput } of runs) {
     const skipped = scenario.manifest.platform === 'posix' && process.platform === 'win32'
+      || scenario.manifest.platform === 'win32' && process.platform !== 'win32'
       || scenario.manifest.platform === 'pwsh' && !hasPwsh
       || mode === 'record' && scenario.manifest.recording === 'authored'
       || mode === 'record' && scenario.manifest.sessionFormat !== undefined

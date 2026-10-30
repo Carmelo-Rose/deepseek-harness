@@ -9,8 +9,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { imageAddress } from './report-resource.ts'
-import { assetPosition, checklist, coverageLine, hasUncheckedMaterial, isRecordPlaceholder, productUrl, sortProducts, unattributedNotes, uncheckedNotes, type ChecklistResult } from './report-view.ts'
+import { assetPosition, checklist, coverageLine, coverageNotes, hasUncheckedMaterial, isCurrentFinding, isLegacyReport, isRecordPlaceholder, productUrl, skippedBrandImages, sortProducts, unattributedNotes, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
+import { MasterPicker } from './MasterPicker.tsx'
 import css from './compliance.module.css'
 
 /** Report callbacks supplied at the registration site. */
@@ -38,9 +39,9 @@ interface ProductView {
   readonly findings: readonly ComplianceFinding[]
   readonly fixes: readonly ComplianceFinding[]
   readonly confirmations: readonly ComplianceFinding[]
-  readonly notes: readonly string[]
   readonly fragments: readonly string[]
   readonly unchecked: boolean
+  readonly legacy: boolean
   readonly paused: 'interrupted' | 'cancelled' | undefined
 }
 
@@ -67,6 +68,7 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
   const mutation = useRef(false)
   const [loginOpen, setLoginOpen] = useState(false)
   const [preview, setPreview] = useState<ComplianceAssetId | null>(null)
+  const [masterProduct, setMasterProduct] = useState<ComplianceProductId | null>(null)
   const [notice, setNotice] = useState<{ seq: number; text: string } | null>(null)
   const [filterChoice, setFilterChoice] = useState<{ navigation: string; value: ProductFilter } | null>(null)
   const [productChoice, setProductChoice] = useState<{ navigation: string; id: ComplianceProductId } | null>(null)
@@ -106,7 +108,8 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
   const finished = report.products.filter(product => product.state === 'completed').length
   const navigation = `${navigationRevision ?? 'none'}:${selectedProductId ?? ''}:${selectedFindingId ?? ''}`
   const filter = filterChoice?.navigation === navigation ? filterChoice.value : 'all'
-  const products = sortProducts(report.products).map(product => productView(product, report.state))
+  const legacy = isLegacyReport(report.rulesVersion)
+  const products = sortProducts(report.products).map(product => productView(product, report.state, legacy))
   const visible = products.filter(product => matchesFilter(product, filter))
   const requestedProduct = productChoice?.navigation === navigation ? productChoice.id : selectedProductId
   const selected = visible.find(view => view.product.id === requestedProduct) ?? visible[0]
@@ -166,12 +169,16 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
         onResume={() => { if (selected !== undefined) resume(selected.product.id) }}
         onLogin={() => { setLoginOpen(true) }}
         onSelectFinding={chooseFinding}
+        onChooseMaster={() => { if (selected !== undefined) setMasterProduct(selected.product.id) }}
         onAsk={() => { if (selected !== undefined) ask(selected.product) }} t={t} />
       <EvidenceInspector view={selected} finding={selectedFinding} onPreview={setPreview} t={t} />
     </div>
     {notice !== null && <Toast key={notice.seq} text={notice.text} onDone={() => { setNotice(null) }} />}
     {preview !== null && <EvidenceImage sessionId={sessionId} reportId={reportId} assetId={preview} useResource={useResource}
       onClose={() => { setPreview(null) }} t={t} />}
+    {masterProduct !== null && <MasterPicker key={masterProduct} sessionId={sessionId} reportId={reportId}
+      productId={masterProduct} api={api} t={t} onClose={() => { setMasterProduct(null) }}
+      onSaved={() => { setMasterProduct(null); refresh() }} />}
     {loginOpen && <BrowserLogin sessionId={sessionId} api={api} t={t} onDone={(account) => {
       setLoginOpen(false)
       if (account?.state === 'logged-in') resume()
@@ -180,14 +187,14 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
 }
 
 /** Project one product into the queue and the fixed inspection sheet. */
-function productView(product: ComplianceProduct, state: ComplianceReport['state']): ProductView {
-  const rows = checklist(product)
-  const findings = product.findings.filter(finding => finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
+function productView(product: ComplianceProduct, state: ComplianceReport['state'], legacy: boolean): ProductView {
+  const rows = checklist(product, legacy)
+  const findings = product.findings.filter(finding => isCurrentFinding(finding) && finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
   const fixes = findings.filter(finding => finding.status === 'issue')
   const confirmations = findings.filter(finding => finding.status !== 'issue')
   return {
-    product, rows, fixes, confirmations, findings: [...fixes, ...confirmations], notes: uncheckedNotes(product),
-    fragments: unattributedNotes(product), unchecked: hasUncheckedMaterial(product),
+    product, rows, fixes, confirmations, findings: [...fixes, ...confirmations],
+    fragments: unattributedNotes(product), unchecked: legacy || hasUncheckedMaterial(product), legacy,
     paused: (state === 'interrupted' || state === 'cancelled') && (product.state === 'running' || product.state === 'queued') ? state : undefined,
   }
 }
@@ -230,32 +237,37 @@ function ProductOption({ view, selected, onSelect, onKeyDown, t }: Copy & {
       {image === undefined ? <span className={css.thumbEmpty} /> : <EvidenceThumbImage asset={image} />}
     </span>
     <span className={css.productOptionCopy}><span className={css.productName}>{view.product.name}</span>
-      <Verdict product={view.product} paused={view.paused} fixes={view.fixes.length} confirm={view.confirmations.length} t={t} /></span>
+      <Verdict product={view.product} paused={view.paused} fixes={view.fixes.length}
+        confirm={view.confirmations.length} unchecked={view.unchecked} t={t} /></span>
   </button>
 }
 
 /** The selected product and its grouped findings; evidence remains in the adjacent pane. */
-function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, onSelectFinding, onAsk, t }: Copy & {
+function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, onSelectFinding, onChooseMaster, onAsk, t }: Copy & {
   readonly view: ProductView | undefined
   readonly selectedFinding: ComplianceFinding | undefined
   readonly pending: boolean
   readonly onResume: () => void
   readonly onLogin: () => void
   readonly onSelectFinding: (finding: ComplianceFinding) => void
+  readonly onChooseMaster: () => void
   readonly onAsk: () => void
 }) {
   if (view === undefined) return <section className={css.productPanel} aria-label={t('selectedProduct')}><p className={css.empty}>{t('noFilteredProducts')}</p></section>
-  const { product, rows, fixes, confirmations, notes, fragments } = view
+  const { product, rows, fixes, confirmations, fragments } = view
   const covered = coverageLine(product, t)
+  const skipped = skippedBrandImages(product, t)
   const source = productUrl(product.sourceUrl)
   const records = rows.filter(row => row.status === 'record')
   const ok = rows.filter(row => row.status === 'ok')
   const unchecked = rows.filter(row => row.status === 'unchecked')
-  const incomplete = hasUncheckedMaterial(product)
+  const incomplete = view.unchecked
+  const missingNotes = coverageNotes(product, t)
   return <section className={css.productPanel} aria-label={t('selectedProduct')}>
     <header className={css.productHeader}>
       <div><h3>{product.name}</h3>{source !== undefined && <a href={source} target="_blank" rel="noreferrer">{t('source')}</a>}</div>
-      <Verdict product={product} paused={view.paused} fixes={fixes.length} confirm={confirmations.length} t={t} />
+      <Verdict product={product} paused={view.paused} fixes={fixes.length} confirm={confirmations.length}
+        unchecked={view.unchecked} t={t} />
     </header>
     {product.state === 'failed' && <div className={css.failure} role="alert">
       <p><strong>{t('failedTitle')}</strong>{product.error ?? t('cardFailedUnknown')}</p>
@@ -269,7 +281,12 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
       {product.retryable === true && <Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button>}</div>}
     {view.paused === undefined && (product.state === 'queued' || product.state === 'running') && <p className={css.hint} role="status">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</p>}
     {product.state === 'completed' && covered !== '' && <p className={css.hint}>{t('coveredLine', { parts: covered })}</p>}
+    {product.state === 'completed' && skipped.length > 0 && <p className={css.hint}>{t('skippedBrandLine', { images: skipped.join(t('listSeparator')) })}</p>}
+    {!view.legacy && product.masterRecord !== undefined && <MasterEvidence record={product.masterRecord} t={t} />}
+    {view.legacy && <p className={css.coverageWarning}>{t('legacyReport')}</p>}
     {incomplete && <p className={css.coverageWarning}>{t('incompleteCoverage')}</p>}
+    {(product.state === 'completed' || product.state === 'failed') && incomplete && <div className={css.uncheckedNotes}>
+      <strong>{t('uncheckedTitle')}</strong><ul>{missingNotes.map(note => <li key={note}>{note}</li>)}</ul></div>}
     {product.state === 'completed' && product.retryable === true
       && <div className={css.productActions}><Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button></div>}
     <MenuSurface compact className={css.problemList} role="listbox" aria-label={t('problemList')}>
@@ -284,17 +301,34 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
         <ul className={css.sheet} aria-label={t('sheetTitle')}>{records.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></section>}
       {ok.length > 0 && <details className={css.quietRows}><summary>{t('otherRowsOk', { count: ok.length })}</summary>
         <ul className={css.sheet}>{ok.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details>}
-      <ul className={css.sheet}><li data-row="out"><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t('rowOutOfScope')}</span>
-        <span className={css.rowResult}>{t('outOfScope')}</span></li></ul>
+
     </>}
-    {unchecked.length > 0 && <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
-      <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details>}
-    {(product.state === 'completed' || product.state === 'failed') && notes.length > 0 && <div className={css.uncheckedNotes}>
-      <strong>{t('uncheckedTitle')}</strong><ul>{notes.map(note => <li key={note}>{note}</li>)}</ul></div>}
+    {unchecked.length > 0 && <><p className={css.hint}>{t('uncheckedRowsExplanation')}</p>
+      <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
+        <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details></>}
     {product.state === 'completed' && fragments.length > 0 && <details className={css.quietRows}><summary>{t('fragmentsSummary', { count: fragments.length })}</summary>
       <ul className={css.uncheckedNotes}>{fragments.map(note => <li key={note}>{note}</li>)}</ul></details>}
-    <div className={css.productActions}>{product.state === 'completed' && <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button>}</div>
+    <div className={css.productActions}>{product.state === 'completed' && <>
+      {!view.legacy && <Button size="sm" disabled={pending} onClick={onChooseMaster}>{t('masterChoose')}</Button>}
+      <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button></>}</div>
   </section>
+}
+
+/** Display the exact workbook row retained with this product. */
+function MasterEvidence({ record, t }: Copy & { readonly record: NonNullable<ComplianceProduct['masterRecord']> }) {
+  const entries = [
+    { label: t('masterLocation'), value: t('masterLocationValue', { sheet: record.sheet, row: record.row }) },
+    { label: t('masterCode'), value: record.code },
+    { label: t('masterName'), value: record.name },
+    { label: t('masterComposition'), value: record.composition },
+    { label: t('masterSize'), value: record.size },
+    { label: t('masterApprovalLabel'), value: t(`masterApproval.${record.approval}`) },
+  ]
+  return <details className={css.quietRows} open><summary>{t('masterEvidence')}</summary>
+    <ul className={css.sheet}>{entries.map(entry => <li key={entry.label}>
+      <span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{entry.label}</span>
+      <span className={css.rowResult}>{entry.value.trim() === '' ? t('masterEmpty') : entry.value}</span>
+    </li>)}</ul></details>
 }
 
 /** One judgment group in the selectable problem list. */
@@ -332,23 +366,23 @@ function findingRowName(rows: readonly ChecklistResult[], finding: ComplianceFin
 /** A non-observation row remains readable but does not select evidence. */
 function NeutralRow({ result, t }: Copy & { readonly result: ChecklistResult }) {
   return <li data-row={result.status}><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(result.row.key)}</span>
-    <span className={css.rowResult}>{result.status === 'ok' ? t('rowOk') : result.status === 'record'
-      ? t(result.row.key === 'row.price' ? 'rowRecordPrice' : 'rowRecordApproval') : t('status.unchecked')}</span></li>
+    <span className={css.rowResult}>{result.status === 'ok' ? t('rowOk') : t('rowIncomplete')}</span></li>
 }
 
 /** The one-line conclusion beside a product name. */
-function Verdict({ product, paused, fixes, confirm, t }: Copy & {
+function Verdict({ product, paused, fixes, confirm, unchecked, t }: Copy & {
   readonly product: ComplianceProduct
   readonly paused?: 'interrupted' | 'cancelled' | undefined
   readonly fixes: number
   readonly confirm: number
+  readonly unchecked: boolean
 }) {
   if (paused !== undefined) return <span className={css.verdict} data-verdict="pending">{t(`state.${paused}`)}</span>
   if (product.state === 'failed') return <span className={css.verdict} data-verdict="failed">{t('verdictFailed')}</span>
   if (product.state === 'awaiting-user') return <span className={css.verdict} data-verdict="confirm">{t('verdictLogin')}</span>
   if (product.state === 'cancelled') return <span className={css.verdict} data-verdict="pending">{t('state.cancelled')}</span>
   if (product.state !== 'completed') return <span className={css.verdict} data-verdict="pending">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</span>
-  if (fixes === 0 && confirm === 0) return <span className={css.verdict} data-verdict={hasUncheckedMaterial(product) ? 'pending' : 'ok'}>{t(hasUncheckedMaterial(product) ? 'verdictUnchecked' : 'verdictClean')}</span>
+  if (fixes === 0 && confirm === 0) return <span className={css.verdict} data-verdict={unchecked ? 'pending' : 'ok'}>{t(unchecked ? 'verdictUnchecked' : 'verdictClean')}</span>
   return <span className={css.verdict} data-verdict={fixes > 0 ? 'fix' : 'confirm'}>
     {[fixes > 0 ? t('verdictFix', { count: fixes }) : '', confirm > 0 ? t('verdictConfirm', { count: confirm }) : ''].filter(Boolean).join(t('listSeparator'))}
   </span>
@@ -367,7 +401,7 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
   return <aside className={css.evidencePanel} aria-label={t('problemDetails')}>
     <header className={css.paneHeader}><h3>{t('problemDetails')}</h3></header>
     {view === undefined ? <p className={css.empty}>{t('noFilteredProducts')}</p>
-      : finding === undefined ? <p className={css.empty}>{view.product.state === 'completed' ? t('noFindings') : t('pendingResults')}</p> : <>
+      : finding === undefined ? <p className={css.empty}>{view.product.state === 'completed' ? t(view.unchecked ? 'coverageUnavailable' : 'noFindings') : t('pendingResults')}</p> : <>
         <div className={css.evidenceHeading}><p>{t('detailRule', { rule: findingRowName(view.rows, finding, t) })}</p>
           <span className={css.badge} data-status={finding.status === 'issue' ? 'issue' : 'confirm'}>{t(finding.status === 'issue' ? 'statusFix' : 'statusConfirm')}</span></div>
         <p className={css.evidenceSummary}>{t('findingSummary', { text: finding.summary })}</p>
