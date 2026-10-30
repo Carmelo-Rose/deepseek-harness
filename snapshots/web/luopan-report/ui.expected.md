@@ -7,6 +7,7 @@
   - tablist:
     - tab "对话" [selected]
     - tab "轨迹"
+  - button "更多会话视图"
 - strong: 大盘异动
 - time: 批次冻结 · 2026-09-22 {{clock}} · 北京时间
 - paragraph: 3 条异动 · 覆盖 4 个二级类目
@@ -24,9 +25,9 @@
 - button "查看完整报告"
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话"
 - button "添加"
-- button "访问模式，当前：工作区内修改": 工作区内修改
 - button "打开生成图片模式": 图片生成
 - button "打开图片反推": 图片反推
 - button "打开视频反推": 视频反推
+- button "更多"
 - button "选择模型，当前 DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "发送消息" [disabled]
