@@ -9,7 +9,7 @@ English | [中文](2026-10-23-prompt-tool-features.zh.md)
 
 ## Summary
 
-Records a prompt-local tool feature in user-source metadata and admits a user-source variant for same-process feature producers, following the action-card status acknowledgement on the same roots. The fork first recorded this transition on 2026-10-15; the official 0.2.1-rc.3 merge re-records it after the upstream record.
+Records a prompt-local tool feature in user-source metadata and admits a user-source variant for same-process feature producers, following the LiveShare share-viewer principal acknowledgement on the same roots. The fork first recorded this transition on 2026-10-15; the official 0.2.1-rc.3 merge re-records it after the upstream record.
 
 ## Table of Contents
 
@@ -27,20 +27,20 @@ id: 2026-10-23-prompt-tool-features
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-10-22-action-card-status"
-    after: "99903e4b6aaee0243ec3f1f8b423740eec01ab31e847bfe0f5a0e393c543ceb7"
+    previous: "2026-10-13-liveshare-share-viewer-principal"
+    after: "dac14dbce10b0e76c205ff5641376f2a342e6a7022b96bc0066c3bc880bf23d1"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-10-22-action-card-status"
-    after: "51776b2b0a246acf327f6d9cd0b13d02c0a4bbe5ab518107b868b4539c64abf4"
+    previous: "2026-10-13-liveshare-share-viewer-principal"
+    after: "7ec75571aa08c9133513c5bd582dc5d547cc99c777af8dff902b0d7982c4aac7"
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-10-22-action-card-status"
-    after: "8c9558f158ac999889a29951aedc336cc6d5650bb08292bba1c576dd39ef9cd4"
+    previous: "2026-10-13-liveshare-share-viewer-principal"
+    after: "b3f5850552d9838a261996855241cb0762e721b243a6b67d8aa4704bca89c5fc"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-10-22-action-card-status"
-    after: "fcf8b528d6aae6abc4f771c695c6f12c14dcde726f62252bb1c9a28aab9b4c53"
+    previous: "2026-10-13-liveshare-share-viewer-principal"
+    after: "0915e24b09f6860566d489681c7a0d0c96d2ad20955f446459e2b17622d3f4ec"
     decision: same-version
 ```
 

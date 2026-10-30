@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ui-conversation` 拥有与 target 无关的 Conversation 组装和共享浏览器 shell。它消费 Session Controller 的 `SessionEventLikeEntry` 流，通过 `ctx.uiConversation` 暴露不依赖 React 的注册表和按 Session 管理的 binding，并通过 `ctx.uiSession` 提供 `useConversation`、`useInput` 与 `inputActions` 标准 props。它还拥有按 Session 管理的图片 URL 缓存：根据 `ImageAttachmentRef` 与 `ImageDisplayVariant` 解析经过 Gateway 授权的浏览器 URL，并在 Session binding 释放时一并清理；不同 Conversation target 对同一引用和版本共享一次 `session.attachment` 读取。`ctx.uiConversation.imageUrl(sessionId, attachment, variant)` 与 `messageImageLoader(sessionId)` 为 target props 提供解析和缓存读取操作。`ctx.conversation.composerToolChip(sessionId)` 为 composer-tool 条目提供按 Session 管理的焦点和共享工具名册。Chat 等具体 target 属于独立包，各自注册 Definition、快照构建器、View 和渲染器。
+`ui-conversation` 拥有与 target 无关的 Conversation 组装和共享浏览器 shell。它消费 Session Controller 的 `SessionEventLikeEntry` 流，通过 `ctx.uiConversation` 暴露不依赖 React 的注册表和按 Session 管理的 binding，并通过 `ctx.uiSession` 提供 `useConversation`、`useInput` 与 `inputActions` 标准 props。它还拥有按 Session 管理的图片 URL 缓存：根据 `ImageAttachmentRef` 与 `ImageDisplayVariant` 解析经过 Gateway 授权的浏览器 URL，并在 Session binding 释放时一并清理；不同 Conversation target 对同一引用和版本共享一次 `session.attachment` 读取。`ctx.uiConversation.imageUrl(sessionId, attachment, variant)` 与 `messageImageLoader(sessionId)` 为 target props 提供解析和缓存读取。`ctx.conversation.composerToolChip(sessionId)` 为 composer-tool 条目提供按 Session 管理的焦点和共享工具名册。Chat 等 target 是独立包，自带 Definition、快照构建器、View 和渲染器。
 
 ## 目录
 

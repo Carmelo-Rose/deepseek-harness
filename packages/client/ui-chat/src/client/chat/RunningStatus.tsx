@@ -28,7 +28,9 @@ interface RunningStatusProps {
  * @returns the blue running indicator; mount while the Session is running, or holding its slot hidden until the
  * Turn's actions row replaces it.
  */
-export const RunningStatus = memo(function RunningStatus({ startTime, awaitingModelSince, paused, holding = false, t }: RunningStatusProps) {
+export const RunningStatus = memo(function RunningStatus({
+  startTime, awaitingModelSince, paused, holding = false, t,
+}: RunningStatusProps) {
   const [now, setNow] = useState(Date.now)
   const clockStart = startTime ?? awaitingModelSince
   useEffect(() => {
