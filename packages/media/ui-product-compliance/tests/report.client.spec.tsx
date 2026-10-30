@@ -369,6 +369,38 @@ describe('inspection sheet', () => {
     expect(detail?.textContent).not.toContain('FIRST')
   })
 
+  it('shows the selected finding image in the product pane and keeps text-only evidence distinct', () => {
+    const source = richProduct()
+    const product = { ...source, findings: source.findings.map(finding => finding.id === 'nowhere'
+      ? { ...finding, evidence: { ...finding.evidence, quote: '文字证据' } } : finding) }
+    const value: ComplianceReport = { ...report, products: [product] }
+    function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
+    function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
+      const image = address === imageAddress([SESSION, REPORT], ASSET)
+        ? { src: 'blob:first-image', name: 'a.png' }
+        : address === imageAddress([SESSION, REPORT], SECOND_ASSET)
+          ? { src: 'blob:second-image', name: 'b.png' } : undefined
+      return { status: 'live', value: address.includes('product-compliance-asset') ? image : value, failure: undefined }
+    }
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+
+    const preview = () => currentProduct().getByRole('button', { name: '查看原图' })
+    expect(preview().querySelector('img')?.getAttribute('src')).toBe('blob:first-image')
+    fireEvent.click(within(screen.getByRole('listbox', { name: '问题列表' })).getByRole('option', { name: /品牌二/ }))
+    expect(preview().querySelector('img')?.getAttribute('src')).toBe('blob:second-image')
+    fireEvent.click(preview())
+    expect(screen.getByRole('img', { name: 'b.png' }).getAttribute('src')).toBe('blob:second-image')
+    fireEvent.click(screen.getByRole('button', { name: '关闭原图' }))
+
+    fireEvent.click(within(screen.getByRole('listbox', { name: '问题列表' })).getByRole('option', { name: /无图位置/ }))
+    expect(currentProduct().queryByRole('button', { name: '查看原图' })).toBeNull()
+    const details = within(screen.getByRole('complementary', { name: '问题详情' }))
+    expect(details.getByText(t('noImageEvidence'))).toBeTruthy()
+    expect(details.getByText(/商品资料/)).toBeTruthy()
+    expect(details.getByText('文字证据')).toBeTruthy()
+  })
+
   it('selects the finding named by the conversation card', () => {
     const { useResource } = reportReader(report)
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} selectedProductId={PRODUCT}
@@ -387,15 +419,13 @@ describe('inspection sheet', () => {
     expect(currentProduct().getByText('1 处要改 · 1 处需确认')).toBeTruthy()
     expect(screen.queryByText(/^已读取素材：/)).toBeNull()
     expect(screen.getByText('发现其他品牌信息')).toBeTruthy()
-    expect(screen.getByText('主图第 1 张')).toBeTruthy()
+    expect(currentProduct().getAllByText('主图第 1 张').length).toBeGreaterThan(0)
     expect(screen.getByText('OTHER')).toBeTruthy()
     expect(screen.getByText('改法：核实并移除无关品牌')).toBeTruthy()
     expect(screen.getByRole('button', { name: '查看原图' })).toBeTruthy()
-    const other = screen.getByText('他牌信息').closest('li')
-    expect(other).toBeTruthy()
-    const infringement = screen.getByText('侵权').closest('li')
-    expect(infringement?.textContent).toContain('需要授权依据')
-    fireEvent.click(within(infringement as HTMLElement).getByRole('option'))
+    const findings = within(screen.getByRole('listbox', { name: '问题列表' }))
+    expect(findings.getByRole('option', { name: /发现其他品牌信息/ })).toBeTruthy()
+    fireEvent.click(findings.getByRole('option', { name: /需要授权依据/ }))
     expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('补充授权证明')
     expect(screen.queryByText('价格（破价）')).toBeNull()
     expect(screen.queryByText('审核状态（未获准上架）')).toBeNull()
@@ -543,7 +573,7 @@ describe('inspection sheet', () => {
     const { useResource } = reportReader(productWith([...report.products[0]!.findings, extra, unchecked]))
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(screen.getByText('其他').closest('li')?.textContent).toContain('未来规则问题')
+    expect(within(screen.getByRole('listbox', { name: '问题列表' })).getByRole('option', { name: /未来规则问题/ })).toBeTruthy()
     expect(screen.getByText('没检查到的内容')).toBeTruthy()
     expect(screen.getByText('SKU未检测')).toBeTruthy()
     expect(otherFindings({ ...report.products[0]!, findings: [extra, unchecked] })).toEqual([extra])
@@ -780,7 +810,7 @@ describe('inspection sheet', () => {
     const { useResource } = reportReader({ ...report, products: [product] })
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
-    expect(screen.getAllByText('人物图（右下角 AI生成 水印）').length).toBeGreaterThan(0)
+    expect(within(screen.getByRole('complementary', { name: '问题详情' })).getByText(/人物图（右下角 AI生成 水印）/)).toBeTruthy()
     expect(screen.queryByText('模特（授权 / AI 证明）')).toBeNull()
     expect(screen.getByText('改法：在图片右下角标注“AI生成”')).toBeTruthy()
   })
@@ -1101,6 +1131,14 @@ describe('retained workbook evidence', () => {
     const { useResource } = reportReader({ ...report, products: [product] })
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn()} useResource={useResource} t={t} />)
+    const information = screen.getByText(t('productInformation'))
+    expect(information.closest('details')?.open).toBe(false)
+    fireEvent.click(information)
+    expect(information.closest('details')?.open).toBe(true)
+    const workbook = screen.getByText(t('masterEvidence'))
+    expect(workbook.closest('details')?.open).toBe(false)
+    fireEvent.click(workbook)
+    expect(workbook.closest('details')?.open).toBe(true)
     expect(screen.getByText('2026秋冬款 · 第 58 行')).toBeTruthy()
     expect(screen.getByText('62608275')).toBeTruthy()
     expect(screen.getByText('100%棉')).toBeTruthy()
