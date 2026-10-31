@@ -164,7 +164,17 @@ describe('runProfile with an application-owned profile', () => {
       expect(rows.find(row => row.id === 'target')?.config).toEqual({ overlay: true, priority: 'overlay' })
       expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBe(true)
       expect(ctx.profileContext).toMatchObject({ dir: home, patchPath: profilePatch, installAnchor: runtime.installAnchor })
-      await shutdown.shutdown(0)
+      const started = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      ctx.on('app-boot/before-shutdown', async () => { started.resolve(undefined); await release.promise })
+      const closing = shutdown.shutdown(0)
+      try {
+        expect(await Promise.race([started.promise.then(() => true), closing.then(() => false)])).toBe(true)
+        expect(dispose).not.toHaveBeenCalled()
+      } finally {
+        release.resolve(undefined)
+        await closing
+      }
       expect(dispose).toHaveBeenCalledOnce()
       expect(disposeProxy).toHaveBeenCalledOnce()
     } finally {

@@ -524,6 +524,40 @@ export function pluginRecordOf(event: SessionEvent): PluginRecord | undefined {
  */
 export class Session {
   private log: SessionEvent[] = []
+  private readonly disposalTasks = new Set<() => Promise<void>>()
+  private disposalStarted = false
+  private disposalDrain?: Promise<void>
+
+  /**
+   * Register work that must stop before the session write handle closes.
+   * @param stop - stop and await one admitted operation.
+   * @returns a function that removes the completed operation.
+   * @throws if session disposal has begun.
+   */
+  registerDisposalTask(stop: () => Promise<void>): () => void {
+    if (this.disposalStarted) throw new Error(`session "${this.id}" is disposing`)
+    this.disposalTasks.add(stop)
+    return () => { this.disposalTasks.delete(stop) }
+  }
+
+  /**
+   * Stop and await registered work before closing the session's write handle.
+   * @returns a shared promise that rejects after all tasks settle if one fails, or undefined when no work is registered.
+   */
+  prepareDisposal(): Promise<void> | undefined {
+    if (this.disposalStarted) return this.disposalDrain
+    this.disposalStarted = true
+    if (this.disposalTasks.size === 0) return undefined
+    this.disposalDrain = Promise.resolve().then(async () => {
+      const results = await Promise.allSettled([...this.disposalTasks].map(async stop => stop()))
+      const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+      if (failures.length > 0) {
+        const reasons: unknown[] = failures.map((failure): unknown => failure.reason)
+        throw new AggregateError(reasons, `session "${this.id}" work disposal failed`)
+      }
+    })
+    return this.disposalDrain
+  }
   /** Single incremental owner of surface acceptance and projection state. */
   private readonly surfaceManager: SurfaceManager
 
@@ -1130,8 +1164,16 @@ export class SessionStore extends Service {
     // (the generator effect disposes already-yielded disposers on a throw)
     // instead of leaking the store entry and its publication hooks.
     this.ctx.effect(function* (this: SessionStore) {
-      yield this.enter(session)
+      const detach = this.enter(session)
+      let announced = false
+      yield () => {
+        if (!announced) { detach(); return }
+        const draining = session.prepareDisposal()
+        if (draining === undefined) { detach(); return }
+        return draining.finally(detach)
+      }
       this.announce(session)
+      announced = true
     }.bind(this), 'sessions.create()')
     return session
   }

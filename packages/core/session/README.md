@@ -39,6 +39,8 @@ ctx.sessions.get(sessionId)      // the live session
 ctx.sessions.list()              // every live session, in creation order
 ```
 
+Session-bound background work registers a stop-and-wait callback with `session.registerDisposalTask()`, and unregisters it after completion. `session.prepareDisposal()` rejects new registrations and waits for all registered callbacks; `sessions.create()` and the agent lifecycle call it before detaching or closing the write handle. Owners using `enter()` directly must call it before their own detach.
+
 ### Append and derive
 
 `session.append(type, data, opts?)` commits one typed event. It rejects read-only instances before reading payload fields, snapshots and freezes valid JSON, then rechecks write permission before committing and notifying observers. `session.deriveMessages()` projects the log into the `Message[]` the model sees, incrementally and cached:

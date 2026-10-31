@@ -56,7 +56,8 @@
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-entitlement-policy": "workspace:*",
     "@deepseek-ai/dsh-session-projection": "workspace:*",
-    "@deepseek-ai/dsh-grsai-model-status": "workspace:*"
+    "@deepseek-ai/dsh-grsai-model-status": "workspace:*",
+    "@deepseek-ai/dsh-app-boot": "workspace:*"
   },
   "dependencies": {
     "sharp": "^0.35.3",
@@ -76,6 +77,14 @@
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-entitlement-policy": "workspace:*",
     "@deepseek-ai/dsh-session-projection": "workspace:*",
-    "@deepseek-ai/dsh-grsai-model-status": "workspace:*"
+    "@deepseek-ai/dsh-grsai-model-status": "workspace:*",
+    "@deepseek-ai/dsh-agent": "workspace:*",
+    "@deepseek-ai/dsh-agent-loop": "workspace:*",
+    "@deepseek-ai/dsh-llm": "workspace:*",
+    "@deepseek-ai/dsh-session-persistence-jsonl": "workspace:*",
+    "@deepseek-ai/dsh-system-prompt": "workspace:*",
+    "@deepseek-ai/dsh-tool-executor-native": "workspace:*",
+    "@deepseek-ai/dsh-tools": "workspace:*",
+    "@deepseek-ai/dsh-app-boot": "workspace:*"
   }
 }

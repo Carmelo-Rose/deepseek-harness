@@ -20,6 +20,27 @@ afterEach(() => {
 })
 
 describe('process shutdown', () => {
+  it.each(['normal', 'signal'] as const)('reports disposal failure and exits nonzero after %s shutdown', async (mode) => {
+    const failure = new Error('terminal event could not be saved')
+    const exit = vi.fn()
+    const report = vi.fn<(error: unknown) => void>()
+    const shutdown = createProcessShutdown(() => Promise.reject(failure), exit, vi.fn(), 5000, report)
+    if (mode === 'signal') shutdown.interrupt(0)
+    await shutdown.shutdown(0)
+    expect(report).toHaveBeenCalledExactlyOnceWith(failure)
+    expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('still exits unsuccessfully when reporting the disposal failure also fails', async () => {
+    const exit = vi.fn()
+    const shutdown = createProcessShutdown(
+      () => Promise.reject(new Error('dispose failed')), exit, vi.fn(), 5000,
+      () => { throw new Error('stderr unavailable') },
+    )
+    await shutdown.shutdown(0)
+    expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
   it('completes naturally after disposal resolves and forces exit when it rejects', async () => {
     const resolvedExit = vi.fn()
     const resolvedComplete = vi.fn()
@@ -35,6 +56,8 @@ describe('process shutdown', () => {
       () => Promise.reject(new Error('dispose failed')),
       rejectedExit,
       rejectedComplete,
+      5000,
+      vi.fn(),
     )
     await rejected.shutdown(1)
     expect(rejectedExit).toHaveBeenCalledOnce()
@@ -63,14 +86,19 @@ describe('process shutdown', () => {
     const disposal = deferred()
     const exit = vi.fn()
     const complete = vi.fn()
-    const shutdown = createProcessShutdown(() => disposal.promise, exit, complete)
+    const report = vi.fn()
+    const shutdown = createProcessShutdown(() => disposal.promise, exit, complete, PROCESS_SHUTDOWN_TIMEOUT_MS, report)
     const pending = shutdown.shutdown(0)
 
     await vi.advanceTimersByTimeAsync(PROCESS_SHUTDOWN_TIMEOUT_MS - 1)
     expect(exit).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(exit).toHaveBeenCalledOnce()
-    expect(exit).toHaveBeenCalledWith(0)
+    expect(exit).toHaveBeenCalledWith(1)
+    expect(report).toHaveBeenCalledOnce()
+    const reported: unknown = report.mock.calls[0]?.[0]
+    expect(reported).toBeInstanceOf(Error)
+    if (reported instanceof Error) expect(reported.message).toContain('timed out')
 
     disposal.resolve()
     await pending
@@ -82,7 +110,7 @@ describe('process shutdown', () => {
     vi.useFakeTimers()
     const disposal = deferred()
     const exit = vi.fn()
-    const shutdown = createProcessShutdown(() => disposal.promise, exit, vi.fn(), 25)
+    const shutdown = createProcessShutdown(() => disposal.promise, exit, vi.fn(), 25, vi.fn())
     const pending = shutdown.shutdown(0)
 
     await vi.advanceTimersByTimeAsync(24)

@@ -1026,6 +1026,51 @@ function chipProps(over: ChipProps): Image2ChipProps {
 }
 
 describe('Image2Chip intercept branches', () => {
+  it('releases the sent draft when the image job is accepted and lets the next draft be edited', async () => {
+    const store = makeStore('accepted-image2-send')
+    const receipt = Promise.withResolvers<{ ok: true } | { ok: false; message: string }>()
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const releaseDraftAttachment = vi.fn()
+    const submit = vi.fn(() => receipt.promise)
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment, submit, t,
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })} />)
+    const shell = new SessionInputShell({
+      actx: {} as never,
+      composerFocus: () => ({ id: 'image2', direct: true }),
+      commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+      defaultSink: async (text, attachmentIds, mode, signal, projection) => {
+        const outcome = await interceptor?.(send({
+          text, attachmentIds, mode, signal, draftText: projection?.draftText ?? text,
+          references: projection?.references ?? [],
+          ...(projection?.composerFocus === undefined ? {} : { composerFocus: projection.composerFocus }),
+        }))
+        return outcome ?? { kind: 'error', text: 'missing interceptor' }
+      },
+    })
+    const image = 'sent-image' as DraftAttachmentId
+    try {
+      shell.setDraft('一只猫')
+      shell.addAttachments([image])
+      act(() => { shell.submit() })
+      await vi.waitFor(() => { expect(submit).toHaveBeenCalledOnce() })
+      expect(shell.snapshot).toMatchObject({ phase: 'sending', draft: '一只猫', attachmentIds: [image] })
+      expect(releaseDraftAttachment).not.toHaveBeenCalled()
+
+      await act(async () => { receipt.resolve({ ok: true }); await receipt.promise })
+      await vi.waitFor(() => { expect(shell.snapshot.phase).toBe('plain') })
+      expect(shell.snapshot).toMatchObject({ draft: '', attachmentIds: [] })
+      expect(releaseDraftAttachment).toHaveBeenCalledExactlyOnceWith(image)
+      shell.setDraft('下一组')
+      expect(shell.snapshot.draft).toBe('下一组')
+    } finally {
+      receipt.resolve({ ok: false, message: 'test cleanup' })
+      shell.dispose()
+      view.unmount()
+    }
+  })
+
   it.each([null, 'image-to-prompt'])('declines an earlier %s Send when Image2 activates during reference encoding', async (initialFocus) => {
     const store = makeStore('captured-focus-send')
     const focus = createSnapshotStore<string | null>(initialFocus)
@@ -2425,6 +2470,7 @@ describe('composer inject closures', () => {
       model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
+      returnOnStart: true,
     })
     await expect(left.submit({ ...request, includeReferenceModels: true })).resolves.toEqual({ ok: true })
     expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: true }))
@@ -2438,6 +2484,7 @@ describe('composer inject closures', () => {
       model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
+      returnOnStart: true,
       images: [{ mediaType: 'image/jpeg', data: 'AQID' }],
     })
     serializeDraftAttachments.mockResolvedValueOnce({ attachments: [

@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { Context, Service } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-app-boot'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { EntitlementCharge, EntitlementDenial, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
@@ -265,6 +266,17 @@ function resumedSlotOf(open: Image2JobSlot, source: ImageGenerationSnapshot | un
     error: settled?.error ?? message,
     errorSource: settled?.errorSource ?? 'local',
     ...settled?.errorDetail === undefined ? {} : { errorDetail: settled.errorDetail },
+  })
+}
+
+/** Settle open slots without replacing images already committed by the job. */
+function failOpenSlots(snapshot: Image2JobSnapshot, error: unknown): Image2JobSnapshot {
+  const slots = snapshot.slots.map(slot => isOpenSlot(slot) ? resumedSlotOf(slot, undefined, error) : slot)
+  return Object.freeze({
+    ...snapshot,
+    slots: Object.freeze(slots),
+    succeeded: slots.filter(slot => slot.status === 'succeeded').length,
+    failed: slots.filter(slot => slot.status === 'failed').length,
   })
 }
 
@@ -605,9 +617,20 @@ interface LiveJob {
   cancel(): void
 }
 
+interface BackgroundRun {
+  controller: AbortController
+  session: Session
+  failure?: { error: unknown }
+}
+
+interface UnresolvedJobFailure {
+  error: unknown
+  unregister: () => void
+}
+
 /**
- * Image2 Host Remote. Generate appends ignorable session events and waits for
- * the kernel `result`; progress is the session event stream, not HTTP polling.
+ * Image2 Host Remote. Generation publishes ignorable Session events and can
+ * return either when the job starts or when the kernel result settles.
  */
 export class Image2ModeService extends TypertRemoteService {
   static inject = ['storageDomain', 'sessions', 'imageGeneration', 'attachments']
@@ -625,6 +648,9 @@ export class Image2ModeService extends TypertRemoteService {
   private templates?: KvTable<Image2SavedTemplateId, Image2SavedTemplate>
   private templateOrder?: DomainGlobal<Image2TemplateOrder>
   private readonly liveJobs = new Map<string, LiveJob>()
+  private readonly backgroundRuns = new Map<Promise<void>, BackgroundRun>()
+  private readonly unresolvedJobFailures = new Map<Session, Map<Image2JobId, UnresolvedJobFailure>>()
+  private readonly writtenSessions = new Set<Session>()
   private mutationAdmissionOpen = true
   private readonly operationTails = new Map<string, Promise<void>>()
 
@@ -633,6 +659,11 @@ export class Image2ModeService extends TypertRemoteService {
    */
   constructor(ctx: Context) {
     super(ctx, 'image2')
+    ctx.on('app-boot/before-shutdown', () => this.stopBackgroundRuns(), { global: true })
+    ctx.on('session/disposed', (session) => {
+      this.writtenSessions.delete(session)
+      this.clearSessionFailures(session)
+    }, { global: true })
     // Entitlements are optional: a composition without the policy runs every
     // model, size, and slot count, which is what headless and CLI profiles do.
     ctx.inject(['entitlementPolicy'], (scope: Context) => {
@@ -702,23 +733,149 @@ export class Image2ModeService extends TypertRemoteService {
     const history = await this.ctx.storageDomain.open(image2HistoryDomainSpec)
     const templates = await this.ctx.storageDomain.open(image2TemplatesDomainSpec)
     this.ctx.effect(() => async () => {
-      this.mutationAdmissionOpen = false
-      await Promise.all(this.operationTails.values())
-      await Promise.all([history.close(), templates.close()])
+      try { await this.stopBackgroundRuns() } finally {
+        for (const session of this.unresolvedJobFailures.keys()) this.clearSessionFailures(session)
+        await Promise.all([history.close(), templates.close()])
+      }
     }, 'image2-mode.domainClose')
     this.table = history.table('jobs')
     this.templates = templates.table('templates')
     this.templateOrder = templates.global
   }
 
+  /** Stop admitted jobs while their session and storage resources are still live. */
+  private async stopBackgroundRuns(): Promise<void> {
+    this.mutationAdmissionOpen = false
+    const running = [...this.backgroundRuns.entries()]
+    for (const [, state] of running) state.controller.abort('image2 service disposed')
+    await Promise.all(running.map(([work]) => work))
+    await Promise.all(this.operationTails.values())
+    const failures = running.flatMap(([, state]) => state.failure === undefined ? [] : [state.failure.error])
+    for (const jobs of this.unresolvedJobFailures.values()) {
+      for (const failure of jobs.values()) failures.push(failure.error)
+    }
+    const sessions = [...this.writtenSessions].filter(session => this.ctx.sessions.get(session.id) === session)
+    const flushes = await Promise.allSettled(sessions.map(session => this.ctx.sessions.flush(session)))
+    for (const result of flushes) if (result.status === 'rejected') failures.push(result.reason)
+    if (failures.length > 0) throw new AggregateError(failures, 'image2 background jobs failed during shutdown')
+  }
+
+  /** Keep an acknowledged job's unrecorded outcome visible until its own terminal state is durable. */
+  private retainJobFailure(session: Session, jobId: Image2JobId, error: unknown, unregister: () => void): void {
+    let jobs = this.unresolvedJobFailures.get(session)
+    if (jobs === undefined) {
+      jobs = new Map()
+      this.unresolvedJobFailures.set(session, jobs)
+    }
+    jobs.get(jobId)?.unregister()
+    jobs.set(jobId, { error, unregister })
+  }
+
+  /** Release failure listeners when their session or service ends. */
+  private clearSessionFailures(session: Session): void {
+    const jobs = this.unresolvedJobFailures.get(session)
+    if (jobs === undefined) return
+    for (const failure of jobs.values()) failure.unregister()
+    this.unresolvedJobFailures.delete(session)
+  }
+
+  /** Clear only a fully settled job after its corrected events are flushed. */
+  private async clearJobFailure(session: Session, jobId: Image2JobId, snapshot: Image2JobSnapshot): Promise<void> {
+    const jobs = this.unresolvedJobFailures.get(session)
+    const failure = jobs?.get(jobId)
+    if (failure === undefined || snapshot.slots.some(isOpenSlot)
+      || snapshot.referenceModels?.some(reference => reference.status === 'generating') === true) return
+    if (!await this.ctx.sessions.flush(session)) return
+    failure.unregister()
+    jobs?.delete(jobId)
+    if (jobs?.size === 0) this.unresolvedJobFailures.delete(session)
+  }
+
+  /** Flush one session after its admitted work has stopped. */
+  private async finishSessionWork(state: BackgroundRun, completed: Promise<void>): Promise<void> {
+    state.controller.abort('image2 session disposed')
+    await completed
+    const failures: unknown[] = []
+    if (state.failure !== undefined) failures.push(state.failure.error)
+    try { await this.ctx.sessions.flush(state.session) } catch (error: unknown) { failures.push(error) }
+    if (failures.length > 0) throw new AggregateError(failures, 'image2 session work failed during shutdown')
+  }
+
+  /** Retain a session and its work until a foreground operation settles. */
+  private trackOperation<T>(session: Session, run: (signal: AbortSignal) => Promise<T>, backgroundJobId?: Image2JobId): Promise<T> {
+    if (!this.mutationAdmissionOpen) throw new Error('image2: service is disposing')
+    const controller = new AbortController()
+    const state: BackgroundRun = { controller, session }
+    this.writtenSessions.add(session)
+    const completed = Promise.withResolvers<void>()
+    const unregister = session.registerDisposalTask(() => this.finishSessionWork(state, completed.promise))
+    const pending = Promise.resolve().then(() => {
+      controller.signal.throwIfAborted()
+      return run(controller.signal)
+    })
+    let retained = false
+    const owned = pending.then(() => {}, (error: unknown) => {
+      if (!controller.signal.aborted || error !== controller.signal.reason) {
+        state.failure = { error }
+        if (backgroundJobId !== undefined) {
+          this.retainJobFailure(session, backgroundJobId, error, unregister)
+          retained = true
+        }
+      }
+    })
+      .finally(() => { if (!retained) unregister(); completed.resolve() })
+    this.backgroundRuns.set(owned, state)
+    void owned.then(() => { this.backgroundRuns.delete(owned) })
+    return pending
+  }
+
   /**
-   * Start one generation: admit references, append start, drive the kernel,
-   * append progress/end, persist history, and return the terminal snapshot.
+   * Start one generation and publish its progress and terminal snapshot.
    * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
-   * @returns the terminal snapshot or `session-not-found`.
+   * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
    */
   @Remote('generate')
   async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
+    if (!this.mutationAdmissionOpen) throw new Error('image2: service is disposing')
+
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const receipt = Promise.withResolvers<Image2GenerateResult>()
+    const controller = new AbortController()
+    const state: BackgroundRun = { controller, session }
+    this.writtenSessions.add(session)
+    const completed = Promise.withResolvers<void>()
+    const unregister = session.registerDisposalTask(() => this.finishSessionWork(state, completed.promise))
+    let startedJob: Image2JobId | undefined
+    const onStart = (value: Image2GenerateValue): void => {
+      startedJob = value.jobId
+      if (request.returnOnStart === true) receipt.resolve(success(value))
+    }
+    const pending = this.generateJob(request, onStart, controller.signal)
+    let retained = false
+    const owned = pending.then(
+      (result) => { receipt.resolve(result) },
+      (error: unknown) => {
+        if (startedJob !== undefined || !controller.signal.aborted) state.failure = { error }
+        if (startedJob !== undefined && request.returnOnStart === true) {
+          this.retainJobFailure(session, startedJob, error, unregister)
+          retained = true
+        }
+        if (startedJob === undefined || request.returnOnStart !== true) receipt.reject(error)
+        else this.ctx.logger.error(`image2: background job ${startedJob} failed after creation: ${String(error)}`)
+      },
+    ).finally(() => { if (!retained) unregister(); completed.resolve() })
+    this.backgroundRuns.set(owned, state)
+    void owned.then(() => { this.backgroundRuns.delete(owned) })
+    return receipt.promise
+  }
+
+  /** Admit a request and run its job to completion. */
+  private async generateJob(
+    request: Image2GenerateRequest,
+    onStart?: (value: Image2GenerateValue) => void,
+    signal?: AbortSignal,
+  ): Promise<Image2GenerateResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     if (request.slotMasterCount !== undefined && request.slotMasterCount !== request.variants) {
@@ -729,6 +886,7 @@ export class Image2ModeService extends TypertRemoteService {
       throw new Error('image2: invalid reference model selection')
     }
     const references = await this.admitImages(request.images, request.slotMasterCount)
+    signal?.throwIfAborted()
     return this.startJob({
       session,
       sessionId: request.sessionId,
@@ -741,7 +899,7 @@ export class Image2ModeService extends TypertRemoteService {
       ...(request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...request.referenceModels === undefined ? {} : { referenceModels: request.referenceModels },
       ...request.slotMasterCount === undefined ? {} : { slotMasterCount: request.slotMasterCount },
-    })
+    }, onStart, signal)
   }
 
   /**
@@ -761,7 +919,7 @@ export class Image2ModeService extends TypertRemoteService {
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const row = this.requireTable().get(request.jobId)
     if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
-    return this.startJob({
+    return this.trackOperation(session, signal => this.startJob({
       session,
       sessionId: request.sessionId,
       prompt: row.prompt,
@@ -773,7 +931,7 @@ export class Image2ModeService extends TypertRemoteService {
       ...(row.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
       ...row.slotMasterCount === undefined ? {} : { slotMasterCount: row.slotMasterCount },
-    })
+    }, undefined, signal))
   }
 
   /**
@@ -795,8 +953,8 @@ export class Image2ModeService extends TypertRemoteService {
     slotMasterCount?: Image2VariantCount
     includeReferenceModels?: boolean
     referenceModels?: readonly Image2ReferenceModelChoice[]
-  }): Promise<Image2Success<Image2GenerateValue>> {
-    if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input)
+  }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
+    if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
     const quotaDenial = this.admitEntitlements(selection, input.variants)
     const resolved = resolveImage2Model(selection)
@@ -830,6 +988,8 @@ export class Image2ModeService extends TypertRemoteService {
     // the references, so a job a restart cut off can still be retried slot by
     // slot. Best-effort — the closing write below is the one that must land.
     let opened: Promise<void> = Promise.resolve()
+    let acknowledged: Image2JobSnapshot | undefined
+    let latest: Image2JobSnapshot | undefined
     const run = this.ctx.imageGeneration.generate({
       prompt: generationPrompt,
       aspectRatio: input.aspectRatio,
@@ -838,13 +998,19 @@ export class Image2ModeService extends TypertRemoteService {
       ...kernelModelFields(resolved),
       ...kernelReferenceFields(input),
     }, {
+      ...signal === undefined ? {} : { signal },
       onUpdate: (kernelSnapshot) => {
         const checkpoint = snapshotOf(kernelSnapshot)
+        latest = checkpoint
         if (!started.value) {
           started.value = true
           session.append('image2/job-start', payload(checkpoint))
           this.titleSessionIfUntitled(session)
           opened = this.openRow(jobId, record(checkpoint))
+          if (onStart !== undefined) {
+            acknowledged = checkpoint
+            onStart(Object.freeze({ jobId, snapshot: checkpoint }))
+          }
           return
         }
         session.append('image2/job-progress', payload(checkpoint))
@@ -852,7 +1018,14 @@ export class Image2ModeService extends TypertRemoteService {
     })
     this.liveJobs.set(jobId, run)
     try {
-      const terminal = snapshotOf(await run.result)
+      let terminal: Image2JobSnapshot
+      try {
+        terminal = snapshotOf(await run.result)
+      } catch (error: unknown) {
+        const previous = latest ?? acknowledged
+        if (previous === undefined || (acknowledged === undefined && !signal?.aborted)) throw error
+        terminal = failOpenSlots(previous, error)
+      }
       if (!started.value) {
         session.append('image2/job-start', payload(terminal))
         this.titleSessionIfUntitled(session)
@@ -866,6 +1039,7 @@ export class Image2ModeService extends TypertRemoteService {
       await record(terminal)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
     } finally {
+      await opened
       this.liveJobs.delete(jobId)
     }
   }
@@ -882,7 +1056,7 @@ export class Image2ModeService extends TypertRemoteService {
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
     referenceModels?: readonly Image2ReferenceModelChoice[]
-  }): Promise<Image2Success<Image2GenerateValue>> {
+  }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
     const policy = this.entitlements
@@ -930,6 +1104,7 @@ export class Image2ModeService extends TypertRemoteService {
 
     const activeRuns = new Set<ImageGenerationRun>()
     this.liveJobs.set(jobId, { cancel: () => { for (const run of activeRuns) run.cancel() } })
+    onStart?.(Object.freeze({ jobId, snapshot: initial }))
     let meterTail: Promise<void> = Promise.resolve()
     const meterFailures: unknown[] = []
     const consume = (charges: readonly EntitlementCharge[], count: number): Promise<void> => {
@@ -952,6 +1127,7 @@ export class Image2ModeService extends TypertRemoteService {
           ...kernelModelFields(resolved),
           ...kernelReferenceFields(input),
         }, {
+          ...signal === undefined ? {} : { signal },
           onUpdate: (source) => {
             main = snapshotOf(source)
             progress()
@@ -986,6 +1162,7 @@ export class Image2ModeService extends TypertRemoteService {
           ...(model === 'nano-banana-2.1' ? { imageSize: '2K' as const } : {}),
           ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),
         }, {
+          ...signal === undefined ? {} : { signal },
           // Only the vendor task id is worth a checkpoint here: it is what a
           // restart needs to collect this image instead of losing it.
           onUpdate: (source) => {
@@ -1012,15 +1189,26 @@ export class Image2ModeService extends TypertRemoteService {
       }
     })
     try {
-      await Promise.all([mainTask(), ...referenceTasks.map(task => task())])
+      const results = await Promise.allSettled([mainTask(), ...referenceTasks.map(task => task())])
+      const primary = results[0]
+      if (primary.status === 'rejected') main = failOpenSlots(main, primary.reason)
+      for (const [index, result] of results.slice(1).entries()) {
+        const reference = referenceModels[index]
+        if (result.status === 'rejected' && reference?.status === 'generating') {
+          referenceModels[index] = referenceResultOf(reference.model, undefined, result.reason)
+        }
+      }
       await meterTail
       const terminal = checkpoint()
       session.append('image2/job-end', payload(terminal))
       await opened
       await record(terminal)
       if (meterFailures.length > 0) throw meterFailures[0]
+      const failure = results.find(result => result.status === 'rejected')
+      if (failure !== undefined) throw failure.reason
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
     } finally {
+      await opened
       this.liveJobs.delete(jobId)
     }
   }
@@ -1042,7 +1230,8 @@ export class Image2ModeService extends TypertRemoteService {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const override = resolveOptionalSelection(request.model)
-    return this.enqueue(request.jobId, async (): Promise<Image2RetrySlotResult> => {
+    return this.trackOperation(session, signal => this.enqueue(request.jobId, async (): Promise<Image2RetrySlotResult> => {
+      signal.throwIfAborted()
       const table = this.requireTable()
       const row = table.get(request.jobId)
       if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
@@ -1072,6 +1261,7 @@ export class Image2ModeService extends TypertRemoteService {
         const denied = mergeSlot(row.snapshot, request.index, quotaDeniedSnapshot(1, selection, quotaDenial), slotModel)
         session.append('image2/job-end', payload(denied))
         await table.put(request.jobId, Object.freeze({ ...row, snapshot: denied }))
+        await this.clearJobFailure(session, request.jobId, denied)
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: denied }))
       }
       // The retry replays the row, never the composer: the prompt, resolution,
@@ -1079,6 +1269,7 @@ export class Image2ModeService extends TypertRemoteService {
       // this grid. The model is the row's own, unless `override` names a
       // downgrade target for this one slot.
       const slotRefs = image2SlotReferences(row.references, row.slotMasterCount, request.index)
+      let latest: Image2JobSnapshot | undefined
       const run = this.ctx.imageGeneration.generate({
         prompt: row.generationPrompt,
         aspectRatio: row.aspectRatio,
@@ -1087,8 +1278,10 @@ export class Image2ModeService extends TypertRemoteService {
         ...kernelModelFields(resolved),
         ...slotRefs.length === 0 ? {} : { referenceImages: slotRefs },
       }, {
+        signal,
         onUpdate: (kernelSnapshot) => {
           const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot), slotModel)
+          latest = checkpoint
           // Progress only: the job already opened with its own start event, and
           // a second start would fork the Conversation Node.
           session.append('image2/job-progress', payload(checkpoint))
@@ -1096,16 +1289,23 @@ export class Image2ModeService extends TypertRemoteService {
       })
       this.liveJobs.set(request.jobId, run)
       try {
-        const rerun = snapshotOf(await run.result)
-        const merged = mergeSlot(row.snapshot, request.index, rerun, slotModel)
+        let merged: Image2JobSnapshot
+        try {
+          merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result), slotModel)
+        } catch (error: unknown) {
+          if (!signal.aborted || latest === undefined) throw error
+          merged = failOpenSlots(latest, error)
+        }
         session.append('image2/job-end', payload(merged))
-        await this.consumeEntitlements(selection, rerun.succeeded)
+        const retried = merged.slots.find(slot => slot.index === request.index)
+        await this.consumeEntitlements(selection, retried?.status === 'succeeded' ? 1 : 0)
         await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged }))
+        await this.clearJobFailure(session, request.jobId, merged)
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: merged }))
       } finally {
         this.liveJobs.delete(request.jobId)
       }
-    })
+    }))
   }
 
   /**
@@ -1389,9 +1589,17 @@ export class Image2ModeService extends TypertRemoteService {
       const open = projections.stateOf(session).jobs
       for (const { jobId } of open) {
         if (this.liveJobs.has(jobId)) continue
-        this.enqueue(jobId, () => this.recoverJob(projections, session, jobId)).catch((error: unknown) => {
-          this.ctx.logger.warn(`image2: recovering job ${jobId} failed: ${String(error)}`)
-        })
+        if (!this.mutationAdmissionOpen) return
+        try {
+          void this.trackOperation(session, signal => this.enqueue(jobId, async () => {
+            signal.throwIfAborted()
+            await this.recoverJob(projections, session, jobId, signal)
+          }), jobId).catch((error: unknown) => {
+            this.ctx.logger.warn(`image2: recovering job ${jobId} failed: ${String(error)}`)
+          })
+        } catch (error: unknown) {
+          this.ctx.logger.warn(`image2: recovering job ${jobId} could not start: ${String(error)}`)
+        }
       }
     })
   }
@@ -1408,7 +1616,9 @@ export class Image2ModeService extends TypertRemoteService {
    * @param jobId - the abandoned job.
    * @returns nothing, once the job is closed.
    */
-  private async recoverJob(projections: ProjectionHandle<Image2OpenJobsState>, session: Session, jobId: Image2JobId): Promise<void> {
+  private async recoverJob(
+    projections: ProjectionHandle<Image2OpenJobsState>, session: Session, jobId: Image2JobId, signal: AbortSignal,
+  ): Promise<void> {
     // Re-checked under the per-job queue: a retry or an earlier recovery may
     // have closed or taken the job while this one waited its turn.
     if (this.liveJobs.has(jobId) || this.ctx.sessions.get(session.id) !== session) return
@@ -1448,7 +1658,7 @@ export class Image2ModeService extends TypertRemoteService {
       tasks.push((async () => {
         let settled: Image2JobSlot
         try {
-          settled = resumedSlotOf(open, await this.ctx.imageGeneration.resume({ taskId, model }).result)
+          settled = resumedSlotOf(open, await this.ctx.imageGeneration.resume({ taskId, model }, { signal }).result)
         } catch (error: unknown) {
           settled = resumedSlotOf(open, undefined, error)
         }
@@ -1467,7 +1677,7 @@ export class Image2ModeService extends TypertRemoteService {
       tasks.push((async () => {
         let settled: Image2ReferenceModelResult
         try {
-          settled = referenceResultOf(open.model, await this.ctx.imageGeneration.resume({ taskId, model: open.model }).result)
+          settled = referenceResultOf(open.model, await this.ctx.imageGeneration.resume({ taskId, model: open.model }, { signal }).result)
         } catch (error: unknown) {
           settled = referenceResultOf(open.model, undefined, error)
         }
@@ -1481,14 +1691,19 @@ export class Image2ModeService extends TypertRemoteService {
     this.liveJobs.set(jobId, { cancel: () => {} })
     try {
       progress()
-      await Promise.all(tasks)
+      const results = await Promise.allSettled(tasks)
+      const failure = results.find(result => result.status === 'rejected')
+      if (failure !== undefined) throw failure.reason
       const terminal = checkpoint()
       session.append('image2/job-end', payload(terminal))
       // A job started before rows opened with their job has no row; writing
       // one now would have to invent its references, so it stays row-less.
       const table = this.requireTable()
       const row = table.get(jobId)
-      if (row !== undefined) await table.put(jobId, Object.freeze({ ...row, snapshot: terminal }))
+      if (row !== undefined) {
+        await table.put(jobId, Object.freeze({ ...row, snapshot: terminal }))
+        await this.clearJobFailure(session, jobId, terminal)
+      }
     } finally {
       this.liveJobs.delete(jobId)
     }

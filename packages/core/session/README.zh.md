@@ -39,6 +39,8 @@ ctx.sessions.get(sessionId)      // the live session
 ctx.sessions.list()              // every live session, in creation order
 ```
 
+会话关联的后台工作通过 `session.registerDisposalTask()` 登记停止并等待的回调，工作结束后取消登记。`session.prepareDisposal()` 拒绝新的登记，并等待所有已登记回调；`sessions.create()` 和 Agent 生命周期会在移除会话或关闭写入句柄前调用它。直接使用 `enter()` 的所有者须在移除会话前自行调用。
+
 ### 追加与派生
 
 `session.append(type, data, opts?)` 提交一个类型化事件。它在读取载荷字段前拒绝只读实例，为有效 JSON 创建快照并冻结，再次检查写入权限后提交并通知观察者。`session.deriveMessages()` 把日志投影为模型看到的 `Message[]`，采用增量且有缓存的方式：

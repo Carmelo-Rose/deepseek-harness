@@ -487,6 +487,7 @@ export function apply(ctx: Context): void {
         ? { referenceModels: request.referenceModels } : {},
       aspectRatio: request.aspectRatio,
       variants: request.variants,
+      returnOnStart: true,
       ...images.length === 0 ? {} : { images },
       ...bases.length > 1 && bases.length === request.variants ? { slotMasterCount: request.variants } : {},
     })

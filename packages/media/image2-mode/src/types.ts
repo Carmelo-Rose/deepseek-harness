@@ -698,6 +698,8 @@ export interface Image2GenerateRequest {
   readonly includeReferenceModels?: boolean
   /** Optional subset; an empty list explicitly requests no reference runs. */
   readonly referenceModels?: readonly Image2ReferenceModelChoice[]
+  /** Return the opening snapshot after the job is created; the Host continues the run. Defaults to false. */
+  readonly returnOnStart?: boolean
   /**
    * Leading images in `images` / history `references` that are per-slot
    * masters. When set, it must equal `variants`; slot `i` uses
@@ -709,7 +711,7 @@ export interface Image2GenerateRequest {
   readonly images?: readonly Image2GenerateImage[]
 }
 
-/** Successful generate value: terminal snapshot plus the job id. */
+/** Successful generate value: job id and opening or terminal snapshot, according to the request. */
 export interface Image2GenerateValue {
   readonly jobId: Image2JobId
   readonly snapshot: Image2JobSnapshot

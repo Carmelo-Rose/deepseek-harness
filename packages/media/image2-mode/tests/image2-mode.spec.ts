@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import { Context, Service } from '@deepseek-ai/cordis'
+import type { Fiber } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
@@ -29,6 +30,7 @@ const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'
 
 let ctx: Context
+let image2Fiber: Fiber
 let root: string | undefined
 const contexts: Context[] = []
 
@@ -87,7 +89,7 @@ async function mount(): Promise<Context> {
     apiKeyEnv: API_KEY_ENV,
     pollIntervalMs: 1,
   })
-  await next.plugin(Image2ModeService)
+  image2Fiber = await next.plugin(Image2ModeService)
   process.env[API_KEY_ENV] = 'sk-test'
   return next
 }
@@ -176,6 +178,230 @@ describe('Image2ModeService', () => {
     })).resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
     await expect(ctx.image2.cancel({ sessionId, jobId: '00000000-0000-4000-8000-000000000000' as never }))
       .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
+  })
+
+  it.each([false, true])('acknowledges a created job while its images are still generating (references: %s)', async (includeReferenceModels) => {
+    const vendor = Promise.withResolvers<undefined>()
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      await vendor.promise
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId(`image2-start-${String(includeReferenceModels)}`))
+    const accepted = vi.fn()
+    const pending = ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '3:4',
+      variants: 4,
+      includeReferenceModels,
+      returnOnStart: true,
+    }).then((result) => { accepted(result); return result })
+    try {
+      await vi.waitFor(() => {
+        expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(true)
+      })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(accepted).toHaveBeenCalledOnce()
+      const result = await pending
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.value.snapshot.succeeded).toBe(0)
+      expect(session.snapshotEvents().some(event => event.type === 'image2/job-end')).toBe(false)
+
+      vendor.resolve(undefined)
+      await vi.waitFor(() => {
+        const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+        expect(end?.type).toBe('image2/job-end')
+        if (end?.type === 'image2/job-end') expect(end.data.jobId).toBe(result.value.jobId)
+      })
+    } finally {
+      vendor.resolve(undefined)
+      await pending
+    }
+  })
+
+  it('rejects a request before acknowledging when generation cannot start', async () => {
+    const session = ctx.sessions.create(SessionId('image2-start-refused'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '', aspectRatio: '1:1', variants: 1, returnOnStart: true,
+    })).rejects.toThrow('prompt')
+    expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(false)
+  })
+
+  it('does not start a queued regeneration after profile shutdown begins', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-regenerate-shutdown'))
+    const first = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+    })
+    if (!first.ok) throw new Error('initial job failed')
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate')
+    const reroll = ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
+    const rejected = expect(reroll).rejects.toBeDefined()
+    await ctx.parallel('app-boot/before-shutdown')
+    await rejected
+    expect(generate).not.toHaveBeenCalled()
+  })
+
+  it('reports a flush failure for an image job that just finished', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-completed-shutdown'))
+    await ctx.image2.generate({ sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1 })
+    const failure = new Error('session flush failed')
+    ctx.on('session/flush', () => { throw failure })
+    await expect(ctx.parallel('app-boot/before-shutdown')).rejects.toMatchObject({
+      errors: [{ errors: [failure] }],
+    })
+  })
+
+  it('does not fail profile shutdown when image admission is interrupted before a job starts', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    vi.spyOn(ctx.attachments, 'validateImage').mockImplementation(async () => {
+      entered.resolve(undefined)
+      await release.promise
+    })
+    const session = ctx.sessions.create(SessionId('image2-admission-shutdown'))
+    const pending = ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+      images: [{ mediaType: 'image/png', data: 'AQID' }], returnOnStart: true,
+    })
+    const rejected = expect(pending).rejects.toBeDefined()
+    try {
+      await entered.promise
+      const closing = ctx.parallel('app-boot/before-shutdown')
+      release.resolve(undefined)
+      await closing
+      await rejected
+      expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(false)
+    } finally {
+      release.resolve(undefined)
+      await rejected
+    }
+  })
+
+  it('shows an unexpected failure after acknowledgement without losing completed slots', async () => {
+    const finished = Promise.withResolvers<ImageGenerationSnapshot>()
+    let update: ((snapshot: ImageGenerationSnapshot) => void) | undefined
+    const image: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'ab'.repeat(32)}`), mediaType: 'image/png',
+      bytes: 3, width: 64, height: 64,
+    }
+    const initial: ImageGenerationSnapshot = {
+      slots: [{ index: 0, status: 'generating', attempt: 1 }, { index: 1, status: 'generating', attempt: 1 }],
+      succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5',
+    }
+    vi.spyOn(ctx.imageGeneration, 'generate').mockImplementation((_request, options) => {
+      update = options?.onUpdate
+      queueMicrotask(() => { update?.(initial) })
+      return { result: finished.promise, cancel() {} }
+    })
+    const session = ctx.sessions.create(SessionId('image2-background-failure'))
+    try {
+      const accepted = await ctx.image2.generate({
+        sessionId: session.id, prompt: '两张', aspectRatio: '1:1', variants: 2, returnOnStart: true,
+      })
+      expect(accepted.ok).toBe(true)
+      update?.({
+        ...initial,
+        slots: [{ index: 0, status: 'succeeded', attempt: 1, image }, initial.slots[1]!],
+        succeeded: 1,
+      })
+      finished.reject(new Error('generation interrupted'))
+      await vi.waitFor(() => {
+        const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+        expect(end?.type).toBe('image2/job-end')
+        if (end?.type !== 'image2/job-end') return
+        expect(end.data.snapshot).toMatchObject({
+          succeeded: 1, failed: 1,
+          slots: [{ status: 'succeeded', image }, { status: 'failed', error: 'generation interrupted', errorSource: 'local' }],
+        })
+      })
+    } finally {
+      finished.reject(new Error('test cleanup'))
+    }
+  })
+
+  it('waits for an acknowledged job before closing its storage', async () => {
+    const vendor = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    const aborted = Promise.withResolvers<undefined>()
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      init?.signal?.addEventListener('abort', () => { aborted.resolve(undefined) }, { once: true })
+      entered.resolve(undefined)
+      await vendor.promise
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-background-dispose'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, returnOnStart: true,
+    })
+    expect(result.ok).toBe(true)
+    await entered.promise
+    let disposed = false
+    const closing = image2Fiber.dispose().then(() => { disposed = true })
+    try {
+      await aborted.promise
+      expect(disposed).toBe(false)
+      vendor.resolve(undefined)
+      await closing
+      expect(session.snapshotEvents().map(event => event.type)).toContain('image2/job-end')
+    } finally {
+      vendor.resolve(undefined)
+      await closing
+    }
+  })
+
+  it('waits for every reference run if a progress write fails', async () => {
+    const runs: PromiseWithResolvers<ImageGenerationSnapshot>[] = []
+    vi.spyOn(ctx.imageGeneration, 'generate').mockImplementation(() => {
+      const run = Promise.withResolvers<ImageGenerationSnapshot>()
+      runs.push(run)
+      return { result: run.promise, cancel() {} }
+    })
+    const session = ctx.sessions.create(SessionId('image2-background-progress-failure'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+      includeReferenceModels: true, returnOnStart: true,
+    })
+    expect(result.ok).toBe(true)
+    expect(runs).toHaveLength(5)
+    vi.spyOn(session, 'append').mockImplementationOnce(() => { throw new Error('progress write failed') })
+    runs[0]!.reject(new Error('primary run failed'))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+
+    let disposed = false
+    const closing = image2Fiber.dispose().then(() => { disposed = true })
+    try {
+      if (!result.ok) throw new Error('job was not accepted')
+      await expect(ctx.image2.cancel({ sessionId: session.id, jobId: result.value.jobId }))
+        .resolves.toEqual({ ok: true, value: { cancelled: true } })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(disposed).toBe(false)
+    } finally {
+      for (const run of runs.slice(1)) {
+        run.resolve({
+          slots: [{ index: 0, status: 'failed', attempt: 1, error: 'test cleanup' }],
+          succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+        })
+      }
+      await closing
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+    }
+    const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+    expect(end?.type).toBe('image2/job-end')
+    if (end?.type === 'image2/job-end') {
+      expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed', error: 'primary run failed' }])
+      expect(image2JobEventValueOf(end.data).snapshot.referenceModels).toHaveLength(4)
+    }
   })
 
   it('writes start/progress/end events and persists history', async () => {
@@ -1724,6 +1950,52 @@ describe('Image2 restart recovery', () => {
 
   beforeEach(async () => {
     await ctx.plugin(SessionProjectionRegistry)
+  })
+
+  it('stops a recovery poll and records its terminal state before profile shutdown', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    vi.stubGlobal('fetch', vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      entered.resolve(undefined)
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { reject(new Error('recovery aborted')) }, { once: true })
+      })
+    }))
+    const generating = [
+      { index: 0, status: 'generating', attempt: 1, taskId: 'task-7' },
+      { index: 1, status: 'generating', attempt: 1 },
+    ]
+    const session = ctx.sessions.create(SessionId('image2-recovery-shutdown'), {
+      meta: header('image2-recovery-shutdown'),
+      seed: [jobEvent('image2/job-start', 0, generating)],
+    })
+    await entered.promise
+    await ctx.parallel('app-boot/before-shutdown')
+    const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+    expect(end?.type).toBe('image2/job-end')
+    if (end?.type === 'image2/job-end') expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed' }, { status: 'failed' }])
+  })
+
+  it('reports a completed recovery whose terminal event could not be recorded', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input).includes('/result')) return jsonResponse({ results: [{ url: 'https://cdn.example/late.png' }] })
+      return pngResponse()
+    }))
+    const generating = [
+      { index: 0, status: 'generating', attempt: 1, taskId: 'task-7' },
+      { index: 1, status: 'generating', attempt: 1 },
+    ]
+    const warning = vi.spyOn(ctx.logger, 'warn')
+    const session = ctx.sessions.create(SessionId('image2-recovery-write-failure'), {
+      meta: header('image2-recovery-write-failure'),
+      seed: [jobEvent('image2/job-start', 0, generating)],
+    })
+    const append = session.append.bind(session)
+    vi.spyOn(session, 'append').mockImplementation((type, data, ...opts) => {
+      if (type === 'image2/job-end') throw new Error('recovery end write failed')
+      return Reflect.apply(append, session, [type, data, ...opts]) as ReturnType<typeof session.append>
+    })
+    await vi.waitFor(() => { expect(warning).toHaveBeenCalled() })
+    await expect(ctx.parallel('app-boot/before-shutdown')).rejects.toThrow()
   })
 
   it('collects a checkpointed vendor task and fails the slot that never got one', async () => {

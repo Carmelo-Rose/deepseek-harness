@@ -28,6 +28,54 @@ describe('Session store membership', () => {
     await ctx.fiber.dispose()
   })
 
+  it('drains session work before its creating fiber detaches it', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    let session: Session | undefined
+    const fiber = await ctx.plugin({
+      inject: ['sessions'],
+      apply(scope) {
+        session = scope.sessions.create(SessionId('session-work'))
+        const live = session
+        live.registerDisposalTask(async () => {
+          entered.resolve(undefined)
+          await release.promise
+          live.append('turn/start', { turn: 1 })
+        })
+      },
+    })
+    if (session === undefined) throw new Error('session was not created')
+    const activeSession = session
+    const closing = fiber.dispose()
+    try {
+      await entered.promise
+      expect(ctx.sessions.get(activeSession.id)).toBe(activeSession)
+      expect(() => activeSession.registerDisposalTask(async () => {})).toThrow('disposing')
+      release.resolve(undefined)
+      await closing
+      expect(activeSession.snapshotEvents().map(event => event.type)).toContain('turn/start')
+      expect(ctx.sessions.get(activeSession.id)).toBeUndefined()
+    } finally {
+      release.resolve(undefined)
+      await closing
+    }
+  })
+
+  it('waits for every disposal task and reports failures', async () => {
+    const session = ctx.sessions.create(SessionId('session-work-failure'))
+    const gate = Promise.withResolvers<undefined>()
+    const failure = new Error('task failed')
+    let finished = false
+    session.registerDisposalTask(async () => { throw failure })
+    session.registerDisposalTask(async () => { await gate.promise; finished = true })
+    const draining = session.prepareDisposal()
+    if (draining === undefined) throw new Error('work was not registered')
+    expect(session.prepareDisposal()).toBe(draining)
+    gate.resolve(undefined)
+    await expect(draining).rejects.toMatchObject({ errors: [failure] })
+    expect(finished).toBe(true)
+  })
+
   it.each([
     { name: 'events', append: (session: Session) => session.append('turn/start', { turn: 1 }) },
     { name: 'plugin records', append: (session: Session) => appendPluginRecord(session, 'plugin:test/store-membership', { value: 1 }) },

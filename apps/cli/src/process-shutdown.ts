@@ -1,4 +1,6 @@
 /** Bounded, escalating process shutdown for the long-lived CLI surfaces. */
+import { writeSync } from 'node:fs'
+import { inspect } from 'node:util'
 
 /** Maximum grace allowed for the application tree to dispose before process exit. */
 export const PROCESS_SHUTDOWN_TIMEOUT_MS = 5_000
@@ -17,6 +19,7 @@ export interface ProcessShutdown {
  * @param forceExit - Function that exits the process immediately, replaceable by tests.
  * @param complete - Function that records the natural completion code, replaceable by tests.
  * @param timeoutMs - Grace before forced exit, replaceable by tests.
+ * @param reportFailure - Synchronously reports a disposal failure before exit.
  * @returns A controller whose normal calls coalesce and whose repeated signal call escalates.
  */
 export function createProcessShutdown(
@@ -24,6 +27,7 @@ export function createProcessShutdown(
   forceExit: (code: number) => void = (code) => { process.exit(code) },
   complete: (code: number) => void = (code) => { process.exitCode = code },
   timeoutMs = PROCESS_SHUTDOWN_TIMEOUT_MS,
+  reportFailure: (error: unknown) => void = (error) => { writeSync(2, `dsh: shutdown failed: ${inspect(error)}\n`) },
 ): ProcessShutdown {
   let pending: Promise<void> | undefined
   let timeout: ReturnType<typeof setTimeout> | undefined
@@ -49,15 +53,25 @@ export function createProcessShutdown(
     complete(code)
   }
 
+  const failAndExit = (error: unknown, code: number): void => {
+    if (forceExited) return
+    try { reportFailure(error) } catch (_reportError: unknown) {
+      // The process must still exit unsuccessfully if stderr is unavailable.
+    }
+    forceExitOnce(code === 0 ? 1 : code)
+  }
+
   const start = (code: number, forceAfterDispose: boolean): Promise<void> => {
     if (pending !== undefined) return pending
-    timeout = setTimeout(() => { forceExitOnce(code) }, timeoutMs)
+    timeout = setTimeout(() => {
+      failAndExit(new Error(`shutdown timed out after ${String(timeoutMs)} ms; pending work may not have been saved`), code)
+    }, timeoutMs)
     pending = Promise.resolve().then(dispose).then(
       () => {
         if (forceAfterDispose) forceExitOnce(code)
         else completeOnce(code)
       },
-      () => { forceExitOnce(code) },
+      (error: unknown) => { failAndExit(error, code) },
     )
     return pending
   }

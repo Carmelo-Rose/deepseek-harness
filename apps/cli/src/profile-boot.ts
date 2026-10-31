@@ -21,6 +21,7 @@ import {
   createRuntimeResolution,
   initProfile,
   installFailLoud,
+  prepareProfileShutdown,
   loadOverlayPatches,
   loadProfile,
   reportSkippedBundles,
@@ -282,7 +283,11 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
   let disposal: Promise<void> | undefined
   const dispose = (): Promise<void> => disposal ??= (async () => {
     const failures: unknown[] = []
-    for (const release of [() => app.current?.fiber.dispose(), disposeProxy]) {
+    for (const release of [
+      () => app.current === undefined ? undefined : prepareProfileShutdown(app.current),
+      () => app.current?.fiber.dispose(),
+      disposeProxy,
+    ]) {
       try { await release() } catch (error) { failures.push(error) }
     }
     if (failures.length === 1) throw failures[0]
@@ -307,7 +312,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     process.on('SIGTERM', () => { interrupt(0) })
     process.on('SIGINT', () => { interrupt(130) })
     installFailLoud(NAME, process, async () => {
-      await app.current?.fiber.dispose()
+      await dispose()
     })
 
     const rootConfig = join(composed.profile.dir, PROFILE_ROOT_FILENAME)

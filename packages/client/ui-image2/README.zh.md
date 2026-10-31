@@ -54,7 +54,7 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |
 | `shell.overlay` | list | 存为灵感模板成功后的提示：带上模板名和**查看**；轨道可见时滚到新卡片，轨道收起时打开**管理模板**。 |
 
-工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v9` 保存模式运行所需设置，包括参考模型开关、自选参考模型与围巾边缘选项；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并。每个会话的 v8 数据复制到 v9 时，保留原设置，并将自选清单设为未设置。模式打开时 Send 调用 `remote.image2.generate`，不进入 agent loop。
+工具卡画廊只读持久化的 `tool/result.meta`（附件引用；绝无 `data:` URL），经 `ctx.conversation.resolveImage` 解析字节。Job Node 回放可忽略的 `image2/job-*` 检查点。「模式是否开启」由 `ctx.conversation.toolFocus` 拥有，不再由本包 store 保存；按会话持久化的 `dsh.image2.mode.v9` 保存模式运行所需设置，包括参考模型开关、自选参考模型与围巾边缘选项；键名带版本号后缀，是因为这个 store 按整体值持久化、加载时不做合并。每个会话的 v8 数据复制到 v9 时，保留原设置，并将自选清单设为未设置。Send 调用 `remote.image2.generate`，不进入 agent loop。Host 创建任务后输入框清空并恢复编辑，任务卡继续显示生成进度。创建前被拒绝时，草稿和附件保留。
 
 一次结束的任务提供两种「再来一次」。卡片自己的**重新生成**走 Host 的 `regenerate` 重掷整批：它用这次任务记录下来的参数另开一张新卡片，屏幕上已有的图原样留着；每张已落盘图块自己也带一个重跑，走 `retrySlot`，只把这一格原位换掉。进行中的任务不再提供停止：Image2 会一次性把一轮里的所有槽位都打出去，软停止拦不到任何厂商已经开始的请求，而一个只是看起来能取消的按钮比没有更糟。
 

@@ -452,6 +452,22 @@ Source: [`packages/boot/app-boot/src/profile-context.ts`](../../packages/boot/ap
 
 ### `app-boot/*` events
 
+<a id="app-bootbefore-shutdown--parallel"></a>
+
+#### `app-boot/before-shutdown` — parallel
+
+Stop admitted background work while the profile's resources remain live.
+
+```ts cordis-catalog
+/**
+ * Stop admitted background work while the profile's resources remain live.
+ * @mode parallel
+ */
+'app-boot/before-shutdown'(): Promise<void> | void
+```
+
+Source: [`packages/boot/app-boot/src/index.ts`](../../packages/boot/app-boot/src/index.ts)
+
 <a id="app-bootconfig-reload--emit"></a>
 
 #### `app-boot/config-reload` — emit

@@ -48,12 +48,26 @@ declare module '@deepseek-ai/cordis' {
 
   interface Events {
     /**
+     * Stop admitted background work while the profile's resources remain live.
+     * @mode parallel
+     */
+    'app-boot/before-shutdown'(): Promise<void> | void
+    /**
      * Profile patches were reconciled into the running Loader tree: every entry update settled and no new
      * inactive entry was introduced. Carries no diff; listeners re-read Loader entries.
      * @mode emit
      */
     'app-boot/config-reload'(): void
   }
+}
+
+/**
+ * Stop admitted background work before unloading a profile.
+ * @param ctx - the live profile root context.
+ * @returns when all shutdown participants have settled.
+ */
+export async function prepareProfileShutdown(ctx: Context): Promise<void> {
+  await ctx.parallel('app-boot/before-shutdown')
 }
 
 export { assertBundlePlatform, UnsupportedBundlePlatformError } from './bundle-platform.ts'

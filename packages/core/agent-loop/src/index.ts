@@ -522,6 +522,11 @@ export class AgentLoop extends Service implements AgentFactory {
         failures.push(error)
       }
       try {
+        await session.prepareDisposal()
+      } catch (error: unknown) {
+        failures.push(error)
+      }
+      try {
         await machine?.scope.dispose()
       } catch (error: unknown) {
         failures.push(error)
