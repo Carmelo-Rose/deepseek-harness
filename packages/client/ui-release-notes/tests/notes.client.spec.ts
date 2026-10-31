@@ -22,19 +22,20 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-27, 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-27')
+it('ships the confirmed 2026-10-31, 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-10-31')
   expect(bundledReleaseNotes).toEqual([{
-    id: '2026-10-27',
+    id: '2026-10-31',
     confirmed: true,
     features: [
-      item('违禁检测卡片能点名具体问题。', 'Prohibited-content cards now name the specific problem.'),
-      item('合规检测支持拖入文件夹。', 'Compliance checks accept a dropped folder.'),
+      item('合规检测支持拼多多商品链接，读取手机预览中的标题、主图、SKU 和详情图。'),
     ],
-    improvements: [],
+    improvements: [
+      item('人物照片逐张检查右下角的「AI生成」标注，拼接图中的照片也分别核查。'),
+      item('合规报告把要修改和需确认的问题分组展示，点选问题即可查看对应图片和修改建议。'),
+    ],
     fixes: [
-      item('合规详情里不清楚的片段会列出来。', 'Unclear passages in a compliance detail are listed.'),
-      item('避免把「不存在」类说明误判为不可读。', 'Explanations that something does not exist are no longer treated as unreadable.'),
+      item('修复罗盘日报恢复异常，重新打开后可继续查看报告并接收后续日报。'),
     ],
   }, {
     id: '2026-10-22',
