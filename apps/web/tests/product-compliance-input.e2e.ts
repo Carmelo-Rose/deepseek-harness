@@ -89,6 +89,33 @@ it('reviews product groups and returns to the captured draft without starting in
   await expect.poll(() => folderButton.textContent()).toContain('文件夹 2 个文件')
   await page.getByTitle('商品素材.zip', { exact: true }).waitFor()
 
+  for (let index = 0; index < 36; index++) {
+    await writeFile(join(folder, `素材${index}.txt`), '商品素材')
+  }
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
+  await expect.poll(() => folderButton.textContent()).toContain('文件夹 40 个文件')
+  await composer.getByRole('button', { name: '发送消息', exact: true }).click()
+  await organizer.waitFor()
+  const start = organizer.getByRole('button', { name: '开始检测 2 个商品', exact: true })
+  const buttonGeometry = () => start.evaluate((button) => {
+    const dialog = button.closest('[role="dialog"]')!
+    const buttonRect = button.getBoundingClientRect()
+    const dialogRect = dialog.getBoundingClientRect()
+    return { buttonBottom: buttonRect.bottom, dialogBottom: dialogRect.bottom, viewportBottom: window.innerHeight }
+  })
+  const geometry = await buttonGeometry()
+  expect(geometry.buttonBottom).toBeLessThanOrEqual(geometry.dialogBottom)
+  expect(geometry.dialogBottom).toBeLessThanOrEqual(geometry.viewportBottom)
+  const lastMaterial = organizer.locator('li').filter({ hasText: '素材35.txt' })
+  await lastMaterial.scrollIntoViewIfNeeded()
+  await expect.poll(() => lastMaterial.isVisible()).toBe(true)
+  expect((await buttonGeometry()).buttonBottom).toBeLessThanOrEqual(geometry.dialogBottom)
+  await page.setViewportSize({ width: 390, height: 700 })
+  const mobileGeometry = await buttonGeometry()
+  expect(mobileGeometry.buttonBottom).toBeLessThanOrEqual(mobileGeometry.dialogBottom)
+  expect(mobileGeometry.dialogBottom).toBeLessThanOrEqual(mobileGeometry.viewportBottom)
+  await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
+
   await compareOrRefreshGolden(EXPECTED, [
     '# Product compliance unified input',
     '',

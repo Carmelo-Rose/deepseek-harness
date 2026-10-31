@@ -78,7 +78,7 @@ export function MaterialOrganizer({ materials, initialGroups, onStart, onCancel,
     </select>
   </label>
   return <Modal open title={t('organizer.title')} description={t('organizer.scope')} closeLabel={t('close')}
-    onClose={() => { if (!pending) onCancel() }} className={css.organizer}
+    onClose={() => { if (!pending) onCancel() }} className={css.organizer} contentClassName={css.modalContent}
     footer={<><Button disabled={pending} onClick={onCancel}>{t('organizer.cancel')}</Button>
       <Button variant="primary" disabled={pending || !valid || problem?.uncertain === true} onClick={() => { void start() }}>{t('organizer.start', { count: populated.length })}</Button></>}>
     <p className={css.hint}>{t('organizer.hint')}</p>

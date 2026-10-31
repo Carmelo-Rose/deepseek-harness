@@ -33,6 +33,8 @@ Compose the UI with the [inspection kernel](../product-compliance/README.md), fi
 
 Open Product compliance in the composer tool row; its chip carries the Beta tag. Activation fills `请检测以下商品是否违规：` into the real draft. Continue with links or copy, paste screenshots, choose **Files / ZIP** or **Choose folder**, or drop a folder into the composer. Send opens a product organizer when attachments are present. Review product names, thumbnails, filenames, and counts; merge selected groups, split their files, or move individual materials before choosing **Inspect N products**. The inspection covers product titles, main images, details, SKUs, and promotional copy; store headers, avatars, and platform controls are excluded.
 
+When the material list is long, scroll inside the organizer; its action buttons remain visible.
+
 - Attachments take precedence over links in entered copy. Each loose file or screenshot starts as one suggested product, each selected or dropped folder starts as one group, and each ZIP remains one assignable archive. The organizer submits the operator-confirmed groups over original upload paths; the Host expands archives within their assigned product.
 - Copied text starts as a separately named product. Move it to the intended product or merge its group; text is assigned once and is never duplicated across products. Cancel returns the complete captured draft and attachments, and a rejected start keeps edited groups available for retry.
 - With no attachments, every URL in the entered text becomes one `links` product after Host validation. A link that is not a Taobao, Tmall, or Pinduoduo merchant goods_detail URL produces an inline input problem without creating a failed report.
