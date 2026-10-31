@@ -22,9 +22,15 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-31, 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-31')
+it('ships the confirmed release notes', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-11-01')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-11-01',
+    confirmed: true,
+    features: [],
+    improvements: [],
+    fixes: [item('商品违禁检测上传较多文件时，商品分组窗口支持滚动，开始检测按钮始终可见。')],
+  }, {
     id: '2026-10-31',
     confirmed: true,
     features: [
