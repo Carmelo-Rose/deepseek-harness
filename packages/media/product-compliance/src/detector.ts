@@ -390,7 +390,7 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
     baseUrl: options.model.baseUrl, width: options.limits.tileWidth, height: options.limits.tileHeight,
     overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION, absence: 2, previewImage,
     ...(asset.part === 'detail' ? { brandIntro: BRAND_INTRO_INSTRUCTION } : {}),
-    ...(previewImage ? { sceneReview: { version: 3, instruction: SCENE_BRAND_INSTRUCTION } } : {}) })).digest('hex')
+    ...(previewImage ? { sceneReview: { version: 4, instruction: SCENE_BRAND_INSTRUCTION } } : {}) })).digest('hex')
   const cached = options.cache.get(key)
   if (cached !== undefined) return cached
   const pending = inFlight.get(key)
@@ -524,11 +524,10 @@ async function recognizeUncached(
         const partialScene = ['logo', 'text'].includes(scene.kind)
         const left = partialScene ? 0 : Math.floor(initial.x)
         const wholeHeight = initial.y === 0 && initial.height === asset.height
-        const top = Math.floor(initial.y + (wholeHeight && /底部|下方/u.test(scene.description) ? initial.height / 2 : 0))
+        const top = partialScene ? 0 : Math.floor(initial.y + (wholeHeight && /底部|下方/u.test(scene.description) ? initial.height / 2 : 0))
         const right = partialScene ? asset.width : Math.min(asset.width, Math.ceil(initial.x + initial.width))
-        const bottom = scene.kind === 'text' ? asset.height : Math.min(asset.height, Math.ceil(initial.y + initial.height))
+        const bottom = partialScene ? asset.height : Math.min(asset.height, Math.ceil(initial.y + initial.height))
         const crop = { x: left, y: top, width: right - left, height: bottom - top }
-        if (partialScene) observations.push({ kind: 'layout', scope: 'uncertain', description: SCENE_BRAND_UNCERTAIN, box: crop })
         try {
           const data = await sharp(original, { limitInputPixels: options.limits.maxImagePixels })
             .extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height })
@@ -544,7 +543,7 @@ async function recognizeUncached(
             const withinBudget = textLength + names.length <= options.limits.maxTextCharacters
             if (withinBudget && names !== '') observations.push({ kind: 'brand', scope: 'uncertain',
               description: `${SCENE_BRAND_PREFIX}${names}`, box: crop })
-            if (result.data.uncertain || brands.length === 0 || !withinBudget) {
+            if (result.data.uncertain || !withinBudget) {
               observations.push({ kind: 'layout', scope: 'uncertain', description: SCENE_BRAND_UNCERTAIN, box: crop })
             }
           }
@@ -843,38 +842,68 @@ async function checkLogoComparison(
     summary: check.parameter === 'relative-size' ? '两处Logo占图比例不同' : '两处Logo图案有差异' }
 }
 
+async function compareAssetLogo(
+  asset: ComplianceAsset, box: ComplianceBox, references: readonly LogoReference[], options: ComplianceDetectorOptions,
+  flights: Map<string, Promise<LogoComparisonResult>>,
+): Promise<LogoComparisonResult> {
+  if (asset.file === undefined || options.logoComparison === undefined) throw new Error('Logo原图或比较配置不可用')
+  const key = JSON.stringify([asset.file.attachmentId, box, references.map(reference => reference.id)])
+  let pending = flights.get(key)
+  if (pending === undefined) {
+    const settings = options.logoComparison.settings
+    pending = options.io.readFile(asset.file, options.signal).then(bytes =>
+      compareLogo(bytes, box, references, settings, options.limits.maxImagePixels))
+    flights.set(key, pending)
+  }
+  return await pending
+}
+
+interface LogoStandardReview { readonly status: 'same' | 'different'; readonly difference: string }
+
 async function checkLogoStandard(
   candidate: ModelFinding, asset: ComplianceAsset | undefined, recognition: ComplianceCachedRecognition | undefined,
-  options: ComplianceDetectorOptions, reviews: Map<string, Promise<'same' | 'different'>>,
+  options: ComplianceDetectorOptions, comparisons: Map<string, Promise<LogoComparisonResult>>,
+  reviews: Map<string, Promise<LogoStandardReview>>,
 ): Promise<ModelFinding | undefined> {
   const check = candidate.logoCheck
   const reference = check?.kind === 'standard'
     ? options.logoComparison?.references.find(item => item.template.id === check.referenceId) : undefined
-  if (reference === undefined || asset?.kind !== 'image') throw new Error('Logo标准样本或原图不可用')
+  if (reference === undefined || asset?.kind !== 'image' || asset.width === undefined || asset.height === undefined) {
+    throw new Error('Logo标准样本或原图不可用')
+  }
   const observation = recognition?.observations.find(item => item.scope === 'product' && ['brand', 'logo'].includes(item.kind)
     && sameBox(item.box, candidate.box) && grounded(candidate.quote, [item.description]))
   if (observation?.box === undefined) throw new Error('Logo标准对照区域无法定位')
-  const box = observation.box
-  const key = JSON.stringify([asset.file?.attachmentId, observation.box, reference.file.attachmentId])
+  const comparison = await compareAssetLogo(asset, observation.box, [reference.template], options, comparisons)
+  if (comparison.kind === 'unreadable') throw new Error('Logo标准对照区域无法完整定位')
+  if (comparison.kind === 'match') return undefined
+  const box = comparison.box
+  const originalBox = { x: 0, y: 0, width: asset.width, height: asset.height }
+  const key = JSON.stringify([asset.file?.attachmentId, box, reference.file.attachmentId])
   let pending = reviews.get(key)
   if (pending === undefined) {
-    pending = (async (): Promise<'same' | 'different'> => {
+    pending = (async (): Promise<LogoStandardReview> => {
       const image = await logoCrop(asset, box, options)
+      const original = await logoCrop(asset, originalBox, options)
       const data = await options.io.readFile(reference.file, options.signal)
       const standardImage = await sharp(data, { limitInputPixels: options.limits.maxImagePixels }).metadata()
       if (!standardImage.width || !standardImage.height) throw new Error('Logo标准样本尺寸不可用')
-      const result = z.object({ status: z.enum(['same', 'different', 'uncertain']), difference: z.string() }).parse(await completion('recognize',
-        '直接对照商品Logo和已批准的标准Logo。图1是商品局部，图2是标准样本。只报告可定位的图案或字形差异；背景、压缩及等比例缩放不算版本错误。标准内自带的图形不是额外笑脸、错别字或日文。不能根据先前OCR猜测差异。只输出JSON：{"status":"same|different|uncertain","difference":"可见的实际差异，无差异或无法确认时为空"}。',
-        `标准标识：${reference.template.id}。请对照两张图的实际图案。`, [image,
-          { file: reference.file, data, mediaType: 'image/png', box: { x: 0, y: 0, width: standardImage.width, height: standardImage.height } }], options))
-      if (result.status === 'same') return 'same'
+      const result = z.object({ status: z.enum(['same', 'different', 'uncertain']), complete: z.boolean(),
+        difference: z.string().trim().max(options.limits.maxTextCharacters) }).parse(await completion('recognize',
+        '直接对照商品Logo和已批准的标准Logo。图1是完整定位的商品Logo局部，图2是标准样本，图3是商品原图上下文。先用图3确认Logo周围区域可见；局部裁剪漏掉但原图可见的提手、字形不算差异。原图本身截断、遮挡或模糊，无法确认完整图案时complete为false、status为uncertain；原图周围清晰可见且图案确实缺少部件时complete为true，可以报告具体缺失。只报告可定位的图案或字形差异；背景、压缩及等比例缩放不算版本错误。标准内自带的图形不是额外笑脸、错别字或日文。不能根据先前OCR猜测差异。只输出JSON：{"status":"same|different|uncertain","complete":true,"difference":"可见的实际差异，无差异或无法确认时为空"}。',
+        `标准标识：${reference.template.id}。图1对应原图像素区域${JSON.stringify(box)}，请结合图3核对完整图案。`, [image,
+          { file: reference.file, data, mediaType: 'image/png', box: { x: 0, y: 0, width: standardImage.width, height: standardImage.height } },
+          original], options))
+      if (!result.complete) throw new Error('Logo原图未能确认完整图案')
+      if (result.status === 'same') return { status: 'same', difference: '' }
       if (result.status !== 'different' || result.difference.trim() === '') throw new Error('Logo标准对照未能确认差异')
-      return 'different'
+      return { status: 'different', difference: result.difference }
     })()
     reviews.set(key, pending)
   }
-  if (await pending === 'same') return undefined
-  return { ...candidate, summary: 'Logo与标准样本有差异', suggestion: '对照批准样本更换Logo' }
+  const reviewed = await pending
+  if (reviewed.status === 'same') return undefined
+  return { ...candidate, summary: `Logo与标准样本有差异：${reviewed.difference}`, suggestion: '对照批准样本更换Logo' }
 }
 
 function constrainedFinding(
@@ -1093,7 +1122,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   const byImage = new Map(imageResults.map(result => [result.asset.id, result]))
   const verifiedLogos = new Map<string, readonly VerifiedLogo[]>()
   const logoFlights = new Map<string, Promise<LogoComparisonResult>>()
-  const standardReviews = new Map<string, Promise<'same' | 'different'>>()
+  const standardReviews = new Map<string, Promise<LogoStandardReview>>()
   const admitted: Array<{
     readonly assetId: string
     readonly relativePath: string
@@ -1178,14 +1207,8 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
           for (const observation of observations) {
             if (observation.box === undefined) continue
             const box = observation.box
-            const key = JSON.stringify([asset.file.attachmentId, observation.box])
-            let flight = logoFlights.get(key)
-            if (flight === undefined) {
-              flight = options.io.readFile(asset.file, options.signal).then(bytes => compareLogo(bytes, box,
-                comparison.references.map(reference => reference.template), comparison.settings, options.limits.maxImagePixels))
-              logoFlights.set(key, flight)
-            }
-            const result = await flight
+            const result = await compareAssetLogo(asset, box,
+              comparison.references.map(reference => reference.template), options, logoFlights)
             options.signal.throwIfAborted()
             if (result.kind === 'unreadable') {
               if (/购物袋|MINI|名创/iu.test(observation.description)) {
@@ -1202,7 +1225,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
                 assetId: asset.id, quote: observation.description, location: asset.relativePath, box: observation.box,
                 summary: 'Logo图案需对照标准', suggestion: '对照批准样本核对Logo',
                 logoCheck: { kind: 'standard', referenceId: result.referenceId } })
-              const reviewed = await checkLogoStandard(candidate, asset, visual, options, standardReviews)
+              const reviewed = await checkLogoStandard(candidate, asset, visual, options, logoFlights, standardReviews)
               if (reviewed !== undefined) {
                 const finding = constrainedFinding(reviewed, product, recognition, options.limits.maxTextCharacters)
                 if (finding !== undefined) findings.push(finding)
@@ -1277,7 +1300,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
               if (source !== undefined && (verifiedLogos.get(source.id) ?? []).some(logo => containsBox(logo.box, symbol))) continue
             } else if (candidate.logoCheck?.kind === 'standard') {
               const compared = await checkLogoStandard(candidate, source,
-                source === undefined ? undefined : recognition.get(source.id), options, standardReviews)
+                source === undefined ? undefined : recognition.get(source.id), options, logoFlights, standardReviews)
               if (compared === undefined) continue
               candidate = compared
             } else {

@@ -1,5 +1,6 @@
 /** Pure report projections used by filters and evidence navigation. */
 import type { ComplianceFinding, ComplianceFindingStatus, ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
+import { coverageParts, uncheckedMaterialCount, uncheckedSectionCount } from '@deepseek-ai/dsh-product-compliance/coverage'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComplianceKey } from './locales.ts'
 
@@ -97,7 +98,7 @@ export function productUrl(input: string | undefined): string | undefined {
 }
 
 /** How one inspection-sheet row reads to the operator. */
-export type ChecklistStatus = 'fix' | 'confirm' | 'ok' | 'record' | 'unchecked'
+export type ChecklistStatus = 'fix' | 'confirm' | 'ok' | 'record' | 'unchecked' | 'not-applicable'
 
 /** One row of the company inspection sheet and the rules that answer it. */
 export interface ChecklistRow {
@@ -170,8 +171,13 @@ export function checklist(product: ComplianceProduct, legacy = false): Checklist
     ? [...CHECKLIST, { key: 'rule.model', rules: ['model-approval'] }] : CHECKLIST
   return rows.map((row) => {
     const findings = product.findings.filter(finding => row.rules.includes(finding.ruleId) && finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
+    const inapplicable = product.state === 'completed' && product.sourceUrl === undefined
+      && product.assets.length > 0 && row.key === 'row.logoPosition'
+      && !product.assets.some(asset => asset.part === 'main' || asset.part === 'unclassified')
+      && !product.coverage.some(section => section.part === 'main')
     const status: ChecklistStatus = findings.some(finding => finding.status === 'issue') ? 'fix'
-      : findings.length > 0 ? 'confirm' : legacy && row.requiresMaster === true || !done ? 'unchecked' : 'ok'
+      : findings.length > 0 ? 'confirm' : inapplicable ? 'not-applicable'
+        : legacy && row.requiresMaster === true || !done ? 'unchecked' : 'ok'
     return { row, status, findings }
   })
 }
@@ -182,18 +188,9 @@ export function checklist(product: ComplianceProduct, legacy = false): Checklist
  * @returns whether a clean product-wide judgment would overstate inspection coverage.
  */
 export function hasUncheckedMaterial(product: ComplianceProduct): boolean {
-  const recognized = new Set((product.recognition ?? []).map(result => result.assetId))
-  return product.state !== 'completed' || product.masterRecord === undefined || product.assets.length === 0
+  return product.state !== 'completed' || product.masterRecord === undefined || uncheckedMaterialCount(product) > 0
     || product.findings.some(finding => isCurrentFinding(finding) && finding.status === 'unchecked')
-    || product.assets.some(asset => asset.kind === 'unsupported' || asset.unavailableReason !== undefined
-      || asset.kind === 'image' && (asset.file === undefined || asset.width === undefined || asset.height === undefined || !recognized.has(asset.id))
-      || asset.kind === 'text' && !(asset.texts?.some(text => text.text.trim() !== '') ?? false))
-    || (product.sourceUrl === undefined && product.assets.some(asset => asset.part === 'unclassified')
-      ? product.coverage.some(section => section.status !== 'complete')
-      : (['title', 'main', 'sku', 'detail'] as const).some((part) => {
-        const sections = product.coverage.filter(section => section.part === part)
-        return sections.length !== 1 || sections[0]?.status !== 'complete'
-      }))
+    || uncheckedSectionCount(product) > 0
 }
 
 /**
@@ -223,8 +220,7 @@ export function uncheckedNotes(product: ComplianceProduct): string[] {
  * @returns coverage reasons, or a general note when the missing detail is unknown.
  */
 export function coverageNotes(product: ComplianceProduct, t: TranslateNS<'productCompliance'>): string[] {
-  const unclassified = product.sourceUrl === undefined && product.assets.some(asset => asset.part === 'unclassified')
-  const parts = unclassified ? product.coverage.map(section => section.part) : ['title', 'main', 'sku', 'detail'] as const
+  const parts = coverageParts(product)
   const findings = uncheckedNotes(product)
   const notes = [...new Set(parts)].flatMap((part) => {
     const sections = product.coverage.filter(section => section.part === part)

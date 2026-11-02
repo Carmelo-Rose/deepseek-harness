@@ -23,9 +23,91 @@ const observation = (description: string, scope: 'product' | 'shop' | 'uncertain
 })
 
 const evaluate = (p: ComplianceProduct, ref: MasterWorkbookSnapshot | undefined,
-  options: Omit<MasterEvaluationOptions, 'sheetName'> = {}) => evaluateMasterProduct(p, ref, { sheetName: '2026秋冬款', ...options })
+  options: Partial<Omit<MasterEvaluationOptions, 'sheetName'>> = {}) => evaluateMasterProduct(p, ref, {
+  sheetName: '2026秋冬款', sizeDefaultUnit: 'cm', ...options,
+})
 
 describe('evaluate product against workbook', () => {
+  const fibres = ['83.4%聚酯纤维', '5.5%锦纶', '4.7%腈纶', '4.1%绵羊毛', '2.3%氨纶']
+  const knitReference = { ...snapshot, rows: [{ ...snapshot.rows[0]!, code: '62609132', name: '斑点小狗针织帽',
+    composition: fibres.join(''), size: '55-60' }] }
+  const knitObservations = (): ComplianceRecognition['observations'] => [
+    { ...observation('商品编码：'), box: { x: 161, y: 220, width: 112, height: 24 } },
+    { ...observation('MINISO-62609132'), box: { x: 474, y: 218, width: 222, height: 24 } },
+    { ...observation('商品名称：'), box: { x: 161, y: 292, width: 112, height: 24 } },
+    { ...observation('针织帽'), box: { x: 474, y: 292, width: 78, height: 24 } },
+    { ...observation('商品材质：'), box: { x: 161, y: 328, width: 112, height: 24 } },
+    ...fibres.map((description, index) => ({ ...observation(description), box: { x: 474, y: 328 + index * 36, width: 180, height: 24 } })),
+    { ...observation('商品尺寸：'), box: { x: 161, y: 510, width: 112, height: 24 } },
+    { ...observation('55cm-60cm'), box: { x: 474, y: 510, width: 152, height: 24 } },
+  ]
+
+  it.each([false, true])('reads the full five-line composition and labelled knit cap with reversed observations=%s', (reverse) => {
+    const observations = [...knitObservations()]
+    const p = { ...product([sourceImage], [recognition(reverse ? observations.reverse() : observations)]), name: 'MINISO-62609132' }
+    const result = evaluate(p, knitReference)
+    expect(result.findings).toEqual([])
+    expect(result.match?.status).toBe('matched')
+    if (result.match?.status !== 'matched') return
+    expect(result.match.composition).toMatchObject({ status: 'match', evidence: [{ value: fibres.join(''),
+      quote: `商品材质：\n${fibres.join('\n')}`, box: { x: 161, y: 328, width: 493, height: 168 } }] })
+    expect(result.match.size).toMatchObject({ status: 'match', expected: '55-60', evidence: [{ value: '55cm-60cm' }] })
+  })
+
+  it('joins percentage-leading text lines into one recipe and retains their exact quote', () => {
+    const source = `商品编码：62609132\n商品名称：针织帽\n商品材质：\n${fibres.join('\n')}\n商品尺寸：55cm-60cm`
+    const result = evaluate({ ...product([text(source)]), name: 'MINISO-62609132' }, knitReference)
+    expect(result.findings).toEqual([])
+    if (result.match?.status === 'matched') expect(result.match.composition.evidence[0]?.quote).toBe(`商品材质：\n${fibres.join('\n')}`)
+  })
+
+  it.each(['unrelated', 'ambiguous'] as const)('does not complete a recipe with %s continuation observations', (kind) => {
+    const observations = knitObservations().map(item => item.description !== '5.5%锦纶' || kind !== 'unrelated' ? item
+      : { ...item, box: { x: 1, y: 364, width: 100, height: 24 } })
+    if (kind === 'ambiguous') observations.push({ ...observation('5.5%棉'), box: { x: 474, y: 364, width: 100, height: 24 } })
+    const result = evaluate({ ...product([sourceImage], [recognition(observations)]), name: 'MINISO-62609132' }, knitReference)
+    expect(result.match?.status).toBe('matched')
+    if (result.match?.status === 'matched') expect(result.match.composition.status).toBe('uncertain')
+  })
+
+  it('retains true percentage differences after reconstructing all recipe lines', () => {
+    const observations = knitObservations().map(item => ({ ...item,
+      description: item.description.replace('83.4%', '82.4%').replace('2.3%', '3.3%'),
+    }))
+    const result = evaluate({ ...product([sourceImage], [recognition(observations)]), name: 'MINISO-62609132' }, knitReference)
+    expect(result.findings.find(item => item.ruleId === 'master-composition')).toMatchObject({ status: 'issue' })
+  })
+
+  it('uses labelled identity instead of an unrelated decorative category word', () => {
+    const p = { ...product([text('商品编码：62609132\n商品名称：针织帽\n商品尺寸：55cm-60cm\n秋冬围巾精选')]), name: 'MINISO-62609132' }
+    const result = evaluate(p, knitReference)
+    expect(result.match?.status).toBe('matched')
+    if (result.match?.status === 'matched') expect(result.match.size.status).toBe('match')
+  })
+
+  it.each(['流苏针织帽', '帽子围巾套装', '围巾'] as const)('keeps dimensions pending for explicit %s identity', (name) => {
+    const p = { ...product([text(`商品编码：62609132\n商品名称：${name}\n商品尺寸：55cm-60cm`)]), name: 'MINISO-62609132' }
+    const result = evaluate(p, { ...knitReference, rows: knitReference.rows.map(row => ({ ...row, name })) })
+    expect(result.match?.status).toBe('matched')
+    if (result.match?.status === 'matched') expect(result.match.size.reason).toBe('size-basis-unknown')
+  })
+
+  it('retains explicit conflicting product names as an identity conflict', () => {
+    const p = { ...product([text('商品编码：62609132\n商品名称：针织帽\n商品名称：围巾\n商品尺寸：55cm-60cm')]), name: 'MINISO-62609132' }
+    expect(evaluate(p, knitReference).match?.status).toBe('identity-conflict')
+  })
+
+  it.each(['listing', 'title-material'] as const)('keeps a contradictory %s title when parameter names match the workbook', (source) => {
+    const p = { ...product([text('商品编码：62609132\n商品名称：针织帽\n商品尺寸：55cm-60cm'),
+      ...(source === 'title-material' ? [{ ...text('羊毛围巾'), id: id('title'), part: 'title' as const }] : [])]),
+    name: source === 'listing' ? '羊毛围巾' : 'MINISO-62609132',
+    ...(source === 'listing' ? { sourceUrl: 'https://item.taobao.com/item.htm?id=12345' } : {}),
+    }
+    const result = evaluate(p, knitReference)
+    expect(result.match?.status).toBe('identity-conflict')
+    expect(result.findings.find(finding => finding.ruleId === 'master-code')?.summary).toContain('羊毛围巾')
+  })
+
   it('matches labelled image observations when each field and value are separate boxes', () => {
     const p = { ...product([sourceImage], [recognition([
       { ...observation('商品编码:'), box: { x: 160, y: 221, width: 120, height: 27 } },
@@ -306,7 +388,7 @@ describe('evaluate product against workbook', () => {
 
   it('cites the configured sheet for workbook values and approval', () => {
     const p = product([text('商品编码：99999999\n商品材质：100%棉\n商品尺寸：60cm*40cm')])
-    const result = evaluateMasterProduct(p, snapshot, { sheetName: '另一张表', selectedRow: 3, sizeBasis: 'without-fringe' })
+    const result = evaluateMasterProduct(p, snapshot, { sheetName: '另一张表', sizeDefaultUnit: 'cm', selectedRow: 3, sizeBasis: 'without-fringe' })
     expect(result.findings.find(item => item.ruleId === 'master-code')?.evidence.location).toContain('另一张表 C3')
     expect(result.findings.find(item => item.ruleId === 'master-approval')?.evidence.location).toBe('另一张表 B3')
   })

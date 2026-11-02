@@ -131,6 +131,35 @@ function referenceProduct(code: string): ComplianceReport['products'][number] {
 }
 
 describe('product inspection service through the Loader', () => {
+  it.each([{ unit: 'cm' as const, size: '55-60' }, { unit: 'mm' as const, size: '550-600' },
+    { unit: 'm' as const, size: '0.55-0.6' }])('retains and applies the $unit unit for bare workbook dimensions', async ({ unit, size }) => {
+    const endpoint = await model()
+    const path = await root()
+    const reference = join(path, 'reference.xlsx')
+    await writeMaster(reference, [{ code: '62609132', composition: '100%棉', size, approval: '☑' }])
+    const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference, masterSizeDefaultUnit: unit })
+    const agent = await owner(ctx, 'bare-workbook-unit')
+    const product = referenceProduct('62609132')
+    const seeded = storedReport(agent.session.id, { state: 'completed', products: [product] })
+    await seedReports(ctx, [seeded])
+    const started = await ctx.productCompliance.resume(agent, { reportId: seeded.id, productId: product.id })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const saved = await ctx.productCompliance.report(agent, { reportId: seeded.id })
+    expect(saved.products[0]?.masterRecord).toMatchObject({ size, sizeDefaultUnit: unit })
+    expect(saved.products[0]?.findings.some(finding => finding.ruleId === 'master-size')).toBe(false)
+    const choices = await ctx.productCompliance.masterChoices(agent, { reportId: seeded.id, productId: product.id })
+    const changed = await context(await root(), endpoint.baseUrl, [], {
+      masterWorkbookPath: reference, masterSizeDefaultUnit: unit === 'cm' ? 'mm' : 'cm',
+    })
+    const nextAgent = await owner(changed, 'bare-workbook-unit')
+    await seedReports(changed, [saved])
+    await expect(changed.productCompliance.selectMaster(nextAgent, {
+      reportId: saved.id, productId: product.id, row: 2, version: choices.version,
+    })).rejects.toThrow('商品表格已更新')
+    expect((await changed.productCompliance.report(nextAgent, { reportId: saved.id })).products[0]?.masterRecord)
+      .toEqual(saved.products[0]?.masterRecord)
+  })
+
   it('reads a configured reference through the Loader and retains precise workbook findings', async () => {
     const endpoint = await model()
     const path = await root()
@@ -150,7 +179,7 @@ describe('product inspection service through the Loader', () => {
     const composition = findings.find(item => item.ruleId === 'master-composition')
     expect(composition).toMatchObject({ status: 'issue', evidence: { assetId: 'detail-reference', quote: '商品材质：100%棉' } })
     expect(composition?.evidence.location).toContain('F2')
-    expect(report.products[0]!.masterRecord).toMatchObject({ size: '55cm-60cm' })
+    expect(report.products[0]!.masterRecord).toMatchObject({ size: '55cm-60cm', sizeDefaultUnit: 'cm' })
     expect(findings.find(item => item.ruleId === 'master-size')).toBeUndefined()
     expect(findings.find(item => item.ruleId === 'master-approval')).toMatchObject({ status: 'needs-evidence',
       evidence: { quote: '☐', location: '2026秋冬款 B2' } })
@@ -224,7 +253,7 @@ describe('product inspection service through the Loader', () => {
     const snapshot = await readMasterWorkbook(reference, '2026秋冬款', {
       maxEntries: 10000, maxXmlBytes: 16777216, maxRows: 100000, maxCellCharacters: 16384, maxSharedStrings: 500000,
     }, signal())
-    const version = createHash('sha256').update(JSON.stringify(snapshot.rows)).digest('hex')
+    const version = createHash('sha256').update(JSON.stringify({ sheet: '2026秋冬款', rows: snapshot.rows, sizeDefaultUnit: 'cm' })).digest('hex')
     const ctx = await context(path, endpoint.baseUrl, [], { masterWorkbookPath: reference })
     const agent = await owner(ctx, 'versioned-reference-recovery')
     const product = { ...referenceProduct('62608275'), masterVersion: version }
@@ -279,6 +308,17 @@ describe('product inspection service through the Loader', () => {
       { id: 'copy' as ComplianceReport['products'][number]['id'], name: '商品资料', state: 'completed', assets: [asset], coverage: [], findings: [] },
     ] })
     expect(summarizeComplianceReport(report).items?.[0]?.unchecked).toBe(0)
+  })
+
+  it('publishes missing material as unchecked even when no sections or findings were retained', () => {
+    const image: ComplianceAsset = { id: 'image' as ComplianceAssetId, relativePath: 'image.png', part: 'unclassified', kind: 'image',
+      width: 1, height: 1, file: { attachmentId: 'image' as NonNullable<ComplianceAsset['file']>['attachmentId'], name: 'image.png', bytes: 1 } }
+    const report = storedReport(SessionId('missing-material-summary'), { state: 'completed', products: [
+      { id: 'empty' as ComplianceReport['products'][number]['id'], name: '空素材', state: 'completed', assets: [], coverage: [], findings: [] },
+      { id: 'unrecognized' as ComplianceReport['products'][number]['id'], name: '缺识别记录', state: 'completed', assets: [image], coverage: [], findings: [] },
+    ] })
+    expect(summarizeComplianceReport(report).items?.map(item => item.unchecked)).toEqual([1, 1])
+    expect(summarizeComplianceReport(report).unchecked).toBe(2)
   })
 
   it('bounds product work at two and persists every concurrent product update', async () => {
@@ -362,15 +402,15 @@ describe('product inspection service through the Loader', () => {
       id: `${ruleId}:${status}:${quote}`, ruleId, status, summary: ruleId, suggestion: '复核', evidence: { quote, location: '商品资料' },
     })
     const report = storedReport(SessionId('summary-owner'), { state: 'failed', products: [
-      { id: 'one' as ComplianceReport['products'][number]['id'], name: '帽子', state: 'completed', assets: [], coverage: [], findings: [
+      { id: 'one' as ComplianceReport['products'][number]['id'], name: '帽子', sourceUrl: 'https://item.taobao.com/item.htm?id=1', state: 'completed', assets: [], coverage: [], findings: [
         finding('other-brand', 'issue', 'NIKE'), finding('japanese', 'suspected', 'かな'),
         finding('price-floor', 'needs-evidence', ''), finding('approval-status', 'needs-evidence', ''),
         finding('parameter-accuracy', 'needs-evidence', ''), finding('price-floor', 'needs-evidence', '满59.9包邮'),
         finding('coverage', 'unchecked', ''),
       ] },
-      { id: 'two' as ComplianceReport['products'][number]['id'], name: '杯子', state: 'completed', assets: [], coverage: [], findings: [] },
-      { id: 'three' as ComplianceReport['products'][number]['id'], name: '商品 3', state: 'awaiting-user', assets: [], coverage: [], findings: [] },
-      { id: 'four' as ComplianceReport['products'][number]['id'], name: '商品 4', state: 'failed', error: '页面加载超时', assets: [], coverage: [], findings: [] },
+      { id: 'two' as ComplianceReport['products'][number]['id'], name: '杯子', sourceUrl: 'https://item.taobao.com/item.htm?id=2', state: 'completed', assets: [], coverage: [], findings: [] },
+      { id: 'three' as ComplianceReport['products'][number]['id'], name: '商品 3', sourceUrl: 'https://item.taobao.com/item.htm?id=3', state: 'awaiting-user', assets: [], coverage: [], findings: [] },
+      { id: 'four' as ComplianceReport['products'][number]['id'], name: '商品 4', sourceUrl: 'https://item.taobao.com/item.htm?id=4', state: 'failed', error: '页面加载超时', assets: [], coverage: [], findings: [] },
     ] })
     expect(summarizeComplianceReport(report)).toEqual({
       reportId: report.id, state: 'failed', products: 4, findings: 7, issues: 1, confirm: 2, unchecked: 16, failedProducts: 2, reason: '页面加载超时',
@@ -381,8 +421,8 @@ describe('product inspection service through the Loader', () => {
           { findingId: 'price-floor:needs-evidence:满59.9包邮', ruleId: 'price-floor', kind: 'confirm', summary: 'price-floor' },
         ] },
         { productId: 'two', name: '杯子', state: 'completed', issues: 0, confirm: 0, unchecked: 4, retryable: false, highlights: [] },
-        { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0, unchecked: 4, retryable: false, highlights: [] },
-        { productId: 'four', name: '商品 4', state: 'failed', issues: 0, confirm: 0, unchecked: 4, retryable: false, reason: '页面加载超时', highlights: [] },
+        { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0, unchecked: 4, retryable: true, highlights: [] },
+        { productId: 'four', name: '商品 4', state: 'failed', issues: 0, confirm: 0, unchecked: 4, retryable: true, reason: '页面加载超时', highlights: [] },
       ],
     })
   })
@@ -488,7 +528,7 @@ describe('product inspection service through the Loader', () => {
     const preview = await ctx.productCompliance.prepare(agent, { source: { kind: 'drive', rootId: 'p', relativePath: 'sku-1', grouping: 'single' }, partOverrides: [{ relativePath: '说明.txt', part: 'detail' }] }, new AbortController().signal)
     expect(preview.products[0]?.assets[0]?.part).toBe('detail')
     expect(preview.products[0]?.coverage.find(item => item.part === 'detail')?.status).toBe('complete')
-    expect(preview.products[0]?.coverage.find(item => item.part === 'main')?.status).toBe('missing')
+    expect(preview.products[0]?.coverage.find(item => item.part === 'main')).toBeUndefined()
     expect(await readFile(join(source, 'sku-1', '说明.txt'), 'utf8')).toBe('原始文案')
     await expect(ctx.productCompliance.browse(agent, { rootId: 'p', relativePath: '../' })).rejects.toThrow('Invalid relative')
     await expect(ctx.productCompliance.browse(agent, { rootId: 'z', relativePath: '' })).rejects.toThrow('Unknown material source')

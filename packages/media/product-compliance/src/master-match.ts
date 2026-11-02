@@ -16,6 +16,8 @@ export interface MasterProductInput {
   readonly codes: readonly MasterValue[]
   readonly composition: readonly MasterValue[]
   readonly size: readonly MasterValue[]
+  /** Unit used only when the workbook dimension omits a unit. Explicit units take precedence. */
+  readonly sizeDefaultUnit: 'mm' | 'cm' | 'm'
   /** The page dimension is confirmed to use the workbook's non-fringe measurement. */
   readonly sizeBasis?: 'without-fringe' | 'uncertain'
   readonly selectedRow?: number
@@ -59,7 +61,7 @@ function comparable(value: string): string {
   return value.normalize('NFKC').replace(/\s+/gu, '')
 }
 
-const KNOWN_FIBRES = new Set(['棉', '聚酯纤维', '腈纶', '锦纶', '氨纶', '羊毛', '粘纤', '莱赛尔纤维', '莫代尔纤维'])
+const KNOWN_FIBRES = new Set(['棉', '聚酯纤维', '腈纶', '锦纶', '氨纶', '羊毛', '绵羊毛', '粘纤', '莱赛尔纤维', '莫代尔纤维'])
 interface Fibre { readonly name: string; readonly percent: number }
 
 function fibres(value: string): readonly Fibre[] | undefined {
@@ -127,12 +129,12 @@ function unitMultiplier(unit: string): number {
   }
 }
 
-function dimension(value: string): Dimension | undefined {
+function dimension(value: string, defaultUnit: MasterProductInput['sizeDefaultUnit'] | undefined): Dimension | undefined {
   const raw = comparable(value)
   const match = /^(\d+(?:\.\d+)?)(mm|cm|m)?([×x*\-–—~～至])(\d+(?:\.\d+)?)(mm|cm|m)?$/iu.exec(raw)
   if (match === null) return undefined
-  const leftUnit = match[2] ?? match[5]
-  const rightUnit = match[5] ?? match[2]
+  const leftUnit = match[2] ?? match[5] ?? defaultUnit
+  const rightUnit = match[5] ?? match[2] ?? defaultUnit
   if (leftUnit === undefined || rightUnit === undefined) return undefined
   const left = Number(match[1]) * unitMultiplier(leftUnit)
   const right = Number(match[4]) * unitMultiplier(rightUnit)
@@ -145,10 +147,10 @@ function dimensionSignature(value: Dimension): string {
   return `${value.kind}:${value.values.join(':')}`
 }
 
-function sizeStatus(expected: string, values: readonly MasterValue[]): MasterComparison['status'] {
-  const reference = dimension(expected)
+function sizeStatus(expected: string, values: readonly MasterValue[], defaultUnit: MasterProductInput['sizeDefaultUnit']): MasterComparison['status'] {
+  const reference = dimension(expected, defaultUnit)
   if (reference === undefined || values.length === 0) return 'uncertain'
-  const sizes = values.map(item => dimension(item.value))
+  const sizes = values.map(item => dimension(item.value, undefined))
   if (sizes.some(item => item === undefined || item.kind !== reference.kind)) return 'uncertain'
   const signatures = sizes.map(item => item === undefined ? '' : dimensionSignature(item))
   if (new Set(signatures).size !== 1) return 'uncertain'
@@ -204,7 +206,7 @@ export function matchMasterProduct(rows: readonly MasterWorkbookRow[], input: Ma
     status: 'matched', row,
     code: comparison(codeStatus(row.code, input.codes), row.code, input.codes),
     composition: comparison(compositionStatus(row.composition, input.composition), row.composition, input.composition),
-    size: comparison(input.sizeBasis === 'without-fringe' ? sizeStatus(row.size, input.size) : 'uncertain',
+    size: comparison(input.sizeBasis === 'without-fringe' ? sizeStatus(row.size, input.size, input.sizeDefaultUnit) : 'uncertain',
       row.size, input.size, input.sizeBasis !== 'without-fringe'),
     approval: row.approval,
   }

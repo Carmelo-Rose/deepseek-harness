@@ -8,6 +8,8 @@ import type { ComplianceAsset, ComplianceBox, ComplianceFinding, ComplianceProdu
 export interface MasterEvaluationOptions {
   /** Name of the workbook sheet represented by the snapshot. */
   readonly sheetName: string
+  /** Unit for workbook dimensions without an explicit unit; product evidence must state its own unit. */
+  readonly sizeDefaultUnit: 'mm' | 'cm' | 'm'
   readonly selectedRow?: number
   readonly identityConflict?: boolean
   readonly sizeBasis?: 'without-fringe' | 'uncertain'
@@ -21,21 +23,23 @@ export interface MasterEvaluation {
 
 interface PageValues {
   readonly codes: MasterValue[]
+  readonly names: MasterValue[]
   readonly composition: MasterValue[]
   readonly size: MasterValue[]
   readonly sizeWithoutFringe: boolean[]
 }
 
-type ProductForEvaluation = Pick<ComplianceProduct, 'name' | 'assets' | 'recognition'>
+type ProductForEvaluation = Pick<ComplianceProduct, 'name' | 'sourceUrl' | 'assets' | 'recognition'>
 
-const labelOnlyPattern = /^\s*(商品编码|商品货号|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不含须[）)])?\s*[:：]?\s*$/u
+const labelOnlyPattern = /^\s*(商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不含须[）)])?\s*[:：]?\s*$/u
 const componentPattern = /^\s*[\p{Script=Han}A-Za-z]{1,12}\s*[:：]?\s*\d+(?:\.\d+)?\s*%/u
+const fibreLinePattern = /^\s*\d+(?:\.\d+)?\s*%\s*[\p{Script=Han}A-Za-z]/u
 
 function valuesFromText(text: string, asset: ComplianceAsset, location: string, output: PageValues, box?: ComplianceBox): void {
   const lines = [...text.matchAll(/[^\r\n]+/gu)]
   for (const [index, line] of lines.entries()) {
     const inlinePattern =
-      /^\s*(商品编码|商品货号|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不含须[）)])?(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)(.{1,120}?)\s*$/u
+      /^\s*(商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不含须[）)])?(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)(.{1,120}?)\s*$/u
     const inline = inlinePattern.exec(line[0])
     const labelOnly = inline === null ? labelOnlyPattern.exec(line[0]) : null
     let label = inline?.[1]
@@ -49,7 +53,7 @@ function valuesFromText(text: string, asset: ComplianceAsset, location: string, 
       const gap = text.slice(line.index + line[0].length, next.index)
       if (gap !== '\n' && gap !== '\r\n') continue
       if (nextText === '' || nextText.length > 120
-        || /^(?:商品编码|商品货号|商品材质|成分|商品尺寸|尺寸)(?:\s*[:：]|\s*$)/u.test(nextText)) continue
+        || /^(?:商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)(?:\s*[:：]|\s*$)/u.test(nextText)) continue
       label = labelOnly[1]
       value = nextText
       quote = text.slice(line.index, next.index + next[0].length).trim()
@@ -60,10 +64,10 @@ function valuesFromText(text: string, asset: ComplianceAsset, location: string, 
       while (true) {
         const previous = lines[end]
         const next = lines[end + 1]
-        if (previous === undefined || next === undefined || !componentPattern.test(next[0])) break
+        if (previous === undefined || next === undefined || !componentPattern.test(next[0]) && !fibreLinePattern.test(next[0])) break
         const gap = text.slice(previous.index + previous[0].length, next.index)
         if (gap !== '\n' && gap !== '\r\n') break
-        value += `；${next[0].trim()}`
+        value += `${fibreLinePattern.test(next[0]) ? '' : '；'}${next[0].trim()}`
         quote = text.slice(line.index, next.index + next[0].length).trim()
         end++
       }
@@ -72,10 +76,11 @@ function valuesFromText(text: string, asset: ComplianceAsset, location: string, 
       value = value.replace(/[（(]\s*不含须\s*[）)]/gu, '').replace(/不含须/gu, '').trim()
       if (value === '') continue
     }
-    if (/[；;]\s*(?:商品编码|商品货号|商品材质|成分|商品尺寸|尺寸)\s*[:：]/u.test(value)) continue
+    if (/[；;]\s*(?:商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)\s*[:：]/u.test(value)) continue
     if ((label === '商品编码' || label === '商品货号') && !/^(?:MINISO-)?[a-z0-9][a-z0-9-]{1,79}$/iu.test(value)) continue
     const entry: MasterValue = { value, quote, assetId: asset.id, location, ...(box === undefined ? {} : { box }) }
     if (label === '商品编码' || label === '商品货号') output.codes.push(entry)
+    else if (label === '商品名称') output.names.push(entry)
     else if (label === '商品材质' || label === '成分') output.composition.push(entry)
     else {
       output.size.push(entry)
@@ -144,7 +149,8 @@ function imageValues(observations: readonly TextObservation[], asset: Compliance
         const previousBox = previous.box
         const candidates = observations.flatMap((item, position) => {
           if (position === index || consumed.has(position) || item.scope !== 'product' || item.kind !== 'text'
-            || item.box === undefined || !componentPattern.test(item.description) || !nextComponent(previousBox, item.box)) return []
+            || item.box === undefined || !componentPattern.test(item.description) && !fibreLinePattern.test(item.description)
+            || !nextComponent(previousBox, item.box)) return []
           return [{ item, position }]
         })
         const values = new Set(candidates.map(candidate => candidate.item.description.trim()))
@@ -164,7 +170,7 @@ function imageValues(observations: readonly TextObservation[], asset: Compliance
 }
 
 function pageValues(product: ProductForEvaluation): PageValues {
-  const output: PageValues = { codes: [], composition: [], size: [], sizeWithoutFringe: [] }
+  const output: PageValues = { codes: [], names: [], composition: [], size: [], sizeWithoutFringe: [] }
   for (const asset of product.assets) {
     if (asset.part === 'unclassified' || asset.unavailableReason !== undefined) continue
     if (asset.kind === 'text') {
@@ -179,14 +185,14 @@ function pageValues(product: ProductForEvaluation): PageValues {
   return output
 }
 
-function capWithoutFringe(product: ProductForEvaluation): boolean {
-  if (!/(?:棒球帽|鸭舌帽)/u.test(product.name)) return false
-  const context = [product.name,
+function capWithoutFringe(product: ProductForEvaluation, names: readonly string[]): boolean {
+  if (!names.every(name => distinctCategory(name) === '帽')) return false
+  const context = [...names,
     ...product.assets.flatMap(asset => asset.kind === 'text' ? (asset.texts ?? []).map(item => item.text) : []),
     ...(product.recognition ?? []).flatMap(result => result.observations
       .filter(item => item.scope === 'product').map(item => item.description)),
   ].join('\n')
-  return !/(?:流苏|穗须|穗边|围巾|披肩)/u.test(context)
+  return !/(?:流苏|穗须|穗边)/u.test(context)
 }
 
 function distinctCategory(name: string): string | undefined {
@@ -290,14 +296,20 @@ export function evaluateMasterProduct(product: ProductForEvaluation, snapshot: M
   options: MasterEvaluationOptions): MasterEvaluation {
   if (snapshot === undefined) return { findings: unavailable() }
   const extracted = pageValues(product)
-  const comparableSize = extracted.size.length > 0 && (extracted.sizeWithoutFringe.every(Boolean) || capWithoutFringe(product))
+  const titles = product.assets.flatMap(asset => asset.part === 'title' && asset.kind === 'text' && asset.unavailableReason === undefined
+    ? (asset.texts ?? []).map(item => item.text.trim()).filter(Boolean) : [])
+  const names = [...new Set([...extracted.names.map(item => item.value), ...titles,
+    ...(product.sourceUrl === undefined ? [] : [product.name])])]
+  if (names.length === 0) names.push(product.name)
+  const comparableSize = extracted.size.length > 0 && (extracted.sizeWithoutFringe.every(Boolean) || capWithoutFringe(product, names))
   const sizeBasis = options.sizeBasis ?? (comparableSize ? 'without-fringe' : 'uncertain')
   const input = { ...extracted, ...options, sizeBasis }
   let match = matchMasterProduct(snapshot.rows, input)
-  if (match.status === 'matched' && options.selectedRow === undefined && categoriesConflict(product.name, match.row.name)) {
+  const workbookName = match.status === 'matched' ? match.row.name : undefined
+  if (workbookName !== undefined && options.selectedRow === undefined && names.some(name => categoriesConflict(name, workbookName))) {
     match = matchMasterProduct(snapshot.rows, { ...input, identityConflict: true })
   }
-  if (match.status !== 'matched') return { findings: unresolved(match, product.name, options.sheetName), match }
+  if (match.status !== 'matched') return { findings: unresolved(match, [...new Set(names)].join('、'), options.sheetName), match }
   const findings = [
     fieldFinding('master-code', '商品编码', '货号', 'C', match.row.row, match.code, options.sheetName),
     fieldFinding('master-composition', '商品材质', '成分', 'F', match.row.row, match.composition, options.sheetName),

@@ -3,7 +3,7 @@
 ## Text finding
 
 - heading "商品检测报告" [level=2]
-- paragraph: 整批共 1 个商品
+- paragraph: 整批共 2 个商品
 - button "下载 Excel"
 - tablist "商品状态":
   - tab "全部" [selected]
@@ -12,17 +12,18 @@
   - tab "未检查"
 - tabpanel "全部":
   - heading "商品队列" [level=3]
-  - text: 1/1 个商品
+  - text: 2/2 个商品
   - listbox "商品队列":
     - option "A 3 处要改 · 4 处需确认" [selected]
+    - option "MINISO-62609132 已检内容未发现问题"
 - region "当前商品":
   - heading "A" [level=3]
   - text: 3 处要改 · 4 处需确认
   - paragraph: 检测范围不完整，不能确认整件商品是否通过
   - strong: 没检查到的内容
   - list:
-    - listitem: 主图/1.png：缺少图片识别记录
-    - listitem: 截图.png：缺少图片识别记录
+    - listitem: A/主图/1.png：缺少图片识别记录
+    - listitem: A/截图.png：缺少图片识别记录
     - listitem: 尚未确认对应的表格商品
   - complementary "问题详情":
     - heading "问题详情" [level=3]
@@ -65,7 +66,7 @@
 ## Image evidence
 
 - heading "商品检测报告" [level=2]
-- paragraph: 整批共 1 个商品
+- paragraph: 整批共 2 个商品
 - button "下载 Excel"
 - tablist "商品状态":
   - tab "全部" [selected]
@@ -74,17 +75,18 @@
   - tab "未检查"
 - tabpanel "全部":
   - heading "商品队列" [level=3]
-  - text: 1/1 个商品
+  - text: 2/2 个商品
   - listbox "商品队列":
     - option "A 3 处要改 · 4 处需确认" [selected]
+    - option "MINISO-62609132 已检内容未发现问题"
 - region "当前商品":
   - heading "A" [level=3]
   - text: 3 处要改 · 4 处需确认
   - paragraph: 检测范围不完整，不能确认整件商品是否通过
   - strong: 没检查到的内容
   - list:
-    - listitem: 主图/1.png：缺少图片识别记录
-    - listitem: 截图.png：缺少图片识别记录
+    - listitem: A/主图/1.png：缺少图片识别记录
+    - listitem: A/截图.png：缺少图片识别记录
     - listitem: 尚未确认对应的表格商品
   - button "查看原图": 主图第 1 张
   - complementary "问题详情":
@@ -129,3 +131,46 @@
 - dialog "检测证据原图":
   - img "1.png"
   - button "关闭原图"
+
+## Folder material scope
+
+- heading "商品检测报告" [level=2]
+- paragraph: 整批共 2 个商品
+- button "下载 Excel"
+- tablist "商品状态":
+  - tab "全部" [selected]
+  - tab "要修改"
+  - tab "待确认"
+  - tab "未检查"
+- tabpanel "全部":
+  - heading "商品队列" [level=3]
+  - text: 2/2 个商品
+  - listbox "商品队列":
+    - option "A 3 处要改 · 4 处需确认"
+    - option "MINISO-62609132 已检内容未发现问题" [selected]
+- region "当前商品":
+  - heading "MINISO-62609132" [level=3]
+  - text: 已检内容未发现问题
+  - complementary "问题详情":
+    - heading "问题详情" [level=3]
+    - paragraph: 已检内容未发现问题
+  - listbox "问题列表":
+    - paragraph: 已检内容未发现问题
+  - group: 已检内容中，其余 13 项未发现问题
+  - group:
+    - text: 商品信息
+    - paragraph: 已读取素材：SKU 1 张 · 详情
+    - group:
+      - text: 表格核对依据
+      - list:
+        - listitem: 表格位置 2026秋冬款 · 第 3 行
+        - listitem: 名创货号 62609132
+        - listitem: 聚水潭名称 62609132针织帽
+        - listitem: 成分 100%棉
+        - listitem: 尺寸（不含须） 55-60
+        - listitem: 表格未标单位时按 cm
+        - listitem: 运营可以上架 已勾选
+    - list:
+      - listitem: 主图 Logo（有 Logo、在左上角） 不适用：本次未提交主图
+  - button "选择表格商品"
+  - button "追问这个商品"

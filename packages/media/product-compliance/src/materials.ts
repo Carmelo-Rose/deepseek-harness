@@ -53,8 +53,11 @@ export function normalizeMaterialPath(input: string): string {
 function inferredPart(path: string): CompliancePart {
   const parts = path.toLowerCase().split('/').map(part => posix.parse(part).name)
   if (parts.some(part => /^(标题|title)$/u.test(part))) return 'title'
-  if (parts.some(part => /^(主图|main|main-images)$/u.test(part))) return 'main'
   if (parts.some(part => /^(sku|规格|规格图)$/u.test(part))) return 'sku'
+  const main = /^(主图|main|main-images)$/u
+  const parent = parts.at(-2)
+  if (parent !== undefined && main.test(parent) && /(?:^|[^a-z])sku(?:$|[^a-z])/iu.test(posix.parse(path).name)) return 'sku'
+  if (parts.some(part => main.test(part))) return 'main'
   if (parts.some(part => /^(详情|详情图|详情页|detail|images)$/u.test(part))) return 'detail'
   return 'unclassified'
 }
@@ -334,14 +337,12 @@ export async function prepareMaterials(
 }
 
 /**
- * Describe availability for confirmed sections without inferring absent sections from unclassified uploads.
+ * Describe availability for the submitted sections without requiring unsubmitted listing content.
  * @param assets - imported files after section confirmation.
- * @returns per-section availability for selected sections, including unreadable files; empty input marks all sections missing.
+ * @returns availability for each submitted section, including unreadable files; empty input has no sections.
  */
 export function materialCoverage(assets: readonly ComplianceAsset[]): ComplianceProduct['coverage'] {
-  const selectedParts = assets.some(asset => asset.part === 'unclassified')
-    ? PARTS.filter(part => assets.some(asset => asset.part === part))
-    : PARTS
+  const selectedParts = PARTS.filter(part => assets.some(asset => asset.part === part))
   return selectedParts.map((part) => {
     const selected = assets.filter(asset => asset.part === part)
     const readable = selected.filter(asset => asset.kind !== 'unsupported')

@@ -133,6 +133,8 @@ export interface ComplianceProduct {
     readonly name: string
     readonly composition: string
     readonly size: string
+    /** Unit used for bare workbook dimensions; absent in reports that did not retain this setting. */
+    readonly sizeDefaultUnit?: 'mm' | 'cm' | 'm' | undefined
     readonly approval: 'checked' | 'unchecked' | 'unknown'
   } | undefined
   readonly error?: string | undefined

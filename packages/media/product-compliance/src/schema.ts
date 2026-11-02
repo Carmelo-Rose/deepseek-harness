@@ -72,7 +72,8 @@ export const complianceReportSchema: z.ZodType<ComplianceReport> = z.object({
     }).strict()), error: z.string().optional(), retryable: z.boolean().optional(),
     masterVersion: z.string().regex(/^[a-f0-9]{64}$/u).optional(), masterSelectedRow: z.number().int().positive().optional(),
     masterRecord: z.object({ sheet: z.string(), row: z.number().int().positive(), code: z.string(), name: z.string(),
-      composition: z.string(), size: z.string(), approval: z.enum(['checked', 'unchecked', 'unknown']) }).strict().optional(),
+      composition: z.string(), size: z.string(), sizeDefaultUnit: z.enum(['mm', 'cm', 'm']).optional(),
+      approval: z.enum(['checked', 'unchecked', 'unknown']) }).strict().optional(),
     recognition: z.array(z.object({
       key: z.string(), assetId: z.string().transform(value => value as ComplianceAssetId), text: z.string(), uncertain: z.boolean(),
       observations: z.array(z.object({ kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']),

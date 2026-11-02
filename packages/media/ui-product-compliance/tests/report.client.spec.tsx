@@ -240,7 +240,7 @@ describe('inspection sheet', () => {
     const { width: _width, ...missingWidth } = image
     const { height: _height, ...missingHeight } = image
     const invalid: readonly ComplianceProduct[] = [
-      { ...complete, coverage: complete.coverage.filter(section => section.part !== 'sku') },
+      { ...complete, sourceUrl: 'https://item.taobao.com/item.htm?id=1', coverage: complete.coverage.filter(section => section.part !== 'sku') },
       { ...complete, coverage: [...complete.coverage, { part: 'main', status: 'complete' }] },
       { ...complete, assets: [{ ...image, unavailableReason: '未取得完整内容' }] },
       { ...complete, assets: [missingFile] }, { ...complete, assets: [missingWidth] }, { ...complete, assets: [missingHeight] },

@@ -15,6 +15,7 @@ const value = (text: string, source = 'detail/1.png'): MasterValue => ({
 const input = (codes: string[] = ['MINISO-12345678'], composition: string[] = ['100%聚酯纤维'], size: string[] = ['180cm*50cm']) => ({
   codes: codes.map(text => value(text)), composition: composition.map(text => value(text)), size: size.map(text => value(text)),
   sizeBasis: 'without-fringe' as const,
+  sizeDefaultUnit: 'cm' as const,
 })
 
 describe('master workbook product matching', () => {
@@ -129,5 +130,23 @@ describe('master workbook product matching', () => {
     const noUnit = matchMasterProduct([{ ...two, size: '55-60' }], input(['87654321'], [two.composition], ['55-60']))
     expect(noUnit.status).toBe('matched')
     if (noUnit.status === 'matched') expect(noUnit.size.status).toBe('uncertain')
+  })
+
+  it.each([
+    ['55-60', 'cm', '550mm-600mm', 'match'],
+    ['55-60', 'mm', '55mm-60mm', 'match'],
+    ['0.55-0.6', 'm', '55cm-60cm', 'match'],
+    ['55cm-60cm', 'mm', '550mm-600mm', 'match'],
+    ['55-60', 'cm', '50cm-55cm', 'mismatch'],
+    ['55-60', 'cm', '55-60', 'uncertain'],
+  ] as const)('compares workbook %s using %s against %s as %s', (expected, unit, page, status) => {
+    const result = matchMasterProduct([{ ...two, size: expected }], {
+      ...input(['87654321'], [two.composition], [page]), sizeDefaultUnit: unit,
+    })
+    expect(result.status).toBe('matched')
+    if (result.status !== 'matched') return
+    expect(result.size.status).toBe(status)
+    expect(result.size.expected).toBe(expected)
+    expect(result.size.evidence[0]?.value).toBe(page)
   })
 })

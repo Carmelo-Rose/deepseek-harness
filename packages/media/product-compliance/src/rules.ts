@@ -1,6 +1,6 @@
 /** Versioned product-content rules derived from the supplied MINISO inspection sheet. */
 /** Rule revision saved with every model input and report. */
-export const RULES_VERSION = 'miniso-content-2026-10-29.15'
+export const RULES_VERSION = 'miniso-content-2026-11-02.1'
 /** One authored check and the evidence required for a definitive conclusion. */
 export interface ComplianceRule {
   readonly id: string

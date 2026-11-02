@@ -40,6 +40,8 @@ export interface Config {
   masterWorkbookPath?: string
   /** Worksheet containing the current product reference records. */
   masterSheetName: string
+  /** Unit for reference-workbook dimensions that omit a unit; explicit units take precedence. */
+  masterSizeDefaultUnit: 'mm' | 'cm' | 'm'
   /** Bounds for the workbook index and selected XML entries. */
   masterWorkbookLimits: {
     /** Maximum ZIP directory entries. */
@@ -121,6 +123,7 @@ export const Config: Schema<Config> = z.object({
   logoClaimPaddingPixels: z.number().min(0).max(32).default(8),
   masterWorkbookPath: z.string(),
   masterSheetName: z.string().default('2026秋冬款'),
+  masterSizeDefaultUnit: z.union(['mm', 'cm', 'm']).default('cm'),
   masterWorkbookLimits: z.object({
     maxEntries: z.number().min(1).default(10000),
     maxXmlBytes: z.number().min(1).default(16 * 1024 * 1024),
