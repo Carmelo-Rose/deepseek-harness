@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 
 const endpoint = 'https://product-compliance.snapshot.invalid/v1/chat/completions'
-const ordinaryCopy = '不易起球，不易掉毛\n大自然生机配色\n不挑人，简单易搭配\n适配多种风格\n柔软顺滑，温暖整个冬季'
+const ordinaryCopy = '不易起球，不易掉毛\n大自然生机配色\n不挑人，简单易搭配\n适配多种风格\n柔软顺滑，温暖整个冬季\nThoughtful\ndesign'
 const leftPhoto = { x: 0, y: 0, width: 120, height: 160 }
 const rightPhoto = { x: 120, y: 0, width: 120, height: 160 }
 const bookBox = { x: 218, y: 12, width: 19, height: 67 }
@@ -45,7 +45,7 @@ export function apply(ctx) {
       const main = product?.assets.find(asset => asset.relativePath === 'A/主图/2.png')
       const recognized = product?.recognition?.find(item => item.assetId === main?.id)
       if (recognized?.observations.length !== 2 || recognized.observations.some(item => item.scope !== 'product')
-        || product.findings.some(finding => ['source-coverage', 'typo', 'logo-consistency'].includes(finding.ruleId))) {
+        || product.findings.some(finding => ['source-coverage', 'typo', 'logo-consistency', 'vulgar-promotion'].includes(finding.ruleId))) {
         throw new Error('a classified product image and its approved Logo must not require ownership or OCR review')
       }
       const japanese = product.findings.filter(finding => finding.ruleId === 'japanese')
@@ -83,6 +83,7 @@ export function apply(ctx) {
     let assessment = 0
     let watermarkReview = 0
     let textReview = 0
+    let promotionReview = 0
     const receive = async (request, response) => {
       if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
         request.resume()
@@ -108,6 +109,13 @@ export function apply(ctx) {
       } else if (instruction.startsWith('核验一个具体错字及其修正是否成立')) {
         textReview += 1
         content = { status: 'uncertain', text: 'OLK H', correction: '' }
+      } else if (instruction.startsWith('你是商品低俗宣传复核器')) {
+        promotionReview += 1
+        const input = JSON.parse(body.messages[1].content[0].text)
+        if (input.quote !== 'Thoughtful\ndesign' || !body.messages[1].content.some(part => part.type === 'image_url')) {
+          throw new Error('promotion review must retain its quoted design copy and original image')
+        }
+        content = { status: 'rejected', category: 'none', quote: '', reason: '' }
       } else if (instruction.includes('商品素材识别器')) {
         recognition += 1
         const requestText = body.messages[1].content.find(part => part.type === 'text')?.text
@@ -121,10 +129,10 @@ export function apply(ctx) {
             { kind: 'text', scope: 'product', description: 'OLK H', box: bookBox },
           ] }
         } else if (requestText?.includes('识别这张160×160像素图片')) {
-          content = { text: 'MINI SO U', personPhotos: [], observations: [{
-            kind: 'brand', scope: 'uncertain', description: 'MINISO品牌文字', box: { x: 24, y: 36, width: 24, height: 10 },
+          content = { text: 'MINI ソコ', personPhotos: [], observations: [{
+            kind: 'text', scope: 'uncertain', description: 'ソコ', box: { x: 24, y: 36, width: 24, height: 10 },
           }, {
-            kind: 'brand', scope: 'shop', description: '左上角红色购物袋形Logo，内有白色文字“MINI SO U”',
+            kind: 'brand', scope: 'shop', description: '左上角红色购物袋形Logo，内有白色文字“MINI”及片假名“ソコ”',
             box: { x: 16, y: 5, width: 40, height: 60 },
           }] }
         } else if (requestText?.includes('识别这张1×1像素图片')) {
@@ -158,7 +166,7 @@ export function apply(ctx) {
             || !Number.isFinite(verification.box?.height) || verification.box.height <= 0) {
             throw new Error('fixture requires recorded approved Logo comparison evidence')
           }
-          const logoQuote = '左上角红色购物袋形Logo，内有白色文字“MINI SO U”'
+          const logoQuote = '左上角红色购物袋形Logo，内有白色文字“MINI”及片假名“ソコ”'
           const logoBox = { x: 16, y: 5, width: 40, height: 60 }
           const detail = assets.find(asset => asset.relativePath === 'A/详情/品牌介绍.png')
           const portrait = assets.find(asset => asset.relativePath === 'A/主图/1.png')
@@ -166,6 +174,8 @@ export function apply(ctx) {
             throw new Error('uncertain detail classification must still admit completed recognition')
           }
           content = { findings: [
+            { ruleId: 'vulgar-promotion', status: 'issue', scope: 'product', assetId: detail.assetId,
+              quote: 'Thoughtful\ndesign', location: detail.relativePath, summary: '疑为低俗风险', suggestion: '核对原文并修改不当表述' },
             { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'MINISO', location: 'L1',
               summary: '自有品牌不应成为他牌问题', suggestion: '保留自有品牌' },
             { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'NIKE', location: 'L2',
@@ -225,8 +235,8 @@ export function apply(ctx) {
         server.closeAllConnections()
       })
       if (!inspectedFolder) throw new Error('folder report validation did not run')
-      if (classification !== 1 || recognition !== 4 || assessment !== 2 || watermarkReview !== 2 || textReview !== 1) {
-        throw new Error(`expected classification/recognition/assessment/watermark/text counts 1/4/2/2/1, received ${classification}/${recognition}/${assessment}/${watermarkReview}/${textReview}`)
+      if (classification !== 1 || recognition !== 4 || assessment !== 2 || watermarkReview !== 2 || textReview !== 1 || promotionReview !== 1) {
+        throw new Error(`expected classification/recognition/assessment/watermark/text/promotion counts 1/4/2/2/1/1, received ${classification}/${recognition}/${assessment}/${watermarkReview}/${textReview}/${promotionReview}`)
       }
     }
   }, 'productComplianceSnapshot.externalVision')
