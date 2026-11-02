@@ -28,6 +28,17 @@ const evaluate = (p: ComplianceProduct, ref: MasterWorkbookSnapshot | undefined,
 })
 
 describe('evaluate product against workbook', () => {
+  it('accepts matching scarf dimensions without a fringe declaration', () => {
+    const p = { ...product([sourceImage], [recognition([
+      observation('商品编码：MINISO-62608033'), observation('商品名称：围巾'),
+      observation('商品材质：100%聚酯纤维'), observation('商品尺寸：200cm*70cm'),
+    ])]), name: '@MINISO-62608033' }
+    const ref = { ...snapshot, rows: [{ ...snapshot.rows[0]!, row: 28, code: '62608033', name: '62608033围巾', size: '200cm*70cm' }] }
+    const result = evaluate(p, ref)
+    expect(result.findings).toEqual([])
+    expect(result.match).toMatchObject({ status: 'matched', size: { status: 'match', expected: '200cm*70cm' } })
+  })
+
   const fibres = ['83.4%聚酯纤维', '5.5%锦纶', '4.7%腈纶', '4.1%绵羊毛', '2.3%氨纶']
   const knitReference = { ...snapshot, rows: [{ ...snapshot.rows[0]!, code: '62609132', name: '斑点小狗针织帽',
     composition: fibres.join(''), size: '55-60' }] }
@@ -85,11 +96,11 @@ describe('evaluate product against workbook', () => {
     if (result.match?.status === 'matched') expect(result.match.size.status).toBe('match')
   })
 
-  it.each(['流苏针织帽', '帽子围巾套装', '围巾'] as const)('keeps dimensions pending for explicit %s identity', (name) => {
+  it.each(['流苏针织帽', '帽子围巾套装', '围巾'] as const)('compares dimensions independently of %s identity', (name) => {
     const p = { ...product([text(`商品编码：62609132\n商品名称：${name}\n商品尺寸：55cm-60cm`)]), name: 'MINISO-62609132' }
     const result = evaluate(p, { ...knitReference, rows: knitReference.rows.map(row => ({ ...row, name })) })
     expect(result.match?.status).toBe('matched')
-    if (result.match?.status === 'matched') expect(result.match.size.reason).toBe('size-basis-unknown')
+    if (result.match?.status === 'matched') expect(result.match.size.status).toBe('match')
   })
 
   it('retains explicit conflicting product names as an identity conflict', () => {
@@ -132,7 +143,7 @@ describe('evaluate product against workbook', () => {
     expect(result.findings[0]?.summary).toContain('多个部位')
   })
 
-  it.each([false, true])('reads labelled product parameters emitted as other observations with explicit fringe basis=%s', (explicitBasis) => {
+  it('reads labelled product parameters emitted as other observations', () => {
     const material = { kind: 'other' as const, scope: 'product' as const, description: '商品材质: 100%聚酯纤维',
       box: { x: 160, y: 381, width: 246, height: 22 } }
     const size = { kind: 'other' as const, scope: 'product' as const, description: '商品尺寸: 200cm*70cm',
@@ -144,15 +155,14 @@ describe('evaluate product against workbook', () => {
       { ...observation('商品尺寸:'), box: { x: 160, y: 425, width: 115, height: 21 } }, size,
     ])])
     const ref = { ...snapshot, rows: [{ ...snapshot.rows[0]!, code: '62608033', name: '围巾', size: '200cm*70cm' }] }
-    const result = evaluate(p, ref, explicitBasis ? { sizeBasis: 'without-fringe' } : {})
+    const result = evaluate(p, ref)
     expect(result.match?.status).toBe('matched')
     if (result.match?.status !== 'matched') return
     expect(result.match.composition).toMatchObject({ status: 'match', evidence: [{ value: '100%聚酯纤维',
       quote: material.description, box: material.box }] })
-    expect(result.match.size).toMatchObject({ status: explicitBasis ? 'match' : 'uncertain', evidence: [{ value: '200cm*70cm',
+    expect(result.match.size).toMatchObject({ status: 'match', evidence: [{ value: '200cm*70cm',
       quote: size.description, box: size.box }] })
-    if (!explicitBasis) expect(result.match.size.reason).toBe('size-basis-unknown')
-    expect(result.findings.map(item => item.ruleId)).toEqual(explicitBasis ? [] : ['master-size'])
+    expect(result.findings.map(item => item.ruleId)).toEqual([])
   })
 
   it.each(['shop', 'platform', 'uncertain'] as const)('ignores labelled other parameters from %s observations', (scope) => {
@@ -160,7 +170,7 @@ describe('evaluate product against workbook', () => {
       { kind: 'other', scope, description: '商品材质：100%聚酯纤维' },
       { kind: 'other', scope, description: '商品尺寸：180cm*50cm' },
     ])])
-    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    const result = evaluate(p, snapshot)
     expect(result.match).toMatchObject({ status: 'matched',
       composition: { reason: 'missing-page-value', evidence: [] }, size: { reason: 'missing-page-value', evidence: [] } })
   })
@@ -176,7 +186,7 @@ describe('evaluate product against workbook', () => {
       { kind: 'other', scope: 'product', description: '图片中商品材质为100%聚酯纤维，商品尺寸为180cm*50cm' },
       { kind: 'other', scope: 'product', description: '包装尺寸：180cm*50cm' },
     ])])
-    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    const result = evaluate(p, snapshot)
     expect(result.match).toMatchObject({ status: 'matched',
       composition: { reason: 'missing-page-value', evidence: [] }, size: { reason: 'missing-page-value', evidence: [] } })
   })
@@ -187,7 +197,7 @@ describe('evaluate product against workbook', () => {
       { kind: 'other', scope: 'product', description: '商品尺寸：180cm*50cm' },
       { kind: 'other', scope: 'product', description: '商品尺寸：170cm*50cm' },
     ])])
-    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    const result = evaluate(p, snapshot)
     expect(result.match?.status).toBe('matched')
     if (result.match?.status !== 'matched') return
     expect(result.match.composition).toMatchObject({ status: 'uncertain', evidence: [{ value: '面料100%聚酯纤维；汗带100%棉' }] })
@@ -250,12 +260,12 @@ describe('evaluate product against workbook', () => {
     expect(evaluate(p, snapshot).match?.status).toBe('missing-code')
   })
 
-  it('keeps a baseball-cap size pending when tassels are mentioned', () => {
+  it('compares a baseball-cap size when tassels are mentioned', () => {
     const p = { ...product([text('商品编码：12345678\n商品尺寸：55cm-60cm')]), name: '流苏棒球帽' }
     const ref = { ...snapshot, rows: [{ ...snapshot.rows[0]!, size: '55cm-60cm' }] }
     const result = evaluate(p, ref)
     expect(result.match?.status).toBe('matched')
-    if (result.match?.status === 'matched') expect(result.match.size.reason).toBe('size-basis-unknown')
+    if (result.match?.status === 'matched') expect(result.match.size.status).toBe('match')
   })
 
   it('reports a different baseball-cap size instead of treating the category as a match', () => {
@@ -266,8 +276,7 @@ describe('evaluate product against workbook', () => {
   })
 
   it('reads only explicitly labelled product facts, with the original evidence', () => {
-    const result = evaluate(product([text('商品编码：MINISO-12345678\n商品材质：100%聚酯纤维\n商品尺寸：180cm*50cm')]), snapshot,
-      { sizeBasis: 'without-fringe' })
+    const result = evaluate(product([text('商品编码：MINISO-12345678\n商品材质：100%聚酯纤维\n商品尺寸：180cm*50cm')]), snapshot)
     expect(result.match?.status).toBe('matched')
     expect(result.findings).toEqual([])
     if (result.match?.status !== 'matched') return
@@ -277,7 +286,7 @@ describe('evaluate product against workbook', () => {
 
   it('accepts adjacent label and value lines or separated columns without fabricating the quote', () => {
     const p = product([text('商品编码\n MINISO-12345678\n商品材质　100%聚酯纤维\n商品尺寸\n 180cm*50cm')])
-    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    const result = evaluate(p, snapshot)
     expect(result.match?.status).toBe('matched')
     expect(result.findings).toEqual([])
     if (result.match?.status !== 'matched') return
@@ -386,7 +395,7 @@ describe('evaluate product against workbook', () => {
 
   it('after manual selection still reports the exact code mismatch and workbook row/value', () => {
     const p = product([text('商品编码：99999999\n商品材质：100%棉\n商品尺寸：60cm*40cm')])
-    const result = evaluate(p, snapshot, { selectedRow: 3, sizeBasis: 'without-fringe' })
+    const result = evaluate(p, snapshot, { selectedRow: 3 })
     expect(result.match?.status).toBe('matched')
     const code = result.findings.find(item => item.ruleId === 'master-code')
     expect(code?.status).toBe('issue')
@@ -399,7 +408,7 @@ describe('evaluate product against workbook', () => {
 
   it('shows workbook material and dimension inconsistencies as issues with both values', () => {
     const p = product([text('商品编码：12345678\n商品材质：100%棉\n商品尺寸：170cm*50cm')])
-    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    const result = evaluate(p, snapshot)
     const composition = result.findings.find(item => item.ruleId === 'master-composition')
     const size = result.findings.find(item => item.ruleId === 'master-size')
     expect(composition?.status).toBe('issue')
@@ -440,29 +449,29 @@ describe('evaluate product against workbook', () => {
     expect(result.match.composition.evidence).toEqual([])
   })
 
-  it('automatically compares a size explicitly marked 不含须 while keeping the full original quote', () => {
-    for (const line of ['商品尺寸：不含须180cm*50cm', '商品尺寸（不含须）：180cm*50cm', '商品尺寸：180cm*50cm（不含须）']) {
+  it('compares dimensions independently of fringe annotations while keeping the full original quote', () => {
+    for (const line of ['商品尺寸：不含须180cm*50cm', '商品尺寸（不含须）：180cm*50cm', '商品尺寸：180cm*50cm（不含须）',
+      '商品尺寸（含须）：180cm*50cm', '商品尺寸：180cm*50cm（含须）']) {
       const p = product([text(`商品编码：12345678\n商品材质：100%聚酯纤维\n${line}`)])
       const result = evaluate(p, snapshot)
       expect(result.match?.status).toBe('matched')
       if (result.match?.status !== 'matched') continue
       expect(result.match.size.status).toBe('match')
       expect(result.match.size.evidence[0]?.quote).toBe(line)
-      expect(result.match.size.evidence[0]?.value).toBe('180cm*50cm')
+      expect(result.match.size.expected).toBe('180cm*50cm')
     }
   })
 
-  it('does not assume every size shares the explicit fringe basis of just one observation', () => {
+  it('compares repeated dimensions regardless of fringe annotations', () => {
     const p = product([text('商品编码：12345678\n商品尺寸：不含须180cm*50cm\n尺寸：180cm*50cm')])
     const result = evaluate(p, snapshot)
     expect(result.match?.status).toBe('matched')
     if (result.match?.status === 'matched') {
-      expect(result.match.size.status).toBe('uncertain')
-      expect(result.match.size.reason).toBe('size-basis-unknown')
+      expect(result.match.size.status).toBe('match')
     }
   })
 
-  it('reports missing workbook values, missing observations, and uncertain fringe basis for manual checking', () => {
+  it('reports missing workbook composition without flagging matching dimensions', () => {
     const p = product([text('商品编码：12345678\n商品材质：100%棉\n商品尺寸：180cm*50cm')])
     const ref = { ...snapshot, rows: [{ ...snapshot.rows[0]!, composition: '/' }] }
     const result = evaluate(p, ref)
@@ -470,14 +479,12 @@ describe('evaluate product against workbook', () => {
     expect(composition?.status).toBe('needs-evidence')
     expect(composition?.summary).toContain('表格成分：/')
     const size = result.findings.find(item => item.ruleId === 'master-size')
-    expect(size?.status).toBe('needs-evidence')
-    expect(size?.summary).toContain('含须')
-    expect(size?.summary).toContain('表格尺寸：180cm*50cm')
+    expect(size).toBeUndefined()
   })
 
   it('cites the configured sheet for workbook values and approval', () => {
     const p = product([text('商品编码：99999999\n商品材质：100%棉\n商品尺寸：60cm*40cm')])
-    const result = evaluateMasterProduct(p, snapshot, { sheetName: '另一张表', sizeDefaultUnit: 'cm', selectedRow: 3, sizeBasis: 'without-fringe' })
+    const result = evaluateMasterProduct(p, snapshot, { sheetName: '另一张表', sizeDefaultUnit: 'cm', selectedRow: 3 })
     expect(result.findings.find(item => item.ruleId === 'master-code')?.evidence.location).toContain('另一张表 C3')
     expect(result.findings.find(item => item.ruleId === 'master-approval')?.evidence.location).toBe('另一张表 B3')
   })

@@ -14,7 +14,6 @@ const value = (text: string, source = 'detail/1.png'): MasterValue => ({
 })
 const input = (codes: string[] = ['MINISO-12345678'], composition: string[] = ['100%聚酯纤维'], size: string[] = ['180cm*50cm']) => ({
   codes: codes.map(text => value(text)), composition: composition.map(text => value(text)), size: size.map(text => value(text)),
-  sizeBasis: 'without-fringe' as const,
   sizeDefaultUnit: 'cm' as const,
 })
 
@@ -105,14 +104,18 @@ describe('master workbook product matching', () => {
     expect(result.size.evidence[0]?.quote).toContain('1700mm')
   })
 
-  it('requires review even for equal sizes with units when the fringe basis is unknown', () => {
-    const result = matchMasterProduct([one], { ...input(), sizeBasis: 'uncertain' })
+  it.each([
+    ['180cm*50cm', '含须180cm*50cm', 'match'],
+    ['180cm*50cm（不含须）', '500mm×1800mm（含须）', 'match'],
+    ['180cm*50cm（不含须）', '含须170cm*50cm', 'mismatch'],
+  ])('compares dimension values in %s and %s as %s', (expected, page, status) => {
+    const result = matchMasterProduct([{ ...one, size: expected }], input(['12345678'], [one.composition], [page]))
     expect(result.status).toBe('matched')
-    if (result.status === 'matched') expect(result.size).toMatchObject({ status: 'uncertain', reason: 'size-basis-unknown' })
+    if (result.status === 'matched') expect(result.size).toMatchObject({ status, expected, evidence: [value(page)] })
   })
 
-  it('requires human review for missing units, fringe ambiguity, and conflicting variants', () => {
-    for (const page of ['180*50', '含须180cm*50cm', '均码(适合手长160-180mm手宽75-95mm)']) {
+  it('requires human review for missing units, unsupported dimensions, and conflicting variants', () => {
+    for (const page of ['180*50', '均码(适合手长160-180mm手宽75-95mm)']) {
       const result = matchMasterProduct([one], input(['12345678'], ['100%聚酯纤维'], [page]))
       expect(result.status).toBe('matched')
       if (result.status !== 'matched') continue
