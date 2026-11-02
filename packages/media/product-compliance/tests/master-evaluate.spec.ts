@@ -257,7 +257,31 @@ describe('evaluate product against workbook', () => {
     const code = result.findings.find(item => item.ruleId === 'master-code')
     expect(code).toMatchObject({ status: 'needs-evidence', evidence: { quote: '商品编码：MINISO-99999999', assetId: id('image'),
       location: 'detail/2.png', box: { x: 1, y: 2, width: 50, height: 20 } } })
+    expect(code?.summary).toBe('已忽略 MINISO- 前缀，编码 99999999 在表格中未匹配')
     expect(code?.suggestion).toContain('选择')
+    expect(result.findings.filter(item => item.ruleId !== 'master-code').map(item => ({
+      ruleId: item.ruleId, status: item.status, summary: item.summary,
+    }))).toEqual([
+      { ruleId: 'master-composition', status: 'needs-evidence', summary: '未匹配表格商品，材质未核对' },
+      { ruleId: 'master-size', status: 'needs-evidence', summary: '未匹配表格商品，尺寸未核对' },
+      { ruleId: 'master-approval', status: 'needs-evidence', summary: '未匹配表格商品，运营上架未核对' },
+    ])
+  })
+
+  it('distinguishes a missing code and duplicate workbook rows from an unmatched code', () => {
+    const missing = evaluate(product([text('商品材质：100%棉')]), snapshot)
+    expect(missing.match?.status).toBe('missing-code')
+    expect(missing.findings.find(item => item.ruleId === 'master-code')?.summary).toBe('未读取到可确认的商品编码')
+    const duplicate = evaluate(product([text('商品编码：MINISO-12345678')]), {
+      ...snapshot, rows: [...snapshot.rows, { ...snapshot.rows[0]!, row: 4 }],
+    })
+    expect(duplicate.match?.status).toBe('ambiguous-row')
+    expect(duplicate.findings.find(item => item.ruleId === 'master-code')?.summary).toBe('表格中有多个相同货号')
+    for (const result of [missing, duplicate]) {
+      expect(result.findings.find(item => item.ruleId === 'master-composition')?.summary).toBe('未选定表格商品，材质未核对')
+      expect(result.findings.find(item => item.ruleId === 'master-size')?.summary).toBe('未选定表格商品，尺寸未核对')
+      expect(result.findings.find(item => item.ruleId === 'master-approval')?.summary).toBe('未选定表格商品，运营上架未核对')
+    }
   })
 
   it('keeps each distinct code as related evidence instead of choosing a row', () => {

@@ -14,7 +14,6 @@ import type {
   ComplianceAsset, ComplianceBox, ComplianceFinding, ComplianceLimits, ComplianceProduct, ComplianceRecognition,
 } from './types.ts'
 import { mapConcurrent } from './concurrency.ts'
-import { isPinduoduoMerchantUrl } from './pinduoduo-policy.ts'
 
 const boxSchema = z.object({
   x: z.number().nonnegative(), y: z.number().nonnegative(), width: z.number().positive(), height: z.number().positive(),
@@ -388,19 +387,19 @@ function addPersonPhoto(photos: PersonPhotoRegion[], next: PersonPhotoRegion): v
 }
 
 async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOptions,
-  inFlight: Map<string, Promise<ComplianceCachedRecognition>>, previewImage: boolean): Promise<ComplianceCachedRecognition> {
+  inFlight: Map<string, Promise<ComplianceCachedRecognition>>, productImage: boolean): Promise<ComplianceCachedRecognition> {
   if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new RecognitionMaterialFailure('图片引用或尺寸缺失')
   // `absence` versions the uncertainty rule: results cached under an older rule still carry the old flag.
   const key = createHash('sha256').update(JSON.stringify({ file: asset.file.attachmentId, model: options.model.model,
     baseUrl: options.model.baseUrl, width: options.limits.tileWidth, height: options.limits.tileHeight,
-    overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION, absence: 2, previewImage,
+    overlap: options.limits.tileOverlap, prompt: COMPLIANCE_RECOGNITION_INSTRUCTION, absence: 2, productImage,
     ...(asset.part === 'detail' ? { brandIntro: BRAND_INTRO_INSTRUCTION } : {}),
-    ...(previewImage ? { sceneReview: { version: 4, instruction: SCENE_BRAND_INSTRUCTION } } : {}) })).digest('hex')
+    ...(productImage ? { sceneReview: { version: 4, instruction: SCENE_BRAND_INSTRUCTION } } : {}) })).digest('hex')
   const cached = options.cache.get(key)
   if (cached !== undefined) return cached
   const pending = inFlight.get(key)
   if (pending !== undefined) return pending
-  const operation = (): Promise<ComplianceCachedRecognition> => recognizeUncached(asset, options, key, previewImage)
+  const operation = (): Promise<ComplianceCachedRecognition> => recognizeUncached(asset, options, key, productImage)
   const promise = options.runRecognition === undefined ? operation() : options.runRecognition(operation)
   inFlight.set(key, promise)
   try { return await promise }
@@ -408,7 +407,7 @@ async function recognize(asset: ComplianceAsset, options: ComplianceDetectorOpti
 }
 
 async function recognizeUncached(
-  asset: ComplianceAsset, options: ComplianceDetectorOptions, key: string, previewImage: boolean,
+  asset: ComplianceAsset, options: ComplianceDetectorOptions, key: string, productImage: boolean,
 ): Promise<ComplianceCachedRecognition> {
   if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new RecognitionMaterialFailure('图片引用或尺寸缺失')
   let original: Buffer
@@ -469,9 +468,9 @@ async function recognizeUncached(
       .extract({ left: box.x, top: box.y, width: box.width, height: box.height }).png().toBuffer()
     const file = await options.io.saveFile(data, `inspection-${key.slice(0, 12)}-${box.x}-${box.y}.png`)
     const answer = recognitionSchema.parse(await completion('recognize', COMPLIANCE_RECOGNITION_INSTRUCTION,
-      `识别这张${box.width}×${box.height}像素图片的可见内容。原图${asset.width}×${asset.height}，当前分块原点(${box.x},${box.y})。${previewImage ? '这是从拼多多预览中取得的独立商品图片，图内街景招牌等均属于商品图片内容。' : ''}人物照片被分块截断、边界或右下角无法确认时标uncertain。若提供box，必须满足x+width<=${box.width}、y+height<=${box.height}；无法确定坐标时省略box。`, [{ file, mediaType: 'image/png', box, data }], options))
-    const tileObservations = previewImage ? answer.observations.map(item => ({ ...item, scope: 'product' as const })) : answer.observations
-    const tilePersonPhotos = previewImage ? answer.personPhotos.map(item => ({ ...item, scope: 'product' as const })) : answer.personPhotos
+      `识别这张${box.width}×${box.height}像素图片的可见内容。原图${asset.width}×${asset.height}，当前分块原点(${box.x},${box.y})。${productImage ? '这是已归类的独立商品图片，图内街景招牌等均属于商品图片内容，所有观察和人物照片的scope为product。' : '这是未分类图片，按可见区域区分商品、店铺和平台内容。'}人物照片被分块截断、边界或右下角无法确认时标uncertain。若提供box，必须满足x+width<=${box.width}、y+height<=${box.height}；无法确定坐标时省略box。`, [{ file, mediaType: 'image/png', box, data }], options))
+    const tileObservations = productImage ? answer.observations.map(item => ({ ...item, scope: 'product' as const })) : answer.observations
+    const tilePersonPhotos = productImage ? answer.personPhotos.map(item => ({ ...item, scope: 'product' as const })) : answer.personPhotos
     const people = tileObservations.filter(visibleProductPerson)
     const tilePhotos: PersonPhotoRegion[] = []
     for (const photo of tilePersonPhotos.filter(item => item.scope === 'product')) {
@@ -517,7 +516,7 @@ async function recognizeUncached(
       })
     }
   }
-  if (previewImage) {
+  if (productImage) {
     const describesScene = (observation: Observation): boolean => observation.scope === 'product'
       && /街景|城市街道|多块广告牌|街道招牌/u.test(observation.description)
     const scene = observations.find(observation => describesScene(observation) && ['layout', 'other'].includes(observation.kind))
@@ -613,7 +612,11 @@ function hasExtremeCue(value: string): boolean {
 }
 
 function ambiguousOwnLogoKana(observation: Observation): boolean {
-  return ['logo', 'layout'].includes(observation.kind) && /MINI[\s\p{P}\p{S}]*SO\s*[うウ]/iu.test(observation.description)
+  if (!['brand', 'logo', 'layout'].includes(observation.kind)) return false
+  const brand = /MINI[\s\p{P}\p{S}]*[\p{Script=Hiragana}\p{Script=Katakana}]*SO[\p{Script=Hiragana}\p{Script=Katakana}]*/iu
+    .exec(observation.description)?.[0]
+  return brand !== undefined && /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(brand)
+    && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(observation.description.replace(brand, ''))
 }
 
 /** Verify a kana-like mark in the house logo against the original image. */
@@ -634,7 +637,7 @@ async function verifyOwnLogoKana(asset: ComplianceAsset, observation: Observatio
     const data = await pipeline.resize({ width: 600, height: 600, fit: 'inside' }).png().toBuffer()
     const file = await options.io.saveFile(data, 'japanese-logo-review.png')
     const result = await completion('recognize',
-      '核对图片中是否有清晰可读的日文假名。MINISO购物袋Logo中的笑脸或弧线不是日文う；不得把图形猜成文字。只输出JSON：{"status":"present|absent|uncertain","text":"实际看见的日文原文，未看见时为空"}。',
+      '核对图片中是否有清晰可读的日文假名。MINISO购物袋Logo中的笑脸或弧线属于图案，不得把图形猜成文字。只输出JSON：{"status":"present|absent|uncertain","text":"实际看见的日文原文，未看见时为空"}。',
       '只判断图片中清晰可见的文字；模糊或无法确认时输出uncertain。', [{ file, mediaType: 'image/png', box, data }], options)
     const parsed = z.object({ status: z.enum(['present', 'absent', 'uncertain']), text: z.string() }).parse(result)
     return parsed.status === 'present' && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(parsed.text) ? 'uncertain' : parsed.status
@@ -782,15 +785,31 @@ function verifiedLogoFor(
   verified: readonly VerifiedLogo[], padding: number | undefined,
 ): VerifiedLogo | undefined {
   if (padding === undefined || candidate.logoCheck?.kind === 'comparison' || candidate.logoCheck?.kind === 'extra-symbol') return undefined
+  if (candidate.box === undefined && recognition?.observations.some(observation => observation.scope === 'product'
+    && ['text', 'brand', 'logo'].includes(observation.kind) && grounded(candidate.quote, [observation.description])
+    && !verified.some(logo => logo.observation === observation
+      || observation.box !== undefined && containsBox(logo.box, observation.box)))) return undefined
   return verified.find((logo) => {
     if (candidate.logoCheck?.kind === 'standard' && candidate.logoCheck.referenceId !== logo.referenceId) return false
     if (candidate.box !== undefined && containsBox(logo.box, candidate.box)
       && recognition?.observations.some(observation => observation.scope === 'product' && ['brand', 'logo'].includes(observation.kind)
         && sameBox(observation.box, candidate.box) && grounded(candidate.quote, [observation.description]))) return true
     const region = candidate.box === undefined || sameBox(candidate.box, logo.observation.box)
-    const allegation = candidate.box ?? logo.observation.box
-    if (allegation === undefined || !containsBox({ x: logo.box.x - padding, y: logo.box.y - padding,
-      width: logo.box.width + padding * 2, height: logo.box.height + padding * 2 }, allegation)) return false
+    // Localization certifies the source observation; adjacent text keeps its own evidence.
+    const padded = { x: logo.box.x - padding, y: logo.box.y - padding,
+      width: logo.box.width + padding * 2, height: logo.box.height + padding * 2 }
+    const text = quotedText(candidate, logo.observation)
+    const houseText = /(?:MINI[\s\p{P}\p{S}]*SO|名创)/iu.test(candidate.quote.replace(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu, ''))
+    if (candidate.ruleId === 'typo' && (text !== undefined || !houseText) && logo.observation.box !== undefined
+      && !containsBox(padded, logo.observation.box)
+      && !recognition?.observations.some(observation => observation.scope === 'product' && observation.kind === 'text'
+        && observation.box !== undefined && containsBox(logo.box, observation.box)
+        && grounded(text ?? candidate.quote, [observation.description]))) return false
+    const outsideText = recognition?.observations.some(observation => observation.scope === 'product' && ['text', 'brand', 'logo'].includes(observation.kind)
+      && observation !== logo.observation
+      && observation.box !== undefined && !containsBox(padded, observation.box)
+      && grounded(observation.description, [candidate.textQuote ?? candidate.quote])) === true
+    if (outsideText) return false
     const quotedObservation = grounded(candidate.quote, [logo.observation.description])
       || candidate.box !== undefined && sameBox(candidate.box, logo.observation.box)
         && grounded(candidate.quote, [recognition?.text ?? ''])
@@ -900,8 +919,9 @@ async function checkLogoStandard(
   if (reference === undefined || asset?.kind !== 'image' || asset.width === undefined || asset.height === undefined) {
     throw new Error('Logo标准样本或原图不可用')
   }
-  const observation = recognition?.observations.find(item => item.scope === 'product' && ['brand', 'logo'].includes(item.kind)
-    && sameBox(item.box, candidate.box) && grounded(candidate.quote, [item.description]))
+  const observations = recognition?.observations.filter(item => item.scope === 'product' && ['brand', 'logo'].includes(item.kind)
+    && (candidate.box === undefined || sameBox(item.box, candidate.box)) && grounded(candidate.quote, [item.description])) ?? []
+  const observation = observations.length === 1 ? observations[0] : undefined
   if (observation?.box === undefined) throw new Error('Logo标准对照区域无法定位')
   const comparison = await compareAssetLogo(asset, observation.box, [reference.template], options, comparisons)
   if (comparison.kind === 'unreadable') throw new Error('Logo标准对照区域无法完整定位')
@@ -940,11 +960,7 @@ function constrainedFinding(
   recognition: ReadonlyMap<string, ComplianceCachedRecognition>, maxTextCharacters: number,
 ): ComplianceFinding | undefined {
   if (candidate.scope !== 'product') throw new Error('结论未确认属于商品内容')
-  if (candidate.ruleId === 'person-ai-watermark') return undefined
-  if (candidate.ruleId === 'japanese' && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(candidate.quote)
-    && /日式直角引号|日式引号|日式标点|直角引号/u.test(candidate.summary)) return undefined
-  if (candidate.ruleId === 'japanese' && (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(candidate.quote)
-    || !/\p{Script=Han}/u.test(candidate.quote) || ordinaryDescriptionOnly(candidate.quote))) return undefined
+  if (candidate.ruleId === 'person-ai-watermark' || candidate.ruleId === 'japanese') return undefined
   if (candidate.ruleId === 'other-brand' && candidate.quote.trim() !== '' && ownedBrandOnly(candidate.quote)) return undefined
   if (candidate.ruleId === 'infringement' && ownedBrandStoreOnly(candidate.quote)) return undefined
   if (candidate.ruleId === 'ip-brand-placement' && /门店|旗舰店|店铺|建筑立面|flagship\s+store/iu.test(candidate.quote)) return undefined
@@ -1028,7 +1044,7 @@ function constrainedFinding(
   const uncertainExtreme = candidate.ruleId === 'exaggerated-claim' && candidate.status === 'issue'
     && !hasExtremeCue(candidate.quote)
   const status = rule?.requiredEvidence === 'business-record' ? 'needs-evidence'
-    : rule?.requiredEvidence === 'logo-standard' || uncertainExtreme || candidate.ruleId === 'japanese' ? 'suspected'
+    : rule?.requiredEvidence === 'logo-standard' || uncertainExtreme ? 'suspected'
       : asset?.part === 'unclassified' && ['logo-presence-position', 'page-code'].includes(candidate.ruleId) ? 'suspected' : candidate.status
   const location = asset?.kind === 'text'
     ? `${asset.relativePath} · ${textLocation ?? candidate.location}`
@@ -1131,9 +1147,8 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   }
   const imageResults = await mapConcurrent(imageAssets, imageConcurrency, options.signal, async (asset, index) => {
     try {
-      const previewImage = product.sourceUrl !== undefined && isPinduoduoMerchantUrl(product.sourceUrl)
-        && ['main', 'sku', 'detail'].includes(asset.part) && asset.sourceUrl !== undefined
-      const visual = await recognize(asset, options, inFlight, previewImage)
+      const productImage = ['main', 'sku', 'detail'].includes(asset.part)
+      const visual = await recognize(asset, options, inFlight, productImage)
       const result = { asset, visual }
       await recordRecognition(index, result)
       return result
@@ -1309,11 +1324,12 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
     try {
       const userText = JSON.stringify({ product: product.name, coverage: product.coverage, assets: admitted })
       if (userText.length > options.limits.maxTextCharacters) throw new Error('商品文字总量超限')
-      const result = assessmentSchema.parse(await completion('assess', COMPLIANCE_ASSESSMENT_INSTRUCTION + '\n规则：' + JSON.stringify(COMPLIANCE_RULES), userText, [], options))
+      const result = assessmentSchema.parse(await completion('assess', COMPLIANCE_ASSESSMENT_INSTRUCTION + '\n规则：'
+        + JSON.stringify(COMPLIANCE_RULES.filter(rule => rule.id !== 'japanese')), userText, [], options))
       const textReviews = new Map<string, ImageTextReview>()
       for (const item of result.findings) {
         const rule = findingRuleId.safeParse(item)
-        if (rule.success && retiredRuleIds.has(rule.data.ruleId)) continue
+        if (rule.success && (retiredRuleIds.has(rule.data.ruleId) || rule.data.ruleId === 'japanese')) continue
         let failedCandidate: ModelFinding | undefined
         try {
           let candidate = resolveFindingSource(findingSchema.parse(item), product, recognition, options.limits.maxTextCharacters)
@@ -1420,7 +1436,10 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
         .map(item => ({ text: item.description, location: asset.relativePath, box: item.box, observation: item })) ?? []
     for (const text of texts) {
       if (!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text.text)) continue
-      const verified = text.observation !== undefined && ambiguousOwnLogoKana(text.observation)
+      const logoKana = text.observation !== undefined && ambiguousOwnLogoKana(text.observation)
+      const approved = logoKana && (verifiedLogos.get(asset.id) ?? []).some(logo => logo.observation === text.observation
+        || text.observation?.box !== undefined && containsBox(logo.box, text.observation.box))
+      const verified = approved ? 'absent' : logoKana
         ? await verifyOwnLogoKana(asset, text.observation, options) : 'present'
       if (verified === 'absent') continue
       findings.push({ id: randomUUID(), ruleId: 'japanese', status: verified === 'uncertain' ? 'suspected' : 'issue',

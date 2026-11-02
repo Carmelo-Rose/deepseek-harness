@@ -37,6 +37,20 @@ export function apply(ctx) {
       if (report.products.some(product => product.findings.some(finding => finding.ruleId === 'source-coverage' && finding.status === 'unchecked'))) {
         throw new Error('text inside the approved Logo must not create an unchecked source')
       }
+      const product = report.products.find(item => item.name === 'A')
+      const main = product?.assets.find(asset => asset.relativePath === 'A/主图/2.png')
+      const recognized = product?.recognition?.find(item => item.assetId === main?.id)
+      if (recognized?.observations.length !== 2 || recognized.observations.some(item => item.scope !== 'product')
+        || product.findings.some(finding => ['source-coverage', 'typo', 'logo-consistency'].includes(finding.ruleId))) {
+        throw new Error('a classified product image and its approved Logo must not require ownership or OCR review')
+      }
+      const japanese = product.findings.filter(finding => finding.ruleId === 'japanese')
+      if (japanese.length !== 1 || japanese[0].status !== 'issue' || japanese[0].evidence.quote !== 'やわらかい ｿﾌﾄ'
+        || !product.findings.some(finding => finding.ruleId === 'other-brand' && finding.status === 'issue' && finding.evidence.quote === 'NIKE')
+        || !product.findings.some(finding => finding.ruleId === 'exaggerated-claim' && finding.status === 'issue'
+          && finding.evidence.quote === '国家级品质，全网最低')) {
+        throw new Error('Chinese style copy must not be Japanese evidence, while visible kana and the other supported issues remain')
+      }
       inspectedFolder = true
     }
     return await next()
@@ -64,10 +78,10 @@ export function apply(ctx) {
         const requestText = body.messages[1].content.find(part => part.type === 'text')?.text
         if (requestText?.includes('识别这张160×160像素图片')) {
           content = { text: 'MINI SO U', personPhotos: [], observations: [{
-            kind: 'brand', scope: 'product', description: 'MINISO品牌文字', box: { x: 24, y: 36, width: 24, height: 10 },
+            kind: 'brand', scope: 'uncertain', description: 'MINISO品牌文字', box: { x: 24, y: 36, width: 24, height: 10 },
           }, {
-            kind: 'brand', scope: 'product', description: '左上角红色购物袋形Logo，内有白色文字“MINI SO U”',
-            box: { x: 16, y: 16, width: 40, height: 48 },
+            kind: 'brand', scope: 'shop', description: '左上角红色购物袋形Logo，内有白色文字“MINI SO U”',
+            box: { x: 16, y: 5, width: 40, height: 60 },
           }] }
         } else if (requestText?.includes('识别这张1×1像素图片')) {
           content = { text: 'MINISO', observations: [{ kind: 'brand', scope: 'product', description: 'MINISO' },
@@ -99,7 +113,7 @@ export function apply(ctx) {
             throw new Error('fixture requires recorded approved Logo comparison evidence')
           }
           const logoQuote = '左上角红色购物袋形Logo，内有白色文字“MINI SO U”'
-          const logoBox = { x: 16, y: 16, width: 40, height: 48 }
+          const logoBox = { x: 16, y: 5, width: 40, height: 60 }
           content = { findings: [
             { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'MINISO', location: 'L1',
               summary: '自有品牌不应成为他牌问题', suggestion: '保留自有品牌' },
@@ -111,12 +125,14 @@ export function apply(ctx) {
               summary: '商品宣传含广告极限用语', suggestion: '删除极限用语' },
             { ruleId: 'functional-claim', status: 'needs-evidence', scope: 'product', assetId: title.assetId, quote: '抗菌率99%', location: 'L6',
               summary: '抗菌宣称缺检测依据', suggestion: '补抗菌检测报告' },
-            { ruleId: 'typo', status: 'suspected', scope: 'product', assetId: logo.assetId, quote: logoQuote,
-              location: 'A/主图/2.png 左上角Logo', box: logoBox, summary: 'Logo字母疑似异常待核', suggestion: '核验Logo拼写与标准版本' },
+            { ruleId: 'japanese', status: 'issue', scope: 'product', assetId: title.assetId, quote: '日系氛围设计', location: 'L10',
+              summary: '日系风格文案被误判为日文', suggestion: '核对文字语种' },
+            { ruleId: 'typo', status: 'suspected', scope: 'product', assetId: logo.assetId, quote: 'MINI SO U',
+              location: 'A/主图/2.png 左上角Logo', summary: 'Logo字母疑似异常待核', suggestion: '核验Logo拼写与标准版本' },
             { ruleId: 'logo-presence-position', status: 'suspected', scope: 'product', assetId: logo.assetId, quote: logoQuote,
               location: 'A/主图/2.png 左上角Logo', box: logoBox, summary: '主图Logo非标准购物袋样式待核', suggestion: '核对批准Logo样本' },
-            { ruleId: 'logo-consistency', status: 'suspected', scope: 'product', assetId: title.assetId, quote: logoQuote,
-              location: 'A/主图/2.png 左上角Logo', box: logoBox, summary: '主图Logo文字疑似误识待核版本', suggestion: '核对Logo版本及大小',
+            { ruleId: 'logo-consistency', status: 'suspected', scope: 'product', assetId: logo.assetId, quote: logoQuote,
+              location: 'A/主图/2.png 左上角Logo', summary: '主图Logo文字疑似误识待核版本', suggestion: '核对Logo版本及大小',
               logoCheck: { kind: 'standard', referenceId: 'fixture-shopping-bag' } },
           ] }
         }
@@ -146,8 +162,8 @@ export function apply(ctx) {
         server.closeAllConnections()
       })
       if (!inspectedFolder) throw new Error('folder report validation did not run')
-      if (classification !== 1 || recognition !== 2 || assessment !== 2) {
-        throw new Error(`expected one classification, two recognitions and two assessments, received ${classification}/${recognition}/${assessment}`)
+      if (classification !== 1 || recognition !== 3 || assessment !== 2) {
+        throw new Error(`expected one classification, three recognitions and two assessments, received ${classification}/${recognition}/${assessment}`)
       }
     }
   }, 'productComplianceSnapshot.externalVision')
