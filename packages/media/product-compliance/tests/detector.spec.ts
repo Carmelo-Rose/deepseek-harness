@@ -947,6 +947,27 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
+  it('reports malformed recognition output without blaming image quality or model configuration', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer(), 'image.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [...textProduct().assets,
+      { id: 'image' as ComplianceAssetId, relativePath: 'image.png', part: 'sku', kind: 'image', file, width: 1, height: 1 }] }
+    const raw = JSON.stringify({ choices: [{ message: { content: '{"observations":[}' }, finish_reason: 'stop' }] })
+    const model = await modelFixture([new Response(raw), { findings: [] }])
+    try {
+      const outputs: string[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io),
+        afterModel: async (output) => { outputs.push(output.raw) } })
+      expect(result.state).toBe('completed')
+      expect(result.retryable).toBe(true)
+      expect(result.findings).toContainEqual(expect.objectContaining({
+        ruleId: 'source-coverage', status: 'unchecked', summary: '图片识别结果格式异常，未检查',
+        suggestion: '重试此图片的识别检查', evidence: { assetId: 'image', quote: '', location: 'image.png' },
+      }))
+      expect(outputs[0]).toBe(raw)
+    } finally { await model.close() }
+  })
+
   it('exempts the owned brand, retains another brand and ignores the removed false-claim rule', async () => {
     const model = await modelFixture([{ findings: [finding('other-brand', '名创优品/MINISO'), finding('other-brand', 'NIKE'), finding('false-claim', '最大尺码为L')] }])
     try {

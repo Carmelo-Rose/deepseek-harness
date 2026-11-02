@@ -9,7 +9,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { imageAddress } from './report-resource.ts'
-import { assetPosition, checklist, coverageNotes, hasUncheckedMaterial, isCurrentFinding, isLegacyReport, isRecordPlaceholder, productUrl, skippedBrandImages, sortProducts, type ChecklistResult } from './report-view.ts'
+import { assetPosition, checklist, coverageNotes, hasUncheckedMaterial, imageRecognition, isCurrentFinding, isLegacyReport, isRecordPlaceholder, productUrl, skippedBrandImages, sortProducts, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
 import { MasterPicker } from './MasterPicker.tsx'
 import css from './compliance.module.css'
@@ -261,7 +261,9 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
   const skipped = skippedBrandImages(product, t)
   const source = productUrl(product.sourceUrl)
   const records = rows.filter(row => row.status === 'record')
-  const ok = rows.filter(row => row.status === 'ok')
+  const ok = rows.filter(row => row.status === 'ok' || row.status === 'partial')
+  const images = imageRecognition(product)
+  const imageRetry = product.state === 'completed' && product.retryable === true && images.missing.length > 0
   const inapplicable = rows.filter(row => row.status === 'not-applicable')
   const unchecked = rows.filter(row => row.status === 'unchecked' || row.findings.some(finding => finding.status === 'unchecked'))
   const incomplete = view.unchecked
@@ -290,10 +292,17 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
         {product.retryable === true && <Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button>}</div>}
       {view.paused === undefined && (product.state === 'queued' || product.state === 'running') && <p className={css.hint} role="status">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</p>}
       {view.legacy && <p className={css.coverageWarning}>{t('legacyReport')}</p>}
-      {incomplete && <p className={css.coverageWarning}>{t(product.state === 'completed' ? 'inspectedIncompleteCoverage' : 'incompleteCoverage')}</p>}
+      {images.total > 0 && <p className={css.hint} role="status">{t(product.state === 'completed' && images.missing.length > 0 ? 'imageProgressPartial' : 'imageProgress',
+        { done: images.done, total: images.total, count: images.missing.length })}</p>}
+      {incomplete && images.missing.length === 0 && <p className={css.coverageWarning}>{t(product.state === 'completed' ? 'inspectedIncompleteCoverage' : 'incompleteCoverage')}</p>}
+      {product.state === 'completed' && images.missing.length > 0 && <div className={css.uncheckedNotes}>
+        <strong>{t('remainingImages')}</strong><ul>{images.missing.map(asset => <li key={asset.id}>
+          <Button className={css.imagePath} size="sm" onClick={() => { onPreview(asset.id) }}>{asset.relativePath}</Button></li>)}</ul>
+        {imageRetry && <Button size="sm" disabled={pending} onClick={onResume}>{t('retryImages')}</Button>}
+      </div>}
       {(product.state === 'completed' || product.state === 'failed') && incomplete && <div className={css.uncheckedNotes}>
         <strong>{t('uncheckedTitle')}</strong><ul>{missingNotes.map(note => <li key={note}>{note}</li>)}</ul></div>}
-      {product.state === 'completed' && product.retryable === true && unchecked.length === 0
+      {product.state === 'completed' && product.retryable === true && !imageRetry && unchecked.length === 0
       && <div className={css.productActions}><Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button></div>}
       {selectedAsset !== undefined && selectedFinding !== undefined && <div className={css.heroEvidence}>
         <EvidencePreview asset={selectedAsset} finding={selectedFinding} position={position} onPreview={onPreview} t={t} />
@@ -319,7 +328,7 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
       {unchecked.length > 0 && <div className={css.uncheckedChecks}>
         <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
           <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={{ ...result, status: 'unchecked' }} t={t} />)}</ul></details>
-        {product.state === 'completed' && product.retryable === true
+        {product.state === 'completed' && product.retryable === true && !imageRetry
           && <Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button>}
       </div>}
       <div className={css.productActions}>{product.state === 'completed' && <>
@@ -381,7 +390,7 @@ function findingRowName(rows: readonly ChecklistResult[], finding: ComplianceFin
 function NeutralRow({ result, t }: Copy & { readonly result: ChecklistResult }) {
   return <li data-row={result.status}><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(result.row.key)}</span>
     <span className={css.rowResult}>{result.status === 'ok' ? t('rowOk')
-      : result.status === 'not-applicable' ? t('rowNoMain') : t('rowIncomplete')}</span></li>
+      : result.status === 'partial' ? t('rowPartial') : result.status === 'not-applicable' ? t('rowNoMain') : t('rowIncomplete')}</span></li>
 }
 
 /** The one-line conclusion beside a product name. */
@@ -397,6 +406,11 @@ function Verdict({ product, paused, fixes, confirm, unchecked, t }: Copy & {
   if (product.state === 'awaiting-user') return <span className={css.verdict} data-verdict="confirm">{t('verdictLogin')}</span>
   if (product.state === 'cancelled') return <span className={css.verdict} data-verdict="pending">{t('state.cancelled')}</span>
   if (product.state !== 'completed') return <span className={css.verdict} data-verdict="pending">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</span>
+  const images = imageRecognition(product)
+  if (fixes === 0 && confirm === 0 && images.done > 0 && images.missing.length > 0) {
+    return <span className={css.verdict} data-verdict="pending">{t('verdictPartialImages',
+      { done: images.done, total: images.total, count: images.missing.length })}</span>
+  }
   if (fixes === 0 && confirm === 0) return <span className={css.verdict} data-verdict={unchecked ? 'pending' : 'ok'}>{t(unchecked ? 'verdictUnchecked' : 'verdictClean')}</span>
   return <span className={css.verdict} data-verdict={fixes > 0 ? 'fix' : 'confirm'}>
     {[fixes > 0 ? t('verdictFix', { count: fixes }) : '', confirm > 0 ? t('verdictConfirm', { count: confirm }) : ''].filter(Boolean).join(t('listSeparator'))}

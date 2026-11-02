@@ -1,5 +1,8 @@
 /** Product inspection copy shared by intake, reports, and login controls. */
 export const zh = {
+  imageProgress: '已识别 {done}/{total} 张图片', imageProgressPartial: '已识别 {done}/{total} 张图片，{count} 张待补查',
+  retryImages: '重试未识别图片', remainingImages: '待补查图片', rowPartial: '已检内容未发现问题，待补查图片尚未纳入',
+  verdictPartialImages: '已检 {done}/{total} 张，{count} 张待补查', recognitionRetryHint: '重试未识别图片，已完成的识别结果会保留',
   'organizer.title': '确认商品分组', 'organizer.scope': '只检测商品标题、主图、详情、SKU 和商品宣传文案；店招、店铺头像和平台界面不检测',
   'organizer.hint': '每个文件、文件夹或 ZIP 暂列为一个商品。请把同一商品的素材合并，也可移动文件或拆分分组；文案只分配给一个商品',
   'organizer.cancel': '返回编辑', 'organizer.start': '开始检测 {count} 个商品', 'organizer.merge': '合并选中商品', 'organizer.split': '拆分素材',
@@ -109,6 +112,9 @@ export type ComplianceKey = keyof typeof zh
 
 /** English copy has the same typed keys as Chinese. */
 export const en: Record<ComplianceKey, string> = {
+  imageProgress: 'Recognized {done}/{total} images', imageProgressPartial: 'Recognized {done}/{total} images; {count} need another check',
+  retryImages: 'Retry unrecognized images', remainingImages: 'Images needing another check', rowPartial: 'No issues in checked content; remaining images are not included',
+  verdictPartialImages: '{done}/{total} images checked; {count} need another check', recognitionRetryHint: 'Retry unrecognized images; completed recognition results are kept',
   'organizer.title': 'Confirm product groups', 'organizer.scope': 'Checks cover product titles, main images, details, SKUs, and promotional copy. Store headers, avatars, and platform controls are excluded',
   'organizer.hint': 'Each file, folder, or ZIP starts as one suggested product. Merge materials for the same product, move files, or split groups. Copy belongs to one product',
   'organizer.cancel': 'Return to editing', 'organizer.start': 'Inspect {count} products', 'organizer.merge': 'Merge selected products', 'organizer.split': 'Split materials',

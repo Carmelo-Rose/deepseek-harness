@@ -98,7 +98,7 @@ export function productUrl(input: string | undefined): string | undefined {
 }
 
 /** How one inspection-sheet row reads to the operator. */
-export type ChecklistStatus = 'fix' | 'confirm' | 'ok' | 'record' | 'unchecked' | 'not-applicable'
+export type ChecklistStatus = 'fix' | 'confirm' | 'ok' | 'partial' | 'record' | 'unchecked' | 'not-applicable'
 
 /** One row of the company inspection sheet and the rules that answer it. */
 export interface ChecklistRow {
@@ -128,6 +128,18 @@ export const CHECKLIST: readonly ChecklistRow[] = [
 
 const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-accuracy'])
 const SCOPED_RULES = new Set([...CHECKLIST.flatMap(row => row.rules), 'model-approval'])
+
+/**
+ * Count images with retained recognition and identify images still needing it.
+ * @param product - Saved assets and recognition records.
+ * @returns Counts over submitted images only, with the remaining source files.
+ */
+export function imageRecognition(product: ComplianceProduct) {
+  const recognized = new Set((product.recognition ?? []).map(result => result.assetId))
+  const images = product.assets.filter(asset => asset.kind === 'image')
+  const missing = images.filter(asset => !recognized.has(asset.id))
+  return { total: images.length, done: images.length - missing.length, missing }
+}
 
 /** Unknown historical failures cannot establish which checks completed. */
 function hasIncompleteScope(product: ComplianceProduct): boolean {
@@ -174,6 +186,12 @@ export interface ChecklistResult {
  */
 export function checklist(product: ComplianceProduct, legacy = false): ChecklistResult[] {
   const incomplete = hasIncompleteScope(product)
+  const images = imageRecognition(product)
+  const partial = !legacy && product.state === 'completed' && images.done > 0 && images.missing.length > 0
+    && uncheckedSectionCount(product) === 0 && uncheckedMaterialCount(product) === images.missing.length
+    && !product.findings.some(finding => isCurrentFinding(finding) && finding.status === 'unchecked'
+      && !SCOPED_RULES.has(finding.ruleId) && !(finding.ruleId === 'source-coverage'
+        && images.missing.some(asset => asset.id === finding.evidence.assetId)))
   const rows: readonly ChecklistRow[] = product.findings.some(finding => finding.ruleId === 'model-approval')
     ? [...CHECKLIST, { key: 'rule.model', rules: ['model-approval'] }] : CHECKLIST
   return rows.map((row) => {
@@ -185,7 +203,8 @@ export function checklist(product: ComplianceProduct, legacy = false): Checklist
     const status: ChecklistStatus = findings.some(finding => finding.status === 'issue') ? 'fix'
       : findings.some(finding => finding.status !== 'unchecked') ? 'confirm'
         : findings.some(finding => finding.status === 'unchecked') ? 'unchecked' : inapplicable ? 'not-applicable'
-          : incomplete || row.requiresMaster === true && (legacy || product.masterRecord === undefined) ? 'unchecked' : 'ok'
+          : row.requiresMaster === true && (legacy || product.masterRecord === undefined) ? 'unchecked'
+            : incomplete ? partial ? 'partial' : 'unchecked' : 'ok'
     return { row, status, findings }
   })
 }
@@ -218,11 +237,15 @@ export function otherFindings(product: ComplianceProduct): ComplianceFinding[] {
  */
 export function coverageNotes(product: ComplianceProduct, t: TranslateNS<'productCompliance'>): string[] {
   const parts = coverageParts(product)
+  const missingImages = new Set(imageRecognition(product).missing.map(asset => asset.id))
   const findings = product.findings.filter(finding => isCurrentFinding(finding) && finding.status === 'unchecked')
   const reasons = findings.map((finding) => {
     const location = product.assets.find(asset => asset.id === finding.evidence.assetId)?.relativePath ?? finding.evidence.location
     const reason = t('uncheckedFindingReason', { rule: ruleLabel(finding.ruleId, t), location, reason: finding.summary })
-    return finding.suggestion.trim() === '' ? reason : t('uncheckedFindingAction', { reason, suggestion: finding.suggestion })
+    const suggestion = finding.ruleId === 'source-coverage' && product.retryable === true
+      && finding.evidence.assetId !== undefined && missingImages.has(finding.evidence.assetId)
+      ? t('recognitionRetryHint') : finding.suggestion
+    return suggestion.trim() === '' ? reason : t('uncheckedFindingAction', { reason, suggestion })
   })
   const notes = [...new Set(parts)].flatMap((part) => {
     const sections = product.coverage.filter(section => section.part === part)
