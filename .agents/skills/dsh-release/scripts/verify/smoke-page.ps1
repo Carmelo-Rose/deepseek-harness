@@ -28,5 +28,5 @@ $m = [regex]::Match($res, 'https?://\S+')
 if (-not $m.Success) { throw 'no login link in gateway output' }
 $link = $m.Value.Trim()
 Remove-Item "$out\*" -Force -ErrorAction SilentlyContinue
-node "$dir\smoke-page.mjs" $link $out "$dir\smoke-expect.json"
+node "$dir\smoke-page.mjs" $link $out "$dir\smoke-expect.json" $gw
 exit $LASTEXITCODE

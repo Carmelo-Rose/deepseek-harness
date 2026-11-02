@@ -55,7 +55,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 封印前核对候选网关包含上述覆盖、既有共享及角色策略得到保留、正式启动环境包含该凭据引用。安装后的商品套图目录必须包含 `hat-fairwhale-v1`（正式）与 `scarf-fairwhale-v2`（正式）；旧 `scarf-fairwhale-experimental-v1` 保留供历史任务调用但不列入选择器，并通过模板清单与资源校验。网关策略有改动时创建新的网关目录，与候选 runtime 一起封印，再切换 Console 的 `cwd` 和 `harness.repoRoot`。
 
-重启后用 `smoke` 成员账号核对帽子位于正式区、围巾位于正式区、两者九张预览能加载，以及“提需求”入口和表单可用。检查入口不提交真实 GitHub Issue，也不触发付费出图；完整生成或真实提交需要对应的明确任务授权。（这一项目前没有脚本覆盖，需要人工或另写探针。）
+重启后用 `smoke` 成员账号核对帽子位于正式区、围巾位于正式区、两者九张预览能加载，以及“提需求”入口和表单可用。检查入口不提交真实 GitHub Issue，也不触发付费出图；完整生成或真实提交需要对应的明确任务授权。`smoke-page` 已覆盖正式区、两套各九张预览和表单；只填写测试草稿并关闭，不提交 Issue。
 
 ## A. 发布（只在用户下了发布命令后做）
 
@@ -85,6 +85,11 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 - **防护钩子**：本机写出的脚本只要出现 `dsh-lan` 字样就会被拦，只读命令也一样。封印只碰 `releases\`，脚本里不要写配置路径；`verify-management` 对线上配置的校验和 `switch-repo-root` 等用户放行后一起跑（放行 30 分钟有效，被拦就停下等用户，不要拆字符串绕过）。
 - **回滚要分层说清楚**：只退 runtime = `switch-repo-root.ps1 -To <上一个 runtime release>`；如果这次重启同时带上了别的会话切好的网关目录，要连网关一起退，还得把 Console 里 `dsh-gateway` 的 cwd 改回上一个网关目录，runtime 也改回与之配套的那个。具体目录名以 `release-check.ps1` 当时输出和发布记录为准，不要抄旧的。
 
+- **Console 停止后核对进程身份**：如果端口的 PID 和启动时间都不变，先检查是否由独立计划任务持有该进程，避免把未停止当作停止后自动重启。默认仍由用户在 Console 操作；一次明确的代停授权仅适用于本次核对过的任务和旧网关。
+- **平台限定包保留为可选依赖**：`cand-assemble.mjs` 通过候选源码的 `packedManifest` 和 `acceptsNpmPlatform` 读取 tarball 的 `os` / `cpu`，兼容包放入 `dependencies`，其他包放入 `optionalDependencies`，两组都使用本地 tarball。调用需第四个参数 `<构建源码目录>`，由该目录的 `tsx` 执行；不要用 `--force` 绕过平台检查，也不要省略正式环境需要的可选原生包。
+- **灰度启动映射随正式路径核对**：存在 `state/tenant-deployments.json` 时，正式 CLI 或网关目录变更会影响已有灰度记录的 `sourceCli` 和固定补丁源路径。保留已发布灰度的 CLI、目标补丁、摘要和模型策略，创建匹配新源路径的发布记录，验证默认租户及灰度租户的两次启动解析。旧网关停止后才持发布锁、核对原 revision 和文件摘要并切换 registry；同时备份检测报告存储。新版报告含主表字段，回滚旧 runtime 时不能继续使用含新版报告的同一份存储。
+- **显式正式租户也要迁移**：registry 中指向旧正式 release 的显式分配需要改指新正式 release；只保留原 CLI 会让这些租户继续运行旧版本。没有实际目录的历史分配保留并标明无法启动验证。
+- **启动路径以实际启动链为准**：Console 的 `cwd`、计划任务、PowerShell 启动脚本及 CMD 包装脚本可能各自引用网关目录；发布前逐一核对，切换时统一，保留旧值用于回滚。封印不一致时准备新的 runtime 和网关目录，不改写正在使用的 runtime 或旧封印。
 ### 热修发布（只送几个修复提交，不带 main 上还没发过的提交）
 
 2026-10-20 整品识别修复的做法，从决定到切换约 12 分钟：
@@ -97,18 +102,20 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 ## B. 核对（用户说"已重启"之后，或随时只读检查）
 
-**固定顺序，在当前会话里由执行发布的 Agent 自己跑**（用户 2026-10-20 定；子代理只用于只读的代码调研，不用于下面这些步骤，也不要让子代理碰服务机、读 `runtime.env`、发付费请求）：
+**主 Agent 先完成第 1 项；通过后，主 Agent 跑第 2、3 项，同时可将第 5、6 项分别派给子代理并行执行。** 页面检查完成后才扫描租户启动日志。主 Agent 汇总并核对页面、租户和两项统计的输出；都完成且没有 FAIL 后，依次执行第 4 项非生图探针和付费生图。并行组内任一项 FAIL 时不启动后续步骤，收集已启动工作的结果并汇报；无法取得结果或读取失败时标为未验证，不得当作 PASS，也不启动付费生图。
 
 1. `release-check.ps1`：9090/9091 同一个进程在监听、封印校验通过、所有在跑的租户后端都在配置的 release 上、前端 bundle 含 `ModeChip`、近 20 分钟写过的租户日志里**最近一次启动之后**无模块/封印报错、HTTP 302/200。末行 `RESULT: PASS` 或 `FAIL (n)`。
-2. `smoke-page.ps1`：用专用账号 `smoke`（member 角色）的一次性登录链接，在服务机上用无头 Chrome（Playwright）登录，检查六个入口（生成图片、商品套图、1688 筛款、图片反推、视频反推、口播去停顿）都在、没有未捕获异常、不是停在登录页。期望入口写在 `smoke-expect.json`；产品新增/改名入口时同步改这个文件。截图在 `C:\Users\AILAB\dsh-tmp\smoke-out\home.png`，需要时 scp 回来看。「得物」入口就是页面上的「1688 筛款」chip（功能 id `dewu-sourcing`），member 角色自带，不存在另一个单独的得物入口。
+2. `smoke-page.ps1`：用专用账号 `smoke`（member 角色）的一次性登录链接，在服务机上用无头 Chrome（Playwright）登录，检查七个入口（生成图片、商品套图、商品违禁检测、1688 筛款、图片反推、视频反推、口播去停顿）都在、没有未捕获异常、不是停在登录页。打开商品套图设置，按 `smoke-expect.json` 的 `productSetFolders` 逐级进入目录，等待实际货号列表至少出现一项；目录缺失、加载失败、空列表或超时均为 FAIL，不发起任务。入口折叠时从「更多」菜单进入。随后选择详情图，核对 `formalTemplates` 中的正式模板及各九张预览，再核对「提需求」表单，不提交 Issue。期望入口和目录写在 `smoke-expect.json`；产品新增/改名入口或目录时同步改这个文件。截图在 `C:\Users\AILAB\dsh-tmp\smoke-out\` 下的 `home.png`、`product-set.png`、`templates.png` 和 `feature-request.png`，需要时 scp 回来看。「得物」入口就是页面上的「1688 筛款」chip（功能 id `dewu-sourcing`），member 角色自带，不存在另一个单独的得物入口。
 3. `node scan-tenants.mjs --since=<网关启动时间 ISO UTC>`：逐个租户（23 个真实租户 + `_template`）读 `profiles\web\cordis.patch.yml` 和 `.credentials.yaml`，按不变量判断：`agent-default-model.provider` 是 `deepseek-official`、反推工具 `baseUrl` 是 dashscope 且 `apiKeyEnv` 指向 `runtime.env` 里真实存在的变量名、全文无 `ark` / `volces`、`connection` 行若存在则注入 `webStartup` 而不是 `webRuntime`、`.credentials.yaml` 无过期的 Ark 引用；并检查最近一次启动之后的日志。`--since` 之后启动过的租户有错误行才算 FAIL，更早的只算 WARN。`firstChunkTimeoutMs` 只报告值不判错；`llm-deepseek: config: models: []` 在正常租户里也有，不是异常。
-4. `node smoke-func.mjs --paid`：功能探针，见下节。**每次发布后必跑**，用户 2026-10-20 已同意生图加入固定流程（约一张最小图的费用）。
-5. `node scan-product-jobs.mjs --hours=24 --release=<网关启动时间> --out=<文件>`：商品套图任务失败率，发布前后各一组；观察用，只汇报数字，不单独触发回滚。发布后至少 3 个任务且失败率比之前高 30 个百分点以上才报 WARN（经验阈值，可调）。中文失败原因写进 `--out` 文件，scp 回来看。
+4. 主 Agent 先运行 `node smoke-func.mjs --only=deepseek,dashscope,product,classifier`；通过后再运行 `node smoke-func.mjs --only=image2 --paid`。见下节。**每次发布后两步都必跑**，用户 2026-10-20 已同意生图加入固定流程（约一张最小图的费用）。
+5. `node scan-product-jobs.mjs --hours=24 --release=<网关启动时间>`：商品套图任务失败率，发布前后各一组；观察用，只汇报数字，不单独触发回滚。发布后至少 3 个任务且失败率比之前高 30 个百分点以上才报 WARN（经验阈值，可调）。需要中文失败原因时由主 Agent加 `--out=<文件>`，scp 回来看。
 6. `node scan-classifier.mjs --days=3`：真实任务里整品识别的 `classified / unknown / badJson` 计数，**`badJson` > 0 就要汇报**。
 
 网关启动时间取 9090 监听进程的 `StartTime`（服务机本地时间，换算成 UTC 再传给 `--since`/`--release`）。
 
-**子代理可以做的**（用户 2026-10-20 定：能省就用）：构建核对脚本、调研新探针时，只读的代码查证可以并行派 Haiku（`Explore` 型），每个只查一个具体问题，brief 里写清文件范围和「不要运行、不要碰服务机、不要打印密钥」。**子代理的结论只是线索，关键点必须自己对着代码核实**（10-20 实例：一份报告漏了 `generatePath` 是配置项，一份说详情能只出 1 页其实只在测试 harness 里成立，两份对同一件事结论相反）。
+**子代理范围和验收**：按当前会话的分流规则选模型；统计任务优先 Luna high Fast，无法使用时由主 Agent 执行，不擅自换更昂贵的模型。允许两个统计子代理连接服务机，但每个仅运行分配的第 5 或第 6 项只读统计脚本；第 5 项子代理省略 `--out`，不得写服务机文件。它们不读凭据或 `runtime.env`、不调用模型、不修改服务机，也不决定发布或回滚。每个返回完整统计数字、警告、可见的读取错误和退出状态；主 Agent核对原始输出，第 5 项的 schema/读取失败也使第 6 项的统计不能视为完整。`scan-classifier.mjs` 会静默跳过读不到的文件，第 5 项检查也不能保证发现所有访问失败；统计只说明实际读取到的记录。需要保留中文失败原因时，主 Agent另行运行第 5 项并指定独立 `--out` 文件。
+
+发布准备中的变更梳理、探针审查和回滚风险查证可并行委派只读代码调研；按当前会话的分流规则选择模型，主 Agent核对关键证据。子代理不得递归委派。
 
 商品套图真实出图（主图+SKU、详情图）**不在每次发布的固定流程里**：花钱、占 GPU、产物落在待审目录，只在用户点名要跑时做。
 
@@ -175,14 +182,12 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 1. `release-check` 第 3 项只看**当前正在运行**的租户后端，而租户是按需启动的（2026-10-20 实测 23 个真实租户同时只有 3 个在跑）；`scan-tenants` 补上了全租户的配置不变量，但没有跑过的租户不会有新日志。
 2. `smoke-page` 只用 `smoke` 一个租户登录，抓不到别的租户自己的配置覆盖问题。
 3. `smoke-func` 之外没有任何核对会发真实模型请求；真图上的行为差异（例如整品识别）只能靠 `scan-classifier` 或真实出图发现。
-4. 「提需求」入口、帽子/围巾分区没有脚本覆盖。
 
 ## 待建
 
 - 发布前自动化 `git cherry -v` 报告（现在是手工一条命令，见 A.1）。
 - 发布后 24 小时的租户日志持续错误率观察脚本（`scan-tenants --since` 只覆盖启动期错误）。
 - 视频反推 `video_url` 载荷探针。
-- 「提需求」入口与帽子/围巾分区的页面探针。
 
 ## 维护规则
 

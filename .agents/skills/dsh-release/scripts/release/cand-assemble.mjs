@@ -4,15 +4,19 @@
 //   2. write package.json listing every tarball as a file: dependency, like the live runtime does;
 //   3. seed package-lock.json from the live runtime's lock minus every @deepseek-ai/* and bundle entry, so the
 //      THIRD-PARTY dependency versions stay where production has been running them for days.
-// usage: node cand-assemble.mjs <release dir> <live bundle tgz> <live package-lock.json>
+// usage: tsx cand-assemble.mjs <release dir> <live bundle tgz> <live package-lock.json> <built source>
 import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-const [releaseArg, liveBundleArg, liveLockArg] = process.argv.slice(2)
-if (!releaseArg || !liveBundleArg || !liveLockArg) throw new Error('usage: cand-assemble.mjs <release dir> <live bundle tgz> <live package-lock.json>')
+const [releaseArg, liveBundleArg, liveLockArg, sourceArg] = process.argv.slice(2)
+if (!releaseArg || !liveBundleArg || !liveLockArg || !sourceArg) throw new Error('usage: cand-assemble.mjs <release dir> <live bundle tgz> <live package-lock.json> <built source>')
 const release = resolve(releaseArg)
+const source = resolve(sourceArg)
+const { packedManifest } = await import(pathToFileURL(join(source, 'scripts/release/tarball.ts')))
+const { acceptsNpmPlatform } = await import(pathToFileURL(join(source, 'scripts/npm-platform.ts')))
 const tarballs = join(release, 'tarballs')
 const packed = JSON.parse(readFileSync(join(tarballs, 'pack-manifest.json'), 'utf8'))
 const versionOf = new Map(packed.map(entry => [entry.name, entry.version]))
@@ -49,10 +53,17 @@ try {
 
 // 2. package.json
 const dependencies = {}
-for (const entry of [...packed].sort((a, b) => a.name.localeCompare(b.name))) dependencies[entry.name] = `file:tarballs/${entry.file}`
-const runtime = { name: 'baoluo-dsh-runtime', version: '1.0.0', private: true, type: 'module', dependencies }
+const optionalDependencies = {}
+for (const entry of [...packed].sort((a, b) => a.name.localeCompare(b.name))) {
+  const manifest = packedManifest(join(tarballs, entry.file))
+  const compatible = acceptsNpmPlatform(manifest.os, process.platform) && acceptsNpmPlatform(manifest.cpu, process.arch)
+  const section = compatible ? dependencies : optionalDependencies
+  section[entry.name] = `file:tarballs/${entry.file}`
+}
+const runtime = { name: 'baoluo-dsh-runtime', version: '1.0.0', private: true, type: 'module', dependencies, optionalDependencies }
 writeFileSync(join(release, 'package.json'), `${JSON.stringify(runtime, null, 2)}\n`)
 console.log(`package.json: ${String(Object.keys(dependencies).length)} file: dependencies`)
+console.log(`package.json: ${String(Object.keys(optionalDependencies).length)} optional foreign-platform packages`)
 
 // 3. seed lock: third-party entries only
 const live = JSON.parse(readFileSync(resolve(liveLockArg), 'utf8'))
@@ -68,7 +79,7 @@ const seeded = {
   version: runtime.version,
   lockfileVersion: live.lockfileVersion ?? 3,
   requires: true,
-  packages: { '': { name: runtime.name, version: runtime.version, dependencies }, ...kept },
+  packages: { '': { name: runtime.name, version: runtime.version, dependencies, optionalDependencies }, ...kept },
 }
 writeFileSync(join(release, 'package-lock.json'), `${JSON.stringify(seeded, null, 2)}\n`)
 console.log(`package-lock.json seeded: ${String(Object.keys(kept).length)} third-party entries kept, ${String(dropped)} @deepseek-ai/bundle entries dropped`)
