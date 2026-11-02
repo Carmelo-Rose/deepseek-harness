@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -205,6 +206,7 @@ const inputActions: InputActions = {
 function standardSeat() {
   return {
     sessionId: SESSION, useSession: unused, useProjection: unused, useConversation: unused,
+    useContextMenu: contextMenuHook(),
     useChat: unused, useTrajectory: unused, useInput: <T,>(select: (state: InputState) => T) => select(input), inputActions,
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
     useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
@@ -374,7 +376,7 @@ describe('Loader-composed product compliance UI', () => {
     if (entry === undefined) throw new Error('missing report panel')
     const actions = panelActions(entry)
     const tabInfo: ReturnType<Parameters<typeof ReportPanel>[0]['useTabInfo']> = {
-      sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane' as PaneId },
+      sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane' as PaneId, isFloating: false },
       tab: { id: 'tab' as TabId, kind: 'product-compliance', contentId: 'report', title: 'report', visible: true,
         signal: new AbortController().signal, navigation: { address: 'https://example.com', params: undefined, revision: 0 },
         actions: { bindCommands: () => () => undefined, openResource: unused, openTab: unused, close: unused },

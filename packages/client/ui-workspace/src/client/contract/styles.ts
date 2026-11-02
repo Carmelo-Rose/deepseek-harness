@@ -1,7 +1,7 @@
 /**
  * Row-control class names that session actions render.
  *
- * The `rows` domain owns these stylesheets. Session actions reuse six of those
+ * The `rows` domain owns these stylesheets. Session actions reuse seven of those
  * control classes and redefine none of them, so the names cross through this
  * contract rather than a sibling domain importing `rows/` directly. `Rows` and
  * `WorkspaceBrowser` declare same-named controls at different metrics, so each
@@ -13,6 +13,8 @@ import browserCss from '../rows/WorkspaceBrowser.module.css'
 
 /** The 16 px square icon button the session rows render. */
 export const rowIconButtonClass = rowsCss.iconButton
+/** The pin action that remains visible on a pinned Session row. */
+export const pinnedSessionActionClass = rowsCss.pinnedAction
 /** The activity marker on an archived row. */
 export const archiveActivityClass = browserCss.archiveActivity
 /** The delete row action. */

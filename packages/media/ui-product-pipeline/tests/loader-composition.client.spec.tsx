@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -81,6 +82,7 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
 const standard = {
   sessionId: SESSION,
+  useContextMenu: contextMenuHook(),
   useSession: unused,
   useProjection: unused,
   useConversation: unused,

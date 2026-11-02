@@ -2,6 +2,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   ComposerTool, InputActions, InputState,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -92,6 +93,7 @@ function makeInputState(draft: string): InputState {
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
 const standard = {
   sessionId: SessionId('product-pipeline-chip'),
+  useContextMenu: contextMenuHook(),
   useSession: unused,
   useProjection: unused,
   useConversation: unused,

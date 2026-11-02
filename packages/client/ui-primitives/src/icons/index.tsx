@@ -652,3 +652,8 @@ export const IconFunnelOutlineRegular = productIcon('funnel-outline', 'regular')
 
 /** Medium IconFunnelOutline artwork with a 1.3px stroke. */
 export const IconFunnelOutlineMedium = productIcon('funnel-outline', 'medium')
+/** Regular floppy-disk save action. */
+export const IconSaveOutlineRegular = productIcon('save-outline', 'regular')
+
+/** Medium floppy-disk save action. */
+export const IconSaveOutlineMedium = productIcon('save-outline', 'medium')

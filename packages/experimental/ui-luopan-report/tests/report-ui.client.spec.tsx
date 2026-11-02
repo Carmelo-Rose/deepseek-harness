@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -95,13 +96,14 @@ const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'prefill' | 't'> = {
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
+  useContextMenu: contextMenuHook(),
 }
 
 /** The tab body share `sidebar.right.pane.tab` dispatches for one opened report. */
 function tabInfo(address: string): SidebarRightTabInfo {
   return {
     sidebar: { expanded: true, fullscreen: false },
-    panel: { id: brandString<PaneId>('luopan-report-pane') },
+    panel: { id: brandString<PaneId>('luopan-report-pane'), isFloating: false },
     tab: {
       id: brandString<TabId>('luopan-report-tab'),
       kind: 'luopan-report',
@@ -132,7 +134,6 @@ describe('Luopan report Chat card', () => {
       inspectCall: unused,
       forkAt: unused,
       loadImage: () => Promise.reject(new Error('the report card loads no image')),
-      fileMentions: () => undefined,
       useTurnData: () => undefined,
       useDisclosure: unused,
       useGroupAction: () => { throw new Error('unused group action') },

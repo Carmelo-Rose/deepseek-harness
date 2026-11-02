@@ -2,6 +2,7 @@
 /** The compliance mode owns direct Send, shared attachment actions, and inline retry feedback. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState, SubmitOutcome,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -67,6 +68,7 @@ function harness(options: {
   const unregister = vi.fn()
   const props: ComplianceChipProps = {
     sessionId: SESSION,
+    useContextMenu: contextMenuHook(),
     useSession: unused, useProjection: unused, useConversation: unused, useChat: unused, useTrajectory: unused,
     useInput: select => select(input), inputActions,
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
