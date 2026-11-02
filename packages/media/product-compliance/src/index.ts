@@ -12,6 +12,7 @@ import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { Session } from '@deepseek-ai/dsh-session'
+import { SessionTitleProviderId } from '@deepseek-ai/dsh-session-title'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
@@ -1022,7 +1023,17 @@ export class ProductCompliance extends TypertRemoteService {
       throw error
     }
     this.active.set(report.id, { controller, done, jobId })
-    if (message !== undefined) agent.session.append('user/message', message, { surfaceOp: 'append' })
+    if (message !== undefined) {
+      agent.session.append('user/message', message, { surfaceOp: 'append' })
+      const first = report.products[0]
+      if (first !== undefined) {
+        const code = first.name.match(/(?<!\d)62\d{6}(?!\d)/u)?.[0]
+        const name = code ?? (first.sourceUrl === undefined ? first.name : '商品')
+        const title = `检测 · ${name}${report.products.length > 1 ? ` 等 ${report.products.length} 个商品` : ''}`
+        try { this.ctx.get('sessionTitle')?.suggestFirst(agent.session, title, SessionTitleProviderId('product-compliance')) }
+        catch (error) { this.ctx.logger('productCompliance').warn('Session title update failed', error) }
+      }
+    }
     return { reportId: report.id, jobId }
   }
 

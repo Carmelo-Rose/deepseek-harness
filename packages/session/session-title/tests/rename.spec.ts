@@ -31,6 +31,34 @@ function appendHumanPrompt(session: ReturnType<Context['sessions']['create']>, t
 }
 
 describe('SessionTitleService.rename', () => {
+  it('accepts a first-message feature title, supersedes pending generation, and preserves user titles', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(SessionTitleService, CONFIG)
+    const generate = vi.fn(async (request: SessionTitleProviderRequest) => ({ title: 'Late', messageSeqs: request.messages.map(item => item.seq) }))
+    ctx.sessionTitle.register({ id: SessionTitleProviderId('model'), automatic: 'first-prompt', generate })
+    const session = ctx.sessions.create(SessionId('feature-title'))
+    appendHumanPrompt(session, 'Inspect product')
+    expect(ctx.sessionTitle.suggestFirst(session, '检测 · 62608142', SessionTitleProviderId('feature'))?.title).toBe('检测 · 62608142')
+    session.append('request/header', { header: { config: { provider: 'main-route', model: 'chat-model' } }, reason: 'change' })
+    await settle()
+    expect(generate).not.toHaveBeenCalled()
+    ctx.sessionTitle.rename(session, '手动名称')
+    expect(ctx.sessionTitle.suggestFirst(session, '检测 · 62609195', SessionTitleProviderId('feature'))).toBeUndefined()
+    expect(ctx.sessionTitle.get(session)?.title).toBe('手动名称')
+    appendHumanPrompt(session, 'Another prompt')
+    expect(ctx.sessionTitle.suggestFirst(session, '检测 · 62609195', SessionTitleProviderId('feature'))).toBeUndefined()
+    const existing = ctx.sessions.create(SessionId('existing-title'))
+    appendHumanPrompt(existing, 'Earlier prompt')
+    await settle()
+    appendHumanPrompt(existing, 'Inspection prompt')
+    expect(ctx.sessionTitle.suggestFirst(existing, '检测 · 62609195', SessionTitleProviderId('feature'))).toBeUndefined()
+    expect(ctx.sessionTitle.get(existing)?.title).toBe('Earlier prompt')
+    await ctx.fiber.dispose()
+  })
+
   it('appends a normalized user-source title', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)

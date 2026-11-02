@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Submitted folder sections determine the report's inspection scope. */
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ComplianceFinding, ComplianceProduct } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
@@ -29,13 +29,13 @@ function incompleteRule(ruleId: string, product = folderProduct()): ComplianceFi
     evidence: { assetId: asset.id, quote: '', location: asset.relativePath } }
 }
 
-function renderProduct(product: ComplianceProduct): void {
+function renderProduct(product: ComplianceProduct, api = makeApi()): void {
   const value = { ...report, products: [product] }
   function useResource<P extends ResourceProtocol>(_address: string): ResourceSnapshot<ResourceProtocolMap[P]>
   function useResource(_address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
     return { status: 'live', value, failure: undefined }
   }
-  render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+  render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api}
     prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
 }
 
@@ -143,4 +143,30 @@ it('names two affected check categories without treating three local failures as
   expect(screen.getByText(`Logo 版本与大小 · ${product.assets[0]!.relativePath}：标识区域无法定位；处理建议：补充完整图片后重试`)).toBeTruthy()
   expect(screen.getByRole('button', { name: '重试此商品的失败检查' })).toBeTruthy()
   expect(screen.getByText('已检内容中，其余 11 项未发现问题')).toBeTruthy()
+})
+
+it('retries the current product beside its collapsed unassessed-check summary and blocks repeated requests', async () => {
+  let finish: ((result: { reportId: typeof REPORT; jobId: string }) => void) | undefined
+  const api = makeApi({ resume: vi.fn(async () => await new Promise<{ reportId: typeof REPORT; jobId: string }>((resolve) => {
+    finish = resolve
+  })) })
+  const product = { ...folderProduct(), retryable: true, findings: [incompleteRule('person-ai-watermark')] }
+  renderProduct(product, api)
+  const details = screen.getByText('1 类检查暂无法判定').closest('details')!
+  const retry = within(details.parentElement!).getByRole('button', { name: t('retryProduct') })
+  expect(details.open).toBe(false)
+  expect(retry.closest('details')).toBeNull()
+  await act(async () => { fireEvent.click(retry); fireEvent.click(retry) })
+  expect(api.resume).toHaveBeenCalledTimes(1)
+  expect(api.resume).toHaveBeenCalledWith(SESSION, { reportId: REPORT, productId: product.id })
+  expect(retry.hasAttribute('disabled')).toBe(true)
+  await act(async () => { finish?.({ reportId: REPORT, jobId: 'retried-checks' }) })
+  expect(retry.hasAttribute('disabled')).toBe(false)
+  expect(api.refreshReport).toHaveBeenCalledWith(SESSION, REPORT)
+})
+
+it('does not offer retry beside unassessed checks that the Host marks unrecoverable', () => {
+  renderProduct({ ...folderProduct(), retryable: false, findings: [incompleteRule('person-ai-watermark')] })
+  expect(screen.getByText('1 类检查暂无法判定')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: t('retryProduct') })).toBeNull()
 })

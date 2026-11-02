@@ -80,6 +80,8 @@ it('opens recorded product findings with their retained image and text evidence'
     version: 1, id: recorded.reportId, owner: sessionId, createdAt: 1, updatedAt: 2, rulesVersion: recorded.rulesVersion,
     model: 'compliance-fixture', state: recorded.state,
     products: [{ ...product,
+      // Recoverability is retained report metadata, absent from the tool projection.
+      retryable: true,
       assets: [
         { id: mainAsset.assetId, relativePath: mainAsset.relativePath, part: mainAsset.part, kind: 'image', file: image, mediaType: 'image/png', width: mainAsset.width, height: mainAsset.height },
         { id: screenshotAsset.assetId, relativePath: screenshotAsset.relativePath, part: screenshotAsset.part, kind: 'image', file: screenshot, mediaType: 'image/png', width: screenshotAsset.width, height: screenshotAsset.height },
@@ -119,6 +121,12 @@ it('opens recorded product findings with their retained image and text evidence'
   const panel = page.locator('div[data-sidebar-right-tab]').filter({ has: page.getByRole('heading', { name: '商品检测报告' }) })
   await panel.getByText('标题素材出现其他品牌NIKE', { exact: false }).first().waitFor()
   await panel.getByRole('option', { name: /标题素材出现其他品牌NIKE/ }).click()
+  const uncheckedSummary = panel.locator('summary').filter({ hasText: /^\d+ 类检查暂无法判定$/ })
+  const uncheckedDetails = uncheckedSummary.locator('..')
+  const retryChecks = uncheckedDetails.locator('..').getByRole('button', { name: '重试此商品的失败检查' })
+  expect(await uncheckedDetails.evaluate(element => element instanceof HTMLDetailsElement && element.open)).toBe(false)
+  await retryChecks.waitFor({ state: 'visible' })
+  expect(await retryChecks.evaluate(element => element.closest('summary') === null)).toBe(true)
   const textEvidence = await captureStableAria(page, 'div[data-sidebar-right-tab]:has(h2)', scaffold.workspaceCwd)
   await panel.getByRole('option', { name: /人物照片右下角缺少AI生成水印/ }).first().click()
   await expect.poll(() => panel.getByRole('button', { name: '查看原图' }).locator('img')
@@ -142,7 +150,7 @@ it('opens recorded product findings with their retained image and text evidence'
   const details = inspector.getByText('结论：人物照片右下角缺少AI生成水印')
   const before = await details.boundingBox()
   expect(before).not.toBeNull()
-  const scrollDistance = await productScroll.evaluate(element => {
+  const scrollDistance = await productScroll.evaluate((element) => {
     element.scrollTop = element.scrollHeight
     return element.scrollTop
   })
@@ -163,8 +171,18 @@ it('opens recorded product findings with their retained image and text evidence'
   expect(mobileBounds).not.toBeNull()
   expect(mobileBounds!.x).toBeGreaterThanOrEqual(0)
   expect(mobileBounds!.x + mobileBounds!.width).toBeLessThanOrEqual(390)
+  await retryChecks.scrollIntoViewIfNeeded()
+  const retryBounds = await retryChecks.boundingBox()
+  expect(retryBounds).not.toBeNull()
+  expect(retryBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(retryBounds!.x + retryBounds!.width).toBeLessThanOrEqual(390)
+  const checksWidth = await retryChecks.locator('..').evaluate(element => ({ scroll: element.scrollWidth, client: element.clientWidth }))
+  expect(checksWidth.scroll).toBeLessThanOrEqual(checksWidth.client)
+  await uncheckedSummary.focus()
+  await page.keyboard.press('Tab')
+  expect(await retryChecks.evaluate(element => element === document.activeElement)).toBe(true)
   await page.setViewportSize({ width: 1280, height: 900 })
-  await productScroll.evaluate(element => { element.scrollTop = 0 })
+  await productScroll.evaluate((element) => { element.scrollTop = 0 })
   await panel.getByRole('option', { name: /MINISO-62609132/ }).click()
   await panel.getByText('已检内容未发现问题', { exact: true }).first().waitFor()
   expect(await panel.getByText(/检查结果将陆续|无法确认完整检测范围/).count()).toBe(0)

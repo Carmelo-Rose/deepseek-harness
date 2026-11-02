@@ -680,6 +680,54 @@ class StagedUploads extends Service {
 }
 
 describe('inspection admission and retained evidence', () => {
+  it.each([
+    { names: ['MINISO-62608142还在送审'], expected: '检测 · 62608142' },
+    { names: ['@MINISO-62609195未打勾', 'MINISO-62610024'], expected: '检测 · 62609195 等 2 个商品' },
+    { names: ['MINISO-123测试'], expected: '检测 · MINISO-123测试' },
+    { names: ['MINISO-626081429'], expected: '检测 · MINISO-626081429' },
+  ])('uses confirmed product names for the first session title: $expected', async ({ names, expected }) => {
+    const endpoint = await model()
+    const ctx = await context(await root(), endpoint.baseUrl)
+    const agent = await owner(ctx)
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'materials', grouping: 'single', files: [], groups: names.map(name => ({ name, paths: [], text: '商品文案' })) },
+      userText: '请检测以下商品是否违规：',
+    }, signal())
+    expect(ctx.sessionTitle.get(agent.session)).toMatchObject({ title: expected, source: { kind: 'provider', provider: 'product-compliance' } })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+  })
+
+  it('keeps a manually renamed session title when starting inspection', async () => {
+    const endpoint = await model()
+    const ctx = await context(await root(), endpoint.baseUrl)
+    const agent = await owner(ctx)
+    ctx.sessionTitle.rename(agent.session, '手动名称')
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'materials', grouping: 'single', files: [], groups: [{ name: 'MINISO-62608142', paths: [], text: '商品文案' }] },
+      userText: '请检测以下商品是否违规：',
+    }, signal())
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe('手动名称')
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+  })
+
+  it('retains the inspection title after the session is reopened', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const ctx = await context(path, endpoint.baseUrl)
+    const agent = await owner(ctx, 'inspection-title-reopen')
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'materials', grouping: 'single', files: [], groups: [{ name: 'MINISO-62608142', paths: [], text: '商品文案' }] },
+      userText: '请检测以下商品是否违规：',
+    }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    await ctx.sessions.flush(agent.session)
+    await ctx.fiber.dispose()
+    const reopened = await context(path, endpoint.baseUrl)
+    const restored = (await reopened.agents.resume({ resumeSessionId: agent.session.id,
+      agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
+    expect(reopened.sessionTitle.get(restored.session)?.title).toBe('检测 · 62608142')
+  })
+
   it.each([false, true])('records admitted input without waking chat, including preview-limit fallback (%s)', async (previewLimited) => {
     const endpoint = await model()
     const ctx = await context(await root(), endpoint.baseUrl)
