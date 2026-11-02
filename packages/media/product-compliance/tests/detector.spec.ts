@@ -1381,6 +1381,8 @@ describe('compliance detector', () => {
     { initial: 'missing', review: {}, expected: 'unchecked' },
     { initial: 'uncertain', review: { status: 'present', text: 'AI' }, expected: 'unchecked' },
     { initial: 'missing', review: { status: 'missing', text: 'AI生成' }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'present', text: 'AI生成', complete: false }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'missing', text: '', complete: false }, expected: 'unchecked' },
   ])('rechecks person-photo watermarks: $initial to $expected', async ({ initial, review, expected }) => {
     const io = memoryIo()
     const data = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer()
@@ -1430,6 +1432,40 @@ describe('compliance detector', () => {
       expect(inputs[1]?.images[1]?.box).toEqual({ x: 402, y: 976, width: 388, height: 349 })
       expect(inputs[1]?.userText).toContain('初步定位')
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toEqual([])
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { review: { status: 'present', text: '图片由AI生成', complete: true }, expected: undefined },
+    { review: { status: 'present', text: '图片由AI生成', complete: false }, expected: 'unchecked' },
+    { review: { status: 'present', text: '图片由AI生成' }, expected: 'unchecked' },
+    { review: { status: 'missing', text: '', complete: true }, expected: 'issue' },
+    { review: { status: 'missing', text: '', complete: false }, expected: 'unchecked' },
+    { review: { status: 'uncertain', text: '', complete: true }, expected: 'unchecked' },
+    { review: { status: 'present', text: 'AI', complete: true }, expected: 'unchecked' },
+  ])('reviews a photo estimate beyond the original image edge: $review.status / $review.complete / $expected', async ({ review, expected }) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 790, height: 1228, channels: 3, background: 'white' } }).png().toBuffer(), '详情_02.jpg')
+    const box = { x: 35, y: 25, width: 760, height: 1180 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'MINISO-62608033/images/详情_02.jpg', part: 'detail', kind: 'image', file, width: 790, height: 1228 }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '围巾人物照片', box }],
+      personPhotos: [{ box, scope: 'product', status: 'present', text: '图片由AI生成' }] }, review, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 790, tileHeight: 1228 },
+        beforeModel: async (input) => { inputs.push(input) } })
+      const findings = result.findings.filter(item => item.ruleId === 'person-ai-watermark')
+      expect(findings).toHaveLength(expected === undefined ? 0 : 1)
+      if (expected !== undefined) expect(findings[0]).toMatchObject({ status: expected,
+        evidence: { assetId: 'image', box: { x: 35, y: 25, width: 755, height: 1180 } } })
+      const reviews = inputs.filter(input => input.system.includes('人物照片水印复核器'))
+      expect(reviews).toHaveLength(1)
+      expect(reviews[0]?.images.map(image => image.box)).toEqual([
+        { x: 0, y: 0, width: 790, height: 1228 }, { x: 412, y: 910, width: 378, height: 318 },
+      ])
+      expect(result.retryable).toBe(expected === 'unchecked')
       expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
   })
@@ -1524,18 +1560,21 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('leaves the watermark unchecked when a person description contradicts the clear lower corner status', async () => {
+  it.each([8, 10])('leaves the watermark unchecked when a person description contradicts the clear lower corner status: width %s', async (width) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
-    const box = { x: 1, y: 1, width: 8, height: 8 }
+    const box = { x: 1, y: 1, width, height: 8 }
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'detail/person.png',
       part: 'detail', kind: 'image', file, width: 10, height: 10 }] }
     const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '人物照片下边缘被截断', box }],
       personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'unchecked', evidence: { box } }])
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([
+        { status: 'unchecked', evidence: { box: { ...box, width: Math.min(width, 9) } } },
+      ])
       expect(result.retryable).toBe(true)
+      expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
   })
 
@@ -1662,12 +1701,12 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('leaves a person photo cut by a tile boundary unchecked', async () => {
+  it.each([10, 11])('leaves a person photo cut by a tile boundary unchecked: width %s', async (width) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 45, channels: 3, background: 'white' } }).png().toBuffer(), 'long-person.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'long-person.png', part: 'detail', kind: 'image', file, width: 10, height: 45 }] }
     const model = await modelFixture([
-      { text: '', observations: [{ kind: 'person', scope: 'product', description: '上方人物' }], personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 20 }, scope: 'product', status: 'missing', text: '' }] },
+      { text: '', observations: [{ kind: 'person', scope: 'product', description: '上方人物' }], personPhotos: [{ box: { x: 0, y: 0, width, height: 20 }, scope: 'product', status: 'missing', text: '' }] },
       { text: '', observations: [{ kind: 'layout', scope: 'product', description: '商品展示背景' }], personPhotos: [] },
       { text: '', observations: [{ kind: 'layout', scope: 'product', description: '白色底部' }], personPhotos: [] },
       { findings: [] },
@@ -1676,6 +1715,7 @@ describe('compliance detector', () => {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'unchecked' }])
       expect(result.retryable).toBe(true)
+      expect(model.requests).toHaveLength(4)
     } finally { await model.close() }
   })
 

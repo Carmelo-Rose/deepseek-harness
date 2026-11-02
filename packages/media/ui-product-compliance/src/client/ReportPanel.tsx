@@ -293,7 +293,7 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
       {incomplete && <p className={css.coverageWarning}>{t(product.state === 'completed' ? 'inspectedIncompleteCoverage' : 'incompleteCoverage')}</p>}
       {(product.state === 'completed' || product.state === 'failed') && incomplete && <div className={css.uncheckedNotes}>
         <strong>{t('uncheckedTitle')}</strong><ul>{missingNotes.map(note => <li key={note}>{note}</li>)}</ul></div>}
-      {product.state === 'completed' && product.retryable === true
+      {product.state === 'completed' && product.retryable === true && unchecked.length === 0
       && <div className={css.productActions}><Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button></div>}
       {selectedAsset !== undefined && selectedFinding !== undefined && <div className={css.heroEvidence}>
         <EvidencePreview asset={selectedAsset} finding={selectedFinding} position={position} onPreview={onPreview} t={t} />
@@ -316,8 +316,12 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
         <ul className={css.sheet} aria-label={t('sheetTitle')}>{records.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></section>}
       {inapplicable.length > 0 && <ul className={css.sheet}>
         {inapplicable.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul>}
-      {unchecked.length > 0 && <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
-        <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={{ ...result, status: 'unchecked' }} t={t} />)}</ul></details>}
+      {unchecked.length > 0 && <div className={css.uncheckedChecks}>
+        <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
+          <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={{ ...result, status: 'unchecked' }} t={t} />)}</ul></details>
+        {product.state === 'completed' && product.retryable === true
+          && <Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button>}
+      </div>}
       <div className={css.productActions}>{product.state === 'completed' && <>
         {!view.legacy && <Button size="sm" disabled={pending} onClick={onChooseMaster}>{t('masterChoose')}</Button>}
         <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button></>}</div>

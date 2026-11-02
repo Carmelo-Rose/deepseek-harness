@@ -17,6 +17,7 @@ import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import Agents from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import Projections from '@deepseek-ai/dsh-session-projection'
+import SessionTitle from '@deepseek-ai/dsh-session-title'
 import * as Jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
 import Workspace from '@deepseek-ai/dsh-workspace'
 import Jobs from '@deepseek-ai/dsh-jobs-local'
@@ -52,6 +53,7 @@ export async function bootCompliance(root: string, config: Partial<Config> = {})
     ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
     ['@deepseek-ai/dsh-agent', Agents], ['@deepseek-ai/dsh-agent-loop', AgentLoop],
     ['@deepseek-ai/dsh-session-projection', Projections], ['@deepseek-ai/dsh-session-persistence-jsonl', Jsonl],
+    ['@deepseek-ai/dsh-session-title', SessionTitle],
     ['@deepseek-ai/dsh-workspace', Workspace], ['@deepseek-ai/dsh-jobs-local', Jobs],
     ['@deepseek-ai/dsh-tool-jobs', ToolJobs], ['@deepseek-ai/dsh-product-compliance', ProductCompliance],
     ['@deepseek-ai/dsh-tool-product-compliance', ComplianceTools],
@@ -76,6 +78,7 @@ export async function bootCompliance(root: string, config: Partial<Config> = {})
     { name: '@deepseek-ai/dsh-system-prompt' }, { name: '@deepseek-ai/dsh-tools' },
     { name: '@deepseek-ai/dsh-tool-executor-native' },
     { name: '@deepseek-ai/dsh-agent' }, { name: '@deepseek-ai/dsh-agent-loop', config: { agents: [] } },
+    { name: '@deepseek-ai/dsh-session-title', config: { fallbackMaxWords: 5, fallbackMaxBytes: 96, maxTitleBytes: 120 } },
     { name: '@deepseek-ai/dsh-jobs-local' },
     { name: '@deepseek-ai/dsh-tool-jobs', config: { completionDelivery: 'quiet' } },
     { name: '@deepseek-ai/dsh-product-compliance', config: { visionApiKeyEnv: 'DSH_COMPLIANCE_TEST_KEY', ...config } },

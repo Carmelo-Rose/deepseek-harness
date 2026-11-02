@@ -57,6 +57,7 @@
         - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
   - group: 7 类检查暂无法判定
+  - button "重试此商品的失败检查"
   - button "选择表格商品"
   - button "追问这个商品"
 
@@ -115,6 +116,7 @@
         - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
   - group: 7 类检查暂无法判定
+  - button "重试此商品的失败检查"
   - button "选择表格商品"
   - button "追问这个商品"
 

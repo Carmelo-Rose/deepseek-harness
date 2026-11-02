@@ -5,6 +5,7 @@ const endpoint = 'https://product-compliance.snapshot.invalid/v1/chat/completion
 const ordinaryCopy = '不易起球，不易掉毛\n大自然生机配色\n不挑人，简单易搭配\n适配多种风格\n柔软顺滑，温暖整个冬季\nThoughtful\ndesign'
 const leftPhoto = { x: 0, y: 0, width: 120, height: 160 }
 const rightPhoto = { x: 120, y: 0, width: 120, height: 160 }
+const rightPhotoEstimate = { ...rightPhoto, width: rightPhoto.width + 5 }
 const bookBox = { x: 218, y: 12, width: 19, height: 67 }
 
 /** The final assertion reads the report through its owning service. */
@@ -105,7 +106,7 @@ export function apply(ctx) {
         if (!labelled && !requestText?.includes(`照片初步定位：${JSON.stringify(rightPhoto)}`)) {
           throw new Error('watermark review must retain its individual photo rectangle')
         }
-        content = labelled ? { status: 'present', text: 'AI生成' } : { status: 'missing', text: '' }
+        content = labelled ? { status: 'present', text: 'AI生成', complete: true } : { status: 'missing', text: '', complete: true }
       } else if (instruction.startsWith('核验一个具体错字及其修正是否成立')) {
         textReview += 1
         content = { status: 'uncertain', text: 'OLK H', correction: '' }
@@ -122,10 +123,10 @@ export function apply(ctx) {
         if (requestText?.includes('识别这张240×160像素图片')) {
           content = { text: 'OLK H', personPhotos: [
             { box: leftPhoto, scope: 'product', status: 'missing', text: '' },
-            { box: rightPhoto, scope: 'product', status: 'uncertain', text: '' },
+            { box: rightPhotoEstimate, scope: 'product', status: 'present', text: 'AI生成' },
           ], observations: [
             { kind: 'person', scope: 'product', description: '左侧照片展示一位穿蓝色上衣的人物', box: leftPhoto },
-            { kind: 'person', scope: 'product', description: '右侧照片展示一位穿棕色上衣的人物', box: rightPhoto },
+            { kind: 'person', scope: 'product', description: '右侧照片展示一位穿棕色上衣的人物', box: rightPhotoEstimate },
             { kind: 'text', scope: 'product', description: 'OLK H', box: bookBox },
           ] }
         } else if (requestText?.includes('识别这张160×160像素图片')) {
