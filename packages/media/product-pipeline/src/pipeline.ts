@@ -26,6 +26,8 @@ import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { restoreCompletedSku, runSkuBranch } from './sku.ts'
 import type { SkuRecord } from './sku.ts'
+import { resolveSkuVariantPlan } from './sku-plan.ts'
+import type { SkuVariantResolver } from './sku-plan.ts'
 import { assertTemplateServesRange, loadProductTemplate, validateTemplateBundle } from './template.ts'
 import { layoutProductParameters } from './parameters.ts'
 import { timeStage } from './timing.ts'
@@ -82,6 +84,8 @@ export interface ProductSetRun {
   readonly cutout?: CutoutClient
   /** Local credentials and prototypes are resolved only inside a selected local branch. */
   readonly resolveLocal?: () => Promise<ProductPipelineLocalClients>
+  /** Visual SKU classifier and recorder, resolved only when no saved SKU decision exists. */
+  readonly resolveSkuVariants?: SkuVariantResolver
   readonly signal: AbortSignal
   readonly perFolderCutouts: number
   readonly paidSlotConcurrency: number
@@ -274,9 +278,11 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (recovered !== undefined) skus = recovered
           else {
             const [prepared, clients] = await Promise.all([prepare(), localClients()])
+            const variants = await resolveSkuVariantPlan(prepared.article, run.stagingRoot, run.resolveSkuVariants, run.signal)
             skus = await runSkuBranch(
-              prepared.classification,
+              variants,
               prepared.prepared,
+              prepared.article,
               run.stagingRoot,
               clients.comfy,
               run.workflowsDir,

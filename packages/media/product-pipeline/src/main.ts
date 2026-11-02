@@ -257,6 +257,10 @@ export interface FailedMainFrame {
   readonly reason: string
   /** Stable cloud selection, source or generation diagnosis. Local failures may omit it. */
   readonly reasonCode?: CloudMainFailureCode
+  /** Number of generation submissions, when recorded by the renderer. */
+  readonly attempts?: number
+  /** True only when a fresh generation is known to be safe. */
+  readonly retryable?: boolean
 }
 
 /** Staging result of the main branch (no atomic publish). */

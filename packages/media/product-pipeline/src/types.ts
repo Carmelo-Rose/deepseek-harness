@@ -8,6 +8,7 @@
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
+import type { SkuVariantModelInput } from './sku-variants.ts'
 
 /** Opaque identity of one product-set job. */
 export type ProductPipelineJobId = Branded<'ProductPipelineJobId'>
@@ -362,6 +363,33 @@ export interface ProductPipelineMainPlanEventData {
   readonly sourceStems: readonly string[]
 }
 
+/** Exact original references and instruction sent to the visual SKU classifier. */
+export interface ProductPipelineSkuInputEventData extends SkuVariantModelInput {
+  readonly jobId: ProductPipelineJobId
+}
+
+/** Stable main-image failure identity for reporting and retry selection. */
+export type ProductPipelineMainFailureCode = 'source-changed' | 'selection-required' | 'detail-source'
+  | 'submission-outcome-unknown' | 'generation-failed' | 'checkpoint-invalid'
+
+/** One unfinished original and whether a fresh submission is known to be safe. */
+export interface ProductPipelineMainFailure {
+  readonly stem: string
+  readonly name: string
+  /** Submitted generation attempts; null when historical or local execution did not record the count. */
+  readonly attempts: number | null
+  readonly reasonCode: ProductPipelineMainFailureCode
+  readonly reason: string
+  readonly retryable: boolean
+}
+
+/** Main-image completion counts and source-specific failures. */
+export interface ProductPipelineMainOutcome {
+  readonly planned: number
+  readonly completed: number
+  readonly failed: readonly ProductPipelineMainFailure[]
+}
+
 /** Independent branch settlement without changing historical job-end interpretation. */
 export interface ProductPipelineJobSettledEventData {
   readonly jobId: ProductPipelineJobId
@@ -375,6 +403,8 @@ export interface ProductPipelineJobSettledEventData {
   }[]
   readonly publishedFiles: readonly string[]
   readonly error: string | null
+  /** Absent in historical settlements; absence never authorizes another generation. */
+  readonly main?: ProductPipelineMainOutcome | undefined
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -387,6 +417,8 @@ declare module '@deepseek-ai/dsh-session/types' {
     'productPipeline/cloud-input': ProductPipelineCloudInputEventData
     /** Records cloud count and model admission. @param data - new and recoverable source slots. */
     'productPipeline/main-plan': ProductPipelineMainPlanEventData
+    /** Records visual SKU grouping inputs before the request. @param data - original references and complete instruction. */
+    'productPipeline/sku-input': ProductPipelineSkuInputEventData
     /** Records independent deliverable outcomes. @param data - branch states and published files. */
     'productPipeline/job-settled': ProductPipelineJobSettledEventData
   }

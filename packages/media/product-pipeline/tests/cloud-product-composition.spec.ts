@@ -139,6 +139,7 @@ describe('cloud product REAL Loader composition', () => {
     const output = await f.execute(ctx, owner, 'job_output', { job_id: value.jobId })
     expect(text(output)).toContain('主图已完成')
     expect(text(output)).toContain('SKU 失败')
+    expect(text(output)).toContain('部分成功')
     await expect(readFile(join(f.root, 'detail', 'p1', '主图', 'rear.png'))).resolves.toBeInstanceOf(Buffer)
     await vi.waitFor(() => {
       const settled = owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-settled')
@@ -199,6 +200,11 @@ describe('cloud product REAL Loader composition', () => {
     const output = await f.execute(ctx, owner, 'job_output', { job_id: started.value.jobId })
     expect(text(output)).toContain('主图失败 1 张')
     expect(f.generated).toHaveLength(2)
+    await vi.waitFor(() => {
+      expect(owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-settled')?.data)
+        .toMatchObject({ main: { planned: 1, completed: 0, failed: [{ stem: 'rear', name: 'rear.png', attempts: 2, retryable: true }] } })
+    })
+    expect(text(output)).toContain('rear.png（已尝试 2 次）')
   })
 
   it('generates with a model an entitlement policy would refuse, and never consults the policy', async () => {
@@ -404,6 +410,10 @@ describe('cloud product REAL Loader composition', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : String(input)
       localRequests.push(url)
+      if (url.endsWith('/chat/completions')) return Response.json({ choices: [{ message: { content: JSON.stringify({
+        groups: [{ representativeStem: 'rear', memberStems: ['rear'], label: 'Navy article', evidence: 'Whole plain product', confidence: 0.99 }],
+        nonIdentifying: [], excludedDetails: [], unresolved: [],
+      }) } }] })
       if (url.endsWith('/upload/image')) return Response.json({ name: 'input.png' })
       if (url.endsWith('/prompt')) {
         submitting.resolve(undefined)
@@ -417,7 +427,7 @@ describe('cloud product REAL Loader composition', () => {
       throw new Error('Unexpected request after uncommitted Comfy acceptance: ' + url)
     }))
     const config: Config = { comfyUrl: 'http://comfy.example', gatewayUrl: 'http://cutout.example',
-      gatewayTokenEnv: 'DSH_TEST_TOOLBOX_TOKEN', angleVisionEnabled: false }
+      gatewayTokenEnv: 'DSH_TEST_TOOLBOX_TOKEN', angleVisionEnabled: true }
     const ctx = await f.boot(config)
     const owner = await f.owner(ctx)
     const started = await f.execute(ctx, owner, 'product_set', { relativePath: 'p1', range: 'sku' })

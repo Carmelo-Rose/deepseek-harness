@@ -36,7 +36,8 @@ import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
 import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
 import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
-import { renderProductSetJobOutput } from './job-output.ts'
+import { renderProductSetJobOutput, renderInterruptedProductSetJobOutput } from './job-output.ts'
+import { summarizeMainResult, summarizeInterruptedMain } from './main-outcome.ts'
 import { listSourceImages } from './prepare.ts'
 import { productJobSettlementProjection } from './job-projection.ts'
 import { ProductJobStateFailure, ProductPipelineStateFailure } from './job-state-error.ts'
@@ -164,6 +165,10 @@ export interface Config {
   cloudMainReferenceJpegQuality?: number
   /** Classification output token budget; defaults to 256. */
   cloudMainSourceVisionMaxTokens?: number
+  /** Visual SKU comparison output budget; defaults to 4096. */
+  skuVisionMaxTokens?: number
+  /** Maximum originals compared in one SKU classification; defaults to 60. */
+  skuVisionMaxImages?: number
   /** Classification instruction revision persisted with every task. */
   cloudMainClassificationVersion?: string
 
@@ -306,6 +311,8 @@ export const Config: Schema<Config> = z.object({
   cloudMainReferenceMaxEdge: z.number().step(1).min(1).default(2000).description('Longest cloud reference edge.'),
   cloudMainReferenceJpegQuality: z.number().step(1).min(1).max(100).default(95).description('Cloud reference JPEG quality.'),
   cloudMainSourceVisionMaxTokens: z.number().step(1).min(1).default(256).description('Source-classifier output token budget.'),
+  skuVisionMaxTokens: z.number().step(1).min(1).default(4096).description('Visual SKU comparison output token budget.'),
+  skuVisionMaxImages: z.number().step(1).min(1).default(60).description('Maximum originals compared in one visual SKU classification.'),
   cloudMainClassificationVersion: z.string().min(1).default('whole-product-v1').description('Source-classifier instruction revision.'),
 
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
@@ -358,6 +365,8 @@ export interface ResolvedConfig {
   readonly mainBackend: 'cloud' | 'comfyui'
   readonly cloudMain: Omit<CloudMainConfig, 'classifier'>
   readonly cloudMainHatPrompt: string
+  readonly skuVisionMaxTokens: number
+  readonly skuVisionMaxImages: number
   readonly sourceRoot: string | undefined
   readonly browseFolders: readonly string[]
   readonly detailRoot: string | undefined
@@ -481,9 +490,13 @@ function resolveConfig(config: Config): ResolvedConfig {
       referenceMaxEdge: config.cloudMainReferenceMaxEdge ?? 2000,
       referenceJpegQuality: config.cloudMainReferenceJpegQuality ?? 95,
       sourceVisionMaxTokens: config.cloudMainSourceVisionMaxTokens ?? 256,
+      skuVisionMaxTokens: config.skuVisionMaxTokens ?? 4096,
+      skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
       classificationVersion: config.cloudMainClassificationVersion ?? 'whole-product-v1',
     },
     cloudMainHatPrompt: config.cloudMainHatPrompt ?? CLOUD_MAIN_HAT_PROMPT,
+    skuVisionMaxTokens: config.skuVisionMaxTokens ?? 4096,
+    skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
     sourceRoot: config.sourceRoot,
     browseFolders,
     detailRoot: config.detailRoot,
@@ -1283,6 +1296,22 @@ export class ProductPipeline extends Service {
           } }),
           mainBackend: record?.request.mainBackend ?? request.mainBackend ?? this.resolved.mainBackend,
           cloudMain,
+          resolveSkuVariants: async () => ({
+            config: cloudConfig.classifier, apiKey: await cloudMain.resolveClassifierCredential?.(),
+            maxTokens: cloudConfig.skuVisionMaxTokens ?? this.resolved.skuVisionMaxTokens,
+            maxSources: cloudConfig.skuVisionMaxImages ?? this.resolved.skuVisionMaxImages,
+            referenceMaxEdge: cloudConfig.referenceMaxEdge, referenceJpegQuality: cloudConfig.referenceJpegQuality,
+            attachments: this.ctx.attachments,
+            assertOwnerActive: () => { if (record !== undefined) this.assertOwnerActive(record) },
+            onModelInput: async (input) => {
+              if (record !== undefined) this.assertOwnerActive(record)
+              if (owner === undefined) throw new Error('product-pipeline: SKU classification requires an owner Session')
+              const session = await this.waitForOwner(owner, signal)
+              session.append('productPipeline/sku-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
+              await this.flushOwnerSession(session, record?.id)
+              if (record !== undefined) this.assertOwnerActive(record)
+            },
+          }),
           resolveLocal: async () => {
             if (record !== undefined) this.assertOwnerActive(record)
             if (record !== undefined) {
@@ -1595,7 +1624,8 @@ export class ProductPipeline extends Service {
           failedSources: branch === 'main' ? result.failedMain.map(frame => frame.name)
             : branch === 'images' ? result.failedSlots.map(slot => slot.slot) : [],
         })),
-        publishedFiles, error: allFailed ? '本次没有新增可交付图片，请确认完整原图并重试未完成分支' : null }
+        publishedFiles, error: allFailed ? '本次没有新增可交付图片，请确认完整原图并重试未完成分支' : null,
+        ...(!selected('main') ? {} : { main: summarizeMainResult(result.failedMain, publishedFiles.filter(file => file.startsWith('主图/')).length) }) }
       return { settled, outcome: { status: allFailed ? 'failed' : 'completed', ...(allFailed ? { detail: 'no-deliverables' } : partial ? { detail: 'partial-success' } : {}),
         result: renderProductSetJobOutput(result, this.delivery === 'download' ? {
           href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
@@ -1609,15 +1639,19 @@ export class ProductPipeline extends Service {
       const publishedFiles = await this.publishedFiles(current)
       const unresolved = Object.values(current.cloud).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
         || Object.values(current.comfy).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
+      const main = selected('main') ? summarizeInterruptedMain(current, publishedFiles) : undefined
+      const partial = publishedFiles.length > 0
       return {
         outcome: { status: cancelled ? 'killed' : 'failed', detail: cancelled ? 'cancelled' : message,
-          result: record.request.relativePath + (cancelled ? ' 商品任务已取消，已完成成品保留。'
-            : unresolved ? ' 接单结果未知：' + message + '。请先核查原任务，勿重复提交。'
-              : ' 商品任务未完成：' + message + '。请检查已完成成品，只重试未完成部分。') },
-        settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : 'failed',
+          result: renderInterruptedProductSetJobOutput({ relativePath: record.request.relativePath,
+            publishedFiles, cancelled, unresolved, reason: message, ...(main === undefined ? {} : { main }) },
+          resolveOutputFolder(record.request.relativePath, this.resolved).detailFolder, this.delivery === 'download' ? {
+            href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
+          } : undefined) },
+        settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : partial ? 'partial-success' : 'failed',
           mainBackend: record.request.mainBackend,
           branches: branchIds.map(branch => ({ branch, status: selected(branch) ? 'failed' : 'not-selected', failedSources: branch === 'main' ? Object.values(current.cloud).flatMap(slot => slot.state === 'failed' || slot.state === 'unknown' ? [slot.name] : []) : [] })),
-          publishedFiles, error: message },
+          publishedFiles, error: message, ...(main === undefined ? {} : { main }) },
       }
     }
   }

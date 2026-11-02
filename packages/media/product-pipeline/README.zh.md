@@ -11,7 +11,7 @@ kind: "package-reference"
 
 网关模型策略可独立指定角度识别模型；云主图整品识别和详情分类继续使用既有分类器配置。
 
-基于完整商品原图通过云端 Image2 生成主图，SKU 保留本地抠图与 WhiteField 流程。主图、SKU、详情各分支独立交付到 `detailRoot`。云端主图要求配置商品根目录、附件存储、视觉分类器和生图厂商；本地分支还要求 ComfyUI 与 Toolbox 网关。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 挂载商品工具和选择面板。
+基于完整商品原图通过云端 Image2 生成主图，SKU 在本地抠图与 WhiteField 出图前，比较各张原图以区分款式。主图、SKU、详情各分支独立交付到 `detailRoot`。云端主图要求配置商品根目录、附件存储、视觉分类器和生图厂商；本地分支还要求 ComfyUI 与 Toolbox 网关。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 挂载商品工具和选择面板。
 
 ## 目录
 
@@ -121,6 +121,8 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `cloudMainReferenceJpegQuality` | `95` | 参考 JPEG 质量。 |
 | `cloudMainSourceVisionMaxTokens` | `256` | 完整商品分类输出预算。 |
 | `cloudMainClassificationVersion` | `whole-product-v1` | 原图准入分类的缓存身份。 |
+| `skuVisionMaxTokens` | `4096` | 一次多图 SKU 分款的回复 token 预算。 |
+| `skuVisionMaxImages` | `60` | 一次比较的原图上限；超限时拒绝，不截取部分原图。 |
 | `comfyUrl` | 省略 | ComfyUI 基础 URL。 |
 | `comfyTimeoutMs` | `600000` | 单次 ComfyUI 任务预算（毫秒）。 |
 | `workflowsDir` | 包内 `workflows/` | ComfyUI 工作流 JSON 目录。运行时读该路径，绝不使用 `process.cwd()`。 |
@@ -162,6 +164,8 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
     gatewayTokenEnv: TOOLBOX_TOKEN
 ```
 
+SKU 分款通过冻结的原图视觉分类器比较整组商品原图。帽体底色、logo 颜色、图案、刺绣和文字用于区分款式；光照与拍摄角度变化不算新款。每张原图必须归入一个已识别款式、无法分款的视角或局部特写。看不到区分标记的背面不会新增 SKU。置信度不足、款式差异待确认、原图归属缺失，或代表图没有可用的完整商品预处理结果时，SKU 分支失败并保留已发布目录。任务在每款出一张 SKU 前保存完整分款结果；恢复时复用已有决策与成品。分类器不可用时不会退回按整体颜色分组。
+
 该服务 inject `imageGeneration`、`attachments` 和 `sessions`。缺少前两者的组合不会激活它。可选的 Web 对话 overlay 在 [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml)；[product-pipeline-cloud.cordis.yml](../../../examples/web-cordis/product-pipeline-cloud.cordis.yml) 是它面向无共享盘 Host 的上传／下载版本，ComfyUI 与抠图网关经回环隧道访问。
 
 标记 `person: true` 的付费照片页会包含一次人物皮肤提示词“可见毛孔、细微雀斑、毛孔质感、肤色不均”；省略或设为 false 时不追加。内置模板明确标记人物照片，静物和面料细节页不标记。
@@ -171,11 +175,11 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 <a id="model-experience"></a>
 ## 模型体验
 
-通过 `tool-product-pipeline` 间接贡献；内核记录云端模型输入，消费者呈现对话工具及结果。
+通过 `tool-product-pipeline` 间接使用；内核记录云端与 SKU 分款模型输入，消费者展示会话工具和结果。部分交付会报告成功与失败张数、逐图尝试次数及安全的重试选择，不代表所有所选分支均已完成。
 
 #### KV Cache 影响
 
-云端主图提示词与参考附件属于独立模型输入，Session 保留它们用于重放。所属工具 schema 与完成结果进入对话上下文。
+每次新的任务分款增加一次多图视觉请求，受 `skuVisionMaxImages` 和 `skuVisionMaxTokens` 限制。云端主图提示词与参考附件属于独立模型输入，Session 保留它们用于重放。所属工具 schema 与完成结果进入对话上下文。
 
 ## 已知限制与延期工作
 

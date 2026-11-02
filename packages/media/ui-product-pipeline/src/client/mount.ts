@@ -18,12 +18,15 @@ import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
 import { uploadOriginals } from './upload.ts'
+import { productResultDefinition } from './result-definition.ts'
+import { ProductResultCard } from './ProductResultCard.tsx'
+import { prefillProductRetry } from './retry.ts'
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'productPipeline'
 
 /** Services required by the browser product-pipeline entry. */
-export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation']
+export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation']
 
 /**
  * Mount the experimental Remote and register the product-set composer chip.
@@ -38,6 +41,20 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   }), 'ui-product-pipeline: dictionaries')
   const t = ctx.locale.bind(NS)
   await ctx.remote.$mount(contribution)
+  ctx.effect(() => ctx.uiConversation.events.register(productResultDefinition), 'product-pipeline: result node')
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: 'product-pipeline-result', locale: NS,
+    inject: (sessionId: SessionId) => ({
+      prefillRetry: (text: string): 'filled' | 'occupied' => {
+        const scope = ctx.sessions.scope(sessionId)
+        if (scope === undefined) return 'occupied'
+        const input = ctx.conversation.input.for(scope)
+        return prefillProductRetry(input.state.getSnapshot(), ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot(), text, {
+          setDraft: (value) => { input.setDraft(value) }, focus: () => { input.focus() },
+        })
+      },
+    }),
+  }, ProductResultCard))
 
   const cached = new Map<string, ProductPipelineListCandidatesValue>()
   const inflight = new Map<string, Promise<ProductPipelineListCandidatesValue>>()

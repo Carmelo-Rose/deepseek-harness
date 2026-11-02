@@ -27,7 +27,7 @@ Generate product images as a persistent background task and collect its result o
 
 `range` accepts `main`, `sku`, `main-sku`, `images`, and `all`; omission keeps the complete-set scope. The default `workflowId` is `hat-62604171-v2`, retaining the approved hat prompt identity; main/SKU-only requests do not load its detail bundle. explicit `images` requires the user’s exact template ID. `mainBackend` uses the deployment default unless explicitly `cloud` or `comfyui`. The [kernel README](../product-pipeline/README.md#service) owns billing, classification, and recovery requirements.
 
-After admission, reply briefly and wait for the completion notice, then call `job_output` once. Do not poll or automatically submit a replacement. Admission or vendor acceptance can be unknown; retain the stable ID and check the original task before a user-authorized retry. Completion names branch failures and retains published deliverables. Relay the copyable `成品目录` fence or `成品下载` link verbatim.
+After admission, reply briefly and wait for the completion notice, then call `job_output` once. Do not poll or automatically submit a replacement. Admission or vendor acceptance can be unknown; retain the stable ID and check the original task before a user-authorized retry. Report partial success whenever any selected image or branch failed, preserving the success/total counts, failed filenames, recorded attempt counts, and safe retry instructions. Only call the set complete when every selected deliverable succeeded. Relay the copyable `成品目录` fence or `成品下载` link verbatim.
 
 <a id="config"></a>
 ## Config
@@ -54,7 +54,7 @@ The schema remains prefix-stable until configuration or plugin registration chan
 
 #### What the model sees
 
-A successful start returns a background ID and asks for a short acknowledgement. Rejected starts return an actionable error; unknown admission includes the stable ID. The completion notice and `job_output` identify finished branches, failed sources, and the deliverable location.
+A successful start returns a background ID and asks for a short acknowledgement. Rejected starts return an actionable error; unknown admission includes the stable ID. The completion notice and `job_output` distinguish complete, partial, and failed delivery, identify unfinished originals and known attempt counts, and retain the deliverable location. Unknown task outcomes require inspection before another submission.
 
 #### Token effect
 

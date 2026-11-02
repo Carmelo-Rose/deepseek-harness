@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,6 +14,19 @@ import { runProductSet } from '../src/pipeline.ts'
 import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from '../src/angle-reference.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from '../src/vision-angle.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
+import { listSourceImages } from '../src/prepare.ts'
+
+async function saveSingleSkuPlan(stagingRoot: string, originals: string): Promise<void> {
+  const sources = await listSourceImages(originals)
+  const source = sources[0]!
+  await mkdir(stagingRoot, { recursive: true })
+  await writeFile(join(stagingRoot, '.sku-variants.json'), JSON.stringify({
+    sources: sources.map(({ name, hash }) => ({ name, hash })),
+    plan: { version: 'visual-v1', groups: [{ rank: 0, representativeStem: source.stem,
+      memberStems: sources.map(item => item.stem), label: 'Plain dark cap', evidence: 'Complete front', confidence: 0.98 }],
+    nonIdentifying: [], excludedDetails: [] },
+  }))
+}
 
 const workflowsDir = fileURLToPath(new URL('../workflows', import.meta.url))
 const templatesDir = fileURLToPath(new URL('../templates', import.meta.url))
@@ -216,6 +229,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
     }))
 
     const stagingRoot = join(root, 'staging')
+    await saveSingleSkuPlan(stagingRoot, originals)
     const result = await runProductSet({
       sourceFolder: folder,
       relativePath: 'sku-1',
@@ -348,6 +362,7 @@ describe('prepare + main V1 + SKU over mock HTTP', () => {
     }
 
     const stagingRoot = join(root, 'staging')
+    await saveSingleSkuPlan(stagingRoot, originals)
     const result = await runProductSet({
       sourceFolder: folder,
       relativePath: 'sku-1',
