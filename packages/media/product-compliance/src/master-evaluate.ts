@@ -1,6 +1,6 @@
 /** Evidence-based reconciliation of visible product parameters and the master workbook. */
 import { randomUUID } from 'node:crypto'
-import { matchMasterProduct, type MasterComparison, type MasterProductMatch, type MasterValue } from './master-match.ts'
+import { matchMasterProduct, normalizeMasterCode, type MasterComparison, type MasterProductMatch, type MasterValue } from './master-match.ts'
 import type { MasterWorkbookSnapshot } from './master-workbook.ts'
 import type { ComplianceAsset, ComplianceBox, ComplianceFinding, ComplianceProduct, ComplianceRecognition } from './types.ts'
 
@@ -244,7 +244,7 @@ function unresolved(match: Exclude<MasterProductMatch, { status: 'matched' }>, p
   const summary: Record<typeof match.status, string> = {
     'missing-code': '未读取到可确认的商品编码',
     'ambiguous-code': '商品页面有多个不同编码',
-    'not-found': '商品编码在表格中未匹配',
+    'not-found': `已忽略 MINISO- 前缀，编码 ${[...new Set(match.evidence.map(item => normalizeMasterCode(item.value)))].join('、')} 在表格中未匹配`,
     'ambiguous-row': '表格中有多个相同货号',
     'identity-conflict': '匹配货号与商品信息不符',
     'invalid-selection': '所选表格商品不可用',
@@ -254,8 +254,9 @@ function unresolved(match: Exclude<MasterProductMatch, { status: 'matched' }>, p
   const workbook = candidate === undefined ? undefined : `${sheetName} E${candidate.row}`
   const result: ComplianceFinding[] = [finding('master-code', 'needs-evidence', detail,
     '人工选择表格中的正确商品', evidence(match.evidence, workbook))]
+  const selection = match.status === 'not-found' ? '未匹配表格商品' : '未选定表格商品'
   for (const [rule, label] of [['master-composition', '材质'], ['master-size', '尺寸'], ['master-approval', '运营上架']] as const) {
-    result.push(finding(rule, 'needs-evidence', `${label}待选定表格商品后核对`, '人工选择表格中的正确商品', { quote: '', location: '商品表格' }))
+    result.push(finding(rule, 'needs-evidence', `${selection}，${label}未核对`, '人工选择表格中的正确商品', { quote: '', location: '商品表格' }))
   }
   return result
 }

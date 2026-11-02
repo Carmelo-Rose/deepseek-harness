@@ -3177,12 +3177,14 @@ export interface Config {
   logoComparison: LogoMatchSettings
   /** Maximum relative width or height difference treated as equal Logo sizing. */
   logoSizeToleranceRatio: number
-  /** Maximum native-pixel margin when associating a claim with its verified Logo region. */
+  /** Native-pixel margin for separating text in a verified Logo from neighboring text. */
   logoClaimPaddingPixels: number
   /** Absolute path of the operator-maintained workbook; absence leaves workbook checks incomplete. */
   masterWorkbookPath?: string
   /** Worksheet containing the current product reference records. */
   masterSheetName: string
+  /** Unit for reference-workbook dimensions that omit a unit; explicit units take precedence. */
+  masterSizeDefaultUnit: 'mm' | 'cm' | 'm'
   /** Bounds for the workbook index and selected XML entries. */
   masterWorkbookLimits: {
     /** Maximum ZIP directory entries. */
