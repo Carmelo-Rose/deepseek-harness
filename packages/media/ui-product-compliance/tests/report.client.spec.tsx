@@ -409,6 +409,24 @@ describe('inspection sheet', () => {
     expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('补充授权证明')
   })
 
+  it('omits the repeated watermark observation while retaining actual evidence and the suggested action', () => {
+    const findings: ComplianceFinding[] = [
+      { id: 'watermark', ruleId: 'person-ai-watermark', status: 'issue', summary: '人物照片右下角缺少AI生成水印',
+        suggestion: '在该照片右下角标注“AI生成”', evidence: { assetId: ASSET, location: '主图', quote: '人物照片右下角清晰可见，未标注“AI生成”水印' } },
+      { id: 'other', ruleId: 'other-brand', status: 'issue', summary: '出现其他品牌', suggestion: '移除品牌',
+        evidence: { assetId: ASSET, location: '主图', quote: 'OTHER' } },
+    ]
+    const { useResource } = reportReader(productWith(findings))
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
+      prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
+    const detail = within(screen.getByRole('complementary', { name: '问题详情' }))
+    expect(detail.getByText('结论：人物照片右下角缺少AI生成水印')).toBeTruthy()
+    expect(detail.queryByText('人物照片右下角清晰可见，未标注“AI生成”水印')).toBeNull()
+    expect(detail.getByText('在该照片右下角标注“AI生成”')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('listbox', { name: '问题列表' })).getByRole('option', { name: /出现其他品牌/ }))
+    expect(detail.getByText('OTHER')).toBeTruthy()
+  })
+
   it('states the verdict, the fix with its evidence, and every sheet row', () => {
     const { useResource } = reportReader(report)
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
@@ -420,7 +438,7 @@ describe('inspection sheet', () => {
     expect(screen.getByText('发现其他品牌信息')).toBeTruthy()
     expect(currentProduct().getAllByText('主图第 1 张').length).toBeGreaterThan(0)
     expect(screen.getByText('OTHER')).toBeTruthy()
-    expect(screen.getByText('改法：核实并移除无关品牌')).toBeTruthy()
+    expect(screen.getByText('核实并移除无关品牌')).toBeTruthy()
     expect(screen.getByRole('button', { name: '查看原图' })).toBeTruthy()
     const findings = within(screen.getByRole('listbox', { name: '问题列表' }))
     expect(findings.getByRole('option', { name: /发现其他品牌信息/ })).toBeTruthy()
@@ -430,7 +448,7 @@ describe('inspection sheet', () => {
     expect(screen.queryByText('审核状态（未获准上架）')).toBeNull()
     expect(screen.getByText('日文').closest('li')?.textContent).toContain('暂无法判定，原因见上方')
     expect(screen.queryByText('售后评价')).toBeNull()
-    expect(screen.getByText('暂无法判定的内容与原因')).toBeTruthy()
+    expect(screen.getByText('无法判定的原因')).toBeTruthy()
   })
 
   it('explains incomplete checklist results beside the specific missing material', () => {
@@ -444,7 +462,7 @@ describe('inspection sheet', () => {
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     const panel = currentProduct()
-    expect(panel.getByText('检测已执行，部分内容暂无法判定，具体原因见下方')).toBeTruthy()
+    expect(panel.getByText('已检测，部分内容暂无法判定')).toBeTruthy()
     expect(panel.queryByText(/受素材缺失影响的检查项目数/)).toBeNull()
     const summary = panel.getByText(/^\d+ 类检查暂无法判定$/)
     expect(panel.getByText('日文').closest('li')?.textContent).toContain('暂无法判定，原因见上方')
@@ -561,7 +579,7 @@ describe('inspection sheet', () => {
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(within(screen.getByRole('listbox', { name: '问题列表' })).getByRole('option', { name: /未来规则问题/ })).toBeTruthy()
-    expect(screen.getByText('暂无法判定的内容与原因')).toBeTruthy()
+    expect(screen.getByText('无法判定的原因')).toBeTruthy()
     expect(screen.getByText('素材完整性 · SKU素材：SKU未检测；处理建议：补齐')).toBeTruthy()
     expect(otherFindings({ ...report.products[0]!, findings: [extra, unchecked] })).toEqual([extra])
   })
@@ -786,7 +804,7 @@ describe('inspection sheet', () => {
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(within(screen.getByRole('complementary', { name: '问题详情' })).getByText(/人物图（右下角 AI生成 水印）/)).toBeTruthy()
     expect(screen.queryByText('模特（授权 / AI 证明）')).toBeNull()
-    expect(screen.getByText('改法：在图片右下角标注“AI生成”')).toBeTruthy()
+    expect(screen.getByText('在图片右下角标注“AI生成”')).toBeTruthy()
   })
 
   it('omits review checks from the inspection sheet', () => {
