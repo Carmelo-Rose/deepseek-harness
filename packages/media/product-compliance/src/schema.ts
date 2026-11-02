@@ -13,6 +13,7 @@ const file = z.object({
 }).strict()
 const source: z.ZodType<ComplianceSource> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('links'), urls: z.array(z.string().min(1)).min(1) }).strict(),
+  z.object({ kind: z.literal('report'), reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict(),
   z.object({
     kind: z.literal('materials'),
     files: z.array(z.object({
@@ -34,7 +35,8 @@ const source: z.ZodType<ComplianceSource> = z.discriminatedUnion('kind', [
 export const complianceStartSchema: z.ZodType<ComplianceStartRequest> = z.object({
   source, partOverrides: z.array(z.object({ relativePath: z.string().min(1), part }).strict()).optional(),
   userText: z.string().optional(),
-}).strict()
+}).strict().refine(value => value.source.kind !== 'report' || value.partOverrides === undefined,
+  'An existing report retains its saved material sections')
 /** Report selectors never accept tenant or Host filesystem identities. */
 export const complianceQuerySchema = z.object({
   reportId: z.uuid().transform(value => value as ComplianceReportId),

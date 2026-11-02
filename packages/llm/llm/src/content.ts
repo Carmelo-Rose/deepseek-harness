@@ -107,11 +107,10 @@ function normalizedAccessText(ref: ImageAttachmentRef, access: ImageAttachmentAc
 /**
  * Stable text shown to a model that cannot accept one durable image reference.
  * @param ref - durable normalized attachment omitted from the request.
- * @returns deterministic text-only placeholder.
+ * @returns deterministic text-only placeholder retaining the complete attachment id and optional name.
  */
 export function textOnlyImageText(ref: ImageAttachmentRef): string {
-  const digest = String(ref.attachmentId).slice('sha256:'.length, 'sha256:'.length + 8)
-  return `[image omitted because this model accepts text only; attachment sha256:${digest}]`
+  return `[image omitted because this model accepts text only; attachment ${imageIdentity(ref)}]`
 }
 
 /**
@@ -182,11 +181,10 @@ export function contentHasFile(content: readonly ContentBlock[]): boolean {
  * the only representation a provider ever receives for a file.
  * @param ref - durable verbatim file reference.
  * @param readonlyPath - execution-world path of the stored copy, when resolvable.
- * @returns deterministic handle text naming the file, its size, and its address.
+ * @returns deterministic handle text naming the file, complete attachment id, size, and address.
  */
 export function fileHandleText(ref: FileAttachmentRef, readonlyPath: string | undefined): string {
-  const digest = String(ref.attachmentId).slice('sha256:'.length, 'sha256:'.length + 8)
-  const identity = `File ${quoted(ref.name)} (${ref.bytes} bytes, sha256:${digest})`
+  const identity = `File ${quoted(ref.name)} (${ref.bytes} bytes, ${ref.attachmentId})`
   if (readonlyPath === undefined) {
     return `[${identity} was uploaded, but the current execution environment cannot access a readable path. Report that limitation if its contents are needed; do not claim to have read it.]`
   }

@@ -116,7 +116,12 @@ function imageValues(observations: readonly TextObservation[], asset: Compliance
   const consumed = new Set<number>()
   for (let index = 0; index < observations.length; index++) {
     const first = observations[index]
-    if (consumed.has(index) || first?.scope !== 'product' || first.kind !== 'text') continue
+    if (consumed.has(index) || first?.scope !== 'product') continue
+    if (first.kind === 'other') {
+      valuesFromText(first.description, asset, asset.relativePath, output, first.box)
+      continue
+    }
+    if (first.kind !== 'text') continue
     const parts = [first.description]
     const boxes = first.box === undefined ? [] : [first.box]
     const labelOnly = labelOnlyPattern.exec(first.description)

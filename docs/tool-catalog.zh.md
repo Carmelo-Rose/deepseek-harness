@@ -71,12 +71,16 @@
 
 ### `product_compliance_check`
 
-检查商品违禁风险。根据准确的淘宝／天猫链接、一条拼多多商家后台 goods_detail 链接（mms.pinduoduo.com）、用户选定的共享盘文件夹，或本会话已有的文字及附件启动批次。MINISO／名创优品属于自家品牌，其他内容规则仍适用。禁止编造附件标识或服务端路径。返回 reportId 和后台 jobId；进度和结果会以报告卡片显示在对话里。只用一句话告知用户检查已开始，不承诺之后复述报告，然后等待完成通知；不要重复提交或频繁轮询。需要登录时，引导用户打开本报告完成验证并继续。仅当用户追问时使用 product_compliance_report。缺失依据和未检测内容不能解释为通过。
+检查商品违禁风险，启动新检测或重新检测已保存的批次。新素材可以是商品链接、用户选定的共享盘文件夹，或本会话中的文字及附件。MINISO／名创优品属于自有品牌，其他内容规则仍适用。不得编造附件标识或服务端路径。返回 reportId 和后台 jobId；进度和结果以报告卡片显示在对话里。只用一句话告知已开始，不承诺之后复述报告。完成时更新卡片，不启动新的聊天回合；执行期间不要重复提交或频繁轮询。需要登录时，引导用户打开报告继续验证。缺少依据和未检测内容不能解释为通过。
 
 ```json
 {
   "type": "object",
   "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "For a requested recheck: exact saved reportId; discover it with product_compliance_report({}) when unknown. Reuses retained originals, names and grouping, and repeats detection. Use as the only source; omit name/grouping."
+    },
     "urls": {
       "type": "array",
       "description": "Exact Taobao/Tmall product links, or one Pinduoduo merchant goods_detail link (mms.pinduoduo.com), from the user.",
@@ -90,7 +94,7 @@
     },
     "attachmentIds": {
       "type": "array",
-      "description": "Exact attachment ids already recorded in this Session.",
+      "description": "Complete attachment ids recorded in this Session, including the provider prefix. Never copy truncated ids from image placeholders.",
       "items": {
         "type": "string"
       }
@@ -123,7 +127,7 @@
 
 ### `product_compliance_report`
 
-读取已有商品违禁检测报告，解释问题、引用证据、建议修改或回答追问，不会重复检测。区分问题、疑似风险、待核验和未检测项。
+省略 reportId 时，按时间从新到旧列出本会话的商品违禁检测报告；传入 reportId 时，读取已保存的检测范围、问题及证据来回答追问，不重复检测。用户要求重新检测时，将查到的 reportId 交给 product_compliance_check。区分明确问题、疑似风险、缺少依据和未检测内容。问题被截断时可用 productId／ruleId 缩小查询范围；完整证据和 Excel 下载仍在检测面板中。
 
 ```json
 {
@@ -131,20 +135,17 @@
   "properties": {
     "reportId": {
       "type": "string",
-      "description": "Exact reportId returned by the inspection tool or report card."
+      "description": "Exact saved reportId returned by an inspection or this tool's report list."
     },
     "productId": {
       "type": "string",
-      "description": "Optional product identity from this report."
+      "description": "Optional product identity from this report; requires reportId."
     },
     "ruleId": {
       "type": "string",
-      "description": "Optional rule id from a finding."
+      "description": "Optional rule id from a finding; requires reportId."
     }
-  },
-  "required": [
-    "reportId"
-  ]
+  }
 }
 ```
 

@@ -28,7 +28,7 @@ const recordedReport = z.object({ reportId: z.string(), state: z.literal('comple
     coverage: z.array(z.object({ part: z.enum(['title', 'main', 'sku', 'detail']), status: z.enum(['complete', 'partial', 'missing']) })),
     findings: z.array(finding) })) })
 const assessmentInput = z.object({ type: z.literal('productCompliance/model-input'), data: z.object({
-  productId: z.string(), input: z.object({ phase: z.literal('assess'), userText: z.string() }),
+  reportId: z.string(), productId: z.string(), input: z.object({ phase: z.literal('assess'), userText: z.string() }),
 }) })
 const assessedMaterials = z.object({ assets: z.array(z.object({
   assetId: z.string(), relativePath: z.string(), part: z.enum(['title', 'main', 'sku', 'detail', 'unclassified']),
@@ -57,7 +57,7 @@ it('opens recorded product findings with their retained image and text evidence'
   const folder = recorded.products.find(item => item.name === 'MINISO-62609132')!
   const imageFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location.startsWith('A/主图/1.png'))!
   const productInput = events.map(line => assessmentInput.safeParse(JSON.parse(line)))
-    .find(event => event.success && event.data.data.productId === product.id)
+    .find(event => event.success && event.data.data.reportId === recorded.reportId && event.data.data.productId === product.id)
   if (productInput === undefined || !productInput.success) throw new Error('Recorded product assessment is missing')
   const productMaterials = assessedMaterials.parse(JSON.parse(productInput.data.data.input.userText)).assets
   const mainAsset = productMaterials.find(asset => asset.relativePath === 'A/主图/1.png')!
@@ -68,7 +68,7 @@ it('opens recorded product findings with their retained image and text evidence'
   const image = await scaffold.ctx.attachments.saveFile({ data: await readFile(join(SCENARIO, 'workspace/source/A/主图/1.png')), name: '1.png' })
   const screenshot = await scaffold.ctx.attachments.saveFile({ data: await readFile(join(SCENARIO, 'workspace/source/A/截图.png')), name: '截图.png' })
   const folderInput = events.map(line => assessmentInput.safeParse(JSON.parse(line)))
-    .find(event => event.success && event.data.data.productId === folder.id)
+    .find(event => event.success && event.data.data.reportId === recorded.reportId && event.data.data.productId === folder.id)
   if (folderInput === undefined || !folderInput.success) throw new Error('Recorded folder assessment is missing')
   const folderMaterials = assessedMaterials.parse(JSON.parse(folderInput.data.data.input.userText)).assets
   const sku = folderMaterials.find(asset => asset.part === 'sku')!
@@ -117,7 +117,8 @@ it('opens recorded product findings with their retained image and text evidence'
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await page.locator('[role="treeitem"]').first().click()
   await page.locator('[role="treeitem"]').nth(1).click()
-  await page.getByRole('button', { name: '查看报告', exact: true }).click()
+  const originalCard = page.locator(`[data-product-compliance-report="${recorded.reportId}"]`)
+  await originalCard.getByRole('button', { name: '查看报告', exact: true }).click()
   const panel = page.locator('div[data-sidebar-right-tab]').filter({ has: page.getByRole('heading', { name: '商品检测报告' }) })
   await panel.getByText('标题素材出现其他品牌NIKE', { exact: false }).first().waitFor()
   await panel.getByRole('option', { name: /标题素材出现其他品牌NIKE/ }).click()

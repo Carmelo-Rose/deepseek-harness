@@ -201,10 +201,14 @@
     },
     {
       "name": "product_compliance_check",
-      "description": "检查商品违禁风险。Start a batch from exact Taobao/Tmall links, a Pinduoduo merchant goods_detail link (mms.pinduoduo.com), a user-selected shared-drive folder, or text and attachments already in this Session. MINISO/名创优品 is the allowed house brand; its other content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking started, without promising to repeat the report later. Completion updates the card without another chat turn; do not resubmit or busy-poll. For required login, direct the user to open this report and continue verification. Use product_compliance_report only when the user asks a follow-up question. Missing evidence and unchecked content never mean a pass.",
+      "description": "检查商品违禁风险。Start a new inspection or repeat a saved batch. New input can be product links, a user-selected shared-drive folder, or text and attachments in this Session. MINISO/名创优品 is the allowed house brand; its other content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking started, without promising to repeat the report later. Completion updates the card without another chat turn; do not resubmit or busy-poll while it runs. For required login, direct the user to open the report and continue verification. Missing evidence and unchecked content never mean a pass.",
       "parameters": {
         "type": "object",
         "properties": {
+          "reportId": {
+            "type": "string",
+            "description": "For a requested recheck: exact saved reportId; discover it with product_compliance_report({}) when unknown. Reuses retained originals, names and grouping, and repeats detection. Use as the only source; omit name/grouping."
+          },
           "urls": {
             "type": "array",
             "description": "Exact Taobao/Tmall product links, or one Pinduoduo merchant goods_detail link (mms.pinduoduo.com), from the user.",
@@ -218,7 +222,7 @@
           },
           "attachmentIds": {
             "type": "array",
-            "description": "Exact attachment ids already recorded in this Session.",
+            "description": "Complete attachment ids recorded in this Session, including the provider prefix. Never copy truncated ids from image placeholders.",
             "items": {
               "type": "string"
             }
@@ -248,26 +252,23 @@
     },
     {
       "name": "product_compliance_report",
-      "description": "Read an existing 商品违禁检测 report to explain findings, quote evidence, suggest revisions or answer follow-up questions. This never repeats detection. Distinguish issues, suspected risks, missing evidence and unchecked content. Narrow truncated results with productId/ruleId. Full evidence and Excel download remain available in the inspection panel.",
+      "description": "List this Session's 商品违禁检测 reports newest first when reportId is omitted; otherwise read saved coverage, findings and evidence for follow-up questions. This never repeats detection. For a requested recheck, pass a discovered reportId to product_compliance_check. Distinguish issues, suspected risks, missing evidence and unchecked content. Narrow truncated findings with productId/ruleId. Full evidence and Excel download remain available in the inspection panel.",
       "parameters": {
         "type": "object",
         "properties": {
           "reportId": {
             "type": "string",
-            "description": "Exact reportId returned by the inspection tool or report card."
+            "description": "Exact saved reportId returned by an inspection or this tool's report list."
           },
           "productId": {
             "type": "string",
-            "description": "Optional product identity from this report."
+            "description": "Optional product identity from this report; requires reportId."
           },
           "ruleId": {
             "type": "string",
-            "description": "Optional rule id from a finding."
+            "description": "Optional rule id from a finding; requires reportId."
           }
-        },
-        "required": [
-          "reportId"
-        ]
+        }
       }
     },
     {

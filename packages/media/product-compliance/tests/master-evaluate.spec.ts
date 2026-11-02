@@ -132,6 +132,71 @@ describe('evaluate product against workbook', () => {
     expect(result.findings[0]?.summary).toContain('多个部位')
   })
 
+  it.each([false, true])('reads labelled product parameters emitted as other observations with explicit fringe basis=%s', (explicitBasis) => {
+    const material = { kind: 'other' as const, scope: 'product' as const, description: '商品材质: 100%聚酯纤维',
+      box: { x: 160, y: 381, width: 246, height: 22 } }
+    const size = { kind: 'other' as const, scope: 'product' as const, description: '商品尺寸: 200cm*70cm',
+      box: { x: 472, y: 425, width: 167, height: 23 } }
+    const p = product([sourceImage], [recognition([
+      { ...observation('商品编码:'), box: { x: 160, y: 252, width: 115, height: 21 } },
+      { ...observation('MINISO-62608033'), box: { x: 472, y: 251, width: 225, height: 24 } },
+      { ...observation('商品材质:'), box: { x: 160, y: 381, width: 115, height: 21 } }, material,
+      { ...observation('商品尺寸:'), box: { x: 160, y: 425, width: 115, height: 21 } }, size,
+    ])])
+    const ref = { ...snapshot, rows: [{ ...snapshot.rows[0]!, code: '62608033', name: '围巾', size: '200cm*70cm' }] }
+    const result = evaluate(p, ref, explicitBasis ? { sizeBasis: 'without-fringe' } : {})
+    expect(result.match?.status).toBe('matched')
+    if (result.match?.status !== 'matched') return
+    expect(result.match.composition).toMatchObject({ status: 'match', evidence: [{ value: '100%聚酯纤维',
+      quote: material.description, box: material.box }] })
+    expect(result.match.size).toMatchObject({ status: explicitBasis ? 'match' : 'uncertain', evidence: [{ value: '200cm*70cm',
+      quote: size.description, box: size.box }] })
+    if (!explicitBasis) expect(result.match.size.reason).toBe('size-basis-unknown')
+    expect(result.findings.map(item => item.ruleId)).toEqual(explicitBasis ? [] : ['master-size'])
+  })
+
+  it.each(['shop', 'platform', 'uncertain'] as const)('ignores labelled other parameters from %s observations', (scope) => {
+    const p = product([text('商品编码：12345678'), sourceImage], [recognition([
+      { kind: 'other', scope, description: '商品材质：100%聚酯纤维' },
+      { kind: 'other', scope, description: '商品尺寸：180cm*50cm' },
+    ])])
+    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    expect(result.match).toMatchObject({ status: 'matched',
+      composition: { reason: 'missing-page-value', evidence: [] }, size: { reason: 'missing-page-value', evidence: [] } })
+  })
+
+  it('does not interpret descriptive kinds, narrative, other parameters or unlabelled other values as product fields', () => {
+    const p = product([text('商品编码：12345678'), sourceImage], [recognition([
+      { ...observation('商品材质：'), box: { x: 160, y: 381, width: 115, height: 21 } },
+      { kind: 'other', scope: 'product', description: '100%聚酯纤维', box: { x: 472, y: 381, width: 167, height: 23 } },
+      { ...observation('商品尺寸：'), box: { x: 160, y: 425, width: 115, height: 21 } },
+      { kind: 'other', scope: 'product', description: '180cm*50cm', box: { x: 472, y: 425, width: 167, height: 23 } },
+      ...(['layout', 'person', 'brand'] as const).map(kind => ({ kind, scope: 'product' as const,
+        description: '商品材质：100%聚酯纤维\n商品尺寸：180cm*50cm' })),
+      { kind: 'other', scope: 'product', description: '图片中商品材质为100%聚酯纤维，商品尺寸为180cm*50cm' },
+      { kind: 'other', scope: 'product', description: '包装尺寸：180cm*50cm' },
+    ])])
+    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    expect(result.match).toMatchObject({ status: 'matched',
+      composition: { reason: 'missing-page-value', evidence: [] }, size: { reason: 'missing-page-value', evidence: [] } })
+  })
+
+  it('retains multiple material components and conflicting values from labelled other parameters', () => {
+    const p = product([text('商品编码：12345678'), sourceImage], [recognition([
+      { kind: 'other', scope: 'product', description: '商品材质：面料100%聚酯纤维；汗带100%棉' },
+      { kind: 'other', scope: 'product', description: '商品尺寸：180cm*50cm' },
+      { kind: 'other', scope: 'product', description: '商品尺寸：170cm*50cm' },
+    ])])
+    const result = evaluate(p, snapshot, { sizeBasis: 'without-fringe' })
+    expect(result.match?.status).toBe('matched')
+    if (result.match?.status !== 'matched') return
+    expect(result.match.composition).toMatchObject({ status: 'uncertain', evidence: [{ value: '面料100%聚酯纤维；汗带100%棉' }] })
+    expect(result.findings.find(item => item.ruleId === 'master-composition')?.summary).toContain('多个部位')
+    expect(result.match.size).toMatchObject({ status: 'uncertain', reason: 'conflicting-page-values', evidence: [
+      { value: '180cm*50cm' }, { value: '170cm*50cm' },
+    ] })
+  })
+
   it('does not join a field label to a non-product or spatially unrelated observation', () => {
     const ref = { ...snapshot, rows: [{ ...snapshot.rows[0]! }] }
     for (const next of [
