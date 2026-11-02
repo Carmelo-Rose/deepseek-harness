@@ -14,14 +14,15 @@
 
 ## Files and folder
 
-- button "向左滚动附件"
 - group "待发送附件":
   - text: 商品素材.zip ZIP 11B
   - button "移除文件 商品素材.zip"
-  - text: 商品标题.txt TXT 13B
-  - button "移除文件 商品标题.txt"
-  - text: 参数.csv CSV 20B
-  - button "移除文件 参数.csv"
+  - button "主图.png":
+    - img "主图.png"
+  - button "移除图片 主图.png"
+  - button "细节.png":
+    - img "细节.png"
+  - button "移除图片 细节.png"
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话":
   - paragraph: 请检测以下商品是否违规：
 - button "添加"
