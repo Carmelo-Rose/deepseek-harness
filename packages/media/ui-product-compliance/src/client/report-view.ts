@@ -211,17 +211,18 @@ export function otherFindings(product: ComplianceProduct): ComplianceFinding[] {
 }
 
 /**
- * Name incomplete checks, their source files, and any remaining material or reference gaps.
+ * Name unavailable results, their source files, saved recovery advice, and material or reference gaps.
  * @param product - saved coverage records.
  * @param t - report locale dictionary.
- * @returns coverage reasons, or a general note when the missing detail is unknown.
+ * @returns reasons and saved recovery advice, or a general note when the missing detail is unknown.
  */
 export function coverageNotes(product: ComplianceProduct, t: TranslateNS<'productCompliance'>): string[] {
   const parts = coverageParts(product)
   const findings = product.findings.filter(finding => isCurrentFinding(finding) && finding.status === 'unchecked')
   const reasons = findings.map((finding) => {
     const location = product.assets.find(asset => asset.id === finding.evidence.assetId)?.relativePath ?? finding.evidence.location
-    return t('uncheckedFindingReason', { rule: ruleLabel(finding.ruleId, t), location, reason: finding.summary })
+    const reason = t('uncheckedFindingReason', { rule: ruleLabel(finding.ruleId, t), location, reason: finding.summary })
+    return finding.suggestion.trim() === '' ? reason : t('uncheckedFindingAction', { reason, suggestion: finding.suggestion })
   })
   const notes = [...new Set(parts)].flatMap((part) => {
     const sections = product.coverage.filter(section => section.part === part)

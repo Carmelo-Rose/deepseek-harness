@@ -2,6 +2,10 @@
 import { createServer } from 'node:http'
 
 const endpoint = 'https://product-compliance.snapshot.invalid/v1/chat/completions'
+const ordinaryCopy = '不易起球，不易掉毛\n大自然生机配色\n不挑人，简单易搭配\n适配多种风格\n柔软顺滑，温暖整个冬季'
+const leftPhoto = { x: 0, y: 0, width: 120, height: 160 }
+const rightPhoto = { x: 120, y: 0, width: 120, height: 160 }
+const bookBox = { x: 218, y: 12, width: 19, height: 67 }
 
 /** The final assertion reads the report through its owning service. */
 export const inject = ['productCompliance']
@@ -31,8 +35,8 @@ export function apply(ctx) {
       if (folder?.state !== 'completed' || folder.masterRecord?.code !== '62609132' || folder.masterRecord?.size !== '55-60'
         || folder.masterRecord?.sizeDefaultUnit !== 'cm'
         || JSON.stringify(folder.coverage) !== JSON.stringify([{ part: 'sku', status: 'complete' }, { part: 'detail', status: 'complete' }])
-        || folder.findings.length !== 1 || folder.findings[0].ruleId !== 'logo-consistency' || folder.findings[0].status !== 'unchecked') {
-        throw new Error('folder inspection must retain submitted coverage, matching dimensions, and only its unverified Logo finding')
+        || folder.findings.length !== 0 || folder.retryable) {
+        throw new Error('folder inspection must retain submitted coverage and matching dimensions without requesting an unsupported Logo review')
       }
       if (report.products.some(product => product.findings.some(finding => finding.ruleId === 'source-coverage' && finding.status === 'unchecked'))) {
         throw new Error('text inside the approved Logo must not create an unchecked source')
@@ -51,6 +55,24 @@ export function apply(ctx) {
           && finding.evidence.quote === '国家级品质，全网最低')) {
         throw new Error('Chinese style copy must not be Japanese evidence, while visible kana and the other supported issues remain')
       }
+      const detail = product.assets.find(asset => asset.relativePath === 'A/详情/品牌介绍.png')
+      const detailRead = product.recognition?.find(item => item.assetId === detail?.id)
+      const extreme = product.findings.filter(finding => finding.ruleId === 'exaggerated-claim')
+      if (detailRead?.text !== ordinaryCopy || !detailRead.observations.some(item => item.scope === 'product')
+        || product.findings.some(finding => finding.evidence.assetId === detail?.id)
+        || product.findings.some(finding => finding.ruleId === 'infringement')
+        || extreme.length !== 1 || extreme[0].suggestion !== '调整夸张或绝对化表述') {
+        throw new Error('completed content inspection must drop classification, ordinary-copy, background-lettering and unsupported authorization findings')
+      }
+      const portrait = product.assets.find(asset => asset.relativePath === 'A/主图/1.png')
+      const portraitRead = product.recognition?.find(item => item.assetId === portrait?.id)
+      const watermarks = product.findings.filter(finding => finding.ruleId === 'person-ai-watermark')
+      if (!portraitRead?.observations.some(item => item.description === '人物照片右下角清晰可见“AI生成”水印'
+        && JSON.stringify(item.box) === JSON.stringify(leftPhoto))
+        || watermarks.length !== 1 || watermarks[0].status !== 'issue' || watermarks[0].evidence.assetId !== portrait?.id
+        || JSON.stringify(watermarks[0].evidence.box) !== JSON.stringify(rightPhoto)) {
+        throw new Error('independent corner reviews must clear the labelled photo and retain only the definitely missing label')
+      }
       inspectedFolder = true
     }
     return await next()
@@ -59,6 +81,8 @@ export function apply(ctx) {
     let classification = 0
     let recognition = 0
     let assessment = 0
+    let watermarkReview = 0
+    let textReview = 0
     const receive = async (request, response) => {
       if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
         request.resume()
@@ -72,11 +96,31 @@ export function apply(ctx) {
       let content
       if (instruction.includes('品牌介绍图片分类器')) {
         classification += 1
-        content = { classification: 'brand-intro' }
+        content = { classification: 'uncertain' }
+      } else if (instruction.startsWith('你是人物照片水印复核器')) {
+        watermarkReview += 1
+        const requestText = body.messages[1].content.find(part => part.type === 'text')?.text
+        const labelled = requestText?.includes(`照片初步定位：${JSON.stringify(leftPhoto)}`)
+        if (!labelled && !requestText?.includes(`照片初步定位：${JSON.stringify(rightPhoto)}`)) {
+          throw new Error('watermark review must retain its individual photo rectangle')
+        }
+        content = labelled ? { status: 'present', text: 'AI生成' } : { status: 'missing', text: '' }
+      } else if (instruction.startsWith('核验一个具体错字及其修正是否成立')) {
+        textReview += 1
+        content = { status: 'uncertain', text: 'OLK H', correction: '' }
       } else if (instruction.includes('商品素材识别器')) {
         recognition += 1
         const requestText = body.messages[1].content.find(part => part.type === 'text')?.text
-        if (requestText?.includes('识别这张160×160像素图片')) {
+        if (requestText?.includes('识别这张240×160像素图片')) {
+          content = { text: 'OLK H', personPhotos: [
+            { box: leftPhoto, scope: 'product', status: 'missing', text: '' },
+            { box: rightPhoto, scope: 'product', status: 'uncertain', text: '' },
+          ], observations: [
+            { kind: 'person', scope: 'product', description: '左侧照片展示一位穿蓝色上衣的人物', box: leftPhoto },
+            { kind: 'person', scope: 'product', description: '右侧照片展示一位穿棕色上衣的人物', box: rightPhoto },
+            { kind: 'text', scope: 'product', description: 'OLK H', box: bookBox },
+          ] }
+        } else if (requestText?.includes('识别这张160×160像素图片')) {
           content = { text: 'MINI SO U', personPhotos: [], observations: [{
             kind: 'brand', scope: 'uncertain', description: 'MINISO品牌文字', box: { x: 24, y: 36, width: 24, height: 10 },
           }, {
@@ -84,8 +128,11 @@ export function apply(ctx) {
             box: { x: 16, y: 5, width: 40, height: 60 },
           }] }
         } else if (requestText?.includes('识别这张1×1像素图片')) {
-          content = { text: 'MINISO', observations: [{ kind: 'brand', scope: 'product', description: 'MINISO' },
-            { kind: 'person', scope: 'product', description: '戴帽子的模特' }], aiWatermark: { status: 'missing', scope: 'product' } }
+          const detail = requestText.includes('这是已归类的独立商品图片')
+          content = { text: detail ? ordinaryCopy : 'MINISO', personPhotos: [], observations: [
+            detail ? { kind: 'text', scope: 'product', description: ordinaryCopy }
+              : { kind: 'brand', scope: 'product', description: 'MINISO' },
+          ] }
         } else throw new Error('fixture received an unexpected recognition image')
       } else if (instruction.includes('公司商品内容检查员')) {
         assessment += 1
@@ -108,12 +155,16 @@ export function apply(ctx) {
           const verification = logo?.logoVerification?.find(item => item.referenceId === 'fixture-shopping-bag')
           if (verification?.referenceFile?.attachmentId === undefined
             || !Number.isFinite(verification.box?.width) || verification.box.width <= 0
-            || !Number.isFinite(verification.box?.height) || verification.box.height <= 0
-            || !['differenceRatio', 'localDifferenceRatio', 'outlineDifferenceRatio'].every(key => Number.isFinite(verification?.[key]))) {
+            || !Number.isFinite(verification.box?.height) || verification.box.height <= 0) {
             throw new Error('fixture requires recorded approved Logo comparison evidence')
           }
           const logoQuote = '左上角红色购物袋形Logo，内有白色文字“MINI SO U”'
           const logoBox = { x: 16, y: 5, width: 40, height: 60 }
+          const detail = assets.find(asset => asset.relativePath === 'A/详情/品牌介绍.png')
+          const portrait = assets.find(asset => asset.relativePath === 'A/主图/1.png')
+          if (detail?.texts[0]?.text !== ordinaryCopy || portrait === undefined) {
+            throw new Error('uncertain detail classification must still admit completed recognition')
+          }
           content = { findings: [
             { ruleId: 'other-brand', status: 'issue', scope: 'product', assetId: title.assetId, quote: 'MINISO', location: 'L1',
               summary: '自有品牌不应成为他牌问题', suggestion: '保留自有品牌' },
@@ -121,8 +172,20 @@ export function apply(ctx) {
               summary: '标题素材出现其他品牌NIKE', suggestion: '删除与本商品无关的其他品牌信息' },
             { ruleId: 'functional-claim', status: 'needs-evidence', scope: 'product', assetId: title.assetId, quote: '「软糯感」面料 TWEED', location: 'L3',
               summary: '功能性宣称缺证明资料', suggestion: '补检测报告' },
-            { ruleId: 'exaggerated-claim', status: 'issue', scope: 'product', assetId: title.assetId, quote: '国家级品质，全网最低', location: 'L4',
-              summary: '商品宣传含广告极限用语', suggestion: '删除极限用语' },
+            { ruleId: 'exaggerated-claim', status: 'needs-evidence', scope: 'product', assetId: title.assetId, quote: '国家级品质，全网最低', location: 'L4',
+              summary: '商品宣传含广告极限用语', suggestion: '补充宣传检测依据' },
+            ...['issue', 'suspected', 'needs-evidence'].map(status => ({
+              ruleId: 'exaggerated-claim', status, scope: 'product', assetId: detail.assetId, quote: ordinaryCopy, location: detail.relativePath,
+              summary: '宣传含不挑人等保证性表述', suggestion: '补充检测依据或调整表述',
+            })),
+            { ruleId: 'infringement', status: 'needs-evidence', scope: 'product', assetId: null, quote: '', location: '商品资料',
+              summary: '侵权缺证明资料', suggestion: '确认有授权否则撤下' },
+            { ruleId: 'infringement', status: 'needs-evidence', scope: 'product', assetId: portrait.assetId, quote: 'OLK H',
+              location: portrait.relativePath, authorization: { kind: 'brand', subject: 'OLK H', quote: 'OLK H' },
+              summary: '背景书脊文字需核对授权', suggestion: '补充商标授权' },
+            { ruleId: 'typo', status: 'suspected', scope: 'product', assetId: portrait.assetId, quote: 'OLK H', textQuote: 'OLK H',
+              typoCheck: { text: 'OLK H', correction: 'OLK HOME' }, box: bookBox, location: portrait.relativePath,
+              summary: '背景书脊疑似拼写错误', suggestion: '核对书脊原文' },
             { ruleId: 'functional-claim', status: 'needs-evidence', scope: 'product', assetId: title.assetId, quote: '抗菌率99%', location: 'L6',
               summary: '抗菌宣称缺检测依据', suggestion: '补抗菌检测报告' },
             { ruleId: 'japanese', status: 'issue', scope: 'product', assetId: title.assetId, quote: '日系氛围设计', location: 'L10',
@@ -162,8 +225,8 @@ export function apply(ctx) {
         server.closeAllConnections()
       })
       if (!inspectedFolder) throw new Error('folder report validation did not run')
-      if (classification !== 1 || recognition !== 3 || assessment !== 2) {
-        throw new Error(`expected one classification, three recognitions and two assessments, received ${classification}/${recognition}/${assessment}`)
+      if (classification !== 1 || recognition !== 4 || assessment !== 2 || watermarkReview !== 2 || textReview !== 1) {
+        throw new Error(`expected classification/recognition/assessment/watermark/text counts 1/4/2/2/1, received ${classification}/${recognition}/${assessment}/${watermarkReview}/${textReview}`)
       }
     }
   }, 'productComplianceSnapshot.externalVision')
