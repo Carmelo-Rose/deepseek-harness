@@ -230,9 +230,9 @@ function uncheckedRule(ruleId: string, summary: string, evidence: ComplianceFind
 }
 
 /** Readable material whose ownership or evidence is uncertain is a review item, not an unread one. */
-function manualReview(asset: ComplianceAsset | undefined, summary: string): ComplianceFinding {
+function manualReview(asset: ComplianceAsset | undefined, summary: string, suggestion = '请查看图片，确认是否需要补充素材或重新检查'): ComplianceFinding {
   return { id: randomUUID(), ruleId: 'source-coverage', status: 'needs-evidence', summary,
-    suggestion: '人工复核后确认是否需要补充素材或补查',
+    suggestion,
     evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: '', location: asset?.relativePath ?? '商品图文' } }
 }
 
@@ -1316,7 +1316,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
           findings.push(unchecked(asset, '图片里没认出商品内容，请补充素材'))
           continue
         }
-        if (!productContent) findings.push(manualReview(asset, '商品内容归属未确认，已按图中文字和观察检查，请人工复核'))
+        if (!productContent) findings.push(manualReview(asset, '不确定图片内容是否属于这个商品，请看一下', '请确认图片内容是否属于这个商品，再决定是否需要补充素材或重新检查'))
         else if (visual.uncertain) findings.push(manualReview(asset, '部分区域无法确认是商品内容，请人工看一下'))
         for (const observation of visual.observations.filter(item => item.kind === 'brand' && item.scope === 'uncertain'
           && item.description.startsWith(SCENE_BRAND_PREFIX))) {
@@ -1493,7 +1493,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
             }
             if (review.status === 'confirmed' && candidate.typoCheck !== undefined) {
               findings.push({ ...finding, status: 'suspected', evidence: { ...finding.evidence, quote: candidate.typoCheck.text },
-                summary: '图片文字疑似错别字', suggestion: `核对并改为“${candidate.typoCheck.correction}”` })
+                summary: `图片中的“${candidate.typoCheck.text}”拼错了，应改为“${candidate.typoCheck.correction}”`, suggestion: '请修改图片中的文字' })
             } else if (review.status === 'failed') {
               findings.push(uncheckedRule('typo', '文字复核失败，请补查', { ...finding.evidence,
                 ...(observation?.box === undefined ? {} : { box: observation.box }) }))

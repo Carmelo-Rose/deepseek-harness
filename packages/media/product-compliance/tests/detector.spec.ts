@@ -1843,7 +1843,7 @@ describe('compliance detector', () => {
       const unclear = await inspectProduct(product, { ...options(blurred.url, io), beforeModel: async (input) => { inputs.push(input) } })
       expect(blurred.requests).toHaveLength(2)
       expect(inputs[1]?.userText).toContain('右下角文字模糊')
-      expect(unclear.findings.some(item => item.status === 'needs-evidence' && item.summary.includes('归属未确认'))).toBe(true)
+      expect(unclear.findings.some(item => item.status === 'needs-evidence' && item.summary === '不确定图片内容是否属于这个商品，请看一下')).toBe(true)
       expect(unclear.findings.some(item => item.status === 'unchecked')).toBe(false)
     } finally { await absent.close(); await blurred.close() }
   })

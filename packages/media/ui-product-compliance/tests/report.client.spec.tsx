@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
 import { prefillQuestion } from '../src/client/prefill.ts'
 import {
-  assetPosition, checklist, filteredFindings, findingCounts, hasUncheckedMaterial,
+  assetPosition, checklist, filteredFindings, findingCopy, findingCounts, hasUncheckedMaterial,
   isRecordPlaceholder, otherFindings, productUrl, ruleLabel,
 } from '../src/client/report-view.ts'
 import { ReportCard, cardHeadline } from '../src/client/ReportCard.tsx'
@@ -1138,4 +1138,15 @@ describe('retained workbook evidence', () => {
     expect(screen.getByText('尚未确认对应的表格商品')).toBeTruthy()
     expect(document.querySelector('[data-verdict="ok"]')).toBeNull()
   })
+})
+
+it('explains saved attribution and confirmed spelling findings in plain language', () => {
+  const attribution: ComplianceFinding = { id: 'a', ruleId: 'source-coverage', status: 'needs-evidence',
+    summary: '商品内容归属未确认，已按图中文字和观察检查，请人工复核', suggestion: '人工复核后确认是否需要补充素材或补查',
+    evidence: { quote: '', location: '模特图' } }
+  expect(findingCopy(attribution, t).summary).toBe('不确定图片内容是否属于这个商品，请看一下')
+  const typo: ComplianceFinding = { id: 'b', ruleId: 'typo', status: 'suspected', summary: '图片文字疑似错别字',
+    suggestion: '核对并改为“TEXTURE”', evidence: { quote: 'TEXURE', location: '详情图' } }
+  expect(findingCopy(typo, t)).toEqual({ summary: '图片中的“TEXURE”拼错了，应改为“TEXTURE”', suggestion: '请修改图片中的文字' })
+  expect(findingCopy({ ...typo, suggestion: '请核对' }, t).summary).toBe('图片文字疑似错别字')
 })
