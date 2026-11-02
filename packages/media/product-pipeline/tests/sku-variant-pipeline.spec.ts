@@ -12,8 +12,15 @@ import { DISABLED_ANGLE_VISION_CONFIG } from '../src/vision-angle.ts'
 import { resolveComfyClient } from '../src/comfyui.ts'
 import { resolveCutoutClient } from '../src/cutout.ts'
 import { runProductSet } from '../src/pipeline.ts'
+import type { SkuVariantPlan } from '../src/sku-variants.ts'
 
 const roots: string[] = []
+
+/** The request URL one fetch mock call received. @param input - the call's first argument. */
+function requestedUrl(input: RequestInfo | URL): string {
+  return input instanceof Request ? input.url : String(input)
+}
+
 afterEach(async () => {
   vi.unstubAllGlobals()
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
@@ -38,7 +45,7 @@ async function fixture() {
     async saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> {
       const metadata = await sharp(input.data).metadata()
       const ref: ImageAttachmentRef = { attachmentId: AttachmentId(createHash('sha256').update(input.data).digest('hex')),
-        mediaType: input.mediaType, bytes: input.data.length, width: metadata.width!, height: metadata.height!,
+        mediaType: input.mediaType, bytes: input.data.length, width: metadata.width, height: metadata.height,
         ...(input.name === undefined ? {} : { name: input.name }) }
       images.set(ref.attachmentId, { ref, data: input.data })
       return ref
@@ -51,7 +58,7 @@ async function fixture() {
   }
   const onModelInput = vi.fn(async () => {})
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input)
+    const url = requestedUrl(input)
     if (url.endsWith('/chat/completions')) return Response.json({ choices: [{ message: { content: JSON.stringify({
       groups: ['blue', 'yellow'].map(stem => ({ representativeStem: stem, memberStems: [stem],
         label: stem + ' embroidery', evidence: stem + ' logo colour', confidence: 0.98 })),
@@ -106,7 +113,7 @@ describe('visual SKU plan publication', () => {
     f.resolveSkuVariants.mockRejectedValue(new Error('SKU vision credentials unavailable'))
     await expect(runProductSet(f.input)).rejects.toThrow('SKU vision credentials unavailable')
     expect(await readFile(join(destination, 'SKU2.png'), 'utf8')).toBe('previous variant')
-    expect(f.fetch.mock.calls.some(([url]) => String(url).endsWith('/prompt'))).toBe(false)
+    expect(f.fetch.mock.calls.some(([url]) => requestedUrl(url).endsWith('/prompt'))).toBe(false)
   })
 
   it('reuses the saved decision and completed first variant after an incomplete batch', async () => {
@@ -122,14 +129,14 @@ describe('visual SKU plan publication', () => {
     expect(result.skus.map(x => x.fileName)).toEqual(['SKU1.png', 'SKU2.png'])
     expect(f.onModelInput).toHaveBeenCalledTimes(1)
     expect(f.resolveSkuVariants).toHaveBeenCalledTimes(1)
-    expect(f.fetch.mock.calls.filter(([url]) => String(url).endsWith('/prompt'))).toHaveLength(1)
+    expect(f.fetch.mock.calls.filter(([url]) => requestedUrl(url).endsWith('/prompt'))).toHaveLength(1)
   })
 
   it('rejects a saved decision missing an original without replacing published SKU', async () => {
     const f = await fixture()
     await runProductSet(f.input)
     const file = join(f.input.stagingRoot, '.sku-variants.json')
-    const state = JSON.parse(await readFile(file, 'utf8'))
+    const state = JSON.parse(await readFile(file, 'utf8')) as { plan: SkuVariantPlan }
     state.plan.groups = state.plan.groups.slice(0, 1)
     await writeFile(file, JSON.stringify(state))
     await rm(join(f.input.stagingRoot, '.sku-results', 'complete.json'))
@@ -137,20 +144,20 @@ describe('visual SKU plan publication', () => {
     f.fetch.mockClear()
     await expect(runProductSet(f.input)).rejects.toThrow('original assignments are missing')
     expect(await readFile(join(f.root, 'published', 'SKU', 'SKU2.png'))).toEqual(previous)
-    expect(f.fetch.mock.calls.some(([url]) => String(url).endsWith('/prompt'))).toBe(false)
+    expect(f.fetch.mock.calls.some(([url]) => requestedUrl(url).endsWith('/prompt'))).toBe(false)
   })
 
   it('refuses to discard a possible whole-product variant as a detail crop', async () => {
     const f = await fixture()
     const originalFetch = f.fetch.getMockImplementation()!
     f.fetch.mockImplementation(async (input, init) => {
-      if (String(input).endsWith('/chat/completions')) return Response.json({ choices: [{ message: { content: JSON.stringify({
+      if (requestedUrl(input).endsWith('/chat/completions')) return Response.json({ choices: [{ message: { content: JSON.stringify({
         groups: [{ representativeStem: 'blue', memberStems: ['blue'], label: 'Blue logo', evidence: 'Blue embroidery', confidence: 0.98 }],
         nonIdentifying: [], excludedDetails: [{ stem: 'yellow', reason: 'Detail crop', confidence: 0.99 }], unresolved: [],
       }) } }] })
       return originalFetch(input, init)
     })
     await expect(runProductSet(f.input)).rejects.toThrow('excluded possible whole-product originals: yellow')
-    expect(f.fetch.mock.calls.some(([url]) => String(url).endsWith('/prompt'))).toBe(false)
+    expect(f.fetch.mock.calls.some(([url]) => requestedUrl(url).endsWith('/prompt'))).toBe(false)
   })
 })

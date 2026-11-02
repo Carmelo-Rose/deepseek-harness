@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/product-pipeline/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-generate-cloud-product-main-images-local-sku-and-detail-pages-with-persistent-recovery-and-independent-publication-kind-package-reference:
-  en: 69e96222d5c6ec70
-  zh: 4affbc12e29dd193
+  en: a37168669abd45d5
+  zh: 6a9bcf3df01677c7
 /deepseek-ai-dsh-product-pipeline:
   en: d02fb4cfc59625ac
   zh: 76de5886efef9bef
@@ -15,17 +12,17 @@
   en: d5e79bea7b4ffa7c
   zh: 3d0f489a608ca195
 /deepseek-ai-dsh-product-pipeline/table-of-contents:
-  en: 91477d3b258fd128
-  zh: 5bf193386c6d4ddc
+  en: d977cf177b4f572c
+  zh: 2ed858de9d3376ab
 /deepseek-ai-dsh-product-pipeline/service:
-  en: 680c1190cf4e98c5
-  zh: f2c84d2a6acfe892
+  en: 8e858446e7f8a2fb
+  zh: d224d3fcf6e30a96
 /deepseek-ai-dsh-product-pipeline/installed-detail-templates:
   en: b9c92fa4847479db
   zh: 4ef0efc60cd9883f
 /deepseek-ai-dsh-product-pipeline/config:
-  en: 75f0a584014a2018
-  zh: 65b049b56a594df5
+  en: effb40e0adfb931d
+  zh: 514b79b77600deca
 /deepseek-ai-dsh-product-pipeline/model-experience:
   en: 3af5270d81222a30
   zh: 70f579a88c12c783
@@ -33,8 +30,8 @@
   en: 33e4f741b91cfccf
   zh: 926116a6528d0b60
 /deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work:
-  en: fedc1f609b336789
-  zh: efcb1e65e5794c1f
+  en: b72109ffb6c03175
+  zh: b294d02b20efc703
 /deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work/dev-note:
-  en: c47b32376afb9647
-  zh: 0eb3ef6abc44441d
+  en: feaa6cc02aa0b660
+  zh: 37c3818a0e799c0e

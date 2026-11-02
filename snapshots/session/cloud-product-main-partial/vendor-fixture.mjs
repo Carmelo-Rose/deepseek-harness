@@ -2,7 +2,13 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { setPipelineTimingSink } from '../../../packages/media/product-pipeline/src/timing.ts'
+
+// The Loader boots this scene from `lib/index.js` under `DSH_EXAMPLE_MODE=lib` and from
+// `src/index.ts` otherwise, so the sink must be taken from the entry the plugin runs from.
+const pipelineEntry = process.env.DSH_EXAMPLE_MODE === 'lib' ? 'lib/index.js' : 'src/index.ts'
+const { setPipelineTimingSink } = await import(
+  new URL(`../../../packages/media/product-pipeline/${pipelineEntry}`, import.meta.url).href
+)
 
 /**
  * Register a local vendor whose terminal failures exercise the product pipeline's retry budget.

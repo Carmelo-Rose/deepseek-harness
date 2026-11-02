@@ -267,7 +267,7 @@ describe('real Loader composition', () => {
     const registered = ctx.slots.entries('conversation.chat.node')
       .find(candidate => candidate.options.key === 'product-pipeline-result')
     if (registered?.inject === undefined) throw new Error('expected result card actions')
-    const face = Reflect.apply(registered.inject, undefined, [SESSION])
+    const face = Reflect.apply(registered.inject, undefined, [SESSION]) as Record<string, unknown>
     function hasResultActions(value: Record<string, unknown>): value is Record<string, unknown> & ProductResultActions {
       return typeof value.prefillRetry === 'function'
     }

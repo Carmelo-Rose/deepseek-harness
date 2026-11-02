@@ -15,8 +15,14 @@ import { prefillProductRetry } from '../src/client/retry.ts'
 import { zh } from '../src/client/locales.ts'
 
 const templates: Readonly<Record<string, string>> = zh
-const t: TranslateNS<'productPipeline'> = (key, params) => (templates[key] ?? key)
-  .replace(/\{(\w+)\}/gu, (whole, name: string) => String(params?.[name] ?? whole))
+const t: TranslateNS<'productPipeline'> = (key, params) => {
+  const template = templates[key] ?? key
+  if (params === undefined) return template
+  return template.replace(/\{(\w+)\}/gu, (whole, name: string) => {
+    const value = params[name]
+    return typeof value === 'string' || typeof value === 'number' ? `${value}` : whole
+  })
+}
 
 const result: ProductPipelineJobSettledEventData = {
   jobId: 'product-set-test' as ProductPipelineJobId, relativePath: 'brand/originals/hat', mainBackend: 'cloud',
