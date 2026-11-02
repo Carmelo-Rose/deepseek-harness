@@ -13,12 +13,13 @@ import {
 import { saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
 
 const SCENARIO = fileURLToPath(new URL('../../../snapshots/session/product-compliance-materials/', import.meta.url))
-const OUTPUT = fileURLToPath(new URL('../../../snapshots/web/product-compliance-report/', import.meta.url))
+const OUTPUT = fileURLToPath(new URL('./expected/product-compliance-report/', import.meta.url))
 const OVERLAY = fileURLToPath(new URL('./product-compliance-input.overlay.yml', import.meta.url))
 const sessionId = fixtureIdentity('id', 1)
 const finding = z.object({ ruleId: z.string(), status: z.enum(['issue', 'suspected', 'needs-evidence', 'unchecked']),
   summary: z.string(), suggestion: z.string(),
-  evidence: z.object({ assetId: z.string().optional(), quote: z.string(), location: z.string() }) })
+  evidence: z.object({ assetId: z.string().optional(), quote: z.string(), location: z.string(),
+    box: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional() }) })
 const reportResult = z.object({ type: z.literal('tool/result'), data: z.object({ message: z.object({
   toolCallId: z.literal('call_compliance_report'), content: z.tuple([z.object({ text: z.string() })]),
 }) }) })
@@ -54,8 +55,15 @@ it('opens recorded product findings with their retained image and text evidence'
   const recorded = recordedReport.parse(JSON.parse(result.data.data.message.content[0].text))
   const product = recorded.products.find(item => item.name === 'A')!
   const folder = recorded.products.find(item => item.name === 'MINISO-62609132')!
-  const imageFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location === 'A/主图/1.png')!
-  const screenshotFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location === 'A/截图.png')!
+  const imageFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location.startsWith('A/主图/1.png'))!
+  const productInput = events.map(line => assessmentInput.safeParse(JSON.parse(line)))
+    .find(event => event.success && event.data.data.productId === product.id)
+  if (productInput === undefined || !productInput.success) throw new Error('Recorded product assessment is missing')
+  const productMaterials = assessedMaterials.parse(JSON.parse(productInput.data.data.input.userText)).assets
+  const mainAsset = productMaterials.find(asset => asset.relativePath === 'A/主图/1.png')!
+  const screenshotAsset = productMaterials.find(asset => asset.relativePath === 'A/截图.png')!
+  const titleAsset = productMaterials.find(asset => asset.relativePath === 'A/标题.txt')!
+  expect(imageFinding.evidence.assetId).toBe(mainAsset.assetId)
   const textFinding = product.findings.find(item => item.ruleId === 'other-brand')!
   const image = await scaffold.ctx.attachments.saveFile({ data: await readFile(join(SCENARIO, 'workspace/source/A/主图/1.png')), name: '1.png' })
   const screenshot = await scaffold.ctx.attachments.saveFile({ data: await readFile(join(SCENARIO, 'workspace/source/A/截图.png')), name: '截图.png' })
@@ -73,10 +81,11 @@ it('opens recorded product findings with their retained image and text evidence'
     model: 'compliance-fixture', state: recorded.state,
     products: [{ ...product,
       assets: [
-        { id: imageFinding.evidence.assetId, relativePath: 'A/主图/1.png', part: 'main', kind: 'image', file: image, mediaType: 'image/png', width: 1, height: 1 },
-        { id: screenshotFinding.evidence.assetId, relativePath: 'A/截图.png', part: 'unclassified', kind: 'image', file: screenshot, mediaType: 'image/png', width: 1, height: 1 },
-        { id: textFinding.evidence.assetId, relativePath: 'A/标题.txt', part: 'title', kind: 'text' },
+        { id: mainAsset.assetId, relativePath: mainAsset.relativePath, part: mainAsset.part, kind: 'image', file: image, mediaType: 'image/png', width: mainAsset.width, height: mainAsset.height },
+        { id: screenshotAsset.assetId, relativePath: screenshotAsset.relativePath, part: screenshotAsset.part, kind: 'image', file: screenshot, mediaType: 'image/png', width: screenshotAsset.width, height: screenshotAsset.height },
+        { id: textFinding.evidence.assetId, relativePath: titleAsset.relativePath, part: titleAsset.part, kind: 'text', texts: titleAsset.texts },
       ],
+      recognition: [{ key: mainAsset.assetId, assetId: mainAsset.assetId, text: '', observations: mainAsset.observations, uncertain: false }],
       findings: product.findings.map((item, index) => ({ ...item, id: item.ruleId === 'other-brand' ? fixtureIdentity('id', 7)
         : item.ruleId === 'exaggerated-claim' ? fixtureIdentity('id', 8)
           : item.ruleId === 'japanese' ? fixtureIdentity('id', 9) : `finding-${index}` })),
@@ -109,26 +118,60 @@ it('opens recorded product findings with their retained image and text evidence'
   await page.getByRole('button', { name: '查看报告', exact: true }).click()
   const panel = page.locator('div[data-sidebar-right-tab]').filter({ has: page.getByRole('heading', { name: '商品检测报告' }) })
   await panel.getByText('标题素材出现其他品牌NIKE', { exact: false }).first().waitFor()
+  await panel.getByRole('option', { name: /标题素材出现其他品牌NIKE/ }).click()
   const textEvidence = await captureStableAria(page, 'div[data-sidebar-right-tab]:has(h2)', scaffold.workspaceCwd)
-  await panel.getByRole('option', { name: /人物照片右下角AI水印待确认/ }).first().click()
+  await panel.getByRole('option', { name: /人物照片右下角缺少AI生成水印/ }).first().click()
   await expect.poll(() => panel.getByRole('button', { name: '查看原图' }).locator('img')
     .evaluate(image => image instanceof HTMLImageElement ? image.naturalWidth : 0)).toBeGreaterThan(0)
+  const preview = panel.getByRole('button', { name: '查看原图' })
+  const marker = preview.locator('span[style]')
+  expect(await marker.count()).toBe(1)
+  expect(await marker.evaluate(element => ({ left: element.style.left, width: element.style.width })))
+    .toEqual({ left: '50%', width: '50%' })
   const imageEvidence = await captureStableAria(page, 'div[data-sidebar-right-tab]:has(h2)', scaffold.workspaceCwd)
   await panel.getByRole('button', { name: '查看原图' }).click()
   await page.getByRole('img', { name: '1.png' }).waitFor()
   const original = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await page.locator('[data-sidebar-right-mode="fullscreen"]').click()
+  await page.locator('[data-sidebar-right-panel="fullscreen"]').waitFor()
+  await page.setViewportSize({ width: 1280, height: 550 })
+  const inspector = panel.getByRole('complementary', { name: '问题详情' })
+  const productScroll = inspector.locator('..')
+  const details = inspector.getByText('结论：人物照片右下角缺少AI生成水印')
+  const before = await details.boundingBox()
+  expect(before).not.toBeNull()
+  const scrollDistance = await productScroll.evaluate(element => {
+    element.scrollTop = element.scrollHeight
+    return element.scrollTop
+  })
+  expect(scrollDistance).toBeGreaterThan(50)
+  const after = await details.boundingBox()
+  expect(after).not.toBeNull()
+  expect(Math.abs(after!.y - before!.y)).toBeLessThan(2)
+  await panel.getByRole('option', { name: /运营可以上架未勾选/ }).click()
+  await inspector.getByText(/结论：运营可以上架未勾选/).waitFor({ state: 'visible' })
+  const selected = await inspector.getByText(/结论：运营可以上架未勾选/).boundingBox()
+  expect(selected).not.toBeNull()
+  expect(selected!.y).toBeGreaterThanOrEqual(0)
+  expect(selected!.y + selected!.height).toBeLessThanOrEqual(550)
+  await page.setViewportSize({ width: 390, height: 700 })
+  await expect.poll(() => inspector.evaluate(element => getComputedStyle(element).position)).toBe('static')
+  await inspector.scrollIntoViewIfNeeded()
+  const mobileBounds = await inspector.boundingBox()
+  expect(mobileBounds).not.toBeNull()
+  expect(mobileBounds!.x).toBeGreaterThanOrEqual(0)
+  expect(mobileBounds!.x + mobileBounds!.width).toBeLessThanOrEqual(390)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await productScroll.evaluate(element => { element.scrollTop = 0 })
   await panel.getByRole('option', { name: /MINISO-62609132/ }).click()
-  await panel.getByText('部分检查未完成，请查看具体原因并补查', { exact: true }).waitFor()
-  await panel.getByText('已完成的检查未发现问题，其余项目请补查', { exact: true }).waitFor()
-  await panel.getByText('查看未完成项的原因并补查', { exact: true }).waitFor()
+  await panel.getByText('已检内容未发现问题', { exact: true }).first().waitFor()
   expect(await panel.getByText(/检查结果将陆续|无法确认完整检测范围/).count()).toBe(0)
   await panel.getByText('不适用：本次未提交主图', { exact: true }).waitFor()
   expect(await panel.locator('summary').filter({ hasText: '商品信息' }).count()).toBe(0)
   expect(await panel.getByText(/已读取素材：|归属不明的零碎片段/).count()).toBe(0)
-  await panel.locator('summary').filter({ hasText: '其余 12 项未发现问题' }).click()
-  await panel.locator('summary').filter({ hasText: '1 项检查未完成' }).click()
+  await panel.locator('summary').filter({ hasText: '其余 13 项未发现问题' }).click()
   await panel.locator('summary').filter({ hasText: '表格核对依据' }).click()
   await panel.getByText('cm', { exact: true }).waitFor()
   expect(await panel.getByText(/标题未完整取得|SKU未完整取得/).count()).toBe(0)

@@ -127,7 +127,7 @@ it.each(['completed', 'running'] as const)('describes an incomplete local review
     expect(screen.getAllByText('检查结果将陆续显示，请按上方提示继续')).toHaveLength(2)
     expect(screen.queryByText('已检内容未发现问题，部分内容暂无法判定')).toBeNull()
     expect(screen.queryByText('请查看具体来源、原因和处理建议')).toBeNull()
-    expect(screen.queryByText('检测已执行，部分内容暂无法判定，具体原因见下方')).toBeNull()
+    expect(screen.queryByText('已检测，部分内容暂无法判定')).toBeNull()
   }
 })
 
@@ -138,7 +138,7 @@ it('names two affected check categories without treating three local failures as
   renderProduct({ ...product, retryable: true, findings: [typo, { ...typo, id: 'second-typo' }, logo] })
   expect(screen.getByText('2 类检查暂无法判定')).toBeTruthy()
   expect(screen.queryByText('2 项检查未完成')).toBeNull()
-  expect(screen.getByText('检测已执行，部分内容暂无法判定，具体原因见下方')).toBeTruthy()
+  expect(screen.getByText('已检测，部分内容暂无法判定')).toBeTruthy()
   expect(screen.getByText(`错别字 · ${product.assets[0]!.relativePath}：局部文字无法识别；处理建议：补充清晰的局部图片后重试`)).toBeTruthy()
   expect(screen.getByText(`Logo 版本与大小 · ${product.assets[0]!.relativePath}：标识区域无法定位；处理建议：补充完整图片后重试`)).toBeTruthy()
   expect(screen.getByRole('button', { name: '重试此商品的失败检查' })).toBeTruthy()

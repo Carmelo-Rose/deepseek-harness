@@ -409,6 +409,10 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
   const asset = product?.assets.find(item => item.id === finding?.evidence.assetId)
   const position = product !== undefined && finding !== undefined
     ? assetPosition(product, finding.evidence.assetId, t) ?? finding.evidence.location : undefined
+  const redundantWatermarkObservation = finding?.ruleId === 'person-ai-watermark' && (
+    finding.evidence.quote === '人物照片右下角清晰可见，未标注“AI生成”水印'
+    || finding.evidence.quote === '人物照片右下角“AI生成”水印无法确认'
+  )
   return <aside className={css.evidencePanel} aria-label={t('problemDetails')}>
     <header className={css.paneHeader}><h3>{t('problemDetails')}</h3></header>
     {view === undefined ? <p className={css.empty}>{t('noFilteredProducts')}</p>
@@ -418,7 +422,7 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
         <p className={css.evidenceSummary}>{t('findingSummary', { text: finding.summary })}</p>
         {position !== undefined && <p className={css.hint}>{t('evidencePosition', { position })}</p>}
         {asset?.kind !== 'image' && <div className={css.noImage}>{t('noImageEvidence')}</div>}
-        {finding.evidence.quote !== '' && <section className={css.evidenceText}><h4>{t('evidenceText')}</h4><blockquote>{finding.evidence.quote}</blockquote></section>}
+        {finding.evidence.quote !== '' && !redundantWatermarkObservation && <section className={css.evidenceText}><h4>{t('evidenceText')}</h4><blockquote>{finding.evidence.quote}</blockquote></section>}
         {(finding.evidence.related ?? []).map((related, index) => <section key={`${related.assetId}:${index}`} className={css.evidenceText}>
           <h4>{t('relatedEvidence')}</h4>
           {product?.assets.some(item => item.id === related.assetId && item.kind === 'image')
@@ -426,7 +430,7 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
             : <p>{related.location}</p>}
           {related.quote !== '' && <blockquote>{related.quote}</blockquote>}
         </section>)}
-        {finding.suggestion !== '' && <section className={css.evidenceText}><h4>{t('suggestion')}</h4><p>{t('suggestionLine', { text: finding.suggestion })}</p></section>}
+        {finding.suggestion !== '' && <section className={css.evidenceText}><h4>{t('suggestion')}</h4><p>{finding.suggestion}</p></section>}
       </>}
   </aside>
 }

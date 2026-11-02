@@ -9,20 +9,19 @@
   - tab "全部" [selected]
   - tab "要修改"
   - tab "待确认"
-  - tab "未检查"
+  - tab "暂无法判定"
 - tabpanel "全部":
   - heading "商品队列" [level=3]
   - text: 2/2 个商品
   - listbox "商品队列":
-    - option "A 3 处要改 · 4 处需确认" [selected]
-    - option "MINISO-62609132 部分内容未检测"
+    - option "A 4 处要改 · 3 处需确认" [selected]
+    - option "MINISO-62609132 已检内容未发现问题"
 - region "当前商品":
   - heading "A" [level=3]
-  - text: 3 处要改 · 4 处需确认
-  - paragraph: 部分检查未完成，请查看具体原因并补查
-  - strong: 未完成的检查与原因
+  - text: 4 处要改 · 3 处需确认
+  - paragraph: 已检测，部分内容暂无法判定
+  - strong: 无法判定的原因
   - list:
-    - listitem: A/主图/1.png：缺少图片识别记录
     - listitem: A/截图.png：缺少图片识别记录
     - listitem: 尚未确认对应的表格商品
   - complementary "问题详情":
@@ -30,34 +29,34 @@
     - paragraph: 检查项：他牌信息
     - text: 要改
     - paragraph: 结论：标题素材出现其他品牌NIKE
-    - paragraph: 来源位置：标题文字
-    - text: 这条结果没有图片证据
-    - heading "识别到的文字" [level=4]
+    - paragraph: 来源：标题文字
+    - text: 没有图片证据
+    - heading "证据" [level=4]
     - blockquote: NIKE
     - heading "建议" [level=4]
-    - paragraph: 改法：删除与本商品无关的其他品牌信息
+    - paragraph: 删除与本商品无关的其他品牌信息
   - listbox "问题列表":
     - group "必须修改":
-      - heading "必须修改 3" [level=4]
+      - heading "必须修改 4" [level=4]
       - list:
+        - listitem:
+          - option "人物照片右下角缺少AI生成水印 主图第 1 张"
         - listitem:
           - option "标题素材出现其他品牌NIKE 标题文字" [selected]
         - listitem:
-          - option "商品宣传含广告极限用语 标题文字"
+          - option "宣传含夸张或绝对化表述 标题文字"
         - listitem:
           - option "商品图文含日文 标题文字"
     - group "需人工确认":
-      - heading "需人工确认 4" [level=4]
+      - heading "需人工确认 3" [level=4]
       - list:
         - listitem:
-          - option "人物照片右下角AI水印待确认 主图第 1 张"
-        - listitem:
-          - option "人物照片右下角AI水印待确认 未分类第 1 张"
+          - option "主图Logo非标准购物袋样式待核 A/主图/2.png"
         - listitem:
           - option "页面尺寸是否含须不清楚，需人工确认；表格尺寸：55cm-60cm 标题文字"
         - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
-  - group: 8 项检查未完成
+  - group: 7 类检查暂无法判定
   - button "选择表格商品"
   - button "追问这个商品"
 
@@ -70,55 +69,52 @@
   - tab "全部" [selected]
   - tab "要修改"
   - tab "待确认"
-  - tab "未检查"
+  - tab "暂无法判定"
 - tabpanel "全部":
   - heading "商品队列" [level=3]
   - text: 2/2 个商品
   - listbox "商品队列":
-    - option "A 3 处要改 · 4 处需确认" [selected]
-    - option "MINISO-62609132 部分内容未检测"
+    - option "A 4 处要改 · 3 处需确认" [selected]
+    - option "MINISO-62609132 已检内容未发现问题"
 - region "当前商品":
   - heading "A" [level=3]
-  - text: 3 处要改 · 4 处需确认
-  - paragraph: 部分检查未完成，请查看具体原因并补查
-  - strong: 未完成的检查与原因
+  - text: 4 处要改 · 3 处需确认
+  - paragraph: 已检测，部分内容暂无法判定
+  - strong: 无法判定的原因
   - list:
-    - listitem: A/主图/1.png：缺少图片识别记录
     - listitem: A/截图.png：缺少图片识别记录
     - listitem: 尚未确认对应的表格商品
   - button "查看原图": 主图第 1 张
   - complementary "问题详情":
     - heading "问题详情" [level=3]
     - paragraph: 检查项：人物图（右下角 AI生成 水印）
-    - text: 需确认
-    - paragraph: 结论：人物照片右下角AI水印待确认
-    - paragraph: 来源位置：主图第 1 张
-    - heading "识别到的文字" [level=4]
-    - blockquote: 人物照片右下角“AI生成”水印无法确认
+    - text: 要改
+    - paragraph: 结论：人物照片右下角缺少AI生成水印
+    - paragraph: 来源：主图第 1 张
     - heading "建议" [level=4]
-    - paragraph: 改法：查看该照片右下角的“AI生成”
+    - paragraph: 在该照片右下角标注“AI生成”
   - listbox "问题列表":
     - group "必须修改":
-      - heading "必须修改 3" [level=4]
+      - heading "必须修改 4" [level=4]
       - list:
+        - listitem:
+          - option "人物照片右下角缺少AI生成水印 主图第 1 张" [selected]
         - listitem:
           - option "标题素材出现其他品牌NIKE 标题文字"
         - listitem:
-          - option "商品宣传含广告极限用语 标题文字"
+          - option "宣传含夸张或绝对化表述 标题文字"
         - listitem:
           - option "商品图文含日文 标题文字"
     - group "需人工确认":
-      - heading "需人工确认 4" [level=4]
+      - heading "需人工确认 3" [level=4]
       - list:
         - listitem:
-          - option "人物照片右下角AI水印待确认 主图第 1 张" [selected]
-        - listitem:
-          - option "人物照片右下角AI水印待确认 未分类第 1 张"
+          - option "主图Logo非标准购物袋样式待核 A/主图/2.png"
         - listitem:
           - option "页面尺寸是否含须不清楚，需人工确认；表格尺寸：55cm-60cm 标题文字"
         - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
-  - group: 8 项检查未完成
+  - group: 7 类检查暂无法判定
   - button "选择表格商品"
   - button "追问这个商品"
 
@@ -137,28 +133,23 @@
   - tab "全部" [selected]
   - tab "要修改"
   - tab "待确认"
-  - tab "未检查"
+  - tab "暂无法判定"
 - tabpanel "全部":
   - heading "商品队列" [level=3]
   - text: 2/2 个商品
   - listbox "商品队列":
-    - option "A 3 处要改 · 4 处需确认"
-    - option "MINISO-62609132 部分内容未检测" [selected]
+    - option "A 4 处要改 · 3 处需确认"
+    - option "MINISO-62609132 已检内容未发现问题" [selected]
 - region "当前商品":
   - heading "MINISO-62609132" [level=3]
-  - text: 部分内容未检测
-  - paragraph: 部分检查未完成，请查看具体原因并补查
-  - strong: 未完成的检查与原因
-  - list:
-    - listitem: Logo 版本与大小 · MINISO-62609132/主图/SKU1.png：Logo版本及大小检查未完成，证据无法核对，请补查
-  - button "补查此商品"
+  - text: 已检内容未发现问题
   - complementary "问题详情":
     - heading "问题详情" [level=3]
-    - paragraph: 查看未完成项的原因并补查
+    - paragraph: 已检内容未发现问题
   - listbox "问题列表":
-    - paragraph: 已完成的检查未发现问题，其余项目请补查
+    - paragraph: 已检内容未发现问题
   - group:
-    - text: 已检内容中，其余 12 项未发现问题
+    - text: 已检内容中，其余 13 项未发现问题
     - list:
       - listitem: 日文 已检内容未发现问题
       - listitem: 低俗宣传 / 代言人 已检内容未发现问题
@@ -167,6 +158,7 @@
       - listitem: 运营上架确认 已检内容未发现问题
       - listitem: 侵权 已检内容未发现问题
       - listitem: 他牌信息 已检内容未发现问题
+      - listitem: Logo 版本与大小 已检内容未发现问题
       - listitem: 第三方 IP 产品 Logo 已检内容未发现问题
       - listitem: 商品成分与尺寸（对照表格） 已检内容未发现问题
       - listitem: 夸张 / 绝对化用语 已检内容未发现问题
@@ -184,9 +176,5 @@
       - listitem: 运营可以上架 已勾选
   - list:
     - listitem: 主图 Logo（有 Logo、在左上角） 不适用：本次未提交主图
-  - group:
-    - text: 1 项检查未完成
-    - list:
-      - listitem: Logo 版本与大小 检查未完成
   - button "选择表格商品"
   - button "追问这个商品"
