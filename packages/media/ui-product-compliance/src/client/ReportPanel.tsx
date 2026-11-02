@@ -9,7 +9,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { imageAddress } from './report-resource.ts'
-import { assetPosition, checklist, coverageNotes, hasUncheckedMaterial, imageRecognition, isCurrentFinding, isLegacyReport, isRecordPlaceholder, productUrl, skippedBrandImages, sortProducts, type ChecklistResult } from './report-view.ts'
+import { assetPosition, checklist, coverageNotes, findingCopy, hasUncheckedMaterial, imageRecognition, isCurrentFinding, isLegacyReport, isRecordPlaceholder, productUrl, skippedBrandImages, sortProducts, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
 import { MasterPicker } from './MasterPicker.tsx'
 import css from './compliance.module.css'
@@ -375,7 +375,7 @@ function FindingGroup({ label, findings, view, selected, onSelect, start, total,
         const target = view.findings[next]
         if (target !== undefined) onSelect(target)
       }) }}>
-      <span className={css.findingSummary}>{finding.summary}</span>
+      <span className={css.findingSummary}>{findingCopy(finding, t).summary}</span>
       <span className={css.findingPosition}>{assetPosition(view.product, finding.evidence.assetId, t) ?? finding.evidence.location}</span>
     </button></li>)}
   </ul></section>
@@ -437,7 +437,7 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
       : finding === undefined ? <p className={css.empty}>{view.product.state === 'completed' ? t(view.unchecked ? 'incompleteChecksHint' : 'noFindings') : t('pendingResults')}</p> : <>
         <div className={css.evidenceHeading}><p>{t('detailRule', { rule: findingRowName(view.rows, finding, t) })}</p>
           <span className={css.badge} data-status={finding.status === 'issue' ? 'issue' : 'confirm'}>{t(finding.status === 'issue' ? 'statusFix' : 'statusConfirm')}</span></div>
-        <p className={css.evidenceSummary}>{t('findingSummary', { text: finding.summary })}</p>
+        <p className={css.evidenceSummary}>{t('findingSummary', { text: findingCopy(finding, t).summary })}</p>
         {position !== undefined && <p className={css.hint}>{t('evidencePosition', { position })}</p>}
         {asset?.kind !== 'image' && <div className={css.noImage}>{t('noImageEvidence')}</div>}
         {finding.evidence.quote !== '' && !redundantWatermarkObservation && <section className={css.evidenceText}><h4>{t('evidenceText')}</h4><blockquote>{finding.evidence.quote}</blockquote></section>}
@@ -448,7 +448,7 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
             : <p>{related.location}</p>}
           {related.quote !== '' && <blockquote>{related.quote}</blockquote>}
         </section>)}
-        {finding.suggestion !== '' && <section className={css.evidenceText}><h4>{t('suggestion')}</h4><p>{finding.suggestion}</p></section>}
+        {findingCopy(finding, t).suggestion !== '' && <section className={css.evidenceText}><h4>{t('suggestion')}</h4><p>{findingCopy(finding, t).suggestion}</p></section>}
       </>}
   </aside>
 }

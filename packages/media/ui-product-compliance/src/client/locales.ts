@@ -1,5 +1,7 @@
 /** Product inspection copy shared by intake, reports, and login controls. */
 export const zh = {
+  legacyAttribution: '不确定图片内容是否属于这个商品，请看一下', legacyAttributionAction: '请确认图片内容是否属于这个商品，再决定是否需要补充素材或重新检查',
+  legacyTypo: '图片中的“{text}”拼错了，应改为“{correction}”', legacyTypoAction: '请修改图片中的文字',
   imageProgress: '已识别 {done}/{total} 张图片', imageProgressPartial: '已识别 {done}/{total} 张图片，{count} 张待补查',
   retryImages: '重试未识别图片', remainingImages: '待补查图片', rowPartial: '已检内容未发现问题，待补查图片尚未纳入',
   verdictPartialImages: '已检 {done}/{total} 张，{count} 张待补查', recognitionRetryHint: '重试未识别图片，已完成的识别结果会保留',
@@ -112,6 +114,8 @@ export type ComplianceKey = keyof typeof zh
 
 /** English copy has the same typed keys as Chinese. */
 export const en: Record<ComplianceKey, string> = {
+  legacyAttribution: 'Check whether the image content belongs to this product', legacyAttributionAction: 'Confirm whether the content belongs to this product, then add material or check again if needed',
+  legacyTypo: 'The image says “{text}”; change it to “{correction}”', legacyTypoAction: 'Correct the text in the image',
   imageProgress: 'Recognized {done}/{total} images', imageProgressPartial: 'Recognized {done}/{total} images; {count} need another check',
   retryImages: 'Retry unrecognized images', remainingImages: 'Images needing another check', rowPartial: 'No issues in checked content; remaining images are not included',
   verdictPartialImages: '{done}/{total} images checked; {count} need another check', recognitionRetryHint: 'Retry unrecognized images; completed recognition results are kept',

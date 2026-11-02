@@ -302,3 +302,19 @@ export function skippedBrandImages(product: ComplianceProduct, t: TranslateNS<'p
   return product.assets.filter(asset => asset.part === 'detail' && asset.kind === 'image' && skipped.has(asset.id))
     .map(asset => assetPosition(product, asset.id, t)).filter((position): position is string => position !== undefined)
 }
+
+/** Make saved, older findings as clear as newly generated results.
+ * @param finding - saved inspection finding.
+ * @param t - report locale dictionary.
+ * @returns a readable summary and action without changing the saved finding.
+ */
+export function findingCopy(finding: ComplianceFinding, t: TranslateNS<'productCompliance'>): { summary: string; suggestion: string } {
+  if (finding.ruleId === 'source-coverage' && finding.summary === '商品内容归属未确认，已按图中文字和观察检查，请人工复核') {
+    return { summary: t('legacyAttribution'), suggestion: t('legacyAttributionAction') }
+  }
+  if (finding.ruleId === 'typo' && finding.summary === '图片文字疑似错别字' && finding.evidence.quote !== '') {
+    const correction = /^核对并改为“(.+)”$/u.exec(finding.suggestion)?.[1]
+    if (correction !== undefined) return { summary: t('legacyTypo', { text: finding.evidence.quote, correction }), suggestion: t('legacyTypoAction') }
+  }
+  return { summary: finding.summary, suggestion: finding.suggestion }
+}
