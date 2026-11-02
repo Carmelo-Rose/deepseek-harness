@@ -150,7 +150,7 @@ interface Bench {
 }
 
 /** Boot the real client entry after test-only services declare the conversation input slots. */
-async function loadComposition(): Promise<Bench> {
+async function loadComposition(toolFocus: string | null = null): Promise<Bench> {
   root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-ui-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
@@ -200,7 +200,7 @@ async function loadComposition(): Promise<Bench> {
         input: { for: () => ({ state: { getSnapshot: () => INPUT_STATE }, setDraft: draft, focus }) },
         toolFocus: {
           set: vi.fn(),
-          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+          storeFor: () => ({ getSnapshot: () => toolFocus, subscribe: () => () => undefined }),
         },
         composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
       })
@@ -262,8 +262,8 @@ afterEach(async () => {
 })
 
 describe('real Loader composition', () => {
-  it('fills the composer with only failed main sources and leaves submission to the user', async () => {
-    const { ctx, draft, focus, starts } = await loadComposition()
+  it.each([null, 'product-pipeline'])('fills only failed main sources without submitting when composer mode is %s', async (toolFocus) => {
+    const { ctx, draft, focus, starts } = await loadComposition(toolFocus)
     const registered = ctx.slots.entries('conversation.chat.node')
       .find(candidate => candidate.options.key === 'product-pipeline-result')
     if (registered?.inject === undefined) throw new Error('expected result card actions')

@@ -116,6 +116,12 @@ describe('product result card', () => {
 })
 
 describe('manual retry composer protection', () => {
+  it('fills the empty composer while the product-set mode remains active', () => {
+    const input = { setDraft: vi.fn(), focus: vi.fn() }
+    expect(prefillProductRetry({ draft: '', attachmentIds: [], phase: 'plain' }, 'product-pipeline', 'retry', input)).toBe('filled')
+    expect(input.setDraft).toHaveBeenCalledWith('retry')
+  })
+
   it('fills an empty composer without submitting a job', () => {
     const input = { setDraft: vi.fn(), focus: vi.fn() }
     expect(prefillProductRetry({ draft: '', attachmentIds: [], phase: 'plain' }, null, 'retry', input)).toBe('filled')

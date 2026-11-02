@@ -1,5 +1,6 @@
 /** Failed-source retries use the ordinary composer and preserve existing drafts. */
 import type { InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 
 /**
  * Fill an empty, unoccupied composer without submitting another product job.
@@ -15,7 +16,8 @@ export function prefillProductRetry(
   text: string,
   input: { readonly setDraft: (text: string) => void; readonly focus: () => void },
 ): 'filled' | 'occupied' {
-  if (state.draft.trim() !== '' || state.attachmentIds.length > 0 || state.phase !== 'plain' || toolFocus !== null) {
+  if (state.draft.trim() !== '' || state.attachmentIds.length > 0 || state.phase !== 'plain'
+    || (toolFocus !== null && toolFocus !== PRODUCT_PIPELINE_TOOL_ID)) {
     input.focus()
     return 'occupied'
   }
