@@ -31,6 +31,7 @@ export interface ComplianceMaterialGroup {
 /** A source selected for one batch. Host absolute paths are never accepted. */
 export type ComplianceSource =
   | { readonly kind: 'links'; readonly urls: readonly string[] }
+  | { readonly kind: 'report'; readonly reportId: ComplianceReportId }
   | { readonly kind: 'materials'; readonly files: readonly ComplianceUpload[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping; readonly groups?: readonly ComplianceMaterialGroup[] | undefined }
   | { readonly kind: 'session'; readonly attachmentIds: readonly AttachmentId[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping }
   | { readonly kind: 'drive'; readonly rootId: string; readonly relativePath: string; readonly grouping: ComplianceGrouping }

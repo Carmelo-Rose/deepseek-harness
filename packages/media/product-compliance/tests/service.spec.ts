@@ -131,6 +131,94 @@ function referenceProduct(code: string): ComplianceReport['products'][number] {
 }
 
 describe('product inspection service through the Loader', () => {
+  it('starts a fresh inspection from an owned report without replacing its original materials or findings', async () => {
+    const endpoint = await model()
+    const ctx = await context(await root(), endpoint.baseUrl)
+    const agent = await owner(ctx, 'repeat-report')
+    const image = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer()
+    const file = await ctx.attachments.saveFile({ data: image, name: 'original.png' })
+    const first = referenceProduct('62609132')
+    const asset: ComplianceAsset = { id: 'original-sku' as ComplianceAssetId, relativePath: 'A/主图/SKU1.png',
+      part: 'sku', kind: 'image', file, width: 1, height: 1, mediaType: 'image/png' }
+    const second = { ...referenceProduct('62609133'), id: 'second-product' as typeof first.id, name: '另一个商品' }
+    const original = storedReport(agent.session.id, { state: 'completed', products: [
+      { ...first, retryable: false, assets: [...first.assets, asset],
+        recognition: [{ key: 'old-recognition', assetId: asset.id, text: 'old text', observations: [], uncertain: false }] }, second,
+    ] })
+    await seedReports(ctx, [original])
+    const source = { kind: 'report' as const, reportId: original.id }
+    const prepared = await ctx.productCompliance.prepare(agent, { source }, signal())
+    expect(prepared.products.map(product => ({ name: product.name, assets: product.assets, coverage: product.coverage })))
+      .toEqual(original.products.map(product => ({ name: product.name, assets: product.assets, coverage: product.coverage })))
+    expect(prepared.products.every(product => product.state === 'queued' && product.findings.length === 0 && product.recognition === undefined)).toBe(true)
+    const started = await ctx.productCompliance.start(agent, { source }, signal())
+    expect(started.reportId).not.toBe(original.id)
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const repeated = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    expect(repeated.state).toBe('completed')
+    expect(repeated.products.map(product => ({ name: product.name, assets: product.assets })))
+      .toEqual(original.products.map(product => ({ name: product.name, assets: product.assets })))
+    expect(endpoint.requests.some(request => request.includes('商品素材识别器'))).toBe(true)
+    expect((await ctx.productCompliance.report(agent, { reportId: original.id })).products).toEqual(original.products)
+    const other = await owner(ctx, 'different-repeat-owner')
+    await expect(ctx.productCompliance.prepare(other, { source }, signal())).rejects.toThrow('unavailable in this Session')
+    expect(await ctx.productCompliance.list(other, {})).toEqual([])
+  })
+
+  it('requires the current inspection to stop before starting another from its report', async () => {
+    const endpoint = await model(true)
+    const ctx = await context(await root(), endpoint.baseUrl)
+    const agent = await owner(ctx, 'repeat-running-report')
+    const started = await ctx.productCompliance.start(agent, { source: textSource }, signal())
+    await endpoint.entered
+    await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'report', reportId: started.reportId } }, signal()))
+      .rejects.toThrow('Finish or cancel')
+  })
+
+  it('collects linked products again instead of reusing a previous page capture', async () => {
+    const ctx = await context(await root())
+    const agent = await owner(ctx, 'repeat-link-report')
+    const original = storedReport(agent.session.id, { state: 'completed', products: [
+      { ...referenceProduct('62609132'), sourceUrl: 'https://item.taobao.com/item.htm?id=12345' },
+    ] })
+    await seedReports(ctx, [original])
+    const prepared = await ctx.productCompliance.prepare(agent, { source: { kind: 'report', reportId: original.id } }, signal())
+    expect(prepared.products).toEqual([{ id: original.products[0]!.id, name: original.products[0]!.name,
+      sourceUrl: original.products[0]!.sourceUrl, state: 'queued', assets: [], findings: [], coverage: [] }])
+  })
+
+  it.each([
+    { limits: { maxProducts: 1 }, reason: 'Too many products' },
+    { limits: { maxFiles: 1 }, reason: 'Too many saved material files' },
+    { limits: { maxFileBytes: 1 }, reason: 'configured byte limits' },
+    { limits: { maxTotalBytes: 1 }, reason: 'configured byte limits' },
+  ])('applies current material limits when checking a saved report: $reason', async ({ limits, reason }) => {
+    const ctx = await context(await root(), undefined, [], { limits: { ...Config().limits, ...limits } })
+    const agent = await owner(ctx, 'limited-repeat-report')
+    const product = referenceProduct('62609132')
+    const original = storedReport(agent.session.id, { state: 'completed', products: [
+      { ...product, assets: product.assets.map(asset => ({ ...asset,
+        file: { attachmentId: 'saved-file' as NonNullable<ComplianceAsset['file']>['attachmentId'], name: 'parameters.txt', bytes: 2 } })) },
+      { ...product, id: 'second-product' as typeof product.id },
+    ] })
+    await seedReports(ctx, [original])
+    await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'report', reportId: original.id } }, signal()))
+      .rejects.toThrow(reason)
+  })
+
+  it.each(['copy', 'names'] as const)('bounds the combined saved-product %s when the text limit is lowered', async (field) => {
+    const ctx = await context(await root(), undefined, [], { limits: { ...Config().limits, maxTextCharacters: 100 } })
+    const agent = await owner(ctx, 'text-limited-repeat-report')
+    const product = referenceProduct('62609132')
+    const original = storedReport(agent.session.id, { state: 'completed', products: [1, 2].map(index => ({
+      ...product, id: `product-${index}` as typeof product.id, name: field === 'names' ? '帽'.repeat(60) : '帽',
+      assets: field === 'names' ? [] : product.assets.map(asset => ({ ...asset, texts: [{ text: '棉'.repeat(60), location: 'L1' }] })),
+    })) })
+    await seedReports(ctx, [original])
+    await expect(ctx.productCompliance.prepare(agent, { source: { kind: 'report', reportId: original.id } }, signal()))
+      .rejects.toThrow('configured text limit')
+  })
+
   it.each([{ unit: 'cm' as const, size: '55-60' }, { unit: 'mm' as const, size: '550-600' },
     { unit: 'm' as const, size: '0.55-0.6' }])('retains and applies the $unit unit for bare workbook dimensions', async ({ unit, size }) => {
     const endpoint = await model()
@@ -686,9 +774,9 @@ describe('inspection admission and retained evidence', () => {
     const ctx = await context(path, endpoint.baseUrl, [], { browserProfileDir: join(path, 'browser') })
     const agent = await owner(ctx)
     const gate = Promise.withResolvers<TaobaoCollection>()
-    const entered = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<undefined>()
     cleanup.push(async () => { gate.resolve(collected) })
-    vi.spyOn(TaobaoCollector.prototype, 'collect').mockImplementation(() => { entered.resolve(); return gate.promise })
+    vi.spyOn(TaobaoCollector.prototype, 'collect').mockImplementation(() => { entered.resolve(undefined); return gate.promise })
     vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
     vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
     const started = await ctx.productCompliance.start(agent, {

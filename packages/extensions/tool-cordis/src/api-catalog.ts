@@ -2666,9 +2666,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'prepare\') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>',
-        description: 'Resolve upload authority and show the exact product grouping without invoking a model.',
+        description: 'Resolve selected materials or an owned report without invoking a model.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'selected source and operator-confirmed section overrides.' }, { name: 'signal', description: 'caller cancellation.' }],
-        returns: 'normalized products with explicit uninspected files.',
+        returns: 'uninspected products retaining material paths and grouping; saved links require fresh collection.',
       },
       {
         signature: '@Remote(\'start\') async start(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<ComplianceStarted>',
@@ -3761,6 +3761,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the latest folded title from one live or replayed session.',
         parameters: [{ name: 'session', description: 'session whose log is the title source of truth.' }],
         returns: 'latest title snapshot, or `undefined` before eligible input.',
+      },
+      {
+        signature: 'suggestFirst(session: Session, title: string, provider: SessionTitleProviderId): SessionTitleSnapshot | undefined',
+        description: 'Accept a feature-provided title for a session\'s first human message.',
+        parameters: [{ name: 'session', description: 'live session receiving the title.' }, { name: 'title', description: 'proposed title, normalized using the configured limit.' }, { name: 'provider', description: 'feature supplying the title.' }],
+        returns: 'accepted snapshot, or undefined when the session already has a user title or another prompt.',
       },
       {
         signature: 'rename(session: Session, title: string): SessionTitleSnapshot',
@@ -6681,7 +6687,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceSource',
-    declaration: 'export type ComplianceSource = {\n    readonly kind: \'links\';\n    readonly urls: readonly string[];\n} | {\n    readonly kind: \'materials\';\n    readonly files: readonly ComplianceUpload[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n    readonly groups?: readonly ComplianceMaterialGroup[] | undefined;\n} | {\n    readonly kind: \'session\';\n    readonly attachmentIds: readonly AttachmentId[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n} | {\n    readonly kind: \'drive\';\n    readonly rootId: string;\n    readonly relativePath: string;\n    readonly grouping: ComplianceGrouping;\n};',
+    declaration: 'export type ComplianceSource = {\n    readonly kind: \'links\';\n    readonly urls: readonly string[];\n} | {\n    readonly kind: \'report\';\n    readonly reportId: ComplianceReportId;\n} | {\n    readonly kind: \'materials\';\n    readonly files: readonly ComplianceUpload[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n    readonly groups?: readonly ComplianceMaterialGroup[] | undefined;\n} | {\n    readonly kind: \'session\';\n    readonly attachmentIds: readonly AttachmentId[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n} | {\n    readonly kind: \'drive\';\n    readonly rootId: string;\n    readonly relativePath: string;\n    readonly grouping: ComplianceGrouping;\n};',
   },
   {
     name: 'ComplianceStarted',

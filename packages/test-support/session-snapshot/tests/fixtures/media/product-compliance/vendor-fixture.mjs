@@ -30,7 +30,7 @@ export function apply(ctx) {
   // The scripted job wait starts after the producer has published its running state.
   ctx.on('agent/pre-step', async ({ agent, step }, next) => {
     if (step === 2 && submittedSession === agent.session.id) await productRunning
-    if (step === 4 && submittedSession === agent.session.id) {
+    if ((step === 4 || step === 7) && submittedSession === agent.session.id) {
       const report = await ctx.productCompliance.report(agent, { reportId: submittedReport })
       const folder = report.products.find(product => product.name === 'MINISO-62609132')
       if (folder?.state !== 'completed' || folder.masterRecord?.code !== '62609132' || folder.masterRecord?.size !== '55-60'
@@ -236,8 +236,8 @@ export function apply(ctx) {
         server.closeAllConnections()
       })
       if (!inspectedFolder) throw new Error('folder report validation did not run')
-      if (classification !== 1 || recognition !== 4 || assessment !== 2 || watermarkReview !== 2 || textReview !== 1 || promotionReview !== 1) {
-        throw new Error(`expected classification/recognition/assessment/watermark/text/promotion counts 1/4/2/2/1/1, received ${classification}/${recognition}/${assessment}/${watermarkReview}/${textReview}/${promotionReview}`)
+      if (classification !== 2 || recognition !== 8 || assessment !== 4 || watermarkReview !== 4 || textReview !== 2 || promotionReview !== 2) {
+        throw new Error(`expected classification/recognition/assessment/watermark/text/promotion counts 2/8/4/4/2/2, received ${classification}/${recognition}/${assessment}/${watermarkReview}/${textReview}/${promotionReview}`)
       }
     }
   }, 'productComplianceSnapshot.externalVision')

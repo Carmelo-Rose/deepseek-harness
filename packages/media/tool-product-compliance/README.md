@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Ask the conversation agent to inspect product links, selected source folders, pasted copy or its own Session attachments. The check tool returns a background task and report identity. Follow-up questions read the retained report; they do not repeat detection. Findings distinguish visible issues from uncertainty, missing evidence and unchecked material.
+Ask the conversation agent to inspect product links, selected source folders, pasted copy or its own Session attachments, or to recheck a saved batch from its retained originals. The check tool returns a background task and a new report identity. Follow-up questions read retained reports without repeating detection. Findings distinguish visible issues from uncertainty, missing evidence and unchecked material.
 
 ## Table of Contents
 
@@ -23,11 +23,11 @@ Ask the conversation agent to inspect product links, selected source folders, pa
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount `@deepseek-ai/dsh-tool-product-compliance` beside the [inspection service](../product-compliance/README.md), tools and jobs in the [optional Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml). `product_compliance_check` accepts one source: `urls`, a configured `rootId` plus `relativePath`, or `text` and owned `attachmentIds`. `urls` are exact Taobao or Tmall product links, or one Pinduoduo merchant goods_detail link on `mms.pinduoduo.com`. `product_compliance_report` reads an exact `reportId`, optionally narrowed by `productId` or `ruleId`.
+Mount `@deepseek-ai/dsh-tool-product-compliance` beside the [inspection service](../product-compliance/README.md), tools and jobs in the [optional Web overlay](../../../apps/cli/config/examples/product-compliance.cordis.yml). `product_compliance_check` accepts one source: a saved `reportId`, `urls`, a configured `rootId` plus `relativePath`, or `text` and owned `attachmentIds`. `urls` are exact Taobao or Tmall product links, or one Pinduoduo merchant goods_detail link on `mms.pinduoduo.com`. A recheck preserves the saved originals, names and grouping; links are collected again. It cannot override `name` or `grouping`. For new Session material, use the complete attachment identifier with its provider prefix, never a shortened image placeholder. `product_compliance_report({})` lists this Session's saved reports newest first. Supplying `reportId` reads one report, optionally narrowed by `productId` or `ruleId`; those filters require `reportId`.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `maxReportBytes` | `32768` | Complete UTF-8 report projection budget, including omission metadata. |
+| `maxReportBytes` | `32768` | Complete UTF-8 report or discovery projection budget, including omission metadata. |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -53,7 +53,7 @@ The executor requires an owning Agent and delegates to the same service used by 
 
 #### What the model sees
 
-The generated [inspection tool schemas](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-compliance) describe submission, Session attachment ownership and read-only follow-up queries. Missing business records and unchecked material must not be described as a pass.
+The generated [inspection tool schemas](../../../docs/tool-catalog.md#deepseek-aidsh-tool-product-compliance) describe new submissions, saved-batch rechecks, complete Session attachment identifiers and read-only queries. When a user requests another check without naming a report, the agent first discovers its `reportId` through `product_compliance_report({})`, then calls `product_compliance_check({ reportId })`. Missing business records and unchecked material must not be described as a pass.
 
 #### Token effect
 
@@ -67,7 +67,7 @@ Schemas remain stable until the plugin or their definitions change.
 
 #### What the model sees
 
-`product_compliance_check` returns report and job ids, tells the agent that progress and results appear as a report card in the conversation, and asks it to say in one sentence that checking started without promising to repeat the report or waiting for a completion notice. Completion updates the report card without waking the conversation model. When a batch pauses for Taobao sign-in, the operator continues in the report. A Pinduoduo merchant link uses the same tool; its evidence is the phone-preview images above 产品参数, and a login wall that refresh does not clear fails the product instead of opening the Taobao sign-in window. `product_compliance_report` answers user-requested follow-ups with bounded JSON containing product coverage and findings; truncation includes the next query action. Neither tool exposes browser-control methods or login input.
+`product_compliance_check` returns report and job ids, tells the agent that progress and results appear as a report card in the conversation, and asks it to say in one sentence that checking started without promising to repeat the report or waiting for a completion notice. Completion updates the report card without waking the conversation model. When a batch pauses for Taobao sign-in, the operator continues in the report. A Pinduoduo merchant link uses the same tool; its evidence is the phone-preview images above 产品参数, and a login wall that refresh does not clear fails the product instead of opening the Taobao sign-in window. Without `reportId`, `product_compliance_report` returns bounded JSON containing report identities, states and available product, issue, confirmation and unchecked counts; names, highlights and evidence stay in the saved reports. With `reportId`, it returns product coverage and findings. Both query modes mark truncation and identify the next action. Neither tool exposes browser-control methods or login input.
 
 #### Token effect
 

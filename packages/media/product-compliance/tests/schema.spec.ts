@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { complianceAssetSchema, complianceQuerySchema, complianceReportSchema, complianceStartSchema } from '../src/schema.ts'
 
 describe('compliance wire and durable parsing', () => {
+  it('accepts an exact report source without accepting material or grouping overrides', () => {
+    const source = { kind: 'report', reportId: '07e95adc-6199-4ff8-8548-690058d7515f' }
+    expect(complianceStartSchema.parse({ source }).source).toEqual(source)
+    for (const invalid of [{ source: { ...source, reportId: 'bad-id' } },
+      { source: { ...source, attachmentIds: ['file'] } }, { source: { ...source, grouping: 'single' } },
+      { source, partOverrides: [{ relativePath: 'main.png', part: 'detail' }] }]) {
+      expect(complianceStartSchema.safeParse(invalid).success).toBe(false)
+    }
+  })
+
   it('accepts only nonempty explicit groups with group-owned names and copy', () => {
     const source = { kind: 'materials', grouping: 'single', files: [], groups: [{ name: '棉帽', paths: [], text: '商品文案' }] }
     expect(complianceStartSchema.safeParse({ source }).success).toBe(true)

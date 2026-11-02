@@ -303,11 +303,11 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Resolve upload authority and show the exact product grouping without invoking a model.
+   * Resolve selected materials or an owned report without invoking a model.
    * @param agent - receiving Agent.
    * @param request - selected source and operator-confirmed section overrides.
    * @param signal - caller cancellation.
-   * @returns normalized products with explicit uninspected files.
+   * @returns uninspected products retaining material paths and grouping; saved links require fresh collection.
    */
   @Remote('prepare')
   async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }> {
@@ -330,6 +330,29 @@ export class ProductCompliance extends TypertRemoteService {
       return { products: urls.map((url, index) => ({
         id: `product-${index + 1}` as ComplianceProductId, name: `商品 ${index + 1}`, sourceUrl: url,
         state: 'queued', assets: [], findings: [], coverage: [],
+      })) }
+    }
+    if (source.kind === 'report') {
+      const report = await this.ownedReport(agent, source.reportId)
+      if (report.state === 'running' || report.state === 'awaiting-user') {
+        throw invalid('Finish or cancel the current inspection before checking its report again')
+      }
+      if (report.products.length > limits.maxProducts) throw invalid('Too many products in the saved report')
+      const assets = report.products.flatMap(product => product.sourceUrl === undefined ? product.assets : [])
+      if (assets.length > limits.maxFiles) throw invalid('Too many saved material files')
+      if (assets.some(asset => (asset.file?.bytes ?? 0) > limits.maxFileBytes)
+        || assets.reduce((total, asset) => total + (asset.file?.bytes ?? 0), 0) > limits.maxTotalBytes) {
+        throw invalid('Saved material exceeds the configured byte limits')
+      }
+      if (report.products.reduce((total, product) => total + product.name.length, 0) > limits.maxTextCharacters
+        || assets.reduce((total, asset) => total + (asset.texts ?? [])
+          .reduce((sum, item) => sum + item.text.length, 0), 0) > limits.maxTextCharacters) {
+        throw invalid('Saved material exceeds the configured text limit')
+      }
+      return { products: report.products.map(product => ({
+        id: product.id, name: product.name, state: 'queued', findings: [],
+        ...(product.sourceUrl === undefined ? { assets: product.assets, coverage: product.coverage }
+          : { sourceUrl: product.sourceUrl, assets: [], coverage: [] }),
       })) }
     }
     let files: ComplianceMaterialFile[]
