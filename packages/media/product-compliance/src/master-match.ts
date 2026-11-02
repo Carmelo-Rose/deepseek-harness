@@ -18,8 +18,6 @@ export interface MasterProductInput {
   readonly size: readonly MasterValue[]
   /** Unit used only when the workbook dimension omits a unit. Explicit units take precedence. */
   readonly sizeDefaultUnit: 'mm' | 'cm' | 'm'
-  /** The page dimension is confirmed to use the workbook's non-fringe measurement. */
-  readonly sizeBasis?: 'without-fringe' | 'uncertain'
   readonly selectedRow?: number
   /** True only when there is specific evidence that the matched row is a different product. */
   readonly identityConflict?: boolean
@@ -29,7 +27,7 @@ export interface MasterProductInput {
 export interface MasterComparison {
   readonly status: 'match' | 'mismatch' | 'uncertain'
   /** Why this field cannot be confirmed, absent when a comparison is decisive. */
-  readonly reason?: 'missing-workbook-value' | 'missing-page-value' | 'conflicting-page-values' | 'unsupported-value' | 'size-basis-unknown'
+  readonly reason?: 'missing-workbook-value' | 'missing-page-value' | 'conflicting-page-values' | 'unsupported-value'
   readonly expected: string
   readonly evidence: readonly MasterValue[]
 }
@@ -130,7 +128,7 @@ function unitMultiplier(unit: string): number {
 }
 
 function dimension(value: string, defaultUnit: MasterProductInput['sizeDefaultUnit'] | undefined): Dimension | undefined {
-  const raw = comparable(value)
+  const raw = comparable(value).replace(/\(不?含须\)|不?含须/gu, '')
   const match = /^(\d+(?:\.\d+)?)(mm|cm|m)?([×x*\-–—~～至])(\d+(?:\.\d+)?)(mm|cm|m)?$/iu.exec(raw)
   if (match === null) return undefined
   const leftUnit = match[2] ?? match[5] ?? defaultUnit
@@ -165,14 +163,13 @@ function codeStatus(expected: string, evidence: readonly MasterValue[]): MasterC
 }
 
 function comparison(
-  status: MasterComparison['status'], expected: string, evidence: readonly MasterValue[], sizeBasisUnknown = false,
+  status: MasterComparison['status'], expected: string, evidence: readonly MasterValue[],
 ): MasterComparison {
   if (status !== 'uncertain') return { status, expected, evidence }
   const normalized = expected.trim()
   const reason: NonNullable<MasterComparison['reason']> = !normalized || normalized === '/' ? 'missing-workbook-value'
     : evidence.length === 0 ? 'missing-page-value'
-      : sizeBasisUnknown ? 'size-basis-unknown'
-        : new Set(evidence.map(item => comparable(item.value))).size > 1 ? 'conflicting-page-values' : 'unsupported-value'
+      : new Set(evidence.map(item => comparable(item.value))).size > 1 ? 'conflicting-page-values' : 'unsupported-value'
   return { status, expected, evidence, reason }
 }
 
@@ -206,8 +203,7 @@ export function matchMasterProduct(rows: readonly MasterWorkbookRow[], input: Ma
     status: 'matched', row,
     code: comparison(codeStatus(row.code, input.codes), row.code, input.codes),
     composition: comparison(compositionStatus(row.composition, input.composition), row.composition, input.composition),
-    size: comparison(input.sizeBasis === 'without-fringe' ? sizeStatus(row.size, input.size, input.sizeDefaultUnit) : 'uncertain',
-      row.size, input.size, input.sizeBasis !== 'without-fringe'),
+    size: comparison(sizeStatus(row.size, input.size, input.sizeDefaultUnit), row.size, input.size),
     approval: row.approval,
   }
 }

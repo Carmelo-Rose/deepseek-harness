@@ -12,7 +12,6 @@ export interface MasterEvaluationOptions {
   readonly sizeDefaultUnit: 'mm' | 'cm' | 'm'
   readonly selectedRow?: number
   readonly identityConflict?: boolean
-  readonly sizeBasis?: 'without-fringe' | 'uncertain'
 }
 
 /** Workbook reconciliation findings and the row-selection result. */
@@ -26,12 +25,11 @@ interface PageValues {
   readonly names: MasterValue[]
   readonly composition: MasterValue[]
   readonly size: MasterValue[]
-  readonly sizeWithoutFringe: boolean[]
 }
 
 type ProductForEvaluation = Pick<ComplianceProduct, 'name' | 'sourceUrl' | 'assets' | 'recognition'>
 
-const labelOnlyPattern = /^\s*(商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不含须[）)])?\s*[:：]?\s*$/u
+const labelOnlyPattern = /^\s*(商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不?含须[）)])?\s*[:：]?\s*$/u
 const componentPattern = /^\s*[\p{Script=Han}A-Za-z]{1,12}\s*[:：]?\s*\d+(?:\.\d+)?\s*%/u
 const fibreLinePattern = /^\s*\d+(?:\.\d+)?\s*%\s*[\p{Script=Han}A-Za-z]/u
 
@@ -39,7 +37,7 @@ function valuesFromText(text: string, asset: ComplianceAsset, location: string, 
   const lines = [...text.matchAll(/[^\r\n]+/gu)]
   for (const [index, line] of lines.entries()) {
     const inlinePattern =
-      /^\s*(商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不含须[）)])?(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)(.{1,120}?)\s*$/u
+      /^\s*(商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)(?:[ \t\u3000]*[（(]不?含须[）)])?(?:[ \t\u3000]*[:：][ \t\u3000]*|[ \t\u3000]+)(.{1,120}?)\s*$/u
     const inline = inlinePattern.exec(line[0])
     const labelOnly = inline === null ? labelOnlyPattern.exec(line[0]) : null
     let label = inline?.[1]
@@ -72,20 +70,13 @@ function valuesFromText(text: string, asset: ComplianceAsset, location: string, 
         end++
       }
     }
-    if ((label === '商品尺寸' || label === '尺寸') && quote.includes('不含须')) {
-      value = value.replace(/[（(]\s*不含须\s*[）)]/gu, '').replace(/不含须/gu, '').trim()
-      if (value === '') continue
-    }
     if (/[；;]\s*(?:商品编码|商品货号|商品名称|商品材质|成分|商品尺寸|尺寸)\s*[:：]/u.test(value)) continue
     if ((label === '商品编码' || label === '商品货号') && !/^(?:MINISO-)?[a-z0-9][a-z0-9-]{1,79}$/iu.test(value)) continue
     const entry: MasterValue = { value, quote, assetId: asset.id, location, ...(box === undefined ? {} : { box }) }
     if (label === '商品编码' || label === '商品货号') output.codes.push(entry)
     else if (label === '商品名称') output.names.push(entry)
     else if (label === '商品材质' || label === '成分') output.composition.push(entry)
-    else {
-      output.size.push(entry)
-      output.sizeWithoutFringe.push(quote.includes('不含须'))
-    }
+    else output.size.push(entry)
   }
 }
 
@@ -175,7 +166,7 @@ function imageValues(observations: readonly TextObservation[], asset: Compliance
 }
 
 function pageValues(product: ProductForEvaluation): PageValues {
-  const output: PageValues = { codes: [], names: [], composition: [], size: [], sizeWithoutFringe: [] }
+  const output: PageValues = { codes: [], names: [], composition: [], size: [] }
   for (const asset of product.assets) {
     if (asset.part === 'unclassified' || asset.unavailableReason !== undefined) continue
     if (asset.kind === 'text') {
@@ -188,16 +179,6 @@ function pageValues(product: ProductForEvaluation): PageValues {
     }
   }
   return output
-}
-
-function capWithoutFringe(product: ProductForEvaluation, names: readonly string[]): boolean {
-  if (!names.every(name => distinctCategory(name) === '帽')) return false
-  const context = [...names,
-    ...product.assets.flatMap(asset => asset.kind === 'text' ? (asset.texts ?? []).map(item => item.text) : []),
-    ...(product.recognition ?? []).flatMap(result => result.observations
-      .filter(item => item.scope === 'product').map(item => item.description)),
-  ].join('\n')
-  return !/(?:流苏|穗须|穗边)/u.test(context)
 }
 
 function distinctCategory(name: string): string | undefined {
@@ -280,7 +261,6 @@ function fieldFinding(ruleId: string, label: string, workbookLabel: string, colu
     'missing-page-value': `页面未读取到${label}，需人工确认`,
     'conflicting-page-values': `页面${label}不唯一，需人工确认`,
     'unsupported-value': `${label}无法可靠对照，需人工确认`,
-    'size-basis-unknown': '页面尺寸是否含须不清楚，需人工确认',
   }
   const expected = field.expected.trim()
   const reference = expected === '' ? '未填写' : field.expected
@@ -295,7 +275,7 @@ function fieldFinding(ruleId: string, label: string, workbookLabel: string, colu
  * Reconcile labelled product evidence against a single workbook snapshot.
  * @param product - submitted materials and their retained recognition results.
  * @param snapshot - the current workbook snapshot, or absence when it could not be read.
- * @param options - explicit operator selection and verified dimension context.
+ * @param options - explicit operator selection and workbook dimension unit.
  * @returns traceable findings and the matching outcome.
  */
 export function evaluateMasterProduct(product: ProductForEvaluation, snapshot: MasterWorkbookSnapshot | undefined,
@@ -307,9 +287,7 @@ export function evaluateMasterProduct(product: ProductForEvaluation, snapshot: M
   const names = [...new Set([...extracted.names.map(item => item.value), ...titles,
     ...(product.sourceUrl === undefined ? [] : [product.name])])]
   if (names.length === 0) names.push(product.name)
-  const comparableSize = extracted.size.length > 0 && (extracted.sizeWithoutFringe.every(Boolean) || capWithoutFringe(product, names))
-  const sizeBasis = options.sizeBasis ?? (comparableSize ? 'without-fringe' : 'uncertain')
-  const input = { ...extracted, ...options, sizeBasis }
+  const input = { ...extracted, ...options }
   let match = matchMasterProduct(snapshot.rows, input)
   const workbookName = match.status === 'matched' ? match.row.name : undefined
   if (workbookName !== undefined && options.selectedRow === undefined && names.some(name => categoriesConflict(name, workbookName))) {

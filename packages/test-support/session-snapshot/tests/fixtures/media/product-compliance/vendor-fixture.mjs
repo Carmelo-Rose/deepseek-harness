@@ -20,16 +20,19 @@ export function apply(ctx) {
   let submittedReport
   let inspectedFolder = false
   let running
-  const productRunning = new Promise(resolve => { running = resolve })
+  let productRunning = new Promise(resolve => { running = resolve })
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'productCompliance/report-published') return
+    if (submittedReport !== undefined && submittedReport !== event.data.reportId) {
+      productRunning = new Promise(resolve => { running = resolve })
+    }
     submittedSession = session.id
     submittedReport = event.data.reportId
     if (event.data.items?.some(item => item.state === 'running')) running()
   })
-  // The scripted job wait starts after the producer has published its running state.
+  // Each scripted job wait starts after its producer has published the running state.
   ctx.on('agent/pre-step', async ({ agent, step }, next) => {
-    if (step === 2 && submittedSession === agent.session.id) await productRunning
+    if ((step === 2 || step === 6) && submittedSession === agent.session.id) await productRunning
     if ((step === 4 || step === 7) && submittedSession === agent.session.id) {
       const report = await ctx.productCompliance.report(agent, { reportId: submittedReport })
       const folder = report.products.find(product => product.name === 'MINISO-62609132')
