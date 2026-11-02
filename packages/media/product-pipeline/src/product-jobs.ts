@@ -30,6 +30,7 @@ const cloudConfigSchema = z.object({
   failedTaskRetryDelayMs: z.number().int().nonnegative().optional(),
   referenceMaxEdge: z.number().int().positive(), referenceJpegQuality: z.number().int().min(1).max(100),
   sourceVisionMaxTokens: z.number().int().positive(), classificationVersion: z.string(),
+  skuVisionMaxTokens: z.number().int().positive().optional(), skuVisionMaxImages: z.number().int().positive().optional(),
   classifier: z.object({ enabled: z.boolean(), baseUrl: z.string(), model: z.string(), apiKeyEnv: z.string(),
     minConfidence: z.number(), timeoutMs: z.number().int().positive(), disableThinking: z.boolean().optional() }).strict(),
 }).strict()
@@ -40,6 +41,14 @@ const settledSchema = z.object({
   branches: z.array(z.object({ branch: z.enum(['main', 'sku', 'images']),
     status: z.enum(['succeeded', 'failed', 'not-selected']), failedSources: z.array(z.string()).readonly() }).strict()).readonly(),
   publishedFiles: z.array(z.string()).readonly(), error: z.string().nullable(),
+  main: z.object({
+    planned: z.number().int().nonnegative(), completed: z.number().int().nonnegative(),
+    failed: z.array(z.object({
+      stem: z.string(), name: z.string(), attempts: z.number().int().nonnegative().nullable(),
+      reasonCode: z.enum(['source-changed', 'selection-required', 'detail-source', 'submission-outcome-unknown', 'generation-failed', 'checkpoint-invalid']),
+      reason: z.string(), retryable: z.boolean(),
+    }).strict()).readonly(),
+  }).strict().optional(),
 }).strict()
 
 const mainPlanSchema = z.object({

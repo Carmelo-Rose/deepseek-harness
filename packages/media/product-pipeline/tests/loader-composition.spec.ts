@@ -5,22 +5,14 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
-import Include from '@deepseek-ai/cordis-plugin-include'
-import * as Storage from '@deepseek-ai/dsh-storage'
-import * as StorageJson from '@deepseek-ai/dsh-storage-json'
-import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
-import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
-import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
-import SessionStore from '@deepseek-ai/dsh-session'
-import ProductPipeline from '../src/index.ts'
+import type { Context } from '@deepseek-ai/cordis'
+import type ProductPipeline from '../src/index.ts'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { bootProductJobs } from './fixtures/storage-composition.ts'
 import { WHITE_FIELD_MAIN_PARAMS } from '../src/main.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
 import sharp from 'sharp'
-import { writeFile } from 'node:fs/promises'
 
 let root: string | undefined
 let context: Context | undefined
@@ -36,6 +28,7 @@ function requestUrl(input: RequestInfo | URL): string {
 afterEach(async () => {
   globalThis.fetch = originalFetch
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   if (originalToken === undefined) delete process.env.TOOLBOX_TOKEN
   else process.env.TOOLBOX_TOKEN = originalToken
   await context?.fiber.dispose()
@@ -58,7 +51,6 @@ describe('product-pipeline Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-loader-'))
     const sourceRoot = join(root, 'source')
     const detailRoot = join(root, 'detail')
-    const dshHome = join(root, 'home')
     const originals = join(sourceRoot, 'sku-1', '原图')
     await mkdir(originals, { recursive: true })
     const product = await sharp({
@@ -101,6 +93,11 @@ describe('product-pipeline Loader composition', () => {
     let whitefieldV1Cutouts = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = requestUrl(input)
+      if (url.endsWith('/chat/completions')) return Response.json({ choices: [{ message: { content: JSON.stringify({
+        groups: [{ representativeStem: 'cap2_slot2', memberStems: Array.from({ length: 6 }, (_, index) => `cap${index + 1}_slot${index + 1}`),
+          label: 'Dark plain product', evidence: 'Same article and plain material across all six views', confidence: 0.99 }],
+        nonIdentifying: [], excludedDetails: [], unresolved: [],
+      }) } }] })
       if (url.includes('whitefield-v1')) whitefieldV1Cutouts += 1
       if (url.includes('/files/raw')) return Response.json({ file_id: `file-${jobs}` })
       if (url.endsWith('/jobs') && init?.method === 'POST') {
@@ -163,64 +160,20 @@ describe('product-pipeline Loader composition', () => {
     }))
 
     process.env.TOOLBOX_TOKEN = 't'
-    const configPath = join(root, 'cordis.yml')
-    await writeFile(configPath, [
-      '- name: \'@deepseek-ai/dsh-attachment-local\'',
-      '  config:',
-      `    dshHome: ${JSON.stringify(dshHome)}`,
-      '- name: \'@deepseek-ai/dsh-image-generation\'',
-      '  config:',
-      '    baseUrl: http://image.example',
-      '    apiKey: test-key',
-      '    pollIntervalMs: 0',
-      '    timeoutMs: 60000',
-      '- name: \'@deepseek-ai/dsh-session\'',
-      '- name: \'@deepseek-ai/dsh-storage\'',
-      '- name: \'@deepseek-ai/dsh-storage-json\'',
-      '  config:',
-      `    root: ${JSON.stringify(join(root, 'storage'))}`,
-      '- name: \'@deepseek-ai/dsh-storage-domain\'',
-      '  config:',
-      '    backend: json',
-      '- name: \'@deepseek-ai/dsh-product-pipeline\'',
-      '  config:',
-      `    sourceRoot: ${JSON.stringify(sourceRoot)}`,
-      `    detailRoot: ${JSON.stringify(detailRoot)}`,
-      '    comfyUrl: http://comfy.example',
-      '    gatewayUrl: http://gw.example',
-      '    paidSlotConcurrency: 4',
-      '',
-    ].join('\n'))
+    vi.stubEnv('DSH_TEST_CLOUD_IMAGE_API_KEY', 'test-image-key')
+    vi.stubEnv('DSH_TEST_SKU_VISION_KEY', 'test-vision-key')
+    const ctx = await bootProductJobs(root, { sourceRoot, detailRoot, comfyUrl: 'http://comfy.example',
+      gatewayUrl: 'http://gw.example', paidSlotConcurrency: 4, angleVisionEnabled: true,
+      angleVisionBaseUrl: 'http://vision.example', angleVisionApiKeyEnv: 'DSH_TEST_SKU_VISION_KEY',
+    }, false)
+    context = ctx
+    const owner = (await ctx.agents.create({ sessionId: SessionId('product-loader-owner'),
+      agentOptions: { provider: 'product-test', model: 'idle' },
+    })).agent
+    const run = (request: Parameters<ProductPipeline['run']>[0]) =>
+      ctx.agents.withInitiator(owner, () => ctx.productPipeline.run(request))
 
-    context = new Context()
-    context.baseUrl = pathToFileURL(root).href + '/'
-    await context.plugin(Loader)
-    const modules = new Map<string, unknown>([
-      ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
-      ['@deepseek-ai/dsh-image-generation', ImageGenerationService],
-      ['@deepseek-ai/dsh-session', SessionStore],
-      ['@deepseek-ai/dsh-storage', Storage],
-      ['@deepseek-ai/dsh-storage-json', StorageJson],
-      ['@deepseek-ai/dsh-storage-domain', StorageDomain],
-      ['@deepseek-ai/dsh-product-pipeline', ProductPipeline],
-    ])
-    // A composition test has no Node internal loader to install as `loader.internal`,
-    // so the include resolves row specifiers through the source-plane map.
-    context.loader.builtins.include = class SourcePlaneInclude extends Include {
-      override import(name: string, getOuterStack?: () => string[]): unknown {
-        if (name.startsWith('.') || name.startsWith('cordis:')) return super.import(name, getOuterStack)
-        const resolved = modules.get(name)
-        if (resolved === undefined) throw new Error(`unexpected Loader import: ${name}`)
-        return resolved
-      }
-    }
-    await context.loader.create({
-      name: 'cordis:include',
-      config: { path: pathToFileURL(configPath).href },
-    })
-    await context.loader.await()
-
-    const result = await context.productPipeline.run({
+    const result = await run({
       mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId,
@@ -262,33 +215,33 @@ describe('product-pipeline Loader composition', () => {
     if (workflowId === 'hat-heart-u-v2') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_02.jpg')).metadata())
         .resolves.toMatchObject({ width: 790, height: 681 })
-      const cleared = await context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+      const cleared = await run({ relativePath: 'sku-1', workflowId, range: 'images',
         parameters: { code: '', brand: '', name: '', material: '', size: '' },
       })
       expect(cleared.slots.map(slot => slot.slot)).not.toContain('02')
       expect(cleared.failedBranches).toEqual([])
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_02.jpg')).metadata()).rejects.toThrow()
       const callsBeforeRetry = paidCalls
-      const retained = await context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+      const retained = await run({ relativePath: 'sku-1', workflowId, range: 'images',
         parameters: { code: '', brand: '', name: '', material: '', size: '' }, onlySlots: ['01'],
       })
       expect(retained.failedBranches).toEqual([])
       expect(paidCalls - callsBeforeRetry).toBe(1)
-      await expect(context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+      await expect(run({ relativePath: 'sku-1', workflowId, range: 'images',
         parameters: { code: 'NEW', brand: '', name: '', material: '', size: '' }, onlySlots: ['01'],
       })).rejects.toThrow('retry template differs')
       expect(paidCalls - callsBeforeRetry).toBe(1)
     }
     if (workflowId === 'scarf-sweet-model-v1') {
       const previousCalls = paidCalls
-      const retry = await context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images', onlySlots: ['01'] })
+      const retry = await run({ relativePath: 'sku-1', workflowId, range: 'images', onlySlots: ['01'] })
       expect(retry.failedBranches).toEqual([])
       expect(paidCalls - previousCalls).toBe(6)
       expect(retry.slots).toHaveLength(13)
     }
     if (pierre) {
       const previousCalls = paidCalls
-      await expect(context.productPipeline.run({ relativePath: 'sku-1', workflowId, range: 'images',
+      await expect(run({ relativePath: 'sku-1', workflowId, range: 'images',
         parameters: { code: 'SKU-1', brand: '品牌乙', name: '围巾', material: '棉', size: '180cm' }, onlySlots: ['01'],
       })).rejects.toThrow('retry template differs')
       expect(paidCalls).toBe(previousCalls)

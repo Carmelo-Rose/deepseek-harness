@@ -62,6 +62,7 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'productPipeline/job-settled',
   'productPipeline/job-start',
   'productPipeline/main-plan',
+  'productPipeline/sku-input',
   'request/context',
   'request/header',
   'sandbox/mode',

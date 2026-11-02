@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-alpha.2/sku-visual-variants/guide.md
+/:
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/kind-upgrade-guide-description-sku-generation-requires-a-vision-classifier-that-distinguishes-product-designs:
+  en: a80e91f1956bba10
+  zh: 8a0a7bbb5f69cd68
+/configure-visual-sku-identification:
+  en: 401765d4f41bd9cc
+  zh: 8332ce2da40596be
+/configure-visual-sku-identification/change:
+  en: 0a2d76433604fd0c
+  zh: 8005c397e26ca73e
+/configure-visual-sku-identification/migration:
+  en: 3fb6dd53b169b66f
+  zh: 4cd210575babf8db

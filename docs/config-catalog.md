@@ -3320,7 +3320,7 @@ export interface ComplianceLimits {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:138`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:139`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3353,6 +3353,10 @@ export interface Config {
   cloudMainReferenceJpegQuality?: number
   /** Classification output token budget; defaults to 256. */
   cloudMainSourceVisionMaxTokens?: number
+  /** Visual SKU comparison output budget; defaults to 4096. */
+  skuVisionMaxTokens?: number
+  /** Maximum originals compared in one SKU classification; defaults to 60. */
+  skuVisionMaxImages?: number
   /** Classification instruction revision persisted with every task. */
   cloudMainClassificationVersion?: string
 

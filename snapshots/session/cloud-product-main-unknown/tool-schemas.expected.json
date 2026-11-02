@@ -43,22 +43,6 @@
       }
     },
     {
-      "name": "exit_plan_mode",
-      "description": "Use only in plan mode. Present your plan for the user's review and, on approval, leave plan mode. The user may approve (carry out the plan from your next step) or keep planning — their feedback comes back in the tool result; revise and present again.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "plan": {
-            "type": "string",
-            "description": "The complete plan, as markdown, starting with a # heading that names it."
-          }
-        },
-        "required": [
-          "plan"
-        ]
-      }
-    },
-    {
       "name": "glob",
       "description": "Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved.",
       "parameters": {
@@ -189,7 +173,7 @@
     },
     {
       "name": "product_set",
-      "description": "Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. If admission reports an existing job id with an unknown outcome, query that id and never submit a duplicate automatically. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay that text in one or two short sentences. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).",
+      "description": "Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. If admission reports an existing job id with an unknown outcome, query that id and never submit a duplicate automatically. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay the result truthfully. A partial-success or failed result is never a completed set. Preserve its success/total counts, every failed source, recorded attempt count, and safe retry instructions. Only say the set is complete when every selected branch and image succeeded. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).",
       "parameters": {
         "type": "object",
         "properties": {

@@ -960,7 +960,7 @@ describe('product-pipeline store', () => {
 
 describe('product-pipeline client entry', () => {
   it('declares the expected inject list', () => {
-    expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale', 'conversation'])
+    expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation'])
   })
 
   it('waits for the Remote mount before registering the composer tool chip', async () => {
@@ -998,6 +998,7 @@ describe('product-pipeline client entry', () => {
     resolveMount()
     await loading
     expect(registers).toEqual([
+      { name: 'conversation.chat.node' },
       { name: 'conversation.input.left', id: 'product-pipeline' },
     ])
   })

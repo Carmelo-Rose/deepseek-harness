@@ -83,7 +83,9 @@ export function apply(ctx: Context, _config: Config): void {
       + 'and stop; a run can take many minutes. If admission reports an existing job id with an unknown outcome, query that id and never submit a duplicate automatically. Failed detail pages retry up to three times inside '
       + 'the job; do not start another product_set for the same failure unless the user asks. '
       + 'You are notified in-session when the job finishes; then call job_output once and relay '
-      + 'that text in one or two short sentences. '
+      + 'the result truthfully. A partial-success or failed result is never a completed set. '
+      + 'Preserve its success/total counts, every failed source, recorded attempt count, and safe retry instructions. '
+      + 'Only say the set is complete when every selected branch and image succeeded. '
       + deliveryRule
       + 'Do not mention .dsh-images, '
       + 'recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll '

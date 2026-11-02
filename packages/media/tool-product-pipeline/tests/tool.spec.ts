@@ -142,6 +142,24 @@ describe('product_set execute', () => {
 })
 
 describe('renderProductSetJobOutput', () => {
+  it('reports the partial count and spent attempts without allowing an unknown task to be resubmitted', () => {
+    const text = renderProductSetJobOutput({
+      relativePath: 'sku-1', workflowId: 'hat-main', stagingRoot: '/tmp/stage', publishedRoot: '/tmp/detail/sku-1',
+      warnings: [], mains: [], skus: [{ rank: 0, fileName: 'SKU1.png' }], slots: [], failedSlots: [], failedBranches: [],
+      failedMain: [
+        { stem: 'yellow', name: 'yellow.jpg', reason: 'generate failed', reasonCode: 'generation-failed', attempts: 3, retryable: true },
+        { stem: 'unknown', name: 'unknown.jpg', reason: 'vendor acceptance unknown', reasonCode: 'submission-outcome-unknown', attempts: 1, retryable: false },
+      ],
+    })
+    expect(text).toContain('部分成功，仍有图片未完成')
+    expect(text).toContain('主图成功 0/2 张')
+    expect(text).toContain('yellow.jpg（已尝试 3 次）：generate failed')
+    expect(text).toContain('unknown.jpg（已尝试 1 次）')
+    expect(text).toContain('仅重新生成失败图片」重试 yellow.jpg，已成功图片保留')
+    expect(text).toContain('请先核查原任务，勿重复提交')
+    expect(text).not.toContain('套图已完成')
+  })
+
   it('summarizes a clean run and appends the copyable directory block', () => {
     expect(renderProductSetJobOutput({
       relativePath: 'sku-1',
@@ -193,10 +211,10 @@ describe('renderProductSetJobOutput', () => {
       failedBranches: [],
     }
     expect(renderProductSetJobOutput(failed))
-      .toBe('sku-1 主图失败 1 张。未完成原图：a.jpg。详情图没生成成功：vendor timeout。')
+      .toBe('sku-1 生成失败。主图成功 0/1 张。主图失败 1 张。未完成原图：a.jpg（尝试次数未记录）：whitefield。详情图没生成成功：vendor timeout。')
     // An empty root is treated as absent rather than emitting an empty fence.
     expect(renderProductSetJobOutput({ ...failed, publishedRoot: '  ' }))
-      .toBe('sku-1 主图失败 1 张。未完成原图：a.jpg。详情图没生成成功：vendor timeout。')
+      .toBe('sku-1 生成失败。主图成功 0/1 张。主图失败 1 张。未完成原图：a.jpg（尝试次数未记录）：whitefield。详情图没生成成功：vendor timeout。')
   })
 
   it('summarizes mixed main and images failures', () => {
@@ -212,7 +230,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [{ slot: '01', reason: 'vendor timeout' }],
       failedBranches: [{ branch: 'images', reason: 'paid' }],
-    })).toBe(withDirectory('sku-1 主图失败 1 张。未完成原图：a.jpg。详情图没生成成功：vendor timeout；paid。', '/tmp/detail/sku-1'))
+    })).toBe('sku-1 生成失败。主图成功 0/1 张。主图失败 1 张。未完成原图：a.jpg（尝试次数未记录）：whitefield。详情图没生成成功：vendor timeout；paid。')
   })
 
   it('hides recovery paths and per-main dumps on a partial images failure', () => {
@@ -241,7 +259,7 @@ describe('renderProductSetJobOutput', () => {
       failedSlots: [{ slot: '01', reason: 'product-pipeline: model slot 01 failed: timeout' }],
       failedBranches: [],
     })
-    expect(text).toBe(withDirectory('测试222 主图已完成。详情图没生成成功：timeout。', '/tmp/detail/测试222'))
+    expect(text).toBe(withDirectory('测试222 部分成功，仍有图片未完成。主图已完成。详情图没生成成功：timeout。', '/tmp/detail/测试222'))
     expect(text).not.toContain('.dsh-images')
     expect(text).not.toContain('actualVersion')
     expect(text).not.toContain('329A4391_slot3.png')
@@ -260,7 +278,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [{ slot: '02', reason: 'page remains incomplete; include it in the next retry' }],
       failedBranches: [],
-    })).toBe(withDirectory('sku-1 详情图没生成成功：页面不齐。', '/tmp/detail/sku-1'))
+    })).toBe('sku-1 生成失败。详情图没生成成功：页面不齐。')
   })
 
   it('falls back when every brief reason is empty', () => {
@@ -277,7 +295,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [{ slot: '01', reason: 'product-pipeline: model slot 01 failed:' }],
       failedBranches: [],
-    })).toBe(withDirectory('sku-1 详情图没生成成功。', '/tmp/detail/sku-1'))
+    })).toBe('sku-1 生成失败。详情图没生成成功。')
   })
 
   it('strips .dsh-images paths and deduplicates identical reasons', () => {
@@ -296,7 +314,7 @@ describe('renderProductSetJobOutput', () => {
         { slot: '03', reason: 'vendor timeout' },
       ],
       failedBranches: [{ branch: 'images', reason: 'vendor timeout' }],
-    })).toBe(withDirectory('sku-1 详情图没生成成功：vendor timeout。', '/tmp/detail/sku-1'))
+    })).toBe('sku-1 生成失败。详情图没生成成功：vendor timeout。')
   })
 })
 

@@ -387,6 +387,7 @@
       "@deepseek-ai/dsh-experimental-tool-luopan/report-access": ["./packages/experimental/tool-luopan/src/report-access.ts"],
       "@deepseek-ai/dsh-experimental-luopan-report": ["./packages/experimental/luopan-report/src"],
       "@deepseek-ai/dsh-product-pipeline": ["./packages/media/product-pipeline/src"],
+      "@deepseek-ai/dsh-product-pipeline/parameters": ["./packages/media/product-pipeline/src/parameters.ts"],
       "@deepseek-ai/dsh-product-compliance/types": ["./packages/media/product-compliance/src/types.ts"],
       "@deepseek-ai/dsh-ui-product-compliance/client": ["./packages/media/ui-product-compliance/src/client"],
       "@deepseek-ai/dsh-experimental-tool-agent-team": ["./packages/experimental/tool-agent-team/src"],

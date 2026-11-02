@@ -43,22 +43,6 @@
       }
     },
     {
-      "name": "exit_plan_mode",
-      "description": "Use only in plan mode. Present your plan for the user's review and, on approval, leave plan mode. The user may approve (carry out the plan from your next step) or keep planning — their feedback comes back in the tool result; revise and present again.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "plan": {
-            "type": "string",
-            "description": "The complete plan, as markdown, starting with a # heading that names it."
-          }
-        },
-        "required": [
-          "plan"
-        ]
-      }
-    },
-    {
       "name": "glob",
       "description": "Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved.",
       "parameters": {
@@ -104,7 +88,7 @@
     },
     {
       "name": "interrupt_agent",
-      "description": "Ask a subagent to stop its current work. This call returns without waiting for it to stop. You can continue a direct child's conversation later with send_message. Subagents it started will keep running.",
+      "description": "Ask a subagent to stop its current work. This call returns without waiting for it to stop. You can continue a local direct child's conversation later with send_message. External executions stop permanently and cannot receive follow-ups. Subagents it started will keep running.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -189,17 +173,27 @@
     },
     {
       "name": "product_set",
-      "description": "Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay that text in one or two short sentences. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).",
+      "description": "Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. If admission reports an existing job id with an unknown outcome, query that id and never submit a duplicate automatically. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay the result truthfully. A partial-success or failed result is never a completed set. Preserve its success/total counts, every failed source, recorded attempt count, and safe retry instructions. Only say the set is complete when every selected branch and image succeeded. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).",
       "parameters": {
         "type": "object",
         "properties": {
           "range": {
             "type": "string",
-            "description": "Generate main images and SKU only, images details only, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.",
+            "description": "Generate cloud main images, local SKU, both, detail pages, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.",
             "enum": [
+              "main",
+              "sku",
               "main-sku",
               "images",
               "all"
+            ]
+          },
+          "mainBackend": {
+            "type": "string",
+            "description": "Optional explicit main renderer. Uses the deployment default, normally cloud; SKU stays local. Never switch after a cloud failure unless the user requests it.",
+            "enum": [
+              "cloud",
+              "comfyui"
             ]
           },
           "parameters": {
@@ -241,7 +235,7 @@
           },
           "onlyMain": {
             "type": "array",
-            "description": "Optional main-image source stems to rerun; file names only.",
+            "description": "Optional main-image source stems to rerun or explicitly confirm as whole products; names without file extensions, for example 329A6810_1.",
             "items": {
               "type": "string"
             }
@@ -326,10 +320,14 @@
     },
     {
       "name": "subagent",
-      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. It runs in the background by default and returns a subagent id you can continue with `send_message`; you are notified when the run settles.",
+      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
       "parameters": {
         "type": "object",
         "properties": {
+          "cwd": {
+            "type": "string",
+            "description": "Initial child working directory. Relative paths use your current directory; omitted inherits it. Later directory changes in either agent are independent."
+          },
           "description": {
             "type": "string",
             "description": "A short (3-5 word) description of the delegated task, for display."
@@ -337,10 +335,6 @@
           "prompt": {
             "type": "string",
             "description": "The complete, self-contained task for the subagent. It does not share this conversation's context, so include everything it needs."
-          },
-          "run_in_background": {
-            "type": "boolean",
-            "description": "Defaults to true. Set false only when your next action depends on the result."
           }
         },
         "required": [
@@ -351,10 +345,14 @@
     },
     {
       "name": "subagent_fork",
-      "description": "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context — a follow-up analysis, a review, a continuation — without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps. This call waits for the subagent and returns its result.",
+      "description": "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context — a follow-up analysis, a review, a continuation — without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
       "parameters": {
         "type": "object",
         "properties": {
+          "cwd": {
+            "type": "string",
+            "description": "Initial child working directory. Relative paths use your current directory; omitted inherits it. Later directory changes in either agent are independent."
+          },
           "description": {
             "type": "string",
             "description": "A short (3-5 word) description of the delegated task, for display."
@@ -520,6 +518,19 @@
           "script",
           "meta"
         ]
+      }
+    },
+    {
+      "name": "working_directory",
+      "description": "Read the current working directory, or change it with cd. Relative paths use the current directory. Existing shells and running processes keep their own directories.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cd": {
+            "type": "string",
+            "description": "Existing directory to enter. Omit to read the current directory."
+          }
+        }
       }
     },
     {

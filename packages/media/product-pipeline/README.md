@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 The gateway model policy can independently select the angle classifier; cloud-main whole-product and detail classifiers retain their existing configuration.
 
-Generate product main images from whole-product originals through cloud Image2, while SKU retains the local cutout and WhiteField workflow. Main, SKU, and detail branches publish independently into `detailRoot`. Cloud main requires configured product roots, attachment storage, a vision classifier, and an image vendor; local branches also require ComfyUI and the Toolbox gateway. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) mounts the product tools and picker.
+Generate product main images from whole-product originals through cloud Image2, while SKU compares the original views for distinct designs before local cutout and WhiteField rendering. Main, SKU, and detail branches publish independently into `detailRoot`. Cloud main requires configured product roots, attachment storage, a vision classifier, and an image vendor; local branches also require ComfyUI and the Toolbox gateway. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) mounts the product tools and picker.
 
 ## Table of Contents
 
@@ -121,6 +121,8 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
 | `cloudMainReferenceJpegQuality` | `95` | Reference JPEG quality. |
 | `cloudMainSourceVisionMaxTokens` | `256` | Whole-product classification output budget. |
 | `cloudMainClassificationVersion` | `whole-product-v1` | Cache identity for source eligibility. |
+| `skuVisionMaxTokens` | `4096` | Response-token budget for one multi-view SKU classification. |
+| `skuVisionMaxImages` | `60` | Maximum originals compared together; larger batches reject without truncation. |
 | `comfyUrl` | omitted | ComfyUI base URL. |
 | `comfyTimeoutMs` | `600000` | Per-job ComfyUI budget (ms). |
 | `workflowsDir` | packaged `workflows/` | Directory of ComfyUI workflow JSON files. Runtime reads this path, never `process.cwd()`. |
@@ -162,6 +164,8 @@ The experimental `scarf-sweet-model-v1` adds sweet, approachable East Asian adul
     gatewayTokenEnv: TOOLBOX_TOKEN
 ```
 
+SKU identification compares the complete article-original batch through the frozen source-vision endpoint. Body colour, logo colour, pattern, embroidery and lettering distinguish variants; lighting and view changes do not. Every original must belong to one identified variant, an unidentifiable view, or a detail crop. A rear view without a distinguishing mark does not create another SKU. Low confidence, unresolved differences, missing assignments or a representative without a prepared whole-product image fail the SKU branch and preserve its published directory. The job saves its complete decision before rendering one SKU per variant; completed decisions and images are reused during recovery. An unavailable classifier never authorizes colour-only grouping.
+
 The service injects `imageGeneration`, `attachments`, and `sessions`. A composition without the first two services does not activate it. The opt-in Web conversation overlay lives at [examples/web-cordis/product-pipeline.cordis.yml](../../../examples/web-cordis/product-pipeline.cordis.yml); [product-pipeline-cloud.cordis.yml](../../../examples/web-cordis/product-pipeline-cloud.cordis.yml) is its upload-and-download variant for Hosts without the shared drive, with ComfyUI and the cutout gateway reached through a loopback tunnel.
 
 Paid photograph slots marked `person: true` include the skin-texture instruction “可见毛孔、细微雀斑、毛孔质感、肤色不均” once; omitted or false excludes this addition. Packaged templates mark person photographs explicitly and leave still life and fabric details unmarked.
@@ -171,11 +175,11 @@ Automatically detected hat detail crops are classified by part and placed left-t
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through `tool-product-pipeline`; the kernel records cloud model inputs, while consumers render conversation tools and results.
+Indirectly, through `tool-product-pipeline`; the kernel records cloud and SKU-classification inputs, while consumers render conversation tools and results. Partial delivery reports successful and failed image counts, per-source attempts and safe retry selections; it never means that every selected branch completed.
 
 #### KV Cache effect
 
-Cloud main prompts and reference attachments are separate model inputs; the Session retains them for replay. The owning tool schema and completion output contribute to the conversation context.
+SKU classification adds one multi-image vision request per new job decision, bounded by `skuVisionMaxImages` and `skuVisionMaxTokens`. Cloud main prompts and reference attachments are separate model inputs; the Session retains them for replay. The owning tool schema and completion output contribute to the conversation context.
 
 ## Known Limitations and Deferred Work
 
