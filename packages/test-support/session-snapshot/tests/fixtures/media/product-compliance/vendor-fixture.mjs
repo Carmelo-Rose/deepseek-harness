@@ -31,7 +31,12 @@ export function apply(ctx) {
       if (folder?.state !== 'completed' || folder.masterRecord?.code !== '62609132' || folder.masterRecord?.size !== '55-60'
         || folder.masterRecord?.sizeDefaultUnit !== 'cm'
         || JSON.stringify(folder.coverage) !== JSON.stringify([{ part: 'sku', status: 'complete' }, { part: 'detail', status: 'complete' }])
-        || folder.findings.length !== 0) throw new Error('folder inspection must retain complete submitted sections and matching default-centimetre dimensions')
+        || folder.findings.length !== 1 || folder.findings[0].ruleId !== 'logo-consistency' || folder.findings[0].status !== 'unchecked') {
+        throw new Error('folder inspection must retain submitted coverage, matching dimensions, and only its unverified Logo finding')
+      }
+      if (report.products.some(product => product.findings.some(finding => finding.ruleId === 'source-coverage' && finding.status === 'unchecked'))) {
+        throw new Error('text inside the approved Logo must not create an unchecked source')
+      }
       inspectedFolder = true
     }
     return await next()
@@ -59,6 +64,8 @@ export function apply(ctx) {
         const requestText = body.messages[1].content.find(part => part.type === 'text')?.text
         if (requestText?.includes('识别这张160×160像素图片')) {
           content = { text: 'MINI SO U', personPhotos: [], observations: [{
+            kind: 'brand', scope: 'product', description: 'MINISO品牌文字', box: { x: 24, y: 36, width: 24, height: 10 },
+          }, {
             kind: 'brand', scope: 'product', description: '左上角红色购物袋形Logo，内有白色文字“MINI SO U”',
             box: { x: 16, y: 16, width: 40, height: 48 },
           }] }
@@ -76,7 +83,10 @@ export function apply(ctx) {
             || input.coverage.some(section => ['title', 'main'].includes(section.part))) {
             throw new Error('folder assessment must use the submitted SKU and detail material')
           }
-          content = { findings: [] }
+          const sku = assets.find(asset => asset.part === 'sku')
+          content = { findings: [{ ruleId: 'logo-consistency', status: 'suspected', scope: 'product',
+            assetId: sku.assetId, quote: '图案与标准存在差异', location: sku.relativePath,
+            summary: 'SKU Logo需核对', suggestion: '核对Logo标准' }] }
         } else {
           const title = assets.find(asset => asset.part === 'title')
           if (title === undefined) throw new Error('fixture requires a retained title asset')

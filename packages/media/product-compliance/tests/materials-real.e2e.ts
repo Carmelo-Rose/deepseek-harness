@@ -44,6 +44,7 @@ describe('real product-folder acceptance', { concurrent: false }, () => {
   it.skipIf(!enabled).each([
     { name: '18-fresh-1', count: 18 },
     { name: '18-fresh-2', count: 18 },
+    { name: '25-main-750', count: 25 },
     { name: '32-full', count: 32 },
   ])('$name inspects selected originals with a fresh recognition cache',
     // Each product can require image recognition, detail classification, and separate Logo reviews.
@@ -62,7 +63,7 @@ describe('real product-folder acceptance', { concurrent: false }, () => {
         const all = await imagePaths(folder)
         expect(all).toHaveLength(32)
         const selected = sample.count === 32 ? all : all.filter(path =>
-          !path.startsWith('主图/750/') && !path.startsWith('主图/800/'))
+          !path.startsWith('主图/800/') && (sample.count === 25 || !path.startsWith('主图/750/')))
         expect(selected).toHaveLength(sample.count)
         const sourceRoot = join(runtime, 'selected')
         const input = join(sourceRoot, productName)
@@ -93,6 +94,7 @@ describe('real product-folder acceptance', { concurrent: false }, () => {
         })
         const agent = (await ctx.agents.create({
           sessionId: SessionId(`acceptance-${sample.name}-${randomUUID()}`),
+          meta: { cwd: folder },
           agentOptions: { provider: 'compliance-test', model: 'fixture' },
         })).agent
         const started = await ctx.productCompliance.start(agent, {
@@ -126,10 +128,10 @@ describe('real product-folder acceptance', { concurrent: false }, () => {
         expect(product.state).toBe('completed')
         expect(product.assets).toHaveLength(sample.count)
         expect(product.assets.filter(asset => asset.part === 'sku')).toHaveLength(6)
-        expect(product.assets.filter(asset => asset.part === 'main')).toHaveLength(sample.count === 32 ? 14 : 0)
+        expect(product.assets.filter(asset => asset.part === 'main')).toHaveLength(sample.count - 18)
         expect(product.assets.filter(asset => asset.part === 'detail')).toHaveLength(12)
         expect(product.coverage).toEqual([
-          ...(sample.count === 32 ? [{ part: 'main', status: 'complete' }] : []),
+          ...(sample.count > 18 ? [{ part: 'main', status: 'complete' }] : []),
           { part: 'sku', status: 'complete' }, { part: 'detail', status: 'complete' },
         ])
         expect(uncheckedSectionCount(product)).toBe(0)
@@ -137,6 +139,14 @@ describe('real product-folder acceptance', { concurrent: false }, () => {
         expect(product.masterRecord).toMatchObject({ code: '62609132', composition, size: '55-60', sizeDefaultUnit: 'cm' })
         expect(product.findings.filter(finding => ['master-composition', 'master-size'].includes(finding.ruleId))).toEqual([])
         expect(product.findings.filter(finding => finding.ruleId === 'source-coverage' && /未完整取得/u.test(finding.summary))).toEqual([])
+        if (sample.count === 25) {
+          const reviewed = new Set(product.assets.filter(asset => [
+            '主图/750/1440 1 拷贝 5.jpg', '主图/750/1440 1 拷贝.jpg',
+          ].includes(asset.relativePath)).map(asset => asset.id))
+          expect(reviewed.size).toBe(2)
+          expect(product.findings.filter(finding => finding.status === 'unchecked' && finding.evidence.assetId !== undefined
+            && reviewed.has(finding.evidence.assetId))).toEqual([])
+        }
         const skuIds = new Set(product.assets.filter(asset => asset.part === 'sku').map(asset => asset.id))
         expect(product.findings.filter(finding => finding.ruleId === 'logo-presence-position'
           && finding.evidence.assetId !== undefined && skuIds.has(finding.evidence.assetId))).toEqual([])

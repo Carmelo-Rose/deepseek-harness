@@ -93,6 +93,7 @@ export interface ComplianceRecognition {
 /** One traceable business-rule observation. */
 export interface ComplianceFinding {
   readonly id: string
+  /** Affected business rule; new unchecked results reserve source-coverage for material or whole-assessment failures. */
   readonly ruleId: string
   readonly status: ComplianceFindingStatus
   readonly summary: string

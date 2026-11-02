@@ -127,6 +127,13 @@ export const CHECKLIST: readonly ChecklistRow[] = [
 ]
 
 const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-accuracy'])
+const SCOPED_RULES = new Set([...CHECKLIST.flatMap(row => row.rules), 'model-approval'])
+
+/** Unknown historical failures cannot establish which checks completed. */
+function hasIncompleteScope(product: ComplianceProduct): boolean {
+  return product.state !== 'completed' || uncheckedMaterialCount(product) > 0 || uncheckedSectionCount(product) > 0
+    || product.findings.some(finding => isCurrentFinding(finding) && finding.status === 'unchecked' && !SCOPED_RULES.has(finding.ruleId))
+}
 
 /**
  * Recognize the fixed "needs internal records" entry added to every product, which carries no evidence.
@@ -163,34 +170,34 @@ export interface ChecklistResult {
  * Answer every sheet row for one product.
  * @param product - saved product result.
  * @param legacy - whether the saved report predates workbook checks.
- * @returns rows in sheet order; rows without observations are "ok" only once the product completed.
+ * @returns rows in sheet order, retaining each rule's failures without invalidating unrelated completed checks.
  */
 export function checklist(product: ComplianceProduct, legacy = false): ChecklistResult[] {
-  const done = !hasUncheckedMaterial(product)
+  const incomplete = hasIncompleteScope(product)
   const rows: readonly ChecklistRow[] = product.findings.some(finding => finding.ruleId === 'model-approval')
     ? [...CHECKLIST, { key: 'rule.model', rules: ['model-approval'] }] : CHECKLIST
   return rows.map((row) => {
-    const findings = product.findings.filter(finding => row.rules.includes(finding.ruleId) && finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
+    const findings = product.findings.filter(finding => row.rules.includes(finding.ruleId) && !isRecordPlaceholder(finding))
     const inapplicable = product.state === 'completed' && product.sourceUrl === undefined
       && product.assets.length > 0 && row.key === 'row.logoPosition'
       && !product.assets.some(asset => asset.part === 'main' || asset.part === 'unclassified')
       && !product.coverage.some(section => section.part === 'main')
     const status: ChecklistStatus = findings.some(finding => finding.status === 'issue') ? 'fix'
-      : findings.length > 0 ? 'confirm' : inapplicable ? 'not-applicable'
-        : legacy && row.requiresMaster === true || !done ? 'unchecked' : 'ok'
+      : findings.some(finding => finding.status !== 'unchecked') ? 'confirm'
+        : findings.some(finding => finding.status === 'unchecked') ? 'unchecked' : inapplicable ? 'not-applicable'
+          : incomplete || row.requiresMaster === true && (legacy || product.masterRecord === undefined) ? 'unchecked' : 'ok'
     return { row, status, findings }
   })
 }
 
 /**
- * Treat missing coverage records, unreadable files, and unfinished work as unchecked.
+ * Retain the product-wide warning for incomplete material, reference checks, or individual rules.
  * @param product - saved material and collection results, including older reports.
  * @returns whether a clean product-wide judgment would overstate inspection coverage.
  */
 export function hasUncheckedMaterial(product: ComplianceProduct): boolean {
-  return product.state !== 'completed' || product.masterRecord === undefined || uncheckedMaterialCount(product) > 0
+  return hasIncompleteScope(product) || product.masterRecord === undefined
     || product.findings.some(finding => isCurrentFinding(finding) && finding.status === 'unchecked')
-    || uncheckedSectionCount(product) > 0
 }
 
 /**
@@ -204,54 +211,33 @@ export function otherFindings(product: ComplianceProduct): ComplianceFinding[] {
 }
 
 /**
- * Describe what the inspection could not see, in operator words.
- * @param product - saved product result.
- * @returns de-duplicated sentences about missing sections and unreadable files.
- */
-export function uncheckedNotes(product: ComplianceProduct): string[] {
-  const notes = product.findings.filter(finding => isCurrentFinding(finding) && finding.status === 'unchecked').map(finding => finding.summary)
-  return [...new Set(notes)]
-}
-
-/**
- * Combine unchecked findings with any remaining incomplete coverage.
+ * Name incomplete checks, their source files, and any remaining material or reference gaps.
  * @param product - saved coverage records.
  * @param t - report locale dictionary.
  * @returns coverage reasons, or a general note when the missing detail is unknown.
  */
 export function coverageNotes(product: ComplianceProduct, t: TranslateNS<'productCompliance'>): string[] {
   const parts = coverageParts(product)
-  const findings = uncheckedNotes(product)
+  const findings = product.findings.filter(finding => isCurrentFinding(finding) && finding.status === 'unchecked')
+  const reasons = findings.map((finding) => {
+    const location = product.assets.find(asset => asset.id === finding.evidence.assetId)?.relativePath ?? finding.evidence.location
+    return t('uncheckedFindingReason', { rule: ruleLabel(finding.ruleId, t), location, reason: finding.summary })
+  })
   const notes = [...new Set(parts)].flatMap((part) => {
     const sections = product.coverage.filter(section => section.part === part)
     if (sections.length === 1 && sections[0]?.status === 'complete') return []
     const reason = sections.length === 1 ? sections[0]?.reason : undefined
-    if (reason !== undefined && findings.some(note => note.includes(reason))) return []
+    if (reason !== undefined && findings.some(finding => finding.summary.includes(reason))) return []
     return [reason === undefined ? t('coverageMissingRecord', { part: t(`part.${part}`) })
       : t('coverageReason', { part: t(`part.${part}`), reason })]
   })
   const recognized = new Set((product.recognition ?? []).map(result => result.assetId))
   const images = product.assets.filter(asset => asset.kind === 'image' && !recognized.has(asset.id)
-    && !product.findings.some(finding => finding.status === 'unchecked' && finding.evidence.assetId === asset.id))
+    && !product.findings.some(finding => finding.status === 'unchecked' && !SCOPED_RULES.has(finding.ruleId) && finding.evidence.assetId === asset.id))
     .map(asset => t('recognitionMissing', { name: asset.relativePath }))
   const master = product.masterRecord === undefined ? [t('masterMissing')] : []
-  const combined = [...new Set([...findings, ...notes, ...images, ...master])]
+  const combined = [...new Set([...reasons, ...notes, ...images, ...master])]
   return combined.length > 0 ? combined : hasUncheckedMaterial(product) ? [t('coverageUnavailable')] : []
-}
-
-/**
- * List fragments the model could not attribute to the product, on images whose product content was still read.
- * @param product - saved product result, including retained image recognition.
- * @returns de-duplicated "file: description" lines; images with no product content are reported as unchecked instead.
- */
-export function unattributedNotes(product: ComplianceProduct): string[] {
-  const notes = (product.recognition ?? []).flatMap((recognition) => {
-    if (!recognition.observations.some(observation => observation.scope === 'product')) return []
-    const name = product.assets.find(asset => asset.id === recognition.assetId)?.relativePath ?? ''
-    return recognition.observations.filter(observation => observation.scope === 'uncertain')
-      .map(observation => name === '' ? observation.description : `${name}：${observation.description}`)
-  })
-  return [...new Set(notes)]
 }
 
 /**
@@ -291,29 +277,4 @@ export function skippedBrandImages(product: ComplianceProduct, t: TranslateNS<'p
   const skipped = skippedBrandIds(product)
   return product.assets.filter(asset => asset.part === 'detail' && asset.kind === 'image' && skipped.has(asset.id))
     .map(asset => assetPosition(product, asset.id, t)).filter((position): position is string => position !== undefined)
-}
-
-/**
- * Summarize materials with saved recognition or text.
- * @param product - saved product result.
- * @param t - report locale dictionary.
- * @returns the materials with saved recognition or text.
- */
-export function coverageLine(product: ComplianceProduct, t: TranslateNS<'productCompliance'>): string {
-  const unreadable = new Set(product.findings.filter(finding => finding.status === 'unchecked').map(finding => finding.evidence.assetId))
-  const recognized = new Set((product.recognition ?? []).map(result => result.assetId))
-  const skipped = skippedBrandIds(product)
-  const parts = (['title', 'main', 'sku', 'detail', 'unclassified'] as const).flatMap((part) => {
-    const assets = product.assets.filter(asset => asset.part === part && asset.unavailableReason === undefined
-      && !unreadable.has(asset.id) && !skipped.has(asset.id)
-      && (asset.kind === 'image' ? recognized.has(asset.id) : asset.kind === 'text' && (asset.texts?.some(text => text.text.trim() !== '') ?? false)))
-    if (assets.length === 0) return []
-    const images = assets.filter(asset => asset.kind === 'image').length
-    const text = assets.some(asset => asset.kind === 'text')
-    return [
-      ...(images > 0 ? [t('coverageImages', { part: t(`part.${part}`), count: images })] : []),
-      ...(text ? [images > 0 || part === 'unclassified' ? t('positionText', { part: t(`part.${part}`) }) : t(`part.${part}`)] : []),
-    ]
-  })
-  return parts.join(t('listSeparator'))
 }

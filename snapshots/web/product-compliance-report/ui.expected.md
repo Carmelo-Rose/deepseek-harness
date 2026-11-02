@@ -15,12 +15,12 @@
   - text: 2/2 个商品
   - listbox "商品队列":
     - option "A 3 处要改 · 4 处需确认" [selected]
-    - option "MINISO-62609132 已检内容未发现问题"
+    - option "MINISO-62609132 部分内容未检测"
 - region "当前商品":
   - heading "A" [level=3]
   - text: 3 处要改 · 4 处需确认
-  - paragraph: 检测范围不完整，不能确认整件商品是否通过
-  - strong: 没检查到的内容
+  - paragraph: 部分检查未完成，请查看具体原因并补查
+  - strong: 未完成的检查与原因
   - list:
     - listitem: A/主图/1.png：缺少图片识别记录
     - listitem: A/截图.png：缺少图片识别记录
@@ -57,9 +57,7 @@
           - option "页面尺寸是否含须不清楚，需人工确认；表格尺寸：55cm-60cm 标题文字"
         - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
-  - group: 商品信息
-  - paragraph: 这里的数量是受素材缺失影响的检查项目数，不是缺少的图片数
-  - group: 8 项无法确认整件商品是否通过
+  - group: 8 项检查未完成
   - button "选择表格商品"
   - button "追问这个商品"
 
@@ -78,12 +76,12 @@
   - text: 2/2 个商品
   - listbox "商品队列":
     - option "A 3 处要改 · 4 处需确认" [selected]
-    - option "MINISO-62609132 已检内容未发现问题"
+    - option "MINISO-62609132 部分内容未检测"
 - region "当前商品":
   - heading "A" [level=3]
   - text: 3 处要改 · 4 处需确认
-  - paragraph: 检测范围不完整，不能确认整件商品是否通过
-  - strong: 没检查到的内容
+  - paragraph: 部分检查未完成，请查看具体原因并补查
+  - strong: 未完成的检查与原因
   - list:
     - listitem: A/主图/1.png：缺少图片识别记录
     - listitem: A/截图.png：缺少图片识别记录
@@ -120,9 +118,7 @@
           - option "页面尺寸是否含须不清楚，需人工确认；表格尺寸：55cm-60cm 标题文字"
         - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
-  - group: 商品信息
-  - paragraph: 这里的数量是受素材缺失影响的检查项目数，不是缺少的图片数
-  - group: 8 项无法确认整件商品是否通过
+  - group: 8 项检查未完成
   - button "选择表格商品"
   - button "追问这个商品"
 
@@ -147,30 +143,50 @@
   - text: 2/2 个商品
   - listbox "商品队列":
     - option "A 3 处要改 · 4 处需确认"
-    - option "MINISO-62609132 已检内容未发现问题" [selected]
+    - option "MINISO-62609132 部分内容未检测" [selected]
 - region "当前商品":
   - heading "MINISO-62609132" [level=3]
-  - text: 已检内容未发现问题
+  - text: 部分内容未检测
+  - paragraph: 部分检查未完成，请查看具体原因并补查
+  - strong: 未完成的检查与原因
+  - list:
+    - listitem: Logo 版本与大小 · MINISO-62609132/主图/SKU1.png：Logo版本及大小检查未完成，证据无法核对，请补查
+  - button "补查此商品"
   - complementary "问题详情":
     - heading "问题详情" [level=3]
-    - paragraph: 已检内容未发现问题
+    - paragraph: 查看未完成项的原因并补查
   - listbox "问题列表":
-    - paragraph: 已检内容未发现问题
-  - group: 已检内容中，其余 13 项未发现问题
+    - paragraph: 已完成的检查未发现问题，其余项目请补查
   - group:
-    - text: 商品信息
-    - paragraph: 已读取素材：SKU 1 张 · 详情
-    - group:
-      - text: 表格核对依据
-      - list:
-        - listitem: 表格位置 2026秋冬款 · 第 3 行
-        - listitem: 名创货号 62609132
-        - listitem: 聚水潭名称 62609132针织帽
-        - listitem: 成分 100%棉
-        - listitem: 尺寸（不含须） 55-60
-        - listitem: 表格未标单位时按 cm
-        - listitem: 运营可以上架 已勾选
+    - text: 已检内容中，其余 12 项未发现问题
     - list:
-      - listitem: 主图 Logo（有 Logo、在左上角） 不适用：本次未提交主图
+      - listitem: 日文 已检内容未发现问题
+      - listitem: 低俗宣传 / 代言人 已检内容未发现问题
+      - listitem: 拉踩他牌 已检内容未发现问题
+      - listitem: 商品编码（对照名创货号） 已检内容未发现问题
+      - listitem: 运营上架确认 已检内容未发现问题
+      - listitem: 侵权 已检内容未发现问题
+      - listitem: 他牌信息 已检内容未发现问题
+      - listitem: 第三方 IP 产品 Logo 已检内容未发现问题
+      - listitem: 商品成分与尺寸（对照表格） 已检内容未发现问题
+      - listitem: 夸张 / 绝对化用语 已检内容未发现问题
+      - listitem: 错别字 已检内容未发现问题
+      - listitem: 人物图（右下角 AI生成 水印） 已检内容未发现问题
+  - group:
+    - text: 表格核对依据
+    - list:
+      - listitem: 表格位置 2026秋冬款 · 第 3 行
+      - listitem: 名创货号 62609132
+      - listitem: 聚水潭名称 62609132针织帽
+      - listitem: 成分 100%棉
+      - listitem: 尺寸（不含须） 55-60
+      - listitem: 表格未标单位时按 cm
+      - listitem: 运营可以上架 已勾选
+  - list:
+    - listitem: 主图 Logo（有 Logo、在左上角） 不适用：本次未提交主图
+  - group:
+    - text: 1 项检查未完成
+    - list:
+      - listitem: Logo 版本与大小 检查未完成
   - button "选择表格商品"
   - button "追问这个商品"

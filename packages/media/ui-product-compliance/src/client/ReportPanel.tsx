@@ -9,7 +9,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { imageAddress } from './report-resource.ts'
-import { assetPosition, checklist, coverageLine, coverageNotes, hasUncheckedMaterial, isCurrentFinding, isLegacyReport, isRecordPlaceholder, productUrl, skippedBrandImages, sortProducts, unattributedNotes, type ChecklistResult } from './report-view.ts'
+import { assetPosition, checklist, coverageNotes, hasUncheckedMaterial, isCurrentFinding, isLegacyReport, isRecordPlaceholder, productUrl, skippedBrandImages, sortProducts, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
 import { MasterPicker } from './MasterPicker.tsx'
 import css from './compliance.module.css'
@@ -39,7 +39,6 @@ interface ProductView {
   readonly findings: readonly ComplianceFinding[]
   readonly fixes: readonly ComplianceFinding[]
   readonly confirmations: readonly ComplianceFinding[]
-  readonly fragments: readonly string[]
   readonly unchecked: boolean
   readonly legacy: boolean
   readonly paused: 'interrupted' | 'cancelled' | undefined
@@ -193,7 +192,7 @@ function productView(product: ComplianceProduct, state: ComplianceReport['state'
   const confirmations = findings.filter(finding => finding.status !== 'issue')
   return {
     product, rows, fixes, confirmations, findings: [...fixes, ...confirmations],
-    fragments: unattributedNotes(product), unchecked: legacy || hasUncheckedMaterial(product), legacy,
+    unchecked: legacy || hasUncheckedMaterial(product), legacy,
     paused: (state === 'interrupted' || state === 'cancelled') && (product.state === 'running' || product.state === 'queued') ? state : undefined,
   }
 }
@@ -258,16 +257,17 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
     <div className={css.productIntro}><p className={css.empty}>{t('noFilteredProducts')}</p></div>
     <EvidenceInspector view={view} finding={selectedFinding} onPreview={onPreview} t={t} />
   </section>
-  const { product, rows, fixes, confirmations, fragments } = view
-  const covered = coverageLine(product, t)
+  const { product, rows, fixes, confirmations } = view
   const skipped = skippedBrandImages(product, t)
   const source = productUrl(product.sourceUrl)
   const records = rows.filter(row => row.status === 'record')
   const ok = rows.filter(row => row.status === 'ok')
   const inapplicable = rows.filter(row => row.status === 'not-applicable')
-  const unchecked = rows.filter(row => row.status === 'unchecked')
+  const unchecked = rows.filter(row => row.status === 'unchecked' || row.findings.some(finding => finding.status === 'unchecked'))
   const incomplete = view.unchecked
   const missingNotes = coverageNotes(product, t)
+  const emptyMessage = product.state !== 'completed' ? 'pendingResults' : !incomplete ? 'noFindings'
+    : ok.length > 0 ? 'partialNoFindings' : 'incompleteChecksHint'
   const selectedAsset = product.assets.find(asset => asset.id === selectedFinding?.evidence.assetId && asset.kind === 'image')
   const position = selectedFinding === undefined ? undefined
     : assetPosition(product, selectedFinding.evidence.assetId, t) ?? selectedFinding.evidence.location
@@ -306,24 +306,18 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
           onSelect={onSelectFinding} start={0} total={view.findings.length} t={t} />
         <FindingGroup label={t('mustConfirm')} findings={confirmations} view={view} selected={selectedFinding}
           onSelect={onSelectFinding} start={fixes.length} total={view.findings.length} t={t} />
-        {view.findings.length === 0 && <p className={css.empty}>{product.state === 'completed' && !incomplete ? t('noFindings') : t('pendingResults')}</p>}
+        {view.findings.length === 0 && <p className={css.empty}>{t(emptyMessage)}</p>}
       </MenuSurface>
       {product.state === 'completed' && ok.length > 0 && <details className={css.quietRows}><summary>{t('otherRowsOk', { count: ok.length })}</summary>
         <ul className={css.sheet}>{ok.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details>}
-      {(product.state === 'completed' || (!view.legacy && product.masterRecord !== undefined)) && <details className={css.productInformation}><summary>{t('productInformation')}</summary>
-        {product.state === 'completed' && covered !== '' && <p className={css.hint}>{t('coveredLine', { parts: covered })}</p>}
-        {product.state === 'completed' && skipped.length > 0 && <p className={css.hint}>{t('skippedBrandLine', { images: skipped.join(t('listSeparator')) })}</p>}
-        {!view.legacy && product.masterRecord !== undefined && <MasterEvidence record={product.masterRecord} t={t} />}
-        {product.state === 'completed' && records.length > 0 && <section className={css.sheetGroup}><h4>{t('recordChecks')}</h4>
-          <ul className={css.sheet} aria-label={t('sheetTitle')}>{records.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></section>}
-        {inapplicable.length > 0 && <ul className={css.sheet}>
-          {inapplicable.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul>}
-        {product.state === 'completed' && fragments.length > 0 && <details className={css.quietRows}><summary>{t('fragmentsSummary', { count: fragments.length })}</summary>
-          <ul className={css.uncheckedNotes}>{fragments.map(note => <li key={note}>{note}</li>)}</ul></details>}
-      </details>}
-      {unchecked.length > 0 && <><p className={css.hint}>{t('uncheckedRowsExplanation')}</p>
-        <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
-          <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details></>}
+      {!view.legacy && product.masterRecord !== undefined && <MasterEvidence record={product.masterRecord} t={t} />}
+      {product.state === 'completed' && skipped.length > 0 && <p className={css.hint}>{t('skippedBrandLine', { images: skipped.join(t('listSeparator')) })}</p>}
+      {product.state === 'completed' && records.length > 0 && <section className={css.sheetGroup}><h4>{t('recordChecks')}</h4>
+        <ul className={css.sheet} aria-label={t('sheetTitle')}>{records.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></section>}
+      {inapplicable.length > 0 && <ul className={css.sheet}>
+        {inapplicable.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul>}
+      {unchecked.length > 0 && <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
+        <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={{ ...result, status: 'unchecked' }} t={t} />)}</ul></details>}
       <div className={css.productActions}>{product.state === 'completed' && <>
         {!view.legacy && <Button size="sm" disabled={pending} onClick={onChooseMaster}>{t('masterChoose')}</Button>}
         <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button></>}</div>
@@ -418,7 +412,7 @@ function EvidenceInspector({ view, finding, onPreview, t }: Copy & {
   return <aside className={css.evidencePanel} aria-label={t('problemDetails')}>
     <header className={css.paneHeader}><h3>{t('problemDetails')}</h3></header>
     {view === undefined ? <p className={css.empty}>{t('noFilteredProducts')}</p>
-      : finding === undefined ? <p className={css.empty}>{view.product.state === 'completed' ? t(view.unchecked ? 'coverageUnavailable' : 'noFindings') : t('pendingResults')}</p> : <>
+      : finding === undefined ? <p className={css.empty}>{view.product.state === 'completed' ? t(view.unchecked ? 'incompleteChecksHint' : 'noFindings') : t('pendingResults')}</p> : <>
         <div className={css.evidenceHeading}><p>{t('detailRule', { rule: findingRowName(view.rows, finding, t) })}</p>
           <span className={css.badge} data-status={finding.status === 'issue' ? 'issue' : 'confirm'}>{t(finding.status === 'issue' ? 'statusFix' : 'statusConfirm')}</span></div>
         <p className={css.evidenceSummary}>{t('findingSummary', { text: finding.summary })}</p>
