@@ -264,6 +264,7 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
   const source = productUrl(product.sourceUrl)
   const records = rows.filter(row => row.status === 'record')
   const ok = rows.filter(row => row.status === 'ok')
+  const inapplicable = rows.filter(row => row.status === 'not-applicable')
   const unchecked = rows.filter(row => row.status === 'unchecked')
   const incomplete = view.unchecked
   const missingNotes = coverageNotes(product, t)
@@ -307,20 +308,22 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
           onSelect={onSelectFinding} start={fixes.length} total={view.findings.length} t={t} />
         {view.findings.length === 0 && <p className={css.empty}>{product.state === 'completed' && !incomplete ? t('noFindings') : t('pendingResults')}</p>}
       </MenuSurface>
+      {product.state === 'completed' && ok.length > 0 && <details className={css.quietRows}><summary>{t('otherRowsOk', { count: ok.length })}</summary>
+        <ul className={css.sheet}>{ok.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details>}
       {(product.state === 'completed' || (!view.legacy && product.masterRecord !== undefined)) && <details className={css.productInformation}><summary>{t('productInformation')}</summary>
         {product.state === 'completed' && covered !== '' && <p className={css.hint}>{t('coveredLine', { parts: covered })}</p>}
         {product.state === 'completed' && skipped.length > 0 && <p className={css.hint}>{t('skippedBrandLine', { images: skipped.join(t('listSeparator')) })}</p>}
         {!view.legacy && product.masterRecord !== undefined && <MasterEvidence record={product.masterRecord} t={t} />}
         {product.state === 'completed' && records.length > 0 && <section className={css.sheetGroup}><h4>{t('recordChecks')}</h4>
           <ul className={css.sheet} aria-label={t('sheetTitle')}>{records.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></section>}
-        {product.state === 'completed' && ok.length > 0 && <details className={css.quietRows}><summary>{t('otherRowsOk', { count: ok.length })}</summary>
-          <ul className={css.sheet}>{ok.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details>}
+        {inapplicable.length > 0 && <ul className={css.sheet}>
+          {inapplicable.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul>}
+        {product.state === 'completed' && fragments.length > 0 && <details className={css.quietRows}><summary>{t('fragmentsSummary', { count: fragments.length })}</summary>
+          <ul className={css.uncheckedNotes}>{fragments.map(note => <li key={note}>{note}</li>)}</ul></details>}
       </details>}
       {unchecked.length > 0 && <><p className={css.hint}>{t('uncheckedRowsExplanation')}</p>
         <details className={css.quietRows}><summary>{t('uncheckedRows', { count: unchecked.length })}</summary>
           <ul className={css.sheet}>{unchecked.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details></>}
-      {product.state === 'completed' && fragments.length > 0 && <details className={css.quietRows}><summary>{t('fragmentsSummary', { count: fragments.length })}</summary>
-        <ul className={css.uncheckedNotes}>{fragments.map(note => <li key={note}>{note}</li>)}</ul></details>}
       <div className={css.productActions}>{product.state === 'completed' && <>
         {!view.legacy && <Button size="sm" disabled={pending} onClick={onChooseMaster}>{t('masterChoose')}</Button>}
         <Button size="sm" onClick={onAsk}>{t('askProduct')}</Button></>}</div>
@@ -336,6 +339,7 @@ function MasterEvidence({ record, t }: Copy & { readonly record: NonNullable<Com
     { label: t('masterName'), value: record.name },
     { label: t('masterComposition'), value: record.composition },
     { label: t('masterSize'), value: record.size },
+    ...(record.sizeDefaultUnit === undefined ? [] : [{ label: t('masterSizeDefaultUnit'), value: record.sizeDefaultUnit }]),
     { label: t('masterApprovalLabel'), value: t(`masterApproval.${record.approval}`) },
   ]
   return <details className={css.quietRows}><summary>{t('masterEvidence')}</summary>
@@ -378,7 +382,8 @@ function findingRowName(rows: readonly ChecklistResult[], finding: ComplianceFin
 /** A non-observation row remains readable but does not select evidence. */
 function NeutralRow({ result, t }: Copy & { readonly result: ChecklistResult }) {
   return <li data-row={result.status}><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(result.row.key)}</span>
-    <span className={css.rowResult}>{result.status === 'ok' ? t('rowOk') : t('rowIncomplete')}</span></li>
+    <span className={css.rowResult}>{result.status === 'ok' ? t('rowOk')
+      : result.status === 'not-applicable' ? t('rowNoMain') : t('rowIncomplete')}</span></li>
 }
 
 /** The one-line conclusion beside a product name. */

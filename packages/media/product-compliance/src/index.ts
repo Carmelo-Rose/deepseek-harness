@@ -16,7 +16,7 @@ import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 import { createConcurrencyLimit, mapConcurrent } from './concurrency.ts'
-import { uncheckedSectionCount } from './coverage.ts'
+import { uncheckedMaterialCount, uncheckedSectionCount } from './coverage.ts'
 import { Config, validateConfig } from './config.ts'
 import { loadLogoStandards } from './logo-standards.ts'
 import { readMasterWorkbook, type MasterWorkbookSnapshot } from './master-workbook.ts'
@@ -89,8 +89,9 @@ const masterSelectRequest = masterRequest.extend({
 }).strict()
 const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
 const loginRequest = z.object({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
-function masterVersion(snapshot: MasterWorkbookSnapshot): string {
-  return createHash('sha256').update(JSON.stringify(snapshot.rows)).digest('hex')
+function masterVersion(snapshot: MasterWorkbookSnapshot, settings: Pick<Config, 'masterSheetName' | 'masterSizeDefaultUnit'>): string {
+  return createHash('sha256').update(JSON.stringify({ sheet: settings.masterSheetName,
+    rows: snapshot.rows, sizeDefaultUnit: settings.masterSizeDefaultUnit })).digest('hex')
 }
 
 /** Business rules whose placeholder needs internal records the inspection never has. */
@@ -107,10 +108,7 @@ export function summarizeComplianceReport(report: ComplianceReport): ComplianceP
     productId: product.id, name: product.name, state: product.state,
     ...findingCounts(product.findings),
     unchecked: Math.max(product.findings.filter(finding => finding.status === 'unchecked').length,
-      uncheckedSectionCount(product),
-      product.assets.filter(asset => asset.kind === 'unsupported' || asset.unavailableReason !== undefined
-        || asset.kind === 'image' && (asset.file === undefined || asset.width === undefined || asset.height === undefined)
-        || asset.kind === 'text' && (asset.texts?.length ?? 0) === 0).length),
+      uncheckedSectionCount(product), uncheckedMaterialCount(product)),
     retryable: retryableProduct(product),
     ...(product.error === undefined ? {} : { reason: product.error }),
     highlights: highlights(product.findings),
@@ -492,7 +490,7 @@ export class ProductCompliance extends TypertRemoteService {
     }
     const snapshot = await this.masterWorkbook(this.lifetime.signal)
     this.assertAgent(agent)
-    const version = masterVersion(snapshot)
+    const version = masterVersion(snapshot, this.settings)
     if (product.masterVersion !== undefined && product.masterVersion !== version) {
       throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
     }
@@ -523,14 +521,16 @@ export class ProductCompliance extends TypertRemoteService {
       }
       const snapshot = await this.masterWorkbook(this.lifetime.signal)
       this.assertAgent(agent)
-      const version = masterVersion(snapshot)
+      const version = masterVersion(snapshot, this.settings)
       if (version !== parsed.version || product.masterVersion !== undefined && product.masterVersion !== version) {
         throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
       }
       if (!snapshot.rows.some(item => item.row === parsed.row)) throw invalid('表格中没有所选商品，请重新选择')
-      const result = evaluateMasterProduct(product, snapshot, { selectedRow: parsed.row, sheetName: this.settings.masterSheetName })
+      const result = evaluateMasterProduct(product, snapshot, { selectedRow: parsed.row, sheetName: this.settings.masterSheetName,
+        sizeDefaultUnit: this.settings.masterSizeDefaultUnit })
       const updated: ComplianceProduct = { ...product, masterVersion: version, masterSelectedRow: parsed.row,
-        ...(result.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName, ...result.match.row } } : {}),
+        ...(result.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName,
+          ...result.match.row, sizeDefaultUnit: this.settings.masterSizeDefaultUnit } } : {}),
         findings: [...product.findings.filter(finding => !finding.ruleId.startsWith('master-')), ...result.findings] }
       await this.updateProduct(agent.session, report, index, updated)
     })
@@ -1056,7 +1056,7 @@ export class ProductCompliance extends TypertRemoteService {
         signal.throwIfAborted()
         this.ctx.logger('productCompliance').warn('Workbook checks are incomplete', describe(error))
       }
-      const referenceVersion = master === undefined ? undefined : masterVersion(master)
+      const referenceVersion = master === undefined ? undefined : masterVersion(master, this.settings)
       await mapConcurrent(report.products, this.settings.productConcurrency, signal, async (candidate, index) => {
         signal.throwIfAborted()
         this.assertAgent(agent)
@@ -1127,13 +1127,15 @@ export class ProductCompliance extends TypertRemoteService {
           const snapshot = sameReference ? master : undefined
           const evaluation = evaluateMasterProduct(inspected, snapshot, {
             sheetName: this.settings.masterSheetName,
+            sizeDefaultUnit: this.settings.masterSizeDefaultUnit,
             ...(candidate.masterSelectedRow === undefined || !sameReference ? {} : { selectedRow: candidate.masterSelectedRow }),
           })
           const { masterRecord: previousMasterRecord, ...withoutMasterRecord } = inspected
           void previousMasterRecord
           const verified: ComplianceProduct = { ...withoutMasterRecord,
             ...(snapshot === undefined || referenceVersion === undefined ? {} : { masterVersion: referenceVersion }),
-            ...(evaluation.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName, ...evaluation.match.row } } : {}),
+            ...(evaluation.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName,
+              ...evaluation.match.row, sizeDefaultUnit: this.settings.masterSizeDefaultUnit } } : {}),
             retryable: inspected.retryable === true || snapshot === undefined && sameReference,
             findings: [...inspected.findings.filter(finding => !finding.ruleId.startsWith('master-')), ...evaluation.findings.map(finding =>
               !sameReference && finding.ruleId === 'master-source'

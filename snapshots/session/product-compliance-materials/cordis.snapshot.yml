@@ -63,6 +63,7 @@
           - id: fixture-shopping-bag
             path: !!js process.cwd() + '/logo-reference.png'
         imageConcurrency: 1
+        productConcurrency: 1
         visionBaseUrl: https://product-compliance.snapshot.invalid/v1
         visionModel: compliance-fixture
         visionApiKeyEnv: COMPLIANCE_SNAPSHOT_VISION_KEY

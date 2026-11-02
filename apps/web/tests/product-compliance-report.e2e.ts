@@ -23,9 +23,20 @@ const reportResult = z.object({ type: z.literal('tool/result'), data: z.object({
   toolCallId: z.literal('call_compliance_report'), content: z.tuple([z.object({ text: z.string() })]),
 }) }) })
 const recordedReport = z.object({ reportId: z.string(), state: z.literal('completed'), rulesVersion: z.string(),
-  products: z.tuple([z.object({ id: z.string(), name: z.string(), state: z.literal('completed'),
+  products: z.array(z.object({ id: z.string(), name: z.string(), state: z.literal('completed'),
     coverage: z.array(z.object({ part: z.enum(['title', 'main', 'sku', 'detail']), status: z.enum(['complete', 'partial', 'missing']) })),
-    findings: z.array(finding) })]) })
+    findings: z.array(finding) })) })
+const assessmentInput = z.object({ type: z.literal('productCompliance/model-input'), data: z.object({
+  productId: z.string(), input: z.object({ phase: z.literal('assess'), userText: z.string() }),
+}) })
+const assessedMaterials = z.object({ assets: z.array(z.object({
+  assetId: z.string(), relativePath: z.string(), part: z.enum(['title', 'main', 'sku', 'detail', 'unclassified']),
+  width: z.number().optional(), height: z.number().optional(),
+  texts: z.array(z.object({ text: z.string(), location: z.string() })),
+  observations: z.array(z.object({ kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']),
+    scope: z.enum(['product', 'shop', 'platform', 'uncertain']), description: z.string(),
+    box: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional() })),
+})) })
 
 it('opens recorded product findings with their retained image and text evidence', async () => {
   const resources: { browser?: Browser; page?: Page; scaffold?: WebScaffold } = {}
@@ -41,24 +52,45 @@ it('opens recorded product findings with their retained image and text evidence'
   const result = events.map(line => reportResult.safeParse(JSON.parse(line))).find(event => event.success)
   if (result === undefined || !result.success) throw new Error('Recorded report result is missing')
   const recorded = recordedReport.parse(JSON.parse(result.data.data.message.content[0].text))
-  const product = recorded.products[0]
-  const imageFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location === '主图/1.png')!
-  const screenshotFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location === '截图.png')!
+  const product = recorded.products.find(item => item.name === 'A')!
+  const folder = recorded.products.find(item => item.name === 'MINISO-62609132')!
+  const imageFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location === 'A/主图/1.png')!
+  const screenshotFinding = product.findings.find(item => item.ruleId === 'person-ai-watermark' && item.evidence.location === 'A/截图.png')!
   const textFinding = product.findings.find(item => item.ruleId === 'other-brand')!
   const image = await scaffold.ctx.attachments.saveFile({ data: await readFile(join(SCENARIO, 'workspace/source/A/主图/1.png')), name: '1.png' })
   const screenshot = await scaffold.ctx.attachments.saveFile({ data: await readFile(join(SCENARIO, 'workspace/source/A/截图.png')), name: '截图.png' })
+  const folderInput = events.map(line => assessmentInput.safeParse(JSON.parse(line)))
+    .find(event => event.success && event.data.data.productId === folder.id)
+  if (folderInput === undefined || !folderInput.success) throw new Error('Recorded folder assessment is missing')
+  const folderMaterials = assessedMaterials.parse(JSON.parse(folderInput.data.data.input.userText)).assets
+  const sku = folderMaterials.find(asset => asset.part === 'sku')!
+  const detail = folderMaterials.find(asset => asset.part === 'detail')!
+  const skuFile = await scaffold.ctx.attachments.saveFile({
+    data: await readFile(join(SCENARIO, 'workspace/source', sku.relativePath)), name: 'SKU1.png',
+  })
   const stored = complianceReportSchema.parse({
     version: 1, id: recorded.reportId, owner: sessionId, createdAt: 1, updatedAt: 2, rulesVersion: recorded.rulesVersion,
     model: 'compliance-fixture', state: recorded.state,
     products: [{ ...product,
       assets: [
-        { id: imageFinding.evidence.assetId, relativePath: '主图/1.png', part: 'main', kind: 'image', file: image, mediaType: 'image/png', width: 1, height: 1 },
-        { id: screenshotFinding.evidence.assetId, relativePath: '截图.png', part: 'unclassified', kind: 'image', file: screenshot, mediaType: 'image/png', width: 1, height: 1 },
-        { id: textFinding.evidence.assetId, relativePath: '标题.txt', part: 'title', kind: 'text' },
+        { id: imageFinding.evidence.assetId, relativePath: 'A/主图/1.png', part: 'main', kind: 'image', file: image, mediaType: 'image/png', width: 1, height: 1 },
+        { id: screenshotFinding.evidence.assetId, relativePath: 'A/截图.png', part: 'unclassified', kind: 'image', file: screenshot, mediaType: 'image/png', width: 1, height: 1 },
+        { id: textFinding.evidence.assetId, relativePath: 'A/标题.txt', part: 'title', kind: 'text' },
       ],
       findings: product.findings.map((item, index) => ({ ...item, id: item.ruleId === 'other-brand' ? fixtureIdentity('id', 7)
         : item.ruleId === 'exaggerated-claim' ? fixtureIdentity('id', 8)
           : item.ruleId === 'japanese' ? fixtureIdentity('id', 9) : `finding-${index}` })),
+    }, {
+      ...folder,
+      assets: [
+        { id: sku.assetId, relativePath: sku.relativePath, part: sku.part, kind: 'image', file: skuFile,
+          mediaType: 'image/png', width: sku.width, height: sku.height },
+        { id: detail.assetId, relativePath: detail.relativePath, part: detail.part, kind: 'text', texts: detail.texts },
+      ],
+      // The tool projection omits the cache and reference row; the profile fixture checks this row before completion.
+      recognition: [{ key: sku.assetId, assetId: sku.assetId, text: '', observations: sku.observations, uncertain: false }],
+      masterRecord: { sheet: '2026秋冬款', row: 3, code: '62609132', name: '62609132针织帽', composition: '100%棉',
+        size: '55-60', sizeDefaultUnit: 'cm', approval: 'checked' },
     }],
   })
   const domain = await scaffold.ctx.storageDomain.open(complianceDomain)
@@ -84,8 +116,19 @@ it('opens recorded product findings with their retained image and text evidence'
   await panel.getByRole('button', { name: '查看原图' }).click()
   await page.getByRole('img', { name: '1.png' }).waitFor()
   const original = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await panel.getByRole('option', { name: /MINISO-62609132/ }).click()
+  await panel.getByRole('region', { name: '当前商品' }).getByText('已检内容未发现问题', { exact: true }).first().waitFor()
+  await panel.locator('summary').filter({ hasText: '商品信息' }).click()
+  await panel.getByText('不适用：本次未提交主图', { exact: true }).waitFor()
+  await panel.getByText(/已读取素材：SKU 1 张/).waitFor()
+  await panel.locator('summary').filter({ hasText: '表格核对依据' }).click()
+  await panel.getByText('cm', { exact: true }).waitFor()
+  expect(await panel.getByText(/标题未完整取得|SKU未完整取得|无法确认整件商品是否通过/).count()).toBe(0)
+  const folderEvidence = await captureStableAria(page, 'div[data-sidebar-right-tab]:has(h2)', scaffold.workspaceCwd)
   await compareOrRefreshGolden(join(OUTPUT, 'ui.expected.md'), ['# Product compliance report', '', '## Text finding', '', textEvidence,
-    '', '## Image evidence', '', imageEvidence, '', '## Original image', '', original].join('\n'), webSnapshotMode())
+    '', '## Image evidence', '', imageEvidence, '', '## Original image', '', original, '', '## Folder material scope', '', folderEvidence].join('\n'), webSnapshotMode())
   await assertFixtureInventory(OUTPUT, ['ui.expected.md'])
   expect(tripwire.warnings).toEqual([])
   expect(tripwire.pageErrors).toEqual([])

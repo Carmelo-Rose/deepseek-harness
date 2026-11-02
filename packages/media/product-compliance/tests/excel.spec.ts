@@ -3,9 +3,41 @@ import ExcelJS from 'exceljs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { exportComplianceExcel } from '../src/excel.ts'
 import { RULES_VERSION } from '../src/rules.ts'
-import type { ComplianceAssetId, ComplianceFindingStatus, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
+import type { ComplianceAsset, ComplianceAssetId, ComplianceFindingStatus, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
+
+const copy: ComplianceAsset = { id: 'copy' as ComplianceAssetId, relativePath: 'copy.txt', part: 'unclassified', kind: 'text',
+  texts: [{ text: '商品资料', location: 'L1' }] }
+function readableImage(id: string, part: ComplianceAsset['part']): ComplianceAsset {
+  return { id: id as ComplianceAssetId, relativePath: `${id}.png`, kind: 'image', part, width: 1, height: 1,
+    file: { attachmentId: id as NonNullable<ComplianceAsset['file']>['attachmentId'], name: `${id}.png`, bytes: 1 } }
+}
+const recognizedImages = (assets: readonly ComplianceAsset[]): NonNullable<ComplianceProduct['recognition']> => assets.map(asset => ({
+  key: asset.id, assetId: asset.id, text: 'MINISO', observations: [{ kind: 'text', scope: 'product', description: 'MINISO' }], uncertain: false,
+}))
 
 describe('compliance Excel export', () => {
+  it('keeps empty material and missing image recognition incomplete in current and historical exports', async () => {
+    const image = { id: 'image' as ComplianceAssetId, relativePath: 'image.png', kind: 'image' as const, part: 'unclassified' as const,
+      width: 1, height: 1, file: { attachmentId: 'image' as NonNullable<ComplianceProduct['assets'][number]['file']>['attachmentId'], name: 'image.png', bytes: 1 } }
+    for (const rulesVersion of [RULES_VERSION, 'miniso-content-2026-10-29.15']) {
+      const report: ComplianceReport = { version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+        createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion, model: 'fixture',
+        products: [[], [image]].map((assets, index) => ({ id: `product-${index}` as ComplianceProductId,
+          name: `缺素材${index}`, state: 'completed', assets, coverage: [], findings: [],
+          masterRecord: { sheet: '2026秋冬款', row: 1, code: '62609132', name: '帽子', composition: '100%棉', size: '55-60', approval: 'checked' },
+        })),
+      }
+      const workbook = new ExcelJS.Workbook()
+      await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
+      const summary = workbook.getWorksheet('商品汇总')
+      for (const row of [2, 3]) {
+        expect(summary?.getCell(`C${row}`).text).toBe('部分未检测')
+        expect(summary?.getCell(`D${row}`).text).toBe('部分内容未检测')
+        expect(summary?.getCell(`H${row}`).value).toBe(1)
+      }
+    }
+  })
+
   it('exports three sheets and retains formula-looking source content as literal strings', async () => {
     const report: ComplianceReport = {
       version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
@@ -47,8 +79,7 @@ describe('compliance Excel export', () => {
       version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
       createdAt: 1, updatedAt: 1, state: 'failed', rulesVersion: 'test', model: 'fixture',
       products: cases.map((sample, index) => ({
-        id: `product-${index}` as ComplianceProductId, name: sample.name, state: sample.state, assets: [],
-        coverage: (['title', 'main', 'sku', 'detail'] as const).map(part => ({ part, status: 'complete' as const })),
+        id: `product-${index}` as ComplianceProductId, name: sample.name, state: sample.state, assets: [copy], coverage: [],
         findings: sample.statuses.map((status, finding) => ({
           id: `${index}-${finding}`, ruleId: 'fixture', status, summary: '检查观察', suggestion: '补充资料',
           evidence: { quote: '', location: '商品资料' },
@@ -71,11 +102,12 @@ describe('compliance Excel export', () => {
   })
 
   it('does not mark unclassified uploaded screenshots as missing listing sections', async () => {
+    const assets = [readableImage('screenshot', 'unclassified')]
     const report: ComplianceReport = {
       version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
       createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: 'test', model: 'fixture',
       products: [{ id: 'upload' as ComplianceProductId, name: '截图', state: 'completed', findings: [], coverage: [],
-        assets: [{ id: 'image' as ComplianceAssetId, relativePath: '截图.png', kind: 'image', part: 'unclassified' }] }],
+        assets, recognition: recognizedImages(assets) }],
     }
     const workbook = new ExcelJS.Workbook()
     await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
@@ -100,6 +132,32 @@ describe('compliance Excel export', () => {
     expect(workbook.getWorksheet('未检测项')?.getCell('B2').text).toBe('main')
     expect(workbook.getWorksheet('未检测项')?.getCell('C2').text).toBe('https://img.example.test/1')
     expect(workbook.getWorksheet('未检测项')?.getCell('C3').text).toBe(base.sourceUrl)
+  })
+
+  it('exports classified folder coverage without clearing retained gaps or incomplete listings', async () => {
+    const assets = [readableImage('sku', 'sku'), readableImage('detail', 'detail')]
+    const product: ComplianceProduct = {
+      id: 'folder' as ComplianceProductId, name: '文件夹素材', state: 'completed', findings: [],
+      assets, recognition: recognizedImages(assets),
+      coverage: [{ part: 'sku', status: 'complete' }, { part: 'detail', status: 'complete' }],
+      masterRecord: { sheet: '2026秋冬款', row: 1, code: '62609132', name: '帽子', composition: '100%棉', size: '均码', approval: 'checked' },
+    }
+    const report: ComplianceReport = {
+      version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+      createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: RULES_VERSION, model: 'fixture',
+      products: [product,
+        { ...product, id: 'historical' as ComplianceProductId,
+          coverage: [...product.coverage, { part: 'title', status: 'missing', reason: '未取得标题' }] },
+        { ...product, id: 'listing' as ComplianceProductId, sourceUrl: 'https://item.taobao.com/item.htm?id=1' },
+        { ...product, id: 'missing-record' as ComplianceProductId, coverage: [{ part: 'detail', status: 'complete' }] }],
+    }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
+    const summary = workbook.getWorksheet('商品汇总')
+    expect(summary?.getCell('C2').text).toBe('已检内容未发现问题')
+    expect(summary?.getCell('I2').text).toBe('sku: complete\ndetail: complete')
+    for (const row of [3, 4, 5]) expect(summary?.getCell(`D${row}`).text).toBe('部分内容未检测')
+    expect(summary?.getCell('I3').text).toContain('title: missing (未取得标题)')
   })
 
   it('exports the retained workbook evidence for matched products and marks missing evidence', async () => {
@@ -143,12 +201,11 @@ describe('compliance Excel export', () => {
       version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
       createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: RULES_VERSION, model: 'fixture',
       products: [
-        { id: 'missing' as ComplianceProductId, name: '缺表格结果', state: 'completed', assets: [], findings: [],
-          coverage: (['title', 'main', 'sku', 'detail'] as const).map(part => ({ part, status: 'complete' as const })) },
-        { id: 'pending' as ComplianceProductId, name: '等待人工选行', state: 'completed', assets: [],
+        { id: 'missing' as ComplianceProductId, name: '缺表格结果', state: 'completed', assets: [copy], findings: [], coverage: [] },
+        { id: 'pending' as ComplianceProductId, name: '等待人工选行', state: 'completed', assets: [copy],
           findings: [{ id: '1', ruleId: 'master-code', status: 'needs-evidence', summary: '未匹配', suggestion: '人工选择',
             evidence: { quote: '', location: '商品表格' } }],
-          coverage: (['title', 'main', 'sku', 'detail'] as const).map(part => ({ part, status: 'complete' as const })) },
+          coverage: [] },
       ],
     }
     const workbook = new ExcelJS.Workbook()

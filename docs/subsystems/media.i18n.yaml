@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/media.md
 /media-generation:
-  en: ffb092872d494e98
-  zh: f5c4573b52ac7d2e
+  en: e4043d3a119b6c7f
+  zh: c811e28e99b8d45c
 /media-generation/public-types:
   en: e7e011dbd0318017
   zh: b602ecc08e57e6e6

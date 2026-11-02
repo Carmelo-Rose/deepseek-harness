@@ -30,6 +30,15 @@ describe('compliance wire and durable parsing', () => {
           status: 'suspected', summary: '待核验', suggestion: '复核', evidence: { assetId: 'image', quote: '其他品牌', location: 'A/1.png',
             box: { x: 0, y: 0, width: 1, height: 1 } } }] }] }
     expect(complianceReportSchema.parse(report).products[0]?.findings[0]?.evidence.assetId).toBe('image')
+    const masterRecord = { sheet: '2026秋冬款', row: 2, code: '62609132', name: '针织帽',
+      composition: '100%棉', size: '55-60', approval: 'checked' }
+    const withReference = (record: object) => ({
+      ...report, products: report.products.map(product => ({ ...product, masterRecord: record })),
+    })
+    expect(complianceReportSchema.parse(withReference(masterRecord)).products[0]?.masterRecord?.sizeDefaultUnit).toBeUndefined()
+    expect(complianceReportSchema.parse(withReference({ ...masterRecord, sizeDefaultUnit: 'cm' })).products[0]?.masterRecord)
+      .toMatchObject({ size: '55-60', sizeDefaultUnit: 'cm' })
+    expect(complianceReportSchema.safeParse(withReference({ ...masterRecord, sizeDefaultUnit: 'inches' })).success).toBe(false)
     expect(complianceReportSchema.safeParse({ ...report, secret: 'not retained' }).success).toBe(false)
   })
 })

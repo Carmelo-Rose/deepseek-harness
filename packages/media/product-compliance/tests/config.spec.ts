@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { Config, validateConfig } from '../src/config.ts'
 
 describe('compliance deployment configuration', () => {
+  it('defaults bare workbook dimensions to centimetres and validates the configured unit', async () => {
+    const config = Config()
+    expect(config.masterSizeDefaultUnit).toBe('cm')
+    config.masterSizeDefaultUnit = 'mm'
+    expect(Config(config).masterSizeDefaultUnit).toBe('mm')
+    expect((await Config['~standard'].validate({ masterSizeDefaultUnit: 'inches' })).issues).toBeDefined()
+  })
   it('accepts named absolute Logo standards and rejects ambiguous or relative sources', () => {
     const config = Config()
     expect(config.logoReferences).toEqual([])
