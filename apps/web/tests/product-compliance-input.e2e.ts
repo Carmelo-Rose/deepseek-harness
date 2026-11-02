@@ -16,6 +16,7 @@ const FIXTURE = fileURLToPath(new URL('../../../snapshots/session/product-compli
 const OVERLAY = fileURLToPath(new URL('./product-compliance-input.overlay.yml', import.meta.url))
 const EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const PREFIX = '请检测以下商品是否违规：'
+const IMAGE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')
 
 it('reviews product groups and returns to the captured draft without starting inspection', async () => {
   const materialRoot = await mkdtemp(join(tmpdir(), 'dsh-product-compliance-input-'))
@@ -34,8 +35,12 @@ it('reviews product groups and returns to the captured draft without starting in
 
   const folder = join(materialRoot, '待检商品')
   await mkdir(join(folder, '详情'), { recursive: true })
+  await writeFile(join(folder, '主图.png'), IMAGE)
+  await writeFile(join(folder, '详情', '细节.png'), IMAGE)
   await writeFile(join(folder, '商品标题.txt'), '秋冬帽子\n')
   await writeFile(join(folder, '详情', '参数.csv'), '尺寸,颜色\nM,红\n')
+  await writeFile(join(folder, 'Thumbs.db'), 'cache')
+  await writeFile(join(folder, '设计稿.psd'), 'design')
 
   const scaffold = await launchWebScaffold({ extraOverlayPath: OVERLAY })
   resources.scaffold = scaffold
@@ -72,9 +77,13 @@ it('reviews product groups and returns to the captured draft without starting in
   await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
   const folderButton = page.getByRole('button', { name: '选择整个文件夹', exact: true })
   await expect.poll(() => folderButton.textContent()).toContain('文件夹 2 个文件')
-  for (const name of ['商品素材.zip', '商品标题.txt', '参数.csv']) {
-    await expect.poll(async () => await page.getByTitle(name, { exact: true }).textContent(), { timeout: 10_000 })
-      .not.toContain('上传中')
+  await expect.poll(async () => await page.getByTitle('商品素材.zip', { exact: true }).textContent(), { timeout: 10_000 })
+    .not.toContain('上传中')
+  for (const name of ['主图.png', '细节.png']) {
+    await page.getByRole('img', { name, exact: true }).waitFor()
+  }
+  for (const name of ['商品标题.txt', '参数.csv', 'Thumbs.db', '设计稿.psd']) {
+    expect(await page.getByTitle(name, { exact: true }).count()).toBe(0)
   }
   const selected = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
 
@@ -82,6 +91,12 @@ it('reviews product groups and returns to the captured draft without starting in
   const organizer = page.getByRole('dialog', { name: '确认商品分组', exact: true })
   await organizer.waitFor()
   await expect.poll(() => organizer.getByRole('textbox', { name: '商品名称', exact: true }).count()).toBe(2)
+  for (const name of ['主图.png', '细节.png']) {
+    await organizer.locator('li').filter({ hasText: name }).waitFor()
+  }
+  for (const name of ['商品标题.txt', '参数.csv', 'Thumbs.db', '设计稿.psd']) {
+    expect(await organizer.locator('li').filter({ hasText: name }).count()).toBe(0)
+  }
   await organizer.getByRole('button', { name: '开始检测 2 个商品', exact: true }).waitFor()
   await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
   await expect.poll(() => page.getByRole('dialog', { name: '确认商品分组', exact: true }).count()).toBe(0)
@@ -90,7 +105,7 @@ it('reviews product groups and returns to the captured draft without starting in
   await page.getByTitle('商品素材.zip', { exact: true }).waitFor()
 
   for (let index = 0; index < 36; index++) {
-    await writeFile(join(folder, `素材${index}.txt`), '商品素材')
+    await writeFile(join(folder, `素材${index}.png`), IMAGE)
   }
   await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
   await expect.poll(() => folderButton.textContent()).toContain('文件夹 40 个文件')
@@ -106,7 +121,7 @@ it('reviews product groups and returns to the captured draft without starting in
   const geometry = await buttonGeometry()
   expect(geometry.buttonBottom).toBeLessThanOrEqual(geometry.dialogBottom)
   expect(geometry.dialogBottom).toBeLessThanOrEqual(geometry.viewportBottom)
-  const lastMaterial = organizer.locator('li').filter({ hasText: '素材35.txt' })
+  const lastMaterial = organizer.locator('li').filter({ hasText: '素材35.png' })
   await lastMaterial.scrollIntoViewIfNeeded()
   await expect.poll(() => lastMaterial.isVisible()).toBe(true)
   expect((await buttonGeometry()).buttonBottom).toBeLessThanOrEqual(geometry.dialogBottom)

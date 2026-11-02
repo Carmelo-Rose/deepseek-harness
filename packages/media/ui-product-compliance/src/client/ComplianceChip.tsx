@@ -71,11 +71,16 @@ export function ComplianceChip({
     focusInput()
   }, [draft, focusInput, inputActions, setFocus])
 
-  const chooseFolder = useCallback((files: readonly File[]): void => {
+  const chooseFolder = useCallback((files: readonly File[], picked = false): void => {
     if (files.length === 0) return
     setFolderProblem(null)
+    const selected = files.filter(file => (!picked && !file.webkitRelativePath) || /\.(?:jpe?g|png|webp)$/i.test(file.name))
+    if (selected.length === 0) {
+      setFolderProblem(t('noFolderImages'))
+      return
+    }
     try {
-      const ids = createDrafts([...files])
+      const ids = createDrafts(selected)
       if (!inputActions.addAttachments(ids)) {
         releaseDrafts(ids)
         setFolderProblem(t('submit.attachmentsBusy'))
@@ -202,7 +207,7 @@ export function ComplianceChip({
     {active && draftRoute.kind === 'links' && <span className={css.hint}>{t('composer.linkCount', { count: draftRoute.urls.length })}</span>}
     {active && <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '' }}
       aria-label={t('selectFolder')} onChange={(event) => {
-        chooseFolder(Array.from(event.currentTarget.files ?? []))
+        chooseFolder(Array.from(event.currentTarget.files ?? []), true)
         event.currentTarget.value = ''
       }} />}
     {(submitProblem ?? folderProblem) !== null

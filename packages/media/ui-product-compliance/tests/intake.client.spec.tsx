@@ -152,19 +152,44 @@ describe('compliance composer mode', () => {
     expect(h.setFocus).toHaveBeenLastCalledWith(null)
   })
 
-  it('adds a chosen folder through shared drafts, preserves File paths, and shows its live file count', () => {
-    const h = harness({ folderIds: [FIRST, SECOND] })
+  it('adds supported folder images through shared drafts and preserves their paths', () => {
+    const ids = [FIRST, SECOND, 'third' as DraftAttachmentId, 'fourth' as DraftAttachmentId]
+    const h = harness({ folderIds: ids })
     render(<ComplianceChip {...h.props} />)
-    const first = new File(['a'], 'a.png')
-    const second = new File(['b'], 'b.txt')
-    Object.defineProperty(first, 'webkitRelativePath', { value: '商品A/主图/a.png' })
-    Object.defineProperty(second, 'webkitRelativePath', { value: '商品A/b.txt' })
-    fireEvent.change(folderInput(), { target: { files: [first, second] } })
-    expect(h.createDrafts).toHaveBeenCalledWith([first, second])
-    expect(h.addAttachments).toHaveBeenCalledWith([FIRST, SECOND])
+    const images = ['a.jpg', 'b.JPEG', 'c.PNG', 'd.webp'].map((name) => {
+      const file = new File(['image'], name)
+      Object.defineProperty(file, 'webkitRelativePath', { value: `商品A/主图/${name}` })
+      return file
+    })
+    const other = ['Thumbs.db', 'design.psd', 'notes.txt', 'archive.zip', 'animation.gif'].map((name) => {
+      const file = new File(['other'], name)
+      Object.defineProperty(file, 'webkitRelativePath', { value: `商品A/${name}` })
+      return file
+    })
+    const unpathed = new File(['other'], 'unpathed.psd')
+    fireEvent.change(folderInput(), { target: { files: [...images, ...other, unpathed] } })
+    expect(h.createDrafts).toHaveBeenCalledWith(images)
+    expect(h.addAttachments).toHaveBeenCalledWith(ids)
     expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
-      .toContain(t('composer.folderCount', { count: 2 }))
+      .toContain(t('composer.folderCount', { count: 4 }))
     expect(h.releaseDrafts).not.toHaveBeenCalled()
+  })
+
+  it('reports a folder without supported images without creating drafts', () => {
+    const h = harness()
+    render(<ComplianceChip {...h.props} />)
+    const file = new File(['x'], 'design.psd')
+    Object.defineProperty(file, 'webkitRelativePath', { value: '商品A/design.psd' })
+    fireEvent.change(folderInput(), { target: { files: [file] } })
+    expect(h.createDrafts).not.toHaveBeenCalled()
+    expect(h.addAttachments).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toBe(t('noFolderImages'))
+
+    const image = new File(['x'], 'a.png')
+    Object.defineProperty(image, 'webkitRelativePath', { value: '商品A/a.png' })
+    fireEvent.change(folderInput(), { target: { files: [image] } })
+    expect(h.createDrafts).toHaveBeenCalledWith([image])
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('takes a dropped folder before the shared composer drop and adds its files like a folder pick', async () => {
@@ -173,13 +198,18 @@ describe('compliance composer mode', () => {
     const shared = vi.fn()
     document.addEventListener('drop', shared)
     const file = new File(['a'], 'a.png')
+    const ignored = new File(['x'], 'Thumbs.db')
+    const loose = new File(['copy'], 'copy.txt')
     const entry = {
       isFile: false, isDirectory: true, name: '商品A', fullPath: '/商品A',
       createReader: () => {
         let done = false
         return {
           readEntries: (resolve: (entries: unknown[]) => void) => {
-            resolve(done ? [] : [{ isFile: true, isDirectory: false, name: 'a.png', fullPath: '/商品A/a.png', file: (ok: (f: File) => void) => { ok(file) } }])
+            resolve(done ? [] : [
+              { isFile: true, isDirectory: false, name: 'a.png', fullPath: '/商品A/a.png', file: (ok: (f: File) => void) => { ok(file) } },
+              { isFile: true, isDirectory: false, name: 'Thumbs.db', fullPath: '/商品A/Thumbs.db', file: (ok: (f: File) => void) => { ok(ignored) } },
+            ])
             done = true
           },
         }
@@ -187,13 +217,16 @@ describe('compliance composer mode', () => {
     }
     const drop = new Event('drop', { bubbles: true, cancelable: true })
     Object.defineProperty(drop, 'dataTransfer', {
-      value: { types: ['Files'], items: [{ kind: 'file', webkitGetAsEntry: () => entry }] },
+      value: { types: ['Files'], items: [
+        { kind: 'file', webkitGetAsEntry: () => entry },
+        { kind: 'file', webkitGetAsEntry: () => ({ isFile: true, isDirectory: false, name: 'copy.txt', fullPath: '/copy.txt', file: (ok: (f: File) => void) => { ok(loose) } }) },
+      ] },
     })
     await act(async () => { document.body.dispatchEvent(drop); await Promise.resolve() })
     document.removeEventListener('drop', shared)
     expect(drop.defaultPrevented).toBe(true)
     expect(shared).not.toHaveBeenCalled()
-    await vi.waitFor(() => { expect(h.createDrafts).toHaveBeenCalledWith([file]) })
+    await vi.waitFor(() => { expect(h.createDrafts).toHaveBeenCalledWith([file, loose]) })
     expect(file.webkitRelativePath).toBe('商品A/a.png')
     expect(h.addAttachments).toHaveBeenCalledWith([FIRST, SECOND])
   })
@@ -217,7 +250,7 @@ describe('compliance composer mode', () => {
     const h = harness({ addAttachments: false, folderIds: [FIRST] })
     render(<ComplianceChip {...h.props} />)
     fireEvent.change(folderInput(), {
-      target: { files: [new File(['a'], 'a.txt')] },
+      target: { files: [new File(['a'], 'a.png')] },
     })
     expect(h.releaseDrafts).toHaveBeenCalledWith([FIRST])
     expect(screen.getByRole('status').textContent).toBe(t('submit.attachmentsBusy'))
@@ -228,7 +261,7 @@ describe('compliance composer mode', () => {
     const h = harness({ draft: '', folderIds: [FIRST] })
     render(<ComplianceChip {...h.props} />)
     fireEvent.change(folderInput(), {
-      target: { files: [new File(['a'], 'a.txt')] },
+      target: { files: [new File(['a'], 'a.png')] },
     })
     expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
       .toContain(t('composer.folderCount', { count: 1 }))
