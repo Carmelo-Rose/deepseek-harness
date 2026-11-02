@@ -1302,7 +1302,8 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
         retryable ||= !(error instanceof RecognitionMaterialFailure)
         unreadable.add(asset.id)
         options.onError?.('recognize', error)
-        findings.push(unchecked(asset, '图片识别失败，未检查'))
+        findings.push({ ...unchecked(asset, error instanceof SyntaxError ? '图片识别结果格式异常，未检查' : '图片识别失败，未检查'),
+          suggestion: error instanceof RecognitionMaterialFailure ? '检查原图是否可打开，重新上传后补查' : '重试此图片的识别检查' })
         continue
       }
       const visual = imageResult !== undefined && 'visual' in imageResult ? imageResult.visual : undefined

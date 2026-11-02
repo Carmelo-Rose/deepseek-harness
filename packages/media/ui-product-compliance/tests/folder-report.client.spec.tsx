@@ -11,6 +11,39 @@ import { REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 
 afterEach(cleanup)
 
+it('retains checked results when one of nineteen images needs another recognition attempt', async () => {
+  const base = folderProduct()
+  const asset = base.assets[0]!
+  const assets = Array.from({ length: 19 }, (_, index) => ({ ...asset,
+    id: `image-${index}` as typeof asset.id, relativePath: `围巾/${index + 1}.jpg`,
+  }))
+  const product = { ...base, assets, retryable: true,
+    recognition: assets.slice(0, 18).map(image => ({ ...base.recognition![0]!, assetId: image.id })),
+    findings: [{ ...incompleteRule('source-coverage'), evidence: { assetId: assets[18]!.id, quote: '', location: assets[18]!.relativePath } }],
+  }
+  const api = makeApi()
+  renderProduct(product, api)
+  expect(screen.getByText('已识别 18/19 张图片，1 张待补查')).toBeTruthy()
+  expect(screen.getAllByText('已检 18/19 张，1 张待补查')).toHaveLength(2)
+  expect(screen.getByText('已检内容未发现问题，部分内容暂无法判定')).toBeTruthy()
+  expect(screen.queryByText('13 类检查暂无法判定')).toBeNull()
+  expect(screen.getByText('已检内容中，其余 13 项未发现问题')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '围巾/19.jpg' })).toBeTruthy()
+  const retry = screen.getByRole('button', { name: '重试未识别图片' })
+  expect(retry.closest('details')).toBeNull()
+  await act(async () => { fireEvent.click(retry) })
+  expect(api.resume).toHaveBeenCalledWith(SESSION, { reportId: REPORT, productId: product.id })
+  expect(coverageNotes(product, t).join('')).toContain('已完成的识别结果会保留')
+  for (const unavailable of [
+    { ...product, recognition: [] },
+    { ...product, findings: [...product.findings, { ...incompleteRule('source-coverage'), evidence: { quote: '', location: '商品资料' } }] },
+    { ...product, coverage: [{ part: 'sku' as const, status: 'missing' as const }] },
+  ]) {
+    expect(checklist(unavailable).some(row => row.status === 'partial')).toBe(false)
+  }
+  expect(checklist(product, true).some(row => row.status === 'partial')).toBe(false)
+})
+
 function folderProduct(): ComplianceProduct {
   const { sourceUrl, ...base } = report.products[0]!
   void sourceUrl

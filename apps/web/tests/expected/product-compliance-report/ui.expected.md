@@ -14,12 +14,17 @@
   - heading "商品队列" [level=3]
   - text: 2/2 个商品
   - listbox "商品队列":
-    - option "A 4 处要改 · 3 处需确认" [selected]
+    - option "A 4 处要改 · 2 处需确认" [selected]
     - option "MINISO-62609132 已检内容未发现问题"
 - region "当前商品":
   - heading "A" [level=3]
-  - text: 4 处要改 · 3 处需确认
-  - paragraph: 已检测，部分内容暂无法判定
+  - text: 4 处要改 · 2 处需确认
+  - status: 已识别 1/2 张图片，1 张待补查
+  - strong: 待补查图片
+  - list:
+    - listitem:
+      - button "A/截图.png"
+  - button "重试未识别图片"
   - strong: 无法判定的原因
   - list:
     - listitem: A/截图.png：缺少图片识别记录
@@ -48,16 +53,14 @@
         - listitem:
           - option "商品图文含日文 标题文字"
     - group "需人工确认":
-      - heading "需人工确认 3" [level=4]
+      - heading "需人工确认 2" [level=4]
       - list:
         - listitem:
           - option "主图Logo非标准购物袋样式待核 A/主图/2.png"
         - listitem:
-          - option "页面尺寸是否含须不清楚，需人工确认；表格尺寸：55cm-60cm 标题文字"
-        - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
-  - group: 7 类检查暂无法判定
-  - button "重试此商品的失败检查"
+  - group: 已检内容中，其余 6 项未发现问题
+  - group: 2 类检查暂无法判定
   - button "选择表格商品"
   - button "追问这个商品"
 
@@ -75,12 +78,17 @@
   - heading "商品队列" [level=3]
   - text: 2/2 个商品
   - listbox "商品队列":
-    - option "A 4 处要改 · 3 处需确认" [selected]
+    - option "A 4 处要改 · 2 处需确认" [selected]
     - option "MINISO-62609132 已检内容未发现问题"
 - region "当前商品":
   - heading "A" [level=3]
-  - text: 4 处要改 · 3 处需确认
-  - paragraph: 已检测，部分内容暂无法判定
+  - text: 4 处要改 · 2 处需确认
+  - status: 已识别 1/2 张图片，1 张待补查
+  - strong: 待补查图片
+  - list:
+    - listitem:
+      - button "A/截图.png"
+  - button "重试未识别图片"
   - strong: 无法判定的原因
   - list:
     - listitem: A/截图.png：缺少图片识别记录
@@ -107,16 +115,14 @@
         - listitem:
           - option "商品图文含日文 标题文字"
     - group "需人工确认":
-      - heading "需人工确认 3" [level=4]
+      - heading "需人工确认 2" [level=4]
       - list:
         - listitem:
           - option "主图Logo非标准购物袋样式待核 A/主图/2.png"
         - listitem:
-          - option "页面尺寸是否含须不清楚，需人工确认；表格尺寸：55cm-60cm 标题文字"
-        - listitem:
           - option "运营可以上架未勾选，需人工审核 2026秋冬款 B2"
-  - group: 7 类检查暂无法判定
-  - button "重试此商品的失败检查"
+  - group: 已检内容中，其余 6 项未发现问题
+  - group: 2 类检查暂无法判定
   - button "选择表格商品"
   - button "追问这个商品"
 
@@ -140,11 +146,12 @@
   - heading "商品队列" [level=3]
   - text: 2/2 个商品
   - listbox "商品队列":
-    - option "A 4 处要改 · 3 处需确认"
+    - option "A 4 处要改 · 2 处需确认"
     - option "MINISO-62609132 已检内容未发现问题" [selected]
 - region "当前商品":
   - heading "MINISO-62609132" [level=3]
   - text: 已检内容未发现问题
+  - status: 已识别 1/1 张图片
   - complementary "问题详情":
     - heading "问题详情" [level=3]
     - paragraph: 已检内容未发现问题
