@@ -871,7 +871,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/report-published': CompliancePublished
 ```
 
-来源：[`packages/media/product-compliance/src/types.ts:278`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:279`](../packages/media/product-compliance/src/types.ts)
 
 ### `productPipeline/*`
 
@@ -4180,7 +4180,7 @@ SHA-256: `2ade73d1866fee4c5b855e99a94fa2a0f857c8e711cb96fabfaa9d04a2ccfba5`
 
 SHA-256: `3da964c1192a04c82b2bb4cf41b03b42259e539b7af161c2cbdcc56858fabe6b`
 
-来源：[`packages/media/product-compliance/src/types.ts:237`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:238`](../packages/media/product-compliance/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4205,7 +4205,7 @@ SHA-256: `3da964c1192a04c82b2bb4cf41b03b42259e539b7af161c2cbdcc56858fabe6b`
 
 SHA-256: `0ff9f3ae06bb757f8ef53d0c23b3bdd60c34bcf0795d23e95354902062360e36`
 
-来源：[`packages/media/product-compliance/src/types.ts:230`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:231`](../packages/media/product-compliance/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4232,7 +4232,7 @@ SHA-256: `dfa9082e22b342268e7789c5bfa75116df7c155f8516a329b7b915c75f37b30d`
 
 SHA-256: `83ce9d1efd5b1819078809251d45f481a4d0f7ab5332ae06e4c1404aa8b40640`
 
-来源：[`packages/media/product-compliance/src/types.ts:213`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:214`](../packages/media/product-compliance/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

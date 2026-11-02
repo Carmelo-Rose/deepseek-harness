@@ -233,7 +233,7 @@ describe('compliance detector', () => {
     })) }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toEqual([])
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([{ status: 'unchecked' }])
     } finally { await model.close() }
   })
 
@@ -292,7 +292,9 @@ describe('compliance detector', () => {
       expect(assessment).not.toContain('别家店铺')
       expect(assessment).not.toContain('销量0')
       expect(assessment).not.toContain('归属不明')
-      expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
+      expect(result.findings.filter(item => item.ruleId === 'other-brand')).toMatchObject([
+        { status: 'unchecked', evidence: { quote: '', location: 'screen.png' } },
+      ])
       // The unclear fragment is kept for the report details, but the image's read content stands.
       expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('无法确认是商品内容'))).toBe(false)
       expect(result.recognition?.[0]?.observations.some(item => item.scope === 'uncertain' && item.description === '归属不明')).toBe(true)
@@ -893,9 +895,9 @@ describe('compliance detector', () => {
     try {
       const inputs: ComplianceModelInput[] = []
       const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      const coverage = result.findings.find(item => item.ruleId === 'source-coverage')
-      expect(coverage).toMatchObject({ status: 'unchecked', evidence: { location: 'detail/4.png', box } })
+      const coverage = result.findings.find(item => item.ruleId === 'typo')
+      expect(coverage).toMatchObject({ status: 'unchecked', evidence: { quote: '紧蜜车缝线', location: 'detail/4.png', box } })
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(coverage?.summary).toContain('检查未完成')
       expect(result.retryable).toBe(true)
       const recheck = inputs.find(input => input.userText.includes('逐字读取图片中的文字'))
@@ -951,8 +953,9 @@ describe('compliance detector', () => {
     ])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.some(item => item.ruleId === 'source-coverage' && item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+      expect(result.findings.find(item => item.ruleId === 'typo')).toMatchObject({ status: 'unchecked',
+        evidence: { quote: '紧蜜车缝线', location: 'detail/4.png' } })
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
       expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
@@ -991,7 +994,8 @@ describe('compliance detector', () => {
     const model = await modelFixture([{ findings: [finding('exaggerated-claim', quote)] }])
     try {
       const result = await inspectProduct(product, options(model.url))
-      expect(result.findings.some(item => item.ruleId === 'source-coverage' && item.status === 'unchecked')).toBe(review)
+      expect(result.findings.some(item => item.ruleId === 'exaggerated-claim' && item.status === 'unchecked')).toBe(review)
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       if (review) expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
@@ -1321,7 +1325,7 @@ describe('compliance detector', () => {
       const note = result.findings.find(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))
       expect(note?.summary).toContain('检查未完成')
       expect(result.retryable).toBe(true)
-      expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
+      expect(result.findings.find(item => item.ruleId === 'other-brand')).toMatchObject({ status: 'unchecked', evidence: { quote: '' } })
       expect(dropped).toEqual(['finding'])
     } finally { await model.close() }
   })
@@ -1604,7 +1608,7 @@ describe('compliance detector', () => {
         expect(issue).toMatchObject({ status: 'issue', evidence: { quote: 'NIKE' } })
         expect(issue?.evidence.box).toBeUndefined()
       } else {
-        expect(issue).toBeUndefined()
+        expect(issue).toMatchObject({ status: 'unchecked', evidence: { quote: '' } })
         expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
       }
     } finally { await model.close() }
@@ -1615,8 +1619,11 @@ describe('compliance detector', () => {
     try {
       const product = textProduct()
       const unclassified = await inspectProduct({ ...product, assets: product.assets.map(asset => ({ ...asset, part: 'unclassified' })) }, options(model.url))
-      expect(unclassified.findings.filter(item => ['page-code', 'logo-consistency'].includes(item.ruleId))).toEqual([])
-      expect(unclassified.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
+      expect(unclassified.findings.filter(item => item.ruleId === 'page-code')).toEqual([])
+      expect(unclassified.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([
+        { status: 'unchecked', evidence: { quote: 'NIKE', location: 'A/标题.txt · L1' } },
+      ])
+      expect(unclassified.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(unclassified.retryable).toBe(true)
       const confirmed = await inspectProduct({ ...product, assets: product.assets.map(asset => ({ ...asset, part: 'detail' })) }, options(model.url))
       expect(confirmed.findings.some(item => item.ruleId === 'page-code' || item.ruleId === 'source-coverage')).toBe(false)
@@ -1720,7 +1727,7 @@ describe('compliance detector', () => {
         expect(result.state).toBe('completed')
         const finding = result.findings.find(item => item.ruleId === (defect === 'mismatched-box' ? 'logo-presence-position' : 'other-brand'))
         if (defect === 'missing-observation') {
-          expect(finding).toBeUndefined()
+          expect(finding).toMatchObject({ status: 'unchecked', evidence: { quote: '', location: 'main.png' } })
           expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
         } else {
           expect(finding).toMatchObject({ status: 'issue', evidence: { quote: 'MINISO' } })
@@ -1800,8 +1807,8 @@ describe('located Logo evidence', () => {
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([{ status: 'unchecked' }])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
       expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
@@ -1817,8 +1824,10 @@ describe('located Logo evidence', () => {
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([
+        { status: 'unchecked', evidence: { assetId: 'image', quote: original, location: 'main/1.png', box } },
+      ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
@@ -1846,10 +1855,10 @@ describe('located Logo evidence', () => {
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([
-        { status: 'unchecked', evidence: { assetId: 'image', location: 'main/1.png', box } },
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([
+        { status: 'unchecked', evidence: { assetId: 'image', quote: description, location: 'main/1.png', box } },
       ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
       expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
@@ -1948,8 +1957,10 @@ describe('paired Logo comparisons', () => {
     ])
     try {
       const result = await inspectProduct(product, comparisonOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'logo-consistency')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([
+        { status: 'unchecked', evidence: { assetId: 'main', quote: leftQuote, location: 'main/1.png', box: leftBox } },
+      ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
@@ -2024,6 +2035,88 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     return { io, product: { ...product, assets: [...textProduct().assets, { ...asset, file }] } }
   }
 
+  it.each([
+    { method: 'pixels', brandFirst: true }, { method: 'pixels', brandFirst: false },
+    { method: 'visual', brandFirst: true }, { method: 'visual', brandFirst: false },
+  ] as const)('does not leave a duplicate inner brand unchecked after $method approval with brandFirst=$brandFirst', async ({ method, brandFirst }) => {
+    const { io, product } = await (method === 'pixels' ? approvedMainProduct() : changedLogoProduct())
+    const source = cases[0]
+    const logo = { kind: source.kind, scope: 'product', description: source.description, box: source.box }
+    const brand = { kind: 'brand', scope: 'product', description: 'MINI SO', box: { x: 50, y: 72, width: 76, height: 70 } }
+    const model = await modelFixture([
+      { text: 'MINI SO', observations: brandFirst ? [brand, logo] : [logo, brand] },
+      ...(method === 'visual' ? [{ status: 'same', complete: true, difference: '' }] : []),
+      { findings: [
+        { ...finding('logo-consistency', brand.description, 'suspected'), assetId: 'image', box: brand.box,
+          logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } },
+        { ...finding('typo', brand.description, 'suspected'), assetId: 'image', box: brand.box },
+      ] },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...await approvedOptions(model.url, io),
+        beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(method === 'pixels' ? 2 : 3)
+      const assessment = JSON.parse(inputs.find(input => input.phase === 'assess')!.userText) as {
+        assets: { assetId: string; logoVerification?: { method: string; box: typeof source.box }[] }[]
+      }
+      expect(assessment.assets.find(asset => asset.assetId === 'image')?.logoVerification).toMatchObject([
+        { method, box: { x: 36, y: 40, width: 99, height: 117 } },
+      ])
+    } finally { await model.close() }
+  })
+
+  it('checks a neighboring independent symbol while dismissing a contained brand allegation', async () => {
+    const { io, product } = await approvedMainProduct()
+    const source = cases[0]
+    const inside = { x: 50, y: 72, width: 76, height: 70 }
+    const outside = { x: 145, y: 80, width: 20, height: 20 }
+    const quote = '购物袋旁额外的独立笑脸'
+    const model = await modelFixture([
+      { text: 'MINI SO', observations: [
+        { kind: 'brand', scope: 'product', description: 'MINI SO', box: inside },
+        { kind: source.kind, scope: 'product', description: source.description, box: source.box },
+        { kind: 'layout', scope: 'product', description: quote, box: outside },
+      ] },
+      { findings: [
+        { ...finding('logo-consistency', 'MINI SO', 'suspected'), assetId: 'image', box: inside,
+          logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } },
+        { ...finding('logo-consistency', quote, 'suspected'), assetId: 'image', box: outside,
+          logoCheck: { kind: 'extra-symbol', box: outside } },
+      ] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings).toMatchObject([{ ruleId: 'logo-consistency', status: 'suspected', evidence: { quote, box: outside } }])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(2)
+    } finally { await model.close() }
+  })
+
+  it('retains each unconfirmed neighboring Logo outside the verified region', async () => {
+    const { io, product } = await approvedMainProduct()
+    const source = cases[0]
+    const outside = [{ x: 136, y: 80, width: 20, height: 20 }, { x: 180, y: 80, width: 20, height: 20 }]
+    const model = await modelFixture([
+      { text: 'MINI SO', observations: [
+        ...outside.map(box => ({ kind: 'brand', scope: 'product', description: 'MINI SO', box })),
+        { kind: source.kind, scope: 'product', description: source.description, box: source.box },
+        { kind: 'brand', scope: 'product', description: 'MINI SO', box: { x: 50, y: 72, width: 76, height: 70 } },
+      ] },
+      { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings).toHaveLength(2)
+      expect(result.findings.map(finding => ({ ruleId: finding.ruleId, status: finding.status, evidence: finding.evidence }))).toEqual(
+        outside.map(box => ({ ruleId: 'logo-consistency', status: 'unchecked',
+          evidence: { assetId: 'image', quote: 'MINI SO', location: 'main/1.png', box } })))
+      expect(result.retryable).toBe(true)
+    } finally { await model.close() }
+  })
+
   it.each([false, true])('checks a changed Logo directly against the configured standard with repeated assessment claim=%s', async (repeated) => {
     const { io, product } = await changedLogoProduct()
     const source = cases[0]
@@ -2092,8 +2185,10 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     ])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'logo-consistency')).toBe(false)
-      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('Logo图案检查未完成'))).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([
+        { status: 'unchecked', evidence: { quote: source.description, location: 'main/1.png', box: source.box } },
+      ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
@@ -2116,8 +2211,10 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(model.requests).toHaveLength(2)
-      expect(result.findings.some(item => item.ruleId === 'logo-consistency')).toBe(false)
-      expect(result.findings.some(item => item.status === 'unchecked')).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency').every(item => item.status === 'unchecked')).toBe(true)
+      expect(result.findings.find(item => item.ruleId === 'logo-consistency')).toMatchObject({ status: 'unchecked',
+        evidence: { quote: description, location: 'main/cut-logo.png', box } })
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
@@ -2164,10 +2261,10 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     try {
       const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 900, tileHeight: 900 },
         logoComparison: { settings, references: [], sizeToleranceRatio: 0.05, claimPaddingPixels: 8 } })
-      expect(result.findings.some(item => item.ruleId === 'logo-consistency')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([
-        { status: 'unchecked', evidence: { assetId: 'image' } },
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([
+        { status: 'unchecked', evidence: { assetId: 'image', quote: leftQuote, location: 'main/1.png', box: left } },
       ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
       expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
@@ -2207,9 +2304,10 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([
         { status: 'suspected', evidence: { assetId: 'image', quote: 'SOU' } },
       ])
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([
-        { status: 'unchecked', evidence: { assetId: 'image' } },
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([
+        { status: 'unchecked', evidence: { assetId: 'image', quote, location: 'main/1.png', box: shifted } },
       ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
       expect(model.requests).toHaveLength(3)
     } finally { await model.close() }

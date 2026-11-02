@@ -82,6 +82,7 @@ it('opens recorded product findings with their retained image and text evidence'
           : item.ruleId === 'japanese' ? fixtureIdentity('id', 9) : `finding-${index}` })),
     }, {
       ...folder,
+      findings: folder.findings.map((item, index) => ({ ...item, id: `folder-finding-${index}` })),
       assets: [
         { id: sku.assetId, relativePath: sku.relativePath, part: sku.part, kind: 'image', file: skuFile,
           mediaType: 'image/png', width: sku.width, height: sku.height },
@@ -119,13 +120,18 @@ it('opens recorded product findings with their retained image and text evidence'
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await panel.getByRole('option', { name: /MINISO-62609132/ }).click()
-  await panel.getByRole('region', { name: '当前商品' }).getByText('已检内容未发现问题', { exact: true }).first().waitFor()
-  await panel.locator('summary').filter({ hasText: '商品信息' }).click()
+  await panel.getByText('部分检查未完成，请查看具体原因并补查', { exact: true }).waitFor()
+  await panel.getByText('已完成的检查未发现问题，其余项目请补查', { exact: true }).waitFor()
+  await panel.getByText('查看未完成项的原因并补查', { exact: true }).waitFor()
+  expect(await panel.getByText(/检查结果将陆续|无法确认完整检测范围/).count()).toBe(0)
   await panel.getByText('不适用：本次未提交主图', { exact: true }).waitFor()
-  await panel.getByText(/已读取素材：SKU 1 张/).waitFor()
+  expect(await panel.locator('summary').filter({ hasText: '商品信息' }).count()).toBe(0)
+  expect(await panel.getByText(/已读取素材：|归属不明的零碎片段/).count()).toBe(0)
+  await panel.locator('summary').filter({ hasText: '其余 12 项未发现问题' }).click()
+  await panel.locator('summary').filter({ hasText: '1 项检查未完成' }).click()
   await panel.locator('summary').filter({ hasText: '表格核对依据' }).click()
   await panel.getByText('cm', { exact: true }).waitFor()
-  expect(await panel.getByText(/标题未完整取得|SKU未完整取得|无法确认整件商品是否通过/).count()).toBe(0)
+  expect(await panel.getByText(/标题未完整取得|SKU未完整取得/).count()).toBe(0)
   const folderEvidence = await captureStableAria(page, 'div[data-sidebar-right-tab]:has(h2)', scaffold.workspaceCwd)
   await compareOrRefreshGolden(join(OUTPUT, 'ui.expected.md'), ['# Product compliance report', '', '## Text finding', '', textEvidence,
     '', '## Image evidence', '', imageEvidence, '', '## Original image', '', original, '', '## Folder material scope', '', folderEvidence].join('\n'), webSnapshotMode())

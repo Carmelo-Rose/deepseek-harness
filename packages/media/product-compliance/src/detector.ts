@@ -213,9 +213,14 @@ export function complianceThinkingFields(input: ComplianceModelInput): { thinkin
 class RecognitionMaterialFailure extends Error {}
 
 function unchecked(asset: ComplianceAsset | undefined, summary: string): ComplianceFinding {
-  return { id: randomUUID(), ruleId: 'source-coverage', status: 'unchecked', summary,
+  return uncheckedRule('source-coverage', summary,
+    { ...(asset === undefined ? {} : { assetId: asset.id }), quote: '', location: asset?.relativePath ?? '商品图文' })
+}
+
+function uncheckedRule(ruleId: string, summary: string, evidence: ComplianceFinding['evidence']): ComplianceFinding {
+  return { id: randomUUID(), ruleId, status: 'unchecked', summary,
     suggestion: '补充清晰完整的素材或修复模型配置后补查',
-    evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: '', location: asset?.relativePath ?? '商品图文' } }
+    evidence }
 }
 
 /** Readable material whose ownership or evidence is uncertain is a review item, not an unread one. */
@@ -734,6 +739,27 @@ function locatedAsset(candidate: ModelFinding, product: ComplianceProduct): Comp
   return matches.length === 1 ? matches[0] : undefined
 }
 
+/** Failed judgments keep their rule and only evidence recoverable from the submitted material. */
+function failedFindingEvidence(
+  candidate: ModelFinding | undefined, asset: ComplianceAsset | undefined,
+  recognition: ReadonlyMap<string, ComplianceCachedRecognition>, maxTextCharacters: number,
+): ComplianceFinding['evidence'] {
+  const evidence = { ...(asset === undefined ? {} : { assetId: asset.id }), quote: '', location: asset?.relativePath ?? '商品图文' }
+  if (candidate === undefined || asset === undefined || candidate.quote === '' || candidate.quote.length > maxTextCharacters) return evidence
+  if (asset.kind === 'text') {
+    const location = textEvidenceLocation(asset, candidate.quote, maxTextCharacters)
+    return location === undefined ? evidence : { ...evidence, quote: candidate.quote, location: `${asset.relativePath} · ${location}` }
+  }
+  if (asset.kind !== 'image') return evidence
+  const visual = recognition.get(asset.id)
+  const observations = visual?.observations.filter(observation => observation.scope === 'product'
+    && grounded(candidate.quote, [observation.description])) ?? []
+  if (observations.length === 0 && !grounded(candidate.quote, [visual?.text ?? ''])) return evidence
+  const observation = candidate.box === undefined ? observations.length === 1 ? observations[0] : undefined
+    : observations.find(item => sameBox(item.box, candidate.box))
+  return { ...evidence, quote: candidate.quote, ...(observation?.box === undefined ? {} : { box: observation.box }) }
+}
+
 function resolveFindingSource(
   candidate: ModelFinding, product: ComplianceProduct,
   recognition: ReadonlyMap<string, ComplianceCachedRecognition>, maxTextCharacters: number,
@@ -758,6 +784,9 @@ function verifiedLogoFor(
   if (padding === undefined || candidate.logoCheck?.kind === 'comparison' || candidate.logoCheck?.kind === 'extra-symbol') return undefined
   return verified.find((logo) => {
     if (candidate.logoCheck?.kind === 'standard' && candidate.logoCheck.referenceId !== logo.referenceId) return false
+    if (candidate.box !== undefined && containsBox(logo.box, candidate.box)
+      && recognition?.observations.some(observation => observation.scope === 'product' && ['brand', 'logo'].includes(observation.kind)
+        && sameBox(observation.box, candidate.box) && grounded(candidate.quote, [observation.description]))) return true
     const region = candidate.box === undefined || sameBox(candidate.box, logo.observation.box)
     const allegation = candidate.box ?? logo.observation.box
     if (allegation === undefined || !containsBox({ x: logo.box.x - padding, y: logo.box.y - padding,
@@ -1016,8 +1045,9 @@ function constrainedFinding(
 }
 
 function findingKey(finding: ComplianceFinding): string {
-  const photo = finding.ruleId === 'person-ai-watermark' ? JSON.stringify(finding.evidence.box ?? finding.evidence.location) : ''
-  return `${finding.ruleId}:${finding.evidence.assetId ?? ''}:${finding.evidence.quote}:${finding.summary}:${photo}`
+  const region = finding.status === 'unchecked' || finding.ruleId === 'person-ai-watermark'
+    ? JSON.stringify(finding.evidence.box ?? finding.evidence.location) : ''
+  return `${finding.ruleId}:${finding.evidence.assetId ?? ''}:${finding.evidence.quote}:${finding.summary}:${region}`
 }
 
 function deduplicateLogoFindings(findings: readonly ComplianceFinding[], product: ComplianceProduct): ComplianceFinding[] {
@@ -1203,17 +1233,21 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       if (visual !== undefined && comparison !== undefined && comparison.references.length > 0 && asset.file !== undefined) {
         const observations = visual.observations.filter(item => item.scope === 'product'
           && ['brand', 'logo'].includes(item.kind) && item.box !== undefined)
-        try {
-          for (const observation of observations) {
-            if (observation.box === undefined) continue
-            const box = observation.box
+        const incomplete: ComplianceFinding[] = []
+        for (const observation of observations) {
+          if (observation.box === undefined) continue
+          const box = observation.box
+          if (approved.some(logo => containsBox(logo.box, box))) continue
+          const evidence = { assetId: asset.id, quote: observation.description, location: asset.relativePath, box }
+          try {
             const result = await compareAssetLogo(asset, box,
               comparison.references.map(reference => reference.template), options, logoFlights)
             options.signal.throwIfAborted()
             if (result.kind === 'unreadable') {
               if (/购物袋|MINI|名创/iu.test(observation.description)) {
-                findings.push(unchecked(asset, 'Logo图案检查未完成，区域无法确认，请补查'))
-                retryable = true
+                const reason = { 'no-reference': '未取得标准样本', 'search-limit': '定位范围超限',
+                  'no-region': '区域无法定位', ambiguous: '存在多个候选区域', cropped: '区域被截断', 'too-small': '尺寸过小' }[result.reason]
+                incomplete.push(uncheckedRule('logo-consistency', `Logo图案检查未完成，${reason}，请补查`, evidence))
               }
               continue
             }
@@ -1233,14 +1267,20 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
               }
             }
             approved.push({ ...result, kind: 'match', method: result.kind === 'match' ? 'pixels' : 'visual', observation, referenceFile: standard.file })
+          } catch (error) {
+            options.signal.throwIfAborted()
+            if (error instanceof AuditFailure) throw error
+            options.onError?.('recognize', error)
+            incomplete.push(uncheckedRule('logo-consistency', 'Logo图案检查未完成，标准复核未能确认，请补查', evidence))
           }
-        } catch (error) {
-          options.signal.throwIfAborted()
-          if (error instanceof AuditFailure) throw error
-          options.onError?.('recognize', error)
-          findings.push(unchecked(asset, 'Logo图案检查未完成，请补查'))
-          retryable = true
         }
+        // Whole-Logo verification also covers contained observations, regardless of recognition order.
+        const unresolved = incomplete.filter((finding) => {
+          const box = finding.evidence.box
+          return box === undefined || !approved.some(logo => containsBox(logo.box, box))
+        })
+        findings.push(...unresolved)
+        retryable ||= unresolved.length > 0
       }
       verifiedLogos.set(asset.id, approved)
       admitted.push({ assetId: asset.id, relativePath: asset.relativePath, part: asset.part,
@@ -1274,8 +1314,10 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       for (const item of result.findings) {
         const rule = findingRuleId.safeParse(item)
         if (rule.success && retiredRuleIds.has(rule.data.ruleId)) continue
+        let failedCandidate: ModelFinding | undefined
         try {
           let candidate = resolveFindingSource(findingSchema.parse(item), product, recognition, options.limits.maxTextCharacters)
+          failedCandidate = candidate
           const source = product.assets.find(asset => asset.id === candidate.assetId || asset.relativePath === candidate.assetId)
           const approved = source === undefined ? undefined : verifiedLogoFor(candidate, source, recognition.get(source.id),
             verifiedLogos.get(source.id) ?? [], options.logoComparison?.claimPaddingPixels)
@@ -1307,6 +1349,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
               throw new Error('Logo检查缺少可核对的标准样本或两处差异证据')
             }
           }
+          failedCandidate = candidate
           const finding = constrainedFinding(candidate, product, recognition, options.limits.maxTextCharacters)
           if (finding === undefined) continue
           if (finding.ruleId === 'other-brand' && /街景|街道招牌/u.test(finding.evidence.quote)) {
@@ -1339,9 +1382,8 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
             } else {
               const summary = observation === undefined ? '文字检查未完成，问题区域无法定位，请补查'
                 : review.status === 'clear' ? '文字检查未完成，两次识别结果不一致，请补查' : '文字检查未完成，局部文字无法确认，请补查'
-              const incomplete = unchecked(asset, summary)
-              findings.push({ ...incomplete, evidence: { ...incomplete.evidence,
-                ...(observation?.box === undefined ? {} : { box: observation.box }) } })
+              findings.push(uncheckedRule('typo', summary, { ...finding.evidence,
+                ...(observation?.box === undefined ? {} : { box: observation.box }) }))
               retryable = true
             }
           } else findings.push(finding)
@@ -1351,11 +1393,14 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
           // One unverifiable conclusion is discarded; the verified ones still stand.
           options.onError?.('finding', error)
           const parsed = findingSchema.safeParse(item)
-          const candidate = parsed.success ? parsed.data : undefined
+          const candidate = failedCandidate ?? (parsed.success ? parsed.data : undefined)
           const source = candidate === undefined ? undefined : locatedAsset(candidate, product)
             ?? product.assets.find(asset => asset.id === candidate.assetId || asset.relativePath === candidate.assetId)
-          const label = candidate === undefined ? '商品图文' : COMPLIANCE_RULES.find(rule => rule.id === candidate.ruleId)?.label ?? '商品图文'
-          findings.push(unchecked(source, `${label}检查未完成，证据无法核对，请补查`))
+          const knownRule = COMPLIANCE_RULES.find(known =>
+            known.id === (candidate?.ruleId ?? (rule.success ? rule.data.ruleId : undefined)))
+          const label = knownRule?.label ?? '商品图文'
+          findings.push(uncheckedRule(knownRule?.id ?? 'source-coverage', `${label}检查未完成，证据无法核对，请补查`,
+            failedFindingEvidence(candidate, source, recognition, options.limits.maxTextCharacters)))
           retryable = true
         }
       }
