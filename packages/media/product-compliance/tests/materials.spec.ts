@@ -32,6 +32,18 @@ function memoryFiles(): { io: ComplianceMaterialIO; file: (path: string, bytes: 
 }
 
 describe('product compliance material intake', () => {
+  it('ignores thumbnail caches in direct uploads and ZIPs while retaining other unsupported files', async () => {
+    const fixture = memoryFiles()
+    const image = await sharp({ create: { width: 12, height: 12, channels: 3, background: 'white' } }).png().toBuffer()
+    const files = [await fixture.file('A/主图/1.png', image), await fixture.file('A/主图/Thumbs.db', strToU8('cache')),
+      await fixture.file('A/other.db', strToU8('other')),
+      await fixture.file('A/archive.zip', zipSync({ '详情/1.png': image, '详情/THUMBS.DB': strToU8('cache') }))]
+    const [product] = await prepareMaterials(files, 'single', fixture.io, limits, signal())
+    expect(product?.assets.map(asset => asset.relativePath)).toEqual(['A/主图/1.png', 'A/other.db', 'A/详情/1.png'])
+    expect(product?.findings.map(finding => finding.evidence.location)).toEqual(['A/other.db'])
+    expect(product?.coverage.filter(section => ['main', 'detail'].includes(section.part)).map(section => section.status)).toEqual(['complete', 'complete'])
+  })
+
   it('uses explicit upload membership before ZIP expansion and keeps repeated names independent', async () => {
     const fixture = memoryFiles()
     const archive = await fixture.file('catalog.zip', zipSync({ 'A/title.txt': strToU8('帽子'), 'B/title.txt': strToU8('围巾') }))

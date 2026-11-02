@@ -59,6 +59,10 @@ function inferredPart(path: string): CompliancePart {
   return 'unclassified'
 }
 
+function isThumbnailCache(path: string): boolean {
+  return posix.basename(path).toLowerCase() === 'thumbs.db'
+}
+
 function assetOf(input: ComplianceMaterialFile, kind: ComplianceAsset['kind'], extra: Partial<ComplianceAsset> = {}): ComplianceAsset {
   const relativePath = normalizeMaterialPath(input.relativePath)
   return {
@@ -282,6 +286,7 @@ export async function prepareMaterials(
     signal.throwIfAborted()
     const input = { ...original, relativePath: normalizeMaterialPath(original.relativePath) }
     const assigned = assignments.get(input.relativePath)
+    if (isThumbnailCache(input.relativePath)) continue
     if (input.unavailableReason !== undefined || input.file === undefined || !input.relativePath.toLowerCase().endsWith('.zip')) { await admit(input, assigned); continue }
     if (input.file.bytes > limits.maxFileBytes) { await admit({ ...input, unavailableReason: 'ZIP文件大小超限' }, assigned); continue }
     try {
@@ -289,6 +294,7 @@ export async function prepareMaterials(
       const parent = requestedGroups === undefined ? posix.dirname(input.relativePath) : input.relativePath
       for (const [name, content] of contents) {
         const relativePath = parent === '.' ? name : `${parent}/${name}`
+        if (isThumbnailCache(relativePath)) continue
         if (typeof content === 'string') {
           await admit({ relativePath, unavailableReason: content, ...(input.part === undefined ? {} : { part: input.part }) }, assigned)
         } else {
