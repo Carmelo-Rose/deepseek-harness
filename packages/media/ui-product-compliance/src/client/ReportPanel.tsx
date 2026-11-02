@@ -266,7 +266,7 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
   const unchecked = rows.filter(row => row.status === 'unchecked' || row.findings.some(finding => finding.status === 'unchecked'))
   const incomplete = view.unchecked
   const missingNotes = coverageNotes(product, t)
-  const emptyMessage = product.state !== 'completed' ? 'pendingResults' : !incomplete ? 'noFindings'
+  const emptyMessageKey = product.state !== 'completed' ? 'pendingResults' : !incomplete ? 'noFindings'
     : ok.length > 0 ? 'partialNoFindings' : 'incompleteChecksHint'
   const selectedAsset = product.assets.find(asset => asset.id === selectedFinding?.evidence.assetId && asset.kind === 'image')
   const position = selectedFinding === undefined ? undefined
@@ -290,7 +290,7 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
         {product.retryable === true && <Button size="sm" disabled={pending} onClick={onResume}>{t('retryProduct')}</Button>}</div>}
       {view.paused === undefined && (product.state === 'queued' || product.state === 'running') && <p className={css.hint} role="status">{t(product.state === 'running' ? 'productRunning' : 'productQueued')}</p>}
       {view.legacy && <p className={css.coverageWarning}>{t('legacyReport')}</p>}
-      {incomplete && <p className={css.coverageWarning}>{t('incompleteCoverage')}</p>}
+      {incomplete && <p className={css.coverageWarning}>{t(product.state === 'completed' ? 'inspectedIncompleteCoverage' : 'incompleteCoverage')}</p>}
       {(product.state === 'completed' || product.state === 'failed') && incomplete && <div className={css.uncheckedNotes}>
         <strong>{t('uncheckedTitle')}</strong><ul>{missingNotes.map(note => <li key={note}>{note}</li>)}</ul></div>}
       {product.state === 'completed' && product.retryable === true
@@ -306,7 +306,7 @@ function ProductChecklist({ view, selectedFinding, pending, onResume, onLogin, o
           onSelect={onSelectFinding} start={0} total={view.findings.length} t={t} />
         <FindingGroup label={t('mustConfirm')} findings={confirmations} view={view} selected={selectedFinding}
           onSelect={onSelectFinding} start={fixes.length} total={view.findings.length} t={t} />
-        {view.findings.length === 0 && <p className={css.empty}>{t(emptyMessage)}</p>}
+        {view.findings.length === 0 && <p className={css.empty}>{t(emptyMessageKey)}</p>}
       </MenuSurface>
       {product.state === 'completed' && ok.length > 0 && <details className={css.quietRows}><summary>{t('otherRowsOk', { count: ok.length })}</summary>
         <ul className={css.sheet}>{ok.map(result => <NeutralRow key={result.row.key} result={result} t={t} />)}</ul></details>}

@@ -77,7 +77,7 @@ it.each(['logo-consistency', 'typo'])('limits an incomplete %s review to its che
   expect(rows.filter(row => row.status === 'ok')).toHaveLength(12)
   expect(hasUncheckedMaterial(product)).toBe(true)
   expect(coverageNotes(product, t)).toEqual([
-    `${ruleId === 'typo' ? '错别字' : 'Logo 版本与大小'} · ${product.assets[0]!.relativePath}：局部证据无法确认，请补查`,
+    `${ruleId === 'typo' ? '错别字' : 'Logo 版本与大小'} · ${product.assets[0]!.relativePath}：局部证据无法确认，请补查；处理建议：补查`,
   ])
 })
 
@@ -108,9 +108,9 @@ it('keeps an incomplete rule visible with its filename when the same rule also h
   const product = { ...folderProduct(), findings: [failure, { ...failure, id: 'logo-issue', status: 'issue' as const,
     summary: 'Logo存在可确认的差异' }] }
   renderProduct(product)
-  expect(screen.getByText('1 项检查未完成')).toBeTruthy()
+  expect(screen.getByText('1 类检查暂无法判定')).toBeTruthy()
   expect(screen.getByText('已检内容中，其余 12 项未发现问题')).toBeTruthy()
-  expect(screen.getByText(`Logo 版本与大小 · ${product.assets[0]!.relativePath}：局部证据无法确认，请补查`)).toBeTruthy()
+  expect(screen.getByText(`Logo 版本与大小 · ${product.assets[0]!.relativePath}：局部证据无法确认，请补查；处理建议：补查`)).toBeTruthy()
   expect(screen.queryByText('检测范围不完整，不能确认整件商品是否通过')).toBeNull()
   expect(screen.queryByText(/受素材缺失影响的检查项目数/)).toBeNull()
 })
@@ -119,13 +119,28 @@ it.each(['completed', 'running'] as const)('describes an incomplete local review
   const product = { ...folderProduct(), state, findings: [incompleteRule('logo-consistency')] }
   renderProduct(product)
   if (state === 'completed') {
-    expect(screen.getByText('已完成的检查未发现问题，其余项目请补查')).toBeTruthy()
-    expect(screen.getByText('查看未完成项的原因并补查')).toBeTruthy()
+    expect(screen.getByText('已检内容未发现问题，部分内容暂无法判定')).toBeTruthy()
+    expect(screen.getByText('请查看具体来源、原因和处理建议')).toBeTruthy()
     expect(screen.queryByText('检查结果将陆续显示，请按上方提示继续')).toBeNull()
     expect(screen.queryByText('无法确认完整检测范围')).toBeNull()
   } else {
     expect(screen.getAllByText('检查结果将陆续显示，请按上方提示继续')).toHaveLength(2)
-    expect(screen.queryByText('已完成的检查未发现问题，其余项目请补查')).toBeNull()
-    expect(screen.queryByText('查看未完成项的原因并补查')).toBeNull()
+    expect(screen.queryByText('已检内容未发现问题，部分内容暂无法判定')).toBeNull()
+    expect(screen.queryByText('请查看具体来源、原因和处理建议')).toBeNull()
+    expect(screen.queryByText('检测已执行，部分内容暂无法判定，具体原因见下方')).toBeNull()
   }
+})
+
+it('names two affected check categories without treating three local failures as an unstarted inspection', () => {
+  const product = folderProduct()
+  const typo = { ...incompleteRule('typo'), summary: '局部文字无法识别', suggestion: '补充清晰的局部图片后重试' }
+  const logo = { ...incompleteRule('logo-consistency'), summary: '标识区域无法定位', suggestion: '补充完整图片后重试' }
+  renderProduct({ ...product, retryable: true, findings: [typo, { ...typo, id: 'second-typo' }, logo] })
+  expect(screen.getByText('2 类检查暂无法判定')).toBeTruthy()
+  expect(screen.queryByText('2 项检查未完成')).toBeNull()
+  expect(screen.getByText('检测已执行，部分内容暂无法判定，具体原因见下方')).toBeTruthy()
+  expect(screen.getByText(`错别字 · ${product.assets[0]!.relativePath}：局部文字无法识别；处理建议：补充清晰的局部图片后重试`)).toBeTruthy()
+  expect(screen.getByText(`Logo 版本与大小 · ${product.assets[0]!.relativePath}：标识区域无法定位；处理建议：补充完整图片后重试`)).toBeTruthy()
+  expect(screen.getByRole('button', { name: '重试此商品的失败检查' })).toBeTruthy()
+  expect(screen.getByText('已检内容中，其余 11 项未发现问题')).toBeTruthy()
 })

@@ -129,7 +129,7 @@ describe('conversation report card', () => {
     expect(screen.getAllByText(t('verdictUnchecked'))).toHaveLength(2)
     expect(document.querySelector('[data-verdict="ok"]')).toBeNull()
     expect(screen.queryByText(t('rowOk'))).toBeNull()
-    expect(screen.getByText(/2 项未检测/)).toBeTruthy()
+    expect(screen.getByText(/2 项结果暂无法判定/)).toBeTruthy()
   })
 
   it('expands by default, preserves its fold across updates, and opens the chosen product', () => {
@@ -311,7 +311,7 @@ describe('inspection sheet', () => {
     expect(confirmationQueue.getByRole('option', { name: /商品-需改/ })).toBeTruthy()
     expect(confirmationQueue.getByRole('option', { name: /商品-待确认/ })).toBeTruthy()
 
-    fireEvent.click(within(status).getByRole('tab', { name: '未检查' }))
+    fireEvent.click(within(status).getByRole('tab', { name: '暂无法判定' }))
     const uncheckedQueue = within(screen.getByRole('listbox', { name: '商品队列' }))
     expect(uncheckedQueue.getAllByRole('option')).toHaveLength(3)
     expect(uncheckedQueue.getByRole('option', { name: /商品-未检测/ })).toBeTruthy()
@@ -428,9 +428,9 @@ describe('inspection sheet', () => {
     expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('补充授权证明')
     expect(screen.queryByText('价格（破价）')).toBeNull()
     expect(screen.queryByText('审核状态（未获准上架）')).toBeNull()
-    expect(screen.getByText('日文').closest('li')?.textContent).toContain('检查未完成')
+    expect(screen.getByText('日文').closest('li')?.textContent).toContain('暂无法判定，原因见上方')
     expect(screen.queryByText('售后评价')).toBeNull()
-    expect(screen.getByText('未完成的检查与原因')).toBeTruthy()
+    expect(screen.getByText('暂无法判定的内容与原因')).toBeTruthy()
   })
 
   it('explains incomplete checklist results beside the specific missing material', () => {
@@ -444,12 +444,12 @@ describe('inspection sheet', () => {
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     const panel = currentProduct()
-    expect(panel.getByText('部分检查未完成，请查看具体原因并补查')).toBeTruthy()
+    expect(panel.getByText('检测已执行，部分内容暂无法判定，具体原因见下方')).toBeTruthy()
     expect(panel.queryByText(/受素材缺失影响的检查项目数/)).toBeNull()
-    const summary = panel.getByText(/^\d+ 项检查未完成$/)
-    expect(panel.getByText('日文').closest('li')?.textContent).toContain('检查未完成')
+    const summary = panel.getByText(/^\d+ 类检查暂无法判定$/)
+    expect(panel.getByText('日文').closest('li')?.textContent).toContain('暂无法判定，原因见上方')
     for (const note of ['独立主图未取得', '独立 SKU 未取得', '停点前部分未检测']) {
-      const reason = panel.getByText(text => text.endsWith(`：${note}`))
+      const reason = panel.getByText(text => text.includes(`：${note}；处理建议：补充`))
       expect(reason).toBeTruthy()
       expect(reason.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
@@ -494,8 +494,8 @@ describe('inspection sheet', () => {
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     const details = within(screen.getByRole('complementary', { name: '问题详情' }))
     expect(details.queryByText('已检内容未发现问题')).toBeNull()
-    expect(details.getByText('查看未完成项的原因并补查')).toBeTruthy()
-    expect(screen.queryByText('已完成的检查未发现问题，其余项目请补查')).toBeNull()
+    expect(details.getByText('请查看具体来源、原因和处理建议')).toBeTruthy()
+    expect(screen.queryByText('已检内容未发现问题，部分内容暂无法判定')).toBeNull()
   })
 
   it('shows a saved unchecked finding alongside other incomplete coverage', () => {
@@ -561,8 +561,8 @@ describe('inspection sheet', () => {
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
       prefill={vi.fn(() => 'filled' as const)} useResource={useResource} t={t} />)
     expect(within(screen.getByRole('listbox', { name: '问题列表' })).getByRole('option', { name: /未来规则问题/ })).toBeTruthy()
-    expect(screen.getByText('未完成的检查与原因')).toBeTruthy()
-    expect(screen.getByText('素材完整性 · SKU素材：SKU未检测')).toBeTruthy()
+    expect(screen.getByText('暂无法判定的内容与原因')).toBeTruthy()
+    expect(screen.getByText('素材完整性 · SKU素材：SKU未检测；处理建议：补齐')).toBeTruthy()
     expect(otherFindings({ ...report.products[0]!, findings: [extra, unchecked] })).toEqual([extra])
   })
 
