@@ -136,6 +136,11 @@ function retryableProduct(product: ComplianceProduct): boolean {
     : product.assets.some(asset => asset.id === finding.evidence.assetId && asset.kind === 'image' && asset.file !== undefined && asset.unavailableReason === undefined)))
 }
 
+function inspectionTitle(name: string, count: number): string {
+  const code = name.match(/(?<!\d)62\d{6}(?!\d)/u)?.[0]
+  return `检测 · ${code ?? name}${count > 1 ? ` 等 ${count} 个商品` : ''}`
+}
+
 function isConfirmation(finding: ComplianceProduct['findings'][number]): boolean {
   return (finding.status === 'suspected' || finding.status === 'needs-evidence')
     && !(RECORD_ONLY_RULES.has(finding.ruleId) && finding.evidence.quote === '')
@@ -1027,10 +1032,9 @@ export class ProductCompliance extends TypertRemoteService {
       agent.session.append('user/message', message, { surfaceOp: 'append' })
       const first = report.products[0]
       if (first !== undefined) {
-        const code = first.name.match(/(?<!\d)62\d{6}(?!\d)/u)?.[0]
-        const name = code ?? (first.sourceUrl === undefined ? first.name : '商品')
-        const title = `检测 · ${name}${report.products.length > 1 ? ` 等 ${report.products.length} 个商品` : ''}`
-        try { this.ctx.get('sessionTitle')?.suggestFirst(agent.session, title, SessionTitleProviderId('product-compliance')) }
+        const title = inspectionTitle(first.sourceUrl === undefined ? first.name : '商品', report.products.length)
+        const provider = first.sourceUrl === undefined ? 'product-compliance' : `product-compliance:${report.id}`
+        try { this.ctx.get('sessionTitle')?.suggestFirst(agent.session, title, SessionTitleProviderId(provider)) }
         catch (error) { this.ctx.logger('productCompliance').warn('Session title update failed', error) }
       }
     }
@@ -1130,6 +1134,21 @@ export class ProductCompliance extends TypertRemoteService {
               product = { ...product, state: 'awaiting-user' }
               await update(index, product)
               return
+            }
+            if (index === 0 && collected.name.trim() !== '') {
+              const titles = this.ctx.get('sessionTitle')
+              const provider = SessionTitleProviderId(`product-compliance:${id}`)
+              const current = titles?.get(agent.session)
+              if (current?.source.kind === 'provider' && current.source.provider === provider) {
+                await update(index, product)
+              }
+              try {
+                const latest = titles?.get(agent.session)
+                if (current?.source.kind === 'provider' && current.source.provider === provider
+                  && latest?.source.kind === 'provider' && latest.source.provider === provider) {
+                  titles?.suggestFirst(agent.session, inspectionTitle(collected.name, report.products.length), provider)
+                }
+              } catch (error) { this.ctx.logger('productCompliance').warn('Session title update failed', error) }
             }
           }
           const inspected = await inspectProduct(product, detectorOptions)
