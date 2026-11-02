@@ -680,6 +680,54 @@ class StagedUploads extends Service {
 }
 
 describe('inspection admission and retained evidence', () => {
+  it.each(['automatic', 'multiple', 'manual', 'failed'] as const)('updates link titles after collection while preserving %s state', async (scenario) => {
+    const endpoint = await model()
+    const path = await root()
+    const ctx = await context(path, endpoint.baseUrl, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx)
+    const gate = Promise.withResolvers<TaobaoCollection>()
+    const entered = Promise.withResolvers<void>()
+    cleanup.push(async () => { gate.resolve(collected) })
+    vi.spyOn(TaobaoCollector.prototype, 'collect').mockImplementation(() => { entered.resolve(); return gate.promise })
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'links', urls: scenario === 'multiple' ? [productLink, 'https://item.taobao.com/item.htm?id=45678'] : [productLink] },
+      userText: `请检测以下商品是否违规：${productLink}`,
+    }, signal())
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe(scenario === 'multiple' ? '检测 · 商品 等 2 个商品' : '检测 · 商品')
+    await entered.promise
+    if (scenario === 'manual') ctx.sessionTitle.rename(agent.session, '我的标题')
+    if (scenario === 'failed') gate.reject(new TaobaoCollectorError('browser-operation'))
+    else gate.resolve({ ...collected, name: 'MINISO-62608142 棉帽', requiresLogin: false })
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe(scenario === 'manual' ? '我的标题'
+      : scenario === 'failed' ? '检测 · 商品' : scenario === 'multiple' ? '检测 · 62608142 等 2 个商品' : '检测 · 62608142')
+  })
+
+  it('updates a link title after login and keeps another report from taking it over', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const ctx = await context(path, endpoint.baseUrl, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx)
+    const collect = vi.spyOn(TaobaoCollector.prototype, 'collect').mockResolvedValueOnce(collected)
+      .mockResolvedValue({ ...collected, name: '针织帽', requiresLogin: false })
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    const first = await ctx.productCompliance.start(agent, {
+      source: { kind: 'links', urls: [productLink] }, userText: `请检测以下商品是否违规：${productLink}`,
+    }, signal())
+    await ctx.jobs.wait(JobId(first.jobId), 10_000, agent.id)
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe('检测 · 商品')
+    const resumed = await ctx.productCompliance.resume(agent, { reportId: first.reportId })
+    await ctx.jobs.wait(JobId(resumed.jobId), 10_000, agent.id)
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe('检测 · 针织帽')
+    collect.mockResolvedValue({ ...collected, name: '其他商品', requiresLogin: false })
+    const second = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
+    await ctx.jobs.wait(JobId(second.jobId), 10_000, agent.id)
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe('检测 · 针织帽')
+  })
+
   it.each([
     { names: ['MINISO-62608142还在送审'], expected: '检测 · 62608142' },
     { names: ['@MINISO-62609195未打勾', 'MINISO-62610024'], expected: '检测 · 62609195 等 2 个商品' },
