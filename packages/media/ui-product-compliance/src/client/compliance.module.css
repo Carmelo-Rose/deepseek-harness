@@ -20,6 +20,21 @@
 .folderProgress { margin: 8px 0 0; }
 .folderMaterials { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow: auto; padding: 0; margin: 12px 0 0; list-style: none; }
 .folderMaterials li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.folderPicker { width: min(460px, 100%); max-height: 100%; overflow-wrap: anywhere; }
+.folderPicker > :last-child { flex: none; }
+.folderOptions {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+.folderOptions option { padding: 6px; }
+.folderOptions:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: -2px; }
 .organizer { width: min(800px, 100%); max-height: 100%; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
 .organizerGroups { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 0; margin: 12px 0; border: 0; }
 .organizerGroup { min-width: 0; padding: 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); }

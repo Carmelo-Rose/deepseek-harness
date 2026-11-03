@@ -18,7 +18,7 @@ const EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const PREFIX = '请检测以下商品是否违规：'
 const IMAGE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')
 
-it('reviews folded folder originals and mixed product groups without starting inspection', async () => {
+it('selects multiple folders and reviews folded originals and mixed product groups', async () => {
   const materialRoot = await mkdtemp(join(tmpdir(), 'dsh-product-compliance-input-'))
   const resources: { browser?: Browser; page?: Page; scaffold?: WebScaffold } = {}
   onTestFinished(async () => {
@@ -41,6 +41,12 @@ it('reviews folded folder originals and mixed product groups without starting in
   await writeFile(join(folder, '详情', '参数.csv'), '尺寸,颜色\nM,红\n')
   await writeFile(join(folder, 'Thumbs.db'), 'cache')
   await writeFile(join(folder, '设计稿.psd'), 'design')
+  const batch = join(materialRoot, '批量商品')
+  const products = ['01 围巾', '02 帽子', '03 手套', '04 袜子']
+  for (const product of products) {
+    await mkdir(join(batch, product), { recursive: true })
+    await writeFile(join(batch, product, '主图.png'), IMAGE)
+  }
 
   const scaffold = await launchWebScaffold({ extraOverlayPath: OVERLAY })
   resources.scaffold = scaffold
@@ -64,6 +70,7 @@ it('reviews folded folder originals and mixed product groups without starting in
   await page.locator('[role="treeitem"]').nth(1).click()
   const composer = page.locator('[data-composer-card]')
   const input = composer.locator('[data-composer-input][contenteditable="true"]')
+  const send = composer.getByRole('button', { name: '发送消息', exact: true })
   await input.waitFor({ timeout: 15_000 })
   await composer.getByRole('button', { name: '更多', exact: true }).click()
   await page.getByRole('menuitem', { name: '商品违禁检测', exact: true }).click()
@@ -72,12 +79,44 @@ it('reviews folded folder originals and mixed product groups without starting in
   expect(await page.getByRole('button', { name: /选择模型/ }).count()).toBe(0)
   const activated = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
 
-  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
+  const directoryInput = page.locator('input[type="file"][webkitdirectory]')
+  await directoryInput.setInputFiles(batch)
+  const picker = page.getByRole('dialog', { name: '选择子文件夹', exact: true })
+  const options = picker.getByRole('option')
+  await options.nth(0).click()
+  await options.nth(2).click({ modifiers: ['Shift'] })
+  const selectedOptions = picker.getByRole('option', { selected: true })
+  expect(await selectedOptions.allTextContents()).toEqual(products.slice(0, 3))
+  await options.nth(1).click({ modifiers: ['ControlOrMeta'] })
+  expect(await selectedOptions.allTextContents()).toEqual([products[0], products[2]])
+  const folderPicker = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
+  await page.setViewportSize({ width: 390, height: 700 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const addSelected = picker.getByRole('button', { name: '添加所选文件夹', exact: true })
+  const pickerAction = await addSelected.boundingBox()
+  expect(pickerAction).not.toBeNull()
+  expect(pickerAction!.x + pickerAction!.width).toBeLessThanOrEqual(390)
+  expect(pickerAction!.y + pickerAction!.height).toBeLessThanOrEqual(700)
+  await addSelected.click()
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(() => picker.count()).toBe(0)
+  await composer.getByText('01 围巾', { exact: true }).waitFor()
+  await composer.getByText('03 手套', { exact: true }).waitFor()
+  expect(await composer.getByRole('button', { name: '移除', exact: true }).count()).toBe(2)
+  expect(uploadedNames).toEqual([])
+  const remove = composer.getByRole('button', { name: '移除', exact: true })
+  await remove.first().click()
+  await remove.first().click()
+
+  await directoryInput.setInputFiles(folder)
   const folderButton = page.getByRole('button', { name: '选择整个文件夹', exact: true })
   await expect.poll(() => folderButton.textContent()).toContain('文件夹 2 个文件')
   await composer.getByText('待检商品', { exact: true }).waitFor()
   expect(await composer.locator('img').count()).toBe(0)
-  expect(await composer.getByRole('button', { name: '开始检测', exact: true }).isEnabled()).toBe(true)
+  await input.fill('')
+  expect(await send.isEnabled()).toBe(true)
+  await input.fill(PREFIX)
   for (const name of ['商品标题.txt', '参数.csv', 'Thumbs.db', '设计稿.psd']) {
     expect(await page.getByTitle(name, { exact: true }).count()).toBe(0)
   }
@@ -107,7 +146,7 @@ it('reviews folded folder originals and mixed product groups without starting in
   expect(uploadedNames).toEqual(['商品素材.zip'])
   const selected = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
 
-  await composer.getByRole('button', { name: '开始检测', exact: true }).click()
+  await send.click()
   await organizer.waitFor()
   await expect.poll(() => organizer.getByRole('textbox', { name: '商品名称', exact: true }).count()).toBe(2)
   for (const name of ['主图.png', '细节.png']) {
@@ -128,9 +167,9 @@ it('reviews folded folder originals and mixed product groups without starting in
   }
   await composer.getByRole('button', { name: '移除', exact: true }).click()
   await expect.poll(() => folderButton.textContent()).toBe('选择文件夹')
-  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
+  await directoryInput.setInputFiles(folder)
   await expect.poll(() => folderButton.textContent()).toContain('文件夹 38 个文件')
-  await composer.getByRole('button', { name: '开始检测', exact: true }).click()
+  await send.click()
   await organizer.waitFor()
   const start = organizer.getByRole('button', { name: '开始检测 2 个商品', exact: true })
   const buttonGeometry = () => start.evaluate((button) => {
@@ -153,7 +192,7 @@ it('reviews folded folder originals and mixed product groups without starting in
   await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
-    const bounds = await composer.getByRole('button', { name: '开始检测', exact: true }).boundingBox()
+    const bounds = await send.boundingBox()
     expect(bounds).not.toBeNull()
     expect(bounds!.x).toBeGreaterThanOrEqual(0)
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
@@ -167,6 +206,10 @@ it('reviews folded folder originals and mixed product groups without starting in
     '## Activated',
     '',
     activated,
+    '',
+    '## Choose subfolders',
+    '',
+    folderPicker,
     '',
     '## Folder only',
     '',

@@ -101,15 +101,12 @@ describe('folder composer summaries', () => {
     expect(h.onRemoveAttachment.mock.calls).toEqual([[FIRST], [SECOND]])
   })
 
-  it('uses the shared submit action for an empty-body start and an explicitly requested organizer', () => {
+  it('uses the shared submit action to open the organizer on request', () => {
     const h = composer()
     render(<FolderAttachments {...h.props} />)
-    fireEvent.click(screen.getByRole('button', { name: t('folder.start') }))
-    expect(h.submit).toHaveBeenCalledOnce()
-    expect(h.requestReview).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: t('folder.adjust') }))
     expect(h.requestReview).toHaveBeenCalledOnce()
-    expect(h.submit).toHaveBeenCalledTimes(2)
+    expect(h.submit).toHaveBeenCalledOnce()
   })
 
   it('reports completed upload counts without loading previews', () => {
@@ -122,25 +119,23 @@ describe('folder composer summaries', () => {
     expect(createUrl).not.toHaveBeenCalled()
   })
 
-  it('keeps both start controls disabled when the shared composer refuses submission', () => {
+  it('keeps grouping disabled when the shared composer refuses submission', () => {
     const h = composer({ canSubmit: false })
     render(<FolderAttachments {...h.props} />)
-    for (const label of ['folder.start', 'folder.adjust'] as const) {
-      const button = screen.getByRole('button', { name: t(label) })
-      expect(button.hasAttribute('disabled')).toBe(true)
-      fireEvent.click(button)
-    }
+    const adjust = screen.getByRole('button', { name: t('folder.adjust') })
+    expect(adjust.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(adjust)
     expect(h.submit).not.toHaveBeenCalled()
     expect(h.requestReview).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: t('folder.view') }))
     expect(createUrl).toHaveBeenCalledTimes(2)
   })
 
-  it('blocks another inspection and removal when admission has an unknown outcome', () => {
+  it('blocks grouping and removal when admission has an unknown outcome', () => {
     const h = composer({ useIntake: select => select({ uncertain: true }) })
     render(<FolderAttachments {...h.props} />)
     expect(screen.getByRole('alert').textContent).toBe(t('submit.unknownOutcome'))
-    for (const label of ['folder.start', 'folder.adjust', 'folder.remove'] as const) {
+    for (const label of ['folder.adjust', 'folder.remove'] as const) {
       const button = screen.getByRole('button', { name: t(label) })
       expect(button.hasAttribute('disabled')).toBe(true)
       fireEvent.click(button)

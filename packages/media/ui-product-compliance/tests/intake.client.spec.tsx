@@ -211,7 +211,6 @@ describe('compliance composer mode', () => {
     fireEvent.click(screen.getByRole('button', { name: t('selectFiles') }))
     expect(h.pickAttachments).toHaveBeenCalledOnce()
     const folder = folderInput()
-    expect(folder.multiple).toBe(true)
     expect(folder.getAttribute('webkitdirectory')).toBe('')
     const click = vi.spyOn(folder, 'click').mockImplementation(() => undefined)
     fireEvent.click(screen.getByRole('button', { name: t('selectFolder') }))

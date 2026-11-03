@@ -11,7 +11,7 @@ export const zh = {
   cardUncheckedProducts: '{count} 个商品有内容暂无法判定', cardCheckCounts: '{count} 类检查未发现问题',
   cardProductUnchecked: '{count} 类检查暂无法判定', cardReviewNeeded: '查看结果了解待处理内容',
   'folder.summary': '{count} 张图片 · {size}', 'folder.view': '查看内容', 'folder.hide': '收起内容',
-  'folder.remove': '移除', 'folder.adjust': '调整分组', 'folder.start': '开始检测', 'folder.uploading': '已上传 {done}/{total} 张图片',
+  'folder.remove': '移除', 'folder.adjust': '调整分组', 'folder.uploading': '已上传 {done}/{total} 张图片',
   legacyAttribution: '请确认这张图是否属于这个商品', legacyAttributionAction: '确认后再决定是否补充图片或重新检查',
   legacyTypoUncertainAction: '请先核对图片中的文字，确认后再修改',
   legacyTypoUncertain: '图片中的“{text}”可能应改为“{correction}”，请确认',
@@ -31,6 +31,10 @@ export const zh = {
   title: '商品违禁检测', 'chip.beta': '实验', close: '关闭', retry: '重试',
   'composer.open': '打开商品违禁检测', 'composer.files': '文件 / ZIP', 'composer.folder': '选择文件夹',
   'composer.folderCount': '文件夹 {count} 个文件', selectFiles: '选择文件或 ZIP', selectFolder: '选择整个文件夹',
+  'folder.pickerTitle': '选择子文件夹', 'folder.children': '子文件夹',
+  'folder.pickerHint': '从「{name}」选择子文件夹。按住 Ctrl（Mac 上用 ⌘）点击可加选或取消，按住 Shift 点击可选择一段',
+  'folder.addSelected': '添加所选文件夹', 'folder.addWhole': '添加整个文件夹',
+  'folder.emptyChild': '「{name}」没有支持的图片，请取消选择这个文件夹',
   toolSubmitting: '正在提交检测', toolSubmitted: '已提交检测', toolSubmittedLinks: '已提交检测 · {count} 个链接',
   cardCounts: '{products} 个商品 · {issues} 处需修改 · {confirm} 处待确认', cardProgress: '检测中 {done}/{total}', cardMore: '还有 {count} 个', cardFindingsMore: '还有 {count} 条', cardClean: '另有 {count} 个商品未发现问题', cardLoginAction: '去登录',
   moreFindings: '还有 {count} 条', otherRowsOk: '{count} 类检查未发现问题',
@@ -143,7 +147,7 @@ export const en: Record<ComplianceKey, string> = {
   legacyTypoUncertain: 'The image says “{text}”; check whether it should say “{correction}”',
   legacyTypo: 'The image says “{text}”; change it to “{correction}”', legacyTypoAction: 'Correct the text in the image',
   'folder.summary': '{count} images · {size}', 'folder.view': 'View contents', 'folder.hide': 'Hide contents',
-  'folder.remove': 'Remove', 'folder.adjust': 'Adjust groups', 'folder.start': 'Start inspection', 'folder.uploading': 'Uploaded {done}/{total} images',
+  'folder.remove': 'Remove', 'folder.adjust': 'Adjust groups', 'folder.uploading': 'Uploaded {done}/{total} images',
   imageProgress: 'Read {done}/{total} images', imageProgressPartial: 'Recognized {done}/{total} images; {count} need another check',
   retryImages: 'Retry', remainingImages: 'Images needing another check', rowPartial: 'No issues in checked content; remaining images are not included',
   verdictPartialImages: '{done}/{total} images checked; {count} need another check',
@@ -159,6 +163,10 @@ export const en: Record<ComplianceKey, string> = {
   title: 'Product compliance', 'chip.beta': 'Beta', close: 'Close', retry: 'Retry',
   'composer.open': 'Open product compliance', 'composer.files': 'Files / ZIP', 'composer.folder': 'Choose folder',
   'composer.folderCount': 'Folder: {count} files', selectFiles: 'Choose files or ZIP', selectFolder: 'Choose a folder',
+  'folder.pickerTitle': 'Choose subfolders', 'folder.children': 'Subfolders',
+  'folder.pickerHint': 'Choose subfolders in “{name}”. Ctrl-click (⌘-click on Mac) to toggle, or Shift-click to select a range',
+  'folder.addSelected': 'Add selected folders', 'folder.addWhole': 'Add whole folder',
+  'folder.emptyChild': '“{name}” has no supported images. Deselect it to continue',
   toolSubmitting: 'Submitting inspection', toolSubmitted: 'Inspection submitted', toolSubmittedLinks: 'Inspection submitted · {count} links',
   cardCounts: '{products} products · {issues} to fix · {confirm} to confirm', cardProgress: 'Checking {done}/{total}', cardMore: '{count} more', cardFindingsMore: '{count} more findings', cardClean: '{count} more products with no findings', cardLoginAction: 'Sign in',
   moreFindings: '{count} more findings', otherRowsOk: 'No issues found in {count} check categories',
@@ -261,35 +269,35 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** Japanese folder controls with shared report fallback. */
 export const ja = { ...en,
   'folder.summary': '画像 {count} 枚 · {size}', 'folder.view': '内容を表示', 'folder.hide': '内容を折りたたむ',
-  'folder.remove': '削除', 'folder.adjust': 'グループを調整', 'folder.start': '検査を開始', 'folder.uploading': '{done}/{total} 枚をアップロード済み',
+  'folder.remove': '削除', 'folder.adjust': 'グループを調整', 'folder.uploading': '{done}/{total} 枚をアップロード済み',
 }
 
 /** Spanish folder controls with shared report fallback. */
 export const es = { ...en,
   'folder.summary': '{count} imágenes · {size}', 'folder.view': 'Ver contenido', 'folder.hide': 'Ocultar contenido',
-  'folder.remove': 'Quitar', 'folder.adjust': 'Ajustar grupos', 'folder.start': 'Iniciar inspección', 'folder.uploading': '{done}/{total} imágenes subidas',
+  'folder.remove': 'Quitar', 'folder.adjust': 'Ajustar grupos', 'folder.uploading': '{done}/{total} imágenes subidas',
 }
 
 /** French folder controls with shared report fallback. */
 export const fr = { ...en,
   'folder.summary': '{count} images · {size}', 'folder.view': 'Voir le contenu', 'folder.hide': 'Masquer le contenu',
-  'folder.remove': 'Retirer', 'folder.adjust': 'Ajuster les groupes', 'folder.start': 'Lancer la vérification', 'folder.uploading': '{done}/{total} images envoyées',
+  'folder.remove': 'Retirer', 'folder.adjust': 'Ajuster les groupes', 'folder.uploading': '{done}/{total} images envoyées',
 }
 
 /** German folder controls with shared report fallback. */
 export const de = { ...en,
   'folder.summary': '{count} Bilder · {size}', 'folder.view': 'Inhalt anzeigen', 'folder.hide': 'Inhalt ausblenden',
-  'folder.remove': 'Entfernen', 'folder.adjust': 'Gruppen anpassen', 'folder.start': 'Prüfung starten', 'folder.uploading': '{done}/{total} Bilder hochgeladen',
+  'folder.remove': 'Entfernen', 'folder.adjust': 'Gruppen anpassen', 'folder.uploading': '{done}/{total} Bilder hochgeladen',
 }
 
 /** Russian folder controls with shared report fallback. */
 export const ru = { ...en,
   'folder.summary': '{count} изображений · {size}', 'folder.view': 'Показать содержимое', 'folder.hide': 'Скрыть содержимое',
-  'folder.remove': 'Удалить', 'folder.adjust': 'Изменить группы', 'folder.start': 'Начать проверку', 'folder.uploading': 'Загружено {done}/{total} изображений',
+  'folder.remove': 'Удалить', 'folder.adjust': 'Изменить группы', 'folder.uploading': 'Загружено {done}/{total} изображений',
 }
 
 /** Portuguese folder controls with shared report fallback. */
 export const pt = { ...en,
   'folder.summary': '{count} imagens · {size}', 'folder.view': 'Ver conteúdo', 'folder.hide': 'Ocultar conteúdo',
-  'folder.remove': 'Remover', 'folder.adjust': 'Ajustar grupos', 'folder.start': 'Iniciar inspeção', 'folder.uploading': '{done}/{total} imagens enviadas',
+  'folder.remove': 'Remover', 'folder.adjust': 'Ajustar grupos', 'folder.uploading': '{done}/{total} imagens enviadas',
 }

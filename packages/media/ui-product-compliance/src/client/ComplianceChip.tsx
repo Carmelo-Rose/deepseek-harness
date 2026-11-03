@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconFolderOpenOutlineRegular, IconPaperclipOutlineRegular, IconWarningOutlineRegular, ModeChip,
+  IconPaperclipOutlineRegular, IconWarningOutlineRegular, ModeChip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
@@ -12,6 +12,8 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { complianceDraft, routeComplianceDraft } from './prompt.ts'
 import { isComplianceFolderMaterial, suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
 import { MaterialOrganizer } from './MaterialOrganizer.tsx'
+import { FolderPicker } from './FolderPicker.tsx'
+import { isComplianceFolderImage } from './folder-picker.ts'
 import { readDroppedFolders } from './drop-folders.ts'
 import type { ComplianceSubmissionOutcome, ComplianceSubmissionProblem } from './submission.ts'
 import type { ComplianceIntakeState } from './intake-state.ts'
@@ -40,9 +42,9 @@ export type ComplianceChipProps = PropsRuntime<'conversation.input.left'>
   & PropsLocale<'productCompliance'> & InjectFace<ComplianceChipInjected>
 
 /**
- * Route text, links, screenshots, ordinary files, ZIP files, and one folder through direct inspection.
+ * Route text, links, screenshots, files, ZIP files, and local folders through direct inspection.
  * @param props - composer scope, focus source, and Session-bound inspection callbacks.
- * @returns the standard mode chip and its hidden folder picker.
+ * @returns the standard mode chip with folder intake and review.
  */
 export function ComplianceChip({
   inputActions, useInput, pickAttachments, setFocus, focusInput, registerSubmitInterceptor,
@@ -54,7 +56,6 @@ export function ComplianceChip({
   const attachmentIds = useInput(value => value.attachmentIds)
   const current = useRef({ active })
   current.current = { active }
-  const folderInput = useRef<HTMLInputElement | null>(null)
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [submitProblem, setSubmitProblem] = useState<string | null>(null)
   const [organizer, setOrganizer] = useState<{
@@ -77,7 +78,7 @@ export function ComplianceChip({
   const chooseFolder = useCallback((files: readonly File[], picked = false): void => {
     if (!current.current.active || files.length === 0) return
     setFolderProblem(null)
-    const selected = files.filter(file => (!picked && !file.webkitRelativePath) || /\.(?:jpe?g|png|webp)$/i.test(file.name))
+    const selected = files.filter(file => (!picked && !file.webkitRelativePath) || isComplianceFolderImage(file.name))
     if (selected.length === 0) {
       setFolderProblem(t('noFolderImages'))
       return
@@ -210,19 +211,12 @@ export function ComplianceChip({
       {active && <>
         <ModeChip.Segment kind="param" label={t('selectFiles')} icon={<IconPaperclipOutlineRegular size={14} />}
           onClick={() => { pickAttachments() }}>{t('composer.files')}</ModeChip.Segment>
-        <ModeChip.Segment kind="param" label={t('selectFolder')} icon={<IconFolderOpenOutlineRegular size={14} />}
-          onClick={() => { folderInput.current?.click() }}>
-          {folderCount === 0 ? t('composer.folder') : t('composer.folderCount', { count: folderCount })}
-        </ModeChip.Segment>
+        <FolderPicker key={sessionId} folderCount={folderCount} t={t} onProblem={setFolderProblem}
+          onFiles={(files) => { chooseFolder(files, true) }} />
         <ModeChip.Exit label={t('close')} onClick={() => { setFocus(null) }} />
       </>}
     </ModeChip>
     {active && draftRoute.kind === 'links' && <span className={css.hint}>{t('composer.linkCount', { count: draftRoute.urls.length })}</span>}
-    {active && <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '' }}
-      aria-label={t('selectFolder')} onChange={(event) => {
-        chooseFolder(Array.from(event.currentTarget.files ?? []), true)
-        event.currentTarget.value = ''
-      }} />}
     {(submitProblem ?? folderProblem) !== null
       && <span className={css.notice} role="status">{submitProblem ?? folderProblem}</span>}
   </>
