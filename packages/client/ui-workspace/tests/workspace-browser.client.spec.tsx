@@ -167,7 +167,7 @@ describe('WorkspaceBrowser', () => {
     preferences.actions.setSessionOrder(FLAT_SESSION_ORDER_KEY, ['older', 'newer'], {})
     preferences.actions.setGroupExpanded(account, true)
     preferences.actions.setGroupExpanded(UNGROUPED_KEY, true)
-    localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({ ...preferences.getSnapshot(), orderBy: 'updated' }))
+    localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({ ...preferences.getSnapshot(), orderBy: 'updated' }))
     const b = mount({
       useSessions: hook(sessionState([summary('newer', 100)])),
       useWorkspaces: hook(workspaceState(mode === 'ungrouped' ? [] : [workspace(account, ['older', 'newer'])])),
@@ -309,7 +309,7 @@ describe('WorkspaceBrowser', () => {
       const preferences = createWorkspaceViewStore().create()
       preferences.actions.setGroupBy(mode === 'flat' ? 'flat' : 'workspace')
       preferences.actions.setGroupExpanded(mode === 'ungrouped' ? UNGROUPED_KEY : 'alpha', true)
-      localStorage.setItem('dsh.workspace.view.v5', JSON.stringify(preferences.getSnapshot()))
+      localStorage.setItem('dsh.workspace.view.v6', JSON.stringify(preferences.getSnapshot()))
       mount({
         useSessions: hook(sessionState([summary('located', 1, { cwd: '/home/u/Documents/project' })])),
         useWorkspaces: hook(workspaceState(mode === 'ungrouped' ? [] : [workspace('alpha', ['located'])])),
@@ -421,7 +421,7 @@ describe('WorkspaceBrowser', () => {
 
   it('drops the obsolete timestamp ledger from persisted viewing state', async () => {
     localStorage.clear()
-    localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({
+    localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({
       groupBy: 'workspace',
       orderBy: 'manual',
       groupExpansion: {},
@@ -430,13 +430,58 @@ describe('WorkspaceBrowser', () => {
     }))
     mount()
     await waitFor(() => {
-      const persisted = JSON.parse(localStorage.getItem('dsh.workspace.view.v5') ?? '{}') as Record<string, unknown>
+      const persisted = JSON.parse(localStorage.getItem('dsh.workspace.view.v6') ?? '{}') as Record<string, unknown>
       expect(persisted).not.toHaveProperty('sessionUpdatedAtByAccount')
     })
   })
 
-  it('hides archived Sessions when a persisted v5 view has no archived filter', () => {
-    const key = 'dsh.workspace.view.v5'
+  it('migrates a stored v5 Manual view to recency and keeps its other preferences', () => {
+    localStorage.clear()
+    localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({
+      groupBy: 'workspace', orderBy: 'manual', groupExpansion: { alpha: true },
+      sessionOrderByAccount: { alpha: ['one', 'two'] }, archivedFilter: 'show',
+    }))
+    const b = mount({
+      useSessions: hook(sessionState([summary('one', 2), summary('two', 1)])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two'])])),
+    })
+    expect(b.store.getSnapshot()).toMatchObject({
+      groupBy: 'workspace', orderBy: 'updated', groupExpansion: { alpha: true }, archivedFilter: 'show',
+    })
+    expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['one', 'two'])
+  })
+
+  it('applies the defaults when a stored v5 view blob cannot be parsed', () => {
+    localStorage.clear()
+    localStorage.setItem('dsh.workspace.view.v5', '{not json')
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const b = mount()
+    expect(b.store.getSnapshot()).toMatchObject({ groupBy: 'workspace', orderBy: 'updated' })
+    expect(report).toHaveBeenCalledOnce()
+    report.mockRestore()
+  })
+
+  it('keeps recency after migration once the reader picks Manual again', () => {
+    localStorage.clear()
+    localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({
+      groupBy: 'workspace', orderBy: 'manual', groupExpansion: {}, sessionOrderByAccount: {},
+    }))
+    const props = {
+      useSessions: hook(sessionState([summary('one', 2), summary('two', 1)])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two'])])),
+    }
+    const b = mount(props)
+    expect(b.store.getSnapshot().orderBy).toBe('updated')
+    act(() => { b.store.actions.setOrderBy('manual', { alpha: ['one', 'two'] }) })
+    b.view.unmount()
+
+    const restored = mount(props)
+    expect(restored.store.getSnapshot().orderBy).toBe('manual')
+    expect(restored.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['one', 'two'])
+  })
+
+  it('hides archived Sessions when a persisted view blob has no archived filter', () => {
+    const key = 'dsh.workspace.view.v6'
     const previous = localStorage.getItem(key)
     try {
       localStorage.setItem(key, JSON.stringify({
