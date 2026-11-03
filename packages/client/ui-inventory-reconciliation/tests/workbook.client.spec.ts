@@ -68,6 +68,7 @@ describe('inventory workbook', () => {
     receipts.getCell('J2').value = { formula: 'SUM(E2:I2)', result: 250 }
     receipts.getCell('J3').value = { formula: 'SUM(E3:I3)-460', result: 0 }
     receipts.getCell('B2').font = { bold: true, color: { theme: 1 } }
+    receipts.getCell('B2').alignment = { horizontal: 'left', vertical: 'top' }
     receipts.getCell('I2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } }
     receipts.getColumn(2).width = 27
     receipts.getRow(2).height = 22
@@ -97,6 +98,7 @@ describe('inventory workbook', () => {
     expect(copy.getCell('J3').result).toBe(0)
     expect(copy.getCell('I2').fill).toMatchObject({ fgColor: { argb: 'FFFF0000' } })
     expect(copy.getCell('B2').font).toMatchObject({ bold: true, color: { theme: 1 } })
+    expect(copy.getCell('B2').alignment).toEqual({ horizontal: 'left', vertical: 'top' })
     expect(copy.getColumn(2).width).toBe(27)
     expect(copy.getRow(2).height).toBe(22)
     expect(copy.views[0]).toMatchObject({ state: 'frozen', ySplit: 1, showGridLines: false })
@@ -141,6 +143,11 @@ describe('inventory workbook', () => {
     expect([debts.autoFilter, shortages.autoFilter, surpluses.autoFilter]).toEqual(['A1:D6', 'A1:C1', 'A1:C2'])
     for (const detail of [debts, shortages, surpluses]) {
       expect(detail.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
+    }
+    for (const report of [final, debts, shortages, surpluses]) {
+      report.eachRow(row => row.eachCell(cell => {
+        expect(cell.alignment).toMatchObject({ horizontal: 'center', vertical: 'middle' })
+      }))
     }
     expect(debts.getCell('C4').numFmt).toBe('@')
     expect(surpluses.getCell('B2').numFmt).toBe('@')

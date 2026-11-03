@@ -23,7 +23,7 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation** in the composer and choose a workbook. Calculation starts on selection. Select **Download result** on the completed card, including when it reports units to review.
 
-The two source sheets use the same ten columns. Product codes in column B identify inventory across both sheets. For each code, the calculation matches project deficits against available stock in column order on both sides. The workbook opens on `最终`, with totals and a matrix that reads from the owing project down the rows to the receiving project across the columns. `往来明细` lists each transfer once. `待核差额` lists uncovered shortages and `库存结余` lists remaining stock. Each of the three detail sheets supports filters and freezes its header row.
+The two source sheets use the same ten columns. Product codes in column B identify inventory across both sheets. For each code, the calculation matches project deficits against available stock in column order on both sides. The workbook opens on `最终`, with totals and a matrix that reads from the owing project down the rows to the receiving project across the columns. `往来明细` lists each transfer once. `待核差额` lists uncovered shortages and `库存结余` lists remaining stock. The four report sheets center their contents. Each of the three detail sheets supports filters and freezes its header row.
 
 <a id="model-experience"></a>
 

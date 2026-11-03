@@ -148,7 +148,7 @@ function writeReport(workbook: ExcelJS.Workbook, result: Reconciliation): void {
 function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation): void {
   const view = { state: 'normal' as const, showGridLines: false, tabSelected: true }
   sheet.views = [view]
-  sheet.columns = [{ width: 28 }, ...PROJECTS.map(() => ({ width: 19 })), { width: 16 }]
+  setReportColumns(sheet, [28, ...PROJECTS.map(() => 19), 16])
   const title = sheet.addRow(['库存往来核对'])
   title.height = 30
   title.font = { bold: true, size: 18, color: { argb: 'FF163348' } }
@@ -197,14 +197,16 @@ function addMatrixRow(sheet: Worksheet, values: readonly (string | number)[]): R
 
 function writeDetail(sheet: Worksheet, headers: readonly string[], entries: readonly (readonly (string | number)[])[]): void {
   sheet.views = [{ state: 'frozen', ySplit: 1, showGridLines: false }]
-  sheet.columns = headers.map(() => ({ width: 19 }))
-  const barcode = sheet.getColumn(headers.length - 1)
-  barcode.width = 26
-  barcode.numFmt = '@'
+  setReportColumns(sheet, headers.map((_, index) => index === headers.length - 2 ? 26 : 19))
+  sheet.getColumn(headers.length - 1).numFmt = '@'
   sheet.getColumn(headers.length).numFmt = QUANTITY_FORMAT
   styleHeader(sheet.addRow([...headers]))
   for (const entry of entries) sheet.addRow([...entry])
   sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: sheet.rowCount, column: headers.length } }
+}
+
+function setReportColumns(sheet: Worksheet, widths: readonly number[]): void {
+  sheet.columns = widths.map(width => ({ width, style: { alignment: { horizontal: 'center', vertical: 'middle' } } }))
 }
 
 function styleHeader(row: Row): void {
