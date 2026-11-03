@@ -59,7 +59,9 @@ function comparable(value: string): string {
   return value.normalize('NFKC').replace(/\s+/gu, '')
 }
 
-const KNOWN_FIBRES = new Set(['棉', '聚酯纤维', '腈纶', '锦纶', '氨纶', '羊毛', '绵羊毛', '粘纤', '莱赛尔纤维', '莫代尔纤维'])
+const KNOWN_FIBRES = new Set(['棉', '聚酯纤维', '腈纶', '锦纶', '氨纶', '绵羊毛', '粘纤', '莱赛尔纤维', '莫代尔纤维'])
+/** Label names that denote the same fibre as the canonical name, such as 粘纤 for 粘胶纤维 in FZ/T 01053. */
+const FIBRE_ALIASES: Readonly<Record<string, string>> = { 羊毛: '绵羊毛', 粘胶纤维: '粘纤', 莱赛尔: '莱赛尔纤维', 莫代尔: '莫代尔纤维' }
 interface Fibre { readonly name: string; readonly percent: number }
 
 function fibres(value: string): readonly Fibre[] | undefined {
@@ -70,7 +72,7 @@ function fibres(value: string): readonly Fibre[] | undefined {
   for (const match of raw.matchAll(pattern)) {
     if (match.index !== end) return undefined
     const percent = Number(match[1])
-    const name = match[2]
+    const name = match[2] === undefined ? undefined : FIBRE_ALIASES[match[2]] ?? match[2]
     if (name === undefined || !Number.isFinite(percent) || percent <= 0 || percent > 100
       || result.some(item => item.name === name)) return undefined
     result.push({ name, percent })

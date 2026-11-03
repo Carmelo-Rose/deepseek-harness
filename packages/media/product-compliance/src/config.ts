@@ -69,6 +69,8 @@ export interface Config {
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
   visionDisableThinking: boolean
+  /** Sampling temperature from 0 to 2 sent with every recognition, review, and assessment request; 0 minimizes variation between repeated inspections of the same material. */
+  visionTemperature: number
   /** Maximum products inspected concurrently within one report. */
   productConcurrency: number
   /** Maximum image recognitions running concurrently across one report. */
@@ -138,6 +140,7 @@ export const Config: Schema<Config> = z.object({
   pddPreviewTimeoutMs: z.number().min(1000).max(900_000).default(300_000),
   visionMaxTokens: z.number().min(256).default(8192),
   visionDisableThinking: z.boolean().default(false),
+  visionTemperature: z.number().min(0).max(2).default(0),
   productConcurrency: z.number().min(1).max(16).default(2),
   imageConcurrency: z.number().min(1).max(16).default(4),
   browserCdpUrl: z.string(),
@@ -177,6 +180,9 @@ export function validateConfig(config: Config): Config {
   }
   if (!Number.isSafeInteger(config.pddPreviewTimeoutMs) || config.pddPreviewTimeoutMs < 1000 || config.pddPreviewTimeoutMs > 900_000) {
     throw new Error('product-compliance: pddPreviewTimeoutMs must be an integer between 1000 and 900000')
+  }
+  if (!Number.isFinite(config.visionTemperature) || config.visionTemperature < 0 || config.visionTemperature > 2) {
+    throw new Error('product-compliance: visionTemperature must be between 0 and 2')
   }
   if (config.masterWorkbookPath !== undefined && !isAbsolute(config.masterWorkbookPath)) throw new Error('product-compliance: workbook path must be absolute')
   if (config.masterSheetName.trim() === '' || Object.values(config.masterWorkbookLimits).some(value => !Number.isSafeInteger(value) || value < 1)) {

@@ -1139,7 +1139,7 @@ export class ProductCompliance extends TypertRemoteService {
           imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
           model: { baseUrl: managed ? QIANWEN_BASE_URL : this.settings.visionBaseUrl, apiKey,
             model: managed ? report.model.slice('qianwen/'.length) : this.settings.visionModel,
-            timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
+            timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens, temperature: this.settings.visionTemperature,
             ...(managed || this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
           beforeModel: async (input) => {
             signal.throwIfAborted()
