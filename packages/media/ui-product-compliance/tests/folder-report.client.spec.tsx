@@ -6,12 +6,25 @@ import type { ComplianceFinding, ComplianceProduct } from '@deepseek-ai/dsh-prod
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
-import { checklist, coverageNotes, hasUncheckedMaterial } from '../src/client/report-view.ts'
+import { checklist, coverageEntries, hasUncheckedMaterial } from '../src/client/report-view.ts'
 import { REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 
 afterEach(cleanup)
 
-it('retains checked results when one of nineteen images needs another recognition attempt', async () => {
+it('keeps actionable recovery advice in the first expanded check section', () => {
+  const suggestion = '请联系管理员检查商品表格后重试'
+  const product = { ...folderProduct(), retryable: true, findings: [{ ...incompleteRule('master-source'),
+    summary: '无法打开商品表格', suggestion }] }
+  renderProduct(product)
+  const entry = coverageEntries(product, t).find(value => value.key.startsWith('finding:'))
+  expect(entry?.suggestion).toBe(suggestion)
+  const section = screen.getByText('1 类检查暂无法判定').closest('details')!
+  fireEvent.click(section.querySelector('summary')!)
+  expect(within(section).getAllByText(suggestion).some(node => node.closest('details') === section)).toBe(true)
+  expect(section.querySelector('details')?.open).toBe(false)
+})
+
+it('keeps checked content visible while naming an unread image only in the collapsed gap details', async () => {
   const base = folderProduct()
   const asset = base.assets[0]!
   const assets = Array.from({ length: 19 }, (_, index) => ({ ...asset,
@@ -23,24 +36,27 @@ it('retains checked results when one of nineteen images needs another recognitio
   }
   const api = makeApi()
   renderProduct(product, api)
-  expect(screen.getByText('已识别 18/19 张图片，1 张待补查')).toBeTruthy()
-  expect(screen.getAllByText('已检 18/19 张，1 张待补查')).toHaveLength(2)
-  expect(screen.getByText('已检内容未发现问题，部分内容暂无法判定')).toBeTruthy()
-  expect(screen.queryByText('13 类检查暂无法判定')).toBeNull()
-  expect(screen.getByText('已检内容中，其余 13 项未发现问题')).toBeTruthy()
-  expect(screen.getByRole('button', { name: '围巾/19.jpg' })).toBeTruthy()
-  const retry = screen.getByRole('button', { name: '重试未识别图片' })
+  expect(screen.getByText(t('state.completed'))).toBeTruthy()
+  expect(screen.getByText(t('noFindings'))).toBeTruthy()
+  const scope = screen.getByText(t('coverageDetails')).closest('details')!
+  expect(scope.open).toBe(false)
+  expect(within(scope).getByText('已读取 18/19 张图片')).toBeTruthy()
+  expect(screen.queryByText('13 类检查未发现问题')).toBeNull()
+  expect(screen.getByText('13 类检查还有图片未读完')).toBeTruthy()
+  const gap = screen.getByText('1 张图片未读完').closest('details')!
+  expect(gap.open).toBe(false)
+  expect(within(gap).getByText('围巾/19.jpg')).toBeTruthy()
+  fireEvent.click(gap.querySelector('summary')!)
+  expect(within(gap).getByRole('button', { name: t('original') })).toBeTruthy()
+  const retry = screen.getByRole('button', { name: t('retryProduct') })
   expect(retry.closest('details')).toBeNull()
   await act(async () => { fireEvent.click(retry) })
   expect(api.resume).toHaveBeenCalledWith(SESSION, { reportId: REPORT, productId: product.id })
-  expect(coverageNotes(product, t).join('')).toContain('已完成的识别结果会保留')
   for (const unavailable of [
     { ...product, recognition: [] },
     { ...product, findings: [...product.findings, { ...incompleteRule('source-coverage'), evidence: { quote: '', location: '商品资料' } }] },
     { ...product, coverage: [{ part: 'sku' as const, status: 'missing' as const }] },
-  ]) {
-    expect(checklist(unavailable).some(row => row.status === 'partial')).toBe(false)
-  }
+  ]) expect(checklist(unavailable).some(row => row.status === 'partial')).toBe(false)
   expect(checklist(product, true).some(row => row.status === 'partial')).toBe(false)
 })
 
@@ -75,7 +91,7 @@ function renderProduct(product: ComplianceProduct, api = makeApi()): void {
 it('checks the submitted SKU without inventing absent title, main or detail sections', () => {
   const product = folderProduct()
   expect(hasUncheckedMaterial(product)).toBe(false)
-  expect(coverageNotes(product, t)).toEqual([])
+  expect(coverageEntries(product, t)).toEqual([])
   const rows = checklist(product)
   expect(rows.find(row => row.row.key === 'row.logoPosition')?.status).toBe('not-applicable')
   expect(rows.find(row => row.row.key === 'row.logoConsistency')?.status).toBe('ok')
@@ -91,15 +107,17 @@ it('shows completed checks and the workbook without a product-information wrappe
     { kind: 'text', scope: 'product', description: 'MINISO' },
     { kind: 'text', scope: 'uncertain', description: '按钮碎片' },
   ] })) })
-  const checked = screen.getByText('已检内容中，其余 13 项未发现问题')
+  const checked = screen.getByText('13 类检查未发现问题')
   expect(checked.parentElement?.parentElement?.closest('details')).toBeNull()
-  expect(screen.getByText('不适用：本次未提交主图').closest('details')).toBeNull()
+  expect(screen.getByText('不适用：本次未提交主图').closest('details')?.open).toBe(false)
   expect(screen.getByText(t('masterEvidence')).closest('details')?.parentElement?.closest('details')).toBeNull()
   expect(screen.queryByText('商品信息')).toBeNull()
   expect(screen.queryByText(/^已读取素材：/)).toBeNull()
   expect(screen.queryByText(/^归属不明的零碎片段/)).toBeNull()
   expect(screen.queryByText('按钮碎片')).toBeNull()
-  expect(screen.getByRole('button', { name: '选择表格商品' })).toBeTruthy()
+  const reference = screen.getByText(t('masterEvidence')).closest('details')!
+  fireEvent.click(reference.querySelector('summary')!)
+  expect(within(reference).getByRole('button', { name: t('masterChoose') })).toBeTruthy()
   expect(screen.queryByText('没检查到的内容')).toBeNull()
 })
 
@@ -109,9 +127,11 @@ it.each(['logo-consistency', 'typo'])('limits an incomplete %s review to its che
   expect(rows.filter(row => row.status === 'unchecked').map(row => row.row.rules)).toEqual([[ruleId]])
   expect(rows.filter(row => row.status === 'ok')).toHaveLength(12)
   expect(hasUncheckedMaterial(product)).toBe(true)
-  expect(coverageNotes(product, t)).toEqual([
-    `${ruleId === 'typo' ? '错别字' : 'Logo 版本与大小'} · ${product.assets[0]!.relativePath}：局部证据无法确认，请补查；处理建议：补查`,
-  ])
+  expect(coverageEntries(product, t)).toEqual([{
+    key: `finding:incomplete-${ruleId}`, label: ruleId === 'typo' ? '错别字' : 'Logo 版本与大小',
+    summary: '局部证据无法确认，请补查', suggestion: '补查', assetId: product.assets[0]!.id,
+    details: [product.assets[0]!.relativePath],
+  }])
 })
 
 it.each(['source-coverage', 'historical-unclassified-rule'])('retains conservative scope for an incomplete %s finding', (ruleId) => {
@@ -132,7 +152,9 @@ it('limits a missing workbook record to the three workbook checks', () => {
 
 it('retains a missing image-recognition reason beside an incomplete local rule', () => {
   const product = { ...folderProduct(), recognition: [], findings: [incompleteRule('logo-consistency')] }
-  expect(coverageNotes(product, t)).toContain(`${product.assets[0]!.relativePath}：缺少图片识别记录`)
+  expect(coverageEntries(product, t)).toContainEqual(expect.objectContaining({
+    key: `image:${product.assets[0]!.id}`, assetId: product.assets[0]!.id, details: [product.assets[0]!.relativePath],
+  }))
   expect(checklist(product).some(row => row.status === 'ok')).toBe(false)
 })
 
@@ -142,40 +164,72 @@ it('keeps an incomplete rule visible with its filename when the same rule also h
     summary: 'Logo存在可确认的差异' }] }
   renderProduct(product)
   expect(screen.getByText('1 类检查暂无法判定')).toBeTruthy()
-  expect(screen.getByText('已检内容中，其余 12 项未发现问题')).toBeTruthy()
-  expect(screen.getByText(`Logo 版本与大小 · ${product.assets[0]!.relativePath}：局部证据无法确认，请补查；处理建议：补查`)).toBeTruthy()
+  expect(screen.getByText('12 类检查未发现问题')).toBeTruthy()
+  const incomplete = screen.getByText('1 类检查暂无法判定').closest('details')!
+  expect(incomplete.open).toBe(false)
+  expect(within(incomplete).getAllByText('局部证据无法确认，请补查').length).toBeGreaterThan(0)
+  expect(within(incomplete).getByText(product.assets[0]!.relativePath)).toBeTruthy()
   expect(screen.queryByText('检测范围不完整，不能确认整件商品是否通过')).toBeNull()
   expect(screen.queryByText(/受素材缺失影响的检查项目数/)).toBeNull()
 })
 
-it.each(['completed', 'running'] as const)('describes an incomplete local review on a %s product without stale progress copy', (state) => {
-  const product = { ...folderProduct(), state, findings: [incompleteRule('logo-consistency')] }
-  renderProduct(product)
+it.each(['completed', 'running'] as const)('keeps the execution state separate from a %s product conclusion', (state) => {
+  renderProduct({ ...folderProduct(), state, findings: [incompleteRule('logo-consistency')] })
+  expect(screen.getByText(t(`state.${state}`))).toBeTruthy()
   if (state === 'completed') {
-    expect(screen.getByText('已检内容未发现问题，部分内容暂无法判定')).toBeTruthy()
-    expect(screen.getByText('请查看具体来源、原因和处理建议')).toBeTruthy()
-    expect(screen.queryByText('检查结果将陆续显示，请按上方提示继续')).toBeNull()
-    expect(screen.queryByText('无法确认完整检测范围')).toBeNull()
+    expect(screen.getByText(t('noFindings'))).toBeTruthy()
+    expect(screen.getByText('1 类检查暂无法判定')).toBeTruthy()
+    expect(screen.queryByText(t('pendingResults'))).toBeNull()
   } else {
-    expect(screen.getAllByText('检查结果将陆续显示，请按上方提示继续')).toHaveLength(2)
-    expect(screen.queryByText('已检内容未发现问题，部分内容暂无法判定')).toBeNull()
-    expect(screen.queryByText('请查看具体来源、原因和处理建议')).toBeNull()
-    expect(screen.queryByText('已检测，部分内容暂无法判定')).toBeNull()
+    expect(screen.getByText(t('progressHint'))).toBeTruthy()
+    expect(screen.queryByText(t('noFindings'))).toBeNull()
   }
+  expect(screen.queryByText('已检测，部分内容暂无法判定')).toBeNull()
+  expect(screen.queryByText('无法判定的原因')).toBeNull()
 })
 
-it('names two affected check categories without treating three local failures as an unstarted inspection', () => {
+it('counts affected categories rather than repeated failures and collapses their reasons', () => {
   const product = folderProduct()
   const typo = { ...incompleteRule('typo'), summary: '局部文字无法识别', suggestion: '补充清晰的局部图片后重试' }
   const logo = { ...incompleteRule('logo-consistency'), summary: '标识区域无法定位', suggestion: '补充完整图片后重试' }
   renderProduct({ ...product, retryable: true, findings: [typo, { ...typo, id: 'second-typo' }, logo] })
-  expect(screen.getByText('2 类检查暂无法判定')).toBeTruthy()
-  expect(screen.queryByText('2 项检查未完成')).toBeNull()
-  expect(screen.getByText('已检测，部分内容暂无法判定')).toBeTruthy()
-  expect(screen.getByText(`错别字 · ${product.assets[0]!.relativePath}：局部文字无法识别；处理建议：补充清晰的局部图片后重试`)).toBeTruthy()
-  expect(screen.getByText(`Logo 版本与大小 · ${product.assets[0]!.relativePath}：标识区域无法定位；处理建议：补充完整图片后重试`)).toBeTruthy()
-  expect(screen.getByRole('button', { name: '重试此商品的失败检查' })).toBeTruthy()
-  expect(screen.getByText('已检内容中，其余 11 项未发现问题')).toBeTruthy()
+  const gaps = screen.getByText('2 类检查暂无法判定').closest('details')!
+  expect(gaps.open).toBe(false)
+  expect(within(gaps).getAllByRole('heading', { name: '错别字' })).toHaveLength(2)
+  expect(within(gaps).getAllByText('标识区域无法定位').length).toBeGreaterThan(0)
+  expect(screen.getByText('11 类检查未发现问题')).toBeTruthy()
+  expect(screen.getByRole('button', { name: t('retryProduct') })).toBeTruthy()
+  expect(screen.queryByText('已检测，部分内容暂无法判定')).toBeNull()
+})
+
+it('does not use a completed job to claim a result when all images remain unread', () => {
+  renderProduct({ ...folderProduct(), recognition: [], findings: [] })
+  expect(screen.getByText(t('state.completed'))).toBeTruthy()
+  expect(screen.getByText(t('noResults'))).toBeTruthy()
+  expect(screen.queryByText(t('noFindings'))).toBeNull()
+})
+
+it('keeps the screenshot case concise with thirteen completed categories and one uncertain category', () => {
+  const base = folderProduct()
+  const assets = Array.from({ length: 31 }, (_, index) => ({ ...base.assets[0]!, part: 'main' as const,
+    id: `main-${index}` as typeof base.assets[number]['id'], relativePath: `商品/图${index + 1}.jpg` }))
+  const product = { ...base, assets, coverage: [{ part: 'main' as const, status: 'complete' as const }], retryable: true,
+    recognition: assets.map(asset => ({ ...base.recognition![0]!, assetId: asset.id })),
+    findings: [{ ...incompleteRule('person-ai-watermark'), summary: '人物照片右下角水印无法判定，请重试识别',
+      evidence: { assetId: assets[5]!.id, quote: '', location: assets[5]!.relativePath } }],
+  }
+  renderProduct(product)
+  expect(screen.queryByRole('listbox', { name: t('productQueue') })).toBeNull()
+  expect(screen.queryByRole('tablist', { name: t('productStatus') })).toBeNull()
+  expect(screen.queryByRole('region', { name: t('problemDetails') })).toBeNull()
+  expect(screen.getByText(t('state.completed'))).toBeTruthy()
+  expect(screen.getByText(t('noFindings'))).toBeTruthy()
+  expect(screen.getByText('13 类检查未发现问题')).toBeTruthy()
+  const gaps = screen.getByText('1 类检查暂无法判定').closest('details')!
+  expect(gaps.open).toBe(false)
+  expect(within(gaps).getByText(t('watermarkUnconfirmed'))).toBeTruthy()
+  expect(screen.getByText('已读取 31/31 张图片').closest('details')?.open).toBe(false)
+  expect(screen.getAllByText('1 类检查暂无法判定')).toHaveLength(1)
 })
 
 it('retries the current product beside its collapsed unassessed-check summary and blocks repeated requests', async () => {
@@ -202,4 +256,19 @@ it('does not offer retry beside unassessed checks that the Host marks unrecovera
   renderProduct({ ...folderProduct(), retryable: false, findings: [incompleteRule('person-ai-watermark')] })
   expect(screen.getByText('1 类检查暂无法判定')).toBeTruthy()
   expect(screen.queryByRole('button', { name: t('retryProduct') })).toBeNull()
+})
+
+it('keeps retry failures beside the collapsed checks and retains the existing result', async () => {
+  const api = makeApi({ resume: vi.fn().mockRejectedValueOnce(new Error('private upstream error')).mockResolvedValueOnce({ reportId: REPORT, jobId: 'retry-ok' }) })
+  const product = { ...folderProduct(), retryable: true, findings: [incompleteRule('person-ai-watermark')] }
+  renderProduct(product, api)
+  const details = screen.getByText('1 类检查暂无法判定').closest('details')!
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('retryProduct') })) })
+  expect(details.open).toBe(false)
+  expect(screen.getByText(t('noFindings'))).toBeTruthy()
+  expect(within(details.parentElement!).getByRole('alert').textContent).toBe(t('operationFailed'))
+  expect(document.body.textContent).not.toContain('private upstream error')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: t('retryProduct') })) })
+  expect(within(details.parentElement!).queryByRole('alert')).toBeNull()
+  expect(api.refreshReport).toHaveBeenCalledWith(SESSION, REPORT)
 })

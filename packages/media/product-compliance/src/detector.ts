@@ -219,13 +219,15 @@ export function complianceThinkingFields(input: ComplianceModelInput): { thinkin
 class RecognitionMaterialFailure extends Error {}
 
 function unchecked(asset: ComplianceAsset | undefined, summary: string): ComplianceFinding {
-  return uncheckedRule('source-coverage', summary,
+  const finding = uncheckedRule('source-coverage', summary,
     { ...(asset === undefined ? {} : { assetId: asset.id }), quote: '', location: asset?.relativePath ?? '商品图文' })
+  return asset?.kind === 'unsupported' || asset?.unavailableReason !== undefined
+    ? { ...finding, suggestion: '请上传能正常打开的原文件后重新检测' } : finding
 }
 
 function uncheckedRule(ruleId: string, summary: string, evidence: ComplianceFinding['evidence']): ComplianceFinding {
   return { id: randomUUID(), ruleId, status: 'unchecked', summary,
-    suggestion: '补充清晰完整的素材或修复模型配置后补查',
+    suggestion: '请重试',
     evidence }
 }
 
@@ -1153,11 +1155,11 @@ function constrainedFinding(
     : asset?.relativePath ?? '商品资料'
   return {
     id: randomUUID(), ruleId: candidate.ruleId, status,
-    summary: authorization !== undefined ? `${authorization.subject}授权待核对`
-      : candidate.ruleId === 'exaggerated-claim' ? '宣传含夸张或绝对化表述'
-        : rule?.requiredEvidence === 'business-record' ? `${rule.label}缺证明资料` : candidate.summary,
-    suggestion: authorization !== undefined ? '备注授权资料核对待办'
-      : candidate.ruleId === 'exaggerated-claim' ? '调整夸张或绝对化表述'
+    summary: authorization !== undefined ? `请确认是否有“${authorization.subject}”的授权`
+      : candidate.ruleId === 'exaggerated-claim' ? `“${candidate.quote}”含有夸张或绝对化用语`
+        : rule?.requiredEvidence === 'business-record' ? `请核对${rule.label}所需的资料` : candidate.summary,
+    suggestion: authorization !== undefined ? '查看该品牌、IP 或代言对象的授权资料'
+      : candidate.ruleId === 'exaggerated-claim' ? '删除夸张或绝对化用语，按商品实际情况描述'
         : rule?.requiredEvidence === 'business-record' ? rule.action ?? rule.description : candidate.suggestion,
     evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: candidate.quote, location,
       ...(related.length === 0 ? {} : { related }),
@@ -1302,8 +1304,8 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
         retryable ||= !(error instanceof RecognitionMaterialFailure)
         unreadable.add(asset.id)
         options.onError?.('recognize', error)
-        findings.push({ ...unchecked(asset, error instanceof SyntaxError ? '图片识别结果格式异常，未检查' : '图片识别失败，未检查'),
-          suggestion: error instanceof RecognitionMaterialFailure ? '检查原图是否可打开，重新上传后补查' : '重试此图片的识别检查' })
+        findings.push({ ...unchecked(asset, error instanceof SyntaxError ? '这张图片的识别结果无法读取' : '这张图片还没有识别出来'),
+          suggestion: error instanceof RecognitionMaterialFailure ? '确认原图能打开后，重新上传' : '请重试' })
         continue
       }
       const visual = imageResult !== undefined && 'visual' in imageResult ? imageResult.visual : undefined
@@ -1329,7 +1331,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
         }
         if (visual.observations.some(item => item.description === PERSON_PHOTO_UNCERTAIN)) {
           retryable = true
-          findings.push(uncheckedRule('person-ai-watermark', '人物照片分区无法定位，请重试识别',
+          findings.push(uncheckedRule('person-ai-watermark', '还不能确定图中每张人物照片的位置',
             { assetId: asset.id, quote: PERSON_PHOTO_UNCERTAIN, location: asset.relativePath }))
         }
         const watermarks = visual.observations.filter(observation => observation.kind === 'layout' && observation.scope === 'product'
@@ -1344,7 +1346,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
             summary: '人物照片右下角缺少AI生成水印', suggestion: '在该照片右下角标注“AI生成”', evidence })
           else {
             retryable = true
-            findings.push(uncheckedRule('person-ai-watermark', '人物照片右下角水印无法判定，请重试识别', evidence))
+            findings.push(uncheckedRule('person-ai-watermark', '还不能确定这张图有没有 AI 水印', evidence))
           }
         }
       }
@@ -1386,7 +1388,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
             options.signal.throwIfAborted()
             if (error instanceof AuditFailure) throw error
             options.onError?.('recognize', error)
-            incomplete.push(uncheckedRule('logo-consistency', 'Logo图案检查未完成，标准复核未能确认，请补查', evidence))
+            incomplete.push(uncheckedRule('logo-consistency', '这次未能完成 Logo 图案核对', evidence))
           }
         }
         // Whole-Logo verification also covers contained observations, regardless of recognition order.
@@ -1495,7 +1497,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
               findings.push({ ...finding, status: 'suspected', evidence: { ...finding.evidence, quote: candidate.typoCheck.text },
                 summary: `图片中的“${candidate.typoCheck.text}”拼错了，应改为“${candidate.typoCheck.correction}”`, suggestion: '请修改图片中的文字' })
             } else if (review.status === 'failed') {
-              findings.push(uncheckedRule('typo', '文字复核失败，请补查', { ...finding.evidence,
+              findings.push(uncheckedRule('typo', '这次未能完成错别字核对', { ...finding.evidence,
                 ...(observation?.box === undefined ? {} : { box: observation.box }) }))
               retryable = true
             }
@@ -1515,7 +1517,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
           const knownRule = COMPLIANCE_RULES.find(known =>
             known.id === (candidate?.ruleId ?? (rule.success ? rule.data.ruleId : undefined)))
           const label = knownRule?.label ?? '商品图文'
-          findings.push(uncheckedRule(knownRule?.id ?? 'source-coverage', `${label}检查未完成，证据无法核对，请补查`,
+          findings.push(uncheckedRule(knownRule?.id ?? 'source-coverage', `这次未能完成${label}检查`,
             failedFindingEvidence(candidate, source, recognition, options.limits.maxTextCharacters)))
           retryable = true
         }
@@ -1557,5 +1559,5 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
     findingKey(finding), finding,
   ])).values()]
   return { ...previous, state: failed ? 'failed' : 'completed', findings: deduplicateLogoFindings(allFindings, product),
-    recognition: successfulRecognition, retryable, ...(failed ? { error: '商品检查未完成，请查看未检测项后补查' } : {}) }
+    recognition: successfulRecognition, retryable, ...(failed ? { error: '检测还没有完成，请查看原因后重试' } : {}) }
 }

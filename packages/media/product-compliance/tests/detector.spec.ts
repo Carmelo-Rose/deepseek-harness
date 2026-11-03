@@ -276,7 +276,7 @@ describe('specific authorization and spelling evidence', () => {
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings).toMatchObject([{ ruleId: 'infringement', status: 'needs-evidence',
-        summary: `${authorization.subject}授权待核对`, suggestion: '备注授权资料核对待办', evidence: { quote: authorization.quote } }])
+        summary: `请确认是否有“${authorization.subject}”的授权`, suggestion: '查看该品牌、IP 或代言对象的授权资料', evidence: { quote: authorization.quote } }])
       expect(result.findings[0]?.summary).not.toContain('缺')
       expect(result.findings[0]?.suggestion).not.toContain('撤下')
     } finally { await model.close() }
@@ -324,7 +324,7 @@ describe('specific authorization and spelling evidence', () => {
       beforeModel: async (input) => { if (input.phase === 'assess') assessed = true } })
       const technicalFailure = status === 'provider-failure' || status === 'image-read-failure'
       expect(result.retryable).toBe(technicalFailure)
-      if (technicalFailure) expect(result.findings).toMatchObject([{ ruleId: 'typo', status: 'unchecked', summary: '文字复核失败，请补查' }])
+      if (technicalFailure) expect(result.findings).toMatchObject([{ ruleId: 'typo', status: 'unchecked', summary: '这次未能完成错别字核对' }])
       else if (status === 'confirmed') expect(result.findings).toMatchObject([{ ruleId: 'typo', status: 'suspected', evidence: { quote: text } }])
       else expect(result.findings).toEqual([])
     } finally { await model.close() }
@@ -395,7 +395,7 @@ describe('brand introduction images', () => {
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings).toMatchObject([
-        { ruleId: 'source-coverage', status: 'unchecked', summary: '图片识别失败，未检查', evidence: { assetId: 'intro' } },
+        { ruleId: 'source-coverage', status: 'unchecked', summary: '这张图片还没有识别出来', evidence: { assetId: 'intro' } },
       ])
       expect(result.findings).toHaveLength(1)
       expect(result.retryable).toBe(true)
@@ -745,7 +745,7 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings.some(item => item.ruleId === 'parameter-conflict')).toBe(false)
-      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(false)
+      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(false)
     } finally { await model.close() }
   })
 
@@ -939,10 +939,10 @@ describe('compliance detector', () => {
       const sharedOptions = options(model.url, io)
       const failed = await inspectProduct(product, sharedOptions)
       expect(failed.state).toBe('completed')
-      expect(failed.findings.some(item => item.summary.includes('图片识别失败'))).toBe(true)
+      expect(failed.findings.some(item => item.summary.includes('这张图片还没有识别出来'))).toBe(true)
       const continued = await inspectProduct(failed, sharedOptions)
       expect(continued.state).toBe('completed')
-      expect(continued.findings.some(item => item.summary.includes('图片识别失败'))).toBe(false)
+      expect(continued.findings.some(item => item.summary.includes('这张图片还没有识别出来'))).toBe(false)
       expect(model.requests).toHaveLength(4)
     } finally { await model.close() }
   })
@@ -961,8 +961,8 @@ describe('compliance detector', () => {
       expect(result.state).toBe('completed')
       expect(result.retryable).toBe(true)
       expect(result.findings).toContainEqual(expect.objectContaining({
-        ruleId: 'source-coverage', status: 'unchecked', summary: '图片识别结果格式异常，未检查',
-        suggestion: '重试此图片的识别检查', evidence: { assetId: 'image', quote: '', location: 'image.png' },
+        ruleId: 'source-coverage', status: 'unchecked', summary: '这张图片的识别结果无法读取',
+        suggestion: '请重试', evidence: { assetId: 'image', quote: '', location: 'image.png' },
       }))
       expect(outputs[0]).toBe(raw)
     } finally { await model.close() }
@@ -1002,7 +1002,7 @@ describe('compliance detector', () => {
       const discarded = result.findings.filter(item => item.ruleId === 'source-coverage')
       expect(discarded).toHaveLength(1)
       expect(discarded[0]).toMatchObject({ status: 'unchecked' })
-      expect(discarded[0]?.summary).toContain('检查未完成')
+      expect(discarded[0]?.summary).toContain('这次未能完成')
       expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
@@ -1053,7 +1053,7 @@ describe('compliance detector', () => {
       expect(result.findings.map(item => ({ status: item.status, quote: item.evidence.quote,
         summary: item.summary, suggestion: item.suggestion })))
         .toEqual(quotes.map(quote => ({ status: 'issue', quote,
-          summary: '宣传含夸张或绝对化表述', suggestion: '调整夸张或绝对化表述' })))
+          summary: `“${quote}”含有夸张或绝对化用语`, suggestion: '删除夸张或绝对化用语，按商品实际情况描述' })))
       expect(result.retryable).toBe(false)
     } finally { await model.close() }
   })
@@ -1071,7 +1071,7 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings).toMatchObject([{ ruleId: 'exaggerated-claim', status: 'issue',
-        summary: '宣传含夸张或绝对化表述', suggestion: '调整夸张或绝对化表述', evidence: { quote: text } }])
+        summary: `“${text}”含有夸张或绝对化用语`, suggestion: '删除夸张或绝对化用语，按商品实际情况描述', evidence: { quote: text } }])
       expect(result.findings).toHaveLength(1)
       expect(result.retryable).toBe(false)
     } finally { await model.close() }
@@ -1635,7 +1635,7 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([
-        { status: 'unchecked', summary: '人物照片分区无法定位，请重试识别', evidence: { location: 'street.png' } },
+        { status: 'unchecked', summary: '还不能确定图中每张人物照片的位置', evidence: { location: 'street.png' } },
       ])
       expect(result.retryable).toBe(true)
       expect(result.findings.some(item => item.status === 'needs-evidence')).toBe(false)
@@ -1815,8 +1815,8 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(textProduct(), { ...options(model.url), onError: (stage) => { dropped.push(stage) } })
       expect(result.state).toBe('completed')
-      const note = result.findings.find(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))
-      expect(note?.summary).toContain('检查未完成')
+      const note = result.findings.find(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))
+      expect(note?.summary).toContain('这次未能完成')
       expect(result.retryable).toBe(true)
       expect(result.findings.find(item => item.ruleId === 'other-brand')).toMatchObject({ status: 'unchecked', evidence: { quote: '' } })
       expect(dropped).toEqual(['finding'])
@@ -1949,7 +1949,7 @@ describe('compliance detector', () => {
         const result = await inspectProduct(textProduct(), options(model.url))
         expect(result.state).toBe('completed')
         expect(result.findings.some(item => item.status === 'issue')).toBe(false)
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成')))
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成')))
           .toBe(candidate.ruleId !== 'infringement')
       } finally { await model.close() }
     }
@@ -2056,7 +2056,7 @@ describe('compliance detector', () => {
         const result = await inspectProduct(product, options(model.url))
         expect(result.state).toBe('completed')
         expect(result.findings.some(item => item.ruleId === candidate.ruleId && item.evidence.quote === candidate.quote)).toBe(false)
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成')))
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成')))
           .toBe(candidate.ruleId !== 'infringement')
       } finally { await model.close() }
     }
@@ -2080,7 +2080,7 @@ describe('compliance detector', () => {
         const result = await inspectProduct(product, options(model.url))
         expect(result.state).toBe('completed')
         expect(result.findings.some(item => item.ruleId === 'other-brand' && item.evidence.quote === quote)).toBe(false)
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成')))
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成')))
           .toBe(candidate.ruleId !== 'infringement')
       } finally { await model.close() }
     }
@@ -2102,7 +2102,7 @@ describe('compliance detector', () => {
         expect(issue?.evidence.box).toBeUndefined()
       } else {
         expect(issue).toMatchObject({ status: 'unchecked', evidence: { quote: '' } })
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(true)
       }
     } finally { await model.close() }
   })
@@ -2192,7 +2192,7 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings.some(item => item.ruleId === 'other-brand' && item.status === 'issue')).toBe(false)
-      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(true)
     } finally { await model.close() }
   })
 
@@ -2219,7 +2219,7 @@ describe('compliance detector', () => {
         const finding = result.findings.find(item => item.ruleId === (defect === 'mismatched-box' ? 'logo-presence-position' : 'other-brand'))
         if (defect === 'missing-observation') {
           expect(finding).toMatchObject({ status: 'unchecked', evidence: { quote: '', location: 'main.png' } })
-          expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+          expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(true)
         } else {
           expect(finding).toMatchObject({ status: 'issue', evidence: { quote: 'MINISO' } })
           expect(finding?.evidence.box).toBeUndefined()
@@ -2624,7 +2624,7 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings).toMatchObject([{ ruleId: 'infringement', status: 'needs-evidence',
-        summary: 'ACME授权待核对', evidence: { quote: independentBrand, box: outside } }])
+        summary: '请确认是否有“ACME”的授权', evidence: { quote: independentBrand, box: outside } }])
       expect(result.findings).toHaveLength(1)
       expect(result.retryable).toBe(false)
     } finally { await model.close() }

@@ -162,8 +162,8 @@ describe('product compliance material intake', () => {
     expect(product?.assets[0]?.part).toBe('title')
     expect(product?.assets[1]?.texts).toContainEqual({ text: 'MINISO', location: '参数!A1' })
     expect(product?.assets[1]?.texts).toContainEqual({ text: '2', location: '参数!B2' })
-    expect(product?.assets[1]?.unavailableReason).toContain('内嵌图片未检测')
-    expect(product?.assets[1]?.unavailableReason).toContain('无缓存结果')
+    expect(product?.assets[1]?.unavailableReason).toContain('表格里的图片还没有检查')
+    expect(product?.assets[1]?.unavailableReason).toContain('公式没有计算结果')
     expect(product?.findings.some(finding => finding.status === 'unchecked')).toBe(true)
   })
 
@@ -248,7 +248,7 @@ describe('product compliance material intake', () => {
       relativePath: 'A/huge.png', file: { attachmentId: 'huge' as AttachmentId, name: 'huge.png', bytes: limits.maxTotalBytes + 1 },
     }], 'single', fixture.io, limits, signal())
     expect(product?.assets[0]?.kind).toBe('text')
-    expect(product?.assets[1]?.unavailableReason).toBe('文件大小超限')
+    expect(product?.assets[1]?.unavailableReason).toBe('文件太大，请缩小后重新上传')
   })
 
   it('lists malformed images, encoding errors, CSV syntax errors, missing references and read failures', async () => {
@@ -293,7 +293,7 @@ describe('product compliance material intake', () => {
     const archive = zipSync({ 'A/large.txt': new Uint8Array(5000), 'A/small.txt': strToU8('正文') })
     const [product] = await prepareMaterials([await fixture.file('batch.zip', archive)], 'single', fixture.io, { ...limits, maxFileBytes: 1000 }, signal())
     expect(product?.assets).toHaveLength(2)
-    expect(product?.assets[0]?.unavailableReason).toBe('文件大小超限')
+    expect(product?.assets[0]?.unavailableReason).toBe('文件太大，请缩小后重新上传')
     expect(product?.assets[0]?.file).toBeUndefined()
     const [failed] = await prepareMaterials([await fixture.file('save.zip', zipSync({ 'a.txt': strToU8('text') }))], 'single',
       { ...fixture.io, saveFile: async () => { throw new Error('/private/host/secret-path') } }, limits, signal())
@@ -331,7 +331,7 @@ describe('product compliance material intake', () => {
     const fixture = memoryFiles()
     const input = await fixture.file('text.txt', strToU8('longer than declared'))
     const [product] = await prepareMaterials([{ ...input, file: { ...input.file!, bytes: 1 } }], 'single', fixture.io, { ...limits, maxFileBytes: 5 }, signal())
-    expect(product?.assets[0]?.unavailableReason).toBe('文件大小超限')
+    expect(product?.assets[0]?.unavailableReason).toBe('文件太大，请缩小后重新上传')
     const gif = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).gif().toBuffer()
     const [wrongType] = await prepareMaterials([await fixture.file('fake.png', gif)], 'single', fixture.io, limits, signal())
     expect(wrongType?.assets[0]?.kind).toBe('unsupported')

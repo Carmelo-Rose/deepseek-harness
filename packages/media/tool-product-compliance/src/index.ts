@@ -5,6 +5,8 @@ import type Schema from '@deepseek-ai/schemastery'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceProductId, CompliancePublished, ComplianceReport, ComplianceReportId, ComplianceSource } from '@deepseek-ai/dsh-product-compliance/types'
 import type {} from '@deepseek-ai/dsh-product-compliance'
+import { complianceFindingCopy } from '@deepseek-ai/dsh-product-compliance/presentation-zh'
+import { isCurrentComplianceFinding } from '@deepseek-ai/dsh-product-compliance/presentation'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 
 /** Cordis plugin name. */
@@ -141,7 +143,8 @@ function modelReport(report: ComplianceReport, maximum: number): string {
   const result = {
     reportId: report.id, state: report.state, rulesVersion: report.rulesVersion,
     ...(report.error === undefined ? {} : { error: report.error }),
-    totalProducts: report.products.length, totalFindings: report.products.reduce((sum, product) => sum + product.findings.length, 0),
+    totalProducts: report.products.length,
+    totalFindings: report.products.reduce((sum, product) => sum + product.findings.filter(isCurrentComplianceFinding).length, 0),
     truncated: false, products, next: 'Query productId/ruleId for omitted items, or open the full Web report.',
   }
   const fits = (): boolean => Buffer.byteLength(JSON.stringify(result), 'utf8') <= maximum
@@ -152,9 +155,9 @@ function modelReport(report: ComplianceReport, maximum: number): string {
       coverage: product.coverage, findings: [] as typeof products[number]['findings'] }
     products.push(value)
     if (!fits()) { products.pop(); result.truncated = true; break }
-    for (const finding of product.findings) {
+    for (const finding of product.findings.filter(isCurrentComplianceFinding)) {
       const { id: _id, ...evidence } = finding
-      value.findings.push(evidence)
+      value.findings.push({ ...evidence, ...complianceFindingCopy(finding) })
       if (!fits()) { value.findings.pop(); result.truncated = true; break }
     }
   }

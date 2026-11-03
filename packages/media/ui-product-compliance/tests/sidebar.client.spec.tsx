@@ -55,10 +55,11 @@ describe('sidebar report', () => {
   it('keeps every observation reachable from the problem list', () => {
     const value = { ...report, products: [product('seven-changes', 'completed', Array.from({ length: 7 }, (_, index) => finding(`问题${index + 1}`, 'issue')))] }
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'} useResource={reader(value)} t={t} />)
-    const findings = screen.getByRole('listbox', { name: '问题列表' })
-    for (let index = 1; index <= 7; index += 1) expect(within(findings).getByRole('option', { name: new RegExp(`问题${index}`) })).toBeTruthy()
-    fireEvent.click(within(findings).getByRole('option', { name: /问题7/ }))
-    expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('问题7')
+    const findings = screen.getByRole('region', { name: '问题列表' })
+    for (let index = 1; index <= 7; index += 1) expect(within(findings).getByRole('button', { name: new RegExp(`问题${index}`) })).toBeTruthy()
+    fireEvent.click(within(findings).getByRole('button', { name: /问题7/ }))
+    expect(within(findings).getByRole('button', { name: /问题7/ }).getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('[aria-label="问题详情"]')?.textContent).toContain('Blow')
   })
 
   it('reselects the product requested by card navigation', () => {
@@ -68,16 +69,16 @@ describe('sidebar report', () => {
     const useResource = reader(value)
     const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'}
       selectedProductId={PRODUCT} navigationRevision={1} useResource={useResource} t={t} />)
-    const queue = screen.getByRole('listbox', { name: '商品队列' })
+    const queue = screen.getByRole('listbox', { name: '商品列表' })
     expect(within(queue).getByRole('option', { name: /selected/ }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('option', { name: /selected-problem/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /selected-problem/ })).toBeTruthy()
 
     fireEvent.click(within(queue).getByRole('option', { name: /first/ }))
     expect(within(queue).getByRole('option', { name: /first/ }).getAttribute('aria-selected')).toBe('true')
     view.rerender(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={() => 'filled'}
       selectedProductId={PRODUCT} navigationRevision={2} useResource={useResource} t={t} />)
-    const requested = screen.getByRole('listbox', { name: '商品队列' })
+    const requested = screen.getByRole('listbox', { name: '商品列表' })
     expect(within(requested).getByRole('option', { name: /selected/ }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('option', { name: /selected-problem/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /selected-problem/ })).toBeTruthy()
   })
 })

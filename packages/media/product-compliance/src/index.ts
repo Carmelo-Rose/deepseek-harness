@@ -18,6 +18,8 @@ import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek
 import { z } from 'zod'
 import { createConcurrencyLimit, mapConcurrent } from './concurrency.ts'
 import { uncheckedMaterialCount, uncheckedSectionCount } from './coverage.ts'
+import { complianceFindingCopy, complianceProductConclusion } from './presentation-zh.ts'
+import { isCurrentComplianceFinding } from './presentation.ts'
 import { Config, validateConfig } from './config.ts'
 import { loadLogoStandards } from './logo-standards.ts'
 import { readMasterWorkbook, type MasterWorkbookSnapshot } from './master-workbook.ts'
@@ -105,15 +107,15 @@ const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-
  * @returns stable report identity and visible counts.
  */
 export function summarizeComplianceReport(report: ComplianceReport): CompliancePublished {
-  const findings = report.products.flatMap(product => product.findings)
+  const findings = report.products.flatMap(product => product.findings.filter(isCurrentComplianceFinding))
   const items = report.products.map(product => ({
     productId: product.id, name: product.name, state: product.state,
-    ...findingCounts(product.findings),
-    unchecked: Math.max(product.findings.filter(finding => finding.status === 'unchecked').length,
+    ...findingCounts(product.findings.filter(isCurrentComplianceFinding)),
+    unchecked: Math.max(product.findings.filter(finding => isCurrentComplianceFinding(finding) && finding.status === 'unchecked').length,
       uncheckedSectionCount(product), uncheckedMaterialCount(product)),
     retryable: retryableProduct(product),
     ...(product.error === undefined ? {} : { reason: product.error }),
-    highlights: highlights(product.findings),
+    highlights: highlights(product.findings.filter(isCurrentComplianceFinding)),
   }))
   const failed = report.products.filter(product => product.state === 'failed' || product.state === 'awaiting-user')
   const reason = failed.find(product => product.error !== undefined)?.error ?? report.error
@@ -158,21 +160,21 @@ const CARD_HIGHLIGHTS = 3
 function highlights(findings: ComplianceProduct['findings']): CompliancePublishedFinding[] {
   const fixes = findings.filter(finding => finding.status === 'issue')
   return [...fixes, ...findings.filter(isConfirmation)].slice(0, CARD_HIGHLIGHTS).map(finding => ({
-    findingId: finding.id, ruleId: finding.ruleId, kind: finding.status === 'issue' ? 'fix' : 'confirm', summary: finding.summary,
+    findingId: finding.id, ruleId: finding.ruleId, kind: finding.status === 'issue' ? 'fix' : 'confirm', summary: complianceFindingCopy(finding).summary,
   }))
 }
 
 function completionSummary(report: ComplianceReport): string {
   return report.products.map((product) => {
     const counts = new Map<string, number>()
-    for (const finding of product.findings) {
+    for (const finding of product.findings.filter(isCurrentComplianceFinding)) {
       if (finding.status !== 'issue' && !isConfirmation(finding)) continue
       counts.set(finding.ruleId, (counts.get(finding.ruleId) ?? 0) + 1)
     }
     const rules = [...counts].sort((left, right) => right[1] - left[1]).slice(0, 3)
       .map(([ruleId, count]) => `${COMPLIANCE_RULES.find(rule => rule.id === ruleId)?.label ?? ruleId} ${count}处`)
-    const { issues, confirm } = findingCounts(product.findings)
-    return `${product.name}：${issues}处要改、${confirm}处需确认${rules.length === 0 ? '' : `（${rules.join('、')}）`}${product.error === undefined ? '' : `；未完成：${product.error}`}`
+    const result = complianceProductConclusion(product, report.rulesVersion)
+    return `${product.name}：${result}${rules.length === 0 ? '' : `（${rules.join('、')}）`}${product.error === undefined ? '' : `；未完成：${product.error}`}`
   }).join('\n')
 }
 
@@ -186,12 +188,12 @@ export function complianceFailureReason(error: unknown): string {
   if (error instanceof PinduoduoCollectorError) {
     return {
       'invalid-url': '这不是拼多多商家后台的商品链接，请检查链接',
-      'preview-login': '拼多多商家后台或右侧预览仍是登录页。预览旁有「刷新」时会先点它；请在服务机浏览器登录后再试',
+      'preview-login': '请先在服务机浏览器登录拼多多，再重试',
       'preview-missing': '没有找到商品详情右侧的手机预览，请确认打开的是商品详情页',
       'browser-operation': '拼多多预览读取失败，请重试',
       'download-limit': '预览图片超过下载上限，请联系管理员调高限制',
       'blocked-network': '预览跳转到了不允许访问的网站，无法检测',
-      timeout: '拼多多预览采集超时，详情未检测，请重试或联系管理员检查采集时限',
+      timeout: '商品预览读取超时，详情还未检查，请重试',
     }[error.code]
   }
   if (error instanceof TaobaoCollectorError) {
@@ -199,18 +201,18 @@ export function complianceFailureReason(error: unknown): string {
       'invalid-url': '这不是淘宝或天猫的商品链接，请检查链接',
       'blocked-network': '商品页面跳转到了不允许访问的网站，无法检测',
       'download-limit': '商品页面内容超过下载上限，请联系管理员调高限制',
-      'browser-unavailable': '连不上服务机上的检测浏览器（淘宝和拼多多共用这台），请联系管理员启动它',
-      'browser-proxy': '检测浏览器未连接安全隧道，请联系管理员检查隧道和 Chrome 代理配置',
-      'browser-busy': '检测浏览器正在被其他人使用（登录或检测中），请稍后重试',
+      'browser-unavailable': '检测浏览器暂时无法连接，请联系管理员',
+      'browser-proxy': '检测浏览器的连接设置不完整，请联系管理员',
+      'browser-busy': '检测浏览器正忙，请稍后重试',
       'control-expired': '登录窗口已过期，请重新打开',
       'invalid-input': '浏览器操作无效，请重试',
-      'browser-operation': '打开商品页面失败，可能是网络问题或淘宝页面改版，请重试',
+      'browser-operation': '没能打开商品页面，请重试',
       'collector-closed': '检测服务正在重启，请稍后重试',
       timeout: '商品页面加载超时，请重试',
     }[error.code]
   }
   if (error instanceof ComplianceSourceError) return '素材读取失败，请检查共享盘连接后重试'
-  return '检测过程出错，请重试；多次失败请联系管理员查看日志'
+  return '检测出错，请重试；多次失败请联系管理员'
 }
 
 /** Shared business service for direct Web interactions and model-facing tools. */

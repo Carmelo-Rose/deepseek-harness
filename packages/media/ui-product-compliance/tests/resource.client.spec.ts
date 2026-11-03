@@ -8,6 +8,27 @@ import { ASSET, REPORT, SESSION, makeApi, report } from './fixtures.client.ts'
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('report resources', () => {
+  it('refreshes an already completed report on reconnect and drops its listener after release', async () => {
+    const refresh = createReportRefresh()
+    const api = makeApi({ report: vi.fn().mockResolvedValueOnce(report)
+      .mockResolvedValueOnce({ ...report, updatedAt: 3, state: 'running' })
+      .mockResolvedValueOnce({ ...report, updatedAt: 4 }) })
+    const abort = new AbortController()
+    const stream = reportResource(api, refresh).open(reportAddress(SESSION, REPORT), { signal: abort.signal })[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toMatchObject({ ok: true, value: { state: 'completed' } })
+    const resumed = stream.next()
+    refresh.reconnect()
+    expect((await resumed).value).toMatchObject({ ok: true, value: { state: 'running', updatedAt: 3 } })
+    const completed = stream.next()
+    refresh.request(reportAddress(SESSION, REPORT))
+    expect((await completed).value).toMatchObject({ ok: true, value: { state: 'completed', updatedAt: 4 } })
+    abort.abort()
+    expect((await stream.next()).done).toBe(true)
+    refresh.reconnect()
+    expect(api.report).toHaveBeenCalledTimes(3)
+    expect(api.resume).not.toHaveBeenCalled()
+  })
+
   it('keeps the same resource open for an explicit retry after a populated read fails', async () => {
     const refresh = createReportRefresh()
     const api = makeApi({ report: vi.fn().mockResolvedValueOnce(report)
