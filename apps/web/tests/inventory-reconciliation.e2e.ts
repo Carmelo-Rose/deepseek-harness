@@ -45,7 +45,7 @@ it('submits a local workbook through the composer and records its result in the 
   const page = await newEnglishPage(browser)
   const tripwire = watchConsole(page)
   const uploads: string[] = []
-  page.on('request', request => {
+  page.on('request', (request) => {
     if (new URL(request.url()).pathname.endsWith('/api/session/uploadFileBinary')) uploads.push(request.url())
   })
   await page.goto(scaffold.authenticatedUrl)

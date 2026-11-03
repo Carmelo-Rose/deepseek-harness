@@ -84,7 +84,7 @@ export function InventoryActivityCard({ node, useInventoryActivity, inputActions
         {activity?.kind === 'failed' && activity.canRetry && <Button size="sm" variant="outline"
           onClick={() => { retry(record.id) }}>{t('retry')}</Button>}
         {(needsFile || status === 'failed' || status === 'cancelled') && <>
-          <WorkbookPicker input={input} label={t('replace')} onSelect={file => { stage(file, inputActions.captureInsertion) }} />
+          <WorkbookPicker input={input} label={t('replace')} onSelect={(file) => { stage(file, () => inputActions.captureInsertion()) }} />
           <Button size="sm" variant="outline" onClick={() => { input.current?.click() }}>{t('replace')}</Button>
         </>}
         {activity?.kind === 'ready' && <Button size="sm" variant="primary" icon={<IconDownloadOutlineRegular size={14} />}

@@ -43,10 +43,11 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.inputTriggers.registerSource({
     trigger: '@',
     name: INVENTORY_REFERENCE_SOURCE,
-    candidates: async () => [],
+    candidates: () => Promise.resolve([]),
     onPick: () => undefined,
     codec: {
       clipboardText: ref => findFile(ref)?.[1].file.name ?? '',
+      // oxlint-disable-next-line typescript/require-await -- async keeps a rejected serialize a rejection, not a synchronous throw.
       serialize: async (ref, signal) => {
         signal.throwIfAborted()
         const found = findFile(ref)
@@ -88,20 +89,19 @@ export function apply(ctx: Context): void {
       ctx.conversation.toolFocus.set(sessionId, null)
     }
   }
-  const submit = (sessionId: SessionIdOf): ComposerSubmitInterceptor => async request => {
+  const submit = (sessionId: SessionIdOf): ComposerSubmitInterceptor => async (request) => {
     if (request.composerFocus?.id !== INVENTORY_TOOL_ID) return null
     if (ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID) {
       return { kind: 'error', text: t('error.modeChanged') }
     }
     const files = request.references.filter(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
+    const reference = files.at(0)
     const entry = staged.get(sessionId)
-    if (entry === undefined || files.length !== 1 || files[0]?.ref !== entry.id) {
+    if (entry === undefined || files.length !== 1 || reference?.ref !== entry.id) {
       return { kind: 'error', text: t('error.selectAgain') }
     }
     if (request.attachmentIds.length > 0) return { kind: 'error', text: t('error.attachments') }
     request.signal.throwIfAborted()
-    const reference = files[0]
-    if (reference === undefined) return { kind: 'error', text: t('error.selectAgain') }
     const prompt = (request.draftText.slice(0, reference.offset)
       + request.draftText.slice(reference.offset + reference.length)).trim()
     if (prompt.length > 20_000) return { kind: 'error', text: t('error.promptTooLong') }

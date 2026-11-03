@@ -26,7 +26,8 @@ export interface InventoryChipInjected extends InventoryPickerInjected, Composer
  * @param props - Localized copy, activation registration, and workbook intake.
  * @returns The inventory shortcut and its own file input.
  */
-export function InventoryChip({ registerActivation, inputActions, useInput, useToolFocus, registerSubmitInterceptor, submit, clear, t, stage }:
+export function InventoryChip({ registerActivation, inputActions, useInput, useToolFocus,
+  registerSubmitInterceptor, submit, clear, t, stage }:
   PropsRuntime<'conversation.input.left'> & Copy & InjectFace<InventoryChipInjected>) {
   const input = useRef<HTMLInputElement>(null)
   const focused = useToolFocus(value => value === INVENTORY_TOOL_ID)
@@ -44,7 +45,7 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
         icon={<IconCompareSplitOutlineRegular size={14} />}>{t('title')}</ModeChip.Segment>
       {focused && <ModeChip.Exit label={t('exit')} onClick={clear} />}
     </ModeChip>
-    <WorkbookPicker input={input} label={t('select')} onSelect={file => { stage(file, inputActions.captureInsertion) }} />
+    <WorkbookPicker input={input} label={t('select')} onSelect={(file) => { stage(file, () => inputActions.captureInsertion()) }} />
   </>
 }
 

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type { InventoryRecord, InventoryRunId } from './types.ts'
 
 const common = {
-  id: z.string().uuid(),
+  id: z.uuid(),
   filename: z.string().min(1).max(1024),
   prompt: z.string().max(20_000),
 }
@@ -14,16 +14,18 @@ const recordSchema = z.discriminatedUnion('status', [
   z.object({ ...common, status: z.literal('running') }),
   z.object({ ...common, status: z.literal('cancelled') }),
   z.object({ ...common, status: z.literal('ready'),
-    debtCount: z.number().int().nonnegative().safe(),
-    debtQuantity: z.number().int().nonnegative().safe(),
-    shortageQuantity: z.number().int().nonnegative().safe(),
+    debtCount: z.number().int().nonnegative(),
+    debtQuantity: z.number().int().nonnegative(),
+    shortageQuantity: z.number().int().nonnegative(),
   }),
-  z.object({ ...common, status: z.literal('failed'), code: z.enum([
-    'invalidWorkbook', 'missingSheet', 'invalidHeader', 'missingBarcode', 'invalidBarcode',
-    'invalidQuantity', 'conflictingStyle', 'unsupportedWorkbook', 'tooLarge', 'overflow',
-    'timeout', 'invalidExtension', 'unavailable',
-  ]),
-    sheet: z.string().max(1024).optional(), cell: z.string().max(64).optional() }),
+  z.object({ ...common, status: z.literal('failed'),
+    code: z.enum([
+      'invalidWorkbook', 'missingSheet', 'invalidHeader', 'missingBarcode', 'invalidBarcode',
+      'invalidQuantity', 'conflictingStyle', 'unsupportedWorkbook', 'tooLarge', 'overflow',
+      'timeout', 'invalidExtension', 'unavailable',
+    ]),
+    sheet: z.string().max(1024).optional(), cell: z.string().max(64).optional(),
+  }),
 ])
 
 /** Session-scoped recording of metadata from browser-local calculations. */
@@ -41,6 +43,7 @@ export class InventoryRecords extends TypertRemoteService {
    * @param record - Metadata and status from the browser calculation.
    */
   @Remote('record')
+  // oxlint-disable-next-line typescript/require-await -- async keeps an invalid record a rejection, as Remote callers expect.
   async record(agent: Agent, record: InventoryRecord): Promise<void> {
     const value = recordSchema.parse(record)
     if (value.status === 'failed') {

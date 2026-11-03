@@ -90,7 +90,7 @@ it('stages the workbook until Send and records the result without uploading its 
   const app = mount()
   app.shell.setDraft('Please reconcile ')
   const file = new File(['local bytes'], '库存.xlsx')
-  app.chip.stage(file, app.shell.actions.captureInsertion)
+  app.chip.stage(file, () => app.shell.actions.captureInsertion())
   expect(app.shell.state.getSnapshot().draft).toContain('库存.xlsx')
   expect(run).not.toHaveBeenCalled()
   expect(app.records).toEqual([])
@@ -108,7 +108,7 @@ it('stages the workbook until Send and records the result without uploading its 
 it('keeps the workbook staged when saving the submission fails', async () => {
   const run = vi.spyOn(worker, 'runInventory')
   const app = mount()
-  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '库存.xlsx'), () => app.shell.actions.captureInsertion())
   app.record.mockRejectedValueOnce(new Error('offline'))
   await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'error', text: zh['error.record'] })
   expect(run).not.toHaveBeenCalled()
@@ -118,7 +118,7 @@ it('keeps the workbook staged when saving the submission fails', async () => {
 
 it('clears a staged workbook on exit and refuses its stale reference', async () => {
   const app = mount()
-  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '库存.xlsx'), () => app.shell.actions.captureInsertion())
   const occurrence = app.shell.state.getSnapshot().occurrences[0]
   if (occurrence === undefined) throw new Error('Workbook reference missing')
   app.chip.clear()
@@ -130,7 +130,7 @@ it('clears a staged workbook on exit and refuses its stale reference', async () 
 it('stages a workbook when the browser does not expose crypto.randomUUID', () => {
   vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => { throw new Error('secure context required') })
   const app = mount()
-  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '库存.xlsx'), () => app.shell.actions.captureInsertion())
   expect(app.shell.state.getSnapshot().draft).toContain('库存.xlsx')
 })
 
@@ -138,9 +138,9 @@ it('records cancellation and aborts the local worker when a new workbook is stag
   const pending = Promise.withResolvers<InventoryRunResult>()
   const run = vi.spyOn(worker, 'runInventory').mockReturnValue(pending.promise)
   const app = mount()
-  app.chip.stage(new File([], '旧.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '旧.xlsx'), () => app.shell.actions.captureInsertion())
   await app.chip.submit(await app.request())
-  app.chip.stage(new File([], '新.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '新.xlsx'), () => app.shell.actions.captureInsertion())
   expect(run.mock.calls[0]?.[2].aborted).toBe(true)
   await vi.waitFor(() => { expect(app.records.at(-1)?.status).toBe('cancelled') })
   pending.resolve({ bytes: new ArrayBuffer(0), summary: { debtCount: 0, debtQuantity: 0, shortageQuantity: 0 } })
@@ -150,7 +150,7 @@ it('does not start the worker when the user exits during submission', async () =
   const accepted = Promise.withResolvers<{ ok: true; value: undefined }>()
   const run = vi.spyOn(worker, 'runInventory')
   const app = mount()
-  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '库存.xlsx'), () => app.shell.actions.captureInsertion())
   app.record.mockReturnValueOnce(accepted.promise)
   const submission = app.chip.submit(await app.request())
   app.chip.clear()
@@ -163,7 +163,7 @@ it('does not start the worker when the user exits during submission', async () =
 it('records the sheet and cell of an invalid workbook', async () => {
   vi.spyOn(worker, 'runInventory').mockRejectedValue(new InventoryWorkbookError('invalidQuantity', '进货表', 'E2'))
   const app = mount()
-  app.chip.stage(new File([], '无效.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '无效.xlsx'), () => app.shell.actions.captureInsertion())
   await app.chip.submit(await app.request())
   await vi.waitFor(() => {
     expect(app.records.at(-1)).toMatchObject({
@@ -181,7 +181,7 @@ it('retries a failed record without recalculating the workbook', async () => {
     app.records.push(value)
     return { ok: true, value: undefined }
   }).mockRejectedValueOnce(new Error('offline'))
-  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  app.chip.stage(new File([], '库存.xlsx'), () => app.shell.actions.captureInsertion())
   await app.chip.submit(await app.request())
   await vi.waitFor(() => { expect(app.card.hooks.inventoryActivity.getSnapshot()?.recordFailed).toBe(true) })
   const activity = app.card.hooks.inventoryActivity.getSnapshot()
