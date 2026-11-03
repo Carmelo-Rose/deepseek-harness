@@ -32,15 +32,22 @@ function sheet(workbook: ExcelJS.Workbook, name: string): Worksheet {
   return match
 }
 
+/** ExcelJS reads and writes `tabSelected` on sheet views but omits it from `WorksheetView`. */
+type SheetView = Worksheet['views'][number] & { tabSelected?: boolean }
+
+function viewOf(sheet: Worksheet, index = 0): SheetView {
+  return sheet.views[index] ?? {}
+}
+
 function rowValues(row: Row): CellValue[] {
   const cells: CellValue[] = []
-  row.eachCell(cell => { cells.push(cell.value) })
+  row.eachCell((cell) => { cells.push(cell.value) })
   return cells
 }
 
 function sheetValues(sheet: Worksheet): CellValue[][] {
   const rows: CellValue[][] = []
-  sheet.eachRow(row => { rows.push(rowValues(row)) })
+  sheet.eachRow((row) => { rows.push(rowValues(row)) })
   return rows
 }
 
@@ -102,7 +109,7 @@ describe('inventory workbook', () => {
     expect(copy.getColumn(2).width).toBe(27)
     expect(copy.getRow(2).height).toBe(22)
     expect(copy.views[0]).toMatchObject({ state: 'frozen', ySplit: 1, showGridLines: false })
-    expect(copy.views[0]?.tabSelected).not.toBe(true)
+    expect(viewOf(copy).tabSelected).not.toBe(true)
     expect(copy.getCell('D9').master.address).toBe('C9')
     expect(copy.getCell('D9').font.italic).toBe(true)
     expect(copy.getCell('K9').value).toEqual(sourceDate)
@@ -145,9 +152,11 @@ describe('inventory workbook', () => {
       expect(detail.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
     }
     for (const report of [final, debts, shortages, surpluses]) {
-      report.eachRow(row => row.eachCell(cell => {
-        expect(cell.alignment).toMatchObject({ horizontal: 'center', vertical: 'middle' })
-      }))
+      report.eachRow((row) => {
+        row.eachCell((cell) => {
+          expect(cell.alignment).toMatchObject({ horizontal: 'center', vertical: 'middle' })
+        })
+      })
     }
     expect(debts.getCell('C4').numFmt).toBe('@')
     expect(surpluses.getCell('B2').numFmt).toBe('@')

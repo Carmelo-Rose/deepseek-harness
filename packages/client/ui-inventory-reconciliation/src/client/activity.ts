@@ -95,39 +95,41 @@ function createSessionActivity(run: RunInventory, lifetime: AbortSignal) {
     void calculate(file, id, controller)
   }
 
-  return {
-    source,
-    start,
-    retry(id: number): void {
-      if (source.getSnapshot()?.id === id && retryFile !== undefined) start(retryFile)
-    },
-    cancel(id: number): void {
-      const current = source.getSnapshot()
-      if (current?.id !== id || current.kind !== 'running') return
-      release()
-      source.set({ ...current, kind: 'cancelled' })
-    },
-    dismiss(id: number): void {
-      const current = source.getSnapshot()
-      if (current?.id !== id || current.kind === 'running') return
-      release()
-      source.set(undefined)
-    },
-    download(id: number): void {
-      const current = source.getSnapshot()
-      if (current?.id !== id || current.kind !== 'ready' || workbook === undefined) return
-      try {
-        downloadWorkbook(current.filename, workbook)
-        if (current.downloadFailed) source.set({ ...current, downloadFailed: false })
-      } catch {
-        source.set({ ...current, downloadFailed: true })
-      }
-    },
-    dispose(): void {
-      release()
-      source.set(undefined)
-    },
+  const retry = (id: number): void => {
+    if (source.getSnapshot()?.id === id && retryFile !== undefined) start(retryFile)
   }
+
+  const cancel = (id: number): void => {
+    const current = source.getSnapshot()
+    if (current?.id !== id || current.kind !== 'running') return
+    release()
+    source.set({ ...current, kind: 'cancelled' })
+  }
+
+  const dismiss = (id: number): void => {
+    const current = source.getSnapshot()
+    if (current?.id !== id || current.kind === 'running') return
+    release()
+    source.set(undefined)
+  }
+
+  const download = (id: number): void => {
+    const current = source.getSnapshot()
+    if (current?.id !== id || current.kind !== 'ready' || workbook === undefined) return
+    try {
+      downloadWorkbook(current.filename, workbook)
+      if (current.downloadFailed) source.set({ ...current, downloadFailed: false })
+    } catch {
+      source.set({ ...current, downloadFailed: true })
+    }
+  }
+
+  const dispose = (): void => {
+    release()
+    source.set(undefined)
+  }
+
+  return { source, start, retry, cancel, dismiss, download, dispose }
 }
 
 /**
@@ -138,19 +140,18 @@ function createSessionActivity(run: RunInventory, lifetime: AbortSignal) {
 export function createInventoryActivities(run: RunInventory) {
   const lifetime = new AbortController()
   const sessions = new Map<SessionIdOf, ReturnType<typeof createSessionActivity>>()
-  return {
-    forSession(sessionId: SessionIdOf) {
-      let activity = sessions.get(sessionId)
-      if (activity === undefined) {
-        activity = createSessionActivity(run, lifetime.signal)
-        sessions.set(sessionId, activity)
-      }
-      return activity
-    },
-    dispose(): void {
-      lifetime.abort()
-      for (const activity of sessions.values()) activity.dispose()
-      sessions.clear()
-    },
+  const forSession = (sessionId: SessionIdOf) => {
+    let activity = sessions.get(sessionId)
+    if (activity === undefined) {
+      activity = createSessionActivity(run, lifetime.signal)
+      sessions.set(sessionId, activity)
+    }
+    return activity
   }
+  const dispose = (): void => {
+    lifetime.abort()
+    for (const activity of sessions.values()) activity.dispose()
+    sessions.clear()
+  }
+  return { forSession, dispose }
 }

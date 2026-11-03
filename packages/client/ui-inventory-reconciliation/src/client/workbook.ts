@@ -123,6 +123,7 @@ function copySourceSheet(output: ExcelJS.Workbook, source: Worksheet): void {
   if (model.media.length !== 0) throw new InventoryWorkbookError('unsupportedWorkbook', source.name)
   const target = output.addWorksheet(source.name, { state: source.state })
   // ExcelJS exposes merge ranges under `merges`, but its model setter reads `mergeCells`.
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- ExcelJS types views as required but returns null without sheetViews.
   const views = (model.views ?? []).map(view => ({ ...view, tabSelected: false }))
   const modelForImport = { ...model, mergeCells: model.merges, views }
   target.model = modelForImport
