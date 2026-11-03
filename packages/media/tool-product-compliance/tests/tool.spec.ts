@@ -35,7 +35,7 @@ function savedReport(products: readonly ComplianceProduct[]): ComplianceReport {
 }
 
 function finding(id: string, quote: string): ComplianceFinding {
-  return { id, ruleId: 'functional-claim', status: 'needs-evidence', summary: '请补充功能依据', suggestion: '核实证明资料',
+  return { id, ruleId: 'infringement', status: 'needs-evidence', summary: '请补充功能依据', suggestion: '核实证明资料',
     evidence: { quote, location: '详情图上方' } }
 }
 
@@ -114,6 +114,26 @@ describe('product_compliance_check is HMR-safe', () => {
 })
 
 describe('product_compliance_report saved output', () => {
+  it('explains old findings without changing evidence, restoring retired rules, or starting inspection', async () => {
+    const saved = savedReport([product(1, [
+      { ...finding('watermark', '原始水印观察'), ruleId: 'person-ai-watermark', status: 'unchecked',
+        summary: '人物照片右下角水印无法判定，请重试识别', suggestion: '补充清晰完整的素材或修复模型配置后补查' },
+      { ...finding('typo', '柔欶'), ruleId: 'typo', status: 'issue', summary: '图片文字疑似错别字', suggestion: '核对并改为“柔软”' },
+      { ...finding('retired', '旧证据'), ruleId: 'functional-claim', summary: '已排除的旧问题' },
+    ])])
+    const before = structuredClone(saved)
+    inspection.report.mockResolvedValue(saved)
+    const output = projection(await execute('product_compliance_report', { reportId: REPORT }))
+    expect(output.value).toMatchObject({ totalFindings: 2, products: [{ findings: [
+      { ruleId: 'person-ai-watermark', status: 'unchecked', summary: '还不能确定这张图有没有 AI 水印',
+        suggestion: '请重试，或查看原图确认', evidence: { quote: '原始水印观察' } },
+      { ruleId: 'typo', status: 'issue', summary: '图片中的“柔欶”拼错了，应改为“柔软”', evidence: { quote: '柔欶' } },
+    ] }] })
+    expect(output.text).not.toContain('已排除的旧问题')
+    expect(saved).toEqual(before)
+    expect(inspection.start).not.toHaveBeenCalled()
+  })
+
   it('discovers the owning Session reports in service order without starting another inspection', async () => {
     inspection.list.mockResolvedValue([
       { reportId: REPORT, state: 'completed', products: 2, findings: 3, issues: 1, confirm: 1, unchecked: 1,

@@ -485,7 +485,7 @@ describe('product inspection service through the Loader', () => {
     await expect(ctx.productCompliance.resume(agent, { reportId: report.id, productId: first.id })).rejects.toThrow('no recoverable')
   })
 
-  it('publishes per-product counts and the first named problems without empty internal-record placeholders', () => {
+  it('publishes per-product counts and named problems without retired checks or empty internal-record placeholders', () => {
     const finding = (ruleId: string, status: ComplianceFinding['status'], quote: string): ComplianceFinding => ({
       id: `${ruleId}:${status}:${quote}`, ruleId, status, summary: ruleId, suggestion: '复核', evidence: { quote, location: '商品资料' },
     })
@@ -501,12 +501,11 @@ describe('product inspection service through the Loader', () => {
       { id: 'four' as ComplianceReport['products'][number]['id'], name: '商品 4', sourceUrl: 'https://item.taobao.com/item.htm?id=4', state: 'failed', error: '页面加载超时', assets: [], coverage: [], findings: [] },
     ] })
     expect(summarizeComplianceReport(report)).toEqual({
-      reportId: report.id, state: 'failed', products: 4, findings: 7, issues: 1, confirm: 2, unchecked: 16, failedProducts: 2, reason: '页面加载超时',
+      reportId: report.id, state: 'failed', products: 4, findings: 3, issues: 1, confirm: 1, unchecked: 16, failedProducts: 2, reason: '页面加载超时',
       items: [
-        { productId: 'one', name: '帽子', state: 'completed', issues: 1, confirm: 2, unchecked: 4, retryable: false, highlights: [
+        { productId: 'one', name: '帽子', state: 'completed', issues: 1, confirm: 1, unchecked: 4, retryable: false, highlights: [
           { findingId: 'other-brand:issue:NIKE', ruleId: 'other-brand', kind: 'fix', summary: 'other-brand' },
           { findingId: 'japanese:suspected:かな', ruleId: 'japanese', kind: 'confirm', summary: 'japanese' },
-          { findingId: 'price-floor:needs-evidence:满59.9包邮', ruleId: 'price-floor', kind: 'confirm', summary: 'price-floor' },
         ] },
         { productId: 'two', name: '杯子', state: 'completed', issues: 0, confirm: 0, unchecked: 4, retryable: false, highlights: [] },
         { productId: 'three', name: '商品 3', state: 'awaiting-user', issues: 0, confirm: 0, unchecked: 4, retryable: true, highlights: [] },
@@ -1074,7 +1073,7 @@ describe('inspection admission and retained evidence', () => {
     await ctx.plugin(ExpiringCredentials)
     const started = await ctx.productCompliance.start(agent, { source: textSource }, signal())
     expect((await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)).status).toBe('failed')
-    expect(await ctx.productCompliance.report(agent, { reportId: started.reportId })).toMatchObject({ state: 'failed', error: '检测过程出错，请重试；多次失败请联系管理员查看日志' })
+    expect(await ctx.productCompliance.report(agent, { reportId: started.reportId })).toMatchObject({ state: 'failed', error: '检测出错，请重试；多次失败请联系管理员' })
   })
 
   it.each(['rejects', 'no-producer'] as const)('retains a failed admission and releases its browser when the job registry %s', async (failure) => {
@@ -1283,7 +1282,7 @@ describe('inspection admission and retained evidence', () => {
     const exported = await ctx.productCompliance.exportReport(agent, { reportId: report.id })
     const workbook = new ExcelJS.Workbook()
     await workbook.xlsx.load(Uint8Array.from(exported.data).buffer)
-    expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(['商品汇总', '问题明细', '未检测项'])
+    expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(['商品汇总', '问题明细', '暂无法判定'])
     expect(JSON.stringify(workbook.getWorksheet('问题明细')!.getSheetValues())).toContain('NIKE')
   })
 
@@ -1639,9 +1638,9 @@ describe('inspection browser ownership at the service', () => {
 
   it.each([
     { error: new ComplianceSourceError('Source incomplete'), expected: '素材读取失败，请检查共享盘连接后重试' },
-    { error: new Error('https://login.taobao.com/private/path?cookie=fixture-secret'), expected: '检测过程出错，请重试；多次失败请联系管理员查看日志' },
-    { error: new TaobaoCollectorError('browser-unavailable'), expected: '连不上服务机上的检测浏览器（淘宝和拼多多共用这台），请联系管理员启动它' },
-    { error: new TaobaoCollectorError('browser-operation'), expected: '打开商品页面失败，可能是网络问题或淘宝页面改版，请重试' },
+    { error: new Error('https://login.taobao.com/private/path?cookie=fixture-secret'), expected: '检测出错，请重试；多次失败请联系管理员' },
+    { error: new TaobaoCollectorError('browser-unavailable'), expected: '检测浏览器暂时无法连接，请联系管理员' },
+    { error: new TaobaoCollectorError('browser-operation'), expected: '没能打开商品页面，请重试' },
   ])('retains safe localized unchecked evidence when collection fails ($expected)', async ({ error, expected }) => {
     const path = await root()
     const ctx = await context(path, undefined, [], { browserProfileDir: join(path, 'browser') })

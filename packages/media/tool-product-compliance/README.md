@@ -35,7 +35,7 @@ Mount `@deepseek-ai/dsh-tool-product-compliance` beside the [inspection service]
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The executor requires an owning Agent and delegates to the same service used by the Web UI. It never accepts an absolute Host path or an attachment belonging to another Session. Report reads preserve report and product failure reasons and retry eligibility, omit recognition caches and internal finding identities, and explicitly mark truncation; the full evidence remains in the Web report and Excel export.
+The executor requires an owning Agent and delegates to the same service used by the Web UI. It never accepts an absolute Host path or an attachment belonging to another Session. Report reads preserve report and product failure reasons and retry eligibility, omit recognition caches and internal finding identities, and explicitly mark truncation; the full evidence remains in the Web report and Excel export. Findings use the service's readable descriptions for known historical wording and exclude retired rules. The returned evidence and judgments remain unchanged, and reading a report never rewrites its saved findings.
 
 </details>
 

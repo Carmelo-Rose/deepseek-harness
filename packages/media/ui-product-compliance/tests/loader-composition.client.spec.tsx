@@ -248,8 +248,10 @@ function cardProps(entry: StoredEntry): Parameters<typeof ReportCard>[0] {
   if (typeof face.openReport !== 'function') throw new Error('missing report navigation')
   return {
     openReport: face.openReport as ReportCardActions['openReport'], t,
-    readReport: face.readReport as ReportCardActions['readReport'],
-    subscribeReconnect: face.subscribeReconnect as ReportCardActions['subscribeReconnect'],
+    sessionId: SESSION,
+    refreshReport: face.refreshReport as ReportCardActions['refreshReport'],
+    useReportUpdates: face.useReportUpdates as ReportCardActions['useReportUpdates'],
+    useResource: (() => ({ status: 'loading', value: undefined, failure: undefined })),
     node: { key: 'saved-report-node', id: REPORT, kind: 'product-compliance', target: 'chat', anchorSeq: 9,
       location: { kind: 'session' }, visibility: 'visible',
       data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 } },
@@ -313,15 +315,15 @@ describe('Loader-composed product compliance UI', () => {
     const props = cardProps(entry)
     const view = render(<ReportCard {...props} />)
     expect(screen.getByText('商品检测报告')).toBeTruthy()
-    expect(screen.getByText('2 个商品 · 3 条检查结果')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
+    expect(screen.getByText('检测完成 · 2 个商品')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '查看结果' }))
     expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined)
     view.rerender(<ReportCard {...props} node={{ ...props.node, data: { ...props.node.data,
       items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0, unchecked: 0, highlights: [
         { findingId: 'f1', ruleId: 'other-brand', kind: 'fix', summary: '主图出现 NIKE' },
       ] }],
     } }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'P1 1 处要改' }))
+    fireEvent.click(screen.getByRole('button', { name: 'P1 1 处需修改' }))
     expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
       { params: { product: PRODUCT } })
     fireEvent.click(screen.getByRole('button', { name: /主图出现 NIKE/ }))

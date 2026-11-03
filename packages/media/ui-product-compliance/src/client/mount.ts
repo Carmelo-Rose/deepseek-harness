@@ -16,7 +16,7 @@ import { ReportCard, ReportTitle } from './ReportCard.tsx'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { reportDefinition } from './report-definition.ts'
 import { ComplianceActionError, parseReportAddress, reportAddress, type ComplianceApi } from './api.ts'
-import { reportResource, imageResource, createReportRefresh } from './report-resource.ts'
+import { reportResource, imageResource, createReportRefresh, createReportUpdates } from './report-resource.ts'
 import { prefillQuestion } from './prefill.ts'
 import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
 import { submitCompliance } from './submission.ts'
@@ -82,6 +82,7 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
   await ctx.remote.$mount(contribution)
   const remote = (): TypertRemoteNamespace<'productCompliance'> => ctx.get('remote.productCompliance') as TypertRemoteNamespace<'productCompliance'>
   const reportRefresh = createReportRefresh()
+  ctx.on('connection/reset', () => { reportRefresh.reconnect() })
   const api: ComplianceApi = {
     capabilities: (session, signal) => value(remote().capabilities(session, {}), signal),
     start: (session, request, signal) => value(remote().start(session, request, signal), signal),
@@ -206,11 +207,12 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'product-compliance', locale,
     inject: (sessionId: SessionId) => ({
+      sessionId,
       openReport: (reportId: ComplianceReportId, productId?: ComplianceProductId, findingId?: string) => {
         open(sessionId, reportId, productId, findingId)
       },
-      readReport: async (reportId: ComplianceReportId, signal: AbortSignal) => { await api.report(sessionId, { reportId }, signal) },
-      subscribeReconnect: (listener: () => void) => ctx.on('connection/reset', listener),
+      refreshReport: (reportId: ComplianceReportId) => { api.refreshReport(sessionId, reportId) },
+      useReportUpdates: createReportUpdates((reportId) => { api.refreshReport(sessionId, reportId) }),
     }),
   }, ReportCard))
   ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({

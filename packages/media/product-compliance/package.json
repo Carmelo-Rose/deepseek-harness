@@ -26,6 +26,14 @@
       "types": "./lib/types/coverage.d.ts",
       "default": "./lib/types/coverage.js"
     },
+    "./presentation": {
+      "types": "./lib/types/presentation.d.ts",
+      "default": "./lib/types/presentation.js"
+    },
+    "./presentation-zh": {
+      "types": "./lib/types/presentation-zh.d.ts",
+      "default": "./lib/types/presentation-zh.js"
+    },
     "./typert": {
       "types": "./lib/typert.host.d.ts",
       "default": "./lib/typert.host.js"

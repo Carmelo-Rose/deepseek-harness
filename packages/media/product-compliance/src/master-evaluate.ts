@@ -220,29 +220,28 @@ function finding(ruleId: string, status: ComplianceFinding['status'], summary: s
 
 function unavailable(): ComplianceFinding[] {
   return [
-    finding('master-source', 'unchecked', '商品表格不可用，未核对表格资料', '提供可读取的商品表格后重试', { quote: '', location: '商品表格' }),
+    finding('master-source', 'unchecked', '无法打开商品表格', '请联系管理员检查商品表格后重试', { quote: '', location: '商品表格' }),
     ...['master-code', 'master-composition', 'master-size', 'master-approval'].map(rule =>
-      finding(rule, 'unchecked', '商品表格不可用，该项未核对', '恢复商品表格后重试', { quote: '', location: '商品表格' })),
+      finding(rule, 'unchecked', '商品表格还无法读取，这项暂时不能核对', '请联系管理员检查商品表格后重试', { quote: '', location: '商品表格' })),
   ]
 }
 
 function unresolved(match: Exclude<MasterProductMatch, { status: 'matched' }>, pageName: string, sheetName: string): ComplianceFinding[] {
   const summary: Record<typeof match.status, string> = {
-    'missing-code': '未读取到可确认的商品编码',
+    'missing-code': '还没有找到这个商品的编码',
     'ambiguous-code': '商品页面有多个不同编码',
-    'not-found': `已忽略 MINISO- 前缀，编码 ${[...new Set(match.evidence.map(item => normalizeMasterCode(item.value)))].join('、')} 在表格中未匹配`,
+    'not-found': `表格里没有找到商品编码 ${[...new Set(match.evidence.map(item => normalizeMasterCode(item.value)))].join('、')}`,
     'ambiguous-row': '表格中有多个相同货号',
-    'identity-conflict': '匹配货号与商品信息不符',
+    'identity-conflict': '货号对应的商品与当前商品不一致',
     'invalid-selection': '所选表格商品不可用',
   }
   const candidate = match.status === 'identity-conflict' ? match.candidates[0] : undefined
   const detail = candidate === undefined ? summary[match.status] : `页面商品 ${pageName} 与表格商品 ${candidate.name} 的品类不一致`
   const workbook = candidate === undefined ? undefined : `${sheetName} E${candidate.row}`
   const result: ComplianceFinding[] = [finding('master-code', 'needs-evidence', detail,
-    '人工选择表格中的正确商品', evidence(match.evidence, workbook))]
-  const selection = match.status === 'not-found' ? '未匹配表格商品' : '未选定表格商品'
+    '请选择表格中对应的商品', evidence(match.evidence, workbook))]
   for (const [rule, label] of [['master-composition', '材质'], ['master-size', '尺寸'], ['master-approval', '运营上架']] as const) {
-    result.push(finding(rule, 'needs-evidence', `${selection}，${label}未核对`, '人工选择表格中的正确商品', { quote: '', location: '商品表格' }))
+    result.push(finding(rule, 'needs-evidence', `选定表格商品后才能核对${label}`, '请选择表格中对应的商品', { quote: '', location: '商品表格' }))
   }
   return result
 }
@@ -257,16 +256,16 @@ function fieldFinding(ruleId: string, label: string, workbookLabel: string, colu
       `对照 ${workbook} 核对${label}`, evidence(field.evidence, workbook))
   }
   const summaries: Record<NonNullable<MasterComparison['reason']>, string> = {
-    'missing-workbook-value': `表格${workbookLabel}缺失，${label}待核验`,
-    'missing-page-value': `页面未读取到${label}，需人工确认`,
-    'conflicting-page-values': `页面${label}不唯一，需人工确认`,
-    'unsupported-value': `${label}无法可靠对照，需人工确认`,
+    'missing-workbook-value': `表格没有填写${workbookLabel}，请确认${label}`,
+    'missing-page-value': `没有读到页面上的${label}，请查看原图确认`,
+    'conflicting-page-values': `页面上有不同的${label}，请确认哪个正确`,
+    'unsupported-value': `还不能确定${label}是否与表格一致`,
   }
   const expected = field.expected.trim()
   const reference = expected === '' ? '未填写' : field.expected
   const multipleParts = ruleId === 'master-composition' && ['unsupported-value', 'conflicting-page-values'].includes(field.reason ?? '')
     && field.evidence.some(item => /[；;]/u.test(item.value))
-  const reason = multipleParts ? '商品材质包含多个部位，需人工确认' : summaries[field.reason ?? 'unsupported-value']
+  const reason = multipleParts ? '商品不同部位的材质需要分别核对' : summaries[field.reason ?? 'unsupported-value']
   const summary = `${reason}；表格${workbookLabel}：${reference}`
   return finding(ruleId, 'needs-evidence', summary, `对照 ${workbook} 核对${label}`, evidence(field.evidence, workbook))
 }
@@ -301,8 +300,8 @@ export function evaluateMasterProduct(product: ProductForEvaluation, snapshot: M
   ].filter((item): item is ComplianceFinding => item !== undefined)
   if (match.approval !== 'checked') {
     const quote = match.approval === 'unchecked' ? '☐' : ''
-    const summary = match.approval === 'unchecked' ? '运营可以上架未勾选，需人工审核' : '运营可以上架状态不明，需人工审核'
-    findings.push(finding('master-approval', 'needs-evidence', summary, '核对运营上架状态',
+    const summary = match.approval === 'unchecked' ? '表格中的“运营可以上架”还未勾选' : '表格里还不能确认这个商品能否上架'
+    findings.push(finding('master-approval', 'needs-evidence', summary, '请向运营确认能否上架',
       { quote, location: `${options.sheetName} B${match.row.row}` }))
   }
   return { findings, match }

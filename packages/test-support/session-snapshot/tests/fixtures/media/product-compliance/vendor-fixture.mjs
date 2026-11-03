@@ -65,7 +65,8 @@ export function apply(ctx) {
       if (detailRead?.text !== ordinaryCopy || !detailRead.observations.some(item => item.scope === 'product')
         || product.findings.some(finding => finding.evidence.assetId === detail?.id)
         || product.findings.some(finding => finding.ruleId === 'infringement')
-        || extreme.length !== 1 || extreme[0].suggestion !== '调整夸张或绝对化表述') {
+        || extreme.length !== 1 || extreme[0].summary !== '“国家级品质，全网最低”含有夸张或绝对化用语'
+        || extreme[0].suggestion !== '删除夸张或绝对化用语，按商品实际情况描述') {
         throw new Error('completed content inspection must drop classification, ordinary-copy, background-lettering and unsupported authorization findings')
       }
       const portrait = product.assets.find(asset => asset.relativePath === 'A/主图/1.png')

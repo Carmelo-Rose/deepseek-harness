@@ -1,7 +1,8 @@
 /** Authorized report refresh and evidence URL lifetime use the shared resource model. */
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
+import { useEffect, useRef } from 'react'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import type { ComplianceAssetId, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceAssetId, CompliancePublished, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { parseReportAddress, reportAddress, type ComplianceApi } from './api.ts'
 
 /** An object URL lives only while its resource has subscribers. */
@@ -10,6 +11,7 @@ export interface ComplianceImageResource { readonly src: string; readonly name: 
 /** Package-owned refresh commands preserve the shared resource's last good value. */
 export interface ComplianceReportRefresh {
   readonly request: (address: string) => void
+  readonly reconnect: () => void
   readonly subscribe: (address: string, listener: () => void) => () => void
 }
 
@@ -21,12 +23,29 @@ export function createReportRefresh(): ComplianceReportRefresh {
   const listeners = new Map<string, Set<() => void>>()
   return {
     request: (address) => { for (const listener of listeners.get(address) ?? []) listener() },
+    reconnect: () => { for (const entries of listeners.values()) for (const listener of entries) listener() },
     subscribe: (address, listener) => {
       const entries = listeners.get(address) ?? new Set<() => void>()
       entries.add(listener)
       listeners.set(address, entries)
       return () => { entries.delete(listener); if (entries.size === 0) listeners.delete(address) }
     },
+  }
+}
+
+/**
+ * Bind incoming publication changes to the existing shared report resource.
+ * @param refresh - request a read for a Session-owned report.
+ * @returns an injected hook that refreshes on later publications; resource subscription owns its first read.
+ */
+export function createReportUpdates(refresh: (reportId: ComplianceReportId) => void): (publication: CompliancePublished) => void {
+  return function useReportUpdates(publication) {
+    const previous = useRef(publication)
+    useEffect(() => {
+      if (previous.current === publication) return
+      previous.current = publication
+      refresh(publication.reportId)
+    }, [publication])
   }
 }
 
