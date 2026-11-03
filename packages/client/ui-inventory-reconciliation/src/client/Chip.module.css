@@ -1,0 +1,47 @@
+.dialog {
+  max-height: 100%;
+}
+
+.content {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 20px;
+}
+
+.fileRow,
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fileRow {
+  flex-wrap: wrap;
+}
+
+.filename,
+.error {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status p,
+.error {
+  margin: 0;
+}
+
+.status:not(:empty),
+.error {
+  margin-block-start: 12px;
+}
+
+.error {
+  color: var(--dsw-alias-state-error-primary);
+}

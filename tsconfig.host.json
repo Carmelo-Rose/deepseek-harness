@@ -115,6 +115,7 @@
     "apps/web/tests/file-browser.e2e.ts",
     "apps/web/tests/file-browser-composition.e2e.ts",
     "apps/web/tests/excel-opc.e2e.ts",
+    "apps/web/tests/inventory-reconciliation.e2e.ts",
     "apps/web/tests/office-fixture.ts",
     "apps/web/tests/sidebar-browser.e2e.ts",
     "apps/web/tests/plugin-config.e2e.ts",

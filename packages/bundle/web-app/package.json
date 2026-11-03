@@ -182,6 +182,7 @@
     "@deepseek-ai/schemastery": "workspace:~",
     "@deepseek-ai/dsh-client-ui-image2": "workspace:*",
     "@deepseek-ai/dsh-client-ui-generate-video": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-inventory-reconciliation": "workspace:*",
     "@deepseek-ai/dsh-ui-image-to-prompt": "workspace:*",
     "@deepseek-ai/dsh-client-ui-workspace-managed": "workspace:*",
     "@deepseek-ai/dsh-client-ui-gateway-account": "workspace:*",

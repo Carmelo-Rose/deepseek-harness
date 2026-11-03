@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-inventory-reconciliation/README.md
+/:
+  en: 603d6bdeca266788
+  zh: 9eaaaf531cef5298
+/inventory-reconciliation:
+  en: 5f04e8e1387a0730
+  zh: 02c927eeaaf5764c
+/inventory-reconciliation/summary:
+  en: 6cd20ae2ab78d1a6
+  zh: 6b1a5cd1c85d3e37
+/inventory-reconciliation/table-of-contents:
+  en: ecf463da995201f5
+  zh: 9f20cd99aeb14cd2
+/inventory-reconciliation/run-a-reconciliation:
+  en: 63c3daf194e2c8fc
+  zh: c9fee979fc3a4c80
+/inventory-reconciliation/model-experience:
+  en: 0a7888dd77741f14
+  zh: 6024002a470aa0ec
+/inventory-reconciliation/known-limitations-and-deferred-work:
+  en: e964b4c790c32a28
+  zh: 4ead90b550d5c408

@@ -110,6 +110,7 @@
     "tests/file-browser.e2e.ts",
     "tests/file-browser-composition.e2e.ts",
     "tests/excel-opc.e2e.ts",
+    "tests/inventory-reconciliation.e2e.ts",
     "tests/office-fixture.ts",
     "tests/sidebar-browser.e2e.ts",
     "tests/jobs-menu-layering.e2e.ts",
