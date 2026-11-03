@@ -19,6 +19,7 @@
 //   {"failOnSerial":"<serial>"}           — exit 2 only for that --serial
 //   {"unavailableSerial":"<serial>"}      — exit 3 device_unavailable for that serial
 //   {"holdMs":N}                          — block N ms so parallel workers overlap
+//   {"waitForWorkers":N}                  — wait until N distinct serials reach the first search
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
@@ -82,6 +83,17 @@ const query = argv[1] ?? ''
 const serial = flag('--serial')
 const release = trackInflight()
 try {
+  if (scenario.waitForWorkers) {
+    const arrivals = path.join(cwd, 'arrivals')
+    fs.mkdirSync(arrivals, { recursive: true })
+    fs.writeFileSync(path.join(arrivals, serial), '')
+    const deadline = Date.now() + 5_000
+    const pause = new Int32Array(new SharedArrayBuffer(4))
+    while (fs.readdirSync(arrivals).length < scenario.waitForWorkers) {
+      if (Date.now() >= deadline) throw new Error('expected workers did not reach the search barrier')
+      Atomics.wait(pause, 0, 0, 10)
+    }
+  }
   const holdMs = typeof scenario.holdMs === 'number' ? scenario.holdMs : 0
   if (holdMs > 0) {
     const until = Date.now() + holdMs

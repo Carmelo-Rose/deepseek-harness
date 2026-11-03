@@ -74,6 +74,8 @@ The gateway model policy can select a Qianwen vision judge for each sourcing job
       bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
 ```
 
+The product-pipeline overlay accepts a comma-separated \`DEWU_SERIALS\` list with one worker per phone and no fixed device limit. Set \`DEWU_QUALIFIED_RECHECKS\` to the number of other phones required to confirm a no-match verdict. The effective count cannot exceed the configured pool size minus one.
+
 -----
 
 <a id="report-files"></a>

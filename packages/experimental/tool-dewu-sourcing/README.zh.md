@@ -74,6 +74,8 @@ kind: "package-reference"
       bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
 ```
 
+商品工作流配置通过逗号分隔的 \`DEWU_SERIALS\` 接受设备列表，每台手机分配一路工人，不设固定设备上限。通过 \`DEWU_QUALIFIED_RECHECKS\` 指定「无同款」需要多少台其他手机复核，实际次数最多为配置设备数减一。
+
 -----
 
 <a id="report-files"></a>

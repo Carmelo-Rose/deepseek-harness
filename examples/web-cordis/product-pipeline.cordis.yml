@@ -90,11 +90,12 @@
         # Host 跑在 session 0（没桌面），直接拉起的 Chrome 看不见、没法登录。
         # 改走服务机上 /RU AILAB /IT 的交互式计划任务，Chrome 落到桌面。
         chromeStartTask: !!js process.env.ALI_BRIDGE_CHROME_TASK ?? 'DSH Chrome 1688 CDP'
-        judgeApiKeyEnv: DEEPSEEK_API_KEY
+        judgeApiKeyEnv: !!js process.env.DEWU_JUDGE_API_KEY_ENV || 'DEEPSEEK_API_KEY'
         judgeBaseUrl: !!js process.env.DEWU_JUDGE_BASE_URL || 'https://api.deepseek.com'
         judgeModel: !!js process.env.DEWU_JUDGE_MODEL || 'deepseek-flash'
         judgeTimeoutMs: !!js Number(process.env.DEWU_JUDGE_TIMEOUT_MS || 90000)
         devices: !!js (process.env.DEWU_SERIALS || '').split(',').map(s => s.trim()).filter(Boolean)
+        qualifiedRechecks: !!js Number(process.env.DEWU_QUALIFIED_RECHECKS ?? 1)
         dewu:
           bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
     # 罗盘榜单看板：只读采集器的 compass.db，不碰采集、不写库。
