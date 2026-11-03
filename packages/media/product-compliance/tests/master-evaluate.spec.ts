@@ -251,6 +251,20 @@ describe('evaluate product against workbook', () => {
     }
   })
 
+  it('keeps the value on the label row when a following remark also starts just below the label', () => {
+    const p = product([sourceImage], [recognition([
+      { ...observation('商品编码：'), box: { x: 160, y: 255, width: 120, height: 25 } },
+      { ...observation('MINISO-12345678'), box: { x: 470, y: 255, width: 220, height: 25 } },
+      { ...observation('商品尺寸：'), box: { x: 160, y: 500, width: 120, height: 25 } },
+      { ...observation('180cm*50cm'), box: { x: 470, y: 500, width: 140, height: 25 } },
+      { ...observation('备注：'), box: { x: 95, y: 545, width: 60, height: 25 } },
+      { ...observation('产品图片仅供参考,请以产品实际为准。'), box: { x: 95, y: 570, width: 600, height: 50 } },
+    ])])
+    const result = evaluate(p, snapshot)
+    expect(result.match?.status).toBe('matched')
+    if (result.match?.status === 'matched') expect(result.match.size).toMatchObject({ status: 'match', evidence: [{ value: '180cm*50cm' }] })
+  })
+
   it('does not choose one of two different values aligned with the same field', () => {
     const p = product([sourceImage], [recognition([
       { ...observation('商品编码:'), box: { x: 160, y: 221, width: 120, height: 27 } },

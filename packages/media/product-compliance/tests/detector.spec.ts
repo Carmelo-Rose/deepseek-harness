@@ -1470,9 +1470,10 @@ describe('compliance detector', () => {
       expect(inputs.map(input => input.phase)).toEqual(['recognize', 'recognize', 'assess'])
       expect(outputs).toEqual(inputs.map(input => input.id))
       const images = inputs[1]?.images ?? []
-      expect(images).toHaveLength(2)
+      expect(images).toHaveLength(3)
       expect(images[0]?.box).toEqual(box)
       expect(images[1]?.box).toEqual({ x: 5, y: 7, width: 5, height: 3 })
+      expect(images[2]?.box).toEqual({ x: 5, y: 7, width: 5, height: 3 })
       for (const image of images) expect(await sharp(await io.readFile(image.file, signal())).metadata()).toMatchObject({ format: 'png' })
       expect(await io.readFile(file, signal())).toEqual(data)
     } finally { await model.close() }
@@ -1498,6 +1499,31 @@ describe('compliance detector', () => {
       expect(inputs[1]?.userText).toContain('初步定位')
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toEqual([])
       expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it('shows the watermark review a local-contrast copy that lifts a near-white label off a white background', async () => {
+    const io = memoryIo()
+    const label = await sharp({ create: { width: 10, height: 4, channels: 3, background: { r: 248, g: 248, b: 248 } } }).png().toBuffer()
+    const file = await io.saveFile(await sharp({ create: { width: 40, height: 40, channels: 3, background: 'white' } })
+      .composite([{ input: label, left: 25, top: 33 }]).png().toBuffer(), 'person.png')
+    const box = { x: 0, y: 0, width: 40, height: 40 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'person.png', part: 'sku', kind: 'image', file, width: 40, height: 40 }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '围巾人物照片', box }],
+      personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }, { status: 'present', text: '图片由AI生成' }, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      const [, context, detail] = inputs[1]?.images ?? []
+      if (context === undefined || detail === undefined) throw new Error('watermark review images missing')
+      const range = async (image: typeof context): Promise<number> => {
+        const [channel] = (await sharp(await io.readFile(image.file, signal())).stats()).channels
+        return (channel?.max ?? 0) - (channel?.min ?? 0)
+      }
+      expect(inputs[1]?.system).toContain('局部对比度灰度图')
+      expect(await range(detail)).toBeGreaterThan(await range(context) * 4)
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toEqual([])
     } finally { await model.close() }
   })
 
@@ -1528,7 +1554,7 @@ describe('compliance detector', () => {
       const reviews = inputs.filter(input => input.system.includes('人物照片水印复核器'))
       expect(reviews).toHaveLength(1)
       expect(reviews[0]?.images.map(image => image.box)).toEqual([
-        { x: 0, y: 0, width: 790, height: 1228 }, { x: 412, y: 910, width: 378, height: 318 },
+        { x: 0, y: 0, width: 790, height: 1228 }, { x: 412, y: 910, width: 378, height: 318 }, { x: 412, y: 910, width: 378, height: 318 },
       ])
       expect(result.retryable).toBe(expected === 'unchecked')
       expect(model.requests).toHaveLength(3)
