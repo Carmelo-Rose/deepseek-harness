@@ -12,6 +12,9 @@
   ],
   "references": [
     {
+      "path": "../../client/ui-inventory-reconciliation/tsconfig.host.json"
+    },
+    {
       "path": "../../client/product-analytics/tsconfig.client.json"
     },
     {

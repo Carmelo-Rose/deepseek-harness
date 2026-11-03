@@ -1,0 +1,7 @@
+- region "Inventory reconciliation":
+  - paragraph: Please reconcile this workbook
+  - text: inventory-reconciliation.xlsx
+  - status:
+    - paragraph: "Reconciliation complete. Transfers: 5 · Units: 98 · No units to review."
+  - paragraph: inventory-reconciliation-库存核对.xlsx The result is unavailable. Choose the workbook to run it again.
+  - button "Choose another file"

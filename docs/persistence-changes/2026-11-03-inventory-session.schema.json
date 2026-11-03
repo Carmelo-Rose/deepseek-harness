@@ -1,0 +1,37 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:inventory/reconciliation","kind":"event","event":"inventory/reconciliation","surface":false,"digest":"11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529"}
+  ],
+  "types": [],
+  "nodes": {
+    "01672d45d5d53cea": {"kind":"object","properties":[{"name":"cell","type":"4cd48f3e5108bd6e","optional":true},{"name":"code","type":"70878fb991d9733f","optional":false},{"name":"filename","type":"4cd48f3e5108bd6e","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"prompt","type":"4cd48f3e5108bd6e","optional":false},{"name":"sheet","type":"4cd48f3e5108bd6e","optional":true},{"name":"status","type":"b57a2889408de36e","optional":false}],"indices":[]},
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "11c33dd3562ae970": {"kind":"object","properties":[{"name":"data","type":"cff343f1166297ab","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"567aa616ac0c6b5b","optional":false}],"indices":[]},
+    "12136401bae0866e": {"kind":"literal","value":"ready"},
+    "1c070579b56af370": {"kind":"literal","value":"invalidBarcode"},
+    "2142e391b9ccb60d": {"kind":"literal","value":"cancelled"},
+    "2aedcdd815f46d3a": {"kind":"object","properties":[{"name":"filename","type":"4cd48f3e5108bd6e","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"prompt","type":"4cd48f3e5108bd6e","optional":false},{"name":"status","type":"c6e4fa548c431804","optional":false}],"indices":[]},
+    "2c30639db1a758bf": {"kind":"literal","value":"missingSheet"},
+    "2c4c21f19f426a58": {"kind":"literal","value":"unavailable"},
+    "2d431b50b572702b": {"kind":"literal","value":"timeout"},
+    "2d7413968eab2526": {"kind":"literal","value":"conflictingStyle"},
+    "3d8cfec10a892a7a": {"kind":"literal","value":"overflow"},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "567aa616ac0c6b5b": {"kind":"literal","value":"inventory/reconciliation"},
+    "640624286ce1b33b": {"kind":"object","properties":[{"name":"debtCount","type":"0657d3ca5ac4e7bf","optional":false},{"name":"debtQuantity","type":"0657d3ca5ac4e7bf","optional":false},{"name":"filename","type":"4cd48f3e5108bd6e","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"prompt","type":"4cd48f3e5108bd6e","optional":false},{"name":"shortageQuantity","type":"0657d3ca5ac4e7bf","optional":false},{"name":"status","type":"12136401bae0866e","optional":false}],"indices":[]},
+    "70878fb991d9733f": {"kind":"union","types":["1c070579b56af370","2c30639db1a758bf","2c4c21f19f426a58","2d431b50b572702b","2d7413968eab2526","3d8cfec10a892a7a","7f358d93596c6b3f","7ff9dd5ea9017d84","d335f4b91bda8620","d8537d18663f354d","e86aca78374232d5","f909ed80bb542caa","fe4dbad7bd15f9f6"]},
+    "7f358d93596c6b3f": {"kind":"literal","value":"unsupportedWorkbook"},
+    "7ff9dd5ea9017d84": {"kind":"literal","value":"invalidExtension"},
+    "b57a2889408de36e": {"kind":"literal","value":"failed"},
+    "c6e4fa548c431804": {"kind":"literal","value":"running"},
+    "cff343f1166297ab": {"kind":"union","types":["01672d45d5d53cea","2aedcdd815f46d3a","640624286ce1b33b","e489d8fc321b5957"]},
+    "d335f4b91bda8620": {"kind":"literal","value":"tooLarge"},
+    "d8537d18663f354d": {"kind":"literal","value":"invalidHeader"},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "e489d8fc321b5957": {"kind":"object","properties":[{"name":"filename","type":"4cd48f3e5108bd6e","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"prompt","type":"4cd48f3e5108bd6e","optional":false},{"name":"status","type":"2142e391b9ccb60d","optional":false}],"indices":[]},
+    "e86aca78374232d5": {"kind":"literal","value":"invalidQuantity"},
+    "f909ed80bb542caa": {"kind":"literal","value":"missingBarcode"},
+    "fe4dbad7bd15f9f6": {"kind":"literal","value":"invalidWorkbook"}
+  }
+}

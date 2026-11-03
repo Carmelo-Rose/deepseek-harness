@@ -4,14 +4,38 @@ import { fileURLToPath } from 'node:url'
 import { strFromU8, unzipSync } from 'fflate'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
+import {
+  assertFixtureInventory, captureStableAria, compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole,
+  webSnapshotMode, type WebScaffold,
+} from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 
 const inventoryPatch = fileURLToPath(new URL('../../cli/config/examples/inventory-reconciliation.cordis.yml', import.meta.url))
 const pickerPatch = fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url))
 const fixture = fileURLToPath(new URL('./fixtures/inventory-reconciliation.xlsx', import.meta.url))
+const snapshotDir = fileURLToPath(new URL('../../../snapshots/web/inventory-reconciliation/', import.meta.url))
+const recordedSession = fileURLToPath(new URL('../../../snapshots/web/inventory-reconciliation/session.v4.jsonl', import.meta.url))
+const expectedChat = fileURLToPath(new URL('../../../snapshots/web/inventory-reconciliation/ui.expected.md', import.meta.url))
 
-it('calculates from the composer More menu and downloads the report in a blank conversation', async () => {
+it('replays a saved reconciliation in the Chat timeline', async () => {
+  const owned: { scaffold?: WebScaffold; browser?: Browser } = {}
+  onTestFinished(async () => {
+    try { await owned.browser?.close() } finally { await owned.scaffold?.close() }
+  })
+  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [inventoryPatch, pickerPatch] })
+  await seedSession(scaffold, await readFile(recordedSession, 'utf8'), 'inventory-recorded-web')
+  const browser = owned.browser = await chromium.launch()
+  const page = await newEnglishPage(browser)
+  await page.goto(scaffold.authenticatedUrl)
+  await page.locator('[role="treeitem"]').first().click()
+  await page.locator('[role="treeitem"]').nth(1).click()
+  await page.locator('[data-inventory-status="ready"]').waitFor()
+  const rendered = await captureStableAria(page, '[data-inventory-status="ready"]', scaffold.workspaceCwd)
+  await compareOrRefreshGolden(expectedChat, rendered, webSnapshotMode())
+  await assertFixtureInventory(snapshotDir, ['session.v4.jsonl', 'ui.expected.md'])
+})
+
+it('submits a local workbook through the composer and records its result in the conversation', async () => {
   const owned: { scaffold?: WebScaffold; browser?: Browser } = {}
   onTestFinished(async () => {
     try { await owned.browser?.close() } finally { await owned.scaffold?.close() }
@@ -20,6 +44,10 @@ it('calculates from the composer More menu and downloads the report in a blank c
   const browser = owned.browser = await chromium.launch()
   const page = await newEnglishPage(browser)
   const tripwire = watchConsole(page)
+  const uploads: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/api/session/uploadFileBinary')) uploads.push(request.url())
+  })
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   const scrollport = page.locator('[data-conversation-scroll]')
@@ -29,10 +57,18 @@ it('calculates from the composer More menu and downloads the report in a blank c
   const pendingPicker = page.waitForEvent('filechooser')
   await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
   await (await pendingPicker).setFiles(fixture)
-  const activity = scrollport.getByRole('region', { name: 'Inventory reconciliation' })
-  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
-  expect(await welcome.isVisible()).toBe(false)
   const composer = scrollport.locator('[data-composer-seat]')
+  const editor = composer.locator('[contenteditable="true"]')
+  expect(await composer.getByText('inventory-reconciliation.xlsx').isVisible()).toBe(true)
+  const activities = scrollport.getByRole('region', { name: 'Inventory reconciliation' })
+  expect(await activities.count()).toBe(0)
+  await editor.press('End')
+  await editor.pressSequentially('Please reconcile this workbook')
+  await composer.getByRole('button', { name: 'Send message', exact: true }).click()
+  const activity = activities.first()
+  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
+  expect(await activity.getByText('Please reconcile this workbook', { exact: true }).isVisible()).toBe(true)
+  expect(await welcome.isVisible()).toBe(false)
   const [scrollBounds, composerBounds, activityBounds] = await Promise.all([
     scrollport.boundingBox(), composer.boundingBox(), activity.boundingBox(),
   ])
@@ -66,8 +102,24 @@ it('calculates from the composer More menu and downloads the report in a blank c
   expect(part('xl/sharedStrings.xml')).toContain('结余数量（件）')
   expect(part('xl/sharedStrings.xml')).toContain('0002')
   expect(part('xl/sharedStrings.xml')).not.toContain('fixture-excluded')
-  await activity.getByRole('button', { name: 'Dismiss card', exact: true }).click()
-  await activity.waitFor({ state: 'detached' })
-  await welcome.waitFor({ state: 'visible' })
+  expect(uploads).toEqual([])
+  await activity.locator(':scope[data-inventory-status="ready"]').waitFor()
+  await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
+  const nextPicker = page.waitForEvent('filechooser')
+  await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
+  await (await nextPicker).setFiles(fixture)
+  expect(await activities.count()).toBe(1)
+  await activity.getByText('The result is unavailable. Choose the workbook to run it again.', { exact: true }).waitFor()
+  await composer.getByRole('button', { name: 'Send message', exact: true }).click()
+  const secondActivity = activities.nth(1)
+  await secondActivity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
+  await secondActivity.locator(':scope[data-inventory-status="ready"]').waitFor()
+  expect(await secondActivity.getByText('Reconcile this inventory workbook', { exact: true }).isVisible()).toBe(true)
+  await page.reload()
+  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
+  expect(await activity.getByText('Please reconcile this workbook', { exact: true }).isVisible()).toBe(true)
+  expect(await activity.getByText('The result is unavailable. Choose the workbook to run it again.', { exact: true }).isVisible()).toBe(true)
+  expect(await activity.getByRole('button', { name: 'Download result', exact: true }).count()).toBe(0)
+  expect(await activities.count()).toBe(2)
   expect(tripwire.pageErrors).toEqual([])
 })

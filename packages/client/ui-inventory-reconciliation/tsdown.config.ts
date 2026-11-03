@@ -44,6 +44,7 @@ const workerPlugin: TsdownPlugin = {
 }
 
 const bundle = clientBundle(import.meta.dirname, ['lib/types/index.js'], {
+  hostPhase: true,
   clientBanner: fileName => fileName.endsWith('client.worker-script.js') ? workerNotices() : undefined,
 })
 

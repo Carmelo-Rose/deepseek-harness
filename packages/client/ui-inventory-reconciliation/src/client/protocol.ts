@@ -1,5 +1,6 @@
 /** Values exchanged by the browser panel and its workbook Worker. */
 import type { Config } from '../config.ts'
+import type { InventoryErrorCode } from '../types.ts'
 import type { ReconciliationSummary } from './reconcile.ts'
 
 /** Supported workbook and calculation limits. */
@@ -14,9 +15,7 @@ export interface InventoryRunResult {
 }
 
 /** Failures that the inventory panel can explain. */
-export type InventoryErrorCode = 'invalidWorkbook' | 'missingSheet' | 'invalidHeader' | 'missingBarcode'
-  | 'invalidBarcode' | 'invalidQuantity' | 'conflictingStyle' | 'unsupportedWorkbook' | 'tooLarge'
-  | 'overflow' | 'timeout' | 'invalidExtension' | 'unavailable'
+export type { InventoryErrorCode } from '../types.ts'
 
 /** Workbook failure with an optional Excel location for correction. */
 export class InventoryWorkbookError extends Error {

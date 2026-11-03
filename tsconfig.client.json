@@ -128,7 +128,7 @@
     { "path": "./packages/client/ui-tool" },
     { "path": "./packages/client/ui-image2" },
     { "path": "./packages/client/ui-generate-video" },
-    { "path": "./packages/client/ui-inventory-reconciliation" },
+    { "path": "./packages/client/ui-inventory-reconciliation/tsconfig.client.json" },
     { "path": "./packages/media/ui-image-to-prompt" },
     { "path": "./packages/media/ui-video-to-prompt" },
     { "path": "./packages/media/ui-product-pipeline" },

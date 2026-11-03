@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. The browser calculates the result and shows a summary and download in the current conversation. Download the result before closing or refreshing the page.
+The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. The chosen file enters the composer; Send starts the browser calculation and shows a summary and download in the current conversation. Download the result before closing or refreshing the page.
 
 ## Table of Contents
 
@@ -22,7 +22,7 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 ## Run a reconciliation
 
-Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation** in the composer and choose a workbook. Calculation starts on selection. Select **Download result** on the completed card, including when it reports units to review.
+Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation**, choose a workbook, optionally enter a note, and select Send. Select **Download result** in the conversation, including when it reports units to review.
 
 The two source sheets use the same ten columns. Product codes in column B identify inventory across both sheets. For each code, the calculation matches project deficits against available stock in column order on both sides. The workbook opens on `最终`, with totals and a matrix that reads from the owing project down the rows to the receiving project across the columns. `往来明细` lists each transfer once. `待核差额` lists uncovered shortages and `库存结余` lists remaining stock. The four report sheets center their contents. Each of the three detail sheets supports filters and freezes its header row.
 
@@ -34,15 +34,15 @@ The two source sheets use the same ten columns. Product codes in column B identi
 
 #### What the model sees
 
-The composer chip registers in the `conversation.input.left` slot and the result card registers in `conversation.localActivity`; both stay in the browser page. This package registers no tool, prompt, or Session event, so a model turn carries only the text the user submits.
+The composer chip registers in `conversation.input.left`. A submission records the file name, user text, and calculation status in the Session and displays them in the Chat timeline. Workbook bytes and the output file remain in the browser. This package registers no model tool or prompt, and reconciliation records do not enter model requests.
 
 #### Token effect
 
-No direct tokens; selecting a workbook, calculating, and downloading never enter a model request.
+No direct tokens; reconciliation records and workbooks do not enter model requests.
 
 #### KV Cache effect
 
-No direct effect on model requests. The activity and the workbook bytes it owns are released with the browser page.
+No direct effect on model requests. The Session retains reconciliation records, while the result file is released with the browser page.
 
 ## Known Limitations and Deferred Work
 

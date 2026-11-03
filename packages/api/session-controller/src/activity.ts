@@ -12,6 +12,7 @@ export function isSessionListActivity(event: SessionEvent): boolean {
     || (event.type === 'user/message' && event.data.source.kind === 'user')
     || event.type.startsWith('image2/job-start')
     || event.type.startsWith('video/generation')
+    || event.type.startsWith('inventory/reconciliation')
     || event.type.startsWith('luopan/report-published')
     || event.type.startsWith('job/registered')
     || event.type.startsWith('job/settled')

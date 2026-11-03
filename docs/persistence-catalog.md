@@ -48,6 +48,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:image2/job-progress` | event | `425fe3bc88309cb0acf1536c500b9f6830b21116056d7ad6ebb2e5a93409e2a6` | [`{ type: "image2/job-progress" }`](#persistence-type-sha256-425fe3bc88309cb0acf1536c500b9f6830b21116056d7ad6ebb2e5a93409e2a6) |
 | `event:image2/job-start` | event | `857d38a68c5c80eff2e499e8222991c3a5cbcfd0f057233ea4cb1ca265c00500` | [`{ type: "image2/job-start" }`](#persistence-type-sha256-857d38a68c5c80eff2e499e8222991c3a5cbcfd0f057233ea4cb1ca265c00500) |
 | `event:image2/split` | event | `6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1` | [`{ type: "image2/split" }`](#persistence-type-sha256-6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1) |
+| `event:inventory/reconciliation` | event | `11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529` | [`{ type: "inventory/reconciliation" }`](#persistence-type-sha256-11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529) |
 | `event:job/registered` | event | `f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1` | [`{ type: "job/registered" }`](#persistence-type-sha256-f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1) |
 | `event:job/settled` | event | `edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf` | [`{ type: "job/settled" }`](#persistence-type-sha256-edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf) |
 | `event:llm/retry` | event | `525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336` | [`{ type: "llm/retry" }`](#persistence-type-sha256-525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336) |
@@ -704,6 +705,22 @@ Source: [`packages/media/image2-mode/src/types.ts:657`](../packages/media/image2
 ```
 
 Source: [`packages/media/image2-mode/src/types.ts:672`](../packages/media/image2-mode/src/types.ts)
+
+### `inventory/*`
+
+<a id="inventoryreconciliation--log-only"></a>
+
+#### `inventory/reconciliation` — log-only
+
+```ts persistence-catalog
+/**
+ * Records one browser inventory calculation and its latest result.
+ * @param data - Workbook name, user text, and calculation status.
+ */
+'inventory/reconciliation': InventoryRecord
+```
+
+Source: [`packages/client/ui-inventory-reconciliation/src/types.ts:30`](../packages/client/ui-inventory-reconciliation/src/types.ts)
 
 ### `job/*`
 
@@ -2056,6 +2073,14 @@ SHA-256: `67af1ac4078319612cc88fc5b2cc38944224b9534196afca39bbaf613c79849a`
 
 `"confirm"`
 
+<a id="persistence-type-sha256-2d7413968eab2526f38f3fd6816cbb79cb1562c00a4ac6bb1c5cb80d48b12dc5"></a>
+
+### `"conflictingStyle"`
+
+SHA-256: `2d7413968eab2526f38f3fd6816cbb79cb1562c00a4ac6bb1c5cb80d48b12dc5`
+
+`"conflictingStyle"`
+
 <a id="persistence-type-sha256-e5d3828df1ec3e2a66879de0659e0f4866d9cfffc00825ee731a66f8a0c03d98"></a>
 
 ### `"continuable"`
@@ -2574,6 +2599,54 @@ SHA-256: `69d238a6e9b08d67f601b1825962963d8d3523cb69ebf6208c697dc5d058c199`
 
 `"interrupted"`
 
+<a id="persistence-type-sha256-1c070579b56af3703e94ebdddcb1fc181cc1171a46c45b14f2baa5c60ad2f2a4"></a>
+
+### `"invalidBarcode"`
+
+SHA-256: `1c070579b56af3703e94ebdddcb1fc181cc1171a46c45b14f2baa5c60ad2f2a4`
+
+`"invalidBarcode"`
+
+<a id="persistence-type-sha256-7ff9dd5ea9017d846b9bda150c08717adf6e928b689ab4f9b8c4bf7c5352b0d3"></a>
+
+### `"invalidExtension"`
+
+SHA-256: `7ff9dd5ea9017d846b9bda150c08717adf6e928b689ab4f9b8c4bf7c5352b0d3`
+
+`"invalidExtension"`
+
+<a id="persistence-type-sha256-d8537d18663f354d41c3ab2bc4b57e8c2b4a7fc585793eaeb15e0de5a1617019"></a>
+
+### `"invalidHeader"`
+
+SHA-256: `d8537d18663f354d41c3ab2bc4b57e8c2b4a7fc585793eaeb15e0de5a1617019`
+
+`"invalidHeader"`
+
+<a id="persistence-type-sha256-e86aca78374232d57a31670cd344914f2c7bf23d2c3b809138991b3979167a6b"></a>
+
+### `"invalidQuantity"`
+
+SHA-256: `e86aca78374232d57a31670cd344914f2c7bf23d2c3b809138991b3979167a6b`
+
+`"invalidQuantity"`
+
+<a id="persistence-type-sha256-fe4dbad7bd15f9f6a6c5e6c1d9be45eb2fce0f249ce5c21e7f1e55b725b065ca"></a>
+
+### `"invalidWorkbook"`
+
+SHA-256: `fe4dbad7bd15f9f6a6c5e6c1d9be45eb2fce0f249ce5c21e7f1e55b725b065ca`
+
+`"invalidWorkbook"`
+
+<a id="persistence-type-sha256-567aa616ac0c6b5b8d41d12b07737e5d8c9dfb1c8c4e7facea837a91947534bd"></a>
+
+### `"inventory/reconciliation"`
+
+SHA-256: `567aa616ac0c6b5b8d41d12b07737e5d8c9dfb1c8c4e7facea837a91947534bd`
+
+`"inventory/reconciliation"`
+
 <a id="persistence-type-sha256-24a8188c4d61b70a01af8cc576748765d36f132632ec55c0064f6fba482369fc"></a>
 
 ### `"job/registered"`
@@ -2709,6 +2782,22 @@ SHA-256: `68141cbe3994a5ffcd064c07c75996538437fd9dbf77ce8a2927e89ec577fabe`
 SHA-256: `8bb188be8ccbc2bd027b5d91bf7932180a7cf3d58832c026d01819f3d2623a39`
 
 `"medium"`
+
+<a id="persistence-type-sha256-f909ed80bb542caa18b24b41bbfaba340bcc1cf0b064ca8d0b8a8373d4b78b10"></a>
+
+### `"missingBarcode"`
+
+SHA-256: `f909ed80bb542caa18b24b41bbfaba340bcc1cf0b064ca8d0b8a8373d4b78b10`
+
+`"missingBarcode"`
+
+<a id="persistence-type-sha256-2c30639db1a758bfd18f6f45f52561b9dcc42c4a8a7a26100d8ab13916894fa6"></a>
+
+### `"missingSheet"`
+
+SHA-256: `2c30639db1a758bfd18f6f45f52561b9dcc42c4a8a7a26100d8ab13916894fa6`
+
+`"missingSheet"`
 
 <a id="persistence-type-sha256-2765e9119edf5816ac1ab4c95c5ee32c90403f3742962eff11544f7752d59d2e"></a>
 
@@ -2853,6 +2942,14 @@ SHA-256: `21784018fc9e3d5b7433c85feac427368796a715291e699974ee2f38cae7d343`
 SHA-256: `9d80129e13edfb6feb03ed327e6085c6ef60b97ad074244b2f5fd4667424a6a4`
 
 `"other"`
+
+<a id="persistence-type-sha256-3d8cfec10a892a7a0e5661f431062b88c8f6e28584944d4e4b3ebd95eb6f2a01"></a>
+
+### `"overflow"`
+
+SHA-256: `3d8cfec10a892a7a0e5661f431062b88c8f6e28584944d4e4b3ebd95eb6f2a01`
+
+`"overflow"`
 
 <a id="persistence-type-sha256-95a3ffccbf3c8afcf9a2f3b355f724da8e07e98dc47ee741166dde7f9ea058bd"></a>
 
@@ -3077,6 +3174,14 @@ SHA-256: `dd16e743389c88399a70157970988f7a271b693c5b9314febb94c566bdcfb734`
 SHA-256: `12a0cfa619ac4a5fc6c3e8e359c8dae15769edc61497a575935c78d5842f8e42`
 
 `"read-only"`
+
+<a id="persistence-type-sha256-12136401bae0866e06990ddfd9ea529eac10ebf7b7905085fe6ebf6fa856e238"></a>
+
+### `"ready"`
+
+SHA-256: `12136401bae0866e06990ddfd9ea529eac10ebf7b7905085fe6ebf6fa856e238`
+
+`"ready"`
 
 <a id="persistence-type-sha256-3c2535ca0a2062f172f15344f8040755002b5ac506cf94fc4ebaa822b15feb8c"></a>
 
@@ -3638,6 +3743,14 @@ SHA-256: `af0750d32d97d47b12b7361a587db41894b17e04c9a805fe212f0114aa2248c7`
 
 `"todo/write"`
 
+<a id="persistence-type-sha256-d335f4b91bda862080ad0973cc36f4ea396ffa0522399077cf06d3d4f3ac9af5"></a>
+
+### `"tooLarge"`
+
+SHA-256: `d335f4b91bda862080ad0973cc36f4ea396ffa0522399077cf06d3d4f3ac9af5`
+
+`"tooLarge"`
+
 <a id="persistence-type-sha256-a13d8f379222ece8a02a86efe4c8334af4f108ecb3034b38c0a42bb3046e6847"></a>
 
 ### `"tool"`
@@ -3835,6 +3948,14 @@ SHA-256: `05a2796621b1ee6c03ef7abe560b25116bb4da4d592312117242a78415a32b04`
 SHA-256: `8d3a49c462fab0edc6ff50b81f6df488469a4aa714de2f54e8c5f34e8a5b6dd9`
 
 `"unreviewed"`
+
+<a id="persistence-type-sha256-7f358d93596c6b3f552108e5375d955b30ab664ecde1c3e0ee77ad9f71460d2f"></a>
+
+### `"unsupportedWorkbook"`
+
+SHA-256: `7f358d93596c6b3f552108e5375d955b30ab664ecde1c3e0ee77ad9f71460d2f`
+
+`"unsupportedWorkbook"`
 
 <a id="persistence-type-sha256-0bdaf9cb63594be4ef034b68901fffe792fe09d6d5f6bac42d7f56f6e7834fb9"></a>
 
@@ -5271,6 +5392,53 @@ One of:
 - `"next-step"`
 - `"next-turn"`
 
+<a id="persistence-type-sha256-70878fb991d9733fe99946bc2c4be51369fd2c9cccc70c081b6bf972531a1b34"></a>
+
+<a id="persistence-type-inventoryerrorcode"></a>
+
+<a id="persistence-type-packagesclientui-inventory-reconciliationsrctypestsinventoryerrorcode"></a>
+
+### `InventoryErrorCode`
+
+SHA-256: `70878fb991d9733fe99946bc2c4be51369fd2c9cccc70c081b6bf972531a1b34`
+
+Sources: [`packages/client/ui-inventory-reconciliation/src/types.ts:8`](../packages/client/ui-inventory-reconciliation/src/types.ts)
+
+One of:
+
+- `"conflictingStyle"`
+- `"invalidBarcode"`
+- `"tooLarge"`
+- `"unavailable"`
+- `"unsupportedWorkbook"`
+- `"invalidExtension"`
+- `"invalidHeader"`
+- `"invalidQuantity"`
+- `"invalidWorkbook"`
+- `"missingBarcode"`
+- `"missingSheet"`
+- `"overflow"`
+- `"timeout"`
+
+<a id="persistence-type-sha256-cff343f1166297ab5ba0e1e49e3086b60d203769e2fa117f60b5522d7953531a"></a>
+
+<a id="persistence-type-inventoryrecord"></a>
+
+<a id="persistence-type-packagesclientui-inventory-reconciliationsrctypestsinventoryrecord"></a>
+
+### `InventoryRecord`
+
+SHA-256: `cff343f1166297ab5ba0e1e49e3086b60d203769e2fa117f60b5522d7953531a`
+
+Sources: [`packages/client/ui-inventory-reconciliation/src/types.ts:13`](../packages/client/ui-inventory-reconciliation/src/types.ts)
+
+One of:
+
+- [`{ debtCount, debtQuantity, filename, id, … }`](#persistence-type-sha256-640624286ce1b33bd9df80dc24abc9ca75b673c79faa13b7aee52cf4231d96a7)
+- [`{ filename, id, prompt, status }`](#persistence-type-sha256-e489d8fc321b59578b1868c825fedc3155339406f58d53fdf569947985e246a7)
+- [`{ filename, id, prompt, status }`](#persistence-type-sha256-2aedcdd815f46d3a60af1fa4aec43f1145a36838dad29da15a6b1a0e782b1d81)
+- [`{ cell?, code, filename, id, … }`](#persistence-type-sha256-01672d45d5d53cea5251f172bd6145cfa32eeb69e555151c1b6765ee51e66ae0)
+
 <a id="persistence-type-sha256-e3056e0dda3a379e895386e368c3ce42131460ea65e410e1d091cca98a347305"></a>
 
 <a id="persistence-type-jobregistereddata"></a>
@@ -5302,7 +5470,7 @@ Sources: [`packages/jobs/jobs/src/types.ts:24`](../packages/jobs/jobs/src/types.
 
 SHA-256: `750a2b129d67704df675c06823c20c80b65cbae89d5aaa914fd5a72e3df395b5`
 
-Sources: [`packages/jobs/jobs/src/types.ts:254`](../packages/jobs/jobs/src/types.ts)
+Sources: [`packages/jobs/jobs/src/types.ts:256`](../packages/jobs/jobs/src/types.ts)
 
 One of:
 
@@ -7326,6 +7494,8 @@ Array of `number`.
 
 <a id="persistence-type-image2splitid"></a>
 
+<a id="persistence-type-inventoryrunid"></a>
+
 <a id="persistence-type-jobid"></a>
 
 <a id="persistence-type-messagefeedbackversion"></a>
@@ -7335,6 +7505,8 @@ Array of `number`.
 <a id="persistence-type-packagesapisession-controllersrctypestssessionrequestid"></a>
 
 <a id="persistence-type-packagesattachmentattachmentsrcbrandtsattachmentid"></a>
+
+<a id="persistence-type-packagesclientui-inventory-reconciliationsrctypestsinventoryrunid"></a>
 
 <a id="persistence-type-packagescompactioncompactionsrcbrandtscompactionid"></a>
 
@@ -7430,7 +7602,7 @@ Array of `number`.
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-Sources: [`packages/api/session-controller/src/types.ts:400`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/media/image2-mode/src/types.ts:15`](../packages/media/image2-mode/src/types.ts) · [`packages/media/image2-mode/src/types.ts:18`](../packages/media/image2-mode/src/types.ts) · [`packages/media/product-compliance/src/types.ts:10`](../packages/media/product-compliance/src/types.ts) · [`packages/media/product-compliance/src/types.ts:8`](../packages/media/product-compliance/src/types.ts) · [`packages/media/product-pipeline/src/types.ts:14`](../packages/media/product-pipeline/src/types.ts) · [`packages/media/tool-generate-video/src/direct-types.ts:10`](../packages/media/tool-generate-video/src/direct-types.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
+Sources: [`packages/api/session-controller/src/types.ts:400`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/client/ui-inventory-reconciliation/src/types.ts:5`](../packages/client/ui-inventory-reconciliation/src/types.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/media/image2-mode/src/types.ts:15`](../packages/media/image2-mode/src/types.ts) · [`packages/media/image2-mode/src/types.ts:18`](../packages/media/image2-mode/src/types.ts) · [`packages/media/product-compliance/src/types.ts:10`](../packages/media/product-compliance/src/types.ts) · [`packages/media/product-compliance/src/types.ts:8`](../packages/media/product-compliance/src/types.ts) · [`packages/media/product-pipeline/src/types.ts:14`](../packages/media/product-pipeline/src/types.ts) · [`packages/media/tool-generate-video/src/direct-types.ts:10`](../packages/media/tool-generate-video/src/direct-types.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -8236,6 +8408,22 @@ SHA-256: `df843efd87c78cf8de98f8e0d0216956cd568d0d0e56a22c853663e274aa1a18`
 
 Array of [`{ capturedFormatVersion?, capturedThroughSeq, compacted, inputIndex, … }`](#persistence-type-sha256-4f91f187baeabef5c7950c4780d31bbe39f3345dff591a6cf26ac7e135ac1cf4).
 
+<a id="persistence-type-sha256-01672d45d5d53cea5251f172bd6145cfa32eeb69e555151c1b6765ee51e66ae0"></a>
+
+### `{ cell?, code, filename, id, … }`
+
+SHA-256: `01672d45d5d53cea5251f172bd6145cfa32eeb69e555151c1b6765ee51e66ae0`
+
+| Property | Presence | Type |
+|---|---|---|
+| `cell` | optional | `string` |
+| `code` | required | [`InventoryErrorCode`](#persistence-type-sha256-70878fb991d9733fe99946bc2c4be51369fd2c9cccc70c081b6bf972531a1b34) |
+| `filename` | required | `string` |
+| `id` | required | `string` |
+| `prompt` | required | `string` |
+| `sheet` | optional | `string` |
+| `status` | required | `"failed"` |
+
 <a id="persistence-type-sha256-0e10d7c096b47e61defe372a5fc8bd37d835199410eac44367f95c45082498bd"></a>
 
 ### `{ childCreatedAt, childId, label, mode, … }`
@@ -8447,6 +8635,22 @@ Sources: [`packages/session/working-directory/src/index.ts:36`](../packages/sess
 |---|---|---|
 | `cwd` | required | `string` |
 
+<a id="persistence-type-sha256-640624286ce1b33bd9df80dc24abc9ca75b673c79faa13b7aee52cf4231d96a7"></a>
+
+### `{ debtCount, debtQuantity, filename, id, … }`
+
+SHA-256: `640624286ce1b33bd9df80dc24abc9ca75b673c79faa13b7aee52cf4231d96a7`
+
+| Property | Presence | Type |
+|---|---|---|
+| `debtCount` | required | `number` |
+| `debtQuantity` | required | `number` |
+| `filename` | required | `string` |
+| `id` | required | `string` |
+| `prompt` | required | `string` |
+| `shortageQuantity` | required | `number` |
+| `status` | required | `"ready"` |
+
 <a id="persistence-type-sha256-8ad45ad053b4d89f8865c17cc9ff3b8748e86045f3f0fb816269a34af2619141"></a>
 
 ### `{ decision, durationMs, exitCode?, handlerId, … }`
@@ -8639,6 +8843,32 @@ Sources: [`packages/llm/llm/src/types.ts:168`](../packages/llm/llm/src/types.ts)
 |---|---|---|
 | `failure` | required | [`LlmFailure`](#persistence-type-sha256-5f2117d1856a5ab43c28371faa978ebfaa48f8c7d734ea3fc94842210df83dca) |
 | `kind` | required | `"error"` |
+
+<a id="persistence-type-sha256-2aedcdd815f46d3a60af1fa4aec43f1145a36838dad29da15a6b1a0e782b1d81"></a>
+
+### `{ filename, id, prompt, status }`
+
+SHA-256: `2aedcdd815f46d3a60af1fa4aec43f1145a36838dad29da15a6b1a0e782b1d81`
+
+| Property | Presence | Type |
+|---|---|---|
+| `filename` | required | `string` |
+| `id` | required | `string` |
+| `prompt` | required | `string` |
+| `status` | required | `"running"` |
+
+<a id="persistence-type-sha256-e489d8fc321b59578b1868c825fedc3155339406f58d53fdf569947985e246a7"></a>
+
+### `{ filename, id, prompt, status }`
+
+SHA-256: `e489d8fc321b59578b1868c825fedc3155339406f58d53fdf569947985e246a7`
+
+| Property | Presence | Type |
+|---|---|---|
+| `filename` | required | `string` |
+| `id` | required | `string` |
+| `prompt` | required | `string` |
+| `status` | required | `"cancelled"` |
 
 <a id="persistence-type-sha256-ad0c38a0adb82a94c925456df41586d9b5f9202fca18593eae2213d4445b4585"></a>
 
@@ -10937,6 +11167,22 @@ SHA-256: `6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1`
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"image2/split"` |
+
+<a id="persistence-type-sha256-11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529"></a>
+
+<a id="persistence-type-eventinventoryreconciliation"></a>
+
+### `{ type: "inventory/reconciliation" }`
+
+SHA-256: `11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`InventoryRecord`](#persistence-type-sha256-cff343f1166297ab5ba0e1e49e3086b60d203769e2fa117f60b5522d7953531a) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"inventory/reconciliation"` |
 
 <a id="persistence-type-sha256-f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1"></a>
 

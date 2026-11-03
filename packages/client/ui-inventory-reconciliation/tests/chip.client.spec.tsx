@@ -1,202 +1,192 @@
 // @vitest-environment jsdom
-/** Local workbook intake and task lifetimes through the registered conversation entries. */
-import { act, fireEvent, screen } from '@testing-library/react'
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
-import { INVENTORY_CONFIG_GLOBAL } from '../src/config.ts'
-import type { RunInventory } from '../src/client/activity.ts'
-import { apply, inject } from '../src/client/index.ts'
-import { zh } from '../src/client/locales.ts'
+/** Staging, explicit submission, and the browser-owned workbook lifetime. */
+import { onTestFinished, expect, it, vi } from 'vitest'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
+import { ComposerToolFocusRegistry } from '../../ui-conversation/src/client/composer/tool-focus.ts'
+import { apply } from '../src/client/index.ts'
+import type { InventoryChipInjected } from '../src/client/Chip.tsx'
+import type { InventoryActivityInjected } from '../src/client/ActivityCard.tsx'
+import type { InventoryRecord } from '../src/types.ts'
 import { InventoryWorkbookError, type InventoryRunResult } from '../src/client/protocol.ts'
+import { zh } from '../src/client/locales.ts'
 import * as worker from '../src/client/run.ts'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
-})
+const sid = SessionId('inventory-session')
 
-function result(debtCount: number, debtQuantity: number, shortageQuantity: number): InventoryRunResult {
-  return { bytes: new ArrayBuffer(1), summary: { debtCount, debtQuantity, shortageQuantity } }
-}
+function mount() {
+  const records: InventoryRecord[] = []
+  const disposers: Array<() => void> = []
+  const focus = new ComposerToolFocusRegistry()
+  let source: InputTriggerSource | undefined
+  const entries: Array<{ name: string; inject: (id: typeof sid) => unknown }> = []
+  const shell = new SessionInputShell({
+    actx: {} as never,
+    commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+    defaultSink: async () => ({ kind: 'success' }),
+  })
+  const record = vi.fn(async (_id: typeof sid, value: InventoryRecord) => {
+    records.push(value)
+    return { ok: true as const, value: undefined }
+  })
+  apply({
+    locale: { register: () => () => {}, bind: () => makeTranslate(zh) },
+    effect: (setup: () => () => void) => { disposers.push(setup()) },
+    inputTriggers: { registerSource: (value: InputTriggerSource) => { source = value; return () => {} } },
+    sessions: { binding: () => ({ ctx: {} }) },
+    conversation: {
+      toolFocus: focus,
+      input: { for: () => shell },
+      composerToolChip: () => ({
+        setFocus: (id: string | null) => { focus.set(sid, id) },
+        hooks: { toolFocus: focus.storeFor(sid), toolRoster: createSnapshotStore([]) },
+      }),
+      registerSubmitInterceptor: () => () => {},
+    },
+    remote: { inventoryRecords: { record } },
+    uiConversation: { events: { register: () => () => {} } },
+    slots: {
+      inject: (_name: string, register: () => () => void) => { disposers.push(register()) },
+      register: (entry: typeof entries[number]) => { entries.push(entry); return () => {} },
+    },
+  } as never)
+  const chip = entries.find(entry => entry.name === 'conversation.input.left')?.inject(sid) as InventoryChipInjected
+  const card = entries.find(entry => entry.name === 'conversation.chat.node')?.inject(sid) as InventoryActivityInjected
+  if (source?.codec === undefined || chip === undefined || card === undefined) throw new Error('Inventory entries missing')
+  const codec = source.codec
 
-async function mount(run?: RunInventory) {
-  if (run !== undefined) vi.spyOn(worker, 'runInventory').mockImplementation((file, _limits, signal) => run(file, signal))
-  const savedScroll = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
-  const scrollIntoView = vi.fn()
-  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
   onTestFinished(() => {
-    if (savedScroll === undefined) Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
-    else Object.defineProperty(Element.prototype, 'scrollIntoView', savedScroll)
+    for (const dispose of disposers.reverse()) dispose()
+    shell.dispose()
+    vi.restoreAllMocks()
   })
-  const runtime = await SlotTestRuntime.create()
-  const releaseSessions: Array<() => void> = []
-  onTestFinished(async () => {
-    await runtime.dispose()
-    for (const release of releaseSessions) release()
-  })
-  const locale = new LocaleRuntime(runtime.ctx)
-  locale.setLocale('zh')
-  runtime.ctx.provide('locale', locale)
-  runtime.slots.installLocale(locale)
-  await runtime.declare({
-    'conversation.input.left': { kind: 'list', scope: 'session' },
-    'conversation.localActivity': { kind: 'list', scope: 'session' },
-  })
-  const plugin = await runtime.mount({ inject, apply })
-  const addSession = async (name: string) => {
-    const session = runtime.sessions.retain(await runtime.sessions.add({ id: name }))
-    releaseSessions.push(() => { session.release() })
-    await session.ready
-    return session
+  const request = async (): Promise<ComposerSubmitRequest> => {
+    const snapshot = shell.state.getSnapshot()
+    const occurrence = snapshot.occurrences[0]
+    if (occurrence === undefined) throw new Error('Workbook reference missing')
+    const signal = new AbortController().signal
+    const serializedText = await codec.serialize(occurrence.ref, signal)
+    return {
+      sessionId: sid,
+      draftText: snapshot.draft,
+      text: snapshot.draft,
+      references: [{ ...occurrence, serializedText }],
+      attachmentIds: [],
+      mode: 'queue',
+      signal,
+      composerFocus: { id: 'inventory-reconciliation', direct: true },
+    }
   }
-  const session = await addSession('inventory-session')
-  let activate: (() => void) | undefined
-  runtime.renderSlot('conversation.input.left', {
-    registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
-    pickAttachments: () => { throw new Error('Inventory workbook entered the composer attachment picker') },
-  }, { session })
-  const activity = runtime.renderSlot('conversation.localActivity', {}, { session })
-  return { runtime, plugin, addSession, session, activity, scrollIntoView, openFromMore: () => { act(() => { activate?.() }) } }
+  return { chip, card, codec, shell, focus, record, records, request }
 }
 
-function choose(label: string, ...files: File[]): void {
-  const input = screen.getByLabelText(label, { selector: 'input[type=file]' })
-  fireEvent.change(input, { target: { files } })
-}
-
-function click(label: string): void {
-  fireEvent.click(screen.getByRole('button', { name: label }))
-}
-
-it('uses the same dedicated picker for Chip and More and settles the same card', async () => {
+it('stages the workbook until Send and records the result without uploading its bytes', async () => {
   const pending = Promise.withResolvers<InventoryRunResult>()
-  const run = vi.fn<RunInventory>().mockReturnValue(pending.promise)
-  const app = await mount(run)
-  const input = screen.getByLabelText(zh.select, { selector: 'input[type=file]' })
-  const openPicker = vi.spyOn(input, 'click')
-  click(zh.title)
-  app.openFromMore()
-  expect(openPicker).toHaveBeenCalledTimes(2)
-  choose(zh.select)
-  expect(screen.queryByRole('region', { name: zh.title })).toBeNull()
+  const run = vi.spyOn(worker, 'runInventory').mockReturnValue(pending.promise)
+  const app = mount()
+  app.shell.setDraft('Please reconcile ')
+  const file = new File(['local bytes'], '库存.xlsx')
+  app.chip.stage(file, app.shell.actions.captureInsertion)
+  expect(app.shell.state.getSnapshot().draft).toContain('库存.xlsx')
+  expect(run).not.toHaveBeenCalled()
+  expect(app.records).toEqual([])
 
-  const workbook = new File(['xlsx'], '盘点.xlsx')
-  choose(zh.select, workbook)
-  expect(run.mock.calls[0]?.[0]).toBe(workbook)
-  const card = screen.getByRole('region', { name: zh.title })
-  expect(screen.getByRole('status').textContent).toContain(zh.running)
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(app.scrollIntoView).toHaveBeenCalledOnce()
-
-  await act(async () => { pending.resolve(result(5, 98, 0)); await pending.promise })
-  expect(screen.getByRole('region', { name: zh.title })).toBe(card)
-  expect(screen.getByRole('status').textContent).toBe('核对完成，共 5 笔、98 件，无待核差额。')
-  expect(screen.getByText('盘点-库存核对.xlsx')).toBeTruthy()
-  expect(screen.getByText(zh.keepResult)).toBeTruthy()
-  expect(app.scrollIntoView).toHaveBeenCalledOnce()
-})
-
-it('keeps results scoped to the selected session and ignores a replaced task', async () => {
-  const first = Promise.withResolvers<InventoryRunResult>()
-  const run = vi.fn<RunInventory>().mockReturnValueOnce(first.promise).mockResolvedValueOnce(result(5, 98, 2))
-  const app = await mount(run)
-  const other = await app.addSession('another-session')
-  choose(zh.select, new File([], '旧.xlsx'))
-  choose(zh.select, new File([], '新.xlsx'))
-  expect(run.mock.calls[0]?.[1].aborted).toBe(true)
-  await screen.findByText('核对完成，共 5 笔、98 件，待核差额 2 件。')
-  await act(async () => { first.resolve(result(1, 1, 0)); await first.promise })
-  expect(screen.queryByText('旧.xlsx')).toBeNull()
-
-  const revealCount = app.scrollIntoView.mock.calls.length
-  app.activity.update({}, { session: other })
-  expect(screen.queryByRole('region', { name: zh.title })).toBeNull()
-  app.activity.update({}, { session: app.session })
-  expect(screen.getByText('新.xlsx')).toBeTruthy()
-  expect(app.scrollIntoView).toHaveBeenCalledTimes(revealCount)
-})
-
-it('retries a failed download without recomputing or suppressing a discrepancy', async () => {
-  const run = vi.fn<RunInventory>().mockResolvedValue(result(5, 98, 2))
-  await mount(run)
-  choose(zh.select, new File([], '盘点.XLSX'))
-  await screen.findByText('核对完成，共 5 笔、98 件，待核差额 2 件。')
-  const createObjectURL = vi.fn(() => 'blob:inventory').mockImplementationOnce(() => { throw new Error('download blocked') })
-  const revokeObjectURL = vi.fn()
-  vi.stubGlobal('URL', class extends URL {
-    static override createObjectURL = createObjectURL
-    static override revokeObjectURL = revokeObjectURL
-  })
-  const downloads: string[] = []
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    downloads.push(this.download)
-  })
-  click(zh.download)
-  expect(screen.getByRole('alert').textContent).toBe(zh['error.download'])
-  click(zh.download)
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(downloads).toEqual(['盘点-库存核对.xlsx'])
+  await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'success' })
   expect(run).toHaveBeenCalledOnce()
-  await vi.waitFor(() => { expect(revokeObjectURL).toHaveBeenCalledWith('blob:inventory') })
-  click(zh.dismiss)
-  expect(screen.queryByRole('region', { name: zh.title })).toBeNull()
+  expect(run.mock.calls[0]?.[0]).toBe(file)
+  expect(app.records[0]).toMatchObject({ filename: '库存.xlsx', prompt: 'Please reconcile', status: 'running' })
+  expect(app.focus.storeFor(sid).getSnapshot()).toBeNull()
+  pending.resolve({ bytes: new ArrayBuffer(4), summary: { debtCount: 5, debtQuantity: 98, shortageQuantity: 0 } })
+  await vi.waitFor(() => { expect(app.records.at(-1)).toMatchObject({ status: 'ready', debtCount: 5, debtQuantity: 98 }) })
+  expect(app.card.hooks.inventoryActivity.getSnapshot()?.kind).toBe('ready')
 })
 
-it('locates workbook errors and accepts a corrected selection from the same card', async () => {
-  const run = vi.fn<RunInventory>()
-    .mockRejectedValueOnce(new InventoryWorkbookError('invalidQuantity', '进货表', 'E2'))
-    .mockResolvedValueOnce(result(0, 0, 0))
-  await mount(run)
-  choose(zh.select, new File([], '坏数据.xlsx'))
-  expect((await screen.findByRole('alert')).textContent).toBe('「进货表」E2：数量须为空白或非负整数，请核对这一格')
-  expect(screen.queryByRole('button', { name: zh.retry })).toBeNull()
-  const picker = screen.getByLabelText(zh.replace, { selector: 'input[type=file]' })
-  const openPicker = vi.spyOn(picker, 'click')
-  click(zh.replace)
-  expect(openPicker).toHaveBeenCalledOnce()
-  choose(zh.replace, new File([], '修正.xlsx'))
-  await screen.findByText('核对完成，共 0 笔、0 件，无待核差额。')
-  expect(screen.queryByText('坏数据.xlsx')).toBeNull()
+it('keeps the workbook staged when saving the submission fails', async () => {
+  const run = vi.spyOn(worker, 'runInventory')
+  const app = mount()
+  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  app.record.mockRejectedValueOnce(new Error('offline'))
+  await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'error', text: zh['error.record'] })
+  expect(run).not.toHaveBeenCalled()
+  expect(app.shell.state.getSnapshot().draft).toContain('库存.xlsx')
+  expect(app.focus.storeFor(sid).getSnapshot()).toBe('inventory-reconciliation')
 })
 
-it('retries transient errors and cancels pending calculations on dismissal or plugin unload', async () => {
-  const cancelled = Promise.withResolvers<InventoryRunResult>()
-  const unloaded = Promise.withResolvers<InventoryRunResult>()
-  const run = vi.fn<RunInventory>()
-    .mockRejectedValueOnce(new Error('private failure details'))
-    .mockReturnValueOnce(cancelled.promise)
-    .mockReturnValueOnce(unloaded.promise)
-  const app = await mount(run)
-  const file = new File([], '盘点.xlsx')
-  choose(zh.select, file)
-  expect((await screen.findByRole('alert')).textContent).toBe(zh['error.unavailable'])
-  click(zh.retry)
-  expect(run.mock.calls[1]?.[0]).toBe(file)
-  click(zh.cancel)
-  expect(run.mock.calls[1]?.[1].aborted).toBe(true)
-  expect(screen.getByRole('status').textContent).toBe(zh.cancelled)
-  await act(async () => {
-    cancelled.reject(new Error('aborted'))
-    await expect(cancelled.promise).rejects.toThrow('aborted')
+it('clears a staged workbook on exit and refuses its stale reference', async () => {
+  const app = mount()
+  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  const occurrence = app.shell.state.getSnapshot().occurrences[0]
+  if (occurrence === undefined) throw new Error('Workbook reference missing')
+  app.chip.clear()
+  expect(app.shell.state.getSnapshot().occurrences).toEqual([])
+  expect(app.focus.storeFor(sid).getSnapshot()).toBeNull()
+  await expect(app.codec.serialize(occurrence.ref, new AbortController().signal)).rejects.toThrow(zh['error.selectAgain'])
+})
+
+it('stages a workbook when the browser does not expose crypto.randomUUID', () => {
+  vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => { throw new Error('secure context required') })
+  const app = mount()
+  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  expect(app.shell.state.getSnapshot().draft).toContain('库存.xlsx')
+})
+
+it('records cancellation and aborts the local worker when a new workbook is staged', async () => {
+  const pending = Promise.withResolvers<InventoryRunResult>()
+  const run = vi.spyOn(worker, 'runInventory').mockReturnValue(pending.promise)
+  const app = mount()
+  app.chip.stage(new File([], '旧.xlsx'), app.shell.actions.captureInsertion)
+  await app.chip.submit(await app.request())
+  app.chip.stage(new File([], '新.xlsx'), app.shell.actions.captureInsertion)
+  expect(run.mock.calls[0]?.[2].aborted).toBe(true)
+  await vi.waitFor(() => { expect(app.records.at(-1)?.status).toBe('cancelled') })
+  pending.resolve({ bytes: new ArrayBuffer(0), summary: { debtCount: 0, debtQuantity: 0, shortageQuantity: 0 } })
+})
+
+it('does not start the worker when the user exits during submission', async () => {
+  const accepted = Promise.withResolvers<{ ok: true; value: undefined }>()
+  const run = vi.spyOn(worker, 'runInventory')
+  const app = mount()
+  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  app.record.mockReturnValueOnce(accepted.promise)
+  const submission = app.chip.submit(await app.request())
+  app.chip.clear()
+  accepted.resolve({ ok: true, value: undefined })
+  await expect(submission).resolves.toEqual({ kind: 'error', text: zh.cancelled })
+  await vi.waitFor(() => { expect(app.records.at(-1)?.status).toBe('cancelled') })
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('records the sheet and cell of an invalid workbook', async () => {
+  vi.spyOn(worker, 'runInventory').mockRejectedValue(new InventoryWorkbookError('invalidQuantity', '进货表', 'E2'))
+  const app = mount()
+  app.chip.stage(new File([], '无效.xlsx'), app.shell.actions.captureInsertion)
+  await app.chip.submit(await app.request())
+  await vi.waitFor(() => {
+    expect(app.records.at(-1)).toMatchObject({
+      status: 'failed', code: 'invalidQuantity', sheet: '进货表', cell: 'E2',
+    })
   })
-  expect(screen.queryByRole('alert')).toBeNull()
-  click(zh.dismiss)
-  choose(zh.select, file)
-  await app.plugin.dispose()
-  expect(run.mock.calls[2]?.[1].aborted).toBe(true)
-  expect(app.runtime.slots.entries('conversation.localActivity')).toEqual([])
-  expect(app.runtime.slots.entries('conversation.input.left')).toEqual([])
-  unloaded.resolve(result(0, 0, 0))
 })
 
-it.each([false, true])('checks file admission from the localized chip with custom limits %s', async (custom) => {
-  if (custom) vi.stubGlobal(INVENTORY_CONFIG_GLOBAL, { maxFileBytes: 1 })
-  const app = await mount()
-  const [entry] = app.runtime.slots.entries('conversation.input.left')
-  expect(entry?.options.id).toBe('inventory-reconciliation')
-  expect(resolveSlotLabel(entry?.options.label)).toBe(zh.title)
-  choose(zh.select, new File(['xx'], custom ? '盘点.xlsx' : '盘点.xls'))
-  expect((await screen.findByRole('alert')).textContent).toBe(custom ? zh['error.tooLarge'] : zh['error.invalidExtension'])
+it('retries a failed record without recalculating the workbook', async () => {
+  const run = vi.spyOn(worker, 'runInventory').mockResolvedValue({
+    bytes: new ArrayBuffer(4), summary: { debtCount: 5, debtQuantity: 98, shortageQuantity: 0 },
+  })
+  const app = mount()
+  app.record.mockImplementationOnce(async (_id, value) => {
+    app.records.push(value)
+    return { ok: true, value: undefined }
+  }).mockRejectedValueOnce(new Error('offline'))
+  app.chip.stage(new File([], '库存.xlsx'), app.shell.actions.captureInsertion)
+  await app.chip.submit(await app.request())
+  await vi.waitFor(() => { expect(app.card.hooks.inventoryActivity.getSnapshot()?.recordFailed).toBe(true) })
+  const activity = app.card.hooks.inventoryActivity.getSnapshot()
+  if (activity === undefined) throw new Error('Inventory task missing')
+  app.card.retryRecord(activity.id)
+  await vi.waitFor(() => { expect(app.records.at(-1)?.status).toBe('ready') })
+  expect(run).toHaveBeenCalledOnce()
 })

@@ -350,6 +350,7 @@
       "@deepseek-ai/dsh-client-ui-generate-video": ["./packages/client/ui-generate-video/src"],
       "@deepseek-ai/dsh-client-ui-inventory-reconciliation": ["./packages/client/ui-inventory-reconciliation/src"],
       "@deepseek-ai/dsh-client-ui-inventory-reconciliation/client": ["./packages/client/ui-inventory-reconciliation/src/client"],
+      "@deepseek-ai/dsh-client-ui-inventory-reconciliation/types": ["./packages/client/ui-inventory-reconciliation/src/types.ts"],
       "@deepseek-ai/dsh-client-ui-jobs/client": ["./packages/client/ui-jobs/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-schedule": ["./packages/client/ui-schedule/src"],
       "@deepseek-ai/dsh-client-ui-schedule/client": ["./packages/client/ui-schedule/src/client/index.ts"],

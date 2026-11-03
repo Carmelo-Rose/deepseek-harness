@@ -1,3 +1,30 @@
+.conversation {
+  box-sizing: border-box;
+  width: min(var(--dsh-chat-content-width), calc(100% - 32px));
+  margin: 8px auto 16px;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 20px;
+}
+
+.conversation p {
+  margin: 0;
+}
+
+.userMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: fit-content;
+  max-width: min(80%, 640px);
+  margin: 0 0 16px auto;
+  overflow-wrap: anywhere;
+}
+
+.userMessage bdi {
+  color: var(--dsw-alias-label-secondary);
+}
+
 .card {
   box-sizing: border-box;
   display: flex;
@@ -5,24 +32,9 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  width: min(var(--dsh-chat-content-width), calc(100% - 32px));
-  margin-block: 8px 16px;
-  margin-inline: auto;
-  scroll-margin-bottom: var(--dsh-composer-height, 0px);
-  padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: 20px;
+  width: 100%;
 }
 
-.card p {
-  margin: 0;
-}
-
-.heading,
 .actions,
 .output,
 .statusLine {
@@ -31,14 +43,9 @@
   gap: 8px;
 }
 
-.heading,
 .actions,
 .output {
   flex-wrap: wrap;
-}
-
-.heading p {
-  font-weight: 500;
 }
 
 .filename {

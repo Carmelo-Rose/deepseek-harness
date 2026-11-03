@@ -9,14 +9,14 @@
   en: 5f04e8e1387a0730
   zh: 02c927eeaaf5764c
 /inventory-reconciliation/summary:
-  en: 62a2a1c14e52d88a
-  zh: 722305fcdf125f1a
+  en: 6e804e96b9e3e459
+  zh: ad422d47ef59f196
 /inventory-reconciliation/table-of-contents:
   en: 572bb0d51fb0e083
   zh: 7cc8f8da55ef73b3
 /inventory-reconciliation/run-a-reconciliation:
-  en: 2aa9003b48031d84
-  zh: 774c18af6e5f9767
+  en: 13e148457450abd7
+  zh: 5c9a612e49beaa1f
 /inventory-reconciliation/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -24,14 +24,14 @@
   en: 9b45b1cc90ea575f
   zh: 3da1bd5b96507b35
 /inventory-reconciliation/model-experience/composer-shortcut-and-result-card/what-the-model-sees:
-  en: a8390c73979b1ad1
-  zh: 06566772d6726464
+  en: c6b76ed5c5fafe04
+  zh: a3d50a530242359c
 /inventory-reconciliation/model-experience/composer-shortcut-and-result-card/token-effect:
-  en: 397b35c5db95faa4
-  zh: 8009d62e994d4133
+  en: cdd2f5120cf05468
+  zh: 25d10fa2627aa059
 /inventory-reconciliation/model-experience/composer-shortcut-and-result-card/kv-cache-effect:
-  en: 4fd0b2afebb65c06
-  zh: 07202cca38e53ec3
+  en: f660a86d48ac14e3
+  zh: 6162017ee0f18f58
 /inventory-reconciliation/known-limitations-and-deferred-work:
   en: c330b6066ea74da2
   zh: 4a9ec5b34854a23f
