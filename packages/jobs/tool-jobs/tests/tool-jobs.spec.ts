@@ -153,7 +153,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
   let settle!: (outcome: JobOutcome) => void
   let handle: JobHandle | undefined
   const cancels: (string | undefined)[] = []
-  const { kind = 'bash', label = 'sleep 60', owner, notifyOnCompletion, outputLimitBytes, ...hookOverrides } = overrides
+  const { kind = 'bash', label = 'sleep 60', owner, notifyOnCompletion, inlineCompletionOutput, outputLimitBytes, ...hookOverrides } = overrides
   const hooks: JobHooks = {
     cancel(reason) { cancels.push(reason) },
     done: new Promise<JobOutcome>((res) => { settle = res }),
@@ -164,6 +164,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
     label,
     ...owner !== undefined ? { owner } : {},
     ...notifyOnCompletion !== undefined ? { notifyOnCompletion } : {},
+    ...inlineCompletionOutput !== undefined ? { inlineCompletionOutput } : {},
     ...outputLimitBytes !== undefined ? { outputLimitBytes } : {},
     run: (job) => { handle = job; return hooks },
   }
@@ -1407,6 +1408,22 @@ describe('completion notice output', () => {
     logged(ctx, owner, notice(inject))
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe(`${'r'.repeat(5_000)}\n[status: completed]`)
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe('(no new output)\n[status: completed]')
+  })
+
+  it('leaves a short final result for job_output after a status-only notice is logged', async () => {
+    const { ctx } = await setup()
+    const inject = vi.fn()
+    const owner = await fakeAgent(ctx, 'sess-1', { inject })
+    const p = producer({ owner: owner.id, kind: 'test-task', inlineCompletionOutput: false })
+    const id = ctx.jobs.start(p.spec)
+    p.settle({ status: 'completed', result: '筛款完成，报告：report.csv' })
+    await tick()
+
+    const message = notice(inject)
+    expect(message.content[0].text).toContain('Read its output with job_output.')
+    logged(ctx, owner, message)
+    expect(text(await call(ctx, 'job_output', { job_id: id }, owner)))
+      .toBe('筛款完成，报告：report.csv\n[status: completed]')
   })
 
   it('never inlines when inlineOutputBytes is 0', async () => {

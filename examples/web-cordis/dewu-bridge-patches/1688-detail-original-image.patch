@@ -1,0 +1,142 @@
+--- a/catalog.mjs
++++ b/catalog.mjs
+@@ -583,45 +583,80 @@
+ }
+
+ /**
+- * 从一个 1688 商品详情页读取标题和主图。
+- *
+- * 详情页是 SSR + 懒加载混合：主图可能在首屏 DOM 的 `#dt-tab` 图片轮播里，
+- * 也可能要等 `window.runData` / 页面脚本注入。解析不出来时按页面改版处理（exit 2）。
++ * 等待详情页提供当前商品的主图字段，按页面声明顺序读取原始地址。
+  * @param {import('playwright-core').Page} page - 已打开详情页的页面。
+- * @param {string} offerId - 从 URL 取到的 offer id。
++ * @param {string} offerId - 请求的商品 ID。
++ * @param {string} runDir - 拦截截图目录。
+  * @returns {Promise<{offer_id: string, title: string, product_url: string, image_url: string}>}
+  */
+-async function readOfferDetail(page, offerId) {
+-  const productUrl = `https://detail.1688.com/offer/${offerId}.html`
+-  return page.evaluate(({ productUrl, offerId, thumbSource }) => {
+-    const thumb = new RegExp(thumbSource, 'i')
+-    const clean = (text) => (text ?? '').replaceAll(/\s+/g, ' ').trim()
+-    const normalize = (source) => {
+-      if (!source) return ''
+-      const absolute = source.startsWith('//') ? `https:${source}` : source
+-      const large = thumb.exec(absolute)
+-      return large === null ? absolute : large[1]
+-    }
+-
+-    let title = clean(document.querySelector('h1, .title-text, .offer-title, [class*="title"]')?.textContent)
+-    if (title === '') {
+-      title = clean(document.querySelector('meta[property="og:title"]')?.content) || document.title
+-    }
+-
+-    const candidates = []
+-    for (const img of document.querySelectorAll('#dt-tab img, .detail-gallery img, [class*="gallery"] img, [class*="Gallery"] img, img')) {
+-      const source = img.getAttribute('data-src')
+-        ?? img.getAttribute('data-lazy-src')
+-        ?? img.getAttribute('src')
+-        ?? ''
+-      const url = normalize(source)
+-      if (url === '') continue
+-      if (!/alicdn\.com/.test(url)) continue
+-      candidates.push(url)
+-    }
+-    const imageUrl = candidates.find(url => /\.(?:jpg|jpeg|png|webp)/i.test(url)) ?? candidates[0] ?? ''
+-    return { offer_id: offerId, title, product_url: productUrl, image_url: imageUrl }
+-  }, { productUrl, offerId, thumbSource: THUMB_SUFFIX.source })
++async function readOfferDetail(page, offerId, runDir) {
++  const productUrl = 'https://detail.1688.com/offer/' + offerId + '.html'
++  const gallery = await page.waitForFunction(id => {
++    const fields = window.context?.result?.data?.gallery?.fields
++    if (String(fields?.offerId) !== id) return false
++    for (const images of [fields.mainImage, fields.offerImgList]) {
++      const source = Array.isArray(images) ? images[0] : undefined
++      if (typeof source !== 'string') continue
++      let url
++      try {
++        url = new URL(source, document.baseURI)
++      } catch (error) {
++        if (error instanceof TypeError) continue
++        throw error
++      }
++      const isCdn = url.hostname === 'alicdn.com' || url.hostname.endsWith('.alicdn.com')
++      if (url.protocol !== 'https:' || !isCdn || !/\.(?:jpe?g|png)$/i.test(url.pathname)) continue
++      return {
++        title: typeof fields.subject === 'string' ? fields.subject.trim() : document.title,
++        imageUrl: url.href,
++      }
++    }
++    return false
++  }, offerId, { timeout: 12_000 }).catch(async error => {
++    if (error?.name !== 'TimeoutError') throw error
++    await assertNotBlocked(page, runDir)
++    throw new CatalogFailure('商品 ' + offerId + ' 的详情页未提供可识别的原始主图', 2)
++  })
++  const { title, imageUrl } = await gallery.jsonValue()
++  return { offer_id: offerId, title, product_url: productUrl, image_url: imageUrl }
++}
++
++/**
++ * 下载详情页声明的主图并确认它是足够大的 JPEG 或 PNG。
++ * @param {import('playwright-core').Page} page - 提供请求上下文和图片解码器。
++ * @param {string} url - 详情页声明的原图地址。
++ * @returns {Promise<{bytes: Buffer, extension: string} | undefined>} 通过校验的原始字节和文件扩展名。
++ */
++async function fetchOfferImage(page, url) {
++  const response = await page.request.get(url, {
++    headers: { referer: page.url() },
++    timeout: 20_000,
++  })
++  try {
++    if (!response.ok()) return undefined
++    const bytes = await response.body()
++    const jpeg = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
++    const png = bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
++    if (!jpeg && !png) return undefined
++    const valid = await page.evaluate(async base64 => {
++      const data = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
++      let bitmap
++      try {
++        bitmap = await createImageBitmap(new Blob([data]))
++      } catch (error) {
++        if (error instanceof DOMException && error.name === 'InvalidStateError') return false
++        throw error
++      }
++      try {
++        return Math.min(bitmap.width, bitmap.height) >= 200
++      } finally {
++        bitmap.close()
++      }
++    }, bytes.toString('base64'))
++    return valid ? { bytes, extension: jpeg ? '.jpg' : '.png' } : undefined
++  } finally {
++    await response.dispose()
++  }
+ }
+
+ /** offers：从 stdin 读 {"urls":[...]}，逐个打开详情页并下载主图。 */
+@@ -658,14 +693,14 @@
+       }
+       const offerId = match[1]
+       await visit(page, url, runDir)
+-      const offer = await readOfferDetail(page, offerId)
+-      const fileName = `${offerId}.jpg`
+-      const saved = await downloadImage(page, offer.image_url, join(imageDir, fileName))
+-      if (!saved) {
+-        log(`跳过 ${offerId}：主图下载失败（${offer.image_url || '页面上没有图'}）`)
+-        continue
+-      }
+-      items.push({ ...offer, image_path: join('img', fileName) })
++      const offer = await readOfferDetail(page, offerId, runDir)
++      const image = await fetchOfferImage(page, offer.image_url)
++      if (image === undefined) {
++        throw new CatalogFailure('商品 ' + offerId + ' 的原始主图下载失败或图片无效', 2)
++      }
++      const imagePath = join('img', offerId + image.extension)
++      await writeFile(join(runDir, imagePath), image.bytes)
++      items.push({ ...offer, image_path: imagePath })
+       await pause()
+     }
+     if (items.length === 0) {

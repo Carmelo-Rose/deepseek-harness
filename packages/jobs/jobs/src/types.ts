@@ -197,6 +197,8 @@ export interface JobSpec {
    * omission enables it. External providers keep their durable notice policy.
    */
   notifyOnCompletion?: boolean
+  /** Set false to keep process-local output and the final result available for a read after the completion notice. */
+  inlineCompletionOutput?: boolean
   /**
    * Optional UTF-8 byte cap for each complete model-facing completion notice or
    * output read, including controller status metadata. Independent of ring

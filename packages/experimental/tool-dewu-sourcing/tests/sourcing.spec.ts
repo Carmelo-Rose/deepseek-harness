@@ -390,9 +390,9 @@ describe('runSourcing device pool', () => {
   })
 
   it('confirms on every other phone up to qualifiedRechecks, capped by the pool', async () => {
-    await screenOn(['PHONEA', 'PHONEB', 'PHONEC'], 1, 5)
-    expect(judgeCalls).toBe(3)
-    expect(stateRow('90001')?.note).toContain('3 台手机复核均无同款')
+    await screenOn(['PHONEA', 'PHONEB', 'PHONEC', 'PHONED', 'PHONEE'], 1, 8)
+    expect(judgeCalls).toBe(5)
+    expect(stateRow('90001')?.note).toContain('5 台手机复核均无同款')
   })
 
   it('skips rechecks when qualifiedRechecks is 0', async () => {
@@ -417,19 +417,12 @@ describe('runSourcing device pool', () => {
     expect(resolveDeviceSerials(undefined)).toEqual([])
   })
 
-  it('runs two serials in overlapping workers', async () => {
-    setBridgeScenario({ mode: 'success', holdMs: 200 })
-    const result = await runSourcing(
-      ctx,
-      withDevices(['PHONEA', 'PHONEB']),
-      { url: SOURCE_URL, category: CATEGORY, limit: 2 },
-      new AbortController().signal,
-    )
-    expect(result.tally.total).toBe(2)
+  it.each([2, 4])('runs %i serials in overlapping workers', async (count) => {
+    const serials = Array.from({ length: count }, (_, index) => `PHONE${index + 1}`)
+    setBridgeScenario({ mode: 'success', waitForWorkers: count })
+    const result = await screenOn(serials, count, 0)
+    expect(result.tally).toEqual({ qualified: count, matched: 0, failed: 0, total: count })
     expect(result.stoppedReason).toBeUndefined()
-    expect(readFileSync(join(bridgeRoot, 'peak-inflight'), 'utf8').trim()).toBe('2')
-    const argv = JSON.parse(readFileSync(join(bridgeRoot, 'last-argv.json'), 'utf8')) as string[]
-    expect(argv).toContain('--serial')
     expect(warmUpAdbServer).toHaveBeenCalledOnce()
   })
 

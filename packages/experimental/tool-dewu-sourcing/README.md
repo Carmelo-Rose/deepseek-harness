@@ -74,6 +74,10 @@ The gateway model policy can select a Qianwen vision judge for each sourcing job
       bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
 ```
 
+The product-pipeline overlay accepts a comma-separated \`DEWU_SERIALS\` list with one worker per phone and no fixed device limit. Set \`DEWU_QUALIFIED_RECHECKS\` to the number of other phones required to confirm a no-match verdict. The effective count cannot exceed the configured pool size minus one.
+
+For bridge copies that still select page assets on 1688 or miss the Dewu 6.0.90 image-search entry, the [1688 detail patch](../../../examples/web-cordis/dewu-bridge-patches/1688-detail-original-image.patch) and [Dewu entrance patch](../../../examples/web-cordis/dewu-bridge-patches/dewu-6.0.90.patch) apply to the external \`catalog.mjs\` and \`bridge.py\`, respectively. Run \`git apply --check <patch>\` from the corresponding bridge directory before applying it. Point \`ALI_BRIDGE_ROOT\` and \`DEWU_BRIDGE_ROOT\` at the patched test copies. Use \`DEWU_JUDGE_API_KEY_ENV\` to name the existing credential variable for the selected judge endpoint.
+
 -----
 
 <a id="report-files"></a>
