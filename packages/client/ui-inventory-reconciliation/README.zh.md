@@ -7,7 +7,7 @@ description: "在 Web 输入栏核对项目间库存往来并下载结果。"
 
 [English](README.md) | 中文
 
-## 概要
+## 概述
 
 输入栏的「库存往来核对」读取 XLSX 工作簿里的「进货表」和「出库表」。浏览器在本机计算，在当前会话显示结果和下载入口。请在关闭或刷新页面前下载留存。
 
@@ -16,6 +16,7 @@ description: "在 Web 输入栏核对项目间库存往来并下载结果。"
 - [核对库存](#run-a-reconciliation)
 - [模型体验](#model-experience)
 - [已知限制和暂缓事项](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 <a id="run-a-reconciliation"></a>
 
@@ -29,11 +30,33 @@ description: "在 Web 输入栏核对项目间库存往来并下载结果。"
 
 ## 模型体验
 
-此功能在浏览器内运行，不增加模型工具、消息、token 或 KV 缓存输入。
+### 输入栏入口与结果卡片
 
-<a id="known-limitations-and-deferred-work"></a>
+#### 模型看到的内容
+
+输入栏入口注册在 `conversation.input.left` 插槽，结果卡片注册在 `conversation.localActivity` 插槽，两者都留在浏览器页面内。本包不注册工具、提示词或会话事件，模型轮次只带用户提交的文字。
+
+#### Token 影响
+
+不直接增加 token；选表、计算和下载都不会进入模型请求。
+
+#### KV Cache 影响
+
+不直接影响模型请求。活动状态和它持有的工作簿字节随浏览器页面一起释放。
 
 ## 已知限制和暂缓事项
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - 源表采用固定模板表头，五个项目列填非负整数或留空。长条形码应使用文本格式保留完整数字。
 - 含图片的源表须使用普通库存模板。导出会把两张库存源表复制到新工作簿。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者工作上下文——点击展开</summary>
+
+核对在 Web Worker 中读取两张源表，不会上传它们。`packages/client/ui-inventory-reconciliation/src/client/workbook.ts` 通过 ExcelJS 读写工作表，而 ExcelJS 的模型写入器把合并区域命名为 `mergeCells`、读取器却返回 `merges`，其工作表视图类型也没有声明 `tabSelected`。
+
+</details>

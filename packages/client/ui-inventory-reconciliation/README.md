@@ -16,6 +16,7 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 - [Run a reconciliation](#run-a-reconciliation)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
 
 <a id="run-a-reconciliation"></a>
 
@@ -29,11 +30,33 @@ The two source sheets use the same ten columns. Product codes in column B identi
 
 ## Model Experience
 
-This shortcut runs inside the browser. It adds no model tools, messages, tokens, or KV-cache inputs.
+### Composer shortcut and result card
 
-<a id="known-limitations-and-deferred-work"></a>
+#### What the model sees
+
+The composer chip registers in the `conversation.input.left` slot and the result card registers in `conversation.localActivity`; both stay in the browser page. This package registers no tool, prompt, or Session event, so a model turn carries only the text the user submits.
+
+#### Token effect
+
+No direct tokens; selecting a workbook, calculating, and downloading never enter a model request.
+
+#### KV Cache effect
+
+No direct effect on model requests. The activity and the workbook bytes it owns are released with the browser page.
 
 ## Known Limitations and Deferred Work
 
+<a id="known-limitations-and-deferred-work"></a>
+
 - The source sheets use fixed template headers, with blank cells or nonnegative whole numbers in the five project columns. Use text cells for long barcodes to preserve every digit.
 - Use the plain inventory template for source sheets with images. The export copies the two inventory sheets into a new workbook.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The reconciliation runs in a Web Worker over the two source sheets and never uploads them. `packages/client/ui-inventory-reconciliation/src/client/workbook.ts` reads and rewrites sheets through ExcelJS, whose model setter names merge ranges `mergeCells` while its getter returns `merges`, and whose sheet view type omits `tabSelected`.
+
+</details>

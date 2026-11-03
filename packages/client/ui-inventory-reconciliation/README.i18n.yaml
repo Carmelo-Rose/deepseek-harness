@@ -10,16 +10,31 @@
   zh: 02c927eeaaf5764c
 /inventory-reconciliation/summary:
   en: 62a2a1c14e52d88a
-  zh: cf963cc3e64500f3
+  zh: 722305fcdf125f1a
 /inventory-reconciliation/table-of-contents:
-  en: ecf463da995201f5
-  zh: 9f20cd99aeb14cd2
+  en: 572bb0d51fb0e083
+  zh: 7cc8f8da55ef73b3
 /inventory-reconciliation/run-a-reconciliation:
   en: 2aa9003b48031d84
   zh: 774c18af6e5f9767
 /inventory-reconciliation/model-experience:
-  en: 0a7888dd77741f14
-  zh: 6024002a470aa0ec
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card:
+  en: 9b45b1cc90ea575f
+  zh: 3da1bd5b96507b35
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card/what-the-model-sees:
+  en: a8390c73979b1ad1
+  zh: 06566772d6726464
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card/token-effect:
+  en: 397b35c5db95faa4
+  zh: 8009d62e994d4133
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card/kv-cache-effect:
+  en: 4fd0b2afebb65c06
+  zh: 07202cca38e53ec3
 /inventory-reconciliation/known-limitations-and-deferred-work:
-  en: e964b4c790c32a28
-  zh: 4ead90b550d5c408
+  en: c330b6066ea74da2
+  zh: 4a9ec5b34854a23f
+/inventory-reconciliation/known-limitations-and-deferred-work/dev-note:
+  en: 148d7165cb4cf855
+  zh: 90b630244b71bf0b
