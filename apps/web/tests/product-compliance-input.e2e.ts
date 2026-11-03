@@ -18,7 +18,7 @@ const EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const PREFIX = '请检测以下商品是否违规：'
 const IMAGE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')
 
-it('selects multiple folders and reviews folded originals and mixed product groups', async () => {
+it('adds one picked folder or several dropped folders and reviews mixed product groups', async () => {
   const materialRoot = await mkdtemp(join(tmpdir(), 'dsh-product-compliance-input-'))
   const resources: { browser?: Browser; page?: Page; scaffold?: WebScaffold } = {}
   onTestFinished(async () => {
@@ -34,20 +34,17 @@ it('selects multiple folders and reviews folded originals and mixed product grou
   })
 
   const folder = join(materialRoot, '待检商品')
+  await mkdir(join(folder, '主图'), { recursive: true })
   await mkdir(join(folder, '详情'), { recursive: true })
-  await writeFile(join(folder, '主图.png'), IMAGE)
+  await writeFile(join(folder, '主图', '主图.png'), IMAGE)
   await writeFile(join(folder, '详情', '细节.png'), IMAGE)
   await writeFile(join(folder, '商品标题.txt'), '秋冬帽子\n')
   await writeFile(join(folder, '详情', '参数.csv'), '尺寸,颜色\nM,红\n')
   await writeFile(join(folder, 'Thumbs.db'), 'cache')
   await writeFile(join(folder, '设计稿.psd'), 'design')
-  const batch = join(materialRoot, '批量商品')
-  const products = ['01 围巾', '02 帽子', '03 手套', '04 袜子']
-  for (const product of products) {
-    await mkdir(join(batch, product), { recursive: true })
-    await writeFile(join(batch, product, '主图.png'), IMAGE)
-  }
-
+  const secondFolder = join(materialRoot, '第二个商品')
+  await mkdir(secondFolder)
+  await writeFile(join(secondFolder, '主图.png'), IMAGE)
   const scaffold = await launchWebScaffold({ extraOverlayPath: OVERLAY })
   resources.scaffold = scaffold
   await seedSession(scaffold, await readFile(FIXTURE, 'utf8'), fixtureIdentity('id', 1))
@@ -80,37 +77,10 @@ it('selects multiple folders and reviews folded originals and mixed product grou
   const activated = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
 
   const directoryInput = page.locator('input[type="file"][webkitdirectory]')
-  await directoryInput.setInputFiles(batch)
-  const picker = page.getByRole('dialog', { name: '选择子文件夹', exact: true })
-  const options = picker.getByRole('option')
-  await options.nth(0).click()
-  await options.nth(2).click({ modifiers: ['Shift'] })
-  const selectedOptions = picker.getByRole('option', { selected: true })
-  expect(await selectedOptions.allTextContents()).toEqual(products.slice(0, 3))
-  await options.nth(1).click({ modifiers: ['ControlOrMeta'] })
-  expect(await selectedOptions.allTextContents()).toEqual([products[0], products[2]])
-  const folderPicker = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
-  await page.setViewportSize({ width: 390, height: 700 })
-  await page.emulateMedia({ colorScheme: 'dark' })
-  const addSelected = picker.getByRole('button', { name: '添加所选文件夹', exact: true })
-  const pickerAction = await addSelected.boundingBox()
-  expect(pickerAction).not.toBeNull()
-  expect(pickerAction!.x + pickerAction!.width).toBeLessThanOrEqual(390)
-  expect(pickerAction!.y + pickerAction!.height).toBeLessThanOrEqual(700)
-  await addSelected.click()
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await expect.poll(() => picker.count()).toBe(0)
-  await composer.getByText('01 围巾', { exact: true }).waitFor()
-  await composer.getByText('03 手套', { exact: true }).waitFor()
-  expect(await composer.getByRole('button', { name: '移除', exact: true }).count()).toBe(2)
-  expect(uploadedNames).toEqual([])
-  const remove = composer.getByRole('button', { name: '移除', exact: true })
-  await remove.first().click()
-  await remove.first().click()
-
-  await directoryInput.setInputFiles(folder)
   const folderButton = page.getByRole('button', { name: '选择整个文件夹', exact: true })
+  const [folderChooser] = await Promise.all([page.waitForEvent('filechooser'), folderButton.click()])
+  expect(folderChooser.isMultiple()).toBe(false)
+  await folderChooser.setFiles(folder)
   await expect.poll(() => folderButton.textContent()).toContain('文件夹 2 个文件')
   await composer.getByText('待检商品', { exact: true }).waitFor()
   expect(await composer.locator('img').count()).toBe(0)
@@ -134,6 +104,29 @@ it('selects multiple folders and reviews folded originals and mixed product grou
   await composer.getByRole('button', { name: '收起内容', exact: true }).click()
   expect(await composer.locator('img').count()).toBe(0)
   expect(uploadedNames).toEqual([])
+
+  await composer.getByRole('button', { name: '移除', exact: true }).click()
+  const bounds = await input.boundingBox()
+  if (bounds === null) throw new Error('The composer is not visible for the folder drop')
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const drop = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2,
+      data: { items: [], files: [folder, secondFolder], dragOperationsMask: 1 } }
+    await cdp.send('Input.dispatchDragEvent', { type: 'dragEnter', ...drop })
+    await cdp.send('Input.dispatchDragEvent', { type: 'dragOver', ...drop })
+    await cdp.send('Input.dispatchDragEvent', { type: 'drop', ...drop })
+  } finally { await cdp.detach() }
+  await composer.getByText('待检商品', { exact: true }).waitFor()
+  const secondCard = composer.locator('section').filter({ has: page.getByText('第二个商品', { exact: true }) })
+  await secondCard.waitFor()
+  expect(await composer.getByRole('button', { name: '查看内容', exact: true }).count()).toBe(2)
+  expect(uploadedNames).toEqual([])
+  const foldersDropped = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
+  await composer.getByRole('button', { name: '调整分组', exact: true }).click()
+  await organizer.getByRole('button', { name: '开始检测 2 个商品', exact: true }).waitFor()
+  await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
+  await organizer.waitFor({ state: 'hidden' })
+  await secondCard.getByRole('button', { name: '移除', exact: true }).click()
 
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: '选择文件或 ZIP', exact: true }).click()
@@ -192,10 +185,10 @@ it('selects multiple folders and reviews folded originals and mixed product grou
   await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
-    const bounds = await send.boundingBox()
-    expect(bounds).not.toBeNull()
-    expect(bounds!.x).toBeGreaterThanOrEqual(0)
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
+    const sendBounds = await send.boundingBox()
+    expect(sendBounds).not.toBeNull()
+    expect(sendBounds!.x).toBeGreaterThanOrEqual(0)
+    expect(sendBounds!.x + sendBounds!.width).toBeLessThanOrEqual(390)
     expect(await composer.locator('img').count()).toBe(0)
   }
   expect(uploadedNames).toEqual(['商品素材.zip'])
@@ -207,13 +200,13 @@ it('selects multiple folders and reviews folded originals and mixed product grou
     '',
     activated,
     '',
-    '## Choose subfolders',
-    '',
-    folderPicker,
-    '',
     '## Folder only',
     '',
     folderSelected,
+    '',
+    '## Multiple folders dropped together',
+    '',
+    foldersDropped,
     '',
     '## Files and folder',
     '',
