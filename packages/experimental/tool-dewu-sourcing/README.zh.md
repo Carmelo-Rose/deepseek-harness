@@ -74,6 +74,10 @@ kind: "package-reference"
       bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
 ```
 
+商品工作流配置通过逗号分隔的 \`DEWU_SERIALS\` 接受设备列表，每台手机分配一路工人，不设固定设备上限。通过 \`DEWU_QUALIFIED_RECHECKS\` 指定「无同款」需要多少台其他手机复核，实际次数最多为配置设备数减一。
+
+如果外置桥接仍会从 1688 详情页选到页面素材，或识别不到得物 6.0.90 的新版搜图入口，可分别对 \`catalog.mjs\` 和 \`bridge.py\` 应用 [1688 详情页补丁](../../../examples/web-cordis/dewu-bridge-patches/1688-detail-original-image.patch)和[得物入口补丁](../../../examples/web-cordis/dewu-bridge-patches/dewu-6.0.90.patch)。先在对应桥接目录执行 \`git apply --check <patch>\`，通过后再应用。将 \`ALI_BRIDGE_ROOT\` 和 \`DEWU_BRIDGE_ROOT\` 指向修复后的测试副本。通过 \`DEWU_JUDGE_API_KEY_ENV\` 指定判定端点使用的现有凭据变量名。
+
 -----
 
 <a id="report-files"></a>

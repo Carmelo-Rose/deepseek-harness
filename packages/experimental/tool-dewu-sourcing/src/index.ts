@@ -429,6 +429,7 @@ export function apply(ctx: Context, config: Config): void {
       const jobId = jobs.start({
         kind: 'dewu-sourcing',
         label: `dewu-sourcing ${String(catalogs)} catalogs ${String(products)} products`,
+        inlineCompletionOutput: false,
         /* v8 ignore next -- owner forwarding needs a live AgentRegistry; unowned jobs cover start/settle here */
         ...exec.agent ? { owner: exec.agent.id } : {},
         run: () => ({

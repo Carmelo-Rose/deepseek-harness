@@ -81,6 +81,7 @@ interface TrackedJob {
   kind: JobKind
   label: string
   notifyOnCompletion: boolean | undefined
+  inlineCompletionOutput: boolean | undefined
   outputLimitBytes: number | undefined
   /** Exact lifecycle owner; session-id authorization is derived from it. */
   owner: Agent | undefined
@@ -253,6 +254,7 @@ export class LocalJobRegistry extends JobRegistry {
       kind: spec.kind,
       label: spec.label,
       notifyOnCompletion: spec.notifyOnCompletion,
+      inlineCompletionOutput: spec.inlineCompletionOutput,
       outputLimitBytes: spec.outputLimitBytes,
       owner,
       cancel: hooks.cancel.bind(hooks),
@@ -514,6 +516,7 @@ export class LocalJobRegistry extends JobRegistry {
       label: job.label,
       ...owner !== undefined ? { owner } : {},
       ...job.notifyOnCompletion !== undefined ? { notifyOnCompletion: job.notifyOnCompletion } : {},
+      ...job.inlineCompletionOutput !== undefined ? { inlineCompletionOutput: job.inlineCompletionOutput } : {},
       ...job.outputLimitBytes !== undefined ? { outputLimitBytes: job.outputLimitBytes } : {},
       status: job.status,
       ...job.state.progress !== undefined ? { progress: job.state.progress } : {},

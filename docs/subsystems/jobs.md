@@ -106,6 +106,8 @@ interface JobSpec {
    * omission enables it. External providers keep their durable notice policy.
    */
   notifyOnCompletion?: boolean
+  /** Set false to keep process-local output and the final result available for a read after the completion notice. */
+  inlineCompletionOutput?: boolean
   /**
    * Optional UTF-8 byte cap for each complete model-facing completion notice or
    * output read, including controller status metadata. Independent of ring
@@ -299,6 +301,8 @@ interface JobView {
    * omission enables. External jobs use their provider outbox.
    */
   readonly notifyOnCompletion?: boolean
+  /** False leaves output and the final result for a read instead of carrying them in a completion notice. */
+  readonly inlineCompletionOutput?: boolean
   /** Producer-owned cap for complete model-facing notices and reads, in UTF-8 bytes. */
   readonly outputLimitBytes?: number
   /** Current lifecycle state. */

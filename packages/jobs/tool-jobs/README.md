@@ -43,6 +43,8 @@ Waking is unbounded by default: an unattended agent that chains background comma
 
 For external jobs, the provider retains the completion outbox while its owner is unloaded. Loading that Session replays pending notices with the stable message id `job-completion:<jobId>`. The host-only `jobCompletionDelivery` projection reserves queued notices and claims awaiting model admission across plugin mounts and reloads; turn completion or cancellation releases unadmitted claims, and a new idle owner can retry a claim retained by an interrupted turn. A notice already in the restored queue resumes through `Agent.wakePending()` without another insertion, subject to `completionDelivery` and `maxConsecutiveWakes`. Already-admitted pending copies are removed through the Inbox command. A notice is acknowledged only after its `user/message` commit enters model history and the Session durability checkpoint succeeds; a notice discarded during temporary unload stays due. The `jobCompletionNotices` Session projection prevents duplicate delivery after an acknowledgement write fails. Explicit removal can suppress a pending notice.
 
+A process-local producer can set \`inlineCompletionOutput: false\` when its result needs to pass through \`job_output\`. The completion notice then reports status and leaves the output available for the first read.
+
 ### Minimal configuration
 
 Loading the plugin with no config is the common path; a `waitTimeoutMs` above `maxWaitTimeoutMs` fails at load.

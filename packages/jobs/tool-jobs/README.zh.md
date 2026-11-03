@@ -43,6 +43,8 @@ kind: "package-reference"
 
 外部任务由提供方在所有者卸载期间保留完成通知 outbox。加载该会话后，以稳定消息 id `job-completion:<jobId>` 补发待领通知。仅供宿主使用的 `jobCompletionDelivery` 投影在跨插件挂载和重载时保留排队通知及等待模型准入的 claim；轮次结束或取消会释放未准入的 claim，新的空闲所有者可以重试中断轮次保留的 claim。已在恢复队列中的通知通过 `Agent.wakePending()` 续跑，不再次插入，并遵守 `completionDelivery` 与 `maxConsecutiveWakes`。已经准入却仍在队列里的副本通过 Inbox 命令移除。只有 `user/message` 提交进入模型历史且会话持久检查点成功后才确认通知；临时卸载丢弃的通知仍待投递。`jobCompletionNotices` 会话投影防止确认写入失败后重复投递。显式移除可以抑制待领通知。
 
+进程本地生产方需要通过 \`job_output\` 交付结果时，可设置 \`inlineCompletionOutput: false\`。完成通知会报告状态，并把输出留给首次读取。
+
 ### 最小配置
 
 不带配置加载插件是常用路径；`waitTimeoutMs` 高于 `maxWaitTimeoutMs` 时会在加载时失败。
