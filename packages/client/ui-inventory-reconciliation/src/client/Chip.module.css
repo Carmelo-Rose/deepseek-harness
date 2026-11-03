@@ -1,29 +1,52 @@
-.dialog {
-  max-height: 100%;
-}
-
-.content {
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.panel {
+.card {
+  box-sizing: border-box;
   display: flex;
+  flex: none;
   flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  width: min(var(--dsh-chat-content-width), calc(100% - 32px));
+  margin-block: 8px 16px;
+  margin-inline: auto;
+  scroll-margin-bottom: var(--dsh-composer-height, 0px);
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: 20px;
 }
 
-.fileRow,
+.card p {
+  margin: 0;
+}
+
+.heading,
+.actions,
+.output,
 .statusLine {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.fileRow {
+.heading,
+.actions,
+.output {
   flex-wrap: wrap;
+}
+
+.heading p {
+  font-weight: 500;
+}
+
+.filename {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.output > span {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .filename,
@@ -32,14 +55,8 @@
   overflow-wrap: anywhere;
 }
 
-.status p,
-.error {
-  margin: 0;
-}
-
-.status:not(:empty),
-.error {
-  margin-block-start: 12px;
+.status:empty {
+  display: none;
 }
 
 .error {

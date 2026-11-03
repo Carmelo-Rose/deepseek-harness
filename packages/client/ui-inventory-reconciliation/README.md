@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. It downloads a copy of both source sheets and a new `最终` sheet. The browser processes the workbook and keeps the selected file and result in the dialog until it closes or the selection changes.
+The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. The browser calculates the result and shows a summary and download in the current conversation. Download the result before closing or refreshing the page.
 
 ## Table of Contents
 
@@ -21,9 +21,9 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 ## Run a reconciliation
 
-Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation** in the composer, choose the workbook, select **Calculate**, then **Download result**.
+Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation** in the composer and choose a workbook. Calculation starts on selection. Select **Download result** on the completed card, including when it reports units to review.
 
-The two source sheets use the same ten columns. Product codes in column B identify inventory across both sheets. For each code, the five project columns supply receipts and shipments. The calculation matches project deficits against available stock in column order on both sides. The final sheet groups what each project owes and what others owe it, then lists unmatched shortages and remaining stock. Each transfer contributes once to the displayed totals.
+The two source sheets use the same ten columns. Product codes in column B identify inventory across both sheets. For each code, the calculation matches project deficits against available stock in column order on both sides. The workbook opens on `最终`, with totals and a matrix that reads from the owing project down the rows to the receiving project across the columns. `往来明细` lists each transfer once. `待核差额` lists uncovered shortages and `库存结余` lists remaining stock. Each of the three detail sheets supports filters and freezes its header row.
 
 <a id="model-experience"></a>
 

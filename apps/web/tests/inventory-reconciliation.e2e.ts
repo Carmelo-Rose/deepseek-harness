@@ -11,7 +11,7 @@ const inventoryPatch = fileURLToPath(new URL('../../cli/config/examples/inventor
 const pickerPatch = fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url))
 const fixture = fileURLToPath(new URL('./fixtures/inventory-reconciliation.xlsx', import.meta.url))
 
-it('calculates and downloads a three-sheet workbook from the composer More menu', async () => {
+it('calculates from the composer More menu and downloads the report in a blank conversation', async () => {
   const owned: { scaffold?: WebScaffold; browser?: Browser } = {}
   onTestFinished(async () => {
     try { await owned.browser?.close() } finally { await owned.scaffold?.close() }
@@ -23,14 +23,14 @@ it('calculates and downloads a three-sheet workbook from the composer More menu'
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
+  const pendingPicker = page.waitForEvent('filechooser')
   await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Inventory reconciliation' })
-  await dialog.locator('input[type=file]').setInputFiles(fixture)
-  await dialog.getByRole('button', { name: 'Calculate', exact: true }).click()
-  await dialog.getByText('Transfers: 5 · Units: 98', { exact: true }).waitFor()
-  await dialog.getByText('Units to review: 0', { exact: true }).waitFor()
+  await (await pendingPicker).setFiles(fixture)
+  const activity = page.locator('[data-conversation-scroll]').getByRole('region', { name: 'Inventory reconciliation' })
+  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
+  expect(await page.getByRole('dialog', { name: 'Inventory reconciliation' }).count()).toBe(0)
   const pending = page.waitForEvent('download')
-  await dialog.getByRole('button', { name: 'Download result', exact: true }).click()
+  await activity.getByRole('button', { name: 'Download result', exact: true }).click()
   const download = await pending
   expect(download.suggestedFilename()).toBe('inventory-reconciliation-库存核对.xlsx')
   expect(download.url()).toMatch(/^blob:/u)
@@ -41,11 +41,15 @@ it('calculates and downloads a three-sheet workbook from the composer More menu'
     return strFromU8(bytes)
   }
   expect([...part('xl/workbook.xml').matchAll(/<sheet\s+[^>]*name="([^"]+)"/gu)].map(match => match[1]))
-    .toEqual(['进货表', '出库表', '最终'])
-  expect(part('xl/worksheets/sheet1.xml')).toContain('<f>SUM(E2:I2)</f>')
-  expect(part('xl/worksheets/sheet2.xml')).toContain('<f>SUM(E2:I2)</f>')
-  expect(part('xl/sharedStrings.xml')).toContain('其他项目欠马克华菲')
-  expect(part('xl/sharedStrings.xml')).toContain('库存结余')
+    .toEqual(['最终', '往来明细', '待核差额', '库存结余', '进货表', '出库表'])
+  expect(part('xl/worksheets/sheet1.xml')).toContain('tabSelected="1"')
+  expect(part('xl/worksheets/sheet2.xml')).toContain('<autoFilter ref="A1:D6"/>')
+  expect(part('xl/worksheets/sheet3.xml')).toContain('<autoFilter ref="A1:C1"/>')
+  expect(part('xl/worksheets/sheet4.xml')).toContain('<autoFilter ref="A1:C2"/>')
+  expect(part('xl/worksheets/sheet5.xml')).toContain('<f>SUM(E2:I2)</f>')
+  expect(part('xl/worksheets/sheet6.xml')).toContain('<f>SUM(E2:I2)</f>')
+  expect(part('xl/sharedStrings.xml')).toContain('应收合计')
+  expect(part('xl/sharedStrings.xml')).toContain('结余数量（件）')
   expect(part('xl/sharedStrings.xml')).toContain('0002')
   expect(part('xl/sharedStrings.xml')).not.toContain('fixture-excluded')
   expect(tripwire.pageErrors).toEqual([])

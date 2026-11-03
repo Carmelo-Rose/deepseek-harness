@@ -1,5 +1,5 @@
 /** Round-trip fixtures for the inventory workbook template. */
-import ExcelJS, { type Worksheet } from 'exceljs'
+import ExcelJS, { type CellValue, type Row, type Worksheet } from 'exceljs'
 import { describe, expect, test } from 'vitest'
 import { reconcileWorkbook } from '../src/client/workbook.ts'
 
@@ -32,25 +32,20 @@ function sheet(workbook: ExcelJS.Workbook, name: string): Worksheet {
   return match
 }
 
-function sections(output: Worksheet) {
-  const rows = output.getRows(6, output.rowCount - 5) ?? []
-  const groups = new Map<string, [string, string, number][]>()
-  let entries: [string, string, number][] | undefined
-  for (const row of rows) {
-    const project = row.getCell('A').value
-    const barcode = row.getCell('B').value
-    const quantity = row.getCell('C').value
-    if (typeof project !== 'string' || project === '无记录' || barcode === '条形码') continue
-    if (barcode === null && quantity === null) {
-      entries = []
-      groups.set(project, entries)
-    } else if (typeof barcode === 'string' && typeof quantity === 'number') entries?.push([project, barcode, quantity])
-  }
-  return groups
+function rowValues(row: Row): CellValue[] {
+  const cells: CellValue[] = []
+  row.eachCell(cell => { cells.push(cell.value) })
+  return cells
+}
+
+function sheetValues(sheet: Worksheet): CellValue[][] {
+  const rows: CellValue[][] = []
+  sheet.eachRow(row => { rows.push(rowValues(row)) })
+  return rows
 }
 
 describe('inventory workbook', () => {
-  test('exports both source sheets and the ten views, counting each matching debt once', async () => {
+  test('opens on the direction matrix and exports one filterable detail row per debt', async () => {
     const { workbook, receipts, shipments } = template(true)
     workbook.properties.date1904 = true
     receipts.addRows([
@@ -76,7 +71,8 @@ describe('inventory workbook', () => {
     receipts.getCell('I2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } }
     receipts.getColumn(2).width = 27
     receipts.getRow(2).height = 22
-    receipts.views = [{ state: 'frozen', ySplit: 1, showGridLines: false }]
+    const sourceView = { state: 'frozen' as const, ySplit: 1, showGridLines: false, tabSelected: true }
+    receipts.views = [sourceView]
     receipts.mergeCellsWithoutStyle('C9:D9')
     receipts.getCell('C9').value = '原始附注'
     receipts.getCell('D9').font = { italic: true }
@@ -90,7 +86,10 @@ describe('inventory workbook', () => {
     expect(result.summary).toEqual({ debtCount: 5, debtQuantity: 98, shortageQuantity: 0 })
     expect(new Uint8Array(input)).toEqual(before)
     const exported = await load(result.bytes)
-    expect(exported.worksheets.map(s => [s.id, s.name])).toEqual([[1, '进货表'], [2, '出库表'], [3, '最终']])
+    expect(exported.worksheets.map(s => [s.id, s.name])).toEqual([
+      [1, '最终'], [2, '往来明细'], [3, '待核差额'], [4, '库存结余'], [5, '进货表'], [6, '出库表'],
+    ])
+    expect(exported.views[0]).toMatchObject({ activeTab: 0, firstSheet: 0 })
     expect(exported.properties.date1904).toBe(true)
     const copy = sheet(exported, '进货表')
     expect(copy.getRow(2).values).toEqual((await load(input)).getWorksheet('进货表')?.getRow(2).values)
@@ -101,25 +100,50 @@ describe('inventory workbook', () => {
     expect(copy.getColumn(2).width).toBe(27)
     expect(copy.getRow(2).height).toBe(22)
     expect(copy.views[0]).toMatchObject({ state: 'frozen', ySplit: 1, showGridLines: false })
+    expect(copy.views[0]?.tabSelected).not.toBe(true)
     expect(copy.getCell('D9').master.address).toBe('C9')
     expect(copy.getCell('D9').font.italic).toBe(true)
     expect(copy.getCell('K9').value).toEqual(sourceDate)
     expect(sheet(exported, '出库表').getCell('B3').numFmt).toBe('0000')
 
     const final = sheet(exported, '最终')
-    const groups = sections(final)
-    expect([final.getCell('C2').value, final.getCell('C3').value, final.getCell('C4').value]).toEqual([5, 98, 0])
-    expect([...groups.keys()]).toEqual([
-      '包罗欠其他项目', '其他项目欠包罗', '名创欠其他项目', '其他项目欠名创',
-      '皮尔卡丹欠其他项目', '其他项目欠皮尔卡丹', 'IT欠其他项目', '其他项目欠IT',
-      '马克华菲欠其他项目', '其他项目欠马克华菲', '待核差额', '库存结余',
+    expect(final.views[0]).toMatchObject({ state: 'normal', showGridLines: false })
+    expect(rowValues(final.getRow(3))).toEqual(['往来笔数', '往来件数', '待核差额（件）'])
+    expect(rowValues(final.getRow(4))).toEqual([5, 98, 0])
+    expect(rowValues(final.getRow(5))).toEqual([
+      { formula: 'HYPERLINK("#\'往来明细\'!A1","查看往来明细")', result: '查看往来明细' },
+      { formula: 'HYPERLINK("#\'待核差额\'!A1","查看待核差额")', result: '查看待核差额' },
+      { formula: 'HYPERLINK("#\'库存结余\'!A1","查看库存结余")', result: '查看库存结余' },
     ])
-    expect(groups.get('包罗欠其他项目')).toEqual([['名创', '101', 13]])
-    expect(groups.get('其他项目欠包罗')).toEqual([['名创', '0102', 50], ['名创', '0104', 20]])
-    expect(groups.get('其他项目欠名创')).toEqual([['包罗', '101', 13], ['皮尔卡丹', '101', 10]])
-    expect(groups.get('其他项目欠IT')).toEqual([['马克华菲', '0105', 5]])
-    expect(groups.get('待核差额')).toEqual([])
-    expect(groups.get('库存结余')).toEqual([['皮尔卡丹', '0102', 10]])
+    expect(Array.from({ length: 7 }, (_, index) => rowValues(final.getRow(index + 7)))).toEqual([
+      ['欠货方 ↓ / 应收方 →', '包罗', '名创', '皮尔卡丹', 'IT', '马克华菲', '应付合计'],
+      ['包罗', 0, 13, 0, 0, 0, 13],
+      ['名创', 70, 0, 0, 0, 0, 70],
+      ['皮尔卡丹', 0, 10, 0, 0, 0, 10],
+      ['IT', 0, 0, 0, 0, 0, 0],
+      ['马克华菲', 0, 0, 0, 5, 0, 5],
+      ['应收合计', 70, 23, 0, 5, 0, 98],
+    ])
+
+    const debts = sheet(exported, '往来明细')
+    const shortages = sheet(exported, '待核差额')
+    const surpluses = sheet(exported, '库存结余')
+    expect(sheetValues(debts)).toEqual([
+      ['欠货方', '应收方', '条形码', '数量（件）'],
+      ['包罗', '名创', '101', 13],
+      ['皮尔卡丹', '名创', '101', 10],
+      ['名创', '包罗', '0102', 50],
+      ['名创', '包罗', '0104', 20],
+      ['马克华菲', 'IT', '0105', 5],
+    ])
+    expect(sheetValues(shortages)).toEqual([['项目', '条形码', '待核数量（件）']])
+    expect(sheetValues(surpluses)).toEqual([['项目', '条形码', '结余数量（件）'], ['皮尔卡丹', '0102', 10]])
+    expect([debts.autoFilter, shortages.autoFilter, surpluses.autoFilter]).toEqual(['A1:D6', 'A1:C1', 'A1:C2'])
+    for (const detail of [debts, shortages, surpluses]) {
+      expect(detail.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
+    }
+    expect(debts.getCell('C4').numFmt).toBe('@')
+    expect(surpluses.getCell('B2').numFmt).toBe('@')
   })
 
   test('exports shortages by project and barcode, including stock present on only one side', async () => {
@@ -128,9 +152,25 @@ describe('inventory workbook', () => {
     shipments.addRows([['A', '0001', null, null, null, 8], ['B', '0002', null, null, null, null, 4]])
     const result = await reconcileWorkbook(await workbookBytes(workbook), limits)
     expect(result.summary).toEqual({ debtCount: 1, debtQuantity: 5, shortageQuantity: 7 })
-    const groups = sections(sheet(await load(result.bytes), '最终'))
-    expect(groups.get('待核差额')).toEqual([['名创', '0001', 3], ['皮尔卡丹', '0002', 4]])
-    expect(groups.get('库存结余')).toEqual([['包罗', '0003', 1]])
+    const exported = await load(result.bytes)
+    expect(rowValues(sheet(exported, '最终').getRow(4))).toEqual([1, 5, 7])
+    const shortages = sheet(exported, '待核差额')
+    expect(sheetValues(shortages)).toEqual([['项目', '条形码', '待核数量（件）'], ['名创', '0001', 3], ['皮尔卡丹', '0002', 4]])
+    expect(shortages.autoFilter).toBe('A1:C3')
+    expect(shortages.getCell('B2').numFmt).toBe('@')
+    expect(sheetValues(sheet(exported, '库存结余'))).toEqual([['项目', '条形码', '结余数量（件）'], ['包罗', '0003', 1]])
+  })
+
+  test('keeps zero totals and header-only details when every project balances', async () => {
+    const { workbook, receipts, shipments } = template()
+    receipts.addRow(['A', '001', null, null, 1])
+    shipments.addRow(['A', '001', null, null, 1])
+    const result = await reconcileWorkbook(await workbookBytes(workbook), limits)
+    const exported = await load(result.bytes)
+    const final = sheet(exported, '最终')
+    expect(rowValues(final.getRow(4))).toEqual([0, 0, 0])
+    expect(rowValues(final.getRow(13))).toEqual(['应收合计', 0, 0, 0, 0, 0, 0])
+    expect(['往来明细', '待核差额', '库存结余'].map(name => sheet(exported, name).rowCount)).toEqual([1, 1, 1])
   })
 
   test.each([

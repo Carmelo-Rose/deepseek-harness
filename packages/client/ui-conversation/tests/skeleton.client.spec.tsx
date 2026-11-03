@@ -951,6 +951,14 @@ describe('ConversationRoot resident composer', () => {
     expect(b.slotCalls).toContain('conversation.hero.options')
   })
 
+  it('seats browser-local activity in the blank Session scrollport before the composer', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }))
+    const activity = b.view.getByTestId('view-conversation.localActivity')
+    expect(activity.parentElement?.hasAttribute('data-conversation-scroll')).toBe(true)
+    expect(activity.nextElementSibling?.hasAttribute('data-composer-seat')).toBe(true)
+    expect(b.slotCalls).not.toContain('conversation.view')
+  })
+
   it('seats the New Session options after the agent-preset chip, and only for a Session', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     const preset = within(b.view.container).getByTestId('view-conversation.hero.agentPreset')
@@ -960,6 +968,7 @@ describe('ConversationRoot resident composer', () => {
     const cold = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined })
     expect(cold.slotCalls).toContain('conversation.hero.agentPreset')
     expect(cold.slotCalls).not.toContain('conversation.hero.options')
+    expect(cold.slotCalls).not.toContain('conversation.localActivity')
   })
 
   it('prompt failure renders the promptError strip (ordinary failure, no transaction UI)', () => {

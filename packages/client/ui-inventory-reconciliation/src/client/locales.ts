@@ -1,17 +1,19 @@
-/** Composer shortcut and inventory reconciliation dialog dictionaries. */
+/** Composer shortcut and inventory activity card dictionaries. */
 
 /** Simplified Chinese inventory reconciliation copy. */
 export const zh = {
   title: '库存往来核对',
-  description: '选择一份包含「进货表」和「出库表」的 Excel 文件。文件在本机处理。',
-  select: '选择文件',
-  replace: '更换文件',
-  calculate: '开始计算',
+  select: '选择库存工作簿',
+  replace: '重新选择文件',
+  retry: '重试',
   download: '下载结果',
-  close: '关闭',
+  keepResult: '请下载留存',
+  dismiss: '关闭卡片',
+  cancel: '取消计算',
+  cancelled: '已取消',
   running: '正在计算',
-  'summary.debts': '往来 {count} 笔，共 {quantity} 件',
-  'summary.shortage': '待核差额 {quantity} 件',
+  'summary.complete': '核对完成，共 {count} 笔、{quantity} 件，无待核差额。',
+  'summary.withShortage': '核对完成，共 {count} 笔、{quantity} 件，待核差额 {shortage} 件。',
   'error.invalidExtension': '请选择 .xlsx 格式的文件',
   'error.invalidWorkbook': '无法读取工作簿，请在 Excel 中打开并另存为 .xlsx 后重试',
   'error.missingSheet': '缺少工作表，请补齐后重试',
@@ -34,7 +36,7 @@ type Key = keyof typeof zh
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** Inventory reconciliation chip and dialog copy. */
+    /** Inventory reconciliation chip and activity card copy. */
     inventoryReconciliation: Key
   }
 }
@@ -42,15 +44,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** English and fallback inventory reconciliation copy. */
 export const en = {
   title: 'Inventory reconciliation',
-  description: 'Choose an Excel file containing the 进货表 and 出库表 sheets. Your file is processed on this device.',
-  select: 'Choose file',
-  replace: 'Change file',
-  calculate: 'Calculate',
+  select: 'Choose inventory workbook',
+  replace: 'Choose another file',
+  retry: 'Retry',
   download: 'Download result',
-  close: 'Close',
+  keepResult: 'Download to keep this result',
+  dismiss: 'Dismiss card',
+  cancel: 'Cancel calculation',
+  cancelled: 'Cancelled',
   running: 'Calculating',
-  'summary.debts': 'Transfers: {count} · Units: {quantity}',
-  'summary.shortage': 'Units to review: {quantity}',
+  'summary.complete': 'Reconciliation complete. Transfers: {count} · Units: {quantity} · No units to review.',
+  'summary.withShortage': 'Reconciliation complete. Transfers: {count} · Units: {quantity} · Units to review: {shortage}.',
   'error.invalidExtension': 'Choose a file in .xlsx format.',
   'error.invalidWorkbook': 'Could not read the workbook. Save it as .xlsx in Excel and try again.',
   'error.missingSheet': 'Add the missing worksheet and try again.',

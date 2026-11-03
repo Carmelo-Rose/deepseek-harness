@@ -3,7 +3,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { Config, INVENTORY_CONFIG_GLOBAL } from '../config.ts'
-import { InventoryChip, type InventoryChipInjected } from './Chip.tsx'
+import { InventoryActivityCard, type InventoryActivityInjected } from './ActivityCard.tsx'
+import { InventoryChip } from './Chip.tsx'
+import { createInventoryActivities } from './activity.ts'
 import { en, zh } from './locales.ts'
 import { runInventory } from './run.ts'
 
@@ -13,7 +15,7 @@ const NS = 'inventoryReconciliation'
 export const inject = ['slots', 'locale']
 
 /**
- * Register the localized chip and its file processing callback.
+ * Register the localized chip and page-local conversation activities.
  * @param ctx - browser context with slots and locale.
  */
 export function apply(ctx: Context): void {
@@ -21,13 +23,23 @@ export function apply(ctx: Context): void {
   const config = Config(global[INVENTORY_CONFIG_GLOBAL] ?? {})
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'ui-inventory-reconciliation: dictionaries')
   const t = ctx.locale.bind(NS)
-  const run: InventoryChipInjected['run'] = (file, signal) => runInventory(file, config, signal)
+  const activities = createInventoryActivities((file, signal) => runInventory(file, config, signal))
+  ctx.effect(() => activities.dispose, 'ui-inventory-reconciliation: local activities')
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',
     id: 'inventory-reconciliation',
     order: 48,
     locale: NS,
     label: () => t('title'),
-    inject: () => ({ run }),
+    inject: sessionId => ({ start: activities.forSession(sessionId).start }),
   }, InventoryChip))
+  ctx.slots.inject('conversation.localActivity', () => ctx.slots.register({
+    name: 'conversation.localActivity',
+    id: 'inventory-reconciliation',
+    locale: NS,
+    inject: (sessionId): InventoryActivityInjected => {
+      const { source, start, cancel, dismiss, retry, download } = activities.forSession(sessionId)
+      return { hooks: { inventoryActivity: source }, start, cancel, dismiss, retry, download }
+    },
+  }, InventoryActivityCard))
 }
