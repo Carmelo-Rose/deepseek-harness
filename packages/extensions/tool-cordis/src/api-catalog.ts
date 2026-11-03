@@ -6626,6 +6626,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ComplianceFindingStatus = \'issue\' | \'suspected\' | \'needs-evidence\' | \'unchecked\';',
   },
   {
+    name: 'ComplianceFolderOrigin',
+    declaration: 'export interface ComplianceFolderOrigin {\n    readonly name: string;\n    readonly paths: readonly string[];\n}',
+  },
+  {
     name: 'ComplianceGrouping',
     declaration: 'export type ComplianceGrouping = \'single\' | \'subfolders\';',
   },
@@ -6695,7 +6699,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceStartRequest',
-    declaration: 'export interface ComplianceStartRequest {\n    readonly source: ComplianceSource;\n    readonly partOverrides?: readonly {\n        readonly relativePath: string;\n        readonly part: CompliancePart;\n    }[] | undefined;\n    readonly userText?: string | undefined;\n}',
+    declaration: 'export interface ComplianceStartRequest {\n    readonly source: ComplianceSource;\n    readonly folderOrigins?: readonly ComplianceFolderOrigin[] | undefined;\n    readonly partOverrides?: readonly {\n        readonly relativePath: string;\n        readonly part: CompliancePart;\n    }[] | undefined;\n    readonly userText?: string | undefined;\n}',
   },
   {
     name: 'ComplianceText',

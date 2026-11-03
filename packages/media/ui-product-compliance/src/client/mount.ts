@@ -21,6 +21,10 @@ import { prefillQuestion } from './prefill.ts'
 import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
 import { submitCompliance } from './submission.ts'
 import { complianceMaterials, type ComplianceSelection } from './grouping.ts'
+import { isComplianceFolderMaterial } from './grouping.ts'
+import { FolderAttachments, SubmittedFolderAttachments } from './FolderAttachments.tsx'
+import { createComplianceIntakeState } from './intake-state.ts'
+import { readComplianceSubmissionFolders } from './folder-source.ts'
 
 /** Required browser services; all registrations leave with this plugin fiber. */
 export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation', 'resources', 'fileUpload', 'sidebarRight', 'sidebarRightTabs']
@@ -38,6 +42,33 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
     zh, en, ja, es, fr, de, ru, pt,
   }), 'product-compliance: locale')
   const t = ctx.locale.bind(locale)
+  const intakes = new WeakMap<Context, ReturnType<typeof createComplianceIntakeState>>()
+  const intakeFor = (sessionId: SessionId): ReturnType<typeof createComplianceIntakeState> => {
+    const scope = ctx.sessions.scope(sessionId)
+    if (scope === undefined) throw new Error('Inspection requires a live Session scope')
+    const existing = intakes.get(scope)
+    if (existing !== undefined) return existing
+    const intake = createComplianceIntakeState()
+    intakes.set(scope, intake)
+    const clearFolders = (): void => {
+      const input = ctx.conversation.input.for(scope)
+      for (const material of complianceMaterials(ctx.conversation.resolveDraftAttachments(input.state.getSnapshot().attachmentIds))) {
+        if (!isComplianceFolderMaterial(material)) continue
+        input.removeAttachment(material.attachment.id)
+        ctx.conversation.releaseDraftAttachment(material.attachment.id)
+      }
+      const available = ctx.conversation.resolveDraftAttachments(input.state.getSnapshot().attachmentIds)
+      input.pruneAttachments(available.map(attachment => attachment.id))
+      intake.setUncertain(false)
+    }
+    ctx.effect(() => scope.effect(() => {
+      const unsubscribe = ctx.conversation.toolFocus.storeFor(sessionId).subscribe(() => {
+        if (ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== 'product-compliance') clearFolders()
+      })
+      return () => { unsubscribe(); clearFolders() }
+    }), 'product-compliance: folder drafts follow mode focus')
+    return intake
+  }
   async function value<T>(result: Promise<RemoteResult<T>>, signal?: AbortSignal): Promise<T> {
     const response = await result
     signal?.throwIfAborted()
@@ -121,18 +152,26 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
         registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
           ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
         materials: (ids: readonly DraftAttachmentId[]) => complianceMaterials(ctx.conversation.resolveDraftAttachments(ids)),
-        submit: (request: Parameters<typeof submitCompliance>[0], selection?: ComplianceSelection) => submitCompliance(request, {
-          api,
-          resolveAttachments: ids => ctx.conversation.resolveDraftAttachments(ids),
-          serializeAttachments: ids => ctx.conversation.serializeDraftAttachments(ids),
-          releaseAttachment: (attachmentId) => { ctx.conversation.releaseDraftAttachment(attachmentId) },
-          t,
-        }, selection),
-        createDrafts: (files: readonly File[]) => ctx.conversation.createDrafts(sessionId, files).map(file => file.id),
+        submit: async (request: Parameters<typeof submitCompliance>[0], selection?: ComplianceSelection) => {
+          const intake = intakeFor(sessionId)
+          const outcome = await submitCompliance(request, {
+            api,
+            resolveAttachments: ids => ctx.conversation.resolveDraftAttachments(ids),
+            serializeAttachments: (ids, signal) => ctx.conversation.serializeDraftAttachments(ids, signal),
+            releaseAttachment: (attachmentId) => { ctx.conversation.releaseDraftAttachment(attachmentId) },
+            t,
+          }, selection)
+          if (outcome.kind === 'error' && outcome.uncertain === true) intake.setUncertain(true)
+          return outcome
+        },
+        createDrafts: (files: readonly File[]) => files.flatMap(file => ctx.conversation.createDrafts(sessionId, [file],
+          file.webkitRelativePath ? { upload: 'manual', kind: 'file' } : undefined)).map(file => file.id),
         releaseDrafts: (ids: readonly DraftAttachmentId[]) => {
           for (const id of ids) ctx.conversation.releaseDraftAttachment(id)
         },
-        hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
+        takeReview: () => intakeFor(sessionId).takeReview(),
+        setUncertain: (uncertain: boolean) => { intakeFor(sessionId).setUncertain(uncertain) },
+        hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId), intake: intakeFor(sessionId).state },
       }),
     }, ComplianceChip)
     return () => {
@@ -140,6 +179,27 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
       ctx.conversation.toolFocus.release('product-compliance')
     }
   })
+  ctx.slots.inject('conversation.input.attachments.presentation', () => ctx.slots.register({
+    name: 'conversation.input.attachments.presentation', locale,
+    select: owner => owner.attachments.some(attachment => isComplianceFolderMaterial({ attachment, relativePath: '' })) ? true : null,
+    inject: (sessionId: SessionId) => ({
+      requestReview: () => { intakeFor(sessionId).requestReview() },
+      hooks: { intake: intakeFor(sessionId).state },
+    }),
+  }, FolderAttachments))
+  ctx.slots.inject('conversation.chat.user.attachments', () => ctx.slots.register({
+    name: 'conversation.chat.user.attachments', locale,
+    select: (owner) => {
+      const folders = readComplianceSubmissionFolders(owner.source)
+      if (folders === undefined) return null
+      const complete = folders.every(folder => folder.materials.every(material => owner.attachments.some((attachment) => {
+        if (attachment.contentIndex !== material.contentIndex) return false
+        return attachment.type === 'file' ? attachment.file.attachmentId === material.attachmentId
+          : 'attachment' in attachment.image && attachment.image.attachment.attachmentId === material.attachmentId
+      })))
+      return complete ? true : null
+    },
+  }, SubmittedFolderAttachments))
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
     name: 'tool.call.toolview', key: 'product_compliance_check', locale,
   }, ComplianceToolView))

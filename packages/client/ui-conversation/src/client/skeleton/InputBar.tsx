@@ -98,7 +98,7 @@ export const InputBar = memo(function InputBar({
   // failed drafts both hold the gate (a failed upload is retried or removed,
   // never silently dropped). An image draft without an upload sends inline.
   const uploadsPending = attachments.some(attachment => attachment.kind === 'file'
-    ? uploads[attachment.id]?.status !== 'ready'
+    ? attachment.uploadPolicy !== 'manual' && uploads[attachment.id]?.status !== 'ready'
     : uploads[attachment.id] !== undefined && uploads[attachment.id]?.status !== 'ready')
   // Transient error banner (machine notices, image-intake rejections, and
   // prompt failures): the seq keys the Toast so an identical repeated message
@@ -513,6 +513,7 @@ export const InputBar = memo(function InputBar({
         {renderSlot('conversation.input.attachments', {
           attachments,
           canAcceptDrop,
+          canSubmit: !promptDenied && !primaryStops && !primaryDisabled,
           onAddFiles: intakeFiles,
           onRemoveAttachment: (id) => { removeAttachment?.(id) },
           uploads,

@@ -240,8 +240,18 @@ export interface ChatNodeOwnerProps {
 
 /** One attachment in the original user-message display order. */
 export type UserContentAttachment =
-  | { readonly type: 'image'; readonly image: MessageImageSource }
-  | { readonly type: 'file'; readonly file: FileAttachmentRef }
+  ({ readonly type: 'image'; readonly image: MessageImageSource }
+    | { readonly type: 'file'; readonly file: FileAttachmentRef }) & {
+      /** Zero-based original message-content position; absent for source-independent previews. */
+      readonly contentIndex?: number
+    }
+
+/** Ordered user attachments offered to an optional message-source presenter. */
+export interface UserAttachmentsOwnerProps extends Pick<ChatNodeOwnerProps, 'loadImage'> {
+  readonly attachments: readonly UserContentAttachment[]
+  /** Durable message source, absent for previews and source-independent Factory calls. */
+  readonly source?: unknown
+}
 
 /** Prepared user contents without row identity, admission state, time, or actions. */
 export interface UserContentData {
@@ -257,6 +267,8 @@ export interface UserContentData {
 export interface UserContentInput extends Pick<ChatNodeOwnerProps, 'loadImage'>,
   Pick<UserTextInput, 'interactive' | 'ellipsis'> {
   readonly content: UserContentData
+  /** Durable message source offered unchanged to the attachment presenter. */
+  readonly source?: unknown
   /** Transform inputs passed unchanged to UserText, separate from summary and rendering props. */
   readonly facts: Readonly<Partial<UserTextFacts>>
 }
@@ -402,6 +414,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       props: UserContentInput
       locale: 'chat'
+      children: { 'conversation.chat.user.attachments': { kind: 'chain'; scope: 'session' } }
+    }
+    /** Default ordered image and file presentation, reusable for a material subset. */
+    'conversation.chat.user.attachments.default': {
+      scope: 'session'
+      props: UserAttachmentsOwnerProps
+      locale: 'chat'
       children: { 'conversation.chat.user.images': { kind: 'single'; scope: 'session' } }
     }
     /** Session-independent reasoning Markdown with Chat labels and compact typography. */
@@ -448,6 +467,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: UserBeforeOwnerProps
     }
+    /** Optional source-specific attachment presentation; unmatched messages use the default Factory. */
+    'conversation.chat.user.attachments': { kind: 'chain'; scope: 'session'; owner: UserAttachmentsOwnerProps }
     /**
      * Renderer for one consecutive group of durable message images. The owner
      * supplies image references, an authorized loader, and alignment. A

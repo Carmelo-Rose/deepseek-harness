@@ -35,8 +35,25 @@ const source: z.ZodType<ComplianceSource> = z.discriminatedUnion('kind', [
 export const complianceStartSchema: z.ZodType<ComplianceStartRequest> = z.object({
   source, partOverrides: z.array(z.object({ relativePath: z.string().min(1), part }).strict()).optional(),
   userText: z.string().optional(),
+  folderOrigins: z.array(z.object({ name: z.string().trim().min(1), paths: z.array(z.string().min(1)).min(1) }).strict()).min(1).optional(),
 }).strict().refine(value => value.source.kind !== 'report' || value.partOverrides === undefined,
-  'An existing report retains its saved material sections')
+  'An existing report retains its saved material sections').superRefine((value, context) => {
+  if (value.folderOrigins === undefined) return
+  if (value.source.kind !== 'materials') {
+    context.addIssue({ code: 'custom', path: ['folderOrigins'], message: 'Folder origins require uploaded materials' })
+    return
+  }
+  const paths = new Set(value.source.files.map(file => file.relativePath))
+  const assigned = new Set<string>()
+  for (const [index, folder] of value.folderOrigins.entries()) {
+    for (const path of folder.paths) {
+      if (!paths.has(path) || assigned.has(path)) {
+        context.addIssue({ code: 'custom', path: ['folderOrigins', index, 'paths'], message: 'Each folder material must name one distinct uploaded path' })
+      }
+      assigned.add(path)
+    }
+  }
+})
 /** Report selectors never accept tenant or Host filesystem identities. */
 export const complianceQuerySchema = z.object({
   reportId: z.uuid().transform(value => value as ComplianceReportId),

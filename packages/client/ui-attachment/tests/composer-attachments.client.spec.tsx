@@ -5,8 +5,8 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type {
   ComposerAttachment, ComposerAttachmentsOwnerProps, ComposerAttachmentsProps,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ComponentProps } from 'react'
-import { ComposerAttachments } from '../src/client/ComposerAttachments.tsx'
+import type { ComponentProps, ReactNode } from 'react'
+import { ComposerAttachments, ComposerAttachmentRail } from '../src/client/ComposerAttachments.tsx'
 
 type Props = ComponentProps<typeof ComposerAttachments>
 
@@ -79,14 +79,18 @@ function fileDraft(id: string, name = `${id}.pdf`): ComposerAttachment {
 
 function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): Props {
   return {
+    sessionId: undefined,
     attachments: [],
     canAcceptDrop: true,
+    canSubmit: true,
     onAddFiles: () => {},
     onRemoveAttachment: () => {},
     uploads: {},
     onRetryFile: () => {},
     usePresentation: ((select: (presentation: { kind: string }) => unknown) => select({ kind: 'rail' })),
     renderSlot: () => null,
+    renderSlotChain: (_name: string, _owner: ComposerAttachmentsOwnerProps, options: { fallback: ReactNode }) => options.fallback,
+    renderFactorySlot: (_name: string, owner: ComposerAttachmentsOwnerProps) => <ComposerAttachmentRail {...owner} t={t} />,
     uploadFailureText: (reason: string) => `refused:${reason}`,
     t,
     ...overrides,
@@ -95,6 +99,37 @@ function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): Props {
 }
 
 describe('ComposerAttachments', () => {
+  it('elects a mode presentation while keeping one document drop handler', () => {
+    const onAddFiles = vi.fn()
+    const original = attachment('folder-image')
+    const presentation = vi.fn((_name: string, owner: ComposerAttachmentsOwnerProps) =>
+      <div data-testid="folder-presentation">{owner.attachments.length}</div>)
+    const view = render(<ComposerAttachments {...props({ attachments: [original], onAddFiles, canSubmit: false })}
+      renderSlotChain={presentation as Props['renderSlotChain']} />)
+    expect(view.getByTestId('folder-presentation').textContent).toBe('1')
+    expect(view.queryByRole('group', { name: '待发送附件' })).toBeNull()
+    expect(presentation.mock.calls.at(-1)?.[1].canSubmit).toBe(false)
+    const dataTransfer = { types: ['Files'], files: [original.file], items: [], dropEffect: 'none' }
+    fireEvent.drop(document.body, { dataTransfer })
+    expect(onAddFiles).toHaveBeenCalledTimes(1)
+    view.unmount()
+    fireEvent.drop(document.body, { dataTransfer })
+    expect(onAddFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('retains structured Image2 presentation ahead of the generic chain', () => {
+    const input = props({ attachments: [attachment('subject')], canSubmit: false })
+    const chain = vi.fn()
+    const structured = vi.fn(() => <div data-testid="structured">slots</div>)
+    const view = render(<ComposerAttachments {...input}
+      usePresentation={(() => true) as Props['usePresentation']}
+      renderSlot={structured as Props['renderSlot']} renderSlotChain={chain as Props['renderSlotChain']} />)
+    expect(view.getByTestId('structured').textContent).toBe('slots')
+    expect(chain).not.toHaveBeenCalled()
+    expect(structured).toHaveBeenCalledWith('conversation.input.attachments.structured',
+      expect.objectContaining({ canSubmit: false }))
+  })
+
   it('accepts file drops anywhere on the document and keeps non-file drags native', () => {
     const onAddFiles = vi.fn()
     const view = render(<ComposerAttachments {...props({

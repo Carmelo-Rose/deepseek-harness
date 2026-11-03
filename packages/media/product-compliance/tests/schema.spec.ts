@@ -2,6 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { complianceAssetSchema, complianceQuerySchema, complianceReportSchema, complianceStartSchema } from '../src/schema.ts'
 
 describe('compliance wire and durable parsing', () => {
+  it('keeps folder origins separate from product assignments and accepts loose materials outside folders', () => {
+    const source = { kind: 'materials', grouping: 'single', files: [
+      { receiptId: 'first', relativePath: '商品/主图/a.png' }, { receiptId: 'loose', relativePath: 'copy.txt' },
+    ], groups: [{ name: 'Edited product', paths: ['商品/主图/a.png', 'copy.txt'] }] }
+    const folderOrigins = [{ name: '商品', paths: ['商品/主图/a.png'] }]
+    expect(complianceStartSchema.parse({ source, folderOrigins })).toEqual({ source, folderOrigins })
+    for (const invalidOrigins of [[], [{ name: '', paths: ['商品/主图/a.png'] }], [{ name: '商品', paths: [] }],
+      [{ name: '商品', paths: ['missing.png'] }], [{ name: '商品', paths: ['商品/主图/a.png', '商品/主图/a.png'] }],
+      [{ name: '商品', paths: ['商品/主图/a.png'] }, { name: '其他', paths: ['商品/主图/a.png'] }]]) {
+      expect(complianceStartSchema.safeParse({ source, folderOrigins: invalidOrigins }).success).toBe(false)
+    }
+    expect(complianceStartSchema.safeParse({ source: { kind: 'links', urls: ['https://example.com'] }, folderOrigins }).success).toBe(false)
+  })
+
   it('accepts an exact report source without accepting material or grouping overrides', () => {
     const source = { kind: 'report', reportId: '07e95adc-6199-4ff8-8548-690058d7515f' }
     expect(complianceStartSchema.parse({ source }).source).toEqual(source)

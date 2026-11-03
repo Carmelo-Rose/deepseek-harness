@@ -81,6 +81,23 @@ describe('direct input routing', () => {
 })
 
 describe('direct compliance submission', () => {
+  it('submits manual folder originals through cached file receipts with their folder origins', async () => {
+    const attachment = { ...fileAttachment(FIRST, nested('original bytes', 'main.png', '商品A/主图/main.png')), uploadPolicy: 'manual' as const }
+    const { actions, api } = harness({ resolveAttachments: () => [attachment],
+      serializeAttachments: vi.fn(async () => ({ attachments: [{ type: 'file' as const, receiptId: 'original' as FileUploadReceiptId }] })),
+    })
+    const materials = complianceMaterials([attachment])
+    await expect(submitCompliance(send('', [FIRST]), actions, {
+      materials, groups: [{ name: '商品A', paths: ['商品A/主图/main.png'] }],
+    })).resolves.toEqual({ kind: 'success' })
+    expect(api.upload).not.toHaveBeenCalled()
+    expect(api.start).toHaveBeenCalledWith(SESSION, {
+      userText: '', folderOrigins: [{ name: '商品A', paths: ['商品A/主图/main.png'] }],
+      source: { kind: 'materials', grouping: 'single', files: [{ receiptId: 'original', relativePath: '商品A/主图/main.png' }],
+        groups: [{ name: '商品A', paths: ['商品A/主图/main.png'] }] },
+    }, expect.any(AbortSignal))
+  })
+
   it('submits reviewed product groups over the exact uploaded paths without duplicating copied text', async () => {
     const attachments = [fileAttachment(FIRST, new File(['a'], 'a.zip')), fileAttachment(SECOND, new File(['b'], 'b.txt'))]
     const { actions, api } = harness({ resolveAttachments: () => attachments,
@@ -128,7 +145,7 @@ describe('direct compliance submission', () => {
     await expect(submitCompliance(send(`${COMPLIANCE_USER_PROMPT_PREFIX}\n${copy}`, [FIRST, SECOND]), actions))
       .resolves.toEqual({ kind: 'success' })
 
-    expect(serializeAttachments).toHaveBeenCalledWith([SECOND])
+    expect(serializeAttachments).toHaveBeenCalledWith([SECOND], expect.any(AbortSignal))
     expect(api.upload).toHaveBeenCalledWith(SESSION, image.file, '商品A/主图/main.png', expect.any(AbortSignal))
     expect(api.start).toHaveBeenCalledWith(SESSION, { source: {
       kind: 'materials', grouping: 'single', text: copy,

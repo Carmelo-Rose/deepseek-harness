@@ -37,6 +37,7 @@ import type {
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
   ComplianceProductId, CompliancePublished, CompliancePublishedFinding, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
   ComplianceReportRequest, ComplianceResumeRequest, ComplianceStarted, ComplianceStartRequest, ComplianceMaterialGroup,
+  ComplianceSubmittedFolder,
 } from './types.ts'
 
 export { Config } from './config.ts'
@@ -461,10 +462,11 @@ export class ProductCompliance extends TypertRemoteService {
       signal.throwIfAborted()
       let message: UserMessage | undefined
       if (parsed.userText !== undefined) {
-        const content = await this.submittedContent(agent, parsed.source, parsed.userText, products, signal)
+        const { content, folders } = await this.submittedContent(agent, { ...parsed, userText: parsed.userText }, products, signal)
         const principal = principalOf(this.ctx.invocation)
         message = createUserMessage({ content, source: {
           kind: 'user', toolFeature: 'product-compliance', ...(principal === undefined ? {} : { principal }),
+          ...(folders === undefined ? {} : { folders }),
         } })
       }
       const now = Date.now()
@@ -895,11 +897,13 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   private async submittedContent(
-    agent: Agent, source: ComplianceStartRequest['source'], text: string,
+    agent: Agent, request: ComplianceStartRequest & { readonly userText: string },
     products: readonly ComplianceProduct[], signal: AbortSignal,
-  ): Promise<AdmittedPromptContentPart[]> {
-    const content: AdmittedPromptContentPart[] = [{ type: 'text', text }]
-    if (source.kind !== 'materials') return content
+  ): Promise<{ content: AdmittedPromptContentPart[]; folders?: readonly ComplianceSubmittedFolder[] }> {
+    const { source, folderOrigins } = request
+    const content: AdmittedPromptContentPart[] = [{ type: 'text', text: request.userText }]
+    if (source.kind !== 'materials') return { content }
+    const submitted = new Map<string, { readonly contentIndex: number; readonly attachmentId: AttachmentId; readonly bytes: number }>()
     const assets = new Map(products.flatMap(product => product.assets).map(asset => [asset.relativePath, asset]))
     for (const upload of source.files) {
       signal.throwIfAborted()
@@ -915,13 +919,29 @@ export class ProductCompliance extends TypertRemoteService {
         catch (error) {
           if (!isImageAdmissionError(error)) throw error
           // Chat preview limits must not reject material accepted by inspection.
+          submitted.set(upload.relativePath, { contentIndex: content.length, attachmentId: file.attachmentId, bytes: file.bytes })
           content.push({ type: 'file', attachment: file })
           continue
         }
+        submitted.set(upload.relativePath, { contentIndex: content.length, attachmentId: attachment.attachmentId, bytes: file.bytes })
         content.push({ type: 'image', attachment })
-      } else content.push({ type: 'file', attachment: file })
+      } else {
+        submitted.set(upload.relativePath, { contentIndex: content.length, attachmentId: file.attachmentId, bytes: file.bytes })
+        content.push({ type: 'file', attachment: file })
+      }
     }
-    return content
+    if (folderOrigins === undefined) return { content }
+    const folders = folderOrigins.map((folder) => {
+      let bytes = 0
+      const materials = folder.paths.map((relativePath) => {
+        const material = submitted.get(relativePath)
+        if (material === undefined) throw invalid('A folder material is not present in the submitted message')
+        bytes += material.bytes
+        return { relativePath, contentIndex: material.contentIndex, attachmentId: material.attachmentId }
+      })
+      return { name: folder.name, bytes, materials }
+    })
+    return { content, folders }
   }
 
   private async sessionFiles(session: Session, ids: readonly AttachmentId[], signal: AbortSignal): Promise<ComplianceMaterialFile[]> {

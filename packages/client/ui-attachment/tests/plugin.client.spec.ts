@@ -61,6 +61,9 @@ describe('attachment plugin', () => {
     })
     expect(typeof registerFactory.mock.calls[0]?.[0].inject).toBe('function')
     expect(registerFactory.mock.calls[0]?.[1]).toBe(MessageImagesContent)
+    expect(registerFactory.mock.calls[1]?.[0]).toMatchObject({
+      name: 'conversation.attachments.rail', scope: 'session-maybe', locale: 'conversation',
+    })
     expect(ctx.slots.snapshot('factory:conversation.images.content')).toHaveLength(1)
     expect(ctx.slots.entries('conversation.input.attachments')).toMatchObject([{
       locale: 'conversation', component: ComposerAttachments,
@@ -72,6 +75,7 @@ describe('attachment plugin', () => {
     expect(ctx.slots.entries('conversation.input.attachments')).toHaveLength(0)
     for (const name of IMAGE_SLOTS) expect(ctx.slots.entries(name)).toHaveLength(0)
     expect(ctx.slots.snapshot('factory:conversation.images.content')).toHaveLength(0)
+    expect(ctx.slots.snapshot('factory:conversation.attachments.rail')).toHaveLength(0)
   })
 })
 

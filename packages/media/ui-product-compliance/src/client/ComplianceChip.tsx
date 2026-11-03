@@ -10,10 +10,11 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { complianceDraft, routeComplianceDraft } from './prompt.ts'
-import { suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
+import { isComplianceFolderMaterial, suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
 import { MaterialOrganizer } from './MaterialOrganizer.tsx'
 import { readDroppedFolders } from './drop-folders.ts'
 import type { ComplianceSubmissionOutcome, ComplianceSubmissionProblem } from './submission.ts'
+import type { ComplianceIntakeState } from './intake-state.ts'
 import css from './compliance.module.css'
 
 const TOOL_ID = 'product-compliance'
@@ -29,7 +30,9 @@ export interface ComplianceChipInjected {
   readonly materials: (ids: readonly DraftAttachmentId[]) => readonly ComplianceMaterial[]
   readonly createDrafts: (files: readonly File[]) => readonly DraftAttachmentId[]
   readonly releaseDrafts: (ids: readonly DraftAttachmentId[]) => void
-  readonly hooks: { readonly toolFocus: ObservableSnapshot<string | null> }
+  readonly takeReview: () => boolean
+  readonly setUncertain: (uncertain: boolean) => void
+  readonly hooks: { readonly toolFocus: ObservableSnapshot<string | null>; readonly intake: ObservableSnapshot<ComplianceIntakeState> }
 }
 
 /** Framework-owned composer seats plus the compliance actions. */
@@ -43,7 +46,7 @@ export type ComplianceChipProps = PropsRuntime<'conversation.input.left'>
  */
 export function ComplianceChip({
   inputActions, useInput, pickAttachments, setFocus, focusInput, registerSubmitInterceptor,
-  submit, materials, createDrafts, releaseDrafts, useToolFocus, registerActivation, sessionId, t,
+  submit, materials, createDrafts, releaseDrafts, useToolFocus, useIntake, takeReview, setUncertain, registerActivation, sessionId, t,
 }: ComplianceChipProps) {
   const focusedId = useToolFocus(value => value)
   const active = focusedId === TOOL_ID
@@ -52,7 +55,6 @@ export function ComplianceChip({
   const current = useRef({ active })
   current.current = { active }
   const folderInput = useRef<HTMLInputElement | null>(null)
-  const [folderIds, setFolderIds] = useState<readonly DraftAttachmentId[]>([])
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [submitProblem, setSubmitProblem] = useState<string | null>(null)
   const [organizer, setOrganizer] = useState<{
@@ -62,7 +64,8 @@ export function ComplianceChip({
     readonly cancel: () => void
   } | null>(null)
   const attempt = useRef<{ abort: () => void } | null>(null)
-  const folderCount = attachmentIds.filter(id => folderIds.includes(id)).length
+  const folderCount = materials(attachmentIds).filter(isComplianceFolderMaterial).length
+  const uncertain = useIntake(state => state.uncertain)
   const draftRoute = routeComplianceDraft(draft, attachmentIds.length > 0)
   const activate = useCallback(() => {
     setSubmitProblem(null)
@@ -72,7 +75,7 @@ export function ComplianceChip({
   }, [draft, focusInput, inputActions, setFocus])
 
   const chooseFolder = useCallback((files: readonly File[], picked = false): void => {
-    if (files.length === 0) return
+    if (!current.current.active || files.length === 0) return
     setFolderProblem(null)
     const selected = files.filter(file => (!picked && !file.webkitRelativePath) || /\.(?:jpe?g|png|webp)$/i.test(file.name))
     if (selected.length === 0) {
@@ -86,7 +89,6 @@ export function ComplianceChip({
         setFolderProblem(t('submit.attachmentsBusy'))
         return
       }
-      setFolderIds(previous => [...previous, ...ids])
     } catch (error: unknown) {
       void error
       setFolderProblem(t('fileReadFailed'))
@@ -127,6 +129,11 @@ export function ComplianceChip({
         ? { kind: 'error', text: t('submit.modeChanged') } : null
     }
     if (attempt.current !== null) return { kind: 'error', text: t('submit.attachmentsBusy') }
+    if (uncertain) {
+      setSubmitProblem(t('submit.unknownOutcome'))
+      return { kind: 'error' }
+    }
+    const review = takeReview()
     setSubmitProblem(null)
     const controller = new AbortController()
     const captured = { ...request, signal: AbortSignal.any([request.signal, controller.signal]) }
@@ -146,7 +153,11 @@ export function ComplianceChip({
       if (route.kind === 'materials' && request.attachmentIds.length > 0) {
         const capturedMaterials = materials(request.attachmentIds)
         if (capturedMaterials.length !== request.attachmentIds.length) outcome = { kind: 'error', text: t('uploadFailed') }
-        else outcome = await new Promise<ComplianceSubmissionOutcome>((resolve) => {
+        else if (!review && capturedMaterials.every(isComplianceFolderMaterial)) {
+          outcome = await submit(captured, {
+            materials: capturedMaterials, groups: suggestedComplianceGroups(capturedMaterials, route.text, t('organizer.textProduct')),
+          })
+        } else outcome = await new Promise<ComplianceSubmissionOutcome>((resolve) => {
           settle = resolve
           setOrganizer({ materials: capturedMaterials, text: route.text, cancel,
             start: async (selection) => {
@@ -155,8 +166,11 @@ export function ComplianceChip({
               try { result = await submit(captured, selection) }
               catch (error: unknown) { void error; result = { kind: 'error', text: t('operationFailed') } }
               finally { submitting = false }
+              if (result.kind === 'error' && result.uncertain === true) setUncertain(true)
               if (controller.signal.aborted) { resolve(result); return undefined }
-              if (result.kind === 'error') return { text: result.text ?? t('operationFailed'), uncertain: result.uncertain === true }
+              if (result.kind === 'error') {
+                return { text: result.text ?? t('operationFailed'), uncertain: result.uncertain === true }
+              }
               setOrganizer(null)
               resolve(result)
               return undefined
@@ -171,18 +185,17 @@ export function ComplianceChip({
       request.signal.removeEventListener('abort', onAbort)
       attempt.current = null
     }
+    if (outcome.kind === 'error' && outcome.uncertain === true) setUncertain(true)
     if (controller.signal.aborted) return outcome.kind === 'success' || outcome.uncertain === true ? outcome : { kind: 'error' }
     if (outcome.kind === 'error') {
       setSubmitProblem(outcome.text ?? t('operationFailed'))
       return { kind: 'error' }
     }
-    const sent = new Set(request.attachmentIds)
-    setFolderIds(ids => ids.filter(id => !sent.has(id)))
     setFolderProblem(null)
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- the ref can change while submit awaits
     if (current.current.active) setFocus(null)
     return outcome
-  }), [materials, registerSubmitInterceptor, setFocus, submit, t])
+  }), [materials, registerSubmitInterceptor, setFocus, setUncertain, submit, t, takeReview, uncertain])
 
   if (focusedId !== null && !active) return null
 

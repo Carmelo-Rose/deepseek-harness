@@ -33,6 +33,7 @@ import { ChatView } from './chat/ChatView.tsx'
 import { ChatFlow } from './chat/ChatFlow.tsx'
 import { registerChatNodeRenderers } from './chat/register-node-renderers.ts'
 import { UserContent } from './chat/UserContent.tsx'
+import { UserAttachments } from './chat/UserAttachments.tsx'
 import { ActivityPill, UsagePill } from './chat/StatsPills.tsx'
 import { registerConversationNodes } from './conversation-nodes/register.ts'
 import { QuotaNoticeHost } from './chat/QuotaNoticeHost.tsx'
@@ -173,8 +174,12 @@ export function apply(ctx: Context): void {
   registerChatNodeRenderers(ctx, performanceUsage, presentation)
   ctx.slots.registerFactory({
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
-    children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
+    children: { 'conversation.chat.user.attachments': { kind: 'chain', scope: 'session' } },
   }, UserContent)
+  ctx.slots.registerFactory({
+    name: 'conversation.chat.user.attachments.default', scope: 'session', locale: NS,
+    children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
+  }, UserAttachments)
 
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item',
