@@ -3214,6 +3214,8 @@ export interface Config {
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
   visionDisableThinking: boolean
+  /** Sampling temperature from 0 to 2 sent with every recognition, review, and assessment request; 0 minimizes variation between repeated inspections of the same material. */
+  visionTemperature: number
   /** Maximum products inspected concurrently within one report. */
   productConcurrency: number
   /** Maximum image recognitions running concurrently across one report. */
@@ -5121,7 +5123,7 @@ export interface Config {
 ```ts config-catalog
 /** Complete model-facing output budget. */
 export interface Config {
-  /** Maximum UTF-8 bytes in the complete report projection, including omission metadata. */
+  /** Maximum UTF-8 bytes in a complete report or discovery projection, including omission metadata. */
   maxReportBytes: number
 }
 ```

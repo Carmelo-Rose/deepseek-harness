@@ -75,6 +75,16 @@ describe('compliance deployment configuration', () => {
     expect(config.visionDisableThinking).toBe(false)
   })
 
+  it('defaults model sampling to temperature 0 and rejects values outside the provider range', async () => {
+    expect(Config().visionTemperature).toBe(0)
+    expect((await Config['~standard'].validate({ visionTemperature: 2.5 })).issues).toBeDefined()
+    for (const value of [-0.1, 2.1, NaN, Infinity]) {
+      const config = Config()
+      config.visionTemperature = value
+      expect(() => validateConfig(config)).toThrow('visionTemperature')
+    }
+  })
+
   it.each([0, -1, 1.5, 17, Infinity])('rejects invalid concurrency %s', (value) => {
     for (const field of ['productConcurrency', 'imageConcurrency'] as const) {
       const config = Config()

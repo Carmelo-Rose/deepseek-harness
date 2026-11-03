@@ -178,13 +178,41 @@ describe('excluded review checks', () => {
         { kind: 'text', scope: 'product', description: 'やわらかい ｿﾌﾄ', box: { x: 5, y: 5, width: 4, height: 4 } },
       ] },
       { findings: [] },
+      { status: 'confirmed', text: 'やわらかい ｿﾌﾄ' },
     ])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([
         { status: 'issue', evidence: { quote: 'やわらかい ｿﾌﾄ' } },
       ])
-      expect(model.requests).toHaveLength(2)
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { review: { status: 'rejected', text: '图片由AI生成' }, findings: [], retryable: false },
+    { review: { status: 'confirmed', text: '图片由AI生成' }, findings: [], retryable: false },
+    { review: { status: 'uncertain', text: '' }, findings: [], retryable: false },
+    { review: { status: 'confirmed', text: '画像はAI生成' }, findings: [{ status: 'issue', evidence: { quote: '画像はAI生成' } }], retryable: false },
+    { review: new Response('unavailable', { status: 503 }), findings: [{ status: 'unchecked' }], retryable: true },
+  ])('reports image Japanese only after the original confirms kana: $review.status', async ({ review, findings, retryable }) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: '主图/1440.jpg', part: 'main', kind: 'image', file, width: 10, height: 10 }] }
+    const box = { x: 5, y: 7, width: 4, height: 2 }
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: 'text', scope: 'product', description: '右下角半透明水印日文“画像はAI生成”', box }] },
+      { findings: [] },
+      review,
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject(findings)
+      expect(result.retryable).toBe(retryable)
+      expect(inputs.at(-1)?.system).toContain('不把中文转写成日文')
+      expect(inputs.at(-1)?.images.map(image => image.box)).toEqual([{ x: 0, y: 0, width: 10, height: 10 }, { x: 3, y: 6, width: 7, height: 4 }])
     } finally { await model.close() }
   })
 
@@ -519,7 +547,7 @@ describe('compliance detector', () => {
       { kind: 'logo', scope: 'shop', description: 'MINISO' },
       { kind: 'layout', scope: 'uncertain', description: '围巾商品展示' },
       { kind: 'text', scope: 'platform', description: 'ソフト' },
-    ] }, { findings: [] }])
+    ] }, { findings: [] }, { status: 'confirmed', text: 'ソフト' }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.recognition?.[0]?.observations.every(item => item.scope === 'product')).toBe(true)
@@ -874,6 +902,22 @@ describe('compliance detector', () => {
       const request = JSON.parse(model.requests[0] ?? '{}') as { thinking?: unknown }
       expect(input?.thinking).toEqual({ type: 'disabled' })
       expect(request.thinking).toEqual(input?.thinking)
+    } finally { await model.close() }
+  })
+
+  it('sends and records the configured sampling temperature only when one is set', async () => {
+    const model = await modelFixture([{ findings: [] }, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const settings = options(model.url)
+      const record = async (input: ComplianceModelInput): Promise<void> => { inputs.push(input) }
+      await inspectProduct(textProduct(), { ...settings, model: { ...settings.model, temperature: 0 }, beforeModel: record })
+      await inspectProduct(textProduct(), { ...settings, beforeModel: record })
+      const [configured, unset] = model.requests.map(raw => JSON.parse(raw) as { temperature?: number })
+      expect(inputs[0]?.model.temperature).toBe(0)
+      expect(configured?.temperature).toBe(0)
+      expect(inputs[1]?.model).not.toHaveProperty('temperature')
+      expect(unset).not.toHaveProperty('temperature')
     } finally { await model.close() }
   })
 
@@ -1755,7 +1799,7 @@ describe('compliance detector', () => {
     ], aiWatermark: { status: 'missing', scope: 'product' } }, { findings: [
       { ...finding('functional-claim', '「软糯感」面料 TWEED'), assetId: 'image' },
       { ...finding('japanese', 'ツイード'), assetId: 'image' },
-    ] }])
+    ] }, ...['ツイード', 'ユニクロ', 'ｿﾌﾄ'].map(text => ({ status: 'confirmed', text }))])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.some(item => item.ruleId === 'person-ai-watermark' || item.ruleId === 'functional-claim')).toBe(false)
@@ -2492,6 +2536,8 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       { ...finding('logo-consistency', description, 'suspected'), assetId: 'image', box, summary: 'Logo含笑脸且与SKU款不一致' },
       ...(part === 'main' ? [{ ...finding('logo-presence-position', description, 'suspected'), assetId: 'image', box,
         summary: '主图Logo非标准购物袋样式待核' }] : []),
+      { ...finding('other-brand', description, 'suspected'), assetId: 'image', box, summary: 'Logo文字含他牌SOU' },
+      { ...finding('ip-brand-placement', description, 'suspected'), assetId: 'image', box, summary: 'Logo文字为第三方IP SOU' },
     ]
     const model = await modelFixture([{ text: '', observations: [{ kind, scope: 'product', description, box }] }, { findings: candidates }])
     try {
@@ -2956,13 +3002,13 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     const model = await modelFixture([{ text: 'ソフト', observations: [
       { kind, scope: 'product', description: 'MINISO购物袋，旁侧文字“ソフト”', box },
       { kind: 'text', scope: 'product', description: quote, box: outside },
-    ] }, { findings: [] }])
+    ] }, { findings: [] }, { status: 'confirmed', text: quote }])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([
         { status: 'issue', evidence: { assetId: 'image', quote, box: outside } },
       ])
-      expect(model.requests).toHaveLength(2)
+      expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
   })
 
@@ -2974,11 +3020,11 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     const model = await modelFixture([{ text: 'MINISO ソフト', observations: [
       { kind: 'brand', scope: 'product', description: '红色购物袋Logo及文字“MINISO ソフト”', box },
       { kind: 'text', scope: 'product', description: quote, box: outside },
-    ] }, { findings: [] }])
+    ] }, { findings: [] }, { status: 'confirmed', text: quote }])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([{ status: 'issue', evidence: { quote, box: outside } }])
-      expect(model.requests).toHaveLength(2)
+      expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
   })
 
@@ -3020,13 +3066,13 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     const model = await modelFixture([{ text: 'ソフト', observations: [
       { kind: source.kind, scope: 'product', description: source.description, box: source.box },
       { kind: 'text', scope: 'product', description: 'ソフト', box: outside },
-    ] }, { findings: [] }])
+    ] }, { findings: [] }, { status: 'confirmed', text: 'ソフト' }])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([
         { status: 'issue', evidence: { assetId: 'image', quote: 'ソフト', box: outside } },
       ])
-      expect(model.requests).toHaveLength(2)
+      expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
   })
 })

@@ -82,6 +82,20 @@ describe('master workbook product matching', () => {
     expect(result.composition.status).toBe('match')
   })
 
+  it('treats label names of the same fibre as one fibre without hiding a different percentage', () => {
+    for (const [record, page, status] of [
+      ['100%绵羊毛', '100%羊毛', 'match'],
+      ['31.4%聚酯纤维29.5%腈纶27.3%锦纶11.8%莱赛尔', '31.4%聚酯纤维29.5%腈纶27.3%锦纶11.8%莱赛尔纤维', 'match'],
+      ['60%粘纤40%聚酯纤维', '60%粘胶纤维40%聚酯纤维', 'match'],
+      ['100%绵羊毛', '90%羊毛10%锦纶', 'mismatch'],
+    ] as const) {
+      const result = matchMasterProduct([{ ...one, composition: record }], input(['12345678'], [page]))
+      expect(result.status).toBe('matched')
+      if (result.status !== 'matched') continue
+      expect(result.composition.status).toBe(status)
+    }
+  })
+
   it('does not infer unsupported composition equivalence or incomplete data', () => {
     for (const [record, page] of [['/', '100%棉'], ['', '100%棉'], ['55cm-60cm，100%棉', '100%棉'], ['100%涤纶', '100%聚酯纤维'], ['100%棉', '棉']] as const) {
       const result = matchMasterProduct([{ ...one, composition: record }], input(['12345678'], [page]))
