@@ -1135,7 +1135,8 @@ export class ProductCompliance extends TypertRemoteService {
         const detectorOptions: ComplianceDetectorOptions = {
           io: this.io(), limits: this.settings.limits, signal, cache,
           logoComparison: { settings: this.settings.logoComparison, references: this.logoReferences,
-            sizeToleranceRatio: this.settings.logoSizeToleranceRatio, claimPaddingPixels: this.settings.logoClaimPaddingPixels },
+            sizeToleranceRatio: this.settings.logoSizeToleranceRatio, claimPaddingPixels: this.settings.logoClaimPaddingPixels,
+            placements: this.settings.logoPlacements, placementTolerancePixels: this.settings.logoPlacementTolerancePixels },
           imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
           model: { baseUrl: managed ? QIANWEN_BASE_URL : this.settings.visionBaseUrl, apiKey,
             model: managed ? report.model.slice('qianwen/'.length) : this.settings.visionModel,

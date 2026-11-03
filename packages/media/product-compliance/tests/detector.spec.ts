@@ -1367,14 +1367,19 @@ describe('compliance detector', () => {
   })
 
   it.each([
-    { text: '红色建筑立面白色文字：MINISO Global Flagship Store', retained: false },
-    { text: 'Disney 联名 MINISO', retained: true },
-  ])('does not treat a storefront as product IP placement', async ({ text, retained }) => {
+    { text: '红色建筑立面白色文字：MINISO Global Flagship Store', subject: 'MINISO', retained: false },
+    { text: 'Disney 联名 MINISO', subject: undefined, retained: false },
+    { text: 'MINI / SOU・SOU', subject: 'SOU', retained: false },
+    { text: 'Disney 联名 MINISO', subject: 'Disney', retained: true },
+  ])('requires a named third-party IP other than the house mark for IP placement: $subject', async ({ text, subject, retained }) => {
     const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
-    const model = await modelFixture([{ findings: [finding('ip-brand-placement', text, 'needs-evidence')] }])
+    const model = await modelFixture([{ findings: [{ ...finding('ip-brand-placement', text, 'needs-evidence'),
+      ...(subject === undefined ? {} : { authorization: { kind: 'ip', subject, quote: text } }) }] }])
     try {
       const result = await inspectProduct(product, options(model.url))
-      expect(result.findings.some(item => item.ruleId === 'ip-brand-placement')).toBe(retained)
+      const found = result.findings.filter(item => item.ruleId === 'ip-brand-placement')
+      expect(found.length > 0).toBe(retained)
+      if (retained) expect(found[0]?.summary).toBe('“Disney”是第三方IP商品时，主图和详情页不能出现名创信息')
     } finally { await model.close() }
   })
 
@@ -2532,8 +2537,8 @@ describe('paired Logo comparisons', () => {
 
 describe('approved Logo regions', { timeout: 30_000 }, () => {
   const settings: LogoMatchSettings = {
-    sampleWidth: 128, colorTolerance: 0.16, pixelThreshold: 0.1, maxDifferenceRatio: 0.025,
-    localWindowSize: 16, maxLocalDifferenceRatio: 0.15, searchPaddingRatio: 0.5,
+    sampleWidth: 128, colorTolerance: 0.16, maxForegroundColorDistance: 0.04, minPartHeightRatio: 0.5, pixelThreshold: 0.1,
+    maxDifferenceRatio: 0.025, localWindowSize: 16, maxLocalDifferenceRatio: 0.15, searchPaddingRatio: 0.5,
     minSourceWidth: 32, maxAspectRatioError: 0.08, maxSearchPixels: 500_000, alignmentSearchPixels: 2, minRegionOverlapRatio: 0.6,
   }
   const cases = [
@@ -3106,6 +3111,78 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
         { status: 'issue', evidence: { assetId: 'image', quote: 'ソフト', box: outside } },
       ])
       expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+})
+
+describe('standard wordmark measurements', { timeout: 30_000 }, () => {
+  const settings: LogoMatchSettings = {
+    sampleWidth: 128, colorTolerance: 0.16, maxForegroundColorDistance: 0.04, minPartHeightRatio: 0.5, pixelThreshold: 0.1,
+    maxDifferenceRatio: 0.025, localWindowSize: 16, maxLocalDifferenceRatio: 0.15, searchPaddingRatio: 0.5,
+    minSourceWidth: 32, maxAspectRatioError: 0.08, maxSearchPixels: 500_000, alignmentSearchPixels: 2, minRegionOverlapRatio: 0.6,
+  }
+  const standard = { width: 1440, height: 1440, box: { x: 55, y: 58, width: 317, height: 71 } }
+
+  async function wordmark(width: number, color: readonly [number, number, number]): Promise<Buffer> {
+    const { data, info } = await sharp(await readFile(new URL('./fixtures/logo/wordmark.png', import.meta.url)))
+      .resize({ width }).raw().toBuffer({ resolveWithObject: true })
+    for (let offset = 0; offset < data.length; offset += 4) data.set(color, offset)
+    return await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()
+  }
+
+  it.each([
+    { name: 'the standard 800×800 placement', left: 31, top: 32, width: 176, color: [226, 0, 26] as const, expected: [] },
+    { name: 'a moved Logo', left: 80, top: 60, width: 176, color: [226, 0, 26] as const,
+      expected: [{ ruleId: 'logo-presence-position', summary: /^Logo左上角在\(\d+, \d+\)，800×800主图的标准位置是\(31, 32\)$/u }] },
+    { name: 'an enlarged Logo', left: 31, top: 32, width: 240, color: [226, 0, 26] as const,
+      expected: [{ ruleId: 'logo-consistency', summary: /^Logo大小是\d+×\d+像素，800×800主图的标准是176×39像素$/u }] },
+    { name: 'an off-standard red', left: 31, top: 32, width: 176, color: [241, 37, 53] as const,
+      expected: [{ ruleId: 'logo-consistency', summary: /^Logo颜色是RGB\(24\d,3\d,5\d\)，标准色是RGB\(226,0,26\)$/u }] },
+  ])('measures $name on a main image scaled from the 1440×1440 standard', async ({ left, top, width, color, expected }) => {
+    const io = memoryIo()
+    const image = await sharp({ create: { width: 800, height: 800, channels: 3, background: '#ffffff' } })
+      .composite([{ input: await wordmark(width, color), left, top }]).jpeg({ quality: 90 }).toBuffer()
+    const file = await io.saveFile(image, 'main.jpg')
+    const product: ComplianceProduct = { ...textProduct(), assets: [
+      { id: 'image' as ComplianceAssetId, relativePath: 'main/1.jpg', part: 'main', kind: 'image', file, width: 800, height: 800 },
+    ] }
+    const referenceFile = await io.saveFile(await wordmark(317, [226, 0, 26]), 'wordmark.png')
+    const template = await prepareLogoReference('miniso-wordmark', await wordmark(317, [226, 0, 26]), settings, limits.maxImagePixels)
+    const box = { x: left - 4, y: top - 4, width: width + 8, height: Math.round(width * 71 / 317) + 8 }
+    const model = await modelFixture([
+      { text: 'MINISO', observations: [{ kind: 'logo', scope: 'product', description: '左上角红色MINISO字母标', box }] },
+      { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 900, tileHeight: 900 },
+        logoComparison: { settings, references: [{ file: referenceFile, template }], sizeToleranceRatio: 0.05, claimPaddingPixels: 8,
+          placements: [standard], placementTolerancePixels: 4 } })
+      expect(result.findings.map(item => ({ ruleId: item.ruleId, summary: item.summary }))).toEqual(expected.map(item => ({
+        ruleId: item.ruleId, summary: expect.stringMatching(item.summary) })))
+      expect(result.findings.every(item => item.status === 'issue' && item.evidence.assetId === 'image')).toBe(true)
+      expect(model.requests).toHaveLength(2)
+    } finally { await model.close() }
+  })
+
+  it('leaves the size and position of a main image whose aspect ratio has no standard to the model', async () => {
+    const io = memoryIo()
+    const image = await sharp({ create: { width: 800, height: 500, channels: 3, background: '#ffffff' } })
+      .composite([{ input: await wordmark(240, [226, 0, 26]), left: 80, top: 60 }]).png().toBuffer()
+    const file = await io.saveFile(image, 'main.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [
+      { id: 'image' as ComplianceAssetId, relativePath: 'main/1.png', part: 'main', kind: 'image', file, width: 800, height: 500 },
+    ] }
+    const template = await prepareLogoReference('miniso-wordmark', await wordmark(317, [226, 0, 26]), settings, limits.maxImagePixels)
+    const model = await modelFixture([
+      { text: 'MINISO', observations: [{ kind: 'logo', scope: 'product', description: '左上角红色MINISO字母标',
+        box: { x: 76, y: 56, width: 248, height: 62 } }] },
+      { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 900, tileHeight: 900 },
+        logoComparison: { settings, references: [{ file: await io.saveFile(await wordmark(317, [226, 0, 26]), 'wordmark.png'), template }],
+          sizeToleranceRatio: 0.05, claimPaddingPixels: 8, placements: [standard], placementTolerancePixels: 4 } })
+      expect(result.findings).toEqual([])
     } finally { await model.close() }
   })
 })

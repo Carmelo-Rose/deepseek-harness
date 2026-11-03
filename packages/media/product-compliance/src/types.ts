@@ -109,7 +109,16 @@ export interface ComplianceAsset {
 /** Finding classification; uncertainty never means a completed clean check. */
 export type ComplianceFindingStatus = 'issue' | 'suspected' | 'needs-evidence' | 'unchecked'
 /** Coordinates on the orientation-corrected original image, in pixels. */
-export interface ComplianceBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+export interface ComplianceBox {
+  /** Left edge. */
+  readonly x: number
+  /** Top edge. */
+  readonly y: number
+  /** Width. */
+  readonly width: number
+  /** Height. */
+  readonly height: number
+}
 /** Recognition evidence admitted separately from shop and platform content. */
 export interface ComplianceRecognition {
   readonly key: string
