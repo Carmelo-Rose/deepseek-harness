@@ -93,7 +93,7 @@ it('records one folder product with its copy and restores collapsed original-ima
   await page.screenshot({ path: join(qaRoot, '04-draft-mobile.png'), fullPage: true })
   await page.setViewportSize({ width: 1280, height: 900 })
   expect(binaryUploads).toEqual([])
-  await composer.getByRole('button', { name: '开始检测', exact: true }).click()
+  await composer.getByRole('button', { name: '发送消息', exact: true }).click()
   try { await expect.poll(() => completed, { timeout: 30_000 }).toBe(true) }
   catch (error) {
     await page.screenshot({ path: join(qaRoot, 'failure.png'), fullPage: true })

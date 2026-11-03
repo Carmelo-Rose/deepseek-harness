@@ -25,7 +25,7 @@ export type FolderAttachmentsProps = PropsRuntime<'conversation.input.attachment
 /**
  * Show deferred folder originals without decoding their previews until expanded.
  * @param props - live attachments, transfer states, input actions, and localized labels.
- * @returns folder cards, optional loose attachments, and inspection controls.
+ * @returns folder cards, optional loose attachments, and a grouping action.
  */
 export function FolderAttachments({
   attachments, uploads, onRemoveAttachment, onAddFiles, canAcceptDrop, canSubmit, onRetryFile, uploadFailureText, dropLimits,
@@ -46,9 +46,6 @@ export function FolderAttachments({
     })}
     <div className={css.actions}>
       <Button size="sm" disabled={busy || uncertain || !canSubmit} onClick={() => { requestReview(); inputActions.submit() }}>{t('folder.adjust')}</Button>
-      <Button size="sm" variant="primary" disabled={busy || uncertain || !canSubmit} onClick={() => { inputActions.submit() }}>
-        {t(busy ? 'toolSubmitting' : 'folder.start')}
-      </Button>
     </div>
     {uncertain && <p className={css.notice} role="alert">{t('submit.unknownOutcome')}</p>}
   </div>
