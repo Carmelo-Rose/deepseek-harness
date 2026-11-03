@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-03-workspace-view-v6-redefault.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-03-workspace-view-v6-redefault.md
+/agent-note-workspace-view-key-bump-re-applies-the-recency-default:
+  en: 582effc414fbdbc7
+  zh: d9230462c79d3630
+/agent-note-workspace-view-key-bump-re-applies-the-recency-default/problem:
+  en: b67c489aac0f5b94
+  zh: aee13c99856fc486
+/agent-note-workspace-view-key-bump-re-applies-the-recency-default/decision:
+  en: b884983dd0e7f1a8
+  zh: 8bc5e0d5a5f6697b
+/agent-note-workspace-view-key-bump-re-applies-the-recency-default/alternatives-considered:
+  en: df11bf7b8aa31c5c
+  zh: cbeec66f988c8cc7
+/agent-note-workspace-view-key-bump-re-applies-the-recency-default/consequences:
+  en: af42c3f40b2ccaaf
+  zh: da7d6cb13b4c516d
