@@ -530,7 +530,8 @@
 }
 
 .root[data-phase='active'] .composerSeat,
-.embeddedBody[data-content-phase='active'] .composerSeat {
+.embeddedBody[data-content-phase='active'] .composerSeat,
+.body[data-content-phase='hero'] > :where(.scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) > .composerSeat {
   position: sticky;
   bottom: 0;
   /* Above markdown CodeBlock sticky banners (z-index 6) so the footer never
@@ -645,12 +646,23 @@
   display: none;
 }
 
-/* Hero: the composer sits inside the session scroll body; center there so
-   the tree seat matches active (sticky footer) without a Root remount. */
-.root[data-phase='hero'] .scrollBody,
-.embeddedBody[data-content-phase='hero'] .scrollBody {
+/* The same composer stays mounted when a local activity fills a blank Session. */
+.body[data-content-phase='hero'] > .scrollBody:not(:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) {
   justify-content: center;
-  overflow-y: auto;
+}
+
+.body[data-content-phase='hero'] > .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden])) {
+  > .composerSeat {
+    margin-block-start: auto;
+  }
+
+  .composerHero {
+    padding-bottom: 8px;
+  }
+
+  :global([data-conversation-hero]) {
+    display: none;
+  }
 }
 
 /* Settling (session replaying, hero/docked unknown): keep the composer seat
