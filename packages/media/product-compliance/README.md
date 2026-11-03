@@ -45,6 +45,7 @@ Mount the service with its [Web overlay](../../../apps/cli/config/examples/produ
 | `visionApiKeyEnv` | `DEEPSEEK_API_KEY` | Credential reference resolved through the configured credential provider, or environment when none is mounted. |
 | `visionDisableThinking` | `false` | Sends `thinking:{type:'disabled'}` so a reasoning model cannot spend the whole answer budget thinking. |
 | `visionTemperature` | `0` | Sampling temperature for every recognition, review and assessment request, from 0 to 2; `0` minimizes variation between repeated inspections of the same material. |
+| `visionRetries` | `1` | Additional attempts for one model call after a timeout, network failure, 429 or 5xx answer; integer from 0 to 5. Each attempt has the full `visionTimeoutMs` and is recorded as its own `productCompliance/model-input`. |
 | `productConcurrency` | `2` | Products inspected concurrently within one report; integer from 1 to 16. |
 | `imageConcurrency` | `4` | Shared image recognition concurrency limit within one report; integer from 1 to 16. |
 | `browserCdpUrl` | omitted | DevTools URL of the one logged-in Chrome shared by every tenant; preferred over a private profile. |

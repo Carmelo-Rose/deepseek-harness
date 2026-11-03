@@ -174,6 +174,8 @@ export interface ComplianceDetectorOptions {
     readonly disableThinking?: boolean | undefined
     /** Sampling temperature sent with every request; omission leaves the provider default. */
     readonly temperature?: number | undefined
+    /** Additional attempts after a timeout, network failure, 429, or 5xx answer; direct callers default to none. */
+    readonly retries?: number | undefined
   }
   readonly cache: Map<string, ComplianceCachedRecognition>
   /** Approved image snapshots and explicit comparison settings; omission disables reference matching. */
@@ -324,15 +326,38 @@ async function boundedResponse(response: Response, maximum: number, signal: Abor
   catch (error) { throw new Error('模型响应编码无效', { cause: error }) }
 }
 
+type CompletionImage = {
+  readonly file: FileAttachmentRef
+  readonly mediaType: string
+  readonly box: ComplianceBox
+  readonly data: Uint8Array
+}
+
+/**
+ * Request one JSON answer, repeating transient request failures up to the configured retry count.
+ * Every attempt records its own model input, so a retried request leaves an unanswered input in the audit trail.
+ * @param phase - recognition or assessment.
+ * @param system - system prompt.
+ * @param userText - user text accompanying the images.
+ * @param images - image tiles with their bytes.
+ * @param options - model settings, retry count, and audit sinks.
+ * @returns the parsed JSON answer of the first successful attempt.
+ */
 async function completion(
   phase: ComplianceModelInput['phase'], system: string, userText: string,
-  images: readonly {
-    readonly file: FileAttachmentRef
-    readonly mediaType: string
-    readonly box: ComplianceBox
-    readonly data: Uint8Array
-  }[],
-  options: ComplianceDetectorOptions,
+  images: readonly CompletionImage[], options: ComplianceDetectorOptions,
+): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await completionAttempt(phase, system, userText, images, options) }
+    catch (error) {
+      if (!(error instanceof ModelRequestError && error.retryable) || attempt >= (options.model.retries ?? 0)) throw error
+    }
+  }
+}
+
+async function completionAttempt(
+  phase: ComplianceModelInput['phase'], system: string, userText: string,
+  images: readonly CompletionImage[], options: ComplianceDetectorOptions,
 ): Promise<unknown> {
   options.signal.throwIfAborted()
   const { baseUrl, model, timeoutMs, maxTokens, disableThinking, temperature } = options.model

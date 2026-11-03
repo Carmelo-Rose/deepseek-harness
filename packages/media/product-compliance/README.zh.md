@@ -45,6 +45,7 @@ kind: "package-reference"
 | `visionApiKeyEnv` | `DEEPSEEK_API_KEY` | 通过凭据服务解析的引用；未挂载凭据服务时读取环境变量。 |
 | `visionDisableThinking` | `false` | 发送 `thinking:{type:'disabled'}`，避免推理模型把全部答复预算用于思考。 |
 | `visionTemperature` | `0` | 每次识别、复核和判断请求使用的采样温度，范围 0–2；`0` 尽量减少同一素材重复检测之间的差异。 |
+| `visionRetries` | `1` | 单次模型调用遇到超时、网络失败、429 或 5xx 后的额外尝试次数；整数范围 0–5。每次尝试都有完整的 `visionTimeoutMs`，并各自记录一条 `productCompliance/model-input`。 |
 | `productConcurrency` | `2` | 同一报告内同时检测的商品数，整数范围 1–16。 |
 | `imageConcurrency` | `4` | 同一报告共用的图片识别并发上限，整数范围 1–16。 |
 | `browserCdpUrl` | 省略 | 各租户共用、已登录 Chrome 的 DevTools 地址；优先于私有配置目录。 |
