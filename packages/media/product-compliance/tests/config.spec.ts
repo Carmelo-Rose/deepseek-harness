@@ -38,6 +38,20 @@ describe('compliance deployment configuration', () => {
     config.logoComparison = { ...config.logoComparison, localWindowSize: config.logoComparison.sampleWidth + 1 }
     expect(() => validateConfig(config)).toThrow('comparison window')
   })
+
+  it('requires Logo placements inside unique image sizes', () => {
+    const placement = { width: 1440, height: 1440, box: { x: 55, y: 58, width: 317, height: 71 } }
+    for (const placements of [[placement, placement], [{ ...placement, box: { ...placement.box, x: 1200 } }], [{ ...placement, width: 0 }]]) {
+      const config = Config()
+      config.logoPlacements = placements
+      expect(() => validateConfig(config)).toThrow('Logo placements')
+    }
+    const config = Config()
+    config.logoPlacements = [placement, { width: 1440, height: 1920, box: placement.box }]
+    expect(() => validateConfig(config)).not.toThrow()
+    config.logoPlacementTolerancePixels = 1.5
+    expect(() => validateConfig(config)).toThrow('Logo placement tolerance')
+  })
   it('bounds preview collection time', () => {
     const config = Config()
     expect(config.pddPreviewTimeoutMs).toBe(300_000)

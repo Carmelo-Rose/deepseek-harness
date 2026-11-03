@@ -3,7 +3,7 @@ import { isIP } from 'node:net'
 import { isAbsolute } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
-import type { ComplianceLimits } from './types.ts'
+import type { ComplianceBox, ComplianceLimits } from './types.ts'
 import type { LogoMatchSettings } from './logo-compare.ts'
 
 /** An operator-approved Logo image kept outside the release directory. */
@@ -12,6 +12,16 @@ export interface ComplianceLogoStandard {
   readonly id: string
   /** Absolute path to the approved image; transparency excludes its surrounding background. */
   readonly path: string
+}
+
+/** The required Logo rectangle on a main image of one pixel size; images of the same aspect ratio use it scaled. */
+export interface ComplianceLogoPlacement {
+  /** Main-image width in pixels. */
+  readonly width: number
+  /** Main-image height in pixels. */
+  readonly height: number
+  /** Logo rectangle in this image size's pixels. */
+  readonly box: ComplianceBox
 }
 
 /** A read-only directory visible under a stable, non-path identifier. */
@@ -34,6 +44,10 @@ export interface Config {
   logoComparison: LogoMatchSettings
   /** Maximum relative width or height difference treated as equal Logo sizing. */
   logoSizeToleranceRatio: number
+  /** Required main-image Logo rectangles; an empty list leaves Logo position and size to the model. */
+  logoPlacements: ComplianceLogoPlacement[]
+  /** Allowed edge offset from a required Logo rectangle, in that placement's pixels and scaled with the image. */
+  logoPlacementTolerancePixels: number
   /** Native-pixel margin for separating text in a verified Logo from neighboring text. */
   logoClaimPaddingPixels: number
   /** Absolute path of the operator-maintained workbook; absence leaves workbook checks incomplete. */
@@ -110,6 +124,8 @@ export const Config: Schema<Config> = z.object({
   logoComparison: z.object({
     sampleWidth: z.number().min(32).max(512).default(128),
     colorTolerance: z.number().min(0).max(1).default(0.16),
+    maxForegroundColorDistance: z.number().min(0).max(1).default(0.04),
+    minPartHeightRatio: z.number().min(0).max(1).default(0.5),
     pixelThreshold: z.number().min(0).max(1).default(0.1),
     maxDifferenceRatio: z.number().min(0).max(1).default(0.025),
     localWindowSize: z.number().min(1).default(16),
@@ -122,6 +138,11 @@ export const Config: Schema<Config> = z.object({
     alignmentSearchPixels: z.number().min(0).max(8).default(2),
   }).default({}),
   logoSizeToleranceRatio: z.number().min(0).max(1).default(0.05),
+  logoPlacements: z.array(z.object({
+    width: z.natural().required(), height: z.natural().required(),
+    box: z.object({ x: z.natural().required(), y: z.natural().required(), width: z.natural().required(), height: z.natural().required() }).required(),
+  })).default([]),
+  logoPlacementTolerancePixels: z.natural().default(4),
   logoClaimPaddingPixels: z.number().min(0).max(32).default(8),
   masterWorkbookPath: z.string(),
   masterSheetName: z.string().default('2026秋冬款'),
@@ -201,7 +222,8 @@ export function validateConfig(config: Config): Config {
   for (const key of ['sampleWidth', 'localWindowSize', 'minSourceWidth', 'maxSearchPixels'] as const) {
     if (!Number.isSafeInteger(comparison[key]) || comparison[key] < 1) throw new Error('product-compliance: Logo comparison sizes must be positive integers')
   }
-  for (const key of ['colorTolerance', 'pixelThreshold', 'maxDifferenceRatio', 'maxLocalDifferenceRatio', 'maxAspectRatioError', 'minRegionOverlapRatio'] as const) {
+  for (const key of ['colorTolerance', 'maxForegroundColorDistance', 'minPartHeightRatio', 'pixelThreshold', 'maxDifferenceRatio',
+    'maxLocalDifferenceRatio', 'maxAspectRatioError', 'minRegionOverlapRatio'] as const) {
     if (!Number.isFinite(comparison[key]) || comparison[key] < 0 || comparison[key] > 1) throw new Error('product-compliance: Logo comparison ratios must be between zero and one')
   }
   if (!Number.isFinite(comparison.searchPaddingRatio) || comparison.searchPaddingRatio < 0 || comparison.searchPaddingRatio > 2
@@ -211,6 +233,18 @@ export function validateConfig(config: Config): Config {
     || !Number.isSafeInteger(config.logoClaimPaddingPixels) || config.logoClaimPaddingPixels < 0 || config.logoClaimPaddingPixels > 32
     || !Number.isFinite(config.logoSizeToleranceRatio) || config.logoSizeToleranceRatio < 0 || config.logoSizeToleranceRatio > 1) {
     throw new Error('product-compliance: Logo alignment or size tolerance is invalid')
+  }
+  const sizes = new Set<string>()
+  for (const placement of config.logoPlacements) {
+    const { width, height, box } = placement
+    if (![width, height, box.x, box.y, box.width, box.height].every(Number.isSafeInteger) || width < 1 || height < 1
+      || box.width < 1 || box.height < 1 || box.x + box.width > width || box.y + box.height > height || sizes.has(`${width}x${height}`)) {
+      throw new Error('product-compliance: Logo placements need unique image sizes and a rectangle inside the image')
+    }
+    sizes.add(`${width}x${height}`)
+  }
+  if (!Number.isSafeInteger(config.logoPlacementTolerancePixels) || config.logoPlacementTolerancePixels < 0) {
+    throw new Error('product-compliance: Logo placement tolerance must be a non-negative integer')
   }
   for (const root of config.roots) {
     if (!/^[\w-]+$/u.test(root.id) || ids.has(root.id)) throw new Error('product-compliance: source root ids must be unique names')

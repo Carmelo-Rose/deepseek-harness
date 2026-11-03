@@ -1,10 +1,11 @@
 /** Logged visual recognition followed by product-context business-rule assessment. */
 import { createHash, randomUUID } from 'node:crypto'
 import sharp from 'sharp'
-import { compareLogo, type LogoMatchSettings, type LogoReference, type LogoComparisonResult } from './logo-compare.ts'
+import { compareLogo, type LogoDifference, type LogoMatchSettings, type LogoReference, type LogoComparisonResult } from './logo-compare.ts'
 import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import { QIANWEN_BASE_URL } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import type { ComplianceLogoPlacement } from './config.ts'
 import type { ComplianceMaterialIO } from './materials.ts'
 import {
   COMPLIANCE_ASSESSMENT_INSTRUCTION, COMPLIANCE_RECOGNITION_INSTRUCTION, COMPLIANCE_LOGO_REVIEW_INSTRUCTION,
@@ -183,6 +184,10 @@ export interface ComplianceDetectorOptions {
     readonly sizeToleranceRatio: number
     /** Maximum native-pixel localization error allowed outside the verified Logo rectangle. */
     readonly claimPaddingPixels: number
+    /** Required main-image Logo rectangles by image size; an empty list leaves position and size to the model. */
+    readonly placements?: readonly ComplianceLogoPlacement[]
+    /** Allowed edge offset in a placement's pixels, scaled with the image. */
+    readonly placementTolerancePixels?: number
   }
   /** Maximum images recognized together for one product; direct callers default to one. */
   readonly imageConcurrency?: number
@@ -857,6 +862,62 @@ interface VerifiedLogo {
   readonly observation: Observation
   readonly referenceFile: FileAttachmentRef
   readonly method: 'pixels' | 'visual'
+  /** Pixel measurements; a visually confirmed Logo has none. */
+  readonly measured?: LogoDifference
+}
+
+function rgb(color: readonly [number, number, number]): string {
+  return `RGB(${color.map(Math.round).join(',')})`
+}
+
+/** The placement for this exact image size, else one whose aspect ratio scales to it, in this image's pixels. */
+function requiredPlacement(
+  asset: ComplianceAsset, placements: readonly ComplianceLogoPlacement[], tolerancePixels: number,
+): { readonly box: ComplianceBox; readonly tolerance: number } | undefined {
+  const { width, height } = asset
+  if (width === undefined || height === undefined) return undefined
+  const placement = placements.find(item => item.width === width && item.height === height)
+    ?? placements.find(item => Math.round(item.height * width / item.width) === height)
+  if (placement === undefined) return undefined
+  const scale = width / placement.width
+  const box = placement.box
+  return { box: { x: Math.round(box.x * scale), y: Math.round(box.y * scale), width: Math.round(box.width * scale),
+    height: Math.round(box.height * scale) }, tolerance: tolerancePixels * scale }
+}
+
+/** Color of every pixel-located Logo, and size and position of a main image's top-left one, against the standard. */
+function logoStandardFindings(
+  asset: ComplianceAsset, approved: readonly VerifiedLogo[], comparison: NonNullable<ComplianceDetectorOptions['logoComparison']>,
+): ComplianceFinding[] {
+  const findings: ComplianceFinding[] = []
+  const evidence = (logo: VerifiedLogo): ComplianceFinding['evidence'] => ({ assetId: asset.id, quote: logo.observation.description,
+    location: asset.relativePath, box: logo.box })
+  const measured = approved.filter(logo => logo.measured !== undefined)
+  for (const logo of measured) {
+    const reference = comparison.references.find(item => item.template.id === logo.referenceId)?.template.foreground
+    if (logo.measured === undefined || reference === undefined
+      || logo.measured.colorDistance <= comparison.settings.maxForegroundColorDistance) continue
+    findings.push({ id: randomUUID(), ruleId: 'logo-consistency', status: 'issue',
+      summary: `Logo颜色是${rgb(logo.measured.color)}，标准色是${rgb(reference)}`,
+      suggestion: `把Logo颜色改成标准色${rgb(reference)}`, evidence: evidence(logo) })
+  }
+  const required = asset.part === 'main'
+    ? requiredPlacement(asset, comparison.placements ?? [], comparison.placementTolerancePixels ?? 0) : undefined
+  const logo = [...measured].sort((left, right) => left.box.x + left.box.y - right.box.x - right.box.y)[0]
+  if (required === undefined || logo === undefined) return findings
+  const { box, tolerance } = required
+  const image = `${asset.width}×${asset.height}`
+  if (Math.abs(logo.box.width - box.width) > tolerance || Math.abs(logo.box.height - box.height) > tolerance) {
+    findings.push({ id: randomUUID(), ruleId: 'logo-consistency', status: 'issue',
+      summary: `Logo大小是${logo.box.width}×${logo.box.height}像素，${image}主图的标准是${box.width}×${box.height}像素`,
+      suggestion: '按标准模板调整Logo大小', evidence: evidence(logo) })
+  }
+  if (Math.abs(logo.box.x - box.x) > tolerance || Math.abs(logo.box.y - box.y) > tolerance) {
+    findings.push({ id: randomUUID(), ruleId: 'logo-presence-position', status: 'issue',
+      summary: `Logo左上角在(${logo.box.x}, ${logo.box.y})，${image}主图的标准位置是(${box.x}, ${box.y})`,
+      suggestion: '按标准模板把Logo移到规定位置', evidence: evidence(logo) })
+  }
+  return findings
 }
 
 const logoReviewSchema = z.object({
@@ -1140,6 +1201,24 @@ function authorizationEvidence(
   return observation?.box === undefined ? undefined : { subject: check.subject, box: observation.box }
 }
 
+/** The named third-party IP behind an IP placement finding; the house mark and its OCR readings, such as `MINI SOU`, name none. */
+function thirdPartyIp(
+  candidate: ModelFinding, asset: ComplianceAsset | undefined, known: ComplianceCachedRecognition | undefined, maxTextCharacters: number,
+): { readonly subject: string; readonly box?: ComplianceBox } | undefined {
+  const check = candidate.authorization
+  if (check?.kind !== 'ip' || asset === undefined || ownedBrandOnly(check.subject)
+    || /^(?:MINI|SOU?|MINI[\s\p{P}\p{S}]*SOU?)$/iu.test(check.subject.trim())
+    || !candidate.quote.includes(check.quote) || !check.quote.includes(check.subject)) return undefined
+  if (asset.kind === 'text') {
+    return textEvidenceLocation(asset, candidate.quote, maxTextCharacters) === undefined ? undefined : { subject: check.subject }
+  }
+  if (asset.kind !== 'image' || known === undefined) return undefined
+  const observation = known.observations.find(item => item.scope === 'product'
+    && (candidate.box === undefined || sameBox(candidate.box, item.box)) && item.description.includes(check.quote))
+  if (observation === undefined) return undefined
+  return observation.box === undefined ? { subject: check.subject } : { subject: check.subject, box: observation.box }
+}
+
 /** Incomplete wording without a specific supported correction is not a spelling allegation. */
 function hasTypoEvidence(
   candidate: ModelFinding, asset: ComplianceAsset | undefined, known: ComplianceCachedRecognition | undefined, maxTextCharacters: number,
@@ -1177,6 +1256,8 @@ function constrainedFinding(
   }
   const authorization = candidate.ruleId === 'infringement' ? authorizationEvidence(candidate, asset, known, maxTextCharacters) : undefined
   if (candidate.ruleId === 'infringement' && authorization === undefined) return undefined
+  const ipProduct = candidate.ruleId === 'ip-brand-placement' ? thirdPartyIp(candidate, asset, known, maxTextCharacters) : undefined
+  if (candidate.ruleId === 'ip-brand-placement' && ipProduct === undefined) return undefined
   if (candidate.ruleId === 'typo' && !hasTypoEvidence(candidate, asset, known, maxTextCharacters)) return undefined
   if (candidate.assetId !== null && asset === undefined) throw new Error('问题引用了不存在的素材')
   if (asset === undefined && (candidate.status !== 'needs-evidence' || candidate.quote !== '')) throw new Error('问题没有可定位的素材')
@@ -1225,7 +1306,7 @@ function constrainedFinding(
   }
   // Only coordinates that came from a recorded observation are kept; any other box is dropped, not the finding.
   const box = candidate.box !== undefined && asset?.kind === 'image' && known?.observations.some(item =>
-    item.scope === 'product' && item.box !== undefined && JSON.stringify(item.box) === JSON.stringify(candidate.box)) ? candidate.box : authorization?.box
+    item.scope === 'product' && item.box !== undefined && JSON.stringify(item.box) === JSON.stringify(candidate.box)) ? candidate.box : (authorization ?? ipProduct)?.box
   const rule = COMPLIANCE_RULES.find(item => item.id === candidate.ruleId)
   const status = candidate.ruleId === 'exaggerated-claim' ? 'issue' : rule?.requiredEvidence === 'business-record' ? 'needs-evidence'
     : rule?.requiredEvidence === 'logo-standard' ? 'suspected'
@@ -1236,6 +1317,7 @@ function constrainedFinding(
   return {
     id: randomUUID(), ruleId: candidate.ruleId, status,
     summary: authorization !== undefined ? `请确认是否有“${authorization.subject}”的授权`
+      : ipProduct !== undefined ? `“${ipProduct.subject}”是第三方IP商品时，主图和详情页不能出现名创信息`
       : candidate.ruleId === 'exaggerated-claim' ? `“${candidate.quote}”含有夸张或绝对化用语`
         : rule?.requiredEvidence === 'business-record' ? `请核对${rule.label}所需的资料` : candidate.summary,
     suggestion: authorization !== undefined ? '查看该品牌、IP 或代言对象的授权资料'
@@ -1463,7 +1545,8 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
                 method: 'visual', observation, referenceFile: standard.file })
               continue
             }
-            approved.push({ referenceId: standard.template.id, box: result.box, method: 'pixels', observation, referenceFile: standard.file })
+            approved.push({ referenceId: standard.template.id, box: result.box, method: 'pixels', observation, referenceFile: standard.file,
+              measured: result })
           } catch (error) {
             options.signal.throwIfAborted()
             if (error instanceof AuditFailure) throw error
@@ -1476,7 +1559,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
           const box = finding.evidence.box
           return box === undefined || !approved.some(logo => containsBox(logo.box, box))
         })
-        findings.push(...unresolved)
+        findings.push(...unresolved, ...logoStandardFindings(asset, approved, comparison))
         retryable ||= unresolved.length > 0
       }
       verifiedLogos.set(asset.id, approved)

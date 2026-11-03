@@ -3164,7 +3164,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-compliance`
 
 - `inject`: `agents` · `attachments` · `sessions` · `jobs` · `storageDomain`
-- `source`: [`packages/media/product-compliance/src/config.ts:28`](../packages/media/product-compliance/src/config.ts)
+- `source`: [`packages/media/product-compliance/src/config.ts:38`](../packages/media/product-compliance/src/config.ts)
 
 ```ts config-catalog
 /** Deployment choices; unavailable shared drives do not prevent activation. */
@@ -3177,6 +3177,10 @@ export interface Config {
   logoComparison: LogoMatchSettings
   /** Maximum relative width or height difference treated as equal Logo sizing. */
   logoSizeToleranceRatio: number
+  /** Required main-image Logo rectangles; an empty list leaves Logo position and size to the model. */
+  logoPlacements: ComplianceLogoPlacement[]
+  /** Allowed edge offset from a required Logo rectangle, in that placement's pixels and scaled with the image. */
+  logoPlacementTolerancePixels: number
   /** Native-pixel margin for separating text in a verified Logo from neighboring text. */
   logoClaimPaddingPixels: number
   /** Absolute path of the operator-maintained workbook; absence leaves workbook checks incomplete. */
@@ -3270,6 +3274,10 @@ export interface LogoMatchSettings {
   readonly sampleWidth: number
   /** Maximum normalized RGB distance from the reference's dominant foreground color. */
   readonly colorTolerance: number
+  /** Maximum normalized RGB distance between the located Logo's dominant color and the reference color. */
+  readonly maxForegroundColorDistance: number
+  /** Minimum height of a separate part, such as one letter, relative to the tallest part of a multi-part Logo. */
+  readonly minPartHeightRatio: number
   /** Per-pixel perceptual color tolerance passed to pixelmatch. */
   readonly pixelThreshold: number
   /** Maximum fraction of changed pixels across the Logo or its silhouette. */
@@ -3290,6 +3298,16 @@ export interface LogoMatchSettings {
   readonly alignmentSearchPixels: number
   /** Maximum decoded pixels in a reference or one localization search. */
   readonly maxSearchPixels: number
+}
+
+/** The required Logo rectangle on a main image of one pixel size; images of the same aspect ratio use it scaled. */
+export interface ComplianceLogoPlacement {
+  /** Main-image width in pixels. */
+  readonly width: number
+  /** Main-image height in pixels. */
+  readonly height: number
+  /** Logo rectangle in this image size's pixels. */
+  readonly box: ComplianceBox
 }
 
 /** A bounded intake or model limit exposed by deployment configuration. */
@@ -3314,6 +3332,18 @@ export interface ComplianceLimits {
   readonly tileHeight: number
   /** Shared original pixels between adjacent recognition tiles. */
   readonly tileOverlap: number
+}
+
+/** Coordinates on the orientation-corrected original image, in pixels. */
+export interface ComplianceBox {
+  /** Left edge. */
+  readonly x: number
+  /** Top edge. */
+  readonly y: number
+  /** Width. */
+  readonly width: number
+  /** Height. */
+  readonly height: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-product-compliance -->
@@ -5105,7 +5135,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-product-compliance`
 
 - `inject`: `tools` · `productCompliance`
-- `source`: [`packages/media/tool-product-compliance/src/index.ts:15`](../packages/media/tool-product-compliance/src/index.ts)
+- `source`: [`packages/media/tool-product-compliance/src/index.ts:17`](../packages/media/tool-product-compliance/src/index.ts)
 
 ```ts config-catalog
 /** Complete model-facing output budget. */
