@@ -461,6 +461,18 @@ interface SurfaceFoldResult {
  * @typert object
  */
 declare class Session {
+  /**
+   * Register work that must stop before the session write handle closes.
+   * @param stop - stop and await one admitted operation.
+   * @returns a function that removes the completed operation.
+   * @throws if session disposal has begun.
+   */
+  registerDisposalTask(stop: () => Promise<void>): () => void;
+  /**
+   * Stop and await registered work before closing the session's write handle.
+   * @returns a shared promise that rejects after all tasks settle if one fails, or undefined when no work is registered.
+   */
+  prepareDisposal(): Promise<void> | undefined;
   /** The ordered surface over this session's event log. */
   get surface(): SessionSurface;
   /**
