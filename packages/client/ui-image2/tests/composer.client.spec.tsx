@@ -290,6 +290,7 @@ function structuredProps(
     ...standard,
     attachments: [],
     canAcceptDrop: true,
+    canSubmit: true,
     onAddFiles: vi.fn(),
     onRemoveAttachment: vi.fn(),
     uploads: {},

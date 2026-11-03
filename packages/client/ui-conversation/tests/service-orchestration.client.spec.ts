@@ -28,9 +28,9 @@ const IMAGE_REF = {
 }
 
 /** `createDrafts` mode of an ordinary Session draft, which uploads its images when added. */
-const UPLOAD_IMAGES = true
+const UPLOAD_IMAGES = { upload: 'immediate' } as const
 /** `createDrafts` mode of a draft whose images travel inline, as a subagent continuation's do. */
-const INLINE_IMAGES = false
+const INLINE_IMAGES = { upload: 'inline' } as const
 
 async function bench(maxConcurrentFileUploads = 2) {
   const runtime = await SlotTestRuntime.create()
@@ -283,6 +283,123 @@ describe('ConversationController', () => {
     await b.runtime.dispose()
   })
 
+  it('keeps manual originals local and shares their one upload across serialization retries', async () => {
+    const b = await bench()
+    const created = vi.spyOn(URL, 'createObjectURL')
+    const session = b.runtime.sessions.binding('s1')!.session
+    const complete = Promise.withResolvers<{
+      ok: true
+      value: { receiptId: never; file: { attachmentId: never; name: string; bytes: number } }
+    }>()
+    let progress: ((value: { loaded: number; total?: number }) => void) | undefined
+    const uploadFile = vi.fn((_file: Blob, _name?: string, _signal?: AbortSignal, onProgress?: typeof progress) => {
+      progress = onProgress
+      return complete.promise
+    })
+    ;(session as { uploadFile?: unknown }).uploadFile = uploadFile
+    try {
+      const original = new File([Uint8Array.of(3, 2, 1)], 'main.png', { type: 'image/png' })
+      const [draft] = b.root.createDrafts(session.sessionId, [original], { upload: 'manual', kind: 'file' })
+      if (draft === undefined) throw new Error('missing manual original')
+      expect(draft).toMatchObject({ kind: 'file', uploadPolicy: 'manual', file: original })
+      expect(created).not.toHaveBeenCalled()
+      expect(uploadFile).not.toHaveBeenCalled()
+      expect(b.root.fileUploads.getSnapshot()).toEqual({})
+      const first = b.root.serializeDraftAttachments([draft.id])
+      const joined = b.root.serializeDraftAttachments([draft.id])
+      expect(uploadFile).toHaveBeenCalledTimes(1)
+      expect(uploadFile.mock.calls[0]?.[0]).toBe(original)
+      progress?.({ loaded: 2, total: 3 })
+      expect(b.root.fileUploads.getSnapshot()[draft.id]).toEqual({ status: 'uploading', loaded: 2, total: 3 })
+      complete.resolve({ ok: true, value: { receiptId: 'original-receipt' as never,
+        file: { attachmentId: 'original-file' as never, name: 'main.png', bytes: 3 } } })
+      const expected = { attachments: [{ type: 'file', receiptId: 'original-receipt' }] }
+      await expect(first).resolves.toEqual(expected)
+      await expect(joined).resolves.toEqual(expected)
+      await expect(b.root.serializeDraftAttachments([draft.id])).resolves.toEqual(expected)
+      expect(uploadFile).toHaveBeenCalledTimes(1)
+      b.root.rebindDraftFiles(session.sessionId, [draft.id], true)
+      expect(uploadFile).toHaveBeenCalledTimes(1)
+      expect(b.root.fileUploads.getSnapshot()[draft.id]?.status).toBe('ready')
+      const targetUpload = vi.fn(() => Promise.resolve({ ok: true as const,
+        value: { receiptId: 'target-receipt' as never,
+          file: { attachmentId: 'target-file' as never, name: 'main.png', bytes: 3 } } }))
+      await b.runtime.sessions.add({ id: 's2', session: { uploadFile: targetUpload } })
+      using target = b.runtime.sessions.retain('s2' as SessionId)
+      await target.ready
+      b.root.rebindDraftFiles(b.runtime.sessions.binding('s2')!.session.sessionId, [draft.id], true)
+      expect(b.root.fileUploads.getSnapshot()[draft.id]).toBeUndefined()
+      expect(targetUpload).not.toHaveBeenCalled()
+      await expect(b.root.serializeDraftAttachments([draft.id])).resolves.toEqual({
+        attachments: [{ type: 'file', receiptId: 'target-receipt' }],
+      })
+      expect(targetUpload).toHaveBeenCalledTimes(1)
+    } finally {
+      created.mockRestore()
+      await b.runtime.dispose()
+    }
+  })
+
+  it('reuses completed manual originals while retrying only a failed transfer', async () => {
+    const b = await bench()
+    const session = b.runtime.sessions.binding('s1')!.session
+    let failed = false
+    const uploadFile = vi.fn((_file: Blob, name?: string) => {
+      if (name === 'second.png' && !failed) {
+        failed = true
+        return Promise.reject(new Error('connection reset'))
+      }
+      return Promise.resolve({ ok: true as const, value: { receiptId: `receipt-${name}` as never,
+        file: { attachmentId: `file-${name}` as never, name: name ?? '', bytes: 1 } } })
+    })
+    ;(session as { uploadFile?: unknown }).uploadFile = uploadFile
+    try {
+      const drafts = b.root.createDrafts(session.sessionId, ['first.png', 'second.png'].map(name =>
+        new File([Uint8Array.of(1)], name)), { upload: 'manual', kind: 'file' })
+      const ids = drafts.map(draft => draft.id)
+      await expect(b.root.serializeDraftAttachments(ids)).rejects.toThrow('not finished uploading')
+      await expect(b.root.serializeDraftAttachments(ids)).resolves.toEqual({ attachments: [
+        { type: 'file', receiptId: 'receipt-first.png' }, { type: 'file', receiptId: 'receipt-second.png' },
+      ] })
+      expect(uploadFile.mock.calls.map(call => call[1])).toEqual(['first.png', 'second.png', 'second.png'])
+    } finally { await b.runtime.dispose() }
+  })
+
+  it('cancels active and queued manual originals and permits a later submission', async () => {
+    const b = await bench(1)
+    const session = b.runtime.sessions.binding('s1')!.session
+    const controller = new AbortController()
+    let retried = false
+    let activeSignal: AbortSignal | undefined
+    const uploadFile = vi.fn((_file: Blob, name?: string, signal?: AbortSignal) => {
+      if (!retried) {
+        activeSignal = signal
+        return new Promise<never>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => { reject(new Error('Upload aborted')) }, { once: true })
+        })
+      }
+      return Promise.resolve({ ok: true as const, value: { receiptId: `receipt-${name}` as never,
+        file: { attachmentId: `file-${name}` as never, name: name ?? '', bytes: 1 } } })
+    })
+    ;(session as { uploadFile?: unknown }).uploadFile = uploadFile
+    try {
+      const drafts = b.root.createDrafts(session.sessionId, ['active.png', 'queued.png'].map(name =>
+        new File([Uint8Array.of(1)], name)), { upload: 'manual', kind: 'file' })
+      const ids = drafts.map(draft => draft.id)
+      const pending = b.root.serializeDraftAttachments(ids, controller.signal)
+      expect(uploadFile.mock.calls.map(call => call[1])).toEqual(['active.png'])
+      controller.abort(new Error('cancelled by operator'))
+      await expect(pending).rejects.toThrow('cancelled by operator')
+      expect(activeSignal?.aborted).toBe(true)
+      expect(b.root.resolveDraftAttachments(ids)).toHaveLength(2)
+      retried = true
+      await expect(b.root.serializeDraftAttachments(ids)).resolves.toEqual({ attachments: [
+        { type: 'file', receiptId: 'receipt-active.png' }, { type: 'file', receiptId: 'receipt-queued.png' },
+      ] })
+      expect(uploadFile.mock.calls.map(call => call[1])).toEqual(['active.png', 'active.png', 'queued.png'])
+    } finally { await b.runtime.dispose() }
+  })
+
   it('serializes command files as staged receipts without reading their bytes again', async () => {
     const b = await bench()
     const session = b.runtime.sessions.binding('s1')!.session
@@ -443,7 +560,7 @@ describe('ConversationController', () => {
       await b.runtime.sessions.add({ id: 's2', session: { uploadImage: targetUpload } })
       using _target = b.runtime.sessions.retain('s2' as SessionId)
       await _target.ready
-      b.root.rebindDraftFiles(b.runtime.sessions.binding('s2')!.session.sessionId, [image!.id], INLINE_IMAGES)
+      b.root.rebindDraftFiles(b.runtime.sessions.binding('s2')!.session.sessionId, [image!.id], false)
       expect(sourceSignal?.aborted).toBe(true)
       expect(b.root.fileUploads.getSnapshot()[image!.id]).toBeUndefined()
       expect(targetUpload).not.toHaveBeenCalled()
@@ -484,7 +601,7 @@ describe('ConversationController', () => {
     await b.runtime.sessions.add({ id: 's2', session: target })
     using _target = b.runtime.sessions.retain('s2' as SessionId)
     await _target.ready
-    b.root.rebindDraftFiles(b.runtime.sessions.binding('s2')!.session.sessionId, [attachment.id], UPLOAD_IMAGES)
+    b.root.rebindDraftFiles(b.runtime.sessions.binding('s2')!.session.sessionId, [attachment.id], true)
 
     expect(sourceSignal?.aborted).toBe(true)
     await vi.waitFor(() => {

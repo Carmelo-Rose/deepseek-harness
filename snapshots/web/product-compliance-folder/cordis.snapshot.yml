@@ -1,0 +1,15 @@
+# Actual folder admission uses the shipped Web profile with deterministic external vision.
+- insert:
+    - id: product-compliance
+      name: '@deepseek-ai/dsh-product-compliance'
+      config:
+        visionBaseUrl: https://product-compliance-folder.snapshot.invalid/v1
+        visionModel: compliance-folder-fixture
+        visionApiKeyEnv: COMPLIANCE_FOLDER_SNAPSHOT_KEY
+        visionDisableThinking: true
+        productConcurrency: 1
+        imageConcurrency: 1
+    - id: ui-product-compliance
+      name: '@deepseek-ai/dsh-ui-product-compliance'
+    - id: product-compliance-folder-vision-fixture
+      name: '../../../apps/web/tests/fixtures/product-compliance-folder-vendor.mjs'

@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-ui-trajectory/client'
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
-import { ComposerAttachments, type ComposerAttachmentsInjected } from './ComposerAttachments.tsx'
+import { ComposerAttachments, ComposerAttachmentRail, type ComposerAttachmentsInjected } from './ComposerAttachments.tsx'
 import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
 
 type MessageImagesInjected = SlotFactoryMap['conversation.images.content']['inject']
@@ -35,11 +35,15 @@ export function apply(ctx: ClientContext): void {
       fileDrag: ctx.fileDrag.actions,
     }),
   }, MessageImagesContent)
+  ctx.slots.registerFactory({
+    name: 'conversation.attachments.rail', scope: 'session-maybe', locale: 'conversation',
+  }, ComposerAttachmentRail)
   ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
     name: 'conversation.input.attachments',
     locale: 'conversation',
     children: {
       'conversation.input.attachments.structured': { kind: 'single', scope: 'session' },
+      'conversation.input.attachments.presentation': { kind: 'chain', scope: 'session' },
     },
     inject: (sessionId: SessionId | undefined): ComposerAttachmentsInjected => ({
       readFileDrag: ctx.fileDrag.read,

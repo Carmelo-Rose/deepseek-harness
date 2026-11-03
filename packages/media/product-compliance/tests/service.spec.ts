@@ -890,13 +890,16 @@ describe('inspection admission and retained evidence', () => {
       source: { kind: 'materials', grouping: 'single', text: '保留这段原文', files: [
         { receiptId: imageReceipt, relativePath: 'material-1/image.png' },
         { receiptId: copyReceipt, relativePath: '商品/copy.txt' },
-      ] }, userText,
+      ] }, userText, folderOrigins: [{ name: 'material-1', paths: ['material-1/image.png'] }],
     }, signal())
     await completed
     const events = agent.session.snapshotEvents()
     const submitted = events.find(event => event.type === 'user/message')
     expect(submitted).toMatchObject({ type: 'user/message', surfaceOp: 'append', data: {
-      source: { kind: 'user', toolFeature: 'product-compliance' }, content: [
+      source: { kind: 'user', toolFeature: 'product-compliance', folders: [{
+        name: 'material-1', bytes: picture.bytes,
+        materials: [{ contentIndex: 1, relativePath: 'material-1/image.png' }],
+      }] }, content: [
         { type: 'text', text: userText },
         previewLimited ? { type: 'file', attachment: picture }
           : { type: 'image', attachment: { name: 'image.png', width: 8, height: 8 } },
@@ -910,6 +913,52 @@ describe('inspection admission and retained evidence', () => {
     expect(ctx.jobs.get(JobId(started.jobId), agent.id)).toMatchObject({ status: 'completed', notifyOnCompletion: false })
     expect(agent.session.deriveMessages().some(message => message.role === 'user' && message.content[0]?.type === 'text'
       && message.content[0].text === userText)).toBe(true)
+  })
+
+  it('restores folder membership for repeated image occurrences from the saved user message', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const ctx = await context(path, endpoint.baseUrl)
+    const agent = await owner(ctx, 'folder-origins-reopen')
+    await ctx.plugin(StagedUploads)
+    const staged = ctx.get('fileUploads')
+    if (!(staged instanceof StagedUploads)) throw new Error('Upload fixture did not mount')
+    const data = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'white' } }).png().toBuffer()
+    const picture = await ctx.attachments.saveFile({ name: 'image.png', data })
+    const receipt = 'same-image' as FileUploadReceiptId
+    staged.resolve.mockImplementation((receiver, id) => receiver === agent && id === receipt
+      ? { type: 'file', attachment: picture } : undefined)
+    const paths = ['A/主图/image.png', 'B/主图/image.png']
+    const started = await ctx.productCompliance.start(agent, {
+      source: { kind: 'materials', grouping: 'single', files: paths.map(relativePath => ({ receiptId: receipt, relativePath })),
+        groups: paths.map((relativePath, index) => ({ name: ['A', 'B'][index]!, paths: [relativePath] })) },
+      userText: '', folderOrigins: paths.map((relativePath, index) => ({ name: ['A', 'B'][index]!, paths: [relativePath] })),
+    }, signal())
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
+    const message = agent.session.snapshotEvents().find(event => event.type === 'user/message')
+    if (message?.type !== 'user/message') throw new Error('Inspection did not record its input')
+    const images = message.data.content.filter(block => block.type === 'image')
+    expect(images).toHaveLength(2)
+    expect(images[0]!.attachment.attachmentId).toBe(images[1]!.attachment.attachmentId)
+    expect(message.data.source).toMatchObject({ folders: paths.map((relativePath, index) => ({
+      name: ['A', 'B'][index], bytes: data.length,
+      materials: [{ contentIndex: index + 1, relativePath, attachmentId: images[index]!.attachment.attachmentId }],
+    })) })
+    const report = await ctx.productCompliance.report(agent, { reportId: started.reportId })
+    for (const product of report.products) {
+      const original = product.assets[0]?.file
+      if (original === undefined) throw new Error('Inspection lost its original image')
+      const chunks: Uint8Array[] = []
+      for await (const chunk of ctx.attachments.readFileStream(original)) chunks.push(chunk)
+      expect(Buffer.concat(chunks)).toEqual(data)
+    }
+    expect(agent.session.snapshotEvents().some(event => event.type === 'turn/start')).toBe(false)
+    await ctx.sessions.flush(agent.session)
+    await ctx.fiber.dispose()
+    const reopened = await context(path, endpoint.baseUrl)
+    const restored = (await reopened.agents.resume({ resumeSessionId: agent.session.id,
+      agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
+    expect(restored.session.snapshotEvents().find(event => event.type === 'user/message')?.data).toEqual(message.data)
   })
 
   it('keeps rejected direct input out of conversation history', async () => {

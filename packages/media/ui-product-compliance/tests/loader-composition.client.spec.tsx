@@ -21,6 +21,7 @@ import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-u
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceChip, type ComplianceChipInjected, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
 import { ComplianceToolView } from '../src/client/ComplianceToolView.tsx'
@@ -67,8 +68,17 @@ async function load() {
     file: { attachmentId: 'stored-attachment' as AttachmentId, name: 'a.png', bytes: 5 },
   } }))
   const openResource = vi.fn()
-  const scope = vi.fn<() => { id: SessionId } | undefined>(() => ({ id: SESSION }))
-  const composer = { state: { getSnapshot: () => input }, setDraft: vi.fn(), focus: vi.fn() }
+  let sessionScope: Context | undefined
+  const scope = vi.fn<() => Context | undefined>(() => sessionScope)
+  let currentInput = input
+  const composer = { state: { getSnapshot: () => currentInput }, setDraft: vi.fn(), focus: vi.fn(),
+    removeAttachment: vi.fn((id: DraftAttachmentId) => {
+      currentInput = { ...currentInput, attachmentIds: currentInput.attachmentIds.filter(item => item !== id) }
+    }),
+    pruneAttachments: vi.fn((ids: readonly DraftAttachmentId[]) => {
+      currentInput = { ...currentInput, attachmentIds: currentInput.attachmentIds.filter(id => ids.includes(id)) }
+    }),
+  }
   const calls = {
     report: vi.fn(async (_session: SessionId) => ({ ok: true, value: report })),
     cancel: vi.fn(async (_session: SessionId) => ({ ok: true, value: { cancelled: true } })),
@@ -90,21 +100,31 @@ async function load() {
   const definitions = new Set<string>()
   const tabs = new Set<string>()
   const tabDefinitions = new Map<string, { canOpen: (address: string) => boolean; title: () => string }>()
-  const toolFocusSet = vi.fn()
+  const focusStore = createSnapshotStore<string | null>(null)
+  const toolFocusSet = vi.fn((_sessionId: SessionId, id: string | null) => { focusStore.set(id) })
   const toolFocusRelease = vi.fn()
   const registerSubmitInterceptor = vi.fn((_sessionId: SessionId, _interceptor: ComposerSubmitInterceptor) => () => undefined)
   const draft: ComposerAttachment = { kind: 'file', id: DRAFT, file: new File(['file'], 'folder/file.txt') }
-  const createDrafts = vi.fn((_sessionId: SessionId, files: readonly File[]) => files.map(file => ({ ...draft, file })))
-  const resolveDraftAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => ids.includes(DRAFT) ? [draft] : [])
+  const drafts = new Map<DraftAttachmentId, ComposerAttachment>([[DRAFT, draft]])
+  const createDrafts = vi.fn((_sessionId: SessionId, files: readonly File[], options?: { upload?: 'immediate' | 'inline' | 'manual' }) => files.map((file) => {
+    const next: ComposerAttachment = { ...draft, file, ...(options?.upload === 'manual' ? { uploadPolicy: 'manual' as const } : {}) }
+    drafts.set(DRAFT, next)
+    return next
+  }))
+  const resolveDraftAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => ids.flatMap((id) => {
+    const found = drafts.get(id)
+    return found === undefined ? [] : [found]
+  }))
   const serializeDraftAttachments = vi.fn(async () => ({ attachments: [{
     type: 'file' as const, receiptId: 'ordinary-receipt' as FileUploadReceiptId,
   }] }))
-  const releaseDraftAttachment = vi.fn()
+  const releaseDraftAttachment = vi.fn((id: DraftAttachmentId) => { drafts.delete(id) })
   let remote: RemoteService | undefined
   const slots = { name: SLOTS, apply(ctx: Context): void { ctx.plugin(SlotRegistry) } }
   const services = {
     name: SERVICES, inject: ['slots'],
     apply(ctx: Context): void {
+      sessionScope = ctx
       remote = new RemoteService(ctx)
       ctx.provide('remote.productCompliance', {
         capabilities: vi.fn(async () => ({ ok: true, value: capabilities })),
@@ -116,7 +136,7 @@ async function load() {
         input: { for: () => composer },
         toolFocus: {
           set: toolFocusSet, release: toolFocusRelease,
-          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+          storeFor: () => focusStore,
         },
         registerSubmitInterceptor, createDrafts, resolveDraftAttachments,
         serializeDraftAttachments, releaseDraftAttachment,
@@ -170,7 +190,8 @@ async function load() {
   return {
     ctx: context, remote, starts, uploads, openResource, resources, definitions, tabs, calls, scope, composer,
     tabDefinitions, toolFocusSet, toolFocusRelease, registerSubmitInterceptor, createDrafts,
-    resolveDraftAttachments, serializeDraftAttachments, releaseDraftAttachment,
+    resolveDraftAttachments, serializeDraftAttachments, releaseDraftAttachment, drafts,
+    setInput: (value: InputState) => { currentInput = value },
   }
 }
 
@@ -218,7 +239,8 @@ function standardSeat() {
 function chipProps(entry: StoredEntry): ComplianceChipProps {
   return {
     ...standardSeat(), ...injection(entry), pickAttachments: unused,
-    useToolFocus: <T,>(select: (value: string | null) => T) => select(null), t,
+    useToolFocus: <T,>(select: (value: string | null) => T) => select(null),
+    useIntake: select => select({ uncertain: false }), t,
   }
 }
 
@@ -271,7 +293,7 @@ describe('Loader-composed product compliance UI', () => {
 
     const file = new File(['x'], 'folder.zip')
     expect(actions.createDrafts([file])).toEqual([DRAFT])
-    expect(loaded.createDrafts).toHaveBeenCalledWith(SESSION, [file])
+    expect(loaded.createDrafts).toHaveBeenCalledWith(SESSION, [file], undefined)
     actions.releaseDrafts([DRAFT])
     expect(loaded.releaseDraftAttachment).toHaveBeenCalledWith(DRAFT)
     actions.setFocus(null)
@@ -394,6 +416,29 @@ describe('Loader-composed product compliance UI', () => {
         address: `dsh-resource://product-compliance/${SESSION}/${REPORT}` } },
     })} useResource={useResource} />)
     expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
+  })
+
+  it.each(['mode exit', 'plugin unload'] as const)('releases folder originals but preserves loose attachments on %s', async (reason) => {
+    const loaded = await load()
+    const entry = loaded.ctx.slots.entries('conversation.input.left')[0]
+    if (entry === undefined) throw new Error('missing compliance input')
+    const actions = injection(entry)
+    const folder = new File(['original'], 'a.png')
+    Object.defineProperty(folder, 'webkitRelativePath', { value: '商品A/a.png' })
+    actions.createDrafts([folder])
+    const loose = 'loose-draft' as DraftAttachmentId
+    loaded.drafts.set(loose, { kind: 'file', id: loose, file: new File(['sheet'], 'data.xlsx') })
+    loaded.setInput({ ...input, attachmentIds: [DRAFT, loose] })
+    actions.setFocus('product-compliance')
+    if (reason === 'mode exit') actions.setFocus(null)
+    else {
+      const ui = [...loaded.ctx.loader.entries()].find(item => item.options.name === UI)
+      if (ui?.fiber === undefined) throw new Error('missing compliance fiber')
+      await ui.fiber.dispose()
+    }
+    expect(loaded.composer.state.getSnapshot().attachmentIds).toEqual([loose])
+    expect(loaded.drafts.has(DRAFT)).toBe(false)
+    expect(loaded.drafts.has(loose)).toBe(true)
   })
 
   it('removes direct mode, report views, resources, tab ownership, and focus ownership on unload', async () => {

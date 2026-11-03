@@ -1,5 +1,7 @@
 /** Product inspection copy shared by intake, reports, and login controls. */
 export const zh = {
+  'folder.summary': '{count} 张图片 · {size}', 'folder.view': '查看内容', 'folder.hide': '收起内容',
+  'folder.remove': '移除', 'folder.adjust': '调整分组', 'folder.start': '开始检测', 'folder.uploading': '已上传 {done}/{total} 张图片',
   legacyAttribution: '不确定图片内容是否属于这个商品，请看一下', legacyAttributionAction: '请确认图片内容是否属于这个商品，再决定是否需要补充素材或重新检查',
   legacyTypo: '图片中的“{text}”拼错了，应改为“{correction}”', legacyTypoAction: '请修改图片中的文字',
   imageProgress: '已识别 {done}/{total} 张图片', imageProgressPartial: '已识别 {done}/{total} 张图片，{count} 张待补查',
@@ -116,6 +118,8 @@ export type ComplianceKey = keyof typeof zh
 export const en: Record<ComplianceKey, string> = {
   legacyAttribution: 'Check whether the image content belongs to this product', legacyAttributionAction: 'Confirm whether the content belongs to this product, then add material or check again if needed',
   legacyTypo: 'The image says “{text}”; change it to “{correction}”', legacyTypoAction: 'Correct the text in the image',
+  'folder.summary': '{count} images · {size}', 'folder.view': 'View contents', 'folder.hide': 'Hide contents',
+  'folder.remove': 'Remove', 'folder.adjust': 'Adjust groups', 'folder.start': 'Start inspection', 'folder.uploading': 'Uploaded {done}/{total} images',
   imageProgress: 'Recognized {done}/{total} images', imageProgressPartial: 'Recognized {done}/{total} images; {count} need another check',
   retryImages: 'Retry unrecognized images', remainingImages: 'Images needing another check', rowPartial: 'No issues in checked content; remaining images are not included',
   verdictPartialImages: '{done}/{total} images checked; {count} need another check', recognitionRetryHint: 'Retry unrecognized images; completed recognition results are kept',
@@ -230,20 +234,38 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-/** English fallback for Japanese until a translation lands. */
-export const ja = { ...en }
+/** Japanese folder controls with shared report fallback. */
+export const ja = { ...en,
+  'folder.summary': '画像 {count} 枚 · {size}', 'folder.view': '内容を表示', 'folder.hide': '内容を折りたたむ',
+  'folder.remove': '削除', 'folder.adjust': 'グループを調整', 'folder.start': '検査を開始', 'folder.uploading': '{done}/{total} 枚をアップロード済み',
+}
 
-/** English fallback for Spanish until a translation lands. */
-export const es = { ...en }
+/** Spanish folder controls with shared report fallback. */
+export const es = { ...en,
+  'folder.summary': '{count} imágenes · {size}', 'folder.view': 'Ver contenido', 'folder.hide': 'Ocultar contenido',
+  'folder.remove': 'Quitar', 'folder.adjust': 'Ajustar grupos', 'folder.start': 'Iniciar inspección', 'folder.uploading': '{done}/{total} imágenes subidas',
+}
 
-/** English fallback for French until a translation lands. */
-export const fr = { ...en }
+/** French folder controls with shared report fallback. */
+export const fr = { ...en,
+  'folder.summary': '{count} images · {size}', 'folder.view': 'Voir le contenu', 'folder.hide': 'Masquer le contenu',
+  'folder.remove': 'Retirer', 'folder.adjust': 'Ajuster les groupes', 'folder.start': 'Lancer la vérification', 'folder.uploading': '{done}/{total} images envoyées',
+}
 
-/** English fallback for German until a translation lands. */
-export const de = { ...en }
+/** German folder controls with shared report fallback. */
+export const de = { ...en,
+  'folder.summary': '{count} Bilder · {size}', 'folder.view': 'Inhalt anzeigen', 'folder.hide': 'Inhalt ausblenden',
+  'folder.remove': 'Entfernen', 'folder.adjust': 'Gruppen anpassen', 'folder.start': 'Prüfung starten', 'folder.uploading': '{done}/{total} Bilder hochgeladen',
+}
 
-/** English fallback for Russian until a translation lands. */
-export const ru = { ...en }
+/** Russian folder controls with shared report fallback. */
+export const ru = { ...en,
+  'folder.summary': '{count} изображений · {size}', 'folder.view': 'Показать содержимое', 'folder.hide': 'Скрыть содержимое',
+  'folder.remove': 'Удалить', 'folder.adjust': 'Изменить группы', 'folder.start': 'Начать проверку', 'folder.uploading': 'Загружено {done}/{total} изображений',
+}
 
-/** English fallback for Portuguese until a translation lands. */
-export const pt = { ...en }
+/** Portuguese folder controls with shared report fallback. */
+export const pt = { ...en,
+  'folder.summary': '{count} imagens · {size}', 'folder.view': 'Ver conteúdo', 'folder.hide': 'Ocultar conteúdo',
+  'folder.remove': 'Remover', 'folder.adjust': 'Ajustar grupos', 'folder.start': 'Iniciar inspeção', 'folder.uploading': '{done}/{total} imagens enviadas',
+}

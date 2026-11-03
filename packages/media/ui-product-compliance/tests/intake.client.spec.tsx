@@ -4,11 +4,13 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
-  ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState, SubmitOutcome,
+  ComposerAttachment, ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState, SubmitOutcome,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { ComplianceChip, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
 import { COMPLIANCE_USER_PROMPT_PREFIX } from '../src/client/prompt.ts'
 import { complianceMaterials } from '../src/client/grouping.ts'
+import { createComplianceIntakeState } from '../src/client/intake-state.ts'
+import type { ComplianceSubmissionOutcome } from '../src/client/submission.ts'
 import { SESSION, t } from './fixtures.client.ts'
 
 const FIRST = 'folder-first' as DraftAttachmentId
@@ -39,7 +41,7 @@ function harness(options: {
   readonly attachmentIds?: readonly DraftAttachmentId[]
   readonly addAttachments?: boolean
   readonly folderIds?: readonly DraftAttachmentId[]
-  readonly outcome?: SubmitOutcome | Promise<SubmitOutcome>
+  readonly outcome?: ComplianceSubmissionOutcome | Promise<ComplianceSubmissionOutcome>
 } = {}) {
   let focus = options.focus === undefined ? 'product-compliance' : options.focus
   let input: InputState = {
@@ -62,10 +64,21 @@ function harness(options: {
   const setFocus = vi.fn((value: string | null) => { focus = value })
   const focusInput = vi.fn()
   const pickAttachments = vi.fn()
-  const createDrafts = vi.fn(() => options.folderIds ?? [FIRST, SECOND])
+  const originals = new Map<DraftAttachmentId, ComposerAttachment>()
+  const createDrafts = vi.fn((files: readonly File[]) => {
+    const ids = options.folderIds ?? [FIRST, SECOND]
+    files.forEach((file, index) => {
+      const id = ids[index]
+      if (id !== undefined) originals.set(id, { id, file, kind: 'file',
+        ...(file.webkitRelativePath ? { uploadPolicy: 'manual' as const } : {}) })
+    })
+    return ids
+  })
   const releaseDrafts = vi.fn()
-  const submit = vi.fn(async () => await (options.outcome ?? { kind: 'success' as const }))
+  const submit = vi.fn(async (_request: ComposerSubmitRequest, _selection?: import('../src/client/grouping.ts').ComplianceSelection) =>
+    await (options.outcome ?? { kind: 'success' as const }))
   const unregister = vi.fn()
+  const intake = createComplianceIntakeState()
   const props: ComplianceChipProps = {
     sessionId: SESSION,
     useContextMenu: contextMenuHook(),
@@ -78,12 +91,13 @@ function harness(options: {
     registerActivation: (candidate) => { activation = candidate; return () => { activation = undefined } },
     registerSubmitInterceptor: (candidate) => { interceptor = candidate; return unregister },
     submit, createDrafts, releaseDrafts,
-    materials: ids => complianceMaterials(ids.map(id => ({ id, kind: 'file' as const, file: new File(['x'], `${id}.txt`) }))),
-    useToolFocus: select => select(focus), t,
+    materials: ids => complianceMaterials(ids.map(id => originals.get(id) ?? { id, kind: 'file' as const, file: new File(['x'], `${id}.txt`) })),
+    useToolFocus: select => select(focus), useIntake: select => select(intake.state.getSnapshot()),
+    takeReview: intake.takeReview, setUncertain: intake.setUncertain, t,
   }
   return {
     props, setDraft, addAttachments, setFocus, focusInput, pickAttachments, createDrafts, releaseDrafts,
-    submit, unregister,
+    submit, unregister, intake,
     activate: () => {
       if (activation === undefined) throw new Error('activation was not registered')
       activation()
@@ -98,6 +112,60 @@ function harness(options: {
 }
 
 describe('compliance composer mode', () => {
+  it('starts a folder with empty text directly and only opens grouping when requested', async () => {
+    const h = harness({ folderIds: [FIRST], outcome: { kind: 'error', text: t('uploadFailed') } })
+    const view = render(<ComplianceChip {...h.props} />)
+    const file = new File(['original'], 'a.png', { type: 'image/png' })
+    Object.defineProperty(file, 'webkitRelativePath', { value: '商品A/详情/a.png' })
+    fireEvent.change(folderInput(), { target: { files: [file] } })
+    view.rerender(<ComplianceChip {...h.props} />)
+    await act(async () => { await h.interceptor()(send({ text: '', draftText: '', attachmentIds: [FIRST] })) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(h.submit).toHaveBeenCalledWith(expect.objectContaining({ text: '' }), expect.objectContaining({
+      groups: [{ name: '商品A', paths: ['商品A/详情/a.png'] }],
+    }))
+    expect(h.releaseDrafts).not.toHaveBeenCalled()
+    h.intake.requestReview()
+    let reviewed: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { reviewed = h.interceptor()(send({ text: '', draftText: '', attachmentIds: [FIRST] })) })
+    expect(screen.getByRole('dialog', { name: t('organizer.title') })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('organizer.cancel') }))
+    await expect(reviewed).resolves.toEqual({ kind: 'error' })
+    expect(h.submit).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a folder start blocked after an uncertain admission and a composer remount', async () => {
+    const h = harness({ folderIds: [FIRST], outcome: { kind: 'error', uncertain: true, text: t('submit.unknownOutcome') } })
+    const view = render(<ComplianceChip {...h.props} />)
+    const file = new File(['original'], 'a.png')
+    Object.defineProperty(file, 'webkitRelativePath', { value: '商品A/a.png' })
+    fireEvent.change(folderInput(), { target: { files: [file] } })
+    view.rerender(<ComplianceChip {...h.props} />)
+    await act(async () => { await h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    view.unmount()
+    render(<ComplianceChip {...h.props} />)
+    await act(async () => { await h.interceptor()(send({ attachmentIds: [FIRST] })) })
+    expect(h.submit).toHaveBeenCalledOnce()
+    expect(h.intake.state.getSnapshot().uncertain).toBe(true)
+  })
+
+  it('retains an unknown admission after leaving while the Host response is pending', async () => {
+    let complete!: (outcome: ComplianceSubmissionOutcome) => void
+    const h = harness({ outcome: new Promise<ComplianceSubmissionOutcome>((resolve) => { complete = resolve }) })
+    const view = render(<ComplianceChip {...h.props} />)
+    let pending: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { pending = h.interceptor()(send()) })
+    view.unmount()
+    await act(async () => {
+      complete({ kind: 'error', uncertain: true, text: t('submit.unknownOutcome') })
+      await pending
+    })
+    render(<ComplianceChip {...h.props} />)
+    await act(async () => { await h.interceptor()(send()) })
+    expect(h.submit).toHaveBeenCalledOnce()
+    expect(h.intake.state.getSnapshot().uncertain).toBe(true)
+  })
+
   it('returns the captured draft and attachments unchanged when grouping is cancelled', async () => {
     const h = harness({ attachmentIds: [FIRST] })
     render(<ComplianceChip {...h.props} />)
@@ -152,12 +220,13 @@ describe('compliance composer mode', () => {
     expect(click).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: t('close') }))
     expect(h.setFocus).toHaveBeenLastCalledWith(null)
+    view.rerender(<ComplianceChip {...h.props} />)
   })
 
   it('adds supported folder images through shared drafts and preserves their paths', () => {
     const ids = [FIRST, SECOND, 'third' as DraftAttachmentId, 'fourth' as DraftAttachmentId]
     const h = harness({ folderIds: ids })
-    render(<ComplianceChip {...h.props} />)
+    const view = render(<ComplianceChip {...h.props} />)
     const images = ['a.jpg', 'b.JPEG', 'c.PNG', 'd.webp'].map((name) => {
       const file = new File(['image'], name)
       Object.defineProperty(file, 'webkitRelativePath', { value: `商品A/主图/${name}` })
@@ -170,6 +239,7 @@ describe('compliance composer mode', () => {
     })
     const unpathed = new File(['other'], 'unpathed.psd')
     fireEvent.change(folderInput(), { target: { files: [...images, ...other, unpathed] } })
+    view.rerender(<ComplianceChip {...h.props} />)
     expect(h.createDrafts).toHaveBeenCalledWith(images)
     expect(h.addAttachments).toHaveBeenCalledWith(ids)
     expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
@@ -261,19 +331,24 @@ describe('compliance composer mode', () => {
 
   it('returns to chat after success without restoring the fixed sentence or intercepting a follow-up', async () => {
     const h = harness({ draft: '', folderIds: [FIRST] })
-    render(<ComplianceChip {...h.props} />)
+    const view = render(<ComplianceChip {...h.props} />)
+    const file = new File(['a'], 'a.png')
+    Object.defineProperty(file, 'webkitRelativePath', { value: '商品A/主图/a.png' })
     fireEvent.change(folderInput(), {
-      target: { files: [new File(['a'], 'a.png')] },
+      target: { files: [file] },
     })
+    view.rerender(<ComplianceChip {...h.props} />)
     expect(screen.getByRole('button', { name: t('selectFolder') }).textContent)
       .toContain(t('composer.folderCount', { count: 1 }))
 
     let result: ReturnType<ComposerSubmitInterceptor> | undefined
     act(() => { result = h.interceptor()(send({ attachmentIds: [FIRST] })) })
-    fireEvent.click(screen.getByRole('button', { name: t('organizer.start', { count: 2 }) }))
     await act(async () => { await expect(result).resolves.toEqual({ kind: 'success' }) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(h.submit.mock.calls[0]?.[1]).toMatchObject({ groups: [{ name: '商品A', paths: ['商品A/主图/a.png'], text: '商品文案' }] })
     expect(h.setDraft).not.toHaveBeenCalled()
     expect(h.setFocus).toHaveBeenLastCalledWith(null)
+    view.rerender(<ComplianceChip {...h.props} />)
     expect(screen.queryByRole('button', { name: t('selectFolder') })).toBeNull()
     h.setInput({ draft: '这个商品应该怎么改？', attachmentIds: [] })
     await expect(h.interceptor()(send({

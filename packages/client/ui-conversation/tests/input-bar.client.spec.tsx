@@ -270,7 +270,7 @@ function bench(over?: BenchOptions) {
   const composerLocked = over?.disabled === true || over?.inert === true || over?.blocked !== undefined
     || (over?.subagent?.address.mode === 'continuable' && over.subagent.parentAvailable !== true)
   const uploadsPending = (over?.attachments ?? []).some(attachment => attachment.kind === 'file'
-    ? over?.fileUploads?.[attachment.id]?.status !== 'ready'
+    ? attachment.uploadPolicy !== 'manual' && over?.fileUploads?.[attachment.id]?.status !== 'ready'
     : over?.fileUploads?.[attachment.id] !== undefined && over.fileUploads[attachment.id]?.status !== 'ready')
   const plainMessageDraft = sendableDraft && !uploadsPending && !(over?.draft?.trimStart().startsWith('/') ?? false)
   const primaryLabel = primaryStops
@@ -1221,6 +1221,42 @@ describe('running and lock semantics', () => {
     })
     expect(ready.button.getAttribute('aria-label')).toBe('插话发送')
     expect(ready.button.disabled).toBe(false)
+  })
+
+  it.each(['click', 'enter'])('submits manual originals with an empty body through %s', async (gesture) => {
+    const file: ComposerAttachment = { kind: 'file', id: 'original' as DraftAttachmentId,
+      uploadPolicy: 'manual', file: new File(['image'], 'main.png', { type: 'image/png' }) }
+    const result = bench({ draft: '', attachments: [file], fileUploads: {} })
+    expect(result.button.disabled).toBe(false)
+    expect(attachmentOwner(result.slotCalls).canSubmit).toBe(true)
+    if (gesture === 'click') fireEvent.click(result.button)
+    else fireEvent.keyDown(result.textarea, { key: 'Enter' })
+    await act(async () => {})
+    expect(result.sink).toHaveBeenCalledOnce()
+    expect(result.sink.mock.calls[0]?.[0]).toBe('')
+    expect(result.sink.mock.calls[0]?.[1]).toEqual([file.id])
+  })
+
+  it.each([
+    ['disabled', { disabled: true }],
+    ['inert', { inert: true }],
+    ['blocked', { blocked: { reason: 'Unavailable' } }],
+    ['prompt denied', { deniedEndpoints: ['session/prompt'] }],
+  ] satisfies readonly [string, BenchOptions][])('reports attachment submission unavailable while %s', (_name, options) => {
+    const original: ComposerAttachment = { kind: 'file', id: 'original' as DraftAttachmentId,
+      uploadPolicy: 'manual', file: new File(['image'], 'main.png', { type: 'image/png' }) }
+    const result = bench({ draft: '', attachments: [original], fileUploads: {}, ...options })
+    expect(attachmentOwner(result.slotCalls).canSubmit).toBe(false)
+  })
+
+  it('reports attachment submission unavailable while an ordinary upload holds Send or the primary action is Stop', () => {
+    const file: ComposerAttachment = { kind: 'file', id: 'pending' as DraftAttachmentId,
+      file: new File(['image'], 'main.png', { type: 'image/png' }) }
+    const pending = bench({ draft: 'inspect', attachments: [file],
+      fileUploads: { [file.id]: { status: 'uploading', loaded: 0 } } })
+    expect(attachmentOwner(pending.slotCalls).canSubmit).toBe(false)
+    const stopping = bench({ running: true, draft: '' })
+    expect(attachmentOwner(stopping.slotCalls).canSubmit).toBe(false)
   })
 
   it('running Send waits for an uploading image and treats an image without an upload as ready', () => {

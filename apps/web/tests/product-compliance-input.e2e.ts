@@ -18,7 +18,7 @@ const EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const PREFIX = '请检测以下商品是否违规：'
 const IMAGE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')
 
-it('reviews product groups and returns to the captured draft without starting inspection', async () => {
+it('reviews folded folder originals and mixed product groups without starting inspection', async () => {
   const materialRoot = await mkdtemp(join(tmpdir(), 'dsh-product-compliance-input-'))
   const resources: { browser?: Browser; page?: Page; scaffold?: WebScaffold } = {}
   onTestFinished(async () => {
@@ -52,6 +52,11 @@ it('reviews product groups and returns to the captured draft without starting in
   })
   resources.page = page
   const tripwire = watchConsole(page)
+  const uploadedNames: string[] = []
+  page.context().on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith('/api/session/uploadFileBinary')) uploadedNames.push(url.searchParams.get('name') ?? '')
+  })
   onTestFailed(() => saveFailureShot(page, 'product-compliance-input'))
 
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
@@ -67,28 +72,42 @@ it('reviews product groups and returns to the captured draft without starting in
   expect(await page.getByRole('button', { name: /选择模型/ }).count()).toBe(0)
   const activated = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
 
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
+  const folderButton = page.getByRole('button', { name: '选择整个文件夹', exact: true })
+  await expect.poll(() => folderButton.textContent()).toContain('文件夹 2 个文件')
+  await composer.getByText('待检商品', { exact: true }).waitFor()
+  expect(await composer.locator('img').count()).toBe(0)
+  expect(await composer.getByRole('button', { name: '开始检测', exact: true }).isEnabled()).toBe(true)
+  for (const name of ['商品标题.txt', '参数.csv', 'Thumbs.db', '设计稿.psd']) {
+    expect(await page.getByTitle(name, { exact: true }).count()).toBe(0)
+  }
+  const folderSelected = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
+
+  await composer.getByRole('button', { name: '调整分组', exact: true }).click()
+  const organizer = page.getByRole('dialog', { name: '确认商品分组', exact: true })
+  await organizer.getByRole('button', { name: '开始检测 1 个商品', exact: true }).waitFor()
+  await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
+  await expect.poll(() => organizer.count()).toBe(0)
+  await composer.getByRole('button', { name: '查看内容', exact: true }).click()
+  await expect.poll(() => composer.locator('img').count()).toBe(2)
+  await expect.poll(() => composer.locator('img')
+    .evaluateAll(images => images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true)
+  await composer.getByRole('button', { name: '收起内容', exact: true }).click()
+  expect(await composer.locator('img').count()).toBe(0)
+  expect(uploadedNames).toEqual([])
+
   const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: '选择文件或 ZIP', exact: true }).click()
   await (await chooser).setFiles({
     name: '商品素材.zip', mimeType: 'application/zip', buffer: Buffer.from('fixture-zip'),
   })
   await page.getByTitle('商品素材.zip', { exact: true }).waitFor({ timeout: 10_000 })
-
-  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
-  const folderButton = page.getByRole('button', { name: '选择整个文件夹', exact: true })
-  await expect.poll(() => folderButton.textContent()).toContain('文件夹 2 个文件')
   await expect.poll(async () => await page.getByTitle('商品素材.zip', { exact: true }).textContent(), { timeout: 10_000 })
     .not.toContain('上传中')
-  for (const name of ['主图.png', '细节.png']) {
-    await page.getByRole('img', { name, exact: true }).waitFor()
-  }
-  for (const name of ['商品标题.txt', '参数.csv', 'Thumbs.db', '设计稿.psd']) {
-    expect(await page.getByTitle(name, { exact: true }).count()).toBe(0)
-  }
+  expect(uploadedNames).toEqual(['商品素材.zip'])
   const selected = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
 
-  await composer.getByRole('button', { name: '发送消息', exact: true }).click()
-  const organizer = page.getByRole('dialog', { name: '确认商品分组', exact: true })
+  await composer.getByRole('button', { name: '开始检测', exact: true }).click()
   await organizer.waitFor()
   await expect.poll(() => organizer.getByRole('textbox', { name: '商品名称', exact: true }).count()).toBe(2)
   for (const name of ['主图.png', '细节.png']) {
@@ -107,9 +126,11 @@ it('reviews product groups and returns to the captured draft without starting in
   for (let index = 0; index < 36; index++) {
     await writeFile(join(folder, `素材${index}.png`), IMAGE)
   }
+  await composer.getByRole('button', { name: '移除', exact: true }).click()
+  await expect.poll(() => folderButton.textContent()).toBe('选择文件夹')
   await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder)
-  await expect.poll(() => folderButton.textContent()).toContain('文件夹 40 个文件')
-  await composer.getByRole('button', { name: '发送消息', exact: true }).click()
+  await expect.poll(() => folderButton.textContent()).toContain('文件夹 38 个文件')
+  await composer.getByRole('button', { name: '开始检测', exact: true }).click()
   await organizer.waitFor()
   const start = organizer.getByRole('button', { name: '开始检测 2 个商品', exact: true })
   const buttonGeometry = () => start.evaluate((button) => {
@@ -130,6 +151,15 @@ it('reviews product groups and returns to the captured draft without starting in
   expect(mobileGeometry.buttonBottom).toBeLessThanOrEqual(mobileGeometry.dialogBottom)
   expect(mobileGeometry.dialogBottom).toBeLessThanOrEqual(mobileGeometry.viewportBottom)
   await organizer.getByRole('button', { name: '返回编辑', exact: true }).click()
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    const bounds = await composer.getByRole('button', { name: '开始检测', exact: true }).boundingBox()
+    expect(bounds).not.toBeNull()
+    expect(bounds!.x).toBeGreaterThanOrEqual(0)
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
+    expect(await composer.locator('img').count()).toBe(0)
+  }
+  expect(uploadedNames).toEqual(['商品素材.zip'])
 
   await compareOrRefreshGolden(EXPECTED, [
     '# Product compliance unified input',
@@ -137,6 +167,10 @@ it('reviews product groups and returns to the captured draft without starting in
     '## Activated',
     '',
     activated,
+    '',
+    '## Folder only',
+    '',
+    folderSelected,
     '',
     '## Files and folder',
     '',

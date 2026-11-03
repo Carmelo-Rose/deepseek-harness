@@ -28,6 +28,36 @@ export interface ComplianceMaterialGroup {
   readonly paths: readonly string[]
   readonly text?: string | undefined
 }
+/** Files selected together from one browser folder, independently of product assignments. */
+export interface ComplianceFolderOrigin {
+  readonly name: string
+  readonly paths: readonly string[]
+}
+/** One submitted material occurrence in the admitted user message. */
+export interface ComplianceSubmittedMaterial {
+  readonly contentIndex: number
+  readonly attachmentId: AttachmentId
+  readonly relativePath: string
+}
+/** Original folder selection retained with its admitted message attachments. */
+export interface ComplianceSubmittedFolder {
+  readonly name: string
+  readonly bytes: number
+  readonly materials: readonly ComplianceSubmittedMaterial[]
+}
+/** User input submitted through direct product inspection with its original folders. */
+export interface ComplianceSubmissionSource {
+  readonly kind: 'user'
+  readonly toolFeature: 'product-compliance'
+  readonly folders: readonly ComplianceSubmittedFolder[]
+}
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    /** Original folder membership accompanying direct inspection input. */
+    'product-compliance-submission': ComplianceSubmissionSource
+  }
+}
 /** A source selected for one batch. Host absolute paths are never accepted. */
 export type ComplianceSource =
   | { readonly kind: 'links'; readonly urls: readonly string[] }
@@ -38,6 +68,8 @@ export type ComplianceSource =
 /** Start one inspection using the receiving Agent's Session. */
 export interface ComplianceStartRequest {
   readonly source: ComplianceSource
+  /** Original browser-folder membership, recorded separately from product grouping. */
+  readonly folderOrigins?: readonly ComplianceFolderOrigin[] | undefined
   readonly partOverrides?: readonly { readonly relativePath: string; readonly part: CompliancePart }[] | undefined
   /** Original composer text to record with admitted attachments without a chat turn; omission records no extra message. */
   readonly userText?: string | undefined

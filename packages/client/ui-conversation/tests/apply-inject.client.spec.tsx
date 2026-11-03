@@ -580,6 +580,42 @@ describe('Conversation inject API', () => {
     await b.runtime.dispose()
   })
 
+  it('keeps the complete mode-owned draft in its Session across Workspace navigation', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const { state, actions } = b.inputApi(ROOT)
+    actions.setDraft('inspect these materials')
+    expect(b.composerApi(ROOT).addFiles?.([
+      new File([Uint8Array.of(1)], 'draft.pdf', { type: 'application/pdf' }),
+    ])).toBeNull()
+    await vi.waitFor(() => { expect(b.rootUpload).toHaveBeenCalledOnce() })
+    const originals = b.runtime.ctx.conversation.createDrafts(ROOT, [
+      new File([Uint8Array.of(2)], 'main.png', { type: 'image/png' }),
+    ], { upload: 'manual', kind: 'file' })
+    actions.addAttachments(originals.map(original => original.id))
+    b.runtime.ctx.conversation.toolFocus.set(ROOT, 'original-mode', { hidesModelSeat: true })
+    const source = state.getSnapshot()
+    expect(source.attachmentIds).toHaveLength(2)
+    const other = 'manual-target' as SessionId
+    const targetUpload = vi.fn()
+    b.uploads.set(other, targetUpload)
+    await b.runtime.sessions.add({ id: other, session: {} })
+    b.connectWorkspace.mockResolvedValueOnce(other)
+    await b.residentApi(ROOT).selectWorkspace('workspace-manual-target' as WorkspaceId)
+    expect(b.opened).toHaveBeenCalledWith(other)
+    expect(b.inputApi(other).state.getSnapshot()).toMatchObject({ draft: '', attachmentIds: [] })
+    expect(state.getSnapshot()).toMatchObject({ draft: source.draft, attachmentIds: source.attachmentIds })
+    expect(b.runtime.ctx.conversation.toolFocus.storeFor(ROOT).getSnapshot()).toBe('original-mode')
+    expect(b.runtime.ctx.conversation.toolFocus.storeFor(other).getSnapshot()).toBeNull()
+    expect(targetUpload).not.toHaveBeenCalled()
+    expect(b.rootUpload).toHaveBeenCalledOnce()
+    b.connectWorkspace.mockResolvedValueOnce(ROOT)
+    await b.residentApi(other).selectWorkspace('workspace-manual-return' as WorkspaceId)
+    expect(b.opened).toHaveBeenLastCalledWith(ROOT)
+    expect(b.inputApi(ROOT).state.getSnapshot()).toMatchObject({ draft: source.draft, attachmentIds: source.attachmentIds })
+    expect(b.runtime.ctx.conversation.resolveDraftAttachments(source.attachmentIds)).toHaveLength(2)
+  })
+
   it('leaves a draft whose message is still being sent with its Session', async () => {
     const b = await bench()
     const pending = Promise.withResolvers<Awaited<ReturnType<ISession['prompt']>>>()
