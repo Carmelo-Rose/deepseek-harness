@@ -82,11 +82,10 @@ function valuesFromText(text: string, asset: ComplianceAsset, location: string, 
 
 type TextObservation = ComplianceRecognition['observations'][number]
 
-function nextToLabel(label: ComplianceBox, value: ComplianceBox): boolean {
+function besideLabel(label: ComplianceBox, value: ComplianceBox): boolean {
   const middle = (box: ComplianceBox): number => box.y + box.height / 2
   return value.x >= label.x + label.width
     && Math.abs(middle(label) - middle(value)) <= Math.max(label.height, value.height) / 2
-    || nextComponent(label, value)
 }
 
 function nextComponent(previous: ComplianceBox, next: ComplianceBox): boolean {
@@ -121,20 +120,24 @@ function imageValues(observations: readonly TextObservation[], asset: Compliance
       const labelBox = first.box
       const candidates = observations.flatMap((item, position) => {
         if (position === index || consumed.has(position) || item.scope !== 'product' || item.kind !== 'text'
-          || item.box === undefined || labelOnlyPattern.test(item.description) || !nextToLabel(labelBox, item.box)) return []
+          || item.box === undefined || labelOnlyPattern.test(item.description)) return []
+        const beside = besideLabel(labelBox, item.box)
+        if (!beside && !nextComponent(labelBox, item.box)) return []
         const value = item.description.trim()
         if (value.length === 0 || value.length > 120 || /[\r\n]/u.test(value)) return []
         if ((labelOnly[1] === '商品编码' || labelOnly[1] === '商品货号')
           && !/^(?:MINISO-)?[a-z0-9][a-z0-9-]{1,79}$/iu.test(value)) return []
-        return [{ item, position }]
+        return [{ item, position, beside }]
       })
-      if (new Set(candidates.map(candidate => candidate.item.description.trim())).size !== 1) continue
-      const candidate = candidates[0]
+      // A value on the label's row outranks text that only starts below the label, such as a following remark.
+      const chosen = candidates.some(candidate => candidate.beside) ? candidates.filter(candidate => candidate.beside) : candidates
+      if (new Set(chosen.map(candidate => candidate.item.description.trim())).size !== 1) continue
+      const candidate = chosen[0]
       if (candidate?.item.box === undefined) continue
       parts.push(candidate.item.description)
       boxes.push(candidate.item.box)
       previous = candidate.item
-      for (const item of candidates) consumed.add(item.position)
+      for (const item of chosen) consumed.add(item.position)
     }
     const material = labelOnly?.[1] === '商品材质' || labelOnly?.[1] === '成分'
       || /^\s*(?:商品材质|成分)\s*[:：]/u.test(first.description)
