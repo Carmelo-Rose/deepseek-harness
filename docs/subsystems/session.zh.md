@@ -449,7 +449,7 @@ interface SurfaceFoldResult {
 
 ## `Session` 公共 API
 
-去除方法体的声明与源码中的普通类保持同步，覆盖其脱离态工厂、状态访问器、append 方法和历史投影。存储操作仍由生成的 [`ctx.sessions` 小节](#ctxsessions--sessionstore)记录。
+去除方法体的声明与源码中的普通类保持同步，覆盖其释放协调、脱离态工厂、状态访问器、append 方法和历史投影。存储操作仍由生成的 [`ctx.sessions` 小节](#ctxsessions--sessionstore)记录。
 
 ```ts public-api
 /**
@@ -461,6 +461,18 @@ interface SurfaceFoldResult {
  * @typert object
  */
 declare class Session {
+  /**
+   * Register work that must stop before the session write handle closes.
+   * @param stop - stop and await one admitted operation.
+   * @returns a function that removes the completed operation.
+   * @throws if session disposal has begun.
+   */
+  registerDisposalTask(stop: () => Promise<void>): () => void;
+  /**
+   * Stop and await registered work before closing the session's write handle.
+   * @returns a shared promise that rejects after all tasks settle if one fails, or undefined when no work is registered.
+   */
+  prepareDisposal(): Promise<void> | undefined;
   /** The ordered surface over this session's event log. */
   get surface(): SessionSurface;
   /**

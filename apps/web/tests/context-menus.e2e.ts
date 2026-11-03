@@ -1,6 +1,6 @@
 /** Context gestures against built plugins, seeded Sessions, and original files. */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from 'vitest'
 import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
@@ -196,7 +196,8 @@ describe.each(['MacIntel', 'Win32', 'Linux x86_64'])('web context menus on %s', 
     expect(await menuLabels(menu)).toEqual(['Show in folder', 'Copy folder path'])
     expect(await folder.getAttribute('aria-expanded')).toBe('false')
     await menu.getByRole('menuitem', { name: 'Copy folder path', exact: true }).click()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(join(scaffold.workspaceCwd, 'folder'))
+    // The file tree uses `/` as a stable key separator; both forms resolve to the same Host path.
+    expect(normalize(await page.evaluate(() => navigator.clipboard.readText()))).toBe(normalize(join(scaffold.workspaceCwd, 'folder')))
     await page.getByText('Copied', { exact: true }).waitFor()
     await expect(names.join('\n') + '\n').toMatchFileSnapshot(join(import.meta.dirname, 'expected/context-menus/workspace.txt'))
   })

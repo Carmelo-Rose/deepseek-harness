@@ -56,7 +56,7 @@ Review submission checks the current pull request head, then posts a single inli
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-A fetch groups references by host and sends one initial `gh api graphql` query per host. Continuation queries use the original rollup node id, so a changed pull request head cannot mix commits within one check list. The query inlines validated owner, name, and number values and gives each pull request an alias, so partial GraphQL errors fail only their own aliases. `gh` exits nonzero on partial errors but still prints the complete response, which the provider parses before it inspects the exit code.
+A fetch groups references by host and sends one initial `gh api graphql` query per host. The provider compacts each GraphQL document into one `query=` argument so Windows command wrappers receive it intact. Continuation queries use the original rollup node id, so a changed pull request head cannot mix commits within one check list. The query inlines validated owner, name, and number values and gives each pull request an alias, so partial GraphQL errors fail only their own aliases. `gh` exits nonzero on partial errors but still prints the complete response, which the provider parses before it inspects the exit code.
 
 | Source | Responsibility |
 |---|---|

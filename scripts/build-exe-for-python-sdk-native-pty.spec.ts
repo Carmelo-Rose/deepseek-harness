@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { resolveLinuxNodePtyAddon, resolveWindowsNodePtyAddons } from './executable-native-pty.ts'
+import { resolveLinuxNodePtyAddon, resolveWindowsNodePtyAddons, stageNodePtyPrebuilds } from './executable-native-pty.ts'
 
 const roots: string[] = []
 
@@ -42,6 +42,38 @@ describe('resolveWindowsNodePtyAddons', () => {
     const consoleList = createAddon(root, 'prebuilds', 'win32-x64', 'conpty_console_list.node')
 
     expect(resolveWindowsNodePtyAddons(root, 'x64')).toEqual([conpty, consoleList])
+  })
+
+  it('keeps Windows prebuilds already staged by pnpm deploy', async () => {
+    const root = temporaryPackage()
+    const sourceDirectory = join(root, 'source', 'prebuilds', 'win32-x64')
+    const destinationDirectory = join(root, 'staged', 'prebuilds', 'win32-x64')
+    for (const name of ['conpty.node', 'conpty_console_list.node', 'conpty/conpty.dll']) {
+      const source = join(sourceDirectory, name)
+      const destination = join(destinationDirectory, name)
+      mkdirSync(dirname(source), { recursive: true })
+      mkdirSync(dirname(destination), { recursive: true })
+      writeFileSync(source, name)
+      linkSync(source, destination)
+    }
+
+    await stageNodePtyPrebuilds(sourceDirectory, destinationDirectory)
+    expect(resolveWindowsNodePtyAddons(join(root, 'staged'), 'x64')).toEqual([
+      join(destinationDirectory, 'conpty.node'), join(destinationDirectory, 'conpty_console_list.node'),
+    ])
+  })
+
+  it('copies Windows prebuilds missing from the deployed package', async () => {
+    const root = temporaryPackage()
+    const sourceDirectory = join(root, 'source', 'prebuilds', 'win32-x64')
+    const destinationDirectory = join(root, 'staged', 'prebuilds', 'win32-x64')
+    createAddon(sourceDirectory, 'conpty.node')
+    createAddon(sourceDirectory, 'conpty_console_list.node')
+
+    await stageNodePtyPrebuilds(sourceDirectory, destinationDirectory)
+    expect(resolveWindowsNodePtyAddons(join(root, 'staged'), 'x64')).toEqual([
+      join(destinationDirectory, 'conpty.node'), join(destinationDirectory, 'conpty_console_list.node'),
+    ])
   })
 
   it('names every missing Windows addon', () => {

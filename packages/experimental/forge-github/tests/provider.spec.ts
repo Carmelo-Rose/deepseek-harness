@@ -2,6 +2,7 @@ import { changeRequestKey } from '@deepseek-ai/dsh-experimental-forge'
 import { describe, expect, it } from 'vitest'
 import { GhOutputLimitError, GhTimeoutError, GhUnavailableError } from '../src/gh.ts'
 import type { GhOutput, GhRunner } from '../src/gh.ts'
+import { snapshotQuery } from '../src/graphql.ts'
 import { GitHubProvider } from '../src/provider.ts'
 import { checkRun, demo, pull, pullRequestNode } from './fixtures.ts'
 
@@ -67,6 +68,12 @@ describe('GitHub provider fetch', () => {
     expect(results.get(changeRequestKey(pull(1)))).toMatchObject({ checksTruncated: true, checksRollup: 'success', checks: [{ state: 'failure' }] })
     expect(results.get(changeRequestKey(pull(2)))).toMatchObject({ title: 'Change 2', checksTruncated: false })
     expect(gh.calls).toHaveLength(1)
+  })
+
+  it('passes the generated GraphQL document as one process argument without newlines', async () => {
+    const gh = fakeGh(() => output({ data: { r0: { p0: pullRequestNode(1) } } }))
+    await provider(gh.run).fetch([pull(1)], signal)
+    expect(gh.calls[0]?.[5]).toBe(`query=${snapshotQuery([pull(1)]).document.replace(/\s+/gu, ' ').trim()}`)
   })
 
   it.each([

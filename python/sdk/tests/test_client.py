@@ -27,12 +27,12 @@ for line in sys.stdin:
     method = message.get("method")
     if method == "initialize":
         print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"serverInfo": {"name": "video-fixture"}}}), flush=True)
-    elif method == "session/prompt":
+    elif method == "session/query":
         sid = message["params"]["sessionId"]
         receipt = {"type": "agent/inbox/spliced", "data": {"target": "next-turn", "start": 0, "inserted": [{"id": "accepted-video"}]}}
         for event in [receipt, *events]:
             print(json.dumps({"jsonrpc": "2.0", "method": "session.event", "params": {"sessionId": sid, "event": event}}), flush=True)
-        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"messageId": "accepted-video"}}), flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"kind": "prompt", "messageId": "accepted-video"}}), flush=True)
         print(json.dumps({"jsonrpc": "2.0", "method": "session.status", "params": {"sessionId": sid, "status": "idle"}}), flush=True)
     elif method == "shutdown":
         print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {}}), flush=True)

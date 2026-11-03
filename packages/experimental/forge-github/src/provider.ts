@@ -25,6 +25,11 @@ const TOO_LARGE = /\btoo_large\b/
 /** A full SHA-1 or SHA-256 object name. */
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
 
+/** Keep GraphQL documents in one process argument for Windows command shims. */
+function graphQLArgument(document: string): string {
+  return `query=${document.replace(/\s+/gu, ' ').trim()}`
+}
+
 /** Reads GitHub and GitHub Enterprise pull requests through a `gh` runner. */
 export class GitHubProvider implements ForgeProvider {
   readonly forge = 'github'
@@ -105,7 +110,7 @@ export class GitHubProvider implements ForgeProvider {
     if (failure !== undefined) throw new Error(failure.message)
     const output = await this.gh([
       'api', 'graphql', '--hostname', repository.host,
-      '-f', `query=${HEAD_QUERY}`, '-f', `owner=${repository.owner}`, '-f', `name=${repository.name}`, '-f', `branch=${branch}`,
+      '-f', graphQLArgument(HEAD_QUERY), '-f', `owner=${repository.owner}`, '-f', `name=${repository.name}`, '-f', `branch=${branch}`,
     ], signal)
     const body = parseJson(output.stdout)
     if (!hasGraphqlFields(body)) throw new Error(`forge-github: head branch lookup failed: ${responseFailure(output, body).message}`)
@@ -233,7 +238,7 @@ export class GitHubProvider implements ForgeProvider {
     completeChecks = false,
   ): Promise<ReadonlyMap<ChangeRequestKey, ChangeRequestSnapshot | ForgeFailure>> {
     const query = snapshotQuery(refs)
-    const output = await this.gh(['api', 'graphql', '--hostname', host, '-f', `query=${query.document}`], signal)
+    const output = await this.gh(['api', 'graphql', '--hostname', host, '-f', graphQLArgument(query.document)], signal)
     const body = parseJson(output.stdout)
     if (!completeChecks && hasGraphqlFields(body)) return await mapSnapshotResponse(body, query)
     let bytes = Buffer.byteLength(output.stdout)
@@ -244,7 +249,7 @@ export class GitHubProvider implements ForgeProvider {
       let page: GhOutput
       try {
         page = await this.gh(['api', 'graphql', '--hostname', host,
-          '-f', `query=${CHECKS_QUERY}`, '-f', `id=${id}`, '-f', `cursor=${cursor}`], signal)
+          '-f', graphQLArgument(CHECKS_QUERY), '-f', `id=${id}`, '-f', `cursor=${cursor}`], signal)
       } catch (error) {
         if (signal.aborted) throw signal.reason
         if (error instanceof GhUnavailableError || error instanceof GhTimeoutError || error instanceof GhOutputLimitError) {
