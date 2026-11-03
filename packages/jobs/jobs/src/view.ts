@@ -79,6 +79,8 @@ export interface JobView {
    * omission enables. External jobs use their provider outbox.
    */
   readonly notifyOnCompletion?: boolean
+  /** False leaves output and the final result for a read instead of carrying them in a completion notice. */
+  readonly inlineCompletionOutput?: boolean
   /** Producer-owned cap for complete model-facing notices and reads, in UTF-8 bytes. */
   readonly outputLimitBytes?: number
   /** Current lifecycle state. */

@@ -516,7 +516,7 @@ export function apply(ctx: Context, config: Config): void {
     // A stream longer than the bound cannot fit, so the read stays in the
     // registry. A read whose result makes the notice too long is held for
     // `job_output`, whose result the tool pipeline bounds and spills.
-    const read = inlineBytes > 0 && event.job.output.total <= inlineBytes
+    const read = event.job.inlineCompletionOutput !== false && inlineBytes > 0 && event.job.output.total <= inlineBytes
       ? ctx.jobs.read(event.job.id, event.job.owner)
       : undefined
     // Local registries read synchronously; an asynchronous read is never inlined.
