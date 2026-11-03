@@ -1,5 +1,6 @@
 /** One-click creation draft through the composer chip and attachment picker. */
 // @vitest-environment jsdom
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -62,6 +63,7 @@ const standard = {
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
+  useContextMenu: contextMenuHook(),
 }
 
 /** Composer snapshot this chip reads: draft text and attachment ids. */

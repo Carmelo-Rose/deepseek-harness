@@ -13,7 +13,7 @@ import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-clien
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import type { Image2JobSlot, Image2PanelBox, Image2SplitId } from '@deepseek-ai/dsh-image2-mode/types'
 // Export discipline: packages/client/AGENTS.md.
@@ -55,6 +55,7 @@ const unused = (): never => {
 const standard: StandardPropsOf<'conversation.chat.node'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
@@ -702,7 +703,6 @@ describe('Image2SplitNode', () => {
     openFile: () => undefined,
     inspectCall: undefined,
     forkAt: () => undefined,
-    fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     useGroupAction: () => { throw new Error('unused group action') },

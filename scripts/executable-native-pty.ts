@@ -1,7 +1,18 @@
 /** Resolve the native node-pty input used by the SDK and SSH executable builders. */
 
 import { existsSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
 import { join } from 'node:path'
+
+/** Stage target prebuilds only when the deployed package does not already contain them.
+ * @param source - target-specific prebuild directory from the installed dependency.
+ * @param destination - target-specific directory in the executable staging package.
+ * @returns resolves after copying the source when the destination is absent.
+ */
+export async function stageNodePtyPrebuilds(source: string, destination: string): Promise<void> {
+  if (!existsSync(source) || existsSync(destination)) return
+  await cp(source, destination, { recursive: true })
+}
 
 /**
  * Prefer the workflow's manylinux build and fall back to node-pty's target prebuild.

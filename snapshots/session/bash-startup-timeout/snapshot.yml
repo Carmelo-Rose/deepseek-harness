@@ -1,5 +1,6 @@
 version: 1
 scenario: bash-startup-timeout
+platform: posix
 profile: headless
 composition: default
 recording: authored

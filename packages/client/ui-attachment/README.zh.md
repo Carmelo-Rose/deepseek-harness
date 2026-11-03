@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-图片拖放回调与输入框的原图读取回调通过 slot 注入从 [ui-file-drag](../ui-file-drag/README.zh.md) 获取。图片图库 Factory 也通过声明的注入接口接收回调；自定义 Factory 替换实现必须提供该接口。
+图片拖放回调与输入框的原图读取回调通过 slot 注入从 [ui-file-drag](../ui-file-drag/README.zh.md) 获取。图片图库 Factory 也通过声明的注入接口接收回调；自定义 Factory 替换实现必须提供该接口。 `MessageImage` 和 `ImageGallery` 必须接收普通 `getTriggerProps` 函数，为每张图片绑定手势，将同一份 `contextMenuProps` 传给缩略图和灯箱。
 
 与 [`ui-conversation`](../ui-conversation/README.zh.md) 一起挂载本插件，工具结果需要图片图库时也要挂载 [`ui-tool`](../ui-tool/README.zh.md)。插件等待这些 slot 的声明，并把组件注册进去。用户会看到混合草稿附件栏、带上传控件的 DeepSeek Web 文件卡、带限制说明的拖放遮罩、按数量定尺寸的消息图片、工具卡片图库，以及支持 Escape、遮罩和关闭按钮的灯箱。
 
@@ -81,6 +81,8 @@ Trajectory 附件行使用 48px 方形缩略图，完整缩放图片而不裁剪
 - [客户端包映射](../README.zh.md)——相邻的浏览器 UI 包。
 
 -----
+
+消息图片和原图预览通过共享图片库将右键手势转发给 [ui-context-menu](../ui-context-menu/README.zh.md)。持久化图片目标携带经授权的原图 URL loader，只在选中菜单操作后执行，即使灯箱当时仍在展示衍生图也如此。打开缩略图菜单不会加载原图。本地提交预览直接使用已有 URL。
 
 <a id="model-experience"></a>
 ## 模型体验

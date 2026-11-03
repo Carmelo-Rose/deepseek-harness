@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotSelectorHook,
@@ -161,6 +161,7 @@ const inputActions = {
 const standard: StandardPropsOf<'conversation.input.left'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
@@ -189,7 +190,6 @@ const nodeSeats: JobNodeSeats = {
   openFile: () => undefined,
   inspectCall: undefined,
   forkAt: () => undefined,
-  fileMentions: () => undefined,
   useTurnData: () => undefined,
   useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
   useGroupAction: () => { throw new Error('unused group action') },
