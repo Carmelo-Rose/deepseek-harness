@@ -145,6 +145,37 @@ describe('excluded review checks', () => {
     } finally { await model.close() }
   })
 
+  it.each([
+    ['timeout', 'fixture-wait'],
+    ['network failure', 'fixture-disconnect'],
+    ['503 answer', new Response('unavailable', { status: 503 })],
+  ])('repeats a model call after a %s and records each attempt', async (_name, failure) => {
+    const model = await modelFixture([failure, { findings: [] }])
+    const inputs: string[] = []
+    try {
+      const base = options(model.url)
+      const result = await inspectProduct(textProduct(), { ...base, model: { ...base.model, timeoutMs: 300, retries: 1 },
+        beforeModel: async (input) => { inputs.push(input.id) } })
+      expect(model.requests).toHaveLength(2)
+      expect(new Set(inputs).size).toBe(2)
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('stops after the configured retries and leaves a rejected request unrepeated', async () => {
+    const model = await modelFixture(['fixture-wait', 'fixture-wait', new Response('bad request', { status: 400 })])
+    try {
+      const base = options(model.url)
+      const exhausted = await inspectProduct(textProduct(), { ...base, model: { ...base.model, timeoutMs: 300, retries: 1 } })
+      expect(model.requests).toHaveLength(2)
+      expect(exhausted.retryable).toBe(true)
+      const rejected = await inspectProduct(textProduct(), { ...base, model: { ...base.model, retries: 1 } })
+      expect(model.requests).toHaveLength(3)
+      expect(rejected.retryable).toBe(true)
+    } finally { await model.close() }
+  })
+
   it('reviews the original image when ordinary image copy is called vulgar', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')

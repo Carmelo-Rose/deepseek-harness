@@ -99,6 +99,16 @@ describe('compliance deployment configuration', () => {
     }
   })
 
+  it('defaults to one model retry and rejects invalid retry counts', async () => {
+    expect(Config().visionRetries).toBe(1)
+    expect((await Config['~standard'].validate({ visionRetries: 6 })).issues).toBeDefined()
+    for (const value of [-1, 1.5, 6, NaN]) {
+      const config = Config()
+      config.visionRetries = value
+      expect(() => validateConfig(config)).toThrow('visionRetries')
+    }
+  })
+
   it.each([0, -1, 1.5, 17, Infinity])('rejects invalid concurrency %s', (value) => {
     for (const field of ['productConcurrency', 'imageConcurrency'] as const) {
       const config = Config()

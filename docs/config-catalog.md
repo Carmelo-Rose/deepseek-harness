@@ -3210,6 +3210,8 @@ export interface Config {
   visionApiKeyEnv: string
   /** Upper bound for one model call and individual browser operations, in milliseconds. */
   visionTimeoutMs: number
+  /** Additional attempts for one model call after a timeout, network failure, 429, or 5xx answer; each attempt gets the full visionTimeoutMs. */
+  visionRetries: number
   /** Deadline for Pinduoduo preview capture; browser startup and cleanup can finish later. */
   pddPreviewTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */

@@ -77,6 +77,8 @@ export interface Config {
   visionApiKeyEnv: string
   /** Upper bound for one model call and individual browser operations, in milliseconds. */
   visionTimeoutMs: number
+  /** Additional attempts for one model call after a timeout, network failure, 429, or 5xx answer; each attempt gets the full visionTimeoutMs. */
+  visionRetries: number
   /** Deadline for Pinduoduo preview capture; browser startup and cleanup can finish later. */
   pddPreviewTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
@@ -158,6 +160,7 @@ export const Config: Schema<Config> = z.object({
   visionModel: z.string().default('deepseek-flash'),
   visionApiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
   visionTimeoutMs: z.number().min(1000).default(90_000),
+  visionRetries: z.number().min(0).max(5).default(1),
   pddPreviewTimeoutMs: z.number().min(1000).max(900_000).default(300_000),
   visionMaxTokens: z.number().min(256).default(8192),
   visionDisableThinking: z.boolean().default(false),
@@ -201,6 +204,9 @@ export function validateConfig(config: Config): Config {
   }
   if (!Number.isSafeInteger(config.pddPreviewTimeoutMs) || config.pddPreviewTimeoutMs < 1000 || config.pddPreviewTimeoutMs > 900_000) {
     throw new Error('product-compliance: pddPreviewTimeoutMs must be an integer between 1000 and 900000')
+  }
+  if (!Number.isSafeInteger(config.visionRetries) || config.visionRetries < 0 || config.visionRetries > 5) {
+    throw new Error('product-compliance: visionRetries must be an integer between 0 and 5')
   }
   if (!Number.isFinite(config.visionTemperature) || config.visionTemperature < 0 || config.visionTemperature > 2) {
     throw new Error('product-compliance: visionTemperature must be between 0 and 2')
