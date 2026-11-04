@@ -201,7 +201,10 @@ export function ConversationContent(props: ConversationContentProps) {
       data-content-phase={phase}
     >
       <div className={css.scrollBody} data-conversation-scroll="">
-        {sessionId === undefined ? null : <Views />}
+        {sessionId !== undefined && <>
+          <Views />
+          {renderSlot('conversation.localActivity', {})}
+        </>}
         {composerSeat}
       </div>
       <WidthControls container={body} phase={phase} />

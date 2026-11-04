@@ -55,7 +55,12 @@ function fixture() {
     '    const loader = ctx.get("loader")',
     '    if (!loader) return',
     '    writeFileSync(config.states + ".tmp", JSON.stringify(Object.fromEntries([...loader.entries()].map(entry => [entry.options.id, entry.fiber?.state]))))',
-    '    renameSync(config.states + ".tmp", config.states)',
+    '    try {',
+    '      renameSync(config.states + ".tmp", config.states)',
+    '    } catch (error) {',
+    // Windows refuses to replace a states file a reader currently holds; the next tick republishes.
+    '      if (process.platform !== "win32" || error.code !== "EPERM") throw error',
+    '    }',
     '  }, 20)',
     '  ctx.effect(() => () => { clearInterval(timer) })',
     '  ctx.inject(["webServer", "connection"], scope => {',

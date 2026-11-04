@@ -16,7 +16,7 @@ class RestartableServer {
   private output = ''
   readonly startupBlocked = Promise.withResolvers<undefined>()
 
-  constructor(private readonly world: string, private readonly modelUrl: string) {}
+  constructor(private readonly world: string, private readonly modelUrl: string, private readonly patches: readonly string[] = []) {}
 
   async start(port: number, holdStartup = false): Promise<string> {
     if (this.child !== undefined) throw new Error('Server is already running')
@@ -26,6 +26,7 @@ class RestartableServer {
       join(REPO_ROOT, 'apps/cli/lib/bin.js'), '--profile', 'web',
       '--patch', fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       '--patch', fileURLToPath(new URL('./fixtures/restart-startup.overlay.yml', import.meta.url)),
+      ...this.patches.flatMap(patch => ['--patch', patch]),
       '--no-open', '--port', String(port),
     ], {
       cwd: this.world,
@@ -84,6 +85,24 @@ class RestartableServer {
   logs(): string { return this.output.replace(/([?&]token=)[A-Za-z0-9_-]+/gu, '$1<redacted>') }
 }
 
+type HostRpc = <T>(endpoint: string, args: object) => Promise<T>
+
+/** Authenticate against one server process and return its Host RPC caller. */
+async function hostRpc(url: string): Promise<HostRpc> {
+  const authenticated = await fetch(url, { redirect: 'manual' })
+  const cookie = authenticated.headers.get('set-cookie')?.split(';', 1)[0]
+  if (cookie === undefined) throw new Error('Server did not issue an authentication cookie')
+  return async <T>(endpoint: string, args: object): Promise<T> => {
+    const response = await fetch(new URL('/api/' + endpoint, url), {
+      method: 'POST', headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method: endpoint, payload: { args } }),
+    })
+    const result = await response.json() as { result: { ok: boolean; value: T; error?: { message: string } } }
+    if (!result.result.ok) throw new Error(`${endpoint}: ${String(result.result.error?.message)}`)
+    return result.result.value
+  }
+}
+
 it.each([false, true])('keeps the same revision, Session and page across a server restart (delayed startup: %s)', async (holdStartup) => {
   const world = await mkdtemp(join(tmpdir(), 'dsh-server-restart-'))
   onTestFinished(() => rm(world, { recursive: true, force: true }))
@@ -118,18 +137,7 @@ it.each([false, true])('keeps the same revision, Session and page across a serve
 
   const url = await server.start(0)
   const port = Number(new URL(url).port)
-  const authenticated = await fetch(url, { redirect: 'manual' })
-  const cookie = authenticated.headers.get('set-cookie')?.split(';', 1)[0]
-  if (cookie === undefined) throw new Error('Server did not issue an authentication cookie')
-  const rpc = async <T>(endpoint: string, args: object): Promise<T> => {
-    const response = await fetch(new URL('/api/' + endpoint, url), {
-      method: 'POST', headers: { 'content-type': 'application/json', cookie },
-      body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method: endpoint, payload: { args } }),
-    })
-    const result = await response.json() as { result: { ok: boolean; value: T; error?: { message: string } } }
-    if (!result.result.ok) throw new Error(`${endpoint}: ${String(result.result.error?.message)}`)
-    return result.result.value
-  }
+  const rpc = await hostRpc(url)
   await rpc('workspace/create', { request: { path: workspacePath } })
   const scenarioId = randomUUID()
 
@@ -233,4 +241,103 @@ it.each([false, true])('keeps the same revision, Session and page across a serve
   expect(errors).toEqual([])
   expect(streamErrors).toEqual([])
   expect(navigations).toBe(0)
+})
+
+it('restores an inventory command after the server restarts', async () => {
+  const world = await mkdtemp(join(tmpdir(), 'dsh-inventory-restart-'))
+  onTestFinished(() => rm(world, { recursive: true, force: true }))
+  let modelRequests = 0
+  const model = createServer((_request, response) => {
+    modelRequests += 1
+    response.writeHead(503).end()
+  })
+  onTestFinished(() => new Promise<void>((resolve, reject) => {
+    model.close((error) => { if (error) reject(error); else resolve() })
+    model.closeAllConnections()
+  }))
+  await new Promise<void>((resolve, reject) => {
+    model.once('error', reject)
+    model.listen(0, '127.0.0.1', resolve)
+  })
+  const address = model.address()
+  if (address === null || typeof address === 'string') throw new Error('Model fixture did not listen')
+  const patch = fileURLToPath(new URL('../../cli/config/examples/inventory-reconciliation.cordis.yml', import.meta.url))
+  const server = new RestartableServer(world, `http://127.0.0.1:${String(address.port)}`, [patch])
+  onTestFinished(() => server.stop())
+  const workspacePath = join(world, 'workspace')
+  await mkdir(workspacePath)
+  const url = await server.start(0)
+  const port = Number(new URL(url).port)
+  const authenticated = await fetch(url, { redirect: 'manual' })
+  const cookie = authenticated.headers.get('set-cookie')?.split(';', 1)[0]
+  if (cookie === undefined) throw new Error('Server did not issue an authentication cookie')
+  const created = await fetch(new URL('/api/workspace/create', url), {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method: 'workspace/create',
+      payload: { args: { request: { path: workspacePath } } } }),
+  })
+  const createdResult = await created.json() as { result: { ok: boolean } }
+  expect(createdResult.result.ok).toBe(true)
+  const browser = await chromium.launch({ headless: true })
+  onTestFinished(() => browser.close())
+  const page = await newEnglishPage(browser)
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => { pageErrors.push(String(error)) })
+  onTestFailed(() => saveFailureShot(page, 'inventory-server-restart'))
+  await page.goto(url, { waitUntil: 'load' })
+  await page.locator('[data-slot="root"]').waitFor({ state: 'attached', timeout: 20_000 })
+  const notice = page.getByRole('button', { name: 'Continue', exact: true })
+  if (await notice.isVisible()) await notice.click()
+  await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
+  const picker = page.waitForEvent('filechooser')
+  await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
+  await (await picker).setFiles(fileURLToPath(new URL('./fixtures/inventory-reconciliation.xlsx', import.meta.url)))
+  await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  const activity = page.getByRole('region', { name: 'Inventory reconciliation' })
+  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
+  const response = page.locator('[data-message-bubble]').getByText('Inventory reconciliation: inventory-reconciliation.xlsx', { exact: true })
+  await response.waitFor({ timeout: 30_000 })
+  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
+  const before = page.waitForEvent('download')
+  await activity.getByRole('button', { name: 'Download result', exact: true }).click()
+  expect((await before).suggestedFilename()).toBe('inventory-reconciliation-库存核对.xlsx')
+  const active = page.locator('[data-conversation-content][data-conversation-session]').filter({ visible: true })
+  const sessionId = await active.getAttribute('data-conversation-session')
+  expect(sessionId).toBeTruthy()
+  await server.stop()
+  await server.start(port)
+  await page.reload()
+  await response.waitFor({ timeout: 30_000 })
+  expect(await active.getAttribute('data-conversation-session')).toBe(sessionId)
+  await activity.getByText('The result is unavailable. Choose the workbook to run it again.', { exact: true }).waitFor()
+  expect(await page.getByText(/failed to observe session/iu).count()).toBe(0)
+  expect(modelRequests).toBe(0)
+  expect(pageErrors).toEqual([])
+})
+
+it('keeps a live blank Session blank across a graceful server restart', async () => {
+  const world = await mkdtemp(join(tmpdir(), 'dsh-server-restart-'))
+  onTestFinished(() => rm(world, { recursive: true, force: true }))
+  // The scenario runs no model turn, so the model endpoint is never contacted.
+  const server = new RestartableServer(world, 'http://127.0.0.1:9')
+  onTestFinished(() => server.stop())
+  const workspacePath = join(world, 'workspace')
+  await mkdir(workspacePath)
+  onTestFailed(async () => {
+    await writeFile(join(REPO_ROOT, '.artifacts', 'server-restart-blank-' + randomUUID() + '.json'), JSON.stringify({ server: server.logs() }, null, 2))
+  })
+
+  const before = await hostRpc(await server.start(0))
+  const { workspace } = await before<{ workspace: { id: string } }>('workspace/create', { request: { path: workspacePath } })
+  const { sessionId } = await before<{ sessionId: string }>('session/create', { request: { workspaceId: workspace.id } })
+  const listed = async (rpc: HostRpc) => (await rpc<{
+    items: { sessionId: string; blank: boolean; agentAvailable: boolean }[]
+  }>('session/list', { _request: {} })).items.find(item => item.sessionId === sessionId)
+  expect(await listed(before)).toMatchObject({ blank: true, agentAvailable: true })
+
+  // SIGTERM unloads the Web layer, including the list projection, before its live Session detaches;
+  // stopping right after creation also precedes the throttled checkpoint of the Session's setup events.
+  await server.stop()
+  const after = await hostRpc(await server.start(0))
+  expect(await listed(after)).toMatchObject({ blank: true, agentAvailable: false })
 })

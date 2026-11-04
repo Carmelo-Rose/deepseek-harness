@@ -9,7 +9,7 @@ kind: persistence-change
 
 ## 概述
 
-在用户来源元数据中记录请求级工具功能，并为同进程功能请求生产者增加用户来源变体；该记录接续相同根上的 share-viewer principal 确认。fork 于 2026-10-15 首次记录该变更，合并官方 0.2.1-rc.3 后在官方记录之后重新记录。
+在 V4 子智能体结束通知来源记录的基础上，为用户消息来源记录单次提示的工具选择。
 
 ## 目录
 
@@ -27,32 +27,32 @@ id: 2026-10-23-prompt-tool-features
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-10-13-liveshare-share-viewer-principal"
-    after: "dac14dbce10b0e76c205ff5641376f2a342e6a7022b96bc0066c3bc880bf23d1"
+    previous: "2026-10-27-subagent-settlement-attribution"
+    after: "102a3b565b43b77ec2b626a7a065d74b3560bb4e0e943a067852f14acf31f990"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-10-13-liveshare-share-viewer-principal"
-    after: "7ec75571aa08c9133513c5bd582dc5d547cc99c777af8dff902b0d7982c4aac7"
+    previous: "2026-10-27-subagent-settlement-attribution"
+    after: "52acca8937bbc7ed475645c722110143887fa0d148d3cccca8c7c5ee83c9ced0"
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-10-13-liveshare-share-viewer-principal"
-    after: "b3f5850552d9838a261996855241cb0762e721b243a6b67d8aa4704bca89c5fc"
+    previous: "2026-10-27-subagent-settlement-attribution"
+    after: "12ee9b17ffaad58c45155ba9fc6eef5b31eaab2194a35048cce515585f2b0448"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-10-13-liveshare-share-viewer-principal"
-    after: "0915e24b09f6860566d489681c7a0d0c96d2ad20955f446459e2b17622d3f4ec"
+    previous: "2026-10-27-subagent-settlement-attribution"
+    after: "f5140e43eebcb9e4cc013060919d7bb30cd05678e1bb2914cbdcbd87c5496779"
     decision: same-version
 ```
 
 <a id="compatibility"></a>
 ## 兼容性
 
-既有 V4 记录仍然有效：省略 toolFeature 表示普通输入。新记录保留既有 user kind 与消息内容；新增的字符串选择实时能力，不改变消息解释。旧读取器可不消费功能字段而解释用户输入与已记录的请求头，或安全拒绝不支持的元数据。事件判别值、工具调用字段和请求头表示均未改变。当前接收入口校验功能可用性，注册表仅在消息被取出执行时为确切的 Agent 启用功能，未知选择在组装时失败。既有日志记录由此产生的每次工具 schema 添加或移除。变更一致地作用于收件箱消息、用户消息、developer-message 包装及标题请求消息集合。执行功能语义要求当前运行时，不承诺降级执行。前一记录新增的可选 principal 与本变更正交，并保持其 owner 默认语义。
+合并后的读取器可读取来自两个父分支的记录。缺少 `toolFeature` 时沿用普通提示的行为。缺少 `stopReason` 时保留通用结束通知标题，也不会从通知正文推断结果。两个字段分别属于不同的来源类型。旧版 V4 读取器接受原有的生产者来源类型，并保留额外的 JSON 来源元数据。没有单次提示工具选择功能的运行时仍会读取消息和已记录的工具声明，但不会激活实时工具选择。没有结束状态展示的读取器仍保留通知正文。事件判别字段、模型可见消息正文和会话格式版本保持不变。
 
 <a id="verification"></a>
 ## 验证
 
-核心功能、作用域、PTC 和工具测试共 299 项通过。API 测试覆盖持久来源元数据、队列编辑与插话、不可用功能拒绝，以及 requestId 重试。真实 Web Loader 回归的 8 个选中用例通过，覆盖默认、仅媒体、仅产品和叠加组合。media-tool-isolation 记录会话通过公开 Web 请求入口和真实 loop 生成，随后在两个独立并发进程中回放；五个 Turn 依次不含媒体工具、仅有 image_to_prompt、不含媒体工具、仅有 video_to_prompt、不含媒体工具，并记录四次添加或移除，结果元数据保持既有结构。
+Vitest 的 60 项定向测试通过，覆盖提示工具选择、请求准入与重试、结束通知及提供方适配器。原生 V4 来源准入及来源信息保留另有 34 项测试通过。合并产物通过 46 项 Web 浏览器检查和三项使用构建产物的离线子智能体场景。会话投影检查也通过。
 
 <a id="dev-note"></a>
 ## 开发备注

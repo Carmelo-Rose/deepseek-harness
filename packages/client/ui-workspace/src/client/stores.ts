@@ -36,6 +36,27 @@ type SessionOrderSource = {
   rowState: Pick<SessionRowState, 'pinnedSessionIds' | 'archivedSessionIds'>
 }
 
+/** Storage key of the view blob written before the v6 recency-default migration. */
+const LEGACY_VIEW_PERSIST_KEY = 'dsh.workspace.view.v5'
+
+/**
+ * Read the pre-v6 view blob that {@link createWorkspaceViewStore} seeds its
+ * initial state from, which happens once because no v6 write exists yet.
+ * @returns the stored blob, or undefined when this browser has nothing to migrate.
+ */
+function readLegacyViewState(): Partial<WorkspaceViewState> | undefined {
+  // Non-browser runs have no localStorage, and a malformed or unreadable blob
+  // only skips the migration — the same contract as a persistence failure.
+  if (typeof localStorage === 'undefined') return undefined
+  try {
+    const raw = localStorage.getItem(LEGACY_VIEW_PERSIST_KEY)
+    return raw === null ? undefined : JSON.parse(raw) as Partial<WorkspaceViewState>
+  } catch (error) {
+    console.error(`snapshot store '${LEGACY_VIEW_PERSIST_KEY}' migration read failed:`, error)
+    return undefined
+  }
+}
+
 /**
  * Annotation twin of the actions literal below (the export needs a declared
  * return type); drift fails assignability at the defineStore call.
@@ -81,14 +102,15 @@ function copySessionOrders(
  */
 export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState, WorkspaceViewActions> {
   return defineStore({
-    init: (): WorkspaceViewState => ({
-      groupBy: 'workspace',
-      orderBy: 'updated',
-      groupExpansion: {},
-      sessionOrderByAccount: {},
-      archivedFilter: 'default',
-    }),
-    persist: 'dsh.workspace.view.v5',
+    init: (): WorkspaceViewState => {
+      const legacy = readLegacyViewState()
+      // Migration resets only the order mode; saved positions stay so a later
+      // Manual pick restores them.
+      return legacy === undefined
+        ? { groupBy: 'workspace', orderBy: 'updated', groupExpansion: {}, sessionOrderByAccount: {}, archivedFilter: 'default' }
+        : { ...legacy, orderBy: 'updated' } as WorkspaceViewState
+    },
+    persist: 'dsh.workspace.view.v6',
     actions: {
       setGroupBy: (d, mode: SessionGroupBy) => { d.groupBy = mode },
       setOrderBy: (d, mode: SessionOrderBy, initialOrders) => {

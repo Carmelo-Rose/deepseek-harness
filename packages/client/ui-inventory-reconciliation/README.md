@@ -1,0 +1,63 @@
+---
+kind: "package-reference"
+description: "Calculate inventory transfers between projects and download the result from the Web composer."
+---
+
+# Inventory reconciliation
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. Send calculates in the browser and records the file name and totals as a conversation command. The result appears with a download button. Download the workbook before closing or refreshing the page.
+
+## Table of Contents
+
+- [Run a reconciliation](#run-a-reconciliation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="run-a-reconciliation"></a>
+
+## Run a reconciliation
+
+Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation**, choose a workbook, and select Send. Select **Download result** in the conversation, including when it reports units to review.
+
+The two source sheets use the same ten columns. Product codes in column B identify inventory across both sheets. For each code, the calculation matches project deficits against available stock in column order on both sides. The workbook opens on `最终`, with totals and a matrix that reads from the owing project down the rows to the receiving project across the columns. `往来明细` lists each transfer once. `待核差额` lists uncovered shortages and `库存结余` lists remaining stock. The four report sheets center their contents. Each of the three detail sheets supports filters and freezes its header row.
+
+<a id="model-experience"></a>
+
+## Model Experience
+
+### Composer shortcut and result card
+
+#### What the model sees
+
+The composer chip registers in `conversation.input.left`. The browser computes the result, and the session command records only the file name and totals. Command records are for conversation display and do not enter model context. Both workbooks remain in the browser.
+
+#### Token effect
+
+Reconciliation makes no model request and consumes no tokens.
+
+#### KV Cache effect
+
+Reconciliation has no model cache effect. The file name and totals remain in the conversation after a restart. Reopen the original workbook to regenerate a download after refreshing the browser.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- The source sheets use fixed template headers, with blank cells or nonnegative whole numbers in the five project columns. Use text cells for long barcodes to preserve every digit.
+- Use the plain inventory template for source sheets with images. The export copies the two inventory sheets into a new workbook.
+- Builds with this plugin can read both historical `inventory/reconciliation` events and inventory messages sent to a model by earlier test builds. New reconciliations use the standard `command/run` and `command/done` events.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+The reconciliation runs in a Web Worker over the two source sheets and never uploads them. `packages/client/ui-inventory-reconciliation/src/client/workbook.ts` reads and rewrites sheets through ExcelJS, whose model setter names merge ranges `mergeCells` while its getter returns `merges`, and whose sheet view type omits `tabSelected`.
+
+</details>

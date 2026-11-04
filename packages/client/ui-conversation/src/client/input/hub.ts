@@ -112,7 +112,7 @@ export class InputHub implements SessionInputResolver {
         const focus = this.conversation().toolFocus
         return {
           id: focus.storeFor(binding.sessionId).getSnapshot(),
-          direct: focus.modelSeatHiddenFor(binding.sessionId).getSnapshot(),
+          direct: focus.submitInterceptorRequiredFor(binding.sessionId).getSnapshot(),
         }
       },
       submissionState: () => {
@@ -144,7 +144,7 @@ export class InputHub implements SessionInputResolver {
       quoteInsertionAllowed: () => {
         const state = session.getSnapshot()
         return !state.removed && (state.subagent === null
-          || (state.subagent.address.mode === 'continuable' && state.subagent.parentAvailable === true))
+          || state.subagent.address.mode === 'continuable')
           && this.conversation().blocks.storeFor(session.sessionId).getSnapshot() === undefined
       },
       steerQueue: () => { void this.steerQueue(session, shell) },
