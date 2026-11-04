@@ -3212,7 +3212,10 @@ export interface Config {
   visionApiKeyEnv: string
   /** Upper bound for one model call and individual browser operations, in milliseconds. */
   visionTimeoutMs: number
-  /** Additional attempts for one model call after a timeout, network failure, 429, or 5xx answer; each attempt gets the full visionTimeoutMs. */
+  /**
+   * Additional attempts for one model call after a timeout, network failure, 429, or 5xx answer; each attempt gets the
+   * full visionTimeoutMs.
+   */
   visionRetries: number
   /** Deadline for Pinduoduo preview capture; browser startup and cleanup can finish later. */
   pddPreviewTimeoutMs: number
@@ -3220,7 +3223,10 @@ export interface Config {
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
   visionDisableThinking: boolean
-  /** Sampling temperature from 0 to 2 sent with every recognition, review, and assessment request; 0 minimizes variation between repeated inspections of the same material. */
+  /**
+   * Sampling temperature from 0 to 2 sent with every recognition, review, and assessment request; 0 minimizes variation
+   * between repeated inspections of the same material.
+   */
   visionTemperature: number
   /** Maximum products inspected concurrently within one report. */
   productConcurrency: number
