@@ -35,6 +35,8 @@ kind: "package-bundle"
 
 提交前选择图片或视频反推模式，仅为该 Agent Turn 启用对应分析工具。普通聊天和筛款请求不带媒体模型工具。Image2 与视频生成使用直接服务；部署可通过[media-tools overlay](../../../examples/web-cordis/media-tools.cordis.yml)配置按功能启用的模型生成工具。
 
+[Agent Teams UI](../../client/ui-agent-team/README.zh.md) 随本 bundle 加载。在模型与推理等级菜单中按 Session 开启；通过 Subagent 控件打开成员树，下方显示共享任务。
+
 ### 启动 Web GUI
 
 ```sh
