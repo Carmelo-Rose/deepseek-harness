@@ -125,6 +125,7 @@ export function apply(ctx: Context): void {
       if (!outcome.ok || outcome.value?.result.kind !== 'success') {
         return { kind: 'error', text: t('error.record') }
       }
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the command await above can abort after the guard narrowed it.
       if (staged.get(sessionId)?.id === entry.id && !request.signal.aborted) {
         activity.complete(outcome.value.commandId, filename, result)
         staged.delete(sessionId)

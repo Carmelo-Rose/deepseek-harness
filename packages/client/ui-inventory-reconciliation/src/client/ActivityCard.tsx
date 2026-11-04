@@ -54,7 +54,7 @@ export function InventoryActivityCard({ node, inputActions, stage, t }:
       <bdi>{filename}</bdi>
     </UserMessageBubble>}
     <InventoryResult filename={filename} status={status} summary={summary} failure={failure}
-      activity={undefined} stage={file => { stage(file, () => inputActions.captureInsertion()) }} download={undefined} t={t} />
+      activity={undefined} stage={(file) => { stage(file, () => inputActions.captureInsertion()) }} download={undefined} t={t} />
   </section>
 }
 
@@ -73,7 +73,7 @@ export function InventoryCommandCard({ node, inputActions, useInventoryActivity,
   const status = node.outcome === null ? 'running' : 'ready'
   return <section className={css.commandConversation} aria-label={t('title')} data-inventory-status={status}>
     <InventoryResult filename={record.filename} status={status} summary={record.summary} failure={undefined}
-      activity={activity} stage={file => { stage(file, () => inputActions.captureInsertion()) }}
+      activity={activity} stage={(file) => { stage(file, () => inputActions.captureInsertion()) }}
       download={() => { download(node.commandId) }} t={t} />
   </section>
 }
@@ -91,30 +91,30 @@ function InventoryResult({ filename, status, summary, failure, activity, stage, 
   const needsFile = activity === undefined && (status === 'ready' || (status === 'running' && summary === undefined))
 
   return <div className={css.card}>
-      <div role="status" className={css.status}>
-        {status === 'running' && !needsFile && <p className={css.statusLine}><StateDot state="ongoing" />{t('running')}</p>}
-        {status === 'cancelled' && <p>{t('cancelled')}</p>}
-        {status === 'ready' && summary !== undefined && <p className={css.statusLine}>
-          {summary.shortageQuantity > 0 && <StateDot state="warning" />}
-          {t(summary.shortageQuantity > 0 ? 'summary.withShortage' : 'summary.complete', {
-            count: summary.debtCount, quantity: summary.debtQuantity, shortage: summary.shortageQuantity,
-          })}
-        </p>}
-      </div>
-      {status === 'ready' && <p className={css.output}>
-        <bdi className={css.filename}>{inventoryOutputFilename(filename)}</bdi>
-        <span>{needsFile ? t('resultUnavailable') : t('keepResult')}</span>
+    <div role="status" className={css.status}>
+      {status === 'running' && !needsFile && <p className={css.statusLine}><StateDot state="ongoing" />{t('running')}</p>}
+      {status === 'cancelled' && <p>{t('cancelled')}</p>}
+      {status === 'ready' && summary !== undefined && <p className={css.statusLine}>
+        {summary.shortageQuantity > 0 && <StateDot state="warning" />}
+        {t(summary.shortageQuantity > 0 ? 'summary.withShortage' : 'summary.complete', {
+          count: summary.debtCount, quantity: summary.debtQuantity, shortage: summary.shortageQuantity,
+        })}
       </p>}
-      {status === 'running' && needsFile && <p>{t('fileUnavailable')}</p>}
-      {status === 'failed' && failure !== undefined && <p className={css.error} role="alert">{failureText(failure, t)}</p>}
-      {activity?.downloadFailed && <p className={css.error} role="alert">{t('error.download')}</p>}
-      <div className={css.actions}>
-        {(needsFile || status === 'failed' || status === 'cancelled') && <>
-          <WorkbookPicker input={input} label={t('replace')} onSelect={stage} />
-          <Button size="sm" variant="outline" onClick={() => { input.current?.click() }}>{t('replace')}</Button>
-        </>}
-        {activity !== undefined && <Button size="sm" variant="primary" icon={<IconDownloadOutlineRegular size={14} />}
-          onClick={download}>{t('download')}</Button>}
-      </div>
+    </div>
+    {status === 'ready' && <p className={css.output}>
+      <bdi className={css.filename}>{inventoryOutputFilename(filename)}</bdi>
+      <span>{needsFile ? t('resultUnavailable') : t('keepResult')}</span>
+    </p>}
+    {status === 'running' && needsFile && <p>{t('fileUnavailable')}</p>}
+    {status === 'failed' && failure !== undefined && <p className={css.error} role="alert">{failureText(failure, t)}</p>}
+    {activity?.downloadFailed && <p className={css.error} role="alert">{t('error.download')}</p>}
+    <div className={css.actions}>
+      {(needsFile || status === 'failed' || status === 'cancelled') && <>
+        <WorkbookPicker input={input} label={t('replace')} onSelect={stage} />
+        <Button size="sm" variant="outline" onClick={() => { input.current?.click() }}>{t('replace')}</Button>
+      </>}
+      {activity !== undefined && <Button size="sm" variant="primary" icon={<IconDownloadOutlineRegular size={14} />}
+        onClick={download}>{t('download')}</Button>}
+    </div>
   </div>
 }

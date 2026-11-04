@@ -39,7 +39,7 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
 export const inventoryDefinition: ConversationNodeDefinition<InventoryNodeData> = {
   kind: INVENTORY_TOOL_ID,
   target: 'chat',
-  match: event => {
+  match: (event) => {
     if (event.type === 'command/run' && event.data.name === INVENTORY_COMMAND) {
       return { id: event.data.commandId, role: 'start' }
     }

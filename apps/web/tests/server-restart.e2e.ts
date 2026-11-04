@@ -275,7 +275,7 @@ it('restores an inventory command after the server restarts', async () => {
   onTestFinished(() => browser.close())
   const page = await newEnglishPage(browser)
   const pageErrors: string[] = []
-  page.on('pageerror', error => { pageErrors.push(String(error)) })
+  page.on('pageerror', (error) => { pageErrors.push(String(error)) })
   onTestFailed(() => saveFailureShot(page, 'inventory-server-restart'))
   await page.goto(url, { waitUntil: 'load' })
   await page.locator('[data-slot="root"]').waitFor({ state: 'attached', timeout: 20_000 })
