@@ -1610,7 +1610,10 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   let failed = admitted.length === 0 && !onlyExcluded
   if (admitted.length > 0) {
     try {
-      const userText = JSON.stringify({ product: product.name, coverage: product.coverage, assets: admitted })
+      // Standards are listed even when no Logo matched one, so a candidate about an old Logo can name the standard it differs from.
+      const logoStandards = options.logoComparison?.references.map(reference => reference.template.id) ?? []
+      const userText = JSON.stringify({ product: product.name, coverage: product.coverage, ...(logoStandards.length === 0 ? {} : { logoStandards }),
+        assets: admitted })
       if (userText.length > options.limits.maxTextCharacters) throw new Error('商品文字总量超限')
       const result = assessmentSchema.parse(await completion('assess', COMPLIANCE_ASSESSMENT_INSTRUCTION + '\n规则：'
         + JSON.stringify(COMPLIANCE_RULES.filter(rule => rule.id !== 'japanese')), userText, [], options))
