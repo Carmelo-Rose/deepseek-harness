@@ -1,0 +1,243 @@
+/** Round-trip fixtures for the inventory workbook template. */
+import ExcelJS, { type CellValue, type Row, type Worksheet } from 'exceljs'
+import { describe, expect, test } from 'vitest'
+import { reconcileWorkbook } from '../src/client/workbook.ts'
+
+const limits = { maxExpandedBytes: 1_000_000, maxRowsPerSheet: 100 }
+const headers = ['款式编码', '商品编码', '商品名称', '颜色及规格', '1.包罗', '2.名创', '3.皮尔卡丹', '4.IT', '5.马克华菲', '总计']
+
+function template(hiddenFirst = false) {
+  const workbook = new ExcelJS.Workbook()
+  if (hiddenFirst) workbook.addWorksheet('子账号', { state: 'hidden' }).getCell('A1').value = '无关数据'
+  const shipments = workbook.addWorksheet('出库表')
+  const receipts = workbook.addWorksheet('进货表')
+  receipts.addRow(headers)
+  shipments.addRow(headers)
+  return { workbook, receipts, shipments }
+}
+
+async function workbookBytes(workbook: ExcelJS.Workbook): Promise<ArrayBuffer> {
+  return new Uint8Array(await workbook.xlsx.writeBuffer()).buffer
+}
+
+async function load(bytes: ArrayBuffer): Promise<ExcelJS.Workbook> {
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(bytes)
+  return workbook
+}
+
+function sheet(workbook: ExcelJS.Workbook, name: string): Worksheet {
+  const match = workbook.getWorksheet(name)
+  if (match === undefined) throw new Error(`Missing fixture sheet ${name}`)
+  return match
+}
+
+/** ExcelJS reads and writes `tabSelected` on sheet views but omits it from `WorksheetView`. */
+type SheetView = Worksheet['views'][number] & { tabSelected?: boolean }
+
+function viewOf(sheet: Worksheet, index = 0): SheetView {
+  return sheet.views[index] ?? {}
+}
+
+function rowValues(row: Row): CellValue[] {
+  const cells: CellValue[] = []
+  row.eachCell((cell) => { cells.push(cell.value) })
+  return cells
+}
+
+function sheetValues(sheet: Worksheet): CellValue[][] {
+  const rows: CellValue[][] = []
+  sheet.eachRow((row) => { rows.push(rowValues(row)) })
+  return rows
+}
+
+describe('inventory workbook', () => {
+  test('opens on the direction matrix and exports one filterable detail row per debt', async () => {
+    const { workbook, receipts, shipments } = template(true)
+    workbook.properties.date1904 = true
+    receipts.addRows([
+      ['A', 101, '商品甲', '白', 187, 63],
+      ['B', '0102', '商品乙', '红', 250, 200, 10],
+      ['C', '0103', '商品丙', '咖', null, 48],
+      ['D', '0104', '商品丁', '粉', 20],
+      ['E', '0105', '商品戊', '白', null, null, null, 10],
+      ['F', '0106', '商品己', '蓝', null, null, null, null, 5],
+    ])
+    shipments.addRows([
+      ['A', '101', '商品甲', '白', 200, 40, 10],
+      ['B', 102, '商品乙', '红', 200, 250],
+      ['C', '0103', '商品丙', '咖', null, 48],
+      ['D', '0104', '商品丁', '粉', null, 20],
+      ['E', '0105', '商品戊', '白', null, null, null, 5, 5],
+      ['F', '0106', '商品己', '蓝', null, null, null, null, 5],
+    ])
+    shipments.getCell('B3').numFmt = '0000'
+    receipts.getCell('J2').value = { formula: 'SUM(E2:I2)', result: 250 }
+    receipts.getCell('J3').value = { formula: 'SUM(E3:I3)-460', result: 0 }
+    receipts.getCell('B2').font = { bold: true, color: { theme: 1 } }
+    receipts.getCell('B2').alignment = { horizontal: 'left', vertical: 'top' }
+    receipts.getCell('I2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFF0000' } }
+    receipts.getColumn(2).width = 27
+    receipts.getRow(2).height = 22
+    const sourceView = { state: 'frozen' as const, ySplit: 1, showGridLines: false, tabSelected: true }
+    receipts.views = [sourceView]
+    receipts.mergeCellsWithoutStyle('C9:D9')
+    receipts.getCell('C9').value = '原始附注'
+    receipts.getCell('D9').font = { italic: true }
+    const sourceDate = new Date('2026-01-02T00:00:00.000Z')
+    receipts.getCell('K9').value = sourceDate
+    workbook.addWorksheet('最终').getCell('A1').value = '旧结果'
+
+    const input = await workbookBytes(workbook)
+    const before = new Uint8Array(input.slice(0))
+    const result = await reconcileWorkbook(input, limits)
+    expect(result.summary).toEqual({ debtCount: 5, debtQuantity: 98, shortageQuantity: 0 })
+    expect(new Uint8Array(input)).toEqual(before)
+    const exported = await load(result.bytes)
+    expect(exported.worksheets.map(s => [s.id, s.name])).toEqual([
+      [1, '最终'], [2, '往来明细'], [3, '待核差额'], [4, '库存结余'], [5, '进货表'], [6, '出库表'],
+    ])
+    expect(exported.views[0]).toMatchObject({ activeTab: 0, firstSheet: 0 })
+    expect(exported.properties.date1904).toBe(true)
+    const copy = sheet(exported, '进货表')
+    expect(copy.getRow(2).values).toEqual((await load(input)).getWorksheet('进货表')?.getRow(2).values)
+    expect(copy.getCell('J3').formula).toBe('SUM(E3:I3)-460')
+    expect(copy.getCell('J3').result).toBe(0)
+    expect(copy.getCell('I2').fill).toMatchObject({ fgColor: { argb: 'FFFF0000' } })
+    expect(copy.getCell('B2').font).toMatchObject({ bold: true, color: { theme: 1 } })
+    expect(copy.getCell('B2').alignment).toEqual({ horizontal: 'left', vertical: 'top' })
+    expect(copy.getColumn(2).width).toBe(27)
+    expect(copy.getRow(2).height).toBe(22)
+    expect(copy.views[0]).toMatchObject({ state: 'frozen', ySplit: 1, showGridLines: false })
+    expect(viewOf(copy).tabSelected).not.toBe(true)
+    expect(copy.getCell('D9').master.address).toBe('C9')
+    expect(copy.getCell('D9').font.italic).toBe(true)
+    expect(copy.getCell('K9').value).toEqual(sourceDate)
+    expect(sheet(exported, '出库表').getCell('B3').numFmt).toBe('0000')
+
+    const final = sheet(exported, '最终')
+    expect(final.views[0]).toMatchObject({ state: 'normal', showGridLines: false })
+    expect(rowValues(final.getRow(3))).toEqual(['往来笔数', '往来件数', '待核差额（件）'])
+    expect(rowValues(final.getRow(4))).toEqual([5, 98, 0])
+    expect(rowValues(final.getRow(5))).toEqual([
+      { formula: 'HYPERLINK("#\'往来明细\'!A1","查看往来明细")', result: '查看往来明细' },
+      { formula: 'HYPERLINK("#\'待核差额\'!A1","查看待核差额")', result: '查看待核差额' },
+      { formula: 'HYPERLINK("#\'库存结余\'!A1","查看库存结余")', result: '查看库存结余' },
+    ])
+    expect(Array.from({ length: 7 }, (_, index) => rowValues(final.getRow(index + 7)))).toEqual([
+      ['欠货方 ↓ / 应收方 →', '包罗', '名创', '皮尔卡丹', 'IT', '马克华菲', '应付合计'],
+      ['包罗', 0, 13, 0, 0, 0, 13],
+      ['名创', 70, 0, 0, 0, 0, 70],
+      ['皮尔卡丹', 0, 10, 0, 0, 0, 10],
+      ['IT', 0, 0, 0, 0, 0, 0],
+      ['马克华菲', 0, 0, 0, 5, 0, 5],
+      ['应收合计', 70, 23, 0, 5, 0, 98],
+    ])
+
+    const debts = sheet(exported, '往来明细')
+    const shortages = sheet(exported, '待核差额')
+    const surpluses = sheet(exported, '库存结余')
+    expect(sheetValues(debts)).toEqual([
+      ['欠货方', '应收方', '条形码', '数量（件）'],
+      ['包罗', '名创', '101', 13],
+      ['皮尔卡丹', '名创', '101', 10],
+      ['名创', '包罗', '0102', 50],
+      ['名创', '包罗', '0104', 20],
+      ['马克华菲', 'IT', '0105', 5],
+    ])
+    expect(sheetValues(shortages)).toEqual([['项目', '条形码', '待核数量（件）']])
+    expect(sheetValues(surpluses)).toEqual([['项目', '条形码', '结余数量（件）'], ['皮尔卡丹', '0102', 10]])
+    expect([debts.autoFilter, shortages.autoFilter, surpluses.autoFilter]).toEqual(['A1:D6', 'A1:C1', 'A1:C2'])
+    for (const detail of [debts, shortages, surpluses]) {
+      expect(detail.views[0]).toMatchObject({ state: 'frozen', ySplit: 1 })
+    }
+    for (const report of [final, debts, shortages, surpluses]) {
+      report.eachRow((row) => {
+        row.eachCell((cell) => {
+          expect(cell.alignment).toMatchObject({ horizontal: 'center', vertical: 'middle' })
+        })
+      })
+    }
+    expect(debts.getCell('C4').numFmt).toBe('@')
+    expect(surpluses.getCell('B2').numFmt).toBe('@')
+  })
+
+  test('exports shortages by project and barcode, including stock present on only one side', async () => {
+    const { workbook, receipts, shipments } = template()
+    receipts.addRows([['A', '0001', null, null, '2'], [null, '0001', null, null, 3], ['C', '0003', null, null, 1]])
+    shipments.addRows([['A', '0001', null, null, null, 8], ['B', '0002', null, null, null, null, 4]])
+    const result = await reconcileWorkbook(await workbookBytes(workbook), limits)
+    expect(result.summary).toEqual({ debtCount: 1, debtQuantity: 5, shortageQuantity: 7 })
+    const exported = await load(result.bytes)
+    expect(rowValues(sheet(exported, '最终').getRow(4))).toEqual([1, 5, 7])
+    const shortages = sheet(exported, '待核差额')
+    expect(sheetValues(shortages)).toEqual([['项目', '条形码', '待核数量（件）'], ['名创', '0001', 3], ['皮尔卡丹', '0002', 4]])
+    expect(shortages.autoFilter).toBe('A1:C3')
+    expect(shortages.getCell('B2').numFmt).toBe('@')
+    expect(sheetValues(sheet(exported, '库存结余'))).toEqual([['项目', '条形码', '结余数量（件）'], ['包罗', '0003', 1]])
+  })
+
+  test('keeps zero totals and header-only details when every project balances', async () => {
+    const { workbook, receipts, shipments } = template()
+    receipts.addRow(['A', '001', null, null, 1])
+    shipments.addRow(['A', '001', null, null, 1])
+    const result = await reconcileWorkbook(await workbookBytes(workbook), limits)
+    const exported = await load(result.bytes)
+    const final = sheet(exported, '最终')
+    expect(rowValues(final.getRow(4))).toEqual([0, 0, 0])
+    expect(rowValues(final.getRow(13))).toEqual(['应收合计', 0, 0, 0, 0, 0, 0])
+    expect(['往来明细', '待核差额', '库存结余'].map(name => sheet(exported, name).rowCount)).toEqual([1, 1, 1])
+  })
+
+  test.each([
+    { code: 'invalidHeader', cell: 'E1', value: 'wrong header' },
+    { code: 'missingBarcode', cell: 'B2', value: null },
+    { code: 'invalidBarcode', cell: 'B2', value: 1.5 },
+    { code: 'invalidQuantity', cell: 'E2', value: -1 },
+    { code: 'invalidQuantity', cell: 'E2', value: '1.2' },
+    { code: 'invalidQuantity', cell: 'E2', value: { formula: '2', result: 2 } },
+    { code: 'conflictingStyle', cell: 'A2', value: 'C' },
+    { code: 'unsupportedWorkbook', cell: 'A2', value: 1.5 },
+  ])('reports $code at $cell in the source', async ({ code, cell, value }) => {
+    const { workbook, receipts, shipments } = template()
+    receipts.addRow(['A', '001', null, null, 1])
+    shipments.addRow(['A', '001', null, null, 1])
+    shipments.getCell(cell).value = value
+    await expect(reconcileWorkbook(await workbookBytes(workbook), limits)).rejects.toMatchObject({ code, sheet: '出库表', cell })
+  })
+
+  test('rejects a source sheet exceeding the row bound', async () => {
+    const { workbook, receipts } = template()
+    receipts.getCell('B101').value = '01234'
+    await expect(reconcileWorkbook(await workbookBytes(workbook), limits)).rejects.toMatchObject({ code: 'tooLarge', sheet: '进货表' })
+  })
+
+  test.each(['进货表', '出库表'])('rejects a workbook without %s', async (name) => {
+    const { workbook } = template()
+    workbook.removeWorksheet(sheet(workbook, name).id)
+    await expect(reconcileWorkbook(await workbookBytes(workbook), limits)).rejects.toMatchObject({ code: 'missingSheet', sheet: name })
+  })
+
+  test('rejects a file without readable XLSX content', async () => {
+    const bytes = new TextEncoder().encode('invalid xlsx').buffer
+    await expect(reconcileWorkbook(bytes, limits)).rejects.toMatchObject({ code: 'invalidWorkbook' })
+  })
+
+  test('reports overflow instead of exporting an inexact sum', async () => {
+    const { workbook, receipts } = template()
+    receipts.addRows([['A', '001', null, null, Number.MAX_SAFE_INTEGER], ['A', '001', null, null, 1]])
+    await expect(reconcileWorkbook(await workbookBytes(workbook), limits)).rejects.toMatchObject({ code: 'overflow' })
+  })
+
+  test('rejects an image on an inventory sheet before a copy would lose it', async () => {
+    const { workbook, receipts } = template()
+    const image = workbook.addImage({
+      extension: 'png',
+      base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+    })
+    receipts.addImage(image, 'A4:B5')
+    await expect(reconcileWorkbook(await workbookBytes(workbook), limits)).rejects.toMatchObject({
+      code: 'unsupportedWorkbook', sheet: '进货表',
+    })
+  })
+})

@@ -1,6 +1,6 @@
 /**
  * The summary blank bit means "no conversation or accepted standalone work",
- * not "log empty": command lifecycle records, plan/mode, permission knobs,
+ * not "log empty": configuration commands, plan/mode, permission knobs,
  * and session titles do not clear it. A human prompt, turn start, owned job,
  * or supported media/report activity does. The list and create paths share
  * this predicate so a no-turn activity is visible and cannot be reused.
@@ -30,6 +30,7 @@ import type {} from '@deepseek-ai/dsh-sandbox-policy'
 // Side-effect type import: the configuration-event SessionEventMap merges Image2 job events.
 import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type { VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
+import type { InventoryRunId } from '../../../client/ui-inventory-reconciliation/src/types.ts'
 import type { SessionSummary } from '../src/types.ts'
 import { createSessionTestRemote, type TestSessionRemote } from './test-remote.ts'
 
@@ -85,6 +86,38 @@ async function listBlank(remote: TestSessionRemote, id: string): Promise<boolean
 }
 
 describe('summary blank = no conversation or accepted standalone activity', () => {
+  it('keeps a Session with only an inventory command visible in the list', async () => {
+    const { ctx, remote, attach } = await harness()
+    try {
+      const session = ctx.sessions.create()
+      await attach(session)
+      const commandId = CommandId('inventory-command')
+      session.append('command/run', {
+        commandId, name: 'inventory-reconciliation', args: ' ["inventory.xlsx",5,98,0]', source: { kind: 'user' },
+      })
+      session.append('command/done', { commandId, kind: 'success' })
+      expect(await listBlank(remote, session.id)).toBe(false)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps a Session with an inventory reconciliation visible in the list', async () => {
+    const { ctx, remote, attach } = await harness()
+    try {
+      const session = ctx.sessions.create()
+      await attach(session)
+      const record = {
+        id: '00000000-0000-4000-8000-000000000001' as InventoryRunId,
+        filename: 'inventory.xlsx', prompt: '', status: 'running',
+      } as const
+      session.append('inventory/reconciliation', record)
+      expect(await listBlank(remote, session.id)).toBe(false)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('keeps a direct-video Session visible and advances activity on completion', async () => {
     const { ctx, remote, attach } = await harness()
     vi.useFakeTimers()

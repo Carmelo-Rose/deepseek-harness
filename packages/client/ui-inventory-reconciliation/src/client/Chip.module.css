@@ -1,0 +1,79 @@
+.conversation,
+.commandConversation,
+.commandInput {
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 20px;
+}
+
+.conversation,
+.commandInput {
+  width: min(var(--dsh-chat-content-width), calc(100% - 32px));
+  margin: 8px auto 16px;
+}
+
+.conversation p,
+.commandConversation p,
+.commandInput p {
+  margin: 0;
+}
+
+.userMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: fit-content;
+  max-width: min(80%, 640px);
+  margin: 0 0 16px auto;
+  overflow-wrap: anywhere;
+}
+
+.userMessage bdi {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.card {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.actions,
+.output,
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions,
+.output {
+  flex-wrap: wrap;
+}
+
+.filename {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.output > span {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.filename,
+.error {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status:empty {
+  display: none;
+}
+
+.error {
+  color: var(--dsw-alias-state-error-primary);
+}

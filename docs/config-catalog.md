@@ -616,6 +616,29 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-inventory-reconciliation -->
+<a id="deepseek-aidsh-client-ui-inventory-reconciliation"></a>
+
+## `@deepseek-ai/dsh-client-ui-inventory-reconciliation`
+
+- `inject`: `commands`
+- `source`: [`packages/client/ui-inventory-reconciliation/src/config.ts:8`](../packages/client/ui-inventory-reconciliation/src/config.ts)
+
+```ts config-catalog
+/** Limits applied to each run in the browser. */
+export interface Config {
+  /** Maximum compressed workbook size in bytes. */
+  maxFileBytes: number
+  /** Maximum combined expanded size reported by the XLSX archive directory. */
+  maxExpandedBytes: number
+  /** Maximum rows per inventory sheet, including its header. */
+  maxRowsPerSheet: number
+  /** Maximum Worker lifetime in milliseconds. */
+  timeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-inventory-reconciliation -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-plugin-manager -->
 <a id="deepseek-aidsh-client-ui-plugin-manager"></a>
 

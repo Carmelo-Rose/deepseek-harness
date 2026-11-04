@@ -108,6 +108,8 @@ composer 工具 entry 会通过 `conversation.input.left` 收到 `registerActiva
 
 blank Session 保留 header 的 leading 与 corner 控件，包括右侧栏展开入口，同时隐藏标题、actions、utilities 和 View tabs。选择 Workspace 会创建这些控件所需的 Session，无需先发送消息。没有选中 Session 时，strict header 不挂载；常驻 header 在所有平台都保留与 blank Session 相同的 40px 行，因此绑定 Workspace 前后 Hero 输入卡片的高度位置不变；在 macOS 桌面上，这一行同时是窗口拖拽行。侧栏各入口仍遵循自身的数据与执行环境要求。 已开始的 Session 在可用 View 少于两个时使用单行标题栏，仅在渲染标签行时保留其高度。标题与 actions 放不下时，标题区域会裁剪它们，并在 utilities 之前渐隐其末端；utilities 始终完整可见且可点击；标题与 actions slot 中的浮层通过 portal 渲染，不受该裁剪影响。
 
+会话级 `conversation.localActivity` 列表位于共享滚动区的当前 View 和输入栏之间。空白会话有可见任务时，任务取代欢迎标题，输入栏停靠底部，直到列表再次清空。纯浏览器插件负责各自的任务。这些条目没有轮次坐标，也不会写入会话历史。
+
 View 选择规则固定：有效且已注册的持久化选择优先，其次是已注册的 `chat`，否则不渲染 View；绝不选择第一个已注册 View。Shell phase 只组合 Session lifecycle 与 active-target set，不读取任何 target-specific 快照。
 
 Session 首次绑定或缓存的 Session 成为 current 时，shell 会在渲染前读取持久化 View 偏好，激活已注册的偏好 View 或 Chat fallback，并在后续 tab 或 focus 选择写入 store 前先激活对应 target。blank Session 仍不渲染 `conversation.view` slot；未选中的 target 不会激活。
@@ -130,7 +132,7 @@ Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命
 
 每次输入框提交都携带原始发生时间、操作来源、投递意图以及会话模型和运行状态快照，贯穿异步命令裁决。快照还记录会话是否仍为空白，以及会话记录的 Agent preset id。普通消息通知在引用序列化前发出一次，纯附件提交也遵循这一规则；已处理或认领的命令不发出通知。快照读取与通知消费异常不能阻断发送。在桌面端，该通知报告 `send_button_click`，携带 `is_new_session`（会话为空白时为 true）和表示 preset 类别的 `agent_preset`：`cordis` 记为 `creator`；`ptc`、`minimal` 与 `standard` 沿用各自的 id；其他 preset 记为 `other`。会话未记录 preset 时省略 `agent_preset`。不发送自定义 preset 的 id。
 
-Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输入条目的焦点。注册表只清除仍聚焦于该 id 的 Session，同时清除其 model-seat 与 prompt-feature 声明。已捕获的 Send 选择保持不变；直接 interceptor 不可用时只拒绝那次已捕获的尝试，后续普通 Send 使用当前焦点。
+Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输入条目的焦点。注册表只清除仍聚焦于该 id 的 Session，同时清除其 model-seat、必需 interceptor 与 prompt-feature 声明。聚焦条目可设置 `requiresSubmitInterceptor`，同时保留模型选择入口。已捕获的 Send 选择保持不变；必需的 interceptor 不可用时只拒绝那次已捕获的尝试，后续普通 Send 使用当前焦点。
 
 普通 Send 会等待 Host。Enter 会把草稿文本、引用 chip 和附件捕获为一次提交。Composer 进入 `sending` 状态，编辑器和附件栏变为只读，并显示发送进度，直到 Host 通过 prompt 回执或携带相同 request id 的 Inbox 行接受提示。只有接受后，草稿、附件、出现位置表和撤销历史才会在一个事务中清空，并且发生在 echo 渲染之前。拒绝或失败会让 composer 恢复为 `plain`，保留原草稿和附件，因此同一时间只允许一条消息在途。只读阶段结束时若焦点落在文档正文，Desktop 会把焦点还给编辑器，移动端则移到 composer 卡片且不重新打开键盘；用户在此期间聚焦的控件会保留焦点。
 

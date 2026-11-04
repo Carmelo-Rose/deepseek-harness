@@ -1,0 +1,13 @@
+- text: "Inventory reconciliation: inventory-reconciliation.xlsx Please reconcile this workbook Reconciliation complete. Transfers: 5 · Units: 98 · No units to review. Briefly respond using these results. The page provides the result file for download. 9/18 {{clock}}"
+- button "Copy"
+- status: Completed
+- button "Completed in {{duration}}" [disabled]
+- region "Inventory reconciliation":
+  - paragraph: inventory-reconciliation-库存核对.xlsx The result is unavailable. Choose the workbook to run it again.
+  - button "Choose another file"
+- paragraph: Inventory reconciliation completed.
+- button "Copy"
+- button "Good response"
+- button "Bad response"
+- button "Branch into a new conversation"
+- text: 9/18 {{clock}}

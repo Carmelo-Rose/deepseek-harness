@@ -86,7 +86,7 @@ export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
   const [headlineIndex] = useState(() => Math.floor(Math.random() * HERO_HEADLINE_KEYS.length))
   const headlineKey = HERO_HEADLINE_KEYS[headlineIndex] ?? HERO_HEADLINE_KEYS[0]
   return (
-    <div className={css.root}>
+    <div className={css.root} data-conversation-hero="">
       <div className={css.stack}>
         <div className={css.headline}>
           {/* figma 34:10412: the 34px mark leads the headline, gap 10. The
