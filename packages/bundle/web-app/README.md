@@ -35,6 +35,8 @@ Start the GUI, open your browser, and start talking to the agent. The flags fine
 
 Select the image or video reverse-prompt mode before sending to enable only that analysis tool for the submitted Agent turn. Ordinary chat and sourcing requests receive no media model tools. Image2 and video generation use their direct services; deployments can configure feature-scoped model generation through the [media-tools overlay](../../../examples/web-cordis/media-tools.cordis.yml).
 
+[Agent Teams UI](../../client/ui-agent-team/README.md) loads with this bundle. Enable it per Session in the model and reasoning menu; shared tasks open below the member tree from the Subagent control.
+
 ### Starting the Web GUI
 
 ```sh

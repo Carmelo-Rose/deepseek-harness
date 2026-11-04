@@ -133,6 +133,16 @@ describe('Remote event Host source', () => {
       value: { event: 'schedule/changed', args: [] },
     })
 
+    emitRaw(ctx, 'web/providers-changed', [])
+    await expect(first.next()).resolves.toEqual({
+      done: false,
+      value: { event: 'web/providers-changed', args: [] },
+    })
+    await expect(second.next()).resolves.toEqual({
+      done: false,
+      value: { event: 'web/providers-changed', args: [] },
+    })
+
     emitRaw(ctx, 'grsai-model-status/changed', [])
     await expect(first.next()).resolves.toEqual({ done: false, value: { event: 'grsai-model-status/changed', args: [] } })
     await expect(second.next()).resolves.toEqual({ done: false, value: { event: 'grsai-model-status/changed', args: [] } })

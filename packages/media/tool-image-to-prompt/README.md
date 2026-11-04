@@ -7,7 +7,7 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a Chinese text-to-image prompt describing its subject, style, composition, lighting, tone, and lens/texture, by calling a configurable OpenAI-compatible vision endpoint. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`, following the same shape as [`dsh-web-search-exa`](../../web/web-search-exa/README.md). The reverse-prompt instruction is fixed and always Chinese.
+The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a Chinese text-to-image prompt describing its subject, style, composition, lighting, tone, and lens/texture, by calling a configurable OpenAI-compatible vision endpoint. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`. The reverse-prompt instruction is fixed and always Chinese.
 
 ## Summary
 
@@ -102,7 +102,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`, modeled on `dsh-web-search-exa`. Keep the reverse-prompt instruction and its optional `focus` suffix Chinese-only and in sync with the shipped default model.
+A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`. Keep the reverse-prompt instruction and its optional `focus` suffix Chinese-only and in sync with the shipped default model.
 
 No runtime invariant companion is published; the package registers one stateless tool with no independent event sequence or mutable data relation beyond the tool registry's own contracts.
 

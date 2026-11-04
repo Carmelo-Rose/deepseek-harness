@@ -30,14 +30,14 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'alibaba_catalog', 'apply_patch', 'ask_user_question', 'bash', 'bash', 'cordis_inspect_list',
       'cordis_inspect_query', 'create_goal', 'create_worktree', 'dewu_image_search', 'dewu_sourcing_run', 'edit',
       'exit_plan_mode', 'generate_image', 'generate_video', 'get_goal', 'glob', 'grep', 'image_to_prompt',
-      'interrupt_agent', 'interrupt_agent', 'job_kill', 'job_list', 'job_output',
-      'list_agents', 'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources',
+      'interrupt_agent', 'job_kill', 'job_list', 'job_output',
+      'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources',
       'list_subagent_models', 'load_workspace_dependencies', 'lsp', 'luopan_board', 'luopan_events',
       'luopan_product', 'luopan_runs', 'plugin_manager', 'plugin_market', 'present',
       'product_compliance_check', 'product_compliance_report', 'product_set', 'propose_action', 'pwsh', 'pwsh', 'ralph',
       'read', 'read_image', 'read_mcp_resource', 'run_code', 'schedule_create', 'schedule_edit',
-      'schedule_list', 'schedule_view', 'script_cut', 'send_message', 'send_message', 'session_event_read', 'session_event_search',
-      'session_event_trace', 'session_search', 'session_trace', 'skill', 'spawn_teammate',
+      'schedule_list', 'schedule_view', 'script_cut', 'send_message', 'session_event_read', 'session_event_search',
+      'session_event_trace', 'session_search', 'session_trace', 'skill',
       'stagehand_act', 'stagehand_extract', 'stagehand_navigate', 'stagehand_observe', 'stagehand_screenshot', 'stagehand_tabs',
       'str_replace_editor', 'subagent', 'subagent_oar', 'team_task_create',
       'team_task_get', 'team_task_list', 'team_task_update', 'terminal_close', 'terminal_list',
@@ -79,6 +79,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       interrupt_agent: 'packages/subagent/tool-subagent-control/src/index.ts',
       list_agents: 'packages/subagent/tool-subagent-control/src/list-agents.ts',
       send_message: 'packages/subagent/tool-subagent-control/src/index.ts',
+      wait_agent: 'packages/subagent/tool-subagent-control/src/wait-agent.ts',
     })
   })
 

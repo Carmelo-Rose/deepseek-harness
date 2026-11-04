@@ -16,6 +16,10 @@
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
-- status:
-  - strong: This subagent is read-only for now
-  - text: The parent session is offline; reopen it to continue sending messages.
+- textbox "Message or run a task, / commands, @ files or sessions"
+- button "Add"
+- button "Turn on generate-image mode": Generate image
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "More"
+- button "Send message" [disabled]

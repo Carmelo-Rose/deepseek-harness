@@ -143,7 +143,7 @@
     { "path": "./packages/client/ui-reference" },
     { "path": "./packages/client/ui-secret-mask" },
     { "path": "./packages/client/ui-subagent" },
-    { "path": "./packages/experimental/client-ui-agent-team" },
+    { "path": "./packages/client/ui-agent-team" },
     { "path": "./packages/experimental/ui-tool-luopan" },
     { "path": "./packages/experimental/ui-dewu-sourcing" },
     { "path": "./packages/experimental/ui-luopan-report" },
