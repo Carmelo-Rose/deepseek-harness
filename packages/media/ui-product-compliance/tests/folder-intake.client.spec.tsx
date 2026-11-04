@@ -6,6 +6,7 @@ import type { AttachmentId, ImageAttachmentRef } from '@deepseek-ai/dsh-attachme
 import type { UserContentAttachment } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ComposerAttachment, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { FolderAttachments, SubmittedFolderAttachments, type FolderAttachmentsProps } from '../src/client/FolderAttachments.tsx'
 import { SESSION, t } from './fixtures.client.ts'
 
@@ -35,7 +36,7 @@ function standard() {
     useSession: unused, useProjection: unused, useConversation: unused, useChat: unused, useTrajectory: unused,
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
     useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
-    useSessionAccess: () => true, useWorkspaceAccess: () => true,
+    useSessionAccess: () => true, useWorkspaceAccess: () => true, useContextMenu: contextMenuHook(),
   }
 }
 
