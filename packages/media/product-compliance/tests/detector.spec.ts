@@ -243,7 +243,9 @@ describe('excluded review checks', () => {
       expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject(findings)
       expect(result.retryable).toBe(retryable)
       expect(inputs.at(-1)?.system).toContain('不把中文转写成日文')
-      expect(inputs.at(-1)?.images.map(image => image.box)).toEqual([{ x: 0, y: 0, width: 10, height: 10 }, { x: 3, y: 6, width: 7, height: 4 }])
+      expect(inputs.at(-1)?.images.map(image => image.box)).toEqual([
+        { x: 0, y: 0, width: 10, height: 10 }, { x: 3, y: 6, width: 7, height: 4 },
+      ])
     } finally { await model.close() }
   })
 
@@ -2836,7 +2838,9 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       const inputs: ComplianceModelInput[] = []
       await inspectProduct(product, { ...await approvedOptions(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
       const assessment = JSON.parse(inputs.find(input => input.phase === 'assess')!.userText) as {
-        logoStandards?: string[]; assets: { logoVerification?: unknown }[] }
+        logoStandards?: string[]
+        assets: { logoVerification?: unknown }[]
+      }
       expect(assessment.logoStandards).toEqual(['approved-miniso'])
       expect(assessment.assets.some(asset => asset.logoVerification !== undefined)).toBe(false)
     } finally { await model.close() }
@@ -3221,8 +3225,9 @@ describe('standard wordmark measurements', { timeout: 30_000 }, () => {
       const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 900, tileHeight: 900 },
         logoComparison: { settings, references: [{ file: referenceFile, template }], sizeToleranceRatio: 0.05, claimPaddingPixels: 8,
           placements: [standard], placementTolerancePixels: 4 } })
-      expect(result.findings.map(item => ({ ruleId: item.ruleId, summary: item.summary }))).toEqual(expected.map(item => ({
-        ruleId: item.ruleId, summary: expect.stringMatching(item.summary) })))
+      const matchers = expected.map((item): { ruleId: string; summary: unknown } => ({
+        ruleId: item.ruleId, summary: expect.stringMatching(item.summary) }))
+      expect(result.findings.map(item => ({ ruleId: item.ruleId, summary: item.summary }))).toEqual(matchers)
       expect(result.findings.every(item => item.status === 'issue' && item.evidence.assetId === 'image')).toBe(true)
       expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
