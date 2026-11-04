@@ -773,6 +773,19 @@ async function localDetail(original: Buffer, region: ComplianceBox, options: Com
 
 type ImageTextReview = { readonly status: 'confirmed'; readonly text: string }
   | { readonly status: 'rejected' | 'uncertain' | 'failed' }
+
+/**
+ * Turn one recognition failure into a failed review, rethrowing aborts and audit failures.
+ * @param error - the caught failure.
+ * @param options - detector options owning the abort signal and error hook.
+ * @returns a failed review.
+ */
+function failedReview(error: unknown, options: ComplianceDetectorOptions): ImageTextReview {
+  options.signal.throwIfAborted()
+  if (error instanceof AuditFailure) throw error
+  options.onError?.('recognize', error)
+  return { status: 'failed' }
+}
 interface ReviewImage {
   readonly file: FileAttachmentRef
   readonly mediaType: string
@@ -828,10 +841,7 @@ async function reviewImageText(
     return parsed.status === 'confirmed' && parsed.text.includes(check.text) && parsed.correction === check.correction
       ? { status: 'confirmed', text: parsed.text } : { status: parsed.status === 'rejected' ? 'rejected' : 'uncertain' }
   } catch (error) {
-    options.signal.throwIfAborted()
-    if (error instanceof AuditFailure) throw error
-    options.onError?.('recognize', error)
-    return { status: 'failed' }
+    return failedReview(error, options)
   }
 }
 
@@ -850,10 +860,7 @@ async function reviewJapanese(
     return parsed.status === 'confirmed' && KANA.test(parsed.text)
       ? { status: 'confirmed', text: parsed.text } : { status: parsed.status === 'rejected' ? 'rejected' : 'uncertain' }
   } catch (error) {
-    options.signal.throwIfAborted()
-    if (error instanceof AuditFailure) throw error
-    options.onError?.('recognize', error)
-    return { status: 'failed' }
+    return failedReview(error, options)
   }
 }
 

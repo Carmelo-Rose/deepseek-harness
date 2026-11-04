@@ -501,6 +501,29 @@ function resolveOptionalSelection(model: Image2ModelSelection | undefined): Imag
  * @param resolved - the output of `resolveImage2Model`.
  * @returns an object with only the fields that are actually present.
  */
+/**
+ * Build the vendor request shared by single-slot and reference-model jobs.
+ * @param input - admitted run parameters.
+ * @param resolved - the output of `resolveImage2Model`.
+ * @returns the `imageGeneration.generate` request fields.
+ */
+function generationRequest(input: {
+  readonly generationPrompt: string
+  readonly aspectRatio: Image2AspectRatio
+  readonly variants: Image2VariantCount
+  readonly references: readonly ImageAttachmentRef[]
+  readonly slotMasterCount?: Image2VariantCount
+}, resolved: ReturnType<typeof resolveImage2Model>) {
+  return {
+    prompt: input.generationPrompt,
+    aspectRatio: input.aspectRatio,
+    variants: input.variants,
+    model: resolved.model,
+    ...kernelModelFields(resolved),
+    ...kernelReferenceFields(input),
+  }
+}
+
 function kernelModelFields(resolved: ReturnType<typeof resolveImage2Model>) {
   return {
     ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
@@ -990,14 +1013,7 @@ export class Image2ModeService extends TypertRemoteService {
     let opened: Promise<void> = Promise.resolve()
     let acknowledged: Image2JobSnapshot | undefined
     let latest: Image2JobSnapshot | undefined
-    const run = this.ctx.imageGeneration.generate({
-      prompt: generationPrompt,
-      aspectRatio: input.aspectRatio,
-      variants: input.variants,
-      model: resolved.model,
-      ...kernelModelFields(resolved),
-      ...kernelReferenceFields(input),
-    }, {
+    const run = this.ctx.imageGeneration.generate(generationRequest(input, resolved), {
       ...signal === undefined ? {} : { signal },
       onUpdate: (kernelSnapshot) => {
         const checkpoint = snapshotOf(kernelSnapshot)
@@ -1119,14 +1135,7 @@ export class Image2ModeService extends TypertRemoteService {
       let run: ImageGenerationRun | undefined
       let terminal: Image2JobSnapshot
       try {
-        run = this.ctx.imageGeneration.generate({
-          prompt: generationPrompt,
-          aspectRatio: input.aspectRatio,
-          variants: input.variants,
-          model: resolved.model,
-          ...kernelModelFields(resolved),
-          ...kernelReferenceFields(input),
-        }, {
+        run = this.ctx.imageGeneration.generate(generationRequest(input, resolved), {
           ...signal === undefined ? {} : { signal },
           onUpdate: (source) => {
             main = snapshotOf(source)

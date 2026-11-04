@@ -64,10 +64,11 @@ async function bench(maxConcurrentFileUploads = 2) {
   // config.input is required (the apply shares its hub with the inject
   // factories); the bench passes its own instance explicitly.
   const hub = new InputHub(runtime.ctx, makeTranslate(zh, {}))
-  const fiber = runtime.ctx.plugin(ConversationController, {
-    input: hub,
-    blocks: new ComposerBlockRegistry(),
-    maxConcurrentFileUploads,
+  // The production apply declares these services through its plugin inject list;
+  // mounting the controller directly needs the same inject so it can read slots.
+  const fiber = runtime.ctx.plugin({
+    inject: ['slots', 'locale'],
+    apply: (ctx) => { new ConversationController(ctx, { input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads }) },
   })
   await fiber.await()
   const root = runtime.ctx.get('conversation') as ConversationController

@@ -418,7 +418,7 @@ describe('ImageGallery', () => {
     expect(loadImage).toHaveBeenCalledWith(attachment, 'display')
     fireEvent.contextMenu(view.getByAltText('history.png'), { clientX: 9, clientY: 10 })
     expect(vi.spyOn(runtime.ctx.contextMenus, 'open')).toHaveBeenCalledWith({ kind: 'image', value: {
-      url: 'blob:slot-image', name: 'history.png', mediaType: 'image/png', resolveOriginalUrl: expect.any(Function),
+      url: 'blob:slot-image', name: 'history.png', mediaType: 'image/png', resolveOriginalUrl: expect.any(Function) as (signal: AbortSignal) => Promise<string>,
     } }, { x: 9, y: 10 })
     expect(view.getByRole('button', { name: 'history.png，点击查看原图' }).getAttribute('data-variant')).toBe('single')
     for (const [compact, thumbnail, variant] of [
