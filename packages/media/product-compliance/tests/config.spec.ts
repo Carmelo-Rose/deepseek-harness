@@ -41,7 +41,9 @@ describe('compliance deployment configuration', () => {
 
   it('requires Logo placements inside unique image sizes', () => {
     const placement = { width: 1440, height: 1440, box: { x: 55, y: 58, width: 317, height: 71 } }
-    for (const placements of [[placement, placement], [{ ...placement, box: { ...placement.box, x: 1200 } }], [{ ...placement, width: 0 }]]) {
+    for (const placements of [
+      [placement, placement], [{ ...placement, box: { ...placement.box, x: 1200 } }], [{ ...placement, width: 0 }],
+    ]) {
       const config = Config()
       config.logoPlacements = placements
       expect(() => validateConfig(config)).toThrow('Logo placements')

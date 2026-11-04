@@ -38,19 +38,19 @@ it('keeps product selection and expanded evidence usable across report widths', 
     expect(productBounds).not.toBeNull()
     expect(productBounds!.x).toBeGreaterThanOrEqual(queueBounds!.x + queueBounds!.width)
     expect(await detail.isVisible()).toBe(true)
-    await detail.locator('blockquote').evaluate(element => { element.scrollTop = element.scrollHeight })
+    await detail.locator('blockquote').evaluate((element) => { element.scrollTop = element.scrollHeight })
     expect(await detail.locator('blockquote').evaluate(element => element.scrollTop)).toBeGreaterThan(0)
 
-    await report.evaluate(element => { element.style.width = '759px' })
+    await report.evaluate((element) => { element.style.width = '759px' })
     await expect.poll(() => selector.isVisible()).toBe(true)
     expect(await queue.isVisible()).toBe(false)
     expect(await detail.isVisible()).toBe(true)
-    await report.evaluate(element => { element.style.width = '760px' })
+    await report.evaluate((element) => { element.style.width = '760px' })
     await expect.poll(() => queue.isVisible()).toBe(true)
     expect(await selector.isVisible()).toBe(false)
 
     await page.setViewportSize({ width: 390, height: 700 })
-    await report.evaluate(element => { element.style.width = '100%'; element.style.height = 'auto' })
+    await report.evaluate((element) => { element.style.width = '100%'; element.style.height = 'auto' })
     await expect.poll(() => selector.isVisible()).toBe(true)
     await detail.scrollIntoViewIfNeeded()
     const mobile = await detail.boundingBox()
@@ -66,7 +66,7 @@ it('keeps product selection and expanded evidence usable across report widths', 
     expect(await retry.evaluate(element => element === document.activeElement)).toBe(true)
 
     await page.setViewportSize({ width: 1280, height: 700 })
-    await report.evaluate(element => {
+    await report.evaluate((element) => {
       element.style.width = '800px'
       element.querySelector('.productSelector')?.remove()
       element.querySelector('.queuePanel')?.remove()

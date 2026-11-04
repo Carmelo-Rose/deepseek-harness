@@ -4,7 +4,8 @@ import sharp from 'sharp'
 import { compareLogo, prepareLogoReference, type LogoMatchSettings } from '../src/logo-compare.ts'
 
 const settings: LogoMatchSettings = {
-  sampleWidth: 128, colorTolerance: 0.16, maxForegroundColorDistance: 0.04, minPartHeightRatio: 0.5, pixelThreshold: 0.1, maxDifferenceRatio: 0.025,
+  sampleWidth: 128, colorTolerance: 0.16, maxForegroundColorDistance: 0.04, minPartHeightRatio: 0.5,
+  pixelThreshold: 0.1, maxDifferenceRatio: 0.025,
   localWindowSize: 16, maxLocalDifferenceRatio: 0.15, searchPaddingRatio: 0.5, minRegionOverlapRatio: 0.6,
   minSourceWidth: 32, maxAspectRatioError: 0.08, alignmentSearchPixels: 2, maxSearchPixels: 500_000,
 }
@@ -127,7 +128,8 @@ describe('approved Logo pixel comparison', { timeout: 30_000 }, () => {
     it('locates the letters as one Logo and measures the standard color', async () => {
       const reference = await prepareLogoReference('approved-wordmark', await wordmark(), settings, 1_000_000)
       expect(reference.parts).toBe(6)
-      const result = await compareLogo(await placed([226, 0, 26], 176), { x: 36, y: 36, width: 184, height: 47 }, [reference], settings, 1_000_000)
+      const result = await compareLogo(await placed([226, 0, 26], 176), { x: 36, y: 36, width: 184, height: 47 },
+        [reference], settings, 1_000_000)
       expect(result.kind).toBe('match')
       if (result.kind !== 'match') return
       expect(result.box.width).toBeGreaterThanOrEqual(174)
@@ -136,11 +138,14 @@ describe('approved Logo pixel comparison', { timeout: 30_000 }, () => {
 
     it('matches the letter shapes of an off-standard red and reports its measured color', async () => {
       const reference = await prepareLogoReference('approved-wordmark', await wordmark(), settings, 1_000_000)
-      const result = await compareLogo(await placed([241, 37, 53], 317), { x: 36, y: 36, width: 325, height: 79 }, [reference], settings, 1_000_000)
+      const result = await compareLogo(await placed([241, 37, 53], 317), { x: 36, y: 36, width: 325, height: 79 },
+        [reference], settings, 1_000_000)
       expect(result.kind).toBe('match')
       if (result.kind !== 'match') return
       expect(result.colorDistance).toBeGreaterThan(0.1)
-      result.color.forEach((channel, index) => expect(Math.abs(channel - [241, 37, 53][index]!)).toBeLessThanOrEqual(3))
+      result.color.forEach((channel, index) => {
+        expect(Math.abs(channel - [241, 37, 53][index]!)).toBeLessThanOrEqual(3)
+      })
     })
 
     it('rejects a wordmark with a missing letter', async () => {

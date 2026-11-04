@@ -210,7 +210,8 @@ async function normalized(
 }
 
 /**
- * Prepare a tightly cropped approved Logo, either one connected mark or separate letters of one wordmark; invalid reference images reject configuration.
+ * Prepare a tightly cropped approved Logo, either one connected mark or separate letters of one wordmark; invalid
+ * reference images reject configuration.
  * @param id - Operator-defined reference name.
  * @param bytes - Immutable reference image bytes.
  * @param settings - Explicit localization and comparison limits.
