@@ -110,10 +110,13 @@ describe('session format guard through the assembled app', () => {
           version: SESSION_FORMAT_VERSION,
         })
         expect(current.trimEnd().split('\n').length).toBeGreaterThan(closedTurn().length + 1)
-        // `session.lock` is the write handle's kernel lock file, published
-        // with the first materializing write and kept across release.
+        // POSIX keeps the write handle's kernel lock file, published with the
+        // first materializing write and surviving release; Windows holds a named
+        // semaphore instead and creates no lock file at all.
         expect((await readdir(dirname(sourcePath))).sort())
-          .toEqual(['session.jsonl', 'session.lock', generationLogFilename(SESSION_FORMAT_VERSION, 'none')])
+          .toEqual(process.platform === 'win32'
+            ? ['session.jsonl', generationLogFilename(SESSION_FORMAT_VERSION, 'none')]
+            : ['session.jsonl', 'session.lock', generationLogFilename(SESSION_FORMAT_VERSION, 'none')])
       },
     })
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
