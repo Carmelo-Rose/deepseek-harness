@@ -112,7 +112,7 @@ export class InputHub implements SessionInputResolver {
         const focus = this.conversation().toolFocus
         return {
           id: focus.storeFor(binding.sessionId).getSnapshot(),
-          direct: focus.modelSeatHiddenFor(binding.sessionId).getSnapshot(),
+          direct: focus.submitInterceptorRequiredFor(binding.sessionId).getSnapshot(),
         }
       },
       submissionState: () => {

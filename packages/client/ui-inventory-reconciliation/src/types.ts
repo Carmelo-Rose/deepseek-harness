@@ -1,5 +1,6 @@
 /** Session records for browser-executed inventory reconciliations. */
 import type { Branded } from '@deepseek-ai/dsh-brand'
+import type {} from '@deepseek-ai/dsh-session/types'
 
 /** Identity shared by one browser calculation and its session record. */
 export type InventoryRunId = Branded<'InventoryRunId'>
@@ -9,7 +10,7 @@ export type InventoryErrorCode = 'invalidWorkbook' | 'missingSheet' | 'invalidHe
   | 'invalidBarcode' | 'invalidQuantity' | 'conflictingStyle' | 'unsupportedWorkbook' | 'tooLarge'
   | 'overflow' | 'timeout' | 'invalidExtension' | 'unavailable'
 
-/** One submitted workbook and its current calculation result. */
+/** A workbook checkpoint written by an earlier inventory test build. */
 export type InventoryRecord = {
   readonly id: InventoryRunId
   readonly filename: string
@@ -24,8 +25,8 @@ export type InventoryRecord = {
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /**
-     * Records one browser inventory calculation and its latest result.
-     * @param data - Workbook name, user text, and calculation status.
+     * Historical browser inventory checkpoint retained for Session replay.
+     * @param data - Workbook name, user text, and calculation status from the earlier writer.
      */
     'inventory/reconciliation': InventoryRecord
   }

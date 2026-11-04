@@ -3,6 +3,15 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComposerToolFocusRegistry } from '../src/client/composer/tool-focus.ts'
 
 describe('ComposerToolFocusRegistry', () => {
+  it('requires the submit interceptor independently of model-seat visibility', () => {
+    const registry = new ComposerToolFocusRegistry()
+    const session = 'inventory-focus' as SessionId
+    registry.set(session, 'inventory', { requiresSubmitInterceptor: true })
+    expect(registry.modelSeatHiddenFor(session).getSnapshot()).toBe(false)
+    expect(registry.submitInterceptorRequiredFor(session).getSnapshot()).toBe(true)
+    registry.release('inventory')
+    expect(registry.submitInterceptorRequiredFor(session).getSnapshot()).toBe(false)
+  })
   it('releases only the withdrawn entry across sessions without changing captured selections', () => {
     const registry = new ComposerToolFocusRegistry()
     const a = 'a' as SessionId

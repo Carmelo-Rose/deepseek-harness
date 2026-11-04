@@ -16,7 +16,7 @@ class RestartableServer {
   private output = ''
   readonly startupBlocked = Promise.withResolvers<undefined>()
 
-  constructor(private readonly world: string, private readonly modelUrl: string) {}
+  constructor(private readonly world: string, private readonly modelUrl: string, private readonly patches: readonly string[] = []) {}
 
   async start(port: number, holdStartup = false): Promise<string> {
     if (this.child !== undefined) throw new Error('Server is already running')
@@ -26,6 +26,7 @@ class RestartableServer {
       join(REPO_ROOT, 'apps/cli/lib/bin.js'), '--profile', 'web',
       '--patch', fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       '--patch', fileURLToPath(new URL('./fixtures/restart-startup.overlay.yml', import.meta.url)),
+      ...this.patches.flatMap(patch => ['--patch', patch]),
       '--no-open', '--port', String(port),
     ], {
       cwd: this.world,
@@ -233,4 +234,80 @@ it.each([false, true])('keeps the same revision, Session and page across a serve
   expect(errors).toEqual([])
   expect(streamErrors).toEqual([])
   expect(navigations).toBe(0)
+})
+
+it('restores a normal inventory conversation after the server restarts', async () => {
+  const world = await mkdtemp(join(tmpdir(), 'dsh-inventory-restart-'))
+  onTestFinished(() => rm(world, { recursive: true, force: true }))
+  const model = createServer((request, response) => {
+    request.resume()
+    request.once('end', () => {
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const events = [
+        { type: 'message_start', message: { id: 'inventory-restart', model: 'mock-model', usage: { input_tokens: 3, output_tokens: 0 } } },
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'Inventory reconciliation completed.' } },
+        { type: 'content_block_stop', index: 0 },
+        { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
+        { type: 'message_stop' },
+      ]
+      response.end(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
+    })
+  })
+  onTestFinished(() => new Promise<void>((resolve, reject) => {
+    model.close((error) => { if (error) reject(error); else resolve() })
+    model.closeAllConnections()
+  }))
+  await new Promise<void>((resolve, reject) => {
+    model.once('error', reject)
+    model.listen(0, '127.0.0.1', resolve)
+  })
+  const address = model.address()
+  if (address === null || typeof address === 'string') throw new Error('Model fixture did not listen')
+  const patch = fileURLToPath(new URL('../../cli/config/examples/inventory-reconciliation.cordis.yml', import.meta.url))
+  const server = new RestartableServer(world, `http://127.0.0.1:${String(address.port)}`, [patch])
+  onTestFinished(() => server.stop())
+  const workspacePath = join(world, 'workspace')
+  await mkdir(workspacePath)
+  const url = await server.start(0)
+  const port = Number(new URL(url).port)
+  const authenticated = await fetch(url, { redirect: 'manual' })
+  const cookie = authenticated.headers.get('set-cookie')?.split(';', 1)[0]
+  if (cookie === undefined) throw new Error('Server did not issue an authentication cookie')
+  const created = await fetch(new URL('/api/workspace/create', url), {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ type: 'client-request', rpcId: randomUUID(), method: 'workspace/create',
+      payload: { args: { request: { path: workspacePath } } } }),
+  })
+  const createdResult = await created.json() as { result: { ok: boolean } }
+  expect(createdResult.result.ok).toBe(true)
+  const browser = await chromium.launch({ headless: true })
+  onTestFinished(() => browser.close())
+  const page = await newEnglishPage(browser)
+  const pageErrors: string[] = []
+  page.on('pageerror', error => { pageErrors.push(String(error)) })
+  onTestFailed(() => saveFailureShot(page, 'inventory-server-restart'))
+  await page.goto(url, { waitUntil: 'load' })
+  await page.locator('[data-slot="root"]').waitFor({ state: 'attached', timeout: 20_000 })
+  const notice = page.getByRole('button', { name: 'Continue', exact: true })
+  if (await notice.isVisible()) await notice.click()
+  await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
+  const picker = page.waitForEvent('filechooser')
+  await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
+  await (await picker).setFiles(fileURLToPath(new URL('./fixtures/inventory-reconciliation.xlsx', import.meta.url)))
+  await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  const activity = page.getByRole('region', { name: 'Inventory reconciliation' })
+  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
+  const response = page.getByRole('paragraph').filter({ hasText: /^Inventory reconciliation completed\.$/u })
+  await response.waitFor({ timeout: 30_000 })
+  const before = page.waitForEvent('download')
+  await activity.getByRole('button', { name: 'Download result', exact: true }).click()
+  expect((await before).suggestedFilename()).toBe('inventory-reconciliation-库存核对.xlsx')
+  await server.stop()
+  await server.start(port)
+  await expect.poll(() => response.isVisible(), { timeout: 30_000 }).toBe(true)
+  await page.reload()
+  await response.waitFor({ timeout: 30_000 })
+  await activity.getByText('The result is unavailable. Choose the workbook to run it again.', { exact: true }).waitFor()
+  expect(await page.getByText(/failed to observe session/iu).count()).toBe(0)
+  expect(pageErrors).toEqual([])
 })

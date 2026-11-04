@@ -4,25 +4,25 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
-import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type {} from '@deepseek-ai/dsh-client-ui-inventory-reconciliation/remote'
 import type { ComposerSubmitInterceptor, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { InventoryRecord, InventoryRunId } from '../types.ts'
+import type { InventoryRunId } from '../types.ts'
 import { Config, INVENTORY_CONFIG_GLOBAL } from '../config.ts'
 import { InventoryActivityCard, type InventoryActivityInjected } from './ActivityCard.tsx'
 import { InventoryChip, type InventoryChipInjected } from './Chip.tsx'
 import { createInventoryActivities } from './activity.ts'
 import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 import { inventoryDefinition } from './definition.ts'
+import { failureText, inventoryFailure } from './failure.ts'
 import { en, zh } from './locales.ts'
 import { runInventory } from './run.ts'
+import { inventorySubmissionText } from './submission.ts'
 
 const NS = 'inventoryReconciliation'
 
 /** Services required by the browser plugin. */
-export const inject = ['slots', 'locale', 'conversation', 'inputTriggers', 'sessions', 'uiConversation', 'remote', 'remote.inventoryRecords']
+export const inject = ['slots', 'locale', 'conversation', 'inputTriggers', 'sessions', 'uiConversation']
 
 /**
  * Register the localized chip and page-local conversation activities.
@@ -33,11 +33,7 @@ export function apply(ctx: Context): void {
   const config = Config(global[INVENTORY_CONFIG_GLOBAL] ?? {})
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'ui-inventory-reconciliation: dictionaries')
   const t = ctx.locale.bind(NS)
-  const publish = async (sessionId: SessionIdOf, record: InventoryRecord): Promise<void> => {
-    const outcome = await ctx.remote.inventoryRecords.record(sessionId, record)
-    if (!outcome.ok) throw new Error(t('error.record'))
-  }
-  const activities = createInventoryActivities((file, signal) => runInventory(file, config, signal), publish)
+  const activities = createInventoryActivities((file, signal) => runInventory(file, config, signal))
   const staged = new Map<SessionIdOf, { id: InventoryRunId; file: File }>()
   const findFile = (ref: string) => [...staged.entries()].find(([, entry]) => entry.id === ref)
   ctx.effect(() => ctx.inputTriggers.registerSource({
@@ -77,14 +73,15 @@ export function apply(ctx: Context): void {
     }
     input.removeReferences(reference => reference.source === INVENTORY_REFERENCE_SOURCE && reference.ref !== id)
     activities.forSession(sessionId).dispose()
-    ctx.conversation.toolFocus.set(sessionId, INVENTORY_TOOL_ID, { hidesModelSeat: true })
+    ctx.conversation.toolFocus.set(sessionId, INVENTORY_TOOL_ID, { requiresSubmitInterceptor: true })
   }
   const clear = (sessionId: SessionIdOf): void => {
     const binding = ctx.sessions.binding(sessionId)
     if (binding !== undefined) {
       ctx.conversation.input.for(binding.ctx).removeReferences(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
     }
-    staged.delete(sessionId)
+    const hadStagedWorkbook = staged.delete(sessionId)
+    if (hadStagedWorkbook) activities.forSession(sessionId).dispose()
     if (ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === INVENTORY_TOOL_ID) {
       ctx.conversation.toolFocus.set(sessionId, null)
     }
@@ -105,20 +102,41 @@ export function apply(ctx: Context): void {
     const prompt = (request.draftText.slice(0, reference.offset)
       + request.draftText.slice(reference.offset + reference.length)).trim()
     if (prompt.length > 20_000) return { kind: 'error', text: t('error.promptTooLong') }
-    const record = { id: entry.id, filename: entry.file.name, prompt, status: 'running' as const }
+    const activity = activities.forSession(sessionId)
+    let result
     try {
-      await publish(sessionId, record)
-    } catch {
-      return { kind: 'error', text: t('error.record') }
+      result = await activity.calculate(entry.file, request.signal)
+    } catch (error: unknown) {
+      if (request.signal.aborted || staged.get(sessionId)?.id !== entry.id) return { kind: 'error', text: t('cancelled') }
+      return { kind: 'error', text: failureText(inventoryFailure(error), t) }
     }
     if (request.signal.aborted || staged.get(sessionId)?.id !== entry.id
       || ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID) {
-      void publish(sessionId, { ...record, status: 'cancelled' }).catch((_error: unknown) => {
-        console.warn('Inventory reconciliation cancellation could not be recorded')
-      })
+      activity.dispose()
       return { kind: 'error', text: t('cancelled') }
     }
-    activities.forSession(sessionId).start(entry.file, record)
+    const binding = ctx.sessions.binding(sessionId)
+    if (binding === undefined) return { kind: 'error', text: t('error.record') }
+    const text = inventorySubmissionText(entry.file.name, prompt, result.summary, t)
+    const acceptance = Promise.withResolvers<undefined>()
+    const submission = binding.session.beginSubmission({
+      mode: 'queue', text, attachments: [], onAccept: () => { acceptance.resolve(undefined) },
+    })
+    activity.complete(submission.requestId, entry.file.name, result)
+    try {
+      const outcome = await Promise.race([
+        binding.session.prompt([{ type: 'text', text }], 'queue', request.signal, submission.requestId),
+        acceptance.promise,
+      ])
+      if (outcome !== undefined && !outcome.ok) {
+        activity.dispose()
+        return { kind: 'error', text: t('error.record') }
+      }
+    } catch {
+      submission.abandon()
+      activity.dispose()
+      return { kind: 'error', text: t('error.record') }
+    }
     staged.delete(sessionId)
     ctx.conversation.toolFocus.set(sessionId, null)
     return { kind: 'success' }
@@ -148,9 +166,9 @@ export function apply(ctx: Context): void {
     key: INVENTORY_TOOL_ID,
     locale: NS,
     inject: (sessionId): InventoryActivityInjected => {
-      const { source, cancel, retry, download, retryRecord } = activities.forSession(sessionId)
+      const { source, download } = activities.forSession(sessionId)
       return { hooks: { inventoryActivity: source }, stage: (file, selection) => { stage(sessionId, file, selection) },
-        cancel, retry, download, retryRecord }
+        download }
     },
   }, InventoryActivityCard))
 }

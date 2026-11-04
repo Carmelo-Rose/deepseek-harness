@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. The chosen file enters the composer; Send starts the browser calculation and shows a summary and download in the current conversation. Download the result before closing or refreshing the page.
+The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. The chosen file enters the composer; Send calculates in the browser and submits the summary as an ordinary conversation turn. Download the result before closing or refreshing the page.
 
 ## Table of Contents
 
@@ -34,15 +34,15 @@ The two source sheets use the same ten columns. Product codes in column B identi
 
 #### What the model sees
 
-The composer chip registers in `conversation.input.left`. A submission records the file name, user text, and calculation status in the Session and displays them in the Chat timeline. Workbook bytes and the output file remain in the browser. This package registers no model tool or prompt, and reconciliation records do not enter model requests.
+The composer chip registers in `conversation.input.left`. Once the browser finishes calculating, the ordinary user message includes the file name, user note, and totals. The selected model receives those facts and replies in the same Session. The workbook and output bytes remain in the browser.
 
 #### Token effect
 
-No direct tokens; reconciliation records and workbooks do not enter model requests.
+The submitted note, file name, totals, and model reply consume tokens. Workbook contents do not enter the request.
 
 #### KV Cache effect
 
-No direct effect on model requests. The Session retains reconciliation records, while the result file is released with the browser page.
+The submitted message and reply remain in conversation history and follow the selected provider's cache behavior. The result file is released with the browser page.
 
 ## Known Limitations and Deferred Work
 
@@ -50,6 +50,7 @@ No direct effect on model requests. The Session retains reconciliation records, 
 
 - The source sheets use fixed template headers, with blank cells or nonnegative whole numbers in the five project columns. Use text cells for long barcodes to preserve every digit.
 - Use the plain inventory template for source sheets with images. The export copies the two inventory sheets into a new workbook.
+- Historical `inventory/reconciliation` events from test builds remain readable in versions containing this plugin. Older builds that do not recognize those events cannot open those Sessions; new submissions use ordinary Session messages.
 
 <a id="dev-note"></a>
 ### Dev Note

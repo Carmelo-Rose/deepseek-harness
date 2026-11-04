@@ -32,12 +32,14 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
   const input = useRef<HTMLInputElement>(null)
   const focused = useToolFocus(value => value === INVENTORY_TOOL_ID)
   const references = useInput(value => value.occurrences)
+  const sending = useInput(value => value.phase === 'sending')
   const activate = useCallback(() => { input.current?.click() }, [])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
   useEffect(() => registerSubmitInterceptor(submit), [registerSubmitInterceptor, submit])
   useEffect(() => {
-    if (focused && !references.some(reference => reference.source === INVENTORY_REFERENCE_SOURCE)) clear()
-  }, [clear, focused, references])
+    const hasWorkbook = references.some(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
+    if (focused !== hasWorkbook) clear()
+  }, [clear, focused, references, sending])
 
   return <>
     <ModeChip focused={focused}>
@@ -45,6 +47,7 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
         icon={<IconCompareSplitOutlineRegular size={14} />}>{t('title')}</ModeChip.Segment>
       {focused && <ModeChip.Exit label={t('exit')} onClick={clear} />}
     </ModeChip>
+    {focused && sending && <span role="status">{t('running')}</span>}
     <WorkbookPicker input={input} label={t('select')} onSelect={(file) => { stage(file, () => inputActions.captureInsertion()) }} />
   </>
 }
