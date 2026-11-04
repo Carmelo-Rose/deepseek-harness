@@ -1,8 +1,6 @@
-/** Plain conversation messages for browser-computed inventory results. */
+/** Replay recognition for inventory prompts written before the command path. */
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { en, zh } from './locales.ts'
-import type { InventoryRunResult } from './protocol.ts'
 
 const HEADERS = [zh['submission.header'], en['submission.header']].map(value => value.replace('{filename}', ''))
 const INSTRUCTIONS = [zh['submission.instruction'], en['submission.instruction']].map(value => `\n${value}`)
@@ -12,31 +10,6 @@ export interface SubmittedInventory {
   readonly kind: 'submitted'
   readonly id: SessionRequestId
   readonly filename: string
-}
-
-/**
- * Build the ordinary user message sent after browser calculation.
- * @param filename - Selected workbook name.
- * @param prompt - User's optional note.
- * @param summary - Browser-computed totals.
- * @param t - Inventory dictionary.
- * @returns Text admitted into the normal conversation turn.
- */
-export function inventorySubmissionText(
-  filename: string,
-  prompt: string,
-  summary: InventoryRunResult['summary'],
-  t: PropsLocale<'inventoryReconciliation'>['t'],
-): string {
-  const name = filename.replace(/[\r\n]/gu, ' ')
-  return [
-    t('submission.header', { filename: name }),
-    prompt || t('defaultRequest'),
-    t(summary.shortageQuantity > 0 ? 'summary.withShortage' : 'summary.complete', {
-      count: summary.debtCount, quantity: summary.debtQuantity, shortage: summary.shortageQuantity,
-    }),
-    t('submission.instruction'),
-  ].join('\n')
 }
 
 /**

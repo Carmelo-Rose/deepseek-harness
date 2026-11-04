@@ -1,19 +1,14 @@
 /** Browser-owned workbook calculation and download resources. */
-import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
-import type { InventoryRunId } from '../types.ts'
 import type { InventoryRunResult } from './protocol.ts'
-
-/** Identity of a normal submission or a historical inventory record. */
-export type InventoryActivityId = SessionRequestId | InventoryRunId
 
 /** The result workbook still held by this page. */
 export interface InventoryActivity {
-  readonly id: SessionRequestId
+  readonly id: CommandId
   readonly filename: string
   readonly kind: 'ready'
-  readonly summary: InventoryRunResult['summary']
   readonly downloadFailed: boolean
 }
 
@@ -66,12 +61,12 @@ function createSessionActivity(run: RunInventory, lifetime: AbortSignal) {
     }
   }
 
-  const complete = (id: SessionRequestId, filename: string, result: InventoryRunResult): void => {
+  const complete = (id: CommandId, filename: string, result: InventoryRunResult): void => {
     workbook = result.bytes
-    source.set({ id, filename, kind: 'ready', summary: result.summary, downloadFailed: false })
+    source.set({ id, filename, kind: 'ready', downloadFailed: false })
   }
 
-  const download = (id: InventoryActivityId): void => {
+  const download = (id: CommandId): void => {
     const current = source.getSnapshot()
     if (current?.id !== id || workbook === undefined) return
     try {

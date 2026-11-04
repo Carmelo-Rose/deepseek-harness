@@ -2,8 +2,11 @@
 import { useRef } from 'react'
 import { Button, IconDownloadOutlineRegular, StateDot, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { CommandRowProps } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
 import type { InventoryRecord } from '../types.ts'
-import { inventoryOutputFilename, type InventoryActivity, type InventoryActivityId } from './activity.ts'
+import { readInventoryCommand, type InventorySummary } from '../command.ts'
+import { inventoryOutputFilename, type InventoryActivity } from './activity.ts'
 import { failureText, type InventoryFailure } from './failure.ts'
 import { WorkbookPicker, type InventoryPickerInjected } from './Chip.tsx'
 import type {} from './definition.ts'
@@ -16,7 +19,7 @@ export interface InventoryActivityInjected extends InventoryPickerInjected {
     inventoryActivity: HostObservable<InventoryActivity | undefined>
   }
   /** Download the workbook still held by the browser. */
-  download: (id: InventoryActivityId) => void
+  download: (id: CommandId) => void
 }
 
 type Copy = PropsLocale<'inventoryReconciliation'>
@@ -28,29 +31,66 @@ function savedFailure(record: InventoryRecord): InventoryFailure | undefined {
 }
 
 /**
- * Render the submitted workbook and its result at the recorded chat position.
+ * Render a reconciliation recorded by an earlier version.
  * @param props - Recorded checkpoint and browser-owned workbook actions.
  * @returns A user message and its calculation result.
  */
-export function InventoryActivityCard({ node, useInventoryActivity, inputActions, stage, download, t }:
+export function InventoryActivityCard({ node, inputActions, stage, t }:
   PropsRuntime<'conversation.chat.node', 'inventory-reconciliation'> & Copy & InjectFace<InventoryActivityInjected>) {
   const data = node.data
+  if (data.kind === 'command') return <div className={css.commandInput}>
+    <UserMessageBubble className={css.userMessage} data-message-bubble="">
+      <p>{t('command.header', { filename: data.filename })}</p>
+    </UserMessageBubble>
+  </div>
   const legacy = data.kind === 'legacy' ? data.record : undefined
-  const id = data.kind === 'legacy' ? data.record.id : data.id
   const filename = data.kind === 'legacy' ? data.record.filename : data.filename
-  const activity = useInventoryActivity(value => value?.id === id ? value : undefined)
-  const input = useRef<HTMLInputElement>(null)
   const status = legacy?.status ?? 'ready'
-  const summary = activity?.summary ?? (legacy?.status === 'ready' ? legacy : undefined)
+  const summary = legacy?.status === 'ready' ? legacy : undefined
   const failure = legacy === undefined ? undefined : savedFailure(legacy)
-  const needsFile = activity === undefined && (status === 'running' || status === 'ready')
-
   return <section className={css.conversation} aria-label={t('title')} data-inventory-status={status}>
     {legacy !== undefined && <UserMessageBubble className={css.userMessage} data-message-bubble="">
       <p>{legacy.prompt || t('defaultRequest')}</p>
       <bdi>{filename}</bdi>
     </UserMessageBubble>}
-    <div className={css.card}>
+    <InventoryResult filename={filename} status={status} summary={summary} failure={failure}
+      activity={undefined} stage={file => { stage(file, () => inputActions.captureInsertion()) }} download={undefined} t={t} />
+  </section>
+}
+
+/**
+ * Render a command's result, with download when held by this page.
+ * @param props - Standard command lifecycle and the browser's workbook actions.
+ * @returns The inventory result card.
+ */
+export function InventoryCommandCard({ node, inputActions, useInventoryActivity, stage, download, t }:
+  CommandRowProps & Copy & InjectFace<InventoryActivityInjected>) {
+  const activity = useInventoryActivity(value => value?.id === node.commandId ? value : undefined)
+  const record = readInventoryCommand(node.args)
+  if (record === undefined || node.outcome?.kind === 'error') {
+    return <p role="alert" className={css.error}>{t(record === undefined ? 'error.commandInput' : 'error.record')}</p>
+  }
+  const status = node.outcome === null ? 'running' : 'ready'
+  return <section className={css.commandConversation} aria-label={t('title')} data-inventory-status={status}>
+    <InventoryResult filename={record.filename} status={status} summary={record.summary} failure={undefined}
+      activity={activity} stage={file => { stage(file, () => inputActions.captureInsertion()) }}
+      download={() => { download(node.commandId) }} t={t} />
+  </section>
+}
+
+function InventoryResult({ filename, status, summary, failure, activity, stage, download, t }: {
+  filename: string
+  status: InventoryRecord['status']
+  summary: InventorySummary | undefined
+  failure: InventoryFailure | undefined
+  activity: InventoryActivity | undefined
+  stage: (file: File) => void
+  download: (() => void) | undefined
+} & Copy) {
+  const input = useRef<HTMLInputElement>(null)
+  const needsFile = activity === undefined && (status === 'ready' || (status === 'running' && summary === undefined))
+
+  return <div className={css.card}>
       <div role="status" className={css.status}>
         {status === 'running' && !needsFile && <p className={css.statusLine}><StateDot state="ongoing" />{t('running')}</p>}
         {status === 'cancelled' && <p>{t('cancelled')}</p>}
@@ -70,12 +110,11 @@ export function InventoryActivityCard({ node, useInventoryActivity, inputActions
       {activity?.downloadFailed && <p className={css.error} role="alert">{t('error.download')}</p>}
       <div className={css.actions}>
         {(needsFile || status === 'failed' || status === 'cancelled') && <>
-          <WorkbookPicker input={input} label={t('replace')} onSelect={(file) => { stage(file, () => inputActions.captureInsertion()) }} />
+          <WorkbookPicker input={input} label={t('replace')} onSelect={stage} />
           <Button size="sm" variant="outline" onClick={() => { input.current?.click() }}>{t('replace')}</Button>
         </>}
         {activity !== undefined && <Button size="sm" variant="primary" icon={<IconDownloadOutlineRegular size={14} />}
-          onClick={() => { download(id) }}>{t('download')}</Button>}
+          onClick={download}>{t('download')}</Button>}
       </div>
-    </div>
-  </section>
+  </div>
 }

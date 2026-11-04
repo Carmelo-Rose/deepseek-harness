@@ -1,13 +1,21 @@
-.conversation {
+.conversation,
+.commandConversation,
+.commandInput {
   box-sizing: border-box;
-  width: min(var(--dsh-chat-content-width), calc(100% - 32px));
-  margin: 8px auto 16px;
   color: var(--dsw-alias-label-primary);
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: 20px;
 }
 
-.conversation p {
+.conversation,
+.commandInput {
+  width: min(var(--dsh-chat-content-width), calc(100% - 32px));
+  margin: 8px auto 16px;
+}
+
+.conversation p,
+.commandConversation p,
+.commandInput p {
   margin: 0;
 }
 

@@ -236,22 +236,13 @@ it.each([false, true])('keeps the same revision, Session and page across a serve
   expect(navigations).toBe(0)
 })
 
-it('restores a normal inventory conversation after the server restarts', async () => {
+it('restores an inventory command after the server restarts', async () => {
   const world = await mkdtemp(join(tmpdir(), 'dsh-inventory-restart-'))
   onTestFinished(() => rm(world, { recursive: true, force: true }))
-  const model = createServer((request, response) => {
-    request.resume()
-    request.once('end', () => {
-      response.writeHead(200, { 'content-type': 'text/event-stream' })
-      const events = [
-        { type: 'message_start', message: { id: 'inventory-restart', model: 'mock-model', usage: { input_tokens: 3, output_tokens: 0 } } },
-        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'Inventory reconciliation completed.' } },
-        { type: 'content_block_stop', index: 0 },
-        { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
-        { type: 'message_stop' },
-      ]
-      response.end(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
-    })
+  let modelRequests = 0
+  const model = createServer((_request, response) => {
+    modelRequests += 1
+    response.writeHead(503).end()
   })
   onTestFinished(() => new Promise<void>((resolve, reject) => {
     model.close((error) => { if (error) reject(error); else resolve() })
@@ -297,17 +288,22 @@ it('restores a normal inventory conversation after the server restarts', async (
   await page.getByRole('button', { name: 'Send message', exact: true }).click()
   const activity = page.getByRole('region', { name: 'Inventory reconciliation' })
   await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
-  const response = page.getByRole('paragraph').filter({ hasText: /^Inventory reconciliation completed\.$/u })
+  const response = page.locator('[data-message-bubble]').getByText('Inventory reconciliation: inventory-reconciliation.xlsx', { exact: true })
   await response.waitFor({ timeout: 30_000 })
+  await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()
   const before = page.waitForEvent('download')
   await activity.getByRole('button', { name: 'Download result', exact: true }).click()
   expect((await before).suggestedFilename()).toBe('inventory-reconciliation-库存核对.xlsx')
+  const active = page.locator('[data-conversation-content][data-conversation-session]').filter({ visible: true })
+  const sessionId = await active.getAttribute('data-conversation-session')
+  expect(sessionId).toBeTruthy()
   await server.stop()
   await server.start(port)
-  await expect.poll(() => response.isVisible(), { timeout: 30_000 }).toBe(true)
   await page.reload()
   await response.waitFor({ timeout: 30_000 })
+  expect(await active.getAttribute('data-conversation-session')).toBe(sessionId)
   await activity.getByText('The result is unavailable. Choose the workbook to run it again.', { exact: true }).waitFor()
   expect(await page.getByText(/failed to observe session/iu).count()).toBe(0)
+  expect(modelRequests).toBe(0)
   expect(pageErrors).toEqual([])
 })

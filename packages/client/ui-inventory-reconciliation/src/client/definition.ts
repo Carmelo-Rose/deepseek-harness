@@ -3,11 +3,15 @@ import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conv
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type { InventoryRecord } from '../types.ts'
+import { INVENTORY_COMMAND, readInventoryCommand } from '../command.ts'
 import { INVENTORY_TOOL_ID } from './constants.ts'
 import { submittedInventory, type SubmittedInventory } from './submission.ts'
 
-/** A previous plugin-only record or a normal user submission. */
-export type InventoryNodeData = { readonly kind: 'legacy'; readonly record: InventoryRecord } | SubmittedInventory
+/** Command input or an inventory record from an earlier version. */
+export type InventoryNodeData =
+  | { readonly kind: 'command'; readonly filename: string }
+  | { readonly kind: 'legacy'; readonly record: InventoryRecord }
+  | SubmittedInventory
 
 function submissionOf(message: SessionEvent<'user/message'>['data']): SubmittedInventory | undefined {
   if (message.source.kind !== 'user' || !('rpcId' in message.source)) return undefined
@@ -36,11 +40,17 @@ export const inventoryDefinition: ConversationNodeDefinition<InventoryNodeData> 
   kind: INVENTORY_TOOL_ID,
   target: 'chat',
   match: event => {
+    if (event.type === 'command/run' && event.data.name === INVENTORY_COMMAND) {
+      return { id: event.data.commandId, role: 'start' }
+    }
     if (event.type === 'inventory/reconciliation') return { id: event.data.id, role: 'start' }
     const record = submittedFrom(event)
     return record === undefined ? null : { id: record.id, role: 'start' }
   },
   start: (_context, match) => {
+    if (match.event.type === 'command/run') {
+      return { kind: 'command', filename: readInventoryCommand(match.event.data.args ?? null)?.filename ?? '' }
+    }
     if (match.event.type === 'inventory/reconciliation') return { kind: 'legacy', record: match.event.data }
     const record = submittedFrom(match.event)
     if (record !== undefined) return record
@@ -50,6 +60,7 @@ export const inventoryDefinition: ConversationNodeDefinition<InventoryNodeData> 
     ? { kind: 'legacy', record: match.event.data } : context.state,
   buildViewNode: (context): ChatConversationViewNode | null => {
     if (context.state === undefined || context.start === undefined) return null
+    if (context.state.kind === 'command' && context.state.filename === '') return null
     const admitted = context.state.kind === 'submitted'
       ? context.matches.find(match => match.event.type === 'user/message') : undefined
     return {
@@ -57,7 +68,8 @@ export const inventoryDefinition: ConversationNodeDefinition<InventoryNodeData> 
       id: context.id,
       kind: INVENTORY_TOOL_ID,
       target: 'chat',
-      anchorSeq: (admitted?.event.seq ?? context.start.event.seq) + (context.state.kind === 'submitted' ? 0.1 : 0),
+      anchorSeq: (admitted?.event.seq ?? context.start.event.seq)
+        + (context.state.kind === 'submitted' ? 0.1 : context.state.kind === 'command' ? -0.1 : 0),
       location: { kind: 'session' },
       visibility: 'visible',
       data: context.state,

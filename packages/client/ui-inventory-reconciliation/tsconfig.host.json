@@ -5,12 +5,14 @@
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
-  "files": ["src/index.ts", "src/config.ts", "src/types.ts"],
+  "files": ["src/index.ts", "src/command.ts", "src/config.ts", "src/types.ts"],
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../core/session" },
     { "path": "../../host/webserver" },
+    { "path": "../../interaction/commands" },
+    { "path": "../../session/session-projection-cache" },
     { "path": "../../util/brand" }
   ]
 }
