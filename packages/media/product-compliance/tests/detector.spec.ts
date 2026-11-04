@@ -1557,7 +1557,9 @@ describe('compliance detector', () => {
       personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }, { status: 'present', text: '图片由AI生成' }, { findings: [] }])
     try {
       const inputs: ComplianceModelInput[] = []
-      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      // The fixture's 20-pixel tiles would split this 40-pixel image, and a photo estimate cut by a tile skips the corner review.
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 64, tileHeight: 64 },
+        beforeModel: async (input) => { inputs.push(input) } })
       const [, context, detail] = inputs[1]?.images ?? []
       if (context === undefined || detail === undefined) throw new Error('watermark review images missing')
       const range = async (image: typeof context): Promise<number> => {

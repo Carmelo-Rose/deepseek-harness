@@ -347,7 +347,7 @@ describe('Pinduoduo collector', () => {
       expect(reason).not.toContain('pinduoduo.com')
       expect(reason).not.toContain(goods)
     }
-    expect(complianceFailureReason(new PinduoduoCollectorError('preview-login'))).toBe('拼多多商家后台或右侧预览仍是登录页。预览旁有「刷新」时会先点它；请在服务机浏览器登录后再试')
+    expect(complianceFailureReason(new PinduoduoCollectorError('preview-login'))).toBe('请先在服务机浏览器登录拼多多，再重试')
     expect(complianceFailureReason(new PinduoduoCollectorError('preview-missing'))).toContain('手机预览')
   })
 
