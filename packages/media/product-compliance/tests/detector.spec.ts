@@ -2821,6 +2821,37 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     } finally { await model.close() }
   })
 
+  it('names every configured Logo standard to the assessment even when no Logo matched one', async () => {
+    const { io, product } = await changedLogoProduct()
+    const description = '左上角红色购物袋图形Logo'
+    const box = { x: 35, y: 65, width: 100, height: 95 }
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: 'logo', scope: 'product', description, box }] },
+      { status: 'uncertain', complete: true, defect: 'none', difference: '' },
+      { findings: [] },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      await inspectProduct(product, { ...await approvedOptions(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      const assessment = JSON.parse(inputs.find(input => input.phase === 'assess')!.userText) as {
+        logoStandards?: string[]; assets: { logoVerification?: unknown }[] }
+      expect(assessment.logoStandards).toEqual(['approved-miniso'])
+      expect(assessment.assets.some(asset => asset.logoVerification !== undefined)).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('omits the Logo standard list when none is configured', async () => {
+    const model = await modelFixture([{ text: 'MINISO', observations: [{ kind: 'text', scope: 'product', description: 'MINISO' }] }, { findings: [] }])
+    try {
+      const io = memoryIo()
+      const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'plain.png')
+      const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'plain.png', kind: 'image', part: 'unclassified', file, width: 10, height: 10 }] }
+      const inputs: ComplianceModelInput[] = []
+      await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(JSON.parse(inputs.find(input => input.phase === 'assess')!.userText)).not.toHaveProperty('logoStandards')
+    } finally { await model.close() }
+  })
+
   it.each(['automatic', 'assessment'] as const)('uses the complete localized Logo and original image for an %s standard review', async (source) => {
     const { io, product } = await changedLogoProduct()
     const box = { x: 35, y: 65, width: 100, height: 95 }
