@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type {
@@ -77,6 +78,25 @@ const steeringData: SteeringMessageNode = {
 }
 
 describe('official user renderer origin seat', () => {
+  it('passes the durable source and original attachment positions into the reusable content Factory', () => {
+    const renderFactorySlot = vi.fn(renderUserFactory)
+    const image = { attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
+      mediaType: 'image/png' as const, bytes: 68, width: 1, height: 1 }
+    const data: UserMessageNode = { ...userData, content: [
+      { type: 'text', text: 'hello' }, { type: 'image', attachment: image },
+      { type: 'text', text: 'second' }, { type: 'image', attachment: image },
+    ] }
+    render(<UserMessageNodeView {...viewProps(data)} {...userSlots} renderFactorySlot={renderFactorySlot} />)
+    const call = renderFactorySlot.mock.calls.find(([name]) => name === 'conversation.chat.user.content')
+    expect(call?.[1]).toMatchObject({
+      source: SHARED,
+      content: { attachments: [
+        { type: 'image', image: { attachment: image }, contentIndex: 1 },
+        { type: 'image', image: { attachment: image }, contentIndex: 3 },
+      ] },
+    })
+  })
+
   it('renders the source chain above the bubble and passes the durable source', () => {
     const renderSlotChain = vi.fn(() => <span data-test-origin="">来自会话分享</span>)
     const view = render(<UserMessageNodeView {...viewProps(userData)} {...userSlots} renderSlotChain={renderSlotChain} />)

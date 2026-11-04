@@ -3256,7 +3256,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-compliance`
 
 - `inject`: `agents` · `attachments` · `sessions` · `jobs` · `storageDomain`
-- `source`: [`packages/media/product-compliance/src/config.ts:28`](../packages/media/product-compliance/src/config.ts)
+- `source`: [`packages/media/product-compliance/src/config.ts:38`](../packages/media/product-compliance/src/config.ts)
 
 ```ts config-catalog
 /** Deployment choices; unavailable shared drives do not prevent activation. */
@@ -3269,12 +3269,18 @@ export interface Config {
   logoComparison: LogoMatchSettings
   /** Maximum relative width or height difference treated as equal Logo sizing. */
   logoSizeToleranceRatio: number
-  /** Maximum native-pixel margin when associating a claim with its verified Logo region. */
+  /** Required main-image Logo rectangles; an empty list leaves Logo position and size to the model. */
+  logoPlacements: ComplianceLogoPlacement[]
+  /** Allowed edge offset from a required Logo rectangle, in that placement's pixels and scaled with the image. */
+  logoPlacementTolerancePixels: number
+  /** Native-pixel margin for separating text in a verified Logo from neighboring text. */
   logoClaimPaddingPixels: number
   /** Absolute path of the operator-maintained workbook; absence leaves workbook checks incomplete. */
   masterWorkbookPath?: string
   /** Worksheet containing the current product reference records. */
   masterSheetName: string
+  /** Unit for reference-workbook dimensions that omit a unit; explicit units take precedence. */
+  masterSizeDefaultUnit: 'mm' | 'cm' | 'm'
   /** Bounds for the workbook index and selected XML entries. */
   masterWorkbookLimits: {
     /** Maximum ZIP directory entries. */
@@ -3296,12 +3302,22 @@ export interface Config {
   visionApiKeyEnv: string
   /** Upper bound for one model call and individual browser operations, in milliseconds. */
   visionTimeoutMs: number
+  /**
+   * Additional attempts for one model call after a timeout, network failure, 429, or 5xx answer; each attempt gets the
+   * full visionTimeoutMs.
+   */
+  visionRetries: number
   /** Deadline for Pinduoduo preview capture; browser startup and cleanup can finish later. */
   pddPreviewTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
   visionDisableThinking: boolean
+  /**
+   * Sampling temperature from 0 to 2 sent with every recognition, review, and assessment request; 0 minimizes variation
+   * between repeated inspections of the same material.
+   */
+  visionTemperature: number
   /** Maximum products inspected concurrently within one report. */
   productConcurrency: number
   /** Maximum image recognitions running concurrently across one report. */
@@ -3358,6 +3374,10 @@ export interface LogoMatchSettings {
   readonly sampleWidth: number
   /** Maximum normalized RGB distance from the reference's dominant foreground color. */
   readonly colorTolerance: number
+  /** Maximum normalized RGB distance between the located Logo's dominant color and the reference color. */
+  readonly maxForegroundColorDistance: number
+  /** Minimum height of a separate part, such as one letter, relative to the tallest part of a multi-part Logo. */
+  readonly minPartHeightRatio: number
   /** Per-pixel perceptual color tolerance passed to pixelmatch. */
   readonly pixelThreshold: number
   /** Maximum fraction of changed pixels across the Logo or its silhouette. */
@@ -3378,6 +3398,16 @@ export interface LogoMatchSettings {
   readonly alignmentSearchPixels: number
   /** Maximum decoded pixels in a reference or one localization search. */
   readonly maxSearchPixels: number
+}
+
+/** The required Logo rectangle on a main image of one pixel size; images of the same aspect ratio use it scaled. */
+export interface ComplianceLogoPlacement {
+  /** Main-image width in pixels. */
+  readonly width: number
+  /** Main-image height in pixels. */
+  readonly height: number
+  /** Logo rectangle in this image size's pixels. */
+  readonly box: ComplianceBox
 }
 
 /** A bounded intake or model limit exposed by deployment configuration. */
@@ -3402,6 +3432,18 @@ export interface ComplianceLimits {
   readonly tileHeight: number
   /** Shared original pixels between adjacent recognition tiles. */
   readonly tileOverlap: number
+}
+
+/** Coordinates on the orientation-corrected original image, in pixels. */
+export interface ComplianceBox {
+  /** Left edge. */
+  readonly x: number
+  /** Top edge. */
+  readonly y: number
+  /** Width. */
+  readonly width: number
+  /** Height. */
+  readonly height: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-product-compliance -->
@@ -5218,12 +5260,12 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-product-compliance`
 
 - `inject`: `tools` · `productCompliance`
-- `source`: [`packages/media/tool-product-compliance/src/index.ts:15`](../packages/media/tool-product-compliance/src/index.ts)
+- `source`: [`packages/media/tool-product-compliance/src/index.ts:17`](../packages/media/tool-product-compliance/src/index.ts)
 
 ```ts config-catalog
 /** Complete model-facing output budget. */
 export interface Config {
-  /** Maximum UTF-8 bytes in the complete report projection, including omission metadata. */
+  /** Maximum UTF-8 bytes in a complete report or discovery projection, including omission metadata. */
   maxReportBytes: number
 }
 ```

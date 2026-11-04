@@ -3,7 +3,7 @@ import { isIP } from 'node:net'
 import { isAbsolute } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
-import type { ComplianceLimits } from './types.ts'
+import type { ComplianceBox, ComplianceLimits } from './types.ts'
 import type { LogoMatchSettings } from './logo-compare.ts'
 
 /** An operator-approved Logo image kept outside the release directory. */
@@ -12,6 +12,16 @@ export interface ComplianceLogoStandard {
   readonly id: string
   /** Absolute path to the approved image; transparency excludes its surrounding background. */
   readonly path: string
+}
+
+/** The required Logo rectangle on a main image of one pixel size; images of the same aspect ratio use it scaled. */
+export interface ComplianceLogoPlacement {
+  /** Main-image width in pixels. */
+  readonly width: number
+  /** Main-image height in pixels. */
+  readonly height: number
+  /** Logo rectangle in this image size's pixels. */
+  readonly box: ComplianceBox
 }
 
 /** A read-only directory visible under a stable, non-path identifier. */
@@ -34,12 +44,18 @@ export interface Config {
   logoComparison: LogoMatchSettings
   /** Maximum relative width or height difference treated as equal Logo sizing. */
   logoSizeToleranceRatio: number
-  /** Maximum native-pixel margin when associating a claim with its verified Logo region. */
+  /** Required main-image Logo rectangles; an empty list leaves Logo position and size to the model. */
+  logoPlacements: ComplianceLogoPlacement[]
+  /** Allowed edge offset from a required Logo rectangle, in that placement's pixels and scaled with the image. */
+  logoPlacementTolerancePixels: number
+  /** Native-pixel margin for separating text in a verified Logo from neighboring text. */
   logoClaimPaddingPixels: number
   /** Absolute path of the operator-maintained workbook; absence leaves workbook checks incomplete. */
   masterWorkbookPath?: string
   /** Worksheet containing the current product reference records. */
   masterSheetName: string
+  /** Unit for reference-workbook dimensions that omit a unit; explicit units take precedence. */
+  masterSizeDefaultUnit: 'mm' | 'cm' | 'm'
   /** Bounds for the workbook index and selected XML entries. */
   masterWorkbookLimits: {
     /** Maximum ZIP directory entries. */
@@ -61,12 +77,22 @@ export interface Config {
   visionApiKeyEnv: string
   /** Upper bound for one model call and individual browser operations, in milliseconds. */
   visionTimeoutMs: number
+  /**
+   * Additional attempts for one model call after a timeout, network failure, 429, or 5xx answer; each attempt gets the
+   * full visionTimeoutMs.
+   */
+  visionRetries: number
   /** Deadline for Pinduoduo preview capture; browser startup and cleanup can finish later. */
   pddPreviewTimeoutMs: number
   /** Maximum completion tokens for one recognition or assessment answer. */
   visionMaxTokens: number
   /** Send thinking:{type:'disabled'}; DeepSeek otherwise can spend the whole budget thinking and return no answer. */
   visionDisableThinking: boolean
+  /**
+   * Sampling temperature from 0 to 2 sent with every recognition, review, and assessment request; 0 minimizes variation
+   * between repeated inspections of the same material.
+   */
+  visionTemperature: number
   /** Maximum products inspected concurrently within one report. */
   productConcurrency: number
   /** Maximum image recognitions running concurrently across one report. */
@@ -106,6 +132,8 @@ export const Config: Schema<Config> = z.object({
   logoComparison: z.object({
     sampleWidth: z.number().min(32).max(512).default(128),
     colorTolerance: z.number().min(0).max(1).default(0.16),
+    maxForegroundColorDistance: z.number().min(0).max(1).default(0.04),
+    minPartHeightRatio: z.number().min(0).max(1).default(0.5),
     pixelThreshold: z.number().min(0).max(1).default(0.1),
     maxDifferenceRatio: z.number().min(0).max(1).default(0.025),
     localWindowSize: z.number().min(1).default(16),
@@ -118,9 +146,16 @@ export const Config: Schema<Config> = z.object({
     alignmentSearchPixels: z.number().min(0).max(8).default(2),
   }).default({}),
   logoSizeToleranceRatio: z.number().min(0).max(1).default(0.05),
+  logoPlacements: z.array(z.object({
+    width: z.natural().required(), height: z.natural().required(),
+    box: z.object({ x: z.natural().required(), y: z.natural().required(),
+      width: z.natural().required(), height: z.natural().required() }).required(),
+  })).default([]),
+  logoPlacementTolerancePixels: z.natural().default(4),
   logoClaimPaddingPixels: z.number().min(0).max(32).default(8),
   masterWorkbookPath: z.string(),
   masterSheetName: z.string().default('2026秋冬款'),
+  masterSizeDefaultUnit: z.union(['mm', 'cm', 'm']).default('cm'),
   masterWorkbookLimits: z.object({
     maxEntries: z.number().min(1).default(10000),
     maxXmlBytes: z.number().min(1).default(16 * 1024 * 1024),
@@ -132,9 +167,11 @@ export const Config: Schema<Config> = z.object({
   visionModel: z.string().default('deepseek-flash'),
   visionApiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
   visionTimeoutMs: z.number().min(1000).default(90_000),
+  visionRetries: z.number().min(0).max(5).default(1),
   pddPreviewTimeoutMs: z.number().min(1000).max(900_000).default(300_000),
   visionMaxTokens: z.number().min(256).default(8192),
   visionDisableThinking: z.boolean().default(false),
+  visionTemperature: z.number().min(0).max(2).default(0),
   productConcurrency: z.number().min(1).max(16).default(2),
   imageConcurrency: z.number().min(1).max(16).default(4),
   browserCdpUrl: z.string(),
@@ -175,6 +212,12 @@ export function validateConfig(config: Config): Config {
   if (!Number.isSafeInteger(config.pddPreviewTimeoutMs) || config.pddPreviewTimeoutMs < 1000 || config.pddPreviewTimeoutMs > 900_000) {
     throw new Error('product-compliance: pddPreviewTimeoutMs must be an integer between 1000 and 900000')
   }
+  if (!Number.isSafeInteger(config.visionRetries) || config.visionRetries < 0 || config.visionRetries > 5) {
+    throw new Error('product-compliance: visionRetries must be an integer between 0 and 5')
+  }
+  if (!Number.isFinite(config.visionTemperature) || config.visionTemperature < 0 || config.visionTemperature > 2) {
+    throw new Error('product-compliance: visionTemperature must be between 0 and 2')
+  }
   if (config.masterWorkbookPath !== undefined && !isAbsolute(config.masterWorkbookPath)) throw new Error('product-compliance: workbook path must be absolute')
   if (config.masterSheetName.trim() === '' || Object.values(config.masterWorkbookLimits).some(value => !Number.isSafeInteger(value) || value < 1)) {
     throw new Error('product-compliance: workbook sheet name and limits must be valid')
@@ -192,7 +235,8 @@ export function validateConfig(config: Config): Config {
   for (const key of ['sampleWidth', 'localWindowSize', 'minSourceWidth', 'maxSearchPixels'] as const) {
     if (!Number.isSafeInteger(comparison[key]) || comparison[key] < 1) throw new Error('product-compliance: Logo comparison sizes must be positive integers')
   }
-  for (const key of ['colorTolerance', 'pixelThreshold', 'maxDifferenceRatio', 'maxLocalDifferenceRatio', 'maxAspectRatioError', 'minRegionOverlapRatio'] as const) {
+  for (const key of ['colorTolerance', 'maxForegroundColorDistance', 'minPartHeightRatio', 'pixelThreshold', 'maxDifferenceRatio',
+    'maxLocalDifferenceRatio', 'maxAspectRatioError', 'minRegionOverlapRatio'] as const) {
     if (!Number.isFinite(comparison[key]) || comparison[key] < 0 || comparison[key] > 1) throw new Error('product-compliance: Logo comparison ratios must be between zero and one')
   }
   if (!Number.isFinite(comparison.searchPaddingRatio) || comparison.searchPaddingRatio < 0 || comparison.searchPaddingRatio > 2
@@ -202,6 +246,18 @@ export function validateConfig(config: Config): Config {
     || !Number.isSafeInteger(config.logoClaimPaddingPixels) || config.logoClaimPaddingPixels < 0 || config.logoClaimPaddingPixels > 32
     || !Number.isFinite(config.logoSizeToleranceRatio) || config.logoSizeToleranceRatio < 0 || config.logoSizeToleranceRatio > 1) {
     throw new Error('product-compliance: Logo alignment or size tolerance is invalid')
+  }
+  const sizes = new Set<string>()
+  for (const placement of config.logoPlacements) {
+    const { width, height, box } = placement
+    if (![width, height, box.x, box.y, box.width, box.height].every(Number.isSafeInteger) || width < 1 || height < 1
+      || box.width < 1 || box.height < 1 || box.x + box.width > width || box.y + box.height > height || sizes.has(`${width}x${height}`)) {
+      throw new Error('product-compliance: Logo placements need unique image sizes and a rectangle inside the image')
+    }
+    sizes.add(`${width}x${height}`)
+  }
+  if (!Number.isSafeInteger(config.logoPlacementTolerancePixels) || config.logoPlacementTolerancePixels < 0) {
+    throw new Error('product-compliance: Logo placement tolerance must be a non-negative integer')
   }
   for (const root of config.roots) {
     if (!/^[\w-]+$/u.test(root.id) || ids.has(root.id)) throw new Error('product-compliance: source root ids must be unique names')

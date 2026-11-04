@@ -37,6 +37,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../session/session-title"
+    },
+    {
       "path": "../../storage/storage-domain"
     },
     {

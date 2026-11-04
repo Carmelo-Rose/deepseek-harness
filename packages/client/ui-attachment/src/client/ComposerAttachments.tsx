@@ -12,7 +12,7 @@ import { DropOverlay } from '../DropOverlay.tsx'
 import { FileCard } from '../FileCard.tsx'
 import { attachmentRailLabels, dropOverlayLabels, fileCardLabels, lightboxLabels } from './labels.ts'
 import { installDocumentDropEvents } from './drop-events.ts'
-import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
+import type { FactoryComponentPropsOf, InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './ComposerAttachments.module.css'
 
 /** Rail item retaining its browser-owned attachment for callbacks. */
@@ -28,49 +28,54 @@ export interface ComposerAttachmentsInjected {
 
 /** The owner share and locale seat the attachment rail reads from its slot props. */
 type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
-  | 'attachments' | 'canAcceptDrop' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
-  | 'uploadFailureText' | 'dropLimits' | 't' | 'renderSlot'>
+  | 'attachments' | 'canAcceptDrop' | 'canSubmit' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
+  | 'uploadFailureText' | 'dropLimits' | 't' | 'renderSlot' | 'renderSlotChain' | 'renderFactorySlot' | 'sessionId'>
 
-/** Draft attachments, document drop target, and Image2 structured-slot entry. */
+/**
+ * Install document intake and render the elected draft-attachment presentation.
+ * @param props - drafts, upload state, attachment actions, and framework presentation seats.
+ * @returns the mode presentation or default rail, with its shared drop overlay.
+ */
 export function ComposerAttachments({
-  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits, t, readFileDrag,
-  usePresentation, renderSlot,
+  attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText,
+  dropLimits, t, readFileDrag,
+  usePresentation, renderSlot, renderSlotChain, renderFactorySlot, sessionId,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const structured = usePresentation(p => p.kind === 'structured')
-  const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
+  useEffect(() => {
+    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive, readFileDrag)
+  }, [canAcceptDrop, onAddFiles, readFileDrag])
+  const owner = {
+    attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
+  }
+  if (structured) return renderSlot('conversation.input.attachments.structured', owner)
+  return <>
+    {dragActive && <DropOverlay disabled={!canAcceptDrop} labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)} />}
+    {renderSlotChain('conversation.input.attachments.presentation', owner, {
+      fallback: renderFactorySlot('conversation.attachments.rail', owner), fallbackOnly: sessionId === undefined,
+    })}
+  </>
+}
+
+type ComposerRailProps = Pick<FactoryComponentPropsOf<'conversation.attachments.rail'>,
+  'attachments' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile' | 'uploadFailureText' | 't'>
+
+/**
+ * Render a reusable attachment rail without installing document-level intake.
+ * @param props - ordered drafts, upload state, localized labels, and attachment actions.
+ * @returns file cards, image thumbnails, and an optional original preview.
+ */
+export function ComposerAttachmentRail({ attachments, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, t }: ComposerRailProps) {
+  const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const closePreview = useCallback(() => { setPreview(null) }, [])
   useEffect(() => {
     if (preview !== null && !attachments.some(attachment => attachment.id === preview.id)) setPreview(null)
   }, [attachments, preview])
-
-  useEffect(() => {
-    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive, readFileDrag)
-  }, [canAcceptDrop, onAddFiles, readFileDrag])
-
-  const railItems = useMemo<ComposerRailItem[]>(() => attachments.map(attachment => ({
-    id: attachment.id,
-    attachment,
-  })), [attachments])
-
-  // A composer mode (Image2 structured templates) owns the hole: hand off to
-  // its labeled multi-slot renderer instead of the rail. Unfilled, this
-  // renders nothing and the mode is responsible for its own intake.
-  if (structured) {
-    return renderSlot('conversation.input.attachments.structured', {
-      attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
-    })
-  }
-
+  const railItems = useMemo<ComposerRailItem[]>(() => attachments.map(attachment => ({ id: attachment.id, attachment })), [attachments])
   return (
     <>
-      {dragActive && (
-        <DropOverlay
-          disabled={!canAcceptDrop}
-          labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)}
-        />
-      )}
       {railItems.length > 0 && (
         <div className={css.rail}>
           <AttachmentRail
@@ -84,9 +89,11 @@ export function ComposerAttachments({
                   <FileCard
                     name={attachment.file.name || t('file.label')}
                     bytes={attachment.file.size}
-                    state={upload === undefined || upload.status === 'uploading'
-                      ? 'uploading'
-                      : upload.status === 'ready' ? 'ready' : 'error'}
+                    state={upload === undefined && attachment.uploadPolicy === 'manual'
+                      ? 'ready'
+                      : upload === undefined || upload.status === 'uploading'
+                        ? 'uploading'
+                        : upload.status === 'ready' ? 'ready' : 'error'}
                     {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
                       ? { progress: upload.loaded / upload.total }
                       : {}}

@@ -428,6 +428,9 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           if (from.snapshot.phase !== 'plain' && from.snapshot.phase !== 'claimed') return
           const draft = from.draftSnapshot
           const attachmentIds = from.snapshot.attachmentIds
+          const conversation = concreteConversation(ctx)
+          if (conversation.resolveDraftAttachments(attachmentIds).some(attachment =>
+            attachment.kind === 'file' && attachment.uploadPolicy === 'manual')) return
           const next = inputHub.shell(nextId)
           if (attachmentIds.length === 0 || next.addAttachments(attachmentIds)) {
             const binding = sessions.binding(nextId)
@@ -436,7 +439,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             }
             // The same rule as intake: only an ordinary Session stages image uploads.
             const ordinary = binding.session.getSnapshot().subagent === null
-            concreteConversation(ctx).rebindDraftFiles(nextId, attachmentIds, ordinary)
+            conversation.rebindDraftFiles(nextId, attachmentIds, ordinary)
             if (draft.text !== '') {
               next.setDraft(draft)
               from.setDraft('')
@@ -591,7 +594,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           try {
             // The Host stages uploads for ordinary Sessions only; a subagent continuation's images travel inline.
             const ordinary = sessions.binding(sessionId)?.session.getSnapshot().subagent === null
-            const drafts = conversation.createDrafts(sessionId, uploads, ordinary)
+            const drafts = conversation.createDrafts(sessionId, uploads, { upload: ordinary ? 'immediate' : 'inline' })
             if (!shell.addFiles(references, drafts.map(draft => draft.id))) {
               conversation.releaseDraftAttachments(drafts)
               return t('attachment.dropBlocked')

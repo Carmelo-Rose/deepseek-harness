@@ -2,7 +2,7 @@
 
 [English](media.md) | 中文
 
-可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceStartRequest`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。直接请求可选的 `userText` 将原始文字及已解析附件记录为用户消息，不启动聊天回合；省略时不额外创建消息。显式素材分组将原始上传路径和文案分配给各个商品。报告保留识别结果用于定向补查，并区分可恢复失败与不可用或不支持的素材；检测排除店铺页头和平台界面。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要；完成时不注入模型通知，也不唤醒聊天。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责分组、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
+可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceStartRequest`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。直接请求可选的 `userText` 将原始文字及已解析附件记录为用户消息，不启动聊天回合；省略时不额外创建消息。显式素材分组将原始上传路径和文案分配给各个商品。`report` 来源从本会话拥有的报告创建独立检测，保留原始本地素材及分组，并重新采集链接商品。素材覆盖只包含已提交部位，链接要求商品页面部位完整。新匹配参考记录通过 `ComplianceProduct.masterRecord.sizeDefaultUnit` 保存参考表未标单位尺寸的默认单位；旧报告缺少此字段时仍表示未知。报告保留识别结果用于定向补查，并区分可恢复失败与不可用或不支持的素材；检测排除店铺页头和平台界面。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要；完成时不注入模型通知，也不唤醒聊天。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责分组、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
@@ -406,11 +406,11 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('browse') async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory>
 
 /**
- * Resolve upload authority and show the exact product grouping without invoking a model.
+ * Resolve selected materials or an owned report without invoking a model.
  * @param agent - receiving Agent.
  * @param request - selected source and operator-confirmed section overrides.
  * @param signal - caller cancellation.
- * @returns normalized products with explicit uninspected files.
+ * @returns uninspected products retaining material paths and grouping; saved links require fresh collection.
  */
 @Remote('prepare') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>
 

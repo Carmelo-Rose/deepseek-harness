@@ -8,7 +8,7 @@ import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { complianceImageTiles, complianceThinkingFields, inspectProduct, type ComplianceDetectorOptions, type ComplianceModelInput } from '../src/detector.ts'
 import type { ComplianceMaterialIO } from '../src/materials.ts'
 import { prepareLogoReference, type LogoMatchSettings } from '../src/logo-compare.ts'
-import { COMPLIANCE_RULES, RULES_VERSION } from '../src/rules.ts'
+import { COMPLIANCE_RECOGNITION_INSTRUCTION, COMPLIANCE_RULES, RULES_VERSION } from '../src/rules.ts'
 import type { ComplianceAssetId, ComplianceLimits, ComplianceProduct, ComplianceProductId } from '../src/types.ts'
 
 const limits: ComplianceLimits = {
@@ -104,11 +104,290 @@ function finding(
 }
 
 describe('excluded review checks', () => {
+  it('discards a vulgarity allegation against ordinary design copy after contextual review', async () => {
+    const product = { ...textProduct(), assets: [{ ...textProduct().assets[0]!,
+      texts: [{ text: 'Thoughtful\ndesign', location: 'L1-L2' }] }] }
+    const model = await modelFixture([
+      { findings: [{ ...finding('vulgar-promotion', 'Thoughtful\ndesign'), summary: '疑为低俗风险' }] },
+      { status: 'rejected', category: 'none', quote: '', reason: '' },
+    ])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings).toEqual([])
+      expect(model.requests).toHaveLength(2)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { status: 'uncertain', category: 'sexual-suggestion', quote: '脱光衣服，挑逗你的欲望', reason: '含性暗示' },
+    { status: 'confirmed', category: 'none', quote: '脱光衣服，挑逗你的欲望', reason: '含性暗示' },
+    { status: 'confirmed', category: 'sexual-suggestion', quote: '脱光衣服，挑逗你的欲望', reason: '' },
+    { status: 'confirmed', category: 'sexual-suggestion', quote: '不存在的文字', reason: '含性暗示' },
+  ])('does not publish an unconfirmed or ungrounded vulgarity review: $status/$category/$quote/$reason', async (review) => {
+    const text = '脱光衣服，挑逗你的欲望'
+    const product = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
+    const model = await modelFixture([{ findings: [finding('vulgar-promotion', text)] }, review])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('keeps a failed vulgarity review unchecked and retryable', async () => {
+    const model = await modelFixture([
+      { findings: [finding('vulgar-promotion', 'MINISO')] }, 'fixture-disconnect',
+    ])
+    try {
+      const result = await inspectProduct(textProduct(), options(model.url))
+      expect(result.findings).toMatchObject([{ ruleId: 'vulgar-promotion', status: 'unchecked' }])
+      expect(result.retryable).toBe(true)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    ['timeout', 'fixture-wait'],
+    ['network failure', 'fixture-disconnect'],
+    ['503 answer', new Response('unavailable', { status: 503 })],
+  ])('repeats a model call after a %s and records each attempt', async (_name, failure) => {
+    const model = await modelFixture([failure, { findings: [] }])
+    const inputs: string[] = []
+    try {
+      const base = options(model.url)
+      const result = await inspectProduct(textProduct(), { ...base, model: { ...base.model, timeoutMs: 300, retries: 1 },
+        beforeModel: async (input) => { inputs.push(input.id) } })
+      expect(model.requests).toHaveLength(2)
+      expect(new Set(inputs).size).toBe(2)
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('stops after the configured retries and leaves a rejected request unrepeated', async () => {
+    const model = await modelFixture(['fixture-wait', 'fixture-wait', new Response('bad request', { status: 400 })])
+    try {
+      const base = options(model.url)
+      const exhausted = await inspectProduct(textProduct(), { ...base, model: { ...base.model, timeoutMs: 300, retries: 1 } })
+      expect(model.requests).toHaveLength(2)
+      expect(exhausted.retryable).toBe(true)
+      const rejected = await inspectProduct(textProduct(), { ...base, model: { ...base.model, retries: 1 } })
+      expect(model.requests).toHaveLength(3)
+      expect(rejected.retryable).toBe(true)
+    } finally { await model.close() }
+  })
+
+  it('reviews the original image when ordinary image copy is called vulgar', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'images/detail.png', part: 'detail', kind: 'image', file, width: 10, height: 10 }] }
+    const model = await modelFixture([
+      { text: 'Thoughtful\ndesign', observations: [{ kind: 'text', scope: 'product', description: 'Thoughtful\ndesign' }] },
+      { findings: [{ ...finding('vulgar-promotion', 'Thoughtful\ndesign'), assetId: 'image' }] },
+      { status: 'rejected', category: 'none', quote: '', reason: '' },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.findings).toEqual([])
+      expect(inputs.at(-1)?.images).toHaveLength(1)
+      expect(inputs.at(-1)?.images[0]?.box).toEqual({ x: 0, y: 0, width: 10, height: 10 })
+      expect(inputs.at(-1)?.userText).toContain('Thoughtful')
+    } finally { await model.close() }
+  })
+
+  it.each(['logo', 'brand', 'layout', 'text'])('does not turn a $0 reading of the shopping-bag Logo into Japanese', async (kind) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: '主图/800/1440.jpg', part: 'main', kind: 'image', file, width: 10, height: 10 }] }
+    const box = { x: 0, y: 0, width: 4, height: 4 }
+    const model = await modelFixture([
+      { text: '', observations: [
+        { kind: 'logo', scope: 'product', description: '左上角红色购物袋Logo', box },
+        { kind, scope: 'product', description: '左上角红色购物袋图形Logo，内有白色文字“MINI”及半角片假名“ソコ”', box },
+        { kind: 'text', scope: 'product', description: 'やわらかい ｿﾌﾄ', box: { x: 5, y: 5, width: 4, height: 4 } },
+      ] },
+      { findings: [] },
+      { status: 'confirmed', text: 'やわらかい ｿﾌﾄ' },
+    ])
+    try {
+      const result = await inspectProduct(product, options(model.url, io))
+      expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([
+        { status: 'issue', evidence: { quote: 'やわらかい ｿﾌﾄ' } },
+      ])
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { review: { status: 'rejected', text: '图片由AI生成' }, findings: [], retryable: false },
+    { review: { status: 'confirmed', text: '图片由AI生成' }, findings: [], retryable: false },
+    { review: { status: 'uncertain', text: '' }, findings: [], retryable: false },
+    { review: { status: 'confirmed', text: '画像はAI生成' }, findings: [{ status: 'issue', evidence: { quote: '画像はAI生成' } }], retryable: false },
+    { review: new Response('unavailable', { status: 503 }), findings: [{ status: 'unchecked' }], retryable: true },
+  ])('reports image Japanese only after the original confirms kana: $review.status', async ({ review, findings, retryable }) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: '主图/1440.jpg', part: 'main', kind: 'image', file, width: 10, height: 10 }] }
+    const box = { x: 5, y: 7, width: 4, height: 2 }
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: 'text', scope: 'product', description: '右下角半透明水印日文“画像はAI生成”', box }] },
+      { findings: [] },
+      review,
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject(findings)
+      expect(result.retryable).toBe(retryable)
+      expect(inputs.at(-1)?.system).toContain('不把中文转写成日文')
+      expect(inputs.at(-1)?.images.map(image => image.box)).toEqual([
+        { x: 0, y: 0, width: 10, height: 10 }, { x: 3, y: 6, width: 7, height: 4 },
+      ])
+    } finally { await model.close() }
+  })
+
   it('does not add a review finding', async () => {
     const model = await modelFixture([{ findings: [] }])
     try {
       const product = await inspectProduct(textProduct(), options(model.url))
       expect(product.findings.find(item => item.ruleId === 'store-reviews')).toBeUndefined()
+    } finally { await model.close() }
+  })
+})
+
+describe('specific authorization and spelling evidence', () => {
+  const box = { x: 0, y: 21, width: 9, height: 5 }
+  const bookText = '左上角白色书脊上可见文字：OLK HOME'
+
+  async function imageFixture(): Promise<{ product: ComplianceProduct; io: ComplianceMaterialIO }> {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 79, height: 133, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
+    return { io, product: { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'detail/06.png', part: 'detail', kind: 'image', file, width: 79, height: 133 }] } }
+  }
+
+  it('does not turn the same cropped book lettering into authorization and typo tasks', async () => {
+    const { product, io } = await imageFixture()
+    const model = await modelFixture([
+      { text: 'OLK HOME', observations: [{ kind: 'text', scope: 'product', description: bookText, box }] },
+      { findings: [
+        { ...finding('infringement', bookText, 'needs-evidence'), assetId: 'image' },
+        { ...finding('typo', 'OLK HOME', 'suspected'), assetId: 'image' },
+      ] },
+    ])
+    try {
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 200, tileHeight: 200 } })
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(2)
+    } finally { await model.close() }
+  })
+
+  it('does not promote a text observation into a brand or guess missing letters as a correction', async () => {
+    const { product, io } = await imageFixture()
+    const model = await modelFixture([
+      { text: 'OLK HOME', observations: [{ kind: 'text', scope: 'product', description: bookText, box }] },
+      { findings: [
+        { ...finding('infringement', bookText, 'needs-evidence'), assetId: 'image',
+          authorization: { kind: 'brand', subject: 'OLK HOME', quote: bookText } },
+        { ...finding('typo', 'OLK HOME', 'suspected'), assetId: 'image', typoCheck: { text: 'OLK HOME', correction: 'FOLK HOME' } },
+      ] },
+      { status: 'uncertain', text: 'OLK MONI', correction: '' },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 200, tileHeight: 200 },
+        beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(3)
+      expect(inputs.at(-1)?.images).toHaveLength(2)
+      expect(inputs.at(-1)?.system).toContain('裁切残字')
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { quote: '', assetId: null, status: 'issue' as const, authorization: undefined },
+    { quote: '', assetId: 'text', status: 'suspected' as const, authorization: { kind: 'brand', subject: 'NIKE', quote: 'NIKE' } },
+    { quote: 'OLK HOME', assetId: 'text', authorization: { kind: 'brand', subject: 'OLK HOME', quote: 'OLK HOME' } },
+    { quote: '演员张青佩戴围巾', assetId: 'text', authorization: { kind: 'endorsement', subject: '演员张青', quote: '演员张青佩戴围巾' } },
+    { quote: '商品品牌：ACME', assetId: 'text', authorization: { kind: 'brand', subject: 'ACME', quote: '并不存在的商品品牌：ACME' } },
+  ])('does not create authorization work from an absent or unsupported subject: $quote', async (candidate) => {
+    const text = candidate.quote || '商品品牌：ACME'
+    const product = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
+    const model = await modelFixture([{ findings: [{ ...finding('infringement', candidate.quote, candidate.status ?? 'needs-evidence'),
+      assetId: candidate.assetId, authorization: candidate.authorization }] }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { kind: 'brand', subject: 'ACME', quote: '商品品牌：ACME' },
+    { kind: 'ip', subject: '星河兔', quote: 'MINISO × 星河兔 联名' },
+    { kind: 'endorsement', subject: '演员张青', quote: '演员张青代言' },
+  ])('keeps a neutral authorization task for an explicitly identified text $kind', async (authorization) => {
+    const product = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text: authorization.quote, location: 'L1' }] }] }
+    const model = await modelFixture([{ findings: [{ ...finding('infringement', authorization.quote), authorization }] }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings).toMatchObject([{ ruleId: 'infringement', status: 'needs-evidence',
+        summary: `请确认是否有“${authorization.subject}”的授权`, suggestion: '查看该品牌、IP 或代言对象的授权资料', evidence: { quote: authorization.quote } }])
+      expect(result.findings[0]?.summary).not.toContain('缺')
+      expect(result.findings[0]?.suggestion).not.toContain('撤下')
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { kind: 'brand', observationKind: 'brand', subject: 'ACME', quote: 'ACME品牌Logo', accepted: true },
+    { kind: 'ip', observationKind: 'logo', subject: '星河兔', quote: 'MINISO × 星河兔 联名Logo', accepted: true },
+    { kind: 'endorsement', observationKind: 'text', subject: '演员张青', quote: '演员张青代言', accepted: true },
+    { kind: 'endorsement', observationKind: 'person', subject: '演员张青', quote: '演员张青佩戴围巾', accepted: false },
+    { kind: 'brand', observationKind: 'text', subject: 'ACME', quote: 'ACME', accepted: false },
+  ])('requires the corresponding located observation for an image $kind: $observationKind', async (testCase) => {
+    const { product, io } = await imageFixture()
+    const { kind, subject, quote, observationKind, accepted } = testCase
+    const model = await modelFixture([
+      { text: quote, observations: [{ kind: observationKind, scope: 'product', description: quote, box }],
+        personPhotos: observationKind === 'person' ? [{ scope: 'product', box: { x: 0, y: 0, width: 79, height: 133 },
+          status: 'present', text: '图片由AI生成' }] : [] },
+      { findings: [{ ...finding('infringement', quote), assetId: 'image', authorization: { kind, subject, quote } },
+        ...(accepted && kind !== 'endorsement' ? [{ ...finding('other-brand', quote), assetId: 'image' }] : [])] },
+    ])
+    try {
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 200, tileHeight: 200 } })
+      expect(result.findings.some(item => item.ruleId === 'infringement')).toBe(accepted)
+      expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(accepted && kind !== 'endorsement')
+      if (accepted) expect(result.findings.find(item => item.ruleId === 'infringement')?.evidence.box).toEqual(box)
+    } finally { await model.close() }
+  })
+
+  it.each(['uncertain', 'rejected', 'confirmed', 'provider-failure', 'image-read-failure'])('separates a %s spelling judgment from technical failure', async (status) => {
+    const { product, io } = await imageFixture()
+    const text = '紧蜜车缝线'
+    const correction = '紧密车缝线'
+    const model = await modelFixture([
+      { text, observations: [{ kind: 'text', scope: 'product', description: text, box }] },
+      { findings: [{ ...finding('typo', text, 'suspected'), assetId: 'image', typoCheck: { text, correction } }] },
+      status === 'provider-failure' ? new Response('unavailable', { status: 503 }) : { status, text, correction },
+    ])
+    try {
+      let assessed = false
+      const result = await inspectProduct(product, { ...options(model.url, { ...io, readFile: async (file, signal) => {
+        if (status === 'image-read-failure' && assessed) throw new Error('original unreadable')
+        return io.readFile(file, signal)
+      } }), limits: { ...limits, tileWidth: 200, tileHeight: 200 },
+      beforeModel: async (input) => { if (input.phase === 'assess') assessed = true } })
+      const technicalFailure = status === 'provider-failure' || status === 'image-read-failure'
+      expect(result.retryable).toBe(technicalFailure)
+      if (technicalFailure) expect(result.findings).toMatchObject([{ ruleId: 'typo', status: 'unchecked', summary: '这次未能完成错别字核对' }])
+      else if (status === 'confirmed') expect(result.findings).toMatchObject([{ ruleId: 'typo', status: 'suspected', evidence: { quote: text } }])
+      else expect(result.findings).toEqual([])
     } finally { await model.close() }
   })
 })
@@ -159,14 +438,28 @@ describe('brand introduction images', () => {
     } finally { await model.close() }
   })
 
-  it('continues detection and requests review when classification fails', async () => {
+  it('inspects product content without requesting review when classification fails', async () => {
     const { product, io } = await imageProduct()
     const model = await modelFixture([new Response('failed', { status: 503 }),
       { text: '商品', observations: [{ kind: 'text', scope: 'product', description: '商品' }] }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.some(item => item.status === 'needs-evidence' && item.summary.includes('品牌介绍图'))).toBe(true)
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
       expect(result.recognition?.[0]?.observations.some(item => item.description === '品牌介绍图已跳过检测')).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('retains an unfinished image check when recognition fails after uncertain classification', async () => {
+    const { product, io } = await imageProduct()
+    const model = await modelFixture([{ classification: 'uncertain' }, new Response('failed', { status: 503 }), { findings: [] }])
+    try {
+      const result = await inspectProduct(product, options(model.url, io))
+      expect(result.findings).toMatchObject([
+        { ruleId: 'source-coverage', status: 'unchecked', summary: '这张图片还没有识别出来', evidence: { assetId: 'intro' } },
+      ])
+      expect(result.findings).toHaveLength(1)
+      expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
 
@@ -183,13 +476,14 @@ describe('brand introduction images', () => {
     } finally { await model.close() }
   })
 
-  it('inspects uncertain classification and asks for review', async () => {
+  it('inspects product content without requesting review when classification is uncertain', async () => {
     const { product, io } = await imageProduct()
     const model = await modelFixture([{ classification: 'uncertain' },
       { text: '商品', observations: [{ kind: 'text', scope: 'product', description: '商品' }] }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.some(item => item.status === 'needs-evidence' && item.summary.includes('品牌介绍图'))).toBe(true)
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
       expect(result.recognition?.[0]?.observations.some(item => item.description === '品牌介绍图已跳过检测')).toBe(false)
     } finally { await model.close() }
   })
@@ -276,10 +570,30 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
+  it.each(['main', 'sku', 'detail'] as const)('uses the confirmed %s image scope despite model ownership guesses', async (part) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'product.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [
+      { id: 'image' as ComplianceAssetId, relativePath: `${part}/1.png`, kind: 'image', part, file, width: 10, height: 10 },
+    ] }
+    const model = await modelFixture([{ text: 'ソフト', observations: [
+      { kind: 'logo', scope: 'shop', description: 'MINISO' },
+      { kind: 'layout', scope: 'uncertain', description: '围巾商品展示' },
+      { kind: 'text', scope: 'platform', description: 'ソフト' },
+    ] }, { findings: [] }, { status: 'confirmed', text: 'ソフト' }])
+    try {
+      const result = await inspectProduct(product, options(model.url, io))
+      expect(result.recognition?.[0]?.observations.every(item => item.scope === 'product')).toBe(true)
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([{ status: 'issue', evidence: { quote: 'ソフト' } }])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
   it('admits product observations while excluding shop and platform regions and retaining uncertain coverage', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'screen.png')
-    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'screen.png', kind: 'image', part: 'main', file, width: 10, height: 10 }] }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'screen.png', kind: 'image', part: 'unclassified', file, width: 10, height: 10 }] }
     const model = await modelFixture([{ text: '别家店铺 销量0 MINISO 归属不明', observations: [
       { kind: 'brand', scope: 'shop', description: '别家店铺' }, { kind: 'text', scope: 'platform', description: '销量0' },
       { kind: 'logo', scope: 'product', description: 'MINISO' }, { kind: 'text', scope: 'uncertain', description: '归属不明' },
@@ -292,7 +606,9 @@ describe('compliance detector', () => {
       expect(assessment).not.toContain('别家店铺')
       expect(assessment).not.toContain('销量0')
       expect(assessment).not.toContain('归属不明')
-      expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
+      expect(result.findings.filter(item => item.ruleId === 'other-brand')).toMatchObject([
+        { status: 'unchecked', evidence: { quote: '', location: 'screen.png' } },
+      ])
       // The unclear fragment is kept for the report details, but the image's read content stands.
       expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('无法确认是商品内容'))).toBe(false)
       expect(result.recognition?.[0]?.observations.some(item => item.scope === 'uncertain' && item.description === '归属不明')).toBe(true)
@@ -340,7 +656,7 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('reviews street signs when the scene is recorded as a logo', async () => {
+  it('reviews the whole image when the scene is recorded as a logo', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
     const product: ComplianceProduct = { ...textProduct(), sourceUrl: 'https://mms.pinduoduo.com/goods/goods_detail?goods_id=12345', assets: [
@@ -352,11 +668,37 @@ describe('compliance detector', () => {
       { brands: [{ name: 'MINI SO' }, { name: 'SAMSUNG' }], uncertain: false }, { findings: [] },
     ])
     try {
-      const result = await inspectProduct(product, options(model.url, io))
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
       expect(result.findings.filter(item => item.ruleId === 'other-brand')).toMatchObject([
-        { status: 'suspected', evidence: { quote: 'SAMSUNG', box: { x: 0, y: 5, width: 10, height: 5 } } },
+        { status: 'suspected', evidence: { quote: 'SAMSUNG', box: { x: 0, y: 0, width: 10, height: 10 } } },
       ])
-      expect(result.findings.some(item => item.ruleId === 'source-coverage' && item.summary.includes('街景招牌文字无法确认'))).toBe(true)
+      expect(inputs.find(input => input.system.includes('逐个识别清楚可读的品牌名称'))?.images[0]?.box)
+        .toEqual({ x: 0, y: 0, width: 10, height: 10 })
+      expect(result.findings.some(item => item.ruleId === 'source-coverage' && item.summary.includes('街景招牌文字无法确认'))).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { kind: 'layout', brands: [] },
+    { kind: 'layout', brands: [{ name: 'MINI SO' }] },
+    { kind: 'text', brands: [] },
+    { kind: 'logo', brands: [{ name: 'MINISO' }] },
+  ])('accepts a clear streetscape with no other brand from $kind observations and $brands', async ({ kind, brands }) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
+    const product: ComplianceProduct = { ...textProduct(), sourceUrl: 'https://mms.pinduoduo.com/goods/goods_detail?goods_id=12345', assets: [
+      { id: 'image' as ComplianceAssetId, relativePath: 'detail/1.png', part: 'detail', kind: 'image', file,
+        sourceUrl: 'https://img.pddpic.com/detail.png', width: 10, height: 10 },
+    ] }
+    const model = await modelFixture([
+      { text: '', observations: [{ kind, scope: 'product', description: '街景中的MINISO门店', box: { x: 2, y: 5, width: 3, height: 5 } }] },
+      { brands, uncertain: false }, { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, options(model.url, io))
+      expect(result.findings).toEqual([])
+      expect(result.recognition?.[0]?.observations.some(item => item.description.includes('街景招牌文字无法确认'))).toBe(false)
     } finally { await model.close() }
   })
 
@@ -400,7 +742,7 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('does not reuse screenshot-region recognition for a Pinduoduo product image', async () => {
+  it('does not reuse mixed screenshot recognition for an independently classified product image', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'same.png')
     const asset = { id: 'image' as ComplianceAssetId, relativePath: 'detail/1.png', part: 'detail' as const, kind: 'image' as const, file,
@@ -409,7 +751,7 @@ describe('compliance detector', () => {
     const model = await modelFixture([response, { findings: [] }, response, { findings: [] }])
     try {
       const settings = options(model.url, io)
-      await inspectProduct({ ...textProduct(), assets: [asset] }, settings)
+      await inspectProduct({ ...textProduct(), assets: [{ ...asset, part: 'unclassified' }] }, settings)
       await inspectProduct({ ...textProduct(), sourceUrl: 'https://mms.pinduoduo.com/goods/goods_detail?goods_id=12345', assets: [asset] }, settings)
       expect(model.requests.filter(request => request.includes('商品素材识别器'))).toHaveLength(2)
       expect(settings.cache.size).toBe(2)
@@ -464,7 +806,7 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings.some(item => item.ruleId === 'parameter-conflict')).toBe(false)
-      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(false)
+      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(false)
     } finally { await model.close() }
   })
 
@@ -530,17 +872,19 @@ describe('compliance detector', () => {
     if (vulgar === undefined) throw new Error('Vulgar-promotion rule is missing')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'text' as ComplianceAssetId,
       relativePath: 'A/标题.txt', part: 'title', kind: 'text', texts: [
-        { text: '低俗宣传示例；某明星代言', location: 'L1' },
+        { text: '脱光衣服，挑逗你的欲望；演员张青代言', location: 'L1' },
       ] }] }
-    const model = await modelFixture([{ findings: [finding(vulgar.id, '低俗宣传示例'), finding('infringement', '某明星代言')] }])
+    const model = await modelFixture([{ findings: [finding(vulgar.id, '脱光衣服，挑逗你的欲望'), { ...finding('infringement', '演员张青代言'), authorization: { kind: 'endorsement', subject: '演员张青', quote: '演员张青代言' } }] },
+      { status: 'confirmed', category: 'sexual-suggestion', quote: '脱光衣服，挑逗你的欲望', reason: '引用内容包含明确性暗示' },
+    ])
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.state).toBe('completed')
       expect(result.findings.find(item => item.ruleId === vulgar.id)).toMatchObject({
-        status: 'issue', evidence: { quote: '低俗宣传示例', location: 'A/标题.txt · L1' },
+        status: 'issue', evidence: { quote: '脱光衣服，挑逗你的欲望', location: 'A/标题.txt · L1' },
       })
       expect(result.findings.find(item => item.ruleId === 'infringement')).toMatchObject({
-        status: 'needs-evidence', evidence: { quote: '某明星代言', location: 'A/标题.txt · L1' },
+        status: 'needs-evidence', evidence: { quote: '演员张青代言', location: 'A/标题.txt · L1' },
       })
     } finally { await model.close() }
   })
@@ -591,6 +935,22 @@ describe('compliance detector', () => {
       const request = JSON.parse(model.requests[0] ?? '{}') as { thinking?: unknown }
       expect(input?.thinking).toEqual({ type: 'disabled' })
       expect(request.thinking).toEqual(input?.thinking)
+    } finally { await model.close() }
+  })
+
+  it('sends and records the configured sampling temperature only when one is set', async () => {
+    const model = await modelFixture([{ findings: [] }, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const settings = options(model.url)
+      const record = async (input: ComplianceModelInput): Promise<void> => { inputs.push(input) }
+      await inspectProduct(textProduct(), { ...settings, model: { ...settings.model, temperature: 0 }, beforeModel: record })
+      await inspectProduct(textProduct(), { ...settings, beforeModel: record })
+      const [configured, unset] = model.requests.map(raw => JSON.parse(raw) as { temperature?: number })
+      expect(inputs[0]?.model.temperature).toBe(0)
+      expect(configured?.temperature).toBe(0)
+      expect(inputs[1]?.model).not.toHaveProperty('temperature')
+      expect(unset).not.toHaveProperty('temperature')
     } finally { await model.close() }
   })
 
@@ -656,11 +1016,32 @@ describe('compliance detector', () => {
       const sharedOptions = options(model.url, io)
       const failed = await inspectProduct(product, sharedOptions)
       expect(failed.state).toBe('completed')
-      expect(failed.findings.some(item => item.summary.includes('图片识别失败'))).toBe(true)
+      expect(failed.findings.some(item => item.summary.includes('这张图片还没有识别出来'))).toBe(true)
       const continued = await inspectProduct(failed, sharedOptions)
       expect(continued.state).toBe('completed')
-      expect(continued.findings.some(item => item.summary.includes('图片识别失败'))).toBe(false)
+      expect(continued.findings.some(item => item.summary.includes('这张图片还没有识别出来'))).toBe(false)
       expect(model.requests).toHaveLength(4)
+    } finally { await model.close() }
+  })
+
+  it('reports malformed recognition output without blaming image quality or model configuration', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).png().toBuffer(), 'image.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [...textProduct().assets,
+      { id: 'image' as ComplianceAssetId, relativePath: 'image.png', part: 'sku', kind: 'image', file, width: 1, height: 1 }] }
+    const raw = JSON.stringify({ choices: [{ message: { content: '{"observations":[}' }, finish_reason: 'stop' }] })
+    const model = await modelFixture([new Response(raw), { findings: [] }])
+    try {
+      const outputs: string[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io),
+        afterModel: async (output) => { outputs.push(output.raw) } })
+      expect(result.state).toBe('completed')
+      expect(result.retryable).toBe(true)
+      expect(result.findings).toContainEqual(expect.objectContaining({
+        ruleId: 'source-coverage', status: 'unchecked', summary: '这张图片的识别结果无法读取',
+        suggestion: '请重试', evidence: { assetId: 'image', quote: '', location: 'image.png' },
+      }))
+      expect(outputs[0]).toBe(raw)
     } finally { await model.close() }
   })
 
@@ -698,7 +1079,7 @@ describe('compliance detector', () => {
       const discarded = result.findings.filter(item => item.ruleId === 'source-coverage')
       expect(discarded).toHaveLength(1)
       expect(discarded[0]).toMatchObject({ status: 'unchecked' })
-      expect(discarded[0]?.summary).toContain('检查未完成')
+      expect(discarded[0]?.summary).toContain('这次未能完成')
       expect(result.retryable).toBe(true)
     } finally { await model.close() }
   })
@@ -718,6 +1099,58 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings).toEqual([])
+    } finally { await model.close() }
+  })
+
+  it.each(['issue', 'suspected', 'needs-evidence'] as const)('drops ordinary promotion without a proof request for %s', async (status) => {
+    const quotes = [
+      '不易起球，不易掉毛\n大自然生机配色\n不挑人，简单易搭配\n适配多种风格\n柔软顺滑，温暖整个冬季',
+      '不挑人，简单易搭配', '适配多种风格', '不易起球，不易掉毛',
+      '最大尺码为L，最小尺寸为20cm，最新批次', '成分100%棉，百分之百棉', '集团全球门店8400+家',
+    ]
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!,
+      texts: [{ text: quotes.join('\n'), location: 'L1' }] }] }
+    const model = await modelFixture([{ findings: quotes.map(quote => ({ ...finding('exaggerated-claim', quote, status),
+      summary: '含绝对保证性宣传', suggestion: '补充检测报告' })) }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it.each(['issue', 'suspected', 'needs-evidence'] as const)('requires changing cited extreme promotion for %s', async (status) => {
+    const quotes = ['国家级品质，行业第一', '最佳面料，全网最低', '百分百有效，保证成功', '永不起球，绝不掉毛']
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!,
+      texts: [{ text: quotes.join('\n'), location: 'L1' }] }] }
+    const model = await modelFixture([{ findings: quotes.map(quote => finding('exaggerated-claim', quote, status)) }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings).toHaveLength(quotes.length)
+      expect(result.findings.map(item => ({ status: item.status, quote: item.evidence.quote,
+        summary: item.summary, suggestion: item.suggestion })))
+        .toEqual(quotes.map(quote => ({ status: 'issue', quote,
+          summary: `“${quote}”含有夸张或绝对化用语`, suggestion: '删除夸张或绝对化用语，按商品实际情况描述' })))
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it.each(['issue', 'suspected', 'needs-evidence'] as const)('requires changing cited extreme promotion in an image for %s', async (status) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
+    const text = '国家级品质，全网最低'
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'detail/1.png', part: 'detail', kind: 'image', file, width: 10, height: 10 }] }
+    const model = await modelFixture([
+      { text, observations: [{ kind: 'text', scope: 'product', description: text, box: { x: 0, y: 0, width: 10, height: 10 } }] },
+      { findings: [{ ...finding('exaggerated-claim', text, status), assetId: 'image' }] },
+    ])
+    try {
+      const result = await inspectProduct(product, options(model.url, io))
+      expect(result.findings).toMatchObject([{ ruleId: 'exaggerated-claim', status: 'issue',
+        summary: `“${text}”含有夸张或绝对化用语`, suggestion: '删除夸张或绝对化用语，按商品实际情况描述', evidence: { quote: text } }])
+      expect(result.findings).toHaveLength(1)
+      expect(result.retryable).toBe(false)
     } finally { await model.close() }
   })
 
@@ -751,7 +1184,7 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('verifies a suspected kana in the MINISO logo without treating the logo as infringement', async () => {
+  it('excludes the MINISO graphic from Japanese and infringement allegations', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'main/4.png', part: 'main', kind: 'image', file, width: 10, height: 10 }] }
@@ -759,7 +1192,6 @@ describe('compliance detector', () => {
     const model = await modelFixture([
       { text: '', observations: [{ kind: 'logo', scope: 'product', description, box: { x: 1, y: 1, width: 8, height: 8 } }] },
       { findings: [{ ...finding('infringement', description, 'needs-evidence'), assetId: 'image' }] },
-      { status: 'absent', text: '' },
     ])
     try {
       const result = await inspectProduct(product, options(model.url, io))
@@ -767,13 +1199,13 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('rechecks a kana-like logo mark reported inside a layout observation', async () => {
+  it('does not treat a kana-like logo mark in a layout description as Japanese', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'logo.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'main.png', part: 'main', kind: 'image', file, width: 10, height: 10 }] }
     const model = await modelFixture([
       { text: '', observations: [{ kind: 'layout', scope: 'product', description: '购物袋Logo内文字“MINI SOう”', box: { x: 1, y: 1, width: 8, height: 8 } }] },
-      { findings: [] }, { status: 'absent', text: '' },
+      { findings: [] },
     ])
     try {
       const result = await inspectProduct(product, options(model.url, io))
@@ -781,28 +1213,19 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it.each([
-    { status: 'uncertain', text: '', expected: 'suspected' },
-    { status: 'present', text: 'あ', expected: 'issue' },
-  ])('keeps a logo kana check visible when the recheck is $status', async ({ status, text, expected }) => {
-    const io = memoryIo()
-    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'logo.png')
-    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'main.png', part: 'main', kind: 'image', file, width: 10, height: 10 }] }
-    const description = '红色购物袋Logo内文字“MINI SOう”'
-    const model = await modelFixture([
-      { text: '', observations: [{ kind: 'logo', scope: 'product', description, box: { x: 1, y: 1, width: 8, height: 8 } }] },
-      { findings: [] }, { status, text },
-    ])
-    try {
-      const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([{ status: expected }])
-    } finally { await model.close() }
-  })
-
   it('does not classify Chinese text as Japanese from corner quotation marks', async () => {
     const text = '「产品展示 Preferred Fabric」'
     const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
     const model = await modelFixture([{ findings: [{ ...finding('japanese', text, 'suspected'), summary: '产品展示页眉使用日式直角引号' }] }])
+    try {
+      const result = await inspectProduct(product, options(model.url))
+      expect(result.findings.some(item => item.ruleId === 'japanese')).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it.each(['日系氛围围巾', '商品名称：日系氛围围巾', '日式设计', '日本进口', '日本製', '「冬季新品」'])('rejects a model-only Japanese allegation without kana: %s', async (text) => {
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
+    const model = await modelFixture([{ findings: [finding('japanese', text)] }])
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings.some(item => item.ruleId === 'japanese')).toBe(false)
@@ -824,7 +1247,8 @@ describe('compliance detector', () => {
     { text: 'MINISO × DISNEY 联名', expected: true },
   ])('distinguishes a house storefront from an IP authorization check: %s', async ({ text, expected }) => {
     const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
-    const model = await modelFixture([{ findings: [finding('infringement', text, 'needs-evidence')] }])
+    const model = await modelFixture([{ findings: [{ ...finding('infringement', text, 'needs-evidence'),
+      authorization: { kind: 'ip', subject: 'DISNEY', quote: text } }] }])
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings.some(item => item.ruleId === 'infringement')).toBe(expected)
@@ -844,7 +1268,7 @@ describe('compliance detector', () => {
   it('keeps a cited spelling problem available for review', async () => {
     const text = 'Comfotable'
     const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
-    const model = await modelFixture([{ findings: [{ ...finding('typo', text, 'suspected'), summary: '英文拼写疑似有误' }] }])
+    const model = await modelFixture([{ findings: [{ ...finding('typo', text, 'suspected'), typoCheck: { text, correction: 'Comfortable' }, summary: '英文拼写疑似有误' }] }])
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([{ status: 'suspected', evidence: { quote: text } }])
@@ -852,8 +1276,8 @@ describe('compliance detector', () => {
   })
 
   it.each([
-    { status: 'clear', text: '紧密车缝线' },
-    { status: 'uncertain', text: '' },
+    { status: 'rejected', text: '紧密车缝线', correction: '' },
+    { status: 'uncertain', text: '', correction: '' },
   ])('does not present an unconfirmed image typo as fact', async (response) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
@@ -862,23 +1286,21 @@ describe('compliance detector', () => {
     const box = { x: 1, y: 1, width: 8, height: 4 }
     const model = await modelFixture([
       { text: '紧蜜车缝线', observations: [{ kind: 'text', scope: 'product', description: '紧蜜车缝线', box }] },
-      { findings: [{ ...finding('typo', '紧蜜车缝线'), assetId: 'image', summary: '紧蜜为错别字', box }] }, response,
+      { findings: [{ ...finding('typo', '紧蜜车缝线'), typoCheck: { text: '紧蜜车缝线', correction: '紧密车缝线' }, assetId: 'image', summary: '紧蜜为错别字', box }] }, response,
     ])
     try {
       const inputs: ComplianceModelInput[] = []
       const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      const coverage = result.findings.find(item => item.ruleId === 'source-coverage')
-      expect(coverage).toMatchObject({ status: 'unchecked', evidence: { location: 'detail/4.png', box } })
-      expect(coverage?.summary).toContain('检查未完成')
-      expect(result.retryable).toBe(true)
-      const recheck = inputs.find(input => input.userText.includes('逐字读取图片中的文字'))
-      expect(recheck?.userText).not.toContain('紧蜜')
-      expect(recheck?.images).toHaveLength(1)
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
+      const recheck = inputs.find(input => input.system.includes('核验一个具体错字'))
+      expect(recheck?.userText).toContain('紧蜜车缝线')
+      expect(recheck?.images).toHaveLength(2)
     } finally { await model.close() }
   })
 
-  it('keeps a repeatedly read image typo as suspected', async () => {
+  it('keeps an independently confirmed image typo as suspected', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'detail/4.png',
@@ -886,8 +1308,8 @@ describe('compliance detector', () => {
     const box = { x: 1, y: 1, width: 8, height: 4 }
     const model = await modelFixture([
       { text: '紧蜜车缝线', observations: [{ kind: 'text', scope: 'product', description: '紧蜜车缝线', box }] },
-      { findings: [{ ...finding('typo', '紧蜜车缝线'), assetId: 'image', summary: '紧蜜为错别字', box }] },
-      { status: 'clear', text: '紧蜜车缝线' },
+      { findings: [{ ...finding('typo', '紧蜜车缝线'), typoCheck: { text: '紧蜜车缝线', correction: '紧密车缝线' }, assetId: 'image', summary: '紧蜜为错别字', box }] },
+      { status: 'confirmed', text: '紧蜜车缝线', correction: '紧密车缝线' },
     ])
     try {
       const result = await inspectProduct(product, options(model.url, io))
@@ -903,7 +1325,7 @@ describe('compliance detector', () => {
     const box = { x: 1, y: 1, width: 8, height: 4 }
     const model = await modelFixture([
       { text: '紧蜜车缝线', observations: [{ kind: 'text', scope: 'product', description: '紧蜜车缝线', box }] },
-      { findings: [{ ...finding('typo', '紧蜜车缝线'), assetId: 'image', summary: '紧蜜为错别字', box }] },
+      { findings: [{ ...finding('typo', '紧蜜车缝线'), typoCheck: { text: '紧蜜车缝线', correction: '紧密车缝线' }, assetId: 'image', summary: '紧蜜为错别字', box }] },
     ])
     try {
       let inputs = 0
@@ -914,20 +1336,20 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('keeps an image typo check incomplete without a located text box', async () => {
+  it('does not create a typo task without a located text box', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'detail.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'detail/4.png',
       part: 'detail', kind: 'image', file, width: 10, height: 10 }] }
     const model = await modelFixture([
       { text: '紧蜜车缝线', observations: [{ kind: 'text', scope: 'product', description: '紧蜜车缝线' }] },
-      { findings: [{ ...finding('typo', '紧蜜车缝线'), assetId: 'image', summary: '紧蜜为错别字' }] },
+      { findings: [{ ...finding('typo', '紧蜜车缝线'), typoCheck: { text: '紧蜜车缝线', correction: '紧密车缝线' }, assetId: 'image', summary: '紧蜜为错别字' }] },
     ])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.some(item => item.ruleId === 'source-coverage' && item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
-      expect(result.retryable).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
       expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
   })
@@ -957,28 +1379,40 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it.each([
-    { text: '全球10亿+进店消费者的选择', quote: '详情含“全球10亿+”绝对化宣传', review: false },
-    { text: '国家级品质', quote: '宣称全网国家级品质', review: true },
-  ])('keeps an ungrounded extreme claim incomplete only when it contains an extreme cue', async ({ text, quote, review }) => {
-    const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
-    const model = await modelFixture([{ findings: [finding('exaggerated-claim', quote)] }])
+  it.each(['issue', 'suspected', 'needs-evidence'] as const)('drops unsupported extreme quotations without an unfinished check for %s', async (status) => {
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!,
+      texts: [{ text: '国家级品质', location: 'L1' }] }] }
+    const model = await modelFixture([{ findings: [finding('exaggerated-claim', '宣称全网国家级品质', status)] }])
     try {
       const result = await inspectProduct(product, options(model.url))
-      expect(result.findings.some(item => item.ruleId === 'source-coverage' && item.status === 'unchecked')).toBe(review)
-      if (review) expect(result.retryable).toBe(true)
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it.each(['issue', 'suspected', 'needs-evidence'] as const)('drops an empty extreme quotation without a retry task for %s', async (status) => {
+    const model = await modelFixture([{ findings: [finding('exaggerated-claim', '', status)] }])
+    try {
+      const result = await inspectProduct(textProduct(), options(model.url))
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
     } finally { await model.close() }
   })
 
   it.each([
-    { text: '红色建筑立面白色文字：MINISO Global Flagship Store', retained: false },
-    { text: 'Disney 联名 MINISO', retained: true },
-  ])('does not treat a storefront as product IP placement', async ({ text, retained }) => {
+    { text: '红色建筑立面白色文字：MINISO Global Flagship Store', subject: 'MINISO', retained: false },
+    { text: 'Disney 联名 MINISO', subject: undefined, retained: false },
+    { text: 'MINI / SOU・SOU', subject: 'SOU', retained: false },
+    { text: 'Disney 联名 MINISO', subject: 'Disney', retained: true },
+  ])('requires a named third-party IP other than the house mark for IP placement: $subject', async ({ text, subject, retained }) => {
     const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
-    const model = await modelFixture([{ findings: [finding('ip-brand-placement', text, 'needs-evidence')] }])
+    const model = await modelFixture([{ findings: [{ ...finding('ip-brand-placement', text, 'needs-evidence'),
+      ...(subject === undefined ? {} : { authorization: { kind: 'ip', subject, quote: text } }) }] }])
     try {
       const result = await inspectProduct(product, options(model.url))
-      expect(result.findings.some(item => item.ruleId === 'ip-brand-placement')).toBe(retained)
+      const found = result.findings.filter(item => item.ruleId === 'ip-brand-placement')
+      expect(found.length > 0).toBe(retained)
+      if (retained) expect(found[0]?.summary).toBe('“Disney”是第三方IP商品时，主图和详情页不能出现名创信息')
     } finally { await model.close() }
   })
 
@@ -1020,15 +1454,13 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('flags grounded Japanese context without kana for human review', async () => {
+  it('does not infer a language from Han characters without kana', async () => {
     const text = '日本製'
     const product: ComplianceProduct = { ...textProduct(), assets: [{ ...textProduct().assets[0]!, texts: [{ text, location: 'L1' }] }] }
     const model = await modelFixture([{ findings: [finding('japanese', text)] }])
     try {
       const result = await inspectProduct(product, options(model.url))
-      expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([
-        { status: 'suspected', evidence: { quote: text, location: 'A/标题.txt · L1' } },
-      ])
+      expect(result.findings.filter(item => item.ruleId === 'japanese')).toEqual([])
     } finally { await model.close() }
   })
 
@@ -1044,12 +1476,204 @@ describe('compliance detector', () => {
   })
 
   it.each([
+    { initial: 'missing', review: { status: 'present', text: '图片由AI生成' }, expected: undefined },
+    { initial: 'uncertain', review: { status: 'present', text: 'AI生成' }, expected: undefined },
+    { initial: 'missing', review: { status: 'missing', text: '' }, expected: 'issue' },
+    { initial: 'uncertain', review: { status: 'uncertain', text: '' }, expected: 'unchecked' },
+    { initial: 'missing', review: new Response('provider unavailable', { status: 503 }), expected: 'unchecked' },
+    { initial: 'missing', review: {}, expected: 'unchecked' },
+    { initial: 'uncertain', review: { status: 'present', text: 'AI' }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'present', text: '图片' }, expected: undefined },
+    { initial: 'uncertain', review: { status: 'present', text: '由 AI 生' }, expected: undefined },
+    { initial: 'uncertain', review: { status: 'uncertain', text: '片由' }, expected: undefined },
+    { initial: 'uncertain', review: { status: 'uncertain', text: 'AI' }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'present', text: '图片仅供参考' }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'present', text: '图片…成' }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'missing', text: 'AI生成' }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'missing', text: '由AI生' }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'present', text: 'AI生成', complete: false }, expected: 'unchecked' },
+    { initial: 'missing', review: { status: 'missing', text: '', complete: false }, expected: 'unchecked' },
+  ])('rechecks person-photo watermarks: $initial to $expected', async ({ initial, review, expected }) => {
+    const io = memoryIo()
+    const data = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer()
+    const file = await io.saveFile(data, 'person.png')
+    const box = { x: 0, y: 0, width: 10, height: 10 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'person.png', part: 'sku', kind: 'image', file, width: 10, height: 10 }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '围巾人物照片', box }],
+      personPhotos: [{ box, scope: 'product', status: initial, text: '' }] }, review, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const outputs: string[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io),
+        beforeModel: async (input) => { inputs.push(input) }, afterModel: async (output) => { outputs.push(output.inputId) } })
+      const findings = result.findings.filter(item => item.ruleId === 'person-ai-watermark')
+      expect(findings).toHaveLength(expected === undefined ? 0 : 1)
+      if (expected !== undefined) expect(findings[0]).toMatchObject({ status: expected, evidence: { assetId: 'image', box } })
+      expect(result.findings.some(item => item.status === 'needs-evidence')).toBe(false)
+      expect(result.retryable).toBe(expected === 'unchecked')
+      expect(inputs.map(input => input.phase)).toEqual(['recognize', 'recognize', 'assess'])
+      expect(outputs).toEqual(inputs.map(input => input.id))
+      const images = inputs[1]?.images ?? []
+      expect(images).toHaveLength(3)
+      expect(images[0]?.box).toEqual(box)
+      expect(images[1]?.box).toEqual({ x: 5, y: 7, width: 5, height: 3 })
+      expect(images[2]?.box).toEqual({ x: 5, y: 7, width: 5, height: 3 })
+      for (const image of images) expect(await sharp(await io.readFile(image.file, signal())).metadata()).toMatchObject({ format: 'png' })
+      expect(await io.readFile(file, signal())).toEqual(data)
+    } finally { await model.close() }
+  })
+
+  it('includes the original lower edge when a single person-photo estimate stops above its watermark', async () => {
+    const io = memoryIo()
+    const width = 790
+    const height = 1325
+    const file = await io.saveFile(await sharp({ create: { width, height, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
+    const box = { x: 48, y: 71, width: 709, height: 1207 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'person.png', part: 'sku', kind: 'image', file, width, height }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '围巾人物照片', box }],
+      personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] },
+    { status: 'present', text: 'AI生成' }, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io),
+        limits: { ...limits, maxImagePixels: 2_000_000, tileWidth: 1600, tileHeight: 1600 },
+        beforeModel: async (input) => { inputs.push(input) } })
+      expect(inputs[1]?.images[1]?.box).toEqual({ x: 402, y: 976, width: 388, height: 349 })
+      expect(inputs[1]?.userText).toContain('初步定位')
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toEqual([])
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it('shows the watermark review a local-contrast copy that lifts a near-white label off a white background', async () => {
+    const io = memoryIo()
+    const label = await sharp({ create: { width: 10, height: 4, channels: 3, background: { r: 248, g: 248, b: 248 } } }).png().toBuffer()
+    const file = await io.saveFile(await sharp({ create: { width: 40, height: 40, channels: 3, background: 'white' } })
+      .composite([{ input: label, left: 25, top: 33 }]).png().toBuffer(), 'person.png')
+    const box = { x: 0, y: 0, width: 40, height: 40 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'person.png', part: 'sku', kind: 'image', file, width: 40, height: 40 }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '围巾人物照片', box }],
+      personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }, { status: 'present', text: '图片由AI生成' }, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      // The fixture's 20-pixel tiles would split this 40-pixel image, and a photo estimate cut by a tile skips the corner review.
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 64, tileHeight: 64 },
+        beforeModel: async (input) => { inputs.push(input) } })
+      const [, context, detail] = inputs[1]?.images ?? []
+      if (context === undefined || detail === undefined) throw new Error('watermark review images missing')
+      const range = async (image: typeof context): Promise<number> => {
+        const [channel] = (await sharp(await io.readFile(image.file, signal())).stats()).channels
+        return (channel?.max ?? 0) - (channel?.min ?? 0)
+      }
+      expect(inputs[1]?.system).toContain('局部对比度灰度图')
+      expect(await range(detail)).toBeGreaterThan(await range(context) * 4)
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toEqual([])
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { review: { status: 'present', text: '图片由AI生成', complete: true }, expected: undefined },
+    { review: { status: 'present', text: '图片由AI生成', complete: false }, expected: 'unchecked' },
+    { review: { status: 'present', text: '图片由AI生成' }, expected: 'unchecked' },
+    { review: { status: 'missing', text: '', complete: true }, expected: 'issue' },
+    { review: { status: 'missing', text: '', complete: false }, expected: 'unchecked' },
+    { review: { status: 'uncertain', text: '', complete: true }, expected: 'unchecked' },
+    { review: { status: 'present', text: 'AI', complete: true }, expected: 'unchecked' },
+  ])('reviews a photo estimate beyond the original image edge: $review.status / $review.complete / $expected', async ({ review, expected }) => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 790, height: 1228, channels: 3, background: 'white' } }).png().toBuffer(), '详情_02.jpg')
+    const box = { x: 35, y: 25, width: 760, height: 1180 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'MINISO-62608033/images/详情_02.jpg', part: 'detail', kind: 'image', file, width: 790, height: 1228 }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '围巾人物照片', box }],
+      personPhotos: [{ box, scope: 'product', status: 'present', text: '图片由AI生成' }] }, review, { findings: [] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 790, tileHeight: 1228 },
+        beforeModel: async (input) => { inputs.push(input) } })
+      const findings = result.findings.filter(item => item.ruleId === 'person-ai-watermark')
+      expect(findings).toHaveLength(expected === undefined ? 0 : 1)
+      if (expected !== undefined) expect(findings[0]).toMatchObject({ status: expected,
+        evidence: { assetId: 'image', box: { x: 35, y: 25, width: 755, height: 1180 } } })
+      const reviews = inputs.filter(input => input.system.includes('人物照片水印复核器'))
+      expect(reviews).toHaveLength(1)
+      expect(reviews[0]?.images.map(image => image.box)).toEqual([
+        { x: 0, y: 0, width: 790, height: 1228 }, { x: 412, y: 910, width: 378, height: 318 }, { x: 412, y: 910, width: 378, height: 318 },
+      ])
+      expect(result.retryable).toBe(expected === 'unchecked')
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it('retries an unresolved person-photo watermark instead of reusing its uncertain recognition', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
+    const box = { x: 0, y: 0, width: 10, height: 10 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'person.png', part: 'sku', kind: 'image', file, width: 10, height: 10 }] }
+    const recognized = { text: '', observations: [{ kind: 'person', scope: 'product', description: '围巾人物照片', box }],
+      personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }
+    const model = await modelFixture([recognized, { status: 'uncertain', text: '' }, { findings: [] },
+      recognized, { status: 'present', text: 'AI生成' }, { findings: [] }])
+    try {
+      const settings = options(model.url, io)
+      const first = await inspectProduct(product, settings)
+      expect(first.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'unchecked' }])
+      const retried = await inspectProduct(first, settings)
+      expect(retried.findings.filter(item => item.ruleId === 'person-ai-watermark')).toEqual([])
+      expect(retried.retryable).toBe(false)
+      expect(model.requests).toHaveLength(6)
+    } finally { await model.close() }
+  })
+
+  it('does not reuse person-photo recognition from before the watermark review policy', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
+    const box = { x: 0, y: 0, width: 10, height: 10 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'person.png', part: 'unclassified', kind: 'image', file, width: 10, height: 10 }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '人物', box }],
+      personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }, { status: 'present', text: 'AI生成' }, { findings: [] }])
+    try {
+      const settings = options(model.url, io)
+      const legacyKey = createHash('sha256').update(JSON.stringify({ file: file.attachmentId, model: settings.model.model,
+        baseUrl: model.url, width: limits.tileWidth, height: limits.tileHeight, overlap: limits.tileOverlap,
+        prompt: COMPLIANCE_RECOGNITION_INSTRUCTION, absence: 2, productImage: false })).digest('hex')
+      const result = await inspectProduct({ ...product, recognition: [{ assetId: 'image' as ComplianceAssetId, key: legacyKey,
+        text: '', uncertain: false, observations: [{ kind: 'person', scope: 'product', description: '人物', box },
+          { kind: 'layout', scope: 'product', description: '人物照片右下角清晰可见，未标注“AI生成”水印', box }] }] }, settings)
+      expect(result.recognition?.[0]?.key).not.toBe(legacyKey)
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toEqual([])
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it('stops a person-photo watermark review when its audit input cannot be saved', async () => {
+    const io = memoryIo()
+    const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
+    const box = { x: 0, y: 0, width: 10, height: 10 }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'person.png', part: 'sku', kind: 'image', file, width: 10, height: 10 }] }
+    const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '人物', box }],
+      personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }])
+    try {
+      await expect(inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => {
+        if (input.system.includes('人物照片水印复核器')) throw new Error('audit unavailable')
+      } })).rejects.toThrow('模型输入未能持久保存')
+      expect(model.requests).toHaveLength(1)
+    } finally { await model.close() }
+  })
+
+  it.each([
     { watermark: 'present', scope: 'product', expected: undefined },
     { watermark: 'missing', scope: 'product', expected: 'issue' },
-    { watermark: 'uncertain', scope: 'product', expected: 'needs-evidence' },
-    { watermark: 'present', scope: 'platform', expected: 'needs-evidence' },
-    { watermark: 'invalid', scope: 'product', expected: 'needs-evidence' },
-    { watermark: undefined, scope: 'product', expected: 'needs-evidence' },
+    { watermark: 'uncertain', scope: 'product', expected: 'unchecked' },
+    { watermark: 'present', scope: 'platform', expected: undefined },
+    { watermark: 'invalid', scope: 'product', expected: 'unchecked' },
+    { watermark: undefined, scope: 'product', expected: 'unchecked' },
   ])('checks the person-image corner watermark: $watermark / $scope', async ({ watermark, scope, expected }) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
@@ -1058,7 +1682,9 @@ describe('compliance detector', () => {
       text: 'AI生成', observations: [{ kind: 'person', scope: 'product', description: '戴围巾的模特' },
         { kind: 'text', scope: 'product', description: 'AI生成', box: { x: 0, y: 0, width: 3, height: 2 } }],
       ...(watermark === undefined ? {} : { personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 10 }, status: watermark, scope, text: watermark === 'present' ? 'AI生成' : '' }] }),
-    }, { findings: [{ ...finding('infringement', '戴围巾的模特'), assetId: 'image' },
+    }, ...(watermark !== 'present' && watermark !== undefined
+      ? [{ status: watermark === 'missing' ? 'missing' : 'uncertain', text: '' }] : []),
+    { findings: [{ ...finding('infringement', '戴围巾的模特'), assetId: 'image' },
       { ...finding('person-ai-watermark', '戴围巾的模特'), assetId: 'image' }] }])
     try {
       const inputs: ComplianceModelInput[] = []
@@ -1072,17 +1698,21 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('requires review when a person description contradicts the clear lower corner status', async () => {
+  it.each([8, 10])('leaves the watermark unchecked when a person description contradicts the clear lower corner status: width %s', async (width) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
-    const box = { x: 1, y: 1, width: 8, height: 8 }
+    const box = { x: 1, y: 1, width, height: 8 }
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'detail/person.png',
       part: 'detail', kind: 'image', file, width: 10, height: 10 }] }
     const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '人物照片下边缘被截断', box }],
       personPhotos: [{ box, scope: 'product', status: 'missing', text: '' }] }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'needs-evidence', evidence: { box } }])
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([
+        { status: 'unchecked', evidence: { box: { ...box, width: Math.min(width, 9) } } },
+      ])
+      expect(result.retryable).toBe(true)
+      expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
   })
 
@@ -1096,31 +1726,36 @@ describe('compliance detector', () => {
     ], personPhotos: [
       { box: { x: 0, y: 0, width: 10, height: 9 }, scope: 'product', status: 'missing', text: '' },
       { box: { x: 0, y: 10, width: 10, height: 10 }, scope: 'product', status: 'present', text: '图片由AI生成' },
-    ] }, { findings: [] }])
+    ] }, { status: 'missing', text: '' }, { findings: [] }])
     try {
-      const result = await inspectProduct(product, options(model.url, io))
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([
         { status: 'issue', evidence: { assetId: 'image', location: 'composite.png · 人物照片 1', box: { x: 0, y: 0, width: 10, height: 9 } } },
       ])
+      const reviews = inputs.filter(input => input.system.includes('人物照片水印复核器'))
+      expect(reviews).toHaveLength(1)
+      expect(reviews[0]?.images[1]?.box).toEqual({ x: 5, y: 6, width: 5, height: 3 })
       expect(result.recognition?.[0]?.observations.filter(item => item.kind === 'layout' && item.description.includes('AI生成'))).toHaveLength(2)
     } finally { await model.close() }
   })
 
-  it('requests one review when photo boxes lack any person observation', async () => {
+  it.each([true, false])('leaves person-photo segmentation unchecked without person observations: layout %s', async (layout) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'street.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'street.png',
       part: 'detail', kind: 'image', file, width: 10, height: 10 }] }
-    const model = await modelFixture([{ text: '', observations: [{ kind: 'layout', scope: 'product', description: '店铺街景' }], personPhotos: [
+    const model = await modelFixture([{ text: '', observations: layout ? [{ kind: 'layout', scope: 'product', description: '自然景观' }] : [], personPhotos: [
       { box: { x: 1, y: 2, width: 2, height: 2 }, scope: 'product', status: 'missing', text: '' },
       { box: { x: 6, y: 6, width: 2, height: 2 }, scope: 'product', status: 'missing', text: '' },
     ] }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'person-ai-watermark')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([
-        { status: 'needs-evidence', summary: '人物照片识别不一致，需人工核对', evidence: { location: 'street.png' } },
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([
+        { status: 'unchecked', summary: '还不能确定图中每张人物照片的位置', evidence: { location: 'street.png' } },
       ])
+      expect(result.retryable).toBe(true)
+      expect(result.findings.some(item => item.status === 'needs-evidence')).toBe(false)
     } finally { await model.close() }
   })
 
@@ -1131,7 +1766,7 @@ describe('compliance detector', () => {
     const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '两张人物照片' }], personPhotos: [
       { box: { x: 0, y: 0, width: 10, height: 9 }, scope: 'product', status: 'missing', text: '' },
       { box: { x: 0, y: 10, width: 10, height: 10 }, scope: 'product', status: 'missing', text: '' },
-    ] }, { findings: [] }])
+    ] }, { status: 'missing', text: '' }, { status: 'missing', text: '' }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark').map(item => item.evidence.location))
@@ -1149,7 +1784,7 @@ describe('compliance detector', () => {
     ], personPhotos: [
       { box: { x: 0, y: 0, width: 20, height: 20 }, scope: 'product', status: 'missing', text: '' },
       { box: { x: 2, y: 2, width: 8, height: 8 }, scope: 'product', status: 'missing', text: '' },
-    ] }, { findings: [] }])
+    ] }, { status: 'missing', text: '' }, { status: 'missing', text: '' }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toHaveLength(2)
@@ -1163,7 +1798,8 @@ describe('compliance detector', () => {
     const model = await modelFixture([{ text: '', observations: [
       { kind: 'person', scope: 'product', description: '左边人物', box: { x: 1, y: 1, width: 3, height: 6 } },
       { kind: 'person', scope: 'product', description: '右边人物', box: { x: 6, y: 1, width: 3, height: 6 } },
-    ], personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 10 }, scope: 'product', status: 'missing', text: '' }] }, { findings: [] }])
+    ], personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 10 }, scope: 'product', status: 'missing', text: '' }] },
+    { status: 'missing', text: '' }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'issue' }])
@@ -1175,10 +1811,11 @@ describe('compliance detector', () => {
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'person.png', part: 'detail', kind: 'image', file, width: 10, height: 10 }] }
     const model = await modelFixture([{ text: '', observations: [{ kind: 'person', scope: 'product', description: '人物' }],
-      personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 10 }, scope: 'product', status: 'present', text: 'AI' }] }, { findings: [] }])
+      personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 10 }, scope: 'product', status: 'present', text: 'AI' }] },
+    { status: 'present', text: 'AI' }, { findings: [] }])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'needs-evidence' }])
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'unchecked' }])
     } finally { await model.close() }
   })
 
@@ -1191,6 +1828,7 @@ describe('compliance detector', () => {
         personPhotos: [{ box: { x: 0, y: 16, width: 10, height: 4 }, scope: 'product', status: 'missing', text: '' }] },
       { text: '', observations: [{ kind: 'person', scope: 'product', description: '人物', box: { x: 2, y: 1, width: 4, height: 6 } }],
         personPhotos: [{ box: { x: 0, y: 1, width: 10, height: 9 }, scope: 'product', status: 'missing', text: '' }] },
+      { status: 'missing', text: '' },
       { findings: [] },
     ])
     try {
@@ -1201,19 +1839,21 @@ describe('compliance detector', () => {
     } finally { await model.close() }
   })
 
-  it('leaves a person photo cut by a tile boundary for human review', async () => {
+  it.each([10, 11])('leaves a person photo cut by a tile boundary unchecked: width %s', async (width) => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 45, channels: 3, background: 'white' } }).png().toBuffer(), 'long-person.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'long-person.png', part: 'detail', kind: 'image', file, width: 10, height: 45 }] }
     const model = await modelFixture([
-      { text: '', observations: [{ kind: 'person', scope: 'product', description: '上方人物' }], personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 20 }, scope: 'product', status: 'missing', text: '' }] },
+      { text: '', observations: [{ kind: 'person', scope: 'product', description: '上方人物' }], personPhotos: [{ box: { x: 0, y: 0, width, height: 20 }, scope: 'product', status: 'missing', text: '' }] },
       { text: '', observations: [{ kind: 'layout', scope: 'product', description: '商品展示背景' }], personPhotos: [] },
       { text: '', observations: [{ kind: 'layout', scope: 'product', description: '白色底部' }], personPhotos: [] },
       { findings: [] },
     ])
     try {
       const result = await inspectProduct(product, options(model.url, io))
-      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'needs-evidence' }])
+      expect(result.findings.filter(item => item.ruleId === 'person-ai-watermark')).toMatchObject([{ status: 'unchecked' }])
+      expect(result.retryable).toBe(true)
+      expect(model.requests).toHaveLength(4)
     } finally { await model.close() }
   })
 
@@ -1225,14 +1865,14 @@ describe('compliance detector', () => {
       { kind: 'text', scope: 'product', description: '「软糯感」面料 TWEED' },
       { kind: 'text', scope: 'product', description: 'ツイード', box: { x: 1, y: 2, width: 3, height: 2 } },
       { kind: 'brand', scope: 'product', description: 'ユニクロ' },
-      { kind: 'logo', scope: 'product', description: 'ｿﾌﾄ' },
+      { kind: 'text', scope: 'product', description: 'ｿﾌﾄ' },
       { kind: 'text', scope: 'shop', description: 'ｼｮｯﾌﾟ' },
       { kind: 'person', scope: 'product', description: '未见人物' },
       { kind: 'person', scope: 'shop', description: '店铺头像人物' },
     ], aiWatermark: { status: 'missing', scope: 'product' } }, { findings: [
       { ...finding('functional-claim', '「软糯感」面料 TWEED'), assetId: 'image' },
       { ...finding('japanese', 'ツイード'), assetId: 'image' },
-    ] }])
+    ] }, ...['ツイード', 'ユニクロ', 'ｿﾌﾄ'].map(text => ({ status: 'confirmed', text }))])
     try {
       const result = await inspectProduct(product, options(model.url, io))
       expect(result.findings.some(item => item.ruleId === 'person-ai-watermark' || item.ruleId === 'functional-claim')).toBe(false)
@@ -1292,10 +1932,10 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(textProduct(), { ...options(model.url), onError: (stage) => { dropped.push(stage) } })
       expect(result.state).toBe('completed')
-      const note = result.findings.find(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))
-      expect(note?.summary).toContain('检查未完成')
+      const note = result.findings.find(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))
+      expect(note?.summary).toContain('这次未能完成')
       expect(result.retryable).toBe(true)
-      expect(result.findings.some(item => item.ruleId === 'other-brand')).toBe(false)
+      expect(result.findings.find(item => item.ruleId === 'other-brand')).toMatchObject({ status: 'unchecked', evidence: { quote: '' } })
       expect(dropped).toEqual(['finding'])
     } finally { await model.close() }
   })
@@ -1303,7 +1943,7 @@ describe('compliance detector', () => {
   it('checks uncertain image content and leaves its ownership for manual review', async () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'screen.png')
-    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'screen.png', kind: 'image', part: 'main', file, width: 10, height: 10 }] }
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'screen.png', kind: 'image', part: 'unclassified', file, width: 10, height: 10 }] }
     const absent = await modelFixture([{ text: 'MINISO', observations: [
       { kind: 'logo', scope: 'product', description: 'MINISO' }, { kind: 'person', scope: 'uncertain', description: '页面中未见可辨识人像' },
     ] }, { findings: [] }])
@@ -1320,7 +1960,7 @@ describe('compliance detector', () => {
       const unclear = await inspectProduct(product, { ...options(blurred.url, io), beforeModel: async (input) => { inputs.push(input) } })
       expect(blurred.requests).toHaveLength(2)
       expect(inputs[1]?.userText).toContain('右下角文字模糊')
-      expect(unclear.findings.some(item => item.status === 'needs-evidence' && item.summary.includes('归属未确认'))).toBe(true)
+      expect(unclear.findings.some(item => item.status === 'needs-evidence' && item.summary === '不确定图片内容是否属于这个商品，请看一下')).toBe(true)
       expect(unclear.findings.some(item => item.status === 'unchecked')).toBe(false)
     } finally { await absent.close(); await blurred.close() }
   })
@@ -1426,7 +2066,8 @@ describe('compliance detector', () => {
         const result = await inspectProduct(textProduct(), options(model.url))
         expect(result.state).toBe('completed')
         expect(result.findings.some(item => item.status === 'issue')).toBe(false)
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成')))
+          .toBe(candidate.ruleId !== 'infringement')
       } finally { await model.close() }
     }
   })
@@ -1482,23 +2123,22 @@ describe('compliance detector', () => {
       expect(result.findings.filter(item => item.summary === 'PDF未检测')).toHaveLength(1)
       expect(result.findings.some(item => item.summary === '不支持该素材格式')).toBe(true)
       expect(result.findings.some(item => item.id === 'stale')).toBe(false)
-      expect(result.findings.find(item => item.ruleId === 'infringement')?.evidence.location).toBe('empty.txt · L1')
+      expect(result.findings.some(item => item.ruleId === 'infringement')).toBe(false)
     } finally { await model.close() }
   })
 
-  it('accepts missing business records without inventing an image or duplicate pending rules', async () => {
+  it('does not create an authorization placeholder without an identified subject', async () => {
     const candidates = [{ ...finding('infringement', '', 'needs-evidence'), assetId: null }]
     const model = await modelFixture([{ findings: candidates }])
     try {
       const result = await inspectProduct(textProduct(), options(model.url))
       expect(result.state).toBe('completed')
-      expect(result.findings).toHaveLength(1)
-      expect(result.findings[0]).toMatchObject({ ruleId: 'infringement', status: 'needs-evidence' })
-      expect(result.findings.every(item => item.evidence.assetId === undefined)).toBe(true)
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
     } finally { await model.close() }
   })
 
-  it('grounds a quote across adjacent text lines and leaves absent records without a source citation', async () => {
+  it('grounds adjacent text lines without adding an unscoped authorization placeholder', async () => {
     const first = '品牌：NIKE'
     const second = '品牌：ADIDAS'
     const candidate = { ...finding('other-brand', `${first}\n${second}`), assetId: 'text', location: 'L1-L2' }
@@ -1513,9 +2153,7 @@ describe('compliance detector', () => {
       expect(result.findings.find(item => item.ruleId === 'other-brand')).toMatchObject({
         status: 'issue', evidence: { quote: `${first}\n${second}`, location: 'A/标题.txt · L1-L2' },
       })
-      const approval = result.findings.find(item => item.ruleId === 'infringement')
-      expect(approval).toMatchObject({ status: 'needs-evidence', evidence: { quote: '', location: '商品资料' } })
-      expect(approval?.evidence).not.toHaveProperty('assetId')
+      expect(result.findings.some(item => item.ruleId === 'infringement')).toBe(false)
     } finally { await model.close() }
   })
 
@@ -1535,7 +2173,8 @@ describe('compliance detector', () => {
         const result = await inspectProduct(product, options(model.url))
         expect(result.state).toBe('completed')
         expect(result.findings.some(item => item.ruleId === candidate.ruleId && item.evidence.quote === candidate.quote)).toBe(false)
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成')))
+          .toBe(candidate.ruleId !== 'infringement')
       } finally { await model.close() }
     }
   })
@@ -1558,7 +2197,8 @@ describe('compliance detector', () => {
         const result = await inspectProduct(product, options(model.url))
         expect(result.state).toBe('completed')
         expect(result.findings.some(item => item.ruleId === 'other-brand' && item.evidence.quote === quote)).toBe(false)
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成')))
+          .toBe(candidate.ruleId !== 'infringement')
       } finally { await model.close() }
     }
   })
@@ -1578,20 +2218,21 @@ describe('compliance detector', () => {
         expect(issue).toMatchObject({ status: 'issue', evidence: { quote: 'NIKE' } })
         expect(issue?.evidence.box).toBeUndefined()
       } else {
-        expect(issue).toBeUndefined()
-        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+        expect(issue).toMatchObject({ status: 'unchecked', evidence: { quote: '' } })
+        expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(true)
       }
     } finally { await model.close() }
   })
 
-  it('ignores removed page-code findings and keeps a text-only Logo standard check incomplete', async () => {
+  it('ignores removed page-code findings and unsupported text-only Logo claims', async () => {
     const model = await modelFixture([{ findings: [finding('page-code', 'NIKE'), finding('logo-consistency', 'NIKE')] }, { findings: [finding('page-code', 'NIKE')] }])
     try {
       const product = textProduct()
       const unclassified = await inspectProduct({ ...product, assets: product.assets.map(asset => ({ ...asset, part: 'unclassified' })) }, options(model.url))
-      expect(unclassified.findings.filter(item => ['page-code', 'logo-consistency'].includes(item.ruleId))).toEqual([])
-      expect(unclassified.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
-      expect(unclassified.retryable).toBe(true)
+      expect(unclassified.findings.filter(item => item.ruleId === 'page-code')).toEqual([])
+      expect(unclassified.findings.filter(item => item.ruleId === 'logo-consistency')).toEqual([])
+      expect(unclassified.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(unclassified.retryable).toBe(false)
       const confirmed = await inspectProduct({ ...product, assets: product.assets.map(asset => ({ ...asset, part: 'detail' })) }, options(model.url))
       expect(confirmed.findings.some(item => item.ruleId === 'page-code' || item.ruleId === 'source-coverage')).toBe(false)
     } finally { await model.close() }
@@ -1668,7 +2309,7 @@ describe('compliance detector', () => {
     try {
       const result = await inspectProduct(product, options(model.url))
       expect(result.findings.some(item => item.ruleId === 'other-brand' && item.status === 'issue')).toBe(false)
-      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+      expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(true)
     } finally { await model.close() }
   })
 
@@ -1694,8 +2335,8 @@ describe('compliance detector', () => {
         expect(result.state).toBe('completed')
         const finding = result.findings.find(item => item.ruleId === (defect === 'mismatched-box' ? 'logo-presence-position' : 'other-brand'))
         if (defect === 'missing-observation') {
-          expect(finding).toBeUndefined()
-          expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('检查未完成'))).toBe(true)
+          expect(finding).toMatchObject({ status: 'unchecked', evidence: { quote: '', location: 'main.png' } })
+          expect(result.findings.some(item => item.status === 'unchecked' && item.summary.includes('这次未能完成'))).toBe(true)
         } else {
           expect(finding).toMatchObject({ status: 'issue', evidence: { quote: 'MINISO' } })
           expect(finding?.evidence.box).toBeUndefined()
@@ -1729,8 +2370,8 @@ describe('located Logo evidence', () => {
     const { io, product } = await imageFixture()
     const model = await modelFixture([
       { text: '', observations: [{ kind, scope: 'product', description, box }] },
-      { findings: [{ ...finding('typo', description, 'suspected'), assetId: 'image', box, summary: 'Logo拼写疑似有误' }] },
-      { status: 'clear', text: 'MINIS0' },
+      { findings: [{ ...finding('typo', description, 'suspected'), typoCheck: { text: 'MINIS0', correction: 'MINISO' }, assetId: 'image', box, summary: 'Logo拼写疑似有误' }] },
+      { status: 'confirmed', text: 'MINIS0', correction: 'MINISO' },
     ])
     try {
       const inputs: ComplianceModelInput[] = []
@@ -1739,7 +2380,7 @@ describe('located Logo evidence', () => {
         { status: 'suspected', evidence: { assetId: 'image', quote: 'MINIS0', location: 'main/1.png', box } },
       ])
       expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
-      expect(inputs.find(input => input.userText.includes('逐字读取图片中的文字'))?.images).toHaveLength(1)
+      expect(inputs.find(input => input.system.includes('核验一个具体错字'))?.images).toHaveLength(2)
       expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
   })
@@ -1748,9 +2389,9 @@ describe('located Logo evidence', () => {
     const { io, product } = await imageFixture()
     const model = await modelFixture([
       { text: '', observations: [{ kind: 'logo', scope: 'product', description, box }] },
-      { findings: [{ ...finding('typo', description, 'suspected'), assetId: 'text', location: 'main/1.png 左上角Logo', box,
+      { findings: [{ ...finding('typo', description, 'suspected'), typoCheck: { text: 'MINIS0', correction: 'MINISO' }, assetId: 'text', location: 'main/1.png 左上角Logo', box,
         summary: 'Logo拼写疑似有误' }] },
-      { status: 'clear', text: 'MINIS0' },
+      { status: 'confirmed', text: 'MINIS0', correction: 'MINISO' },
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
@@ -1770,30 +2411,30 @@ describe('located Logo evidence', () => {
     const { io, product } = await imageFixture()
     const model = await modelFixture([
       { text: '', observations: [{ kind: 'logo', scope: 'product', description, box }] },
-      { findings: [{ ...finding('typo', quote, 'suspected'), assetId: 'text', location, box: citedBox, summary: 'Logo拼写疑似有误' }] },
+      { findings: [{ ...finding('typo', quote, 'suspected'), typoCheck: { text: 'MINIS0', correction: 'MINISO' }, assetId: 'text', location, box: citedBox, summary: 'Logo拼写疑似有误' }] },
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
-      expect(result.retryable).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
       expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
   })
 
-  it('keeps differing ordinary-text reads incomplete instead of silently clearing the check', async () => {
+  it('does not create a task when ordinary-text spelling cannot be confirmed', async () => {
     const { io, product } = await imageFixture()
     const original = '材质优绣'
     const model = await modelFixture([
       { text: original, observations: [{ kind: 'text', scope: 'product', description: original, box }] },
-      { findings: [{ ...finding('typo', original, 'suspected'), assetId: 'image', box, summary: '图片文字疑似错字' }] },
-      { status: 'clear', text: '材质优锈' },
+      { findings: [{ ...finding('typo', original, 'suspected'), typoCheck: { text: original, correction: '材质优秀' }, assetId: 'image', box, summary: '图片文字疑似错字' }] },
+      { status: 'uncertain', text: '材质优锈', correction: '' },
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
-      expect(result.retryable).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
     } finally { await model.close() }
   })
 
@@ -1801,8 +2442,8 @@ describe('located Logo evidence', () => {
     const { io, product } = await imageFixture()
     const model = await modelFixture([
       { text: '', observations: [{ kind: 'brand', scope: 'product', description, box }] },
-      { findings: [{ ...finding('typo', description, 'suspected'), assetId: 'image', box, summary: 'Logo拼写疑似有误' }] },
-      { status: 'clear', text: 'MINISO' },
+      { findings: [{ ...finding('typo', description, 'suspected'), typoCheck: { text: 'MINIS0', correction: 'MINISO' }, assetId: 'image', box, summary: 'Logo拼写疑似有误' }] },
+      { status: 'rejected', text: 'MINISO', correction: '' },
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
@@ -1815,15 +2456,15 @@ describe('located Logo evidence', () => {
     const { io, product } = await imageFixture()
     const model = await modelFixture([
       { text: '', observations: [{ kind: 'brand', scope: 'product', description, box }] },
-      { findings: [{ ...finding('typo', description, 'suspected'), assetId: 'image', box, summary: 'Logo拼写疑似有误' }] },
+      { findings: [{ ...finding('typo', description, 'suspected'), typoCheck: { text: 'MINIS0', correction: 'MINISO' }, assetId: 'image', box, summary: 'Logo拼写疑似有误' }] },
       new Response('provider unavailable', { status: 503 }),
     ])
     try {
       const result = await inspectProduct(product, imageOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'typo')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([
-        { status: 'unchecked', evidence: { assetId: 'image', location: 'main/1.png', box } },
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([
+        { status: 'unchecked', evidence: { assetId: 'image', quote: description, location: 'main/1.png', box } },
       ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(result.retryable).toBe(true)
       expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
@@ -1878,7 +2519,7 @@ describe('paired Logo comparisons', () => {
           left: { assetId: 'main', quote: leftQuote, box: leftBox },
           right: { assetId: 'main', quote: rightQuote, box: rightBox },
         } }] },
-      { status: 'different', difference: '左图购物袋为红色，右图购物袋为蓝色' },
+      { status: 'different', complete: true, defect: 'old-logo', difference: '右图为旧版蓝色购物袋，左图为现用红色购物袋' },
     ])
     try {
       const result = await inspectProduct(product, comparisonOptions(model.url, io))
@@ -1913,7 +2554,7 @@ describe('paired Logo comparisons', () => {
     } finally { await model.close() }
   })
 
-  it('keeps an unpaired inconsistency claim incomplete rather than presenting it as a product problem', async () => {
+  it('drops an unpaired inconsistency claim without requesting human review', async () => {
     const { io, product } = await sourceFixture()
     const model = await modelFixture([
       { text: '', observations: [{ kind: 'logo', scope: 'product', description: leftQuote, box: leftBox }] },
@@ -1922,17 +2563,17 @@ describe('paired Logo comparisons', () => {
     ])
     try {
       const result = await inspectProduct(product, comparisonOptions(model.url, io))
-      expect(result.findings.some(item => item.ruleId === 'logo-consistency')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([{ status: 'unchecked' }])
-      expect(result.retryable).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
     } finally { await model.close() }
   })
 })
 
 describe('approved Logo regions', { timeout: 30_000 }, () => {
   const settings: LogoMatchSettings = {
-    sampleWidth: 128, colorTolerance: 0.16, pixelThreshold: 0.1, maxDifferenceRatio: 0.025,
-    localWindowSize: 16, maxLocalDifferenceRatio: 0.15, searchPaddingRatio: 0.5,
+    sampleWidth: 128, colorTolerance: 0.16, maxForegroundColorDistance: 0.04, minPartHeightRatio: 0.5, pixelThreshold: 0.1,
+    maxDifferenceRatio: 0.025, localWindowSize: 16, maxLocalDifferenceRatio: 0.15, searchPaddingRatio: 0.5,
     minSourceWidth: 32, maxAspectRatioError: 0.08, maxSearchPixels: 500_000, alignmentSearchPixels: 2, minRegionOverlapRatio: 0.6,
   }
   const cases = [
@@ -1968,6 +2609,8 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       { ...finding('logo-consistency', description, 'suspected'), assetId: 'image', box, summary: 'Logo含笑脸且与SKU款不一致' },
       ...(part === 'main' ? [{ ...finding('logo-presence-position', description, 'suspected'), assetId: 'image', box,
         summary: '主图Logo非标准购物袋样式待核' }] : []),
+      { ...finding('other-brand', description, 'suspected'), assetId: 'image', box, summary: 'Logo文字含他牌SOU' },
+      { ...finding('ip-brand-placement', description, 'suspected'), assetId: 'image', box, summary: 'Logo文字为第三方IP SOU' },
     ]
     const model = await modelFixture([{ text: '', observations: [{ kind, scope: 'product', description, box }] }, { findings: candidates }])
     try {
@@ -1998,6 +2641,160 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     return { io, product: { ...product, assets: [...textProduct().assets, { ...asset, file }] } }
   }
 
+  it.each([
+    { status: 'different', complete: true, defect: 'none', difference: 'MINI与SO之间多了空格，MINI略大' },
+    { status: 'different', complete: true, defect: 'none', difference: '提手开口透出照片背景，笑脸弧线间距略有不同' },
+    { status: 'different', complete: true, difference: '商品Logo中的MINISO显示为MINI SO' },
+    { status: 'different', complete: true, defect: 'wrong-wordmark', wordmark: 'MINI\nSO', difference: '品牌文字被换行' },
+    { status: 'uncertain', complete: true, defect: 'none', difference: '' },
+    { status: 'uncertain', complete: false, defect: 'none', difference: '无法确认提手细节' },
+  ])('does not request human review without a clear business defect: $status / $difference', async (review) => {
+    const { io, product } = await changedLogoProduct()
+    const source = cases[0]
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: source.kind, scope: 'product', description: source.description, box: source.box }] },
+      review,
+      { findings: [{ ...finding('logo-consistency', source.description, 'suspected'), assetId: 'image', box: source.box,
+        logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } }] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { withBox: true, ocr: 'MINI SOÚ' }, { withBox: false, ocr: 'MINI SOÚ' },
+    { withBox: false, ocr: 'MINI SOう' }, { withBox: false, ocr: 'MINI SOし' },
+    { withBox: false, ocr: 'MINI ソSO' },
+  ])('reuses an approved source observation after localization shifts with candidate box=$withBox and OCR=$ocr', async ({ withBox, ocr }) => {
+    const { io, product } = await changedLogoProduct()
+    const box = { x: 34, y: 15, width: 104, height: 130 }
+    const description = `左上角红色购物袋Logo，白色文字为${ocr}`
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: 'logo', scope: 'product', description, box }] },
+      { status: 'same', complete: true, difference: '' },
+      { findings: [
+        { ...finding('typo', ocr, 'suspected'), assetId: 'image', ...(withBox ? { box } : {}) },
+        { ...finding('logo-consistency', description, 'suspected'), assetId: 'image', ...(withBox ? { box } : {}),
+          logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } },
+      ] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it.each([
+    { method: 'pixels', brandFirst: true }, { method: 'pixels', brandFirst: false },
+    { method: 'visual', brandFirst: true }, { method: 'visual', brandFirst: false },
+  ] as const)('does not leave a duplicate inner brand unchecked after $method approval with brandFirst=$brandFirst', async ({ method, brandFirst }) => {
+    const { io, product } = await (method === 'pixels' ? approvedMainProduct() : changedLogoProduct())
+    const source = cases[0]
+    const logo = { kind: source.kind, scope: 'product', description: source.description, box: source.box }
+    const brand = { kind: 'brand', scope: 'product', description: 'MINI SO', box: { x: 50, y: 72, width: 76, height: 70 } }
+    const model = await modelFixture([
+      { text: 'MINI SO', observations: brandFirst ? [brand, logo] : [logo, brand] },
+      ...(method === 'visual' ? [{ status: 'same', complete: true, difference: '' }] : []),
+      { findings: [
+        { ...finding('logo-consistency', brand.description, 'suspected'), assetId: 'image', box: brand.box,
+          logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } },
+        { ...finding('typo', brand.description, 'suspected'), assetId: 'image', box: brand.box },
+      ] },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, { ...await approvedOptions(model.url, io),
+        beforeModel: async (input) => { inputs.push(input) } })
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(method === 'pixels' ? 2 : 3)
+      const assessment = JSON.parse(inputs.find(input => input.phase === 'assess')!.userText) as {
+        assets: { assetId: string; logoVerification?: { method: string; box: typeof source.box }[] }[]
+      }
+      expect(assessment.assets.find(asset => asset.assetId === 'image')?.logoVerification).toMatchObject([
+        { method, box: { x: 36, y: 40, width: 99, height: 117 } },
+      ])
+    } finally { await model.close() }
+  })
+
+  it.each([true, false])('does not request authorization for fragments of a verified house Logo with box=%s', async (withBox) => {
+    const { io, product } = await approvedMainProduct()
+    const source = cases[0]
+    const outside = { x: 180, y: 80, width: 30, height: 20 }
+    const independentBrand = 'ACME品牌Logo'
+    const model = await modelFixture([
+      { text: 'MINI SO U', observations: [
+        { kind: source.kind, scope: 'product', description: source.description, box: source.box },
+        { kind: 'brand', scope: 'product', description: independentBrand, box: outside },
+      ] },
+      { findings: [
+        { ...finding('infringement', source.description, 'needs-evidence'), assetId: 'image', ...(withBox ? { box: source.box } : {}),
+          authorization: { kind: 'brand', subject: 'MINI', quote: 'MINI SO U' } },
+        { ...finding('infringement', independentBrand, 'needs-evidence'), assetId: 'image', box: outside,
+          authorization: { kind: 'brand', subject: 'ACME', quote: independentBrand } },
+      ] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings).toMatchObject([{ ruleId: 'infringement', status: 'needs-evidence',
+        summary: '请确认是否有“ACME”的授权', evidence: { quote: independentBrand, box: outside } }])
+      expect(result.findings).toHaveLength(1)
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('checks a neighboring independent symbol while dismissing a contained brand allegation', async () => {
+    const { io, product } = await approvedMainProduct()
+    const source = cases[0]
+    const inside = { x: 50, y: 72, width: 76, height: 70 }
+    const outside = { x: 145, y: 80, width: 20, height: 20 }
+    const quote = '购物袋旁额外的独立笑脸'
+    const model = await modelFixture([
+      { text: 'MINI SO', observations: [
+        { kind: 'brand', scope: 'product', description: 'MINI SO', box: inside },
+        { kind: source.kind, scope: 'product', description: source.description, box: source.box },
+        { kind: 'layout', scope: 'product', description: quote, box: outside },
+      ] },
+      { findings: [
+        { ...finding('logo-consistency', 'MINI SO', 'suspected'), assetId: 'image', box: inside,
+          logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } },
+        { ...finding('logo-consistency', quote, 'suspected'), assetId: 'image', box: outside,
+          logoCheck: { kind: 'extra-symbol', box: outside } },
+      ] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings).toMatchObject([{ ruleId: 'logo-consistency', status: 'suspected', evidence: { quote, box: outside } }])
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(2)
+    } finally { await model.close() }
+  })
+
+  it('does not request Logo review for neighboring brand text without a visible defect', async () => {
+    const { io, product } = await approvedMainProduct()
+    const source = cases[0]
+    const outside = [{ x: 136, y: 80, width: 20, height: 20 }, { x: 180, y: 80, width: 20, height: 20 }]
+    const model = await modelFixture([
+      { text: 'MINI SO', observations: [
+        ...outside.map(box => ({ kind: 'brand', scope: 'product', description: 'MINI SO', box })),
+        { kind: source.kind, scope: 'product', description: source.description, box: source.box },
+        { kind: 'brand', scope: 'product', description: 'MINI SO', box: { x: 50, y: 72, width: 76, height: 70 } },
+      ] },
+      { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
   it.each([false, true])('checks a changed Logo directly against the configured standard with repeated assessment claim=%s', async (repeated) => {
     const { io, product } = await changedLogoProduct()
     const source = cases[0]
@@ -2005,7 +2802,7 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       summary: 'Logo与标准图案不一致', logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } }
     const model = await modelFixture([
       { text: '', observations: [{ kind: source.kind, scope: 'product', description: source.description, box: source.box }] },
-      { status: 'different', difference: 'Logo第一行左侧字母缺少白色笔画' },
+      { status: 'different', complete: true, defect: 'wrong-wordmark', wordmark: 'INISO', difference: 'Logo第一行左侧字母缺少白色笔画' },
       { findings: repeated ? [finding('other-brand', 'NIKE'), repeatedClaim] : [] },
     ])
     try {
@@ -2013,9 +2810,11 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       const configuration = await approvedOptions(model.url, io)
       const result = await inspectProduct(product, { ...configuration, beforeModel: async (input) => { inputs.push(input) } })
       expect(inputs.map(input => input.phase)).toEqual(['recognize', 'recognize', 'assess'])
-      expect(inputs[1]?.images).toHaveLength(2)
+      expect(inputs[1]?.images).toHaveLength(3)
+      expect(inputs[1]?.images[0]?.box).toEqual({ x: 36, y: 40, width: 99, height: 117 })
+      expect(inputs[1]?.images[2]?.box).toEqual({ x: 0, y: 0, width: 800, height: 800 })
       expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([
-        { status: 'suspected', evidence: { assetId: 'image' } },
+        { status: 'suspected', summary: 'Logo存在明显错误：Logo第一行左侧字母缺少白色笔画', evidence: { assetId: 'image' } },
       ])
       expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toHaveLength(1)
       expect(result.findings.filter(item => item.ruleId === 'other-brand')).toMatchObject(repeated ? [
@@ -2023,6 +2822,107 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       ] : [])
       expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
       expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it('names every configured Logo standard to the assessment even when no Logo matched one', async () => {
+    const { io, product } = await changedLogoProduct()
+    const description = '左上角红色购物袋图形Logo'
+    const box = { x: 35, y: 65, width: 100, height: 95 }
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: 'logo', scope: 'product', description, box }] },
+      { status: 'uncertain', complete: true, defect: 'none', difference: '' },
+      { findings: [] },
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      await inspectProduct(product, { ...await approvedOptions(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      const assessment = JSON.parse(inputs.find(input => input.phase === 'assess')!.userText) as {
+        logoStandards?: string[]
+        assets: { logoVerification?: unknown }[]
+      }
+      expect(assessment.logoStandards).toEqual(['approved-miniso'])
+      expect(assessment.assets.some(asset => asset.logoVerification !== undefined)).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('omits the Logo standard list when none is configured', async () => {
+    const model = await modelFixture([{ text: 'MINISO', observations: [{ kind: 'text', scope: 'product', description: 'MINISO' }] }, { findings: [] }])
+    try {
+      const io = memoryIo()
+      const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'plain.png')
+      const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'plain.png', kind: 'image', part: 'unclassified', file, width: 10, height: 10 }] }
+      const inputs: ComplianceModelInput[] = []
+      await inspectProduct(product, { ...options(model.url, io), beforeModel: async (input) => { inputs.push(input) } })
+      expect(JSON.parse(inputs.find(input => input.phase === 'assess')!.userText)).not.toHaveProperty('logoStandards')
+    } finally { await model.close() }
+  })
+
+  it.each(['automatic', 'assessment'] as const)('uses the complete localized Logo and original image for an %s standard review', async (source) => {
+    const { io, product } = await changedLogoProduct()
+    const box = { x: 35, y: 65, width: 100, height: 95 }
+    const description = source === 'automatic' ? '左上角红色MINISO购物袋Logo' : '左上角红色品牌Logo'
+    const candidate = { ...finding('logo-consistency', description, 'suspected'), assetId: 'image', box,
+      logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } }
+    const review = { status: 'different', complete: true, defect: 'wrong-wordmark', wordmark: 'INISO', difference: '第一行左侧白色笔画缺失，提手完整' }
+    const assessment = { findings: source === 'assessment' ? [candidate] : [] }
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: 'logo', scope: 'product', description, box }] },
+      ...(source === 'automatic' ? [review, assessment] : [assessment, review]),
+    ])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const result = await inspectProduct(product, {
+        ...await approvedOptions(model.url, io), beforeModel: async (input) => { inputs.push(input) },
+      })
+      const input = inputs.find(item => item.system.includes('直接对照商品Logo'))
+      expect(input?.images).toHaveLength(3)
+      expect(input?.images[0]?.box).toEqual({ x: 36, y: 40, width: 99, height: 117 })
+      expect(input?.images[2]?.box).toEqual({ x: 0, y: 0, width: 800, height: 800 })
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject([
+        { summary: 'Logo存在明显错误：第一行左侧白色笔画缺失，提手完整' },
+      ])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it.each(['same', 'different'] as const)('does not request human review for an inconclusive %s response', async (status) => {
+    const { io, product } = await changedLogoProduct()
+    const source = cases[0]
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: source.kind, scope: 'product', description: source.description, box: source.box }] },
+      { status, complete: false, difference: '画面未显示完整提手，无法比较' },
+      { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
+  it('screens an unlocalized Logo with the original image without requiring human review', async () => {
+    const io = memoryIo()
+    const bytes = await readFile(new URL('./fixtures/logo/main-8.png', import.meta.url))
+    const data = await sharp(bytes).extract({ left: 45, top: 40, width: 90, height: 117 }).png().toBuffer()
+    const file = await io.saveFile(data, 'cut-logo.png')
+    const box = { x: 0, y: 0, width: 90, height: 117 }
+    const description = '红色MINISO购物袋Logo'
+    const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId,
+      relativePath: 'main/cut-logo.png', kind: 'image', part: 'main', file, width: 90, height: 117 }] }
+    const model = await modelFixture([
+      { text: '', observations: [{ kind: 'logo', scope: 'product', description, box }] },
+      { findings: [{ ...finding('logo-consistency', description, 'suspected'), assetId: 'image', box,
+        logoCheck: { kind: 'standard', referenceId: 'approved-miniso' } }] },
+      { status: 'uncertain', complete: false, defect: 'none', difference: '' },
+    ])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(model.requests).toHaveLength(3)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
     } finally { await model.close() }
   })
 
@@ -2034,7 +2934,7 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
       { text: '', observations: [{ kind: source.kind, scope: 'product', description: source.description, box: source.box }] },
       'fixture-wait',
     ], (raw) => {
-      if ((raw.match(/"type":"image_url"/gu) ?? []).length === 2) controller.abort(new Error('stop Logo standard review'))
+      if ((raw.match(/"type":"image_url"/gu) ?? []).length === 3) controller.abort(new Error('stop Logo standard review'))
     })
     try {
       const configuration = await approvedOptions(model.url, io)
@@ -2068,11 +2968,55 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     try {
       const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 900, tileHeight: 900 },
         logoComparison: { settings, references: [], sizeToleranceRatio: 0.05, claimPaddingPixels: 8 } })
-      expect(result.findings.some(item => item.ruleId === 'logo-consistency')).toBe(false)
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([
-        { status: 'unchecked', evidence: { assetId: 'image' } },
-      ])
-      expect(result.retryable).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
+      expect(model.requests).toHaveLength(2)
+    } finally { await model.close() }
+  })
+
+  it.each([false, true])('does not rename a verified whole-Logo observation as an extra symbol with independent outside evidence=%s', async (independentOutside) => {
+    const io = memoryIo()
+    const reference = await readFile(new URL('./fixtures/logo/reference.png', import.meta.url))
+    const refined = { x: 64, y: 74, width: 177, height: 209 }
+    const source = { x: 62, y: 62, width: independentOutside ? 250 : 180, height: independentOutside ? 230 : 215 }
+    const outside = { x: 260, y: 180, width: 20, height: 20 }
+    const quote = '左上角红色购物袋形标识，白色文字为“MINISO”，其下有一张白色小脸图形'
+    const outsideQuote = '购物袋旁额外的独立笑脸与MINISO字样连用'
+    const logo = await sharp(reference).resize(refined.width, refined.height).png().toBuffer()
+    const smile = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="9" fill="white" stroke="black"/><circle cx="7" cy="7" r="1"/><circle cx="13" cy="7" r="1"/><path d="M5 11 Q10 17 15 11" fill="none" stroke="black"/></svg>')
+    const bytes = await sharp({ create: { width: 320, height: 320, channels: 3, background: 'white' } }).composite([
+      { input: logo, left: refined.x, top: refined.y },
+      ...(independentOutside ? [{ input: smile, left: outside.x, top: outside.y }] : []),
+    ]).png().toBuffer()
+    const file = await io.saveFile(bytes, 'sku.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [
+      { id: 'image' as ComplianceAssetId, relativePath: 'sku/3.png', part: 'sku', kind: 'image', file, width: 320, height: 320 },
+    ] }
+    const model = await modelFixture([{ text: '', observations: [
+      { kind: 'logo', scope: 'product', description: quote, box: source },
+      ...(independentOutside ? [{ kind: 'layout', scope: 'product', description: outsideQuote, box: outside }] : []),
+    ] }, { findings: [
+      { ...finding('logo-consistency', quote, 'suspected'), assetId: 'image',
+        summary: 'SKU图Logo下多出独立笑脸图案', logoCheck: { kind: 'extra-symbol', box: source } },
+      ...(independentOutside ? [{ ...finding('logo-consistency', outsideQuote, 'suspected'), assetId: 'image', box: outside,
+        summary: '独立笑脸与MINISO连用', logoCheck: { kind: 'extra-symbol', box: outside } }] : []),
+    ] }])
+    try {
+      const inputs: ComplianceModelInput[] = []
+      const configuration = await approvedOptions(model.url, io)
+      const result = await inspectProduct(product, { ...configuration, beforeModel: async (input) => { inputs.push(input) } })
+      const assessment = inputs.find(input => input.phase === 'assess')
+      const submitted = JSON.parse(assessment?.userText ?? '{}') as { assets: Array<{ logoVerification: Array<{ box: typeof refined }> }> }
+      const matched = submitted.assets[0]?.logoVerification[0]?.box
+      expect(matched).toBeDefined()
+      // The source observation extends above the matched pixels, as in the recorded SKU image.
+      expect(matched?.y).toBeGreaterThan(source.y)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toHaveLength(independentOutside ? 1 : 0)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toMatchObject(independentOutside
+        ? [{ status: 'suspected', evidence: { quote: outsideQuote, box: outside } }] : [])
+      expect(result.findings.some(item => item.evidence.quote === quote)).toBe(false)
+      expect(result.retryable).toBe(false)
       expect(model.requests).toHaveLength(2)
     } finally { await model.close() }
   })
@@ -2103,32 +3047,31 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     const model = await modelFixture([{ text: 'SOU', observations: [
       { kind: 'brand', scope: 'product', description: quote, box: shifted },
       { kind: 'text', scope: 'product', description: 'SOU', box: outside },
-    ] }, { findings: [{ ...finding('typo', quote, 'suspected'), assetId: 'image', box: shifted, summary: '旁侧字母疑似拼写有误' }] },
-    { status: 'clear', text: 'SOU' },
+    ] }, { findings: [{ ...finding('typo', quote, 'suspected'), typoCheck: { text: 'SOU', correction: 'SO' }, assetId: 'image', box: shifted, summary: '旁侧字母疑似拼写有误' }] },
+    { status: 'confirmed', text: 'SOU', correction: 'SO' },
     ])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([
         { status: 'suspected', evidence: { assetId: 'image', quote: 'SOU' } },
       ])
-      expect(result.findings.filter(item => item.ruleId === 'source-coverage')).toMatchObject([
-        { status: 'unchecked', evidence: { assetId: 'image' } },
-      ])
-      expect(result.retryable).toBe(true)
+      expect(result.findings.filter(item => item.ruleId === 'logo-consistency')).toEqual([])
+      expect(result.findings.some(item => item.ruleId === 'source-coverage')).toBe(false)
+      expect(result.retryable).toBe(false)
       expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
   })
 
-  it('does not extend a matched Logo exemption to outside text in a broad parent observation', async () => {
+  it.each([true, false])('does not extend a matched Logo exemption to outside text in a broad parent observation with separate text=%s', async (separateText) => {
     const { io, product } = await approvedMainProduct()
     const broad = { x: 30, y: 35, width: 140, height: 125 }
     const outside = { x: 150, y: 90, width: 16, height: 16 }
     const quote = 'MINISO购物袋，右侧文字“SOU”'
     const model = await modelFixture([{ text: 'SOU', observations: [
       { kind: 'brand', scope: 'product', description: quote, box: broad },
-      { kind: 'text', scope: 'product', description: 'SOU', box: outside },
-    ] }, { findings: [{ ...finding('typo', quote, 'suspected'), assetId: 'image', box: broad, textQuote: 'SOU',
-      summary: '旁侧字母疑似拼写有误' }] }, { status: 'clear', text: 'SOU' }])
+      ...(separateText ? [{ kind: 'text', scope: 'product', description: 'SOU', box: outside }] : []),
+    ] }, { findings: [{ ...finding('typo', quote, 'suspected'), typoCheck: { text: 'SOU', correction: 'SO' }, assetId: 'image', box: broad, textQuote: 'SOU',
+      summary: '旁侧字母疑似拼写有误' }] }, { status: 'confirmed', text: 'SOU', correction: 'SO' }])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'typo')).toMatchObject([
@@ -2139,21 +3082,55 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     } finally { await model.close() }
   })
 
+  it('does not create a spelling task without a unique cited region', async () => {
+    const { io, product } = await approvedMainProduct()
+    const source = { x: 34, y: 15, width: 104, height: 130 }
+    const outside = { x: 180, y: 55, width: 80, height: 30 }
+    const model = await modelFixture([{ text: '', observations: [
+      { kind: 'logo', scope: 'product', description: '左上角红色购物袋Logo，文字MINI SOU', box: source },
+      { kind: 'brand', scope: 'product', description: '右侧字样SOU', box: outside },
+    ] }, { findings: [{ ...finding('typo', 'SOU', 'suspected'), typoCheck: { text: 'SOU', correction: 'SO' }, assetId: 'image', summary: '右侧文字疑似拼写错误' }] },
+    { status: 'confirmed', text: 'SOU', correction: 'SO' }])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings.filter(item => item.ruleId === 'typo')).toEqual([])
+      expect(result.retryable).toBe(false)
+    } finally { await model.close() }
+  })
+
   it.each([
     { kind: 'brand', box: { x: 80, y: 50, width: 100, height: 100 } },
     { kind: 'logo', box: cases[0].box },
-  ])('keeps Japanese words in a mixed $kind observation alongside an approved Logo', async ({ kind, box }) => {
+  ])('keeps independently recorded Japanese beside a mixed $kind Logo observation', async ({ kind, box }) => {
     const { io, product } = await approvedMainProduct()
-    const quote = 'MINISO购物袋，旁侧文字“ソフト”'
+    const quote = 'ソフト'
+    const outside = { x: 200, y: 50, width: 80, height: 30 }
     const model = await modelFixture([{ text: 'ソフト', observations: [
-      { kind, scope: 'product', description: quote, box },
-    ] }, { findings: [] }])
+      { kind, scope: 'product', description: 'MINISO购物袋，旁侧文字“ソフト”', box },
+      { kind: 'text', scope: 'product', description: quote, box: outside },
+    ] }, { findings: [] }, { status: 'confirmed', text: quote }])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([
-        { status: 'issue', evidence: { assetId: 'image', quote, box } },
+        { status: 'issue', evidence: { assetId: 'image', quote, box: outside } },
       ])
-      expect(model.requests).toHaveLength(2)
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+
+  it('keeps independent Japanese text beside a wide Logo observation', async () => {
+    const { io, product } = await approvedMainProduct()
+    const quote = 'ソフト'
+    const outside = { x: 200, y: 50, width: 80, height: 30 }
+    const box = { x: 30, y: 35, width: 140, height: 125 }
+    const model = await modelFixture([{ text: 'MINISO ソフト', observations: [
+      { kind: 'brand', scope: 'product', description: '红色购物袋Logo及文字“MINISO ソフト”', box },
+      { kind: 'text', scope: 'product', description: quote, box: outside },
+    ] }, { findings: [] }, { status: 'confirmed', text: quote }])
+    try {
+      const result = await inspectProduct(product, await approvedOptions(model.url, io))
+      expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([{ status: 'issue', evidence: { quote, box: outside } }])
+      expect(model.requests).toHaveLength(3)
     } finally { await model.close() }
   })
 
@@ -2195,13 +3172,86 @@ describe('approved Logo regions', { timeout: 30_000 }, () => {
     const model = await modelFixture([{ text: 'ソフト', observations: [
       { kind: source.kind, scope: 'product', description: source.description, box: source.box },
       { kind: 'text', scope: 'product', description: 'ソフト', box: outside },
-    ] }, { findings: [] }])
+    ] }, { findings: [] }, { status: 'confirmed', text: 'ソフト' }])
     try {
       const result = await inspectProduct(product, await approvedOptions(model.url, io))
       expect(result.findings.filter(item => item.ruleId === 'japanese')).toMatchObject([
         { status: 'issue', evidence: { assetId: 'image', quote: 'ソフト', box: outside } },
       ])
+      expect(model.requests).toHaveLength(3)
+    } finally { await model.close() }
+  })
+})
+
+describe('standard wordmark measurements', { timeout: 30_000 }, () => {
+  const settings: LogoMatchSettings = {
+    sampleWidth: 128, colorTolerance: 0.16, maxForegroundColorDistance: 0.04, minPartHeightRatio: 0.5, pixelThreshold: 0.1,
+    maxDifferenceRatio: 0.025, localWindowSize: 16, maxLocalDifferenceRatio: 0.15, searchPaddingRatio: 0.5,
+    minSourceWidth: 32, maxAspectRatioError: 0.08, maxSearchPixels: 500_000, alignmentSearchPixels: 2, minRegionOverlapRatio: 0.6,
+  }
+  const standard = { width: 1440, height: 1440, box: { x: 55, y: 58, width: 317, height: 71 } }
+
+  async function wordmark(width: number, color: readonly [number, number, number]): Promise<Buffer> {
+    const { data, info } = await sharp(await readFile(new URL('./fixtures/logo/wordmark.png', import.meta.url)))
+      .resize({ width }).raw().toBuffer({ resolveWithObject: true })
+    for (let offset = 0; offset < data.length; offset += 4) data.set(color, offset)
+    return await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()
+  }
+
+  it.each([
+    { name: 'the standard 800×800 placement', left: 31, top: 32, width: 176, color: [226, 0, 26] as const, expected: [] },
+    { name: 'a moved Logo', left: 80, top: 60, width: 176, color: [226, 0, 26] as const,
+      expected: [{ ruleId: 'logo-presence-position', summary: /^Logo左上角在\(\d+, \d+\)，800×800主图的标准位置是\(31, 32\)$/u }] },
+    { name: 'an enlarged Logo', left: 31, top: 32, width: 240, color: [226, 0, 26] as const,
+      expected: [{ ruleId: 'logo-consistency', summary: /^Logo大小是\d+×\d+像素，800×800主图的标准是176×39像素$/u }] },
+    { name: 'an off-standard red', left: 31, top: 32, width: 176, color: [241, 37, 53] as const,
+      expected: [{ ruleId: 'logo-consistency', summary: /^Logo颜色是RGB\(24\d,3\d,5\d\)，标准色是RGB\(226,0,26\)$/u }] },
+  ])('measures $name on a main image scaled from the 1440×1440 standard', async ({ left, top, width, color, expected }) => {
+    const io = memoryIo()
+    const image = await sharp({ create: { width: 800, height: 800, channels: 3, background: '#ffffff' } })
+      .composite([{ input: await wordmark(width, color), left, top }]).jpeg({ quality: 90 }).toBuffer()
+    const file = await io.saveFile(image, 'main.jpg')
+    const product: ComplianceProduct = { ...textProduct(), assets: [
+      { id: 'image' as ComplianceAssetId, relativePath: 'main/1.jpg', part: 'main', kind: 'image', file, width: 800, height: 800 },
+    ] }
+    const referenceFile = await io.saveFile(await wordmark(317, [226, 0, 26]), 'wordmark.png')
+    const template = await prepareLogoReference('miniso-wordmark', await wordmark(317, [226, 0, 26]), settings, limits.maxImagePixels)
+    const box = { x: left - 4, y: top - 4, width: width + 8, height: Math.round(width * 71 / 317) + 8 }
+    const model = await modelFixture([
+      { text: 'MINISO', observations: [{ kind: 'logo', scope: 'product', description: '左上角红色MINISO字母标', box }] },
+      { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 900, tileHeight: 900 },
+        logoComparison: { settings, references: [{ file: referenceFile, template }], sizeToleranceRatio: 0.05, claimPaddingPixels: 8,
+          placements: [standard], placementTolerancePixels: 4 } })
+      const matchers = expected.map((item): { ruleId: string; summary: unknown } => ({
+        ruleId: item.ruleId, summary: expect.stringMatching(item.summary) }))
+      expect(result.findings.map(item => ({ ruleId: item.ruleId, summary: item.summary }))).toEqual(matchers)
+      expect(result.findings.every(item => item.status === 'issue' && item.evidence.assetId === 'image')).toBe(true)
       expect(model.requests).toHaveLength(2)
+    } finally { await model.close() }
+  })
+
+  it('leaves the size and position of a main image whose aspect ratio has no standard to the model', async () => {
+    const io = memoryIo()
+    const image = await sharp({ create: { width: 800, height: 500, channels: 3, background: '#ffffff' } })
+      .composite([{ input: await wordmark(240, [226, 0, 26]), left: 80, top: 60 }]).png().toBuffer()
+    const file = await io.saveFile(image, 'main.png')
+    const product: ComplianceProduct = { ...textProduct(), assets: [
+      { id: 'image' as ComplianceAssetId, relativePath: 'main/1.png', part: 'main', kind: 'image', file, width: 800, height: 500 },
+    ] }
+    const template = await prepareLogoReference('miniso-wordmark', await wordmark(317, [226, 0, 26]), settings, limits.maxImagePixels)
+    const model = await modelFixture([
+      { text: 'MINISO', observations: [{ kind: 'logo', scope: 'product', description: '左上角红色MINISO字母标',
+        box: { x: 76, y: 56, width: 248, height: 62 } }] },
+      { findings: [] },
+    ])
+    try {
+      const result = await inspectProduct(product, { ...options(model.url, io), limits: { ...limits, tileWidth: 900, tileHeight: 900 },
+        logoComparison: { settings, references: [{ file: await io.saveFile(await wordmark(317, [226, 0, 26]), 'wordmark.png'), template }],
+          sizeToleranceRatio: 0.05, claimPaddingPixels: 8, placements: [standard], placementTolerancePixels: 4 } })
+      expect(result.findings).toEqual([])
     } finally { await model.close() }
   })
 })

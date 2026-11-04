@@ -2,7 +2,7 @@
 
 English | [中文](media.zh.md)
 
-The optional [product inspection service](../../packages/media/product-compliance/README.md) owns `ComplianceSource`, `ComplianceStartRequest`, `ComplianceReport` and the Agent-scoped `ctx.productCompliance` methods. A direct request's optional `userText` records its original text and resolved attachments as a user message without starting a chat turn; omitting it creates no extra message. Explicit material groups assign original upload paths and copy to individual products. Reports retain recognition results for targeted retries and distinguish recoverable failures from unavailable or unsupported material; inspection excludes store headers and platform controls. It snapshots selected material, records external inspection inputs and publishes replayable report summaries; completion never injects a model notice or wakes chat. Its [tools](../../packages/media/tool-product-compliance/README.md) submit checks and read saved findings; its [Web entry](../../packages/media/ui-product-compliance/README.md) owns grouping, evidence and manual login controls. Login frames and input are transient and do not enter Session history. The checklist answers in the saved report are decided in an [Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.md).
+The optional [product inspection service](../../packages/media/product-compliance/README.md) owns `ComplianceSource`, `ComplianceStartRequest`, `ComplianceReport` and the Agent-scoped `ctx.productCompliance` methods. A direct request's optional `userText` records its original text and resolved attachments as a user message without starting a chat turn; omitting it creates no extra message. Explicit material groups assign original upload paths and copy to individual products. A `report` source starts a separate inspection from an owned report, preserving original local materials and grouping while collecting linked products again. Material coverage includes submitted sections; links require complete listing sections. New matched reference records retain `ComplianceProduct.masterRecord.sizeDefaultUnit` for unitless workbook dimensions; its absence in an older report remains unknown. Reports retain recognition results for targeted retries and distinguish recoverable failures from unavailable or unsupported material; inspection excludes store headers and platform controls. It snapshots selected material, records external inspection inputs and publishes replayable report summaries; completion never injects a model notice or wakes chat. Its [tools](../../packages/media/tool-product-compliance/README.md) submit checks and read saved findings; its [Web entry](../../packages/media/ui-product-compliance/README.md) owns grouping, evidence and manual login controls. Login frames and input are transient and do not enter Session history. The checklist answers in the saved report are decided in an [Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.md).
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
@@ -406,11 +406,11 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('browse') async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory>
 
 /**
- * Resolve upload authority and show the exact product grouping without invoking a model.
+ * Resolve selected materials or an owned report without invoking a model.
  * @param agent - receiving Agent.
  * @param request - selected source and operator-confirmed section overrides.
  * @param signal - caller cancellation.
- * @returns normalized products with explicit uninspected files.
+ * @returns uninspected products retaining material paths and grouping; saved links require fresh collection.
  */
 @Remote('prepare') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>
 

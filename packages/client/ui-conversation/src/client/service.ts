@@ -22,7 +22,7 @@ import type { FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant, ImageM
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
+  ComposerAttachment, ComposerDraftOptions, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
 } from './contract/slots.ts'
 import type { AttachmentPresentationRegistry } from './contract/attachment-presentation.ts'
 import { ComposerAttachmentPresentationRegistry } from './contract/attachment-presentation.ts'
@@ -103,10 +103,10 @@ export interface IConversation {
    * Create runtime-only draft attachments for one Session.
    * @param sessionId - target Agent-scope identity.
    * @param files - browser files to register.
-   * @param uploadImages - whether image drafts upload when added; defaults to true.
+   * @param options - upload timing and whether originals use file drafts.
    * @returns descriptors in file order.
    */
-  createDrafts(sessionId: SessionId, files: readonly File[], uploadImages?: boolean): readonly ComposerAttachment[]
+  createDrafts(sessionId: SessionId, files: readonly File[], options?: ComposerDraftOptions): readonly ComposerAttachment[]
   /**
    * Resolve ordered input-state ids to the runtime-owned draft attachments.
    * @param ids - draft attachment ids.
@@ -116,9 +116,10 @@ export interface IConversation {
   /**
    * Serialize ordered draft attachments without sending or releasing them.
    * @param attachmentIds - ordered draft-local attachment ids.
+   * @param signal - cancellation for manually uploaded originals.
    * @returns command-submit payloads in id order.
    */
-  serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
+  serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[], signal?: AbortSignal): Promise<DraftAttachmentSerializationResult>
   /**
    * Release one browser-owned draft attachment and its temporary resources.
    * @param id - draft attachment id.
@@ -302,6 +303,7 @@ export class ConversationController extends Service implements IConversation {
   /** Live upload state per draft that uploads when added: every file draft and every uploaded image draft. */
   readonly fileUploads: SnapshotStore<Record<string, DraftFileUpload>> = createSnapshotStore<Record<string, DraftFileUpload>>({})
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
+  private readonly manualDraftSessions = new Map<DraftAttachmentId, SessionId>()
   private readonly fileUploadOperations = new Map<DraftAttachmentId, {
     readonly controller: AbortController
     readonly done: Promise<void>
@@ -350,6 +352,7 @@ export class ConversationController extends Service implements IConversation {
         if (attachment.kind === 'image') revokePreview(attachment.previewUrl)
       }
       this.draftAttachments.clear()
+      this.manualDraftSessions.clear()
       this.fileUploads.set({})
     }, 'conversation draft attachments')
   }
@@ -416,6 +419,7 @@ export class ConversationController extends Service implements IConversation {
     if (attachments.length !== attachmentIds.length) {
       throw new Error('conversation.sendSession: one or more draft attachments are no longer available')
     }
+    await this.prepareManualUploads(attachments, signal)
     const uploads = this.fileUploads.getSnapshot()
     const uploadFor = (attachment: ComposerAttachment): Extract<DraftFileUpload, { status: 'ready' }> => {
       const upload = uploads[attachment.id]
@@ -508,33 +512,34 @@ export class ConversationController extends Service implements IConversation {
 
   /**
    * Create runtime-only draft attachments. Files whose browser MIME is an
-   * accepted image type become image drafts with an object URL preview; every
-   * other file becomes a file draft. A file draft's background upload starts
-   * immediately, and so does an image draft's when `uploadImages` is set; the
-   * upload remains owned by this service across Session navigation until
-   * completion or explicit removal. An image draft without an upload sends its
-   * bytes with the prompt.
+   * accepted image type become image drafts with an object URL preview unless
+   * file classification is requested. Manual originals stay local until
+   * serialization; other files upload immediately, while inline images travel
+   * with the prompt. Uploads remain service-owned across Session navigation.
    * @param sessionId - target Agent-scope identity.
    * @param files - browser files to register.
-   * @param uploadImages - whether the Session accepts image uploads; a subagent continuation does not.
+   * @param options - upload timing and original-file classification.
    * @returns ordered draft descriptors.
    */
-  createDrafts(sessionId: SessionId, files: readonly File[], uploadImages = true): readonly ComposerAttachment[] {
+  createDrafts(sessionId: SessionId, files: readonly File[], options: ComposerDraftOptions = {}): readonly ComposerAttachment[] {
+    const upload = options.upload ?? 'immediate'
     return files.map((file) => {
-      if (isImageMediaType(file.type)) {
+      if (options.kind !== 'file' && upload !== 'manual' && isImageMediaType(file.type)) {
         const attachment = browserDraftAttachment(file)
         this.draftAttachments.set(attachment.id, attachment)
         probeDimensions(attachment)
-        if (uploadImages) this.beginFileUpload(sessionId, attachment)
+        if (upload === 'immediate') this.beginFileUpload(sessionId, attachment)
         return attachment
       }
       const attachment: ComposerFileAttachment = {
         kind: 'file',
         id: randomUUID() as DraftAttachmentId,
         file,
+        ...(upload === 'manual' ? { uploadPolicy: 'manual' as const } : {}),
       }
       this.draftAttachments.set(attachment.id, attachment)
-      this.beginFileUpload(sessionId, attachment)
+      if (upload === 'manual') this.manualDraftSessions.set(attachment.id, sessionId)
+      else this.beginFileUpload(sessionId, attachment)
       return attachment
     })
   }
@@ -561,6 +566,13 @@ export class ConversationController extends Service implements IConversation {
     for (const id of ids) {
       const attachment = this.draftAttachments.get(id)
       if (attachment === undefined) continue
+      if (attachment.kind === 'file' && attachment.uploadPolicy === 'manual') {
+        if (this.manualDraftSessions.get(id) !== sessionId) {
+          this.dropUpload(id)
+          this.manualDraftSessions.set(id, sessionId)
+        }
+        continue
+      }
       if (attachment.kind === 'image' && !uploadImages) this.dropUpload(id)
       else this.beginFileUpload(sessionId, attachment)
     }
@@ -632,6 +644,40 @@ export class ConversationController extends Service implements IConversation {
     this.pumpFileUploads()
   }
 
+  /** Stage manual originals once; this call's cancellation stops the joined transfers. */
+  private async prepareManualUploads(attachments: readonly ComposerAttachment[], signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
+    const operations: Array<{ readonly id: DraftAttachmentId; readonly controller: AbortController; readonly done: Promise<void> }> = []
+    for (const attachment of attachments) {
+      if (attachment.kind !== 'file' || attachment.uploadPolicy !== 'manual') continue
+      const upload = this.fileUploads.getSnapshot()[attachment.id]
+      if (upload?.status === 'ready' || (upload?.status === 'error' && upload.reason !== undefined)) continue
+      let operation = this.fileUploadOperations.get(attachment.id)
+      if (operation === undefined || operation.controller.signal.aborted) {
+        const sessionId = this.manualDraftSessions.get(attachment.id)
+        if (sessionId === undefined) throw new Error('conversation: manual draft is no longer available')
+        this.beginFileUpload(sessionId, attachment)
+        operation = this.fileUploadOperations.get(attachment.id)
+      }
+      if (operation !== undefined) operations.push({ id: attachment.id, ...operation })
+    }
+    if (operations.length === 0) return
+    const aborted = Promise.withResolvers<never>()
+    const onAbort = (): void => {
+      for (const operation of operations) {
+        if (this.fileUploadOperations.get(operation.id)?.controller === operation.controller) this.dropUpload(operation.id)
+      }
+      aborted.reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      await Promise.race([Promise.all(operations.map(operation => operation.done)), aborted.promise])
+      signal?.throwIfAborted()
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
   /** Start queued upload Workers until the configured concurrency is occupied. */
   private pumpFileUploads(): void {
     while (this.activeFileUploads < this.maxConcurrentFileUploads) {
@@ -664,17 +710,21 @@ export class ConversationController extends Service implements IConversation {
    * Serialize ordered draft attachments to command-submit wire payloads without
    * sending or releasing them. Images are encoded even when an upload already
    * stored them, because commands accept only file receipts; generic files cite
-   * receipts from their completed background uploads and never reread browser bytes.
+   * receipts from completed uploads. Manual originals start here and completed
+   * receipts remain available when a submission is retried.
    * @param attachmentIds - ordered draft-local attachment ids.
+   * @param signal - cancels manual transfers while retaining drafts and completed receipts.
    * @returns wire payloads in id order.
    */
   async serializeDraftAttachments(
     attachmentIds: readonly DraftAttachmentId[],
+    signal?: AbortSignal,
   ): Promise<DraftAttachmentSerializationResult> {
     const attachments = this.resolveDraftAttachments(attachmentIds)
     if (attachments.length !== attachmentIds.length) {
       throw new Error('conversation.serializeDraftAttachments: one or more draft attachments are no longer available')
     }
+    await this.prepareManualUploads(attachments, signal)
     const uploads = this.fileUploads.getSnapshot()
     return {
       attachments: await Promise.all(attachments.map(async (attachment) => {
@@ -696,6 +746,7 @@ export class ConversationController extends Service implements IConversation {
     const attachment = this.draftAttachments.get(id)
     if (attachment === undefined) return
     this.draftAttachments.delete(id)
+    this.manualDraftSessions.delete(id)
     if (attachment.kind === 'image') revokePreview(attachment.previewUrl)
     // The stored Host object stays durable; only the draft's upload state ends.
     this.dropUpload(id)

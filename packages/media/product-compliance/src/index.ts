@@ -12,11 +12,14 @@ import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { Session } from '@deepseek-ai/dsh-session'
+import { SessionTitleProviderId } from '@deepseek-ai/dsh-session-title'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 import { createConcurrencyLimit, mapConcurrent } from './concurrency.ts'
-import { uncheckedSectionCount } from './coverage.ts'
+import { uncheckedMaterialCount, uncheckedSectionCount } from './coverage.ts'
+import { complianceFindingCopy, complianceProductConclusion } from './presentation-zh.ts'
+import { isCurrentComplianceFinding } from './presentation.ts'
 import { Config, validateConfig } from './config.ts'
 import { loadLogoStandards } from './logo-standards.ts'
 import { readMasterWorkbook, type MasterWorkbookSnapshot } from './master-workbook.ts'
@@ -36,6 +39,7 @@ import type {
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
   ComplianceProductId, CompliancePublished, CompliancePublishedFinding, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
   ComplianceReportRequest, ComplianceResumeRequest, ComplianceStarted, ComplianceStartRequest, ComplianceMaterialGroup,
+  ComplianceSubmittedFolder,
 } from './types.ts'
 
 export { Config } from './config.ts'
@@ -89,8 +93,9 @@ const masterSelectRequest = masterRequest.extend({
 }).strict()
 const controlRequest = reportRequest.extend({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
 const loginRequest = z.object({ controlId: z.string().min(1).transform(value => value as ComplianceControlId) }).strict()
-function masterVersion(snapshot: MasterWorkbookSnapshot): string {
-  return createHash('sha256').update(JSON.stringify(snapshot.rows)).digest('hex')
+function masterVersion(snapshot: MasterWorkbookSnapshot, settings: Pick<Config, 'masterSheetName' | 'masterSizeDefaultUnit'>): string {
+  return createHash('sha256').update(JSON.stringify({ sheet: settings.masterSheetName,
+    rows: snapshot.rows, sizeDefaultUnit: settings.masterSizeDefaultUnit })).digest('hex')
 }
 
 /** Business rules whose placeholder needs internal records the inspection never has. */
@@ -102,18 +107,15 @@ const RECORD_ONLY_RULES = new Set(['price-floor', 'approval-status', 'parameter-
  * @returns stable report identity and visible counts.
  */
 export function summarizeComplianceReport(report: ComplianceReport): CompliancePublished {
-  const findings = report.products.flatMap(product => product.findings)
+  const findings = report.products.flatMap(product => product.findings.filter(isCurrentComplianceFinding))
   const items = report.products.map(product => ({
     productId: product.id, name: product.name, state: product.state,
-    ...findingCounts(product.findings),
-    unchecked: Math.max(product.findings.filter(finding => finding.status === 'unchecked').length,
-      uncheckedSectionCount(product),
-      product.assets.filter(asset => asset.kind === 'unsupported' || asset.unavailableReason !== undefined
-        || asset.kind === 'image' && (asset.file === undefined || asset.width === undefined || asset.height === undefined)
-        || asset.kind === 'text' && (asset.texts?.length ?? 0) === 0).length),
+    ...findingCounts(product.findings.filter(isCurrentComplianceFinding)),
+    unchecked: Math.max(product.findings.filter(finding => isCurrentComplianceFinding(finding) && finding.status === 'unchecked').length,
+      uncheckedSectionCount(product), uncheckedMaterialCount(product)),
     retryable: retryableProduct(product),
     ...(product.error === undefined ? {} : { reason: product.error }),
-    highlights: highlights(product.findings),
+    highlights: highlights(product.findings.filter(isCurrentComplianceFinding)),
   }))
   const failed = report.products.filter(product => product.state === 'failed' || product.state === 'awaiting-user')
   const reason = failed.find(product => product.error !== undefined)?.error ?? report.error
@@ -137,6 +139,11 @@ function retryableProduct(product: ComplianceProduct): boolean {
     : product.assets.some(asset => asset.id === finding.evidence.assetId && asset.kind === 'image' && asset.file !== undefined && asset.unavailableReason === undefined)))
 }
 
+function inspectionTitle(name: string, count: number): string {
+  const code = name.match(/(?<!\d)62\d{6}(?!\d)/u)?.[0]
+  return `检测 · ${code ?? name}${count > 1 ? ` 等 ${count} 个商品` : ''}`
+}
+
 function isConfirmation(finding: ComplianceProduct['findings'][number]): boolean {
   return (finding.status === 'suspected' || finding.status === 'needs-evidence')
     && !(RECORD_ONLY_RULES.has(finding.ruleId) && finding.evidence.quote === '')
@@ -153,21 +160,21 @@ const CARD_HIGHLIGHTS = 3
 function highlights(findings: ComplianceProduct['findings']): CompliancePublishedFinding[] {
   const fixes = findings.filter(finding => finding.status === 'issue')
   return [...fixes, ...findings.filter(isConfirmation)].slice(0, CARD_HIGHLIGHTS).map(finding => ({
-    findingId: finding.id, ruleId: finding.ruleId, kind: finding.status === 'issue' ? 'fix' : 'confirm', summary: finding.summary,
+    findingId: finding.id, ruleId: finding.ruleId, kind: finding.status === 'issue' ? 'fix' : 'confirm', summary: complianceFindingCopy(finding).summary,
   }))
 }
 
 function completionSummary(report: ComplianceReport): string {
   return report.products.map((product) => {
     const counts = new Map<string, number>()
-    for (const finding of product.findings) {
+    for (const finding of product.findings.filter(isCurrentComplianceFinding)) {
       if (finding.status !== 'issue' && !isConfirmation(finding)) continue
       counts.set(finding.ruleId, (counts.get(finding.ruleId) ?? 0) + 1)
     }
     const rules = [...counts].sort((left, right) => right[1] - left[1]).slice(0, 3)
       .map(([ruleId, count]) => `${COMPLIANCE_RULES.find(rule => rule.id === ruleId)?.label ?? ruleId} ${count}处`)
-    const { issues, confirm } = findingCounts(product.findings)
-    return `${product.name}：${issues}处要改、${confirm}处需确认${rules.length === 0 ? '' : `（${rules.join('、')}）`}${product.error === undefined ? '' : `；未完成：${product.error}`}`
+    const result = complianceProductConclusion(product, report.rulesVersion)
+    return `${product.name}：${result}${rules.length === 0 ? '' : `（${rules.join('、')}）`}${product.error === undefined ? '' : `；未完成：${product.error}`}`
   }).join('\n')
 }
 
@@ -181,12 +188,12 @@ export function complianceFailureReason(error: unknown): string {
   if (error instanceof PinduoduoCollectorError) {
     return {
       'invalid-url': '这不是拼多多商家后台的商品链接，请检查链接',
-      'preview-login': '拼多多商家后台或右侧预览仍是登录页。预览旁有「刷新」时会先点它；请在服务机浏览器登录后再试',
+      'preview-login': '请先在服务机浏览器登录拼多多，再重试',
       'preview-missing': '没有找到商品详情右侧的手机预览，请确认打开的是商品详情页',
       'browser-operation': '拼多多预览读取失败，请重试',
       'download-limit': '预览图片超过下载上限，请联系管理员调高限制',
       'blocked-network': '预览跳转到了不允许访问的网站，无法检测',
-      timeout: '拼多多预览采集超时，详情未检测，请重试或联系管理员检查采集时限',
+      timeout: '商品预览读取超时，详情还未检查，请重试',
     }[error.code]
   }
   if (error instanceof TaobaoCollectorError) {
@@ -194,18 +201,18 @@ export function complianceFailureReason(error: unknown): string {
       'invalid-url': '这不是淘宝或天猫的商品链接，请检查链接',
       'blocked-network': '商品页面跳转到了不允许访问的网站，无法检测',
       'download-limit': '商品页面内容超过下载上限，请联系管理员调高限制',
-      'browser-unavailable': '连不上服务机上的检测浏览器（淘宝和拼多多共用这台），请联系管理员启动它',
-      'browser-proxy': '检测浏览器未连接安全隧道，请联系管理员检查隧道和 Chrome 代理配置',
-      'browser-busy': '检测浏览器正在被其他人使用（登录或检测中），请稍后重试',
+      'browser-unavailable': '检测浏览器暂时无法连接，请联系管理员',
+      'browser-proxy': '检测浏览器的连接设置不完整，请联系管理员',
+      'browser-busy': '检测浏览器正忙，请稍后重试',
       'control-expired': '登录窗口已过期，请重新打开',
       'invalid-input': '浏览器操作无效，请重试',
-      'browser-operation': '打开商品页面失败，可能是网络问题或淘宝页面改版，请重试',
+      'browser-operation': '没能打开商品页面，请重试',
       'collector-closed': '检测服务正在重启，请稍后重试',
       timeout: '商品页面加载超时，请重试',
     }[error.code]
   }
   if (error instanceof ComplianceSourceError) return '素材读取失败，请检查共享盘连接后重试'
-  return '检测过程出错，请重试；多次失败请联系管理员查看日志'
+  return '检测出错，请重试；多次失败请联系管理员'
 }
 
 /** Shared business service for direct Web interactions and model-facing tools. */
@@ -299,11 +306,11 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Resolve upload authority and show the exact product grouping without invoking a model.
+   * Resolve selected materials or an owned report without invoking a model.
    * @param agent - receiving Agent.
    * @param request - selected source and operator-confirmed section overrides.
    * @param signal - caller cancellation.
-   * @returns normalized products with explicit uninspected files.
+   * @returns uninspected products retaining material paths and grouping; saved links require fresh collection.
    */
   @Remote('prepare')
   async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }> {
@@ -326,6 +333,29 @@ export class ProductCompliance extends TypertRemoteService {
       return { products: urls.map((url, index) => ({
         id: `product-${index + 1}` as ComplianceProductId, name: `商品 ${index + 1}`, sourceUrl: url,
         state: 'queued', assets: [], findings: [], coverage: [],
+      })) }
+    }
+    if (source.kind === 'report') {
+      const report = await this.ownedReport(agent, source.reportId)
+      if (report.state === 'running' || report.state === 'awaiting-user') {
+        throw invalid('Finish or cancel the current inspection before checking its report again')
+      }
+      if (report.products.length > limits.maxProducts) throw invalid('Too many products in the saved report')
+      const assets = report.products.flatMap(product => product.sourceUrl === undefined ? product.assets : [])
+      if (assets.length > limits.maxFiles) throw invalid('Too many saved material files')
+      if (assets.some(asset => (asset.file?.bytes ?? 0) > limits.maxFileBytes)
+        || assets.reduce((total, asset) => total + (asset.file?.bytes ?? 0), 0) > limits.maxTotalBytes) {
+        throw invalid('Saved material exceeds the configured byte limits')
+      }
+      if (report.products.reduce((total, product) => total + product.name.length, 0) > limits.maxTextCharacters
+        || assets.reduce((total, asset) => total + (asset.texts ?? [])
+          .reduce((sum, item) => sum + item.text.length, 0), 0) > limits.maxTextCharacters) {
+        throw invalid('Saved material exceeds the configured text limit')
+      }
+      return { products: report.products.map(product => ({
+        id: product.id, name: product.name, state: 'queued', findings: [],
+        ...(product.sourceUrl === undefined ? { assets: product.assets, coverage: product.coverage }
+          : { sourceUrl: product.sourceUrl, assets: [], coverage: [] }),
       })) }
     }
     let files: ComplianceMaterialFile[]
@@ -434,10 +464,11 @@ export class ProductCompliance extends TypertRemoteService {
       signal.throwIfAborted()
       let message: UserMessage | undefined
       if (parsed.userText !== undefined) {
-        const content = await this.submittedContent(agent, parsed.source, parsed.userText, products, signal)
+        const { content, folders } = await this.submittedContent(agent, { ...parsed, userText: parsed.userText }, products, signal)
         const principal = principalOf(this.ctx.invocation)
         message = createUserMessage({ content, source: {
           kind: 'user', toolFeature: 'product-compliance', ...(principal === undefined ? {} : { principal }),
+          ...(folders === undefined ? {} : { folders }),
         } })
       }
       const now = Date.now()
@@ -492,7 +523,7 @@ export class ProductCompliance extends TypertRemoteService {
     }
     const snapshot = await this.masterWorkbook(this.lifetime.signal)
     this.assertAgent(agent)
-    const version = masterVersion(snapshot)
+    const version = masterVersion(snapshot, this.settings)
     if (product.masterVersion !== undefined && product.masterVersion !== version) {
       throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
     }
@@ -523,14 +554,16 @@ export class ProductCompliance extends TypertRemoteService {
       }
       const snapshot = await this.masterWorkbook(this.lifetime.signal)
       this.assertAgent(agent)
-      const version = masterVersion(snapshot)
+      const version = masterVersion(snapshot, this.settings)
       if (version !== parsed.version || product.masterVersion !== undefined && product.masterVersion !== version) {
         throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
       }
       if (!snapshot.rows.some(item => item.row === parsed.row)) throw invalid('表格中没有所选商品，请重新选择')
-      const result = evaluateMasterProduct(product, snapshot, { selectedRow: parsed.row, sheetName: this.settings.masterSheetName })
+      const result = evaluateMasterProduct(product, snapshot, { selectedRow: parsed.row, sheetName: this.settings.masterSheetName,
+        sizeDefaultUnit: this.settings.masterSizeDefaultUnit })
       const updated: ComplianceProduct = { ...product, masterVersion: version, masterSelectedRow: parsed.row,
-        ...(result.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName, ...result.match.row } } : {}),
+        ...(result.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName,
+          ...result.match.row, sizeDefaultUnit: this.settings.masterSizeDefaultUnit } } : {}),
         findings: [...product.findings.filter(finding => !finding.ruleId.startsWith('master-')), ...result.findings] }
       await this.updateProduct(agent.session, report, index, updated)
     })
@@ -866,11 +899,13 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   private async submittedContent(
-    agent: Agent, source: ComplianceStartRequest['source'], text: string,
+    agent: Agent, request: ComplianceStartRequest & { readonly userText: string },
     products: readonly ComplianceProduct[], signal: AbortSignal,
-  ): Promise<AdmittedPromptContentPart[]> {
-    const content: AdmittedPromptContentPart[] = [{ type: 'text', text }]
-    if (source.kind !== 'materials') return content
+  ): Promise<{ content: AdmittedPromptContentPart[]; folders?: readonly ComplianceSubmittedFolder[] }> {
+    const { source, folderOrigins } = request
+    const content: AdmittedPromptContentPart[] = [{ type: 'text', text: request.userText }]
+    if (source.kind !== 'materials') return { content }
+    const submitted = new Map<string, { readonly contentIndex: number; readonly attachmentId: AttachmentId; readonly bytes: number }>()
     const assets = new Map(products.flatMap(product => product.assets).map(asset => [asset.relativePath, asset]))
     for (const upload of source.files) {
       signal.throwIfAborted()
@@ -886,13 +921,29 @@ export class ProductCompliance extends TypertRemoteService {
         catch (error) {
           if (!isImageAdmissionError(error)) throw error
           // Chat preview limits must not reject material accepted by inspection.
+          submitted.set(upload.relativePath, { contentIndex: content.length, attachmentId: file.attachmentId, bytes: file.bytes })
           content.push({ type: 'file', attachment: file })
           continue
         }
+        submitted.set(upload.relativePath, { contentIndex: content.length, attachmentId: attachment.attachmentId, bytes: file.bytes })
         content.push({ type: 'image', attachment })
-      } else content.push({ type: 'file', attachment: file })
+      } else {
+        submitted.set(upload.relativePath, { contentIndex: content.length, attachmentId: file.attachmentId, bytes: file.bytes })
+        content.push({ type: 'file', attachment: file })
+      }
     }
-    return content
+    if (folderOrigins === undefined) return { content }
+    const folders = folderOrigins.map((folder) => {
+      let bytes = 0
+      const materials = folder.paths.map((relativePath) => {
+        const material = submitted.get(relativePath)
+        if (material === undefined) throw invalid('A folder material is not present in the submitted message')
+        bytes += material.bytes
+        return { relativePath, contentIndex: material.contentIndex, attachmentId: material.attachmentId }
+      })
+      return { name: folder.name, bytes, materials }
+    })
+    return { content, folders }
   }
 
   private async sessionFiles(session: Session, ids: readonly AttachmentId[], signal: AbortSignal): Promise<ComplianceMaterialFile[]> {
@@ -1022,7 +1073,16 @@ export class ProductCompliance extends TypertRemoteService {
       throw error
     }
     this.active.set(report.id, { controller, done, jobId })
-    if (message !== undefined) agent.session.append('user/message', message, { surfaceOp: 'append' })
+    if (message !== undefined) {
+      agent.session.append('user/message', message, { surfaceOp: 'append' })
+      const first = report.products[0]
+      if (first !== undefined) {
+        const title = inspectionTitle(first.sourceUrl === undefined ? first.name : '商品', report.products.length)
+        const provider = first.sourceUrl === undefined ? 'product-compliance' : `product-compliance:${report.id}`
+        try { this.ctx.get('sessionTitle')?.suggestFirst(agent.session, title, SessionTitleProviderId(provider)) }
+        catch (error) { this.ctx.logger('productCompliance').warn('Session title update failed', error) }
+      }
+    }
     return { reportId: report.id, jobId }
   }
 
@@ -1056,7 +1116,7 @@ export class ProductCompliance extends TypertRemoteService {
         signal.throwIfAborted()
         this.ctx.logger('productCompliance').warn('Workbook checks are incomplete', describe(error))
       }
-      const referenceVersion = master === undefined ? undefined : masterVersion(master)
+      const referenceVersion = master === undefined ? undefined : masterVersion(master, this.settings)
       await mapConcurrent(report.products, this.settings.productConcurrency, signal, async (candidate, index) => {
         signal.throwIfAborted()
         this.assertAgent(agent)
@@ -1075,11 +1135,13 @@ export class ProductCompliance extends TypertRemoteService {
         const detectorOptions: ComplianceDetectorOptions = {
           io: this.io(), limits: this.settings.limits, signal, cache,
           logoComparison: { settings: this.settings.logoComparison, references: this.logoReferences,
-            sizeToleranceRatio: this.settings.logoSizeToleranceRatio, claimPaddingPixels: this.settings.logoClaimPaddingPixels },
+            sizeToleranceRatio: this.settings.logoSizeToleranceRatio, claimPaddingPixels: this.settings.logoClaimPaddingPixels,
+            placements: this.settings.logoPlacements, placementTolerancePixels: this.settings.logoPlacementTolerancePixels },
           imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
           model: { baseUrl: managed ? QIANWEN_BASE_URL : this.settings.visionBaseUrl, apiKey,
             model: managed ? report.model.slice('qianwen/'.length) : this.settings.visionModel,
-            timeoutMs: this.settings.visionTimeoutMs, maxTokens: this.settings.visionMaxTokens,
+            timeoutMs: this.settings.visionTimeoutMs, retries: this.settings.visionRetries, maxTokens: this.settings.visionMaxTokens,
+            temperature: this.settings.visionTemperature,
             ...(managed || this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
           beforeModel: async (input) => {
             signal.throwIfAborted()
@@ -1120,6 +1182,21 @@ export class ProductCompliance extends TypertRemoteService {
               await update(index, product)
               return
             }
+            if (index === 0 && collected.name.trim() !== '') {
+              const titles = this.ctx.get('sessionTitle')
+              const provider = SessionTitleProviderId(`product-compliance:${id}`)
+              const current = titles?.get(agent.session)
+              if (current?.source.kind === 'provider' && current.source.provider === provider) {
+                await update(index, product)
+              }
+              try {
+                const latest = titles?.get(agent.session)
+                if (current?.source.kind === 'provider' && current.source.provider === provider
+                  && latest?.source.kind === 'provider' && latest.source.provider === provider) {
+                  titles?.suggestFirst(agent.session, inspectionTitle(collected.name, report.products.length), provider)
+                }
+              } catch (error) { this.ctx.logger('productCompliance').warn('Session title update failed', error) }
+            }
           }
           const inspected = await inspectProduct(product, detectorOptions)
           const sameReference = candidate.masterVersion === undefined || referenceVersion === undefined
@@ -1127,13 +1204,15 @@ export class ProductCompliance extends TypertRemoteService {
           const snapshot = sameReference ? master : undefined
           const evaluation = evaluateMasterProduct(inspected, snapshot, {
             sheetName: this.settings.masterSheetName,
+            sizeDefaultUnit: this.settings.masterSizeDefaultUnit,
             ...(candidate.masterSelectedRow === undefined || !sameReference ? {} : { selectedRow: candidate.masterSelectedRow }),
           })
           const { masterRecord: previousMasterRecord, ...withoutMasterRecord } = inspected
           void previousMasterRecord
           const verified: ComplianceProduct = { ...withoutMasterRecord,
             ...(snapshot === undefined || referenceVersion === undefined ? {} : { masterVersion: referenceVersion }),
-            ...(evaluation.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName, ...evaluation.match.row } } : {}),
+            ...(evaluation.match?.status === 'matched' ? { masterRecord: { sheet: this.settings.masterSheetName,
+              ...evaluation.match.row, sizeDefaultUnit: this.settings.masterSizeDefaultUnit } } : {}),
             retryable: inspected.retryable === true || snapshot === undefined && sameReference,
             findings: [...inspected.findings.filter(finding => !finding.ruleId.startsWith('master-')), ...evaluation.findings.map(finding =>
               !sameReference && finding.ruleId === 'master-source'

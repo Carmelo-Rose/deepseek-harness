@@ -25,14 +25,14 @@ function contentParts(content: readonly unknown[]): {
   const texts: string[] = []
   const attachments: UserContentAttachment[] = []
   const rest: unknown[] = []
-  for (const block of content) {
+  for (const [contentIndex, block] of content.entries()) {
     const b = block as { type?: string; text?: string; attachment?: unknown }
     if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text)
     else if (b.type === 'image' && b.attachment !== undefined) {
-      attachments.push({ type: 'image', image: { attachment: (b as UserImage).attachment } })
+      attachments.push({ type: 'image', image: { attachment: (b as UserImage).attachment }, contentIndex })
     }
     else if (b.type === 'file' && b.attachment !== undefined) {
-      attachments.push({ type: 'file', file: (b as UserFile).attachment })
+      attachments.push({ type: 'file', file: (b as UserFile).attachment, contentIndex })
     }
     else rest.push(block)
   }
@@ -240,6 +240,7 @@ function UserStyleBubble({
       {renderSlotChain('conversation.chat.user.before', { source: node.data.source, kind: node.kind }, { fallback: null })}
       {renderFactorySlot('conversation.chat.user.content', {
         content: prepared,
+        source: node.data.source,
         loadImage,
         facts,
         interactive,

@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { Config, validateConfig } from '../src/config.ts'
 
 describe('compliance deployment configuration', () => {
+  it('defaults bare workbook dimensions to centimetres and validates the configured unit', async () => {
+    const config = Config()
+    expect(config.masterSizeDefaultUnit).toBe('cm')
+    config.masterSizeDefaultUnit = 'mm'
+    expect(Config(config).masterSizeDefaultUnit).toBe('mm')
+    expect((await Config['~standard'].validate({ masterSizeDefaultUnit: 'inches' })).issues).toBeDefined()
+  })
   it('accepts named absolute Logo standards and rejects ambiguous or relative sources', () => {
     const config = Config()
     expect(config.logoReferences).toEqual([])
@@ -30,6 +37,22 @@ describe('compliance deployment configuration', () => {
     config.logoSizeToleranceRatio = 0.05
     config.logoComparison = { ...config.logoComparison, localWindowSize: config.logoComparison.sampleWidth + 1 }
     expect(() => validateConfig(config)).toThrow('comparison window')
+  })
+
+  it('requires Logo placements inside unique image sizes', () => {
+    const placement = { width: 1440, height: 1440, box: { x: 55, y: 58, width: 317, height: 71 } }
+    for (const placements of [
+      [placement, placement], [{ ...placement, box: { ...placement.box, x: 1200 } }], [{ ...placement, width: 0 }],
+    ]) {
+      const config = Config()
+      config.logoPlacements = placements
+      expect(() => validateConfig(config)).toThrow('Logo placements')
+    }
+    const config = Config()
+    config.logoPlacements = [placement, { width: 1440, height: 1920, box: placement.box }]
+    expect(() => validateConfig(config)).not.toThrow()
+    config.logoPlacementTolerancePixels = 1.5
+    expect(() => validateConfig(config)).toThrow('Logo placement tolerance')
   })
   it('bounds preview collection time', () => {
     const config = Config()
@@ -66,6 +89,26 @@ describe('compliance deployment configuration', () => {
     expect(config.imageConcurrency).toBe(4)
     expect(config.browserDnsServers).toEqual([])
     expect(config.visionDisableThinking).toBe(false)
+  })
+
+  it('defaults model sampling to temperature 0 and rejects values outside the provider range', async () => {
+    expect(Config().visionTemperature).toBe(0)
+    expect((await Config['~standard'].validate({ visionTemperature: 2.5 })).issues).toBeDefined()
+    for (const value of [-0.1, 2.1, NaN, Infinity]) {
+      const config = Config()
+      config.visionTemperature = value
+      expect(() => validateConfig(config)).toThrow('visionTemperature')
+    }
+  })
+
+  it('defaults to one model retry and rejects invalid retry counts', async () => {
+    expect(Config().visionRetries).toBe(1)
+    expect((await Config['~standard'].validate({ visionRetries: 6 })).issues).toBeDefined()
+    for (const value of [-1, 1.5, 6, NaN]) {
+      const config = Config()
+      config.visionRetries = value
+      expect(() => validateConfig(config)).toThrow('visionRetries')
+    }
   })
 
   it.each([0, -1, 1.5, 17, Infinity])('rejects invalid concurrency %s', (value) => {

@@ -120,7 +120,7 @@ describe('projectOffloadedImages', () => {
       { role: 'user', content: [{ type: 'text', text: OMITTED }] },
     ])
     expect(projectImagesForTextModel([input])).toEqual([
-      { role: 'user', content: [{ type: 'text', text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]' }] },
+      { role: 'user', content: [{ type: 'text', text: `[image omitted because this model accepts text only; attachment sha256:${'a'.repeat(64)}]` }] },
     ])
     expect(input.content).toEqual([image(3, true)])
   })
@@ -318,6 +318,16 @@ describe('model-facing image access', () => {
 })
 
 describe('projectImagesForTextModel', () => {
+  it('retains copyable attachment ids and names when image ids share a short prefix', () => {
+    const attachments = ['a', 'b'].map(suffix => ({ ...image(3).attachment,
+      attachmentId: AttachmentId(`sha256:12345678${suffix.repeat(56)}`), name: `详情_${suffix}.jpg` }))
+    const projected = projectImagesForTextModel([{ role: 'user', content: attachments.map(attachment => ({ type: 'image', attachment })) }])
+    const placeholders = projected[0]!.content.map(block => block.type === 'text' ? block.text : '')
+    expect(placeholders.map(text => text.match(/sha256:[a-f0-9]{64}/u)?.[0])).toEqual(attachments.map(ref => ref.attachmentId))
+    for (const [index, attachment] of attachments.entries()) expect(placeholders[index]).toContain(attachment.name)
+    expect(new Set(placeholders).size).toBe(2)
+  })
+
   it('returns image-free history unchanged', () => {
     const messages = [createUserMessage({ content: [{ type: 'text', text: 'plain' }], source })]
     expect(projectImagesForTextModel(messages)).toBe(messages)
@@ -354,12 +364,12 @@ describe('projectImagesForTextModel', () => {
     expect(projected[0]).toBe(plain)
     expect(projected[1]?.content).toEqual([
       { type: 'text', text: 'lead' },
-      { type: 'text', text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]' },
+      { type: 'text', text: `[image omitted because this model accepts text only; attachment sha256:${'a'.repeat(64)}]` },
     ])
     expect(projected[2]).toBe(unchangedTool)
     expect(projected[3]?.content).toEqual([
       { type: 'text', text: 'before' },
-      { type: 'text', text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]' },
+      { type: 'text', text: `[image omitted because this model accepts text only; attachment sha256:${'a'.repeat(64)}]` },
       { type: 'text', text: 'after' },
     ])
   })
@@ -410,13 +420,22 @@ describe('file projection', () => {
     const withPath = fileHandleText(fileBlock('notes.pdf').attachment, '/home/.dsh/attachments/v1/files/ab/x/notes.pdf')
     expect(withPath).toContain('"notes.pdf"')
     expect(withPath).toContain('42 bytes')
-    expect(withPath).toContain('sha256:abababab')
+    expect(withPath).toContain(fileBlock('notes.pdf').attachment.attachmentId)
     expect(withPath).toContain('"/home/.dsh/attachments/v1/files/ab/x/notes.pdf"')
     expect(withPath).toContain('include this saved path in the delegation prompt')
     expect(withPath).toContain('only subagents sharing this execution environment can read it')
     const withoutPath = fileHandleText(fileBlock('notes.pdf').attachment, undefined)
+    expect(withoutPath).toContain(fileBlock('notes.pdf').attachment.attachmentId)
     expect(withoutPath).toContain('current execution environment cannot access a readable path')
     expect(withoutPath).toContain('do not claim to have read it')
+  })
+
+  it.each([undefined, '/copies/report.xlsx'])('distinguishes full file ids sharing a short prefix with read path %s', (path) => {
+    const attachments = ['a', 'b'].map(suffix => ({ ...fileBlock('report.xlsx').attachment,
+      attachmentId: AttachmentId(`sha256:12345678${suffix.repeat(56)}`) }))
+    const handles = attachments.map(ref => fileHandleText(ref, path))
+    expect(handles.map(text => text.match(/sha256:[a-f0-9]{64}/u)?.[0])).toEqual(attachments.map(ref => ref.attachmentId))
+    expect(new Set(handles).size).toBe(2)
   })
 
   it('replaces every file occurrence with handle text and keeps file-free history identical', () => {

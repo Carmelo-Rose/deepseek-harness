@@ -80,10 +80,11 @@ function styleInjectionModule(
  * Contract layers and pure folds a client bundle may inline: browser-safe
  * values with no runtime identity to share (no Symbol/instanceof/singleton state).
  * The Image2 Remote types module and image-generation slot-result leaf are exact
- * pure entries, as is the product-parameter formatter; their package roots remain outside this allowlist. Everything
- * else under @deepseek-ai/* is either a module-table entry (external) or a leak.
+ * pure entries, as are the product-parameter formatter and product-inspection coverage helpers.
+ * Their package roots remain outside this allowlist. Everything else under @deepseek-ai/*
+ * is either a module-table entry (external) or a leak.
  */
-export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|session|llm|tools|brand|official-bundles|deque|output-retention|typert-protocol|util-crypto|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-image2-mode\/types$|@deepseek-ai\/dsh-image-generation\/slot-result$|@deepseek-ai\/dsh-product-pipeline\/parameters$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/registry$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-spill-policy\/notice$)/
+export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|session|llm|tools|brand|official-bundles|deque|output-retention|typert-protocol|util-crypto|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-image2-mode\/types$|@deepseek-ai\/dsh-image-generation\/slot-result$|@deepseek-ai\/dsh-product-pipeline\/parameters$|@deepseek-ai\/dsh-product-compliance\/(?:coverage|presentation)$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-plugin-manager\/registry$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-spill-policy\/notice$)/
 
 /**
  * Vendored framework libraries: rescoped into @deepseek-ai, so the gate below

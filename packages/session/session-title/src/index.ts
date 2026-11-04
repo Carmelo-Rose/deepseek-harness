@@ -398,6 +398,26 @@ export class SessionTitleService extends Service {
   }
 
   /**
+   * Accept a feature-provided title for a session's first human message.
+   * @param session - live session receiving the title.
+   * @param title - proposed title, normalized using the configured limit.
+   * @param provider - feature supplying the title.
+   * @returns accepted snapshot, or undefined when the session already has a user title or another prompt.
+   */
+  suggestFirst(session: Session, title: string, provider: SessionTitleProviderId): SessionTitleSnapshot | undefined {
+    this.assertServiceActive()
+    if (this.ctx.sessions.get(session.id) !== session) throw new Error(`session "${session.id}" is not live in this store`)
+    const input = this.titleInputOf(session)
+    if (session.header.isSeeded || session.header.origin === 'subagent' || input.count !== 1 || input.first === null
+      || this.get(session)?.source.kind === 'user') return undefined
+    const normalized = normalizeSessionTitle(title, this.config.maxTitleBytes)
+    if (normalized.length === 0) throw new SessionTitleInvalidError('session title must contain visible characters')
+    this.supersede(this.stateFor(session), 'feature title superseded automatic title generation')
+    session.append('session/title', { title: normalized, messageSeqs: [input.first.seq], source: { kind: 'provider', provider } })
+    return this.get(session)
+  }
+
+  /**
    * Accept an explicit user title. Appends a `session/title` event with the
    * `user` source, which pins the title: in-flight automatic generation is
    * superseded and later user messages schedule none (an explicit

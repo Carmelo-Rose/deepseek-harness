@@ -1,0 +1,29 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:productCompliance/model-input","kind":"event","event":"productCompliance/model-input","surface":false,"digest":"a5e429ec56dcd335adf5b68c901e8f62810533dec5fcb69d30478da2641aa4fb"}
+  ],
+  "types": [],
+  "nodes": {
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "0b9b8facbe2c1977": {"kind":"literal","value":"disabled"},
+    "0ef39596f3f869a0": {"kind":"object","properties":[{"name":"input","type":"437c463ff49068e4","optional":false},{"name":"productId","type":"4cd48f3e5108bd6e","optional":false},{"name":"reportId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "184dcba8ed7396b2": {"kind":"object","properties":[{"name":"height","type":"0657d3ca5ac4e7bf","optional":false},{"name":"width","type":"0657d3ca5ac4e7bf","optional":false},{"name":"x","type":"0657d3ca5ac4e7bf","optional":false},{"name":"y","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
+    "18622e994faca9b5": {"kind":"object","properties":[{"name":"baseUrl","type":"4cd48f3e5108bd6e","optional":false},{"name":"disableThinking","type":"aa93010d0e521ad7","optional":true},{"name":"maxTokens","type":"0657d3ca5ac4e7bf","optional":false},{"name":"model","type":"4cd48f3e5108bd6e","optional":false},{"name":"temperature","type":"0657d3ca5ac4e7bf","optional":true},{"name":"timeoutMs","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
+    "2ab1706116974da3": {"kind":"literal","value":"productCompliance/model-input"},
+    "37ff65426bcf130f": {"kind":"object","properties":[{"name":"type","type":"0b9b8facbe2c1977","optional":false}],"indices":[]},
+    "42eeae79a779bf3e": {"kind":"literal","value":"recognize"},
+    "437c463ff49068e4": {"kind":"object","properties":[{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"images","type":"5eeb5f1b8e0b47c5","optional":false},{"name":"model","type":"18622e994faca9b5","optional":false},{"name":"phase","type":"edd38c946362a37b","optional":false},{"name":"responseFormat","type":"c8ec3017eb6ea678","optional":true},{"name":"rulesVersion","type":"4cd48f3e5108bd6e","optional":false},{"name":"system","type":"4cd48f3e5108bd6e","optional":false},{"name":"thinking","type":"37ff65426bcf130f","optional":true},{"name":"userText","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "5eeb5f1b8e0b47c5": {"kind":"array","element":"6652af3bbbafc780"},
+    "6652af3bbbafc780": {"kind":"object","properties":[{"name":"box","type":"184dcba8ed7396b2","optional":false},{"name":"file","type":"f19bee84bf3d2090","optional":false},{"name":"mediaType","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "9e17e1420f514226": {"kind":"literal","value":"json_object"},
+    "a5e429ec56dcd335": {"kind":"object","properties":[{"name":"data","type":"0ef39596f3f869a0","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"2ab1706116974da3","optional":false}],"indices":[]},
+    "aa93010d0e521ad7": {"kind":"primitive","type":"boolean"},
+    "c8ec3017eb6ea678": {"kind":"object","properties":[{"name":"type","type":"9e17e1420f514226","optional":false}],"indices":[]},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "edd38c946362a37b": {"kind":"union","types":["42eeae79a779bf3e","fc919179ca86febc"]},
+    "f19bee84bf3d2090": {"kind":"object","properties":[{"name":"attachmentId","type":"4cd48f3e5108bd6e","optional":false},{"name":"bytes","type":"0657d3ca5ac4e7bf","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "fc919179ca86febc": {"kind":"literal","value":"assess"}
+  }
+}

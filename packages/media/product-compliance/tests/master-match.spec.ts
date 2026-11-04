@@ -14,7 +14,7 @@ const value = (text: string, source = 'detail/1.png'): MasterValue => ({
 })
 const input = (codes: string[] = ['MINISO-12345678'], composition: string[] = ['100%聚酯纤维'], size: string[] = ['180cm*50cm']) => ({
   codes: codes.map(text => value(text)), composition: composition.map(text => value(text)), size: size.map(text => value(text)),
-  sizeBasis: 'without-fringe' as const,
+  sizeDefaultUnit: 'cm' as const,
 })
 
 describe('master workbook product matching', () => {
@@ -82,6 +82,20 @@ describe('master workbook product matching', () => {
     expect(result.composition.status).toBe('match')
   })
 
+  it('treats label names of the same fibre as one fibre without hiding a different percentage', () => {
+    for (const [record, page, status] of [
+      ['100%绵羊毛', '100%羊毛', 'match'],
+      ['31.4%聚酯纤维29.5%腈纶27.3%锦纶11.8%莱赛尔', '31.4%聚酯纤维29.5%腈纶27.3%锦纶11.8%莱赛尔纤维', 'match'],
+      ['60%粘纤40%聚酯纤维', '60%粘胶纤维40%聚酯纤维', 'match'],
+      ['100%绵羊毛', '90%羊毛10%锦纶', 'mismatch'],
+    ] as const) {
+      const result = matchMasterProduct([{ ...one, composition: record }], input(['12345678'], [page]))
+      expect(result.status).toBe('matched')
+      if (result.status !== 'matched') continue
+      expect(result.composition.status).toBe(status)
+    }
+  })
+
   it('does not infer unsupported composition equivalence or incomplete data', () => {
     for (const [record, page] of [['/', '100%棉'], ['', '100%棉'], ['55cm-60cm，100%棉', '100%棉'], ['100%涤纶', '100%聚酯纤维'], ['100%棉', '棉']] as const) {
       const result = matchMasterProduct([{ ...one, composition: record }], input(['12345678'], [page]))
@@ -104,14 +118,18 @@ describe('master workbook product matching', () => {
     expect(result.size.evidence[0]?.quote).toContain('1700mm')
   })
 
-  it('requires review even for equal sizes with units when the fringe basis is unknown', () => {
-    const result = matchMasterProduct([one], { ...input(), sizeBasis: 'uncertain' })
+  it.each([
+    ['180cm*50cm', '含须180cm*50cm', 'match'],
+    ['180cm*50cm（不含须）', '500mm×1800mm（含须）', 'match'],
+    ['180cm*50cm（不含须）', '含须170cm*50cm', 'mismatch'],
+  ])('compares dimension values in %s and %s as %s', (expected, page, status) => {
+    const result = matchMasterProduct([{ ...one, size: expected }], input(['12345678'], [one.composition], [page]))
     expect(result.status).toBe('matched')
-    if (result.status === 'matched') expect(result.size).toMatchObject({ status: 'uncertain', reason: 'size-basis-unknown' })
+    if (result.status === 'matched') expect(result.size).toMatchObject({ status, expected, evidence: [value(page)] })
   })
 
-  it('requires human review for missing units, fringe ambiguity, and conflicting variants', () => {
-    for (const page of ['180*50', '含须180cm*50cm', '均码(适合手长160-180mm手宽75-95mm)']) {
+  it('requires human review for missing units, unsupported dimensions, and conflicting variants', () => {
+    for (const page of ['180*50', '均码(适合手长160-180mm手宽75-95mm)']) {
       const result = matchMasterProduct([one], input(['12345678'], ['100%聚酯纤维'], [page]))
       expect(result.status).toBe('matched')
       if (result.status !== 'matched') continue
@@ -129,5 +147,23 @@ describe('master workbook product matching', () => {
     const noUnit = matchMasterProduct([{ ...two, size: '55-60' }], input(['87654321'], [two.composition], ['55-60']))
     expect(noUnit.status).toBe('matched')
     if (noUnit.status === 'matched') expect(noUnit.size.status).toBe('uncertain')
+  })
+
+  it.each([
+    ['55-60', 'cm', '550mm-600mm', 'match'],
+    ['55-60', 'mm', '55mm-60mm', 'match'],
+    ['0.55-0.6', 'm', '55cm-60cm', 'match'],
+    ['55cm-60cm', 'mm', '550mm-600mm', 'match'],
+    ['55-60', 'cm', '50cm-55cm', 'mismatch'],
+    ['55-60', 'cm', '55-60', 'uncertain'],
+  ] as const)('compares workbook %s using %s against %s as %s', (expected, unit, page, status) => {
+    const result = matchMasterProduct([{ ...two, size: expected }], {
+      ...input(['87654321'], [two.composition], [page]), sizeDefaultUnit: unit,
+    })
+    expect(result.status).toBe('matched')
+    if (result.status !== 'matched') return
+    expect(result.size.status).toBe(status)
+    expect(result.size.expected).toBe(expected)
+    expect(result.size.evidence[0]?.value).toBe(page)
   })
 })

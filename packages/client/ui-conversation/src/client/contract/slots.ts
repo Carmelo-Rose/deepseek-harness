@@ -46,11 +46,21 @@ export interface ComposerImageAttachment {
   height?: number
 }
 
-/** Browser-owned generic file whose bytes upload to the Host as soon as it is picked. */
+/** Browser-owned original whose explicit manual policy defers its otherwise eager upload. */
 export interface ComposerFileAttachment {
   kind: 'file'
   id: DraftAttachmentId
   file: File
+  /** A mode-owned original that uploads only when serialization is requested. */
+  uploadPolicy?: 'manual'
+}
+
+/** Intake choices for browser-owned drafts; omitted fields preserve ordinary eager intake. */
+export interface ComposerDraftOptions {
+  /** Images upload immediately, encode inline, or stay local until serialization. */
+  readonly upload?: 'immediate' | 'inline' | 'manual'
+  /** Treat every selected original as a generic file instead of creating image previews. */
+  readonly kind?: 'auto' | 'file'
 }
 
 /**
@@ -106,6 +116,8 @@ export interface ComposerAttachmentsOwnerProps {
   attachments: readonly ComposerAttachment[]
   /** Whether a document-level file drop may add attachments now. */
   canAcceptDrop: boolean
+  /** Whether the composer's current primary action can submit this draft. */
+  canSubmit: boolean
   /**
    * Add one dropped batch through the composer's validation path.
    * @param files - dropped, pasted, or picked browser files in source order.
@@ -248,6 +260,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       inject: { readonly fileDrag: import('@deepseek-ai/dsh-client-ui-primitives').FileDragActions }
       locale: 'conversation'
     }
+    /** Reusable draft rail without document-level drop listeners. */
+    'conversation.attachments.rail': {
+      scope: 'session-maybe'
+      props: ComposerAttachmentsOwnerProps
+      locale: 'conversation'
+    }
   }
 
   interface SlotMap {
@@ -387,6 +405,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      */
     'conversation.input.attachments.structured': {
       kind: 'single'
+      scope: 'session'
+      owner: ComposerAttachmentsOwnerProps
+    }
+    /** Mode-owned attachment presentation; no match retains the ordinary rail. */
+    'conversation.input.attachments.presentation': {
+      kind: 'chain'
       scope: 'session'
       owner: ComposerAttachmentsOwnerProps
     }
@@ -755,7 +779,8 @@ export type ConversationSessionHeaderSlotProps =
 /** Full props of the draft-attachment renderer. */
 export type ComposerAttachmentsProps =
   PropsRuntime<'conversation.input.attachments'>
-  & PropsRenderSlots<'conversation.input.attachments.structured'>
+  & PropsRenderSlots<'conversation.input.attachments.structured' | 'conversation.input.attachments.presentation'>
+  & PropsRenderFactories
   & PropsLocale<'conversation'>
 
 /** Owner share common to blank-session Workspace pickers. */

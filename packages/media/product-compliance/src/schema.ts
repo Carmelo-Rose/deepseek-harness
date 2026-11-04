@@ -13,6 +13,7 @@ const file = z.object({
 }).strict()
 const source: z.ZodType<ComplianceSource> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('links'), urls: z.array(z.string().min(1)).min(1) }).strict(),
+  z.object({ kind: z.literal('report'), reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict(),
   z.object({
     kind: z.literal('materials'),
     files: z.array(z.object({
@@ -34,7 +35,25 @@ const source: z.ZodType<ComplianceSource> = z.discriminatedUnion('kind', [
 export const complianceStartSchema: z.ZodType<ComplianceStartRequest> = z.object({
   source, partOverrides: z.array(z.object({ relativePath: z.string().min(1), part }).strict()).optional(),
   userText: z.string().optional(),
-}).strict()
+  folderOrigins: z.array(z.object({ name: z.string().trim().min(1), paths: z.array(z.string().min(1)).min(1) }).strict()).min(1).optional(),
+}).strict().refine(value => value.source.kind !== 'report' || value.partOverrides === undefined,
+  'An existing report retains its saved material sections').superRefine((value, context) => {
+  if (value.folderOrigins === undefined) return
+  if (value.source.kind !== 'materials') {
+    context.addIssue({ code: 'custom', path: ['folderOrigins'], message: 'Folder origins require uploaded materials' })
+    return
+  }
+  const paths = new Set(value.source.files.map(file => file.relativePath))
+  const assigned = new Set<string>()
+  for (const [index, folder] of value.folderOrigins.entries()) {
+    for (const path of folder.paths) {
+      if (!paths.has(path) || assigned.has(path)) {
+        context.addIssue({ code: 'custom', path: ['folderOrigins', index, 'paths'], message: 'Each folder material must name one distinct uploaded path' })
+      }
+      assigned.add(path)
+    }
+  }
+})
 /** Report selectors never accept tenant or Host filesystem identities. */
 export const complianceQuerySchema = z.object({
   reportId: z.uuid().transform(value => value as ComplianceReportId),
@@ -72,7 +91,8 @@ export const complianceReportSchema: z.ZodType<ComplianceReport> = z.object({
     }).strict()), error: z.string().optional(), retryable: z.boolean().optional(),
     masterVersion: z.string().regex(/^[a-f0-9]{64}$/u).optional(), masterSelectedRow: z.number().int().positive().optional(),
     masterRecord: z.object({ sheet: z.string(), row: z.number().int().positive(), code: z.string(), name: z.string(),
-      composition: z.string(), size: z.string(), approval: z.enum(['checked', 'unchecked', 'unknown']) }).strict().optional(),
+      composition: z.string(), size: z.string(), sizeDefaultUnit: z.enum(['mm', 'cm', 'm']).optional(),
+      approval: z.enum(['checked', 'unchecked', 'unknown']) }).strict().optional(),
     recognition: z.array(z.object({
       key: z.string(), assetId: z.string().transform(value => value as ComplianceAssetId), text: z.string(), uncertain: z.boolean(),
       observations: z.array(z.object({ kind: z.enum(['brand', 'logo', 'person', 'layout', 'text', 'other']),

@@ -28,15 +28,48 @@ export interface ComplianceMaterialGroup {
   readonly paths: readonly string[]
   readonly text?: string | undefined
 }
+/** Files selected together from one browser folder, independently of product assignments. */
+export interface ComplianceFolderOrigin {
+  readonly name: string
+  readonly paths: readonly string[]
+}
+/** One submitted material occurrence in the admitted user message. */
+export interface ComplianceSubmittedMaterial {
+  readonly contentIndex: number
+  readonly attachmentId: AttachmentId
+  readonly relativePath: string
+}
+/** Original folder selection retained with its admitted message attachments. */
+export interface ComplianceSubmittedFolder {
+  readonly name: string
+  readonly bytes: number
+  readonly materials: readonly ComplianceSubmittedMaterial[]
+}
+/** User input submitted through direct product inspection with its original folders. */
+export interface ComplianceSubmissionSource {
+  readonly kind: 'user'
+  readonly toolFeature: 'product-compliance'
+  readonly folders: readonly ComplianceSubmittedFolder[]
+}
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    /** Original folder membership accompanying direct inspection input. */
+    'product-compliance-submission': ComplianceSubmissionSource
+  }
+}
 /** A source selected for one batch. Host absolute paths are never accepted. */
 export type ComplianceSource =
   | { readonly kind: 'links'; readonly urls: readonly string[] }
+  | { readonly kind: 'report'; readonly reportId: ComplianceReportId }
   | { readonly kind: 'materials'; readonly files: readonly ComplianceUpload[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping; readonly groups?: readonly ComplianceMaterialGroup[] | undefined }
   | { readonly kind: 'session'; readonly attachmentIds: readonly AttachmentId[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping }
   | { readonly kind: 'drive'; readonly rootId: string; readonly relativePath: string; readonly grouping: ComplianceGrouping }
 /** Start one inspection using the receiving Agent's Session. */
 export interface ComplianceStartRequest {
   readonly source: ComplianceSource
+  /** Original browser-folder membership, recorded separately from product grouping. */
+  readonly folderOrigins?: readonly ComplianceFolderOrigin[] | undefined
   readonly partOverrides?: readonly { readonly relativePath: string; readonly part: CompliancePart }[] | undefined
   /** Original composer text to record with admitted attachments without a chat turn; omission records no extra message. */
   readonly userText?: string | undefined
@@ -76,7 +109,16 @@ export interface ComplianceAsset {
 /** Finding classification; uncertainty never means a completed clean check. */
 export type ComplianceFindingStatus = 'issue' | 'suspected' | 'needs-evidence' | 'unchecked'
 /** Coordinates on the orientation-corrected original image, in pixels. */
-export interface ComplianceBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+export interface ComplianceBox {
+  /** Left edge. */
+  readonly x: number
+  /** Top edge. */
+  readonly y: number
+  /** Width. */
+  readonly width: number
+  /** Height. */
+  readonly height: number
+}
 /** Recognition evidence admitted separately from shop and platform content. */
 export interface ComplianceRecognition {
   readonly key: string
@@ -93,6 +135,7 @@ export interface ComplianceRecognition {
 /** One traceable business-rule observation. */
 export interface ComplianceFinding {
   readonly id: string
+  /** Affected business rule; new unchecked results reserve source-coverage for material or whole-assessment failures. */
   readonly ruleId: string
   readonly status: ComplianceFindingStatus
   readonly summary: string
@@ -133,6 +176,8 @@ export interface ComplianceProduct {
     readonly name: string
     readonly composition: string
     readonly size: string
+    /** Unit used for bare workbook dimensions; absent in reports that did not retain this setting. */
+    readonly sizeDefaultUnit?: 'mm' | 'cm' | 'm' | undefined
     readonly approval: 'checked' | 'unchecked' | 'unknown'
   } | undefined
   readonly error?: string | undefined
