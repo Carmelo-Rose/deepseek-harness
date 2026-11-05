@@ -1,5 +1,5 @@
 // smoke-page.mjs <login link> <out dir> <expect.json> <gateway dir> - headless login + page health check.
-import { readFileSync, mkdirSync, existsSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, existsSync, writeFileSync, globSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
@@ -160,6 +160,17 @@ try {
   if (await more.isVisible()) { await more.click({ timeout: 15000 }); await page.waitForTimeout(500) }
   if ((await page.locator('body').innerText()).includes('库存')) throw new Error('inventory reconciliation is visible to the member smoke account')
   console.log('PASS  inventory reconciliation hidden from the member smoke account')
+  // Each configured Logo standard is snapshotted when product compliance activates, so a snapshot newer than the
+  // backend's latest spawn proves this release loaded it. A gateway directory without the overlay lines fails here.
+  const tenant = join(data, 'tenants', 'smoke')
+  const spawns = [...readFileSync(join(tenant, 'gateway-backend.log'), 'utf8').matchAll(/^=== (\S+) spawn on port/gmu)]
+  const spawned = Date.parse(spawns.at(-1)?.[1] ?? '')
+  if (Number.isNaN(spawned)) throw new Error('smoke backend spawn time not found')
+  for (const id of expect.logoStandards ?? []) {
+    const names = globSync(`attachments/v1/files/*/*/logo-standard-${id}.png`, { cwd: tenant })
+    if (!names.some(name => statSync(join(tenant, name)).mtimeMs >= spawned)) throw new Error('Logo standard not loaded by the running backend: ' + id)
+    console.log('PASS  Logo standard loaded by the running backend: ' + id)
+  }
 } catch (error) {
   problems.push('business page check failed: ' + String(error.message ?? error).slice(0, 200))
 } finally {

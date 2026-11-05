@@ -10,6 +10,7 @@
   ],
   "productSetFolders": ["型麦-得物-品牌", "【原图】-待制作"],
   "formalTemplates": ["hat-fairwhale-v1", "scarf-fairwhale-v2"],
+  "logoStandards": ["miniso-wordmark"],
   "ascii": {
     "打开生成图片模式": "generate-image",
     "打开商品套图设置": "product-set",
