@@ -148,7 +148,7 @@ export function apply(ctx: Context): void {
         const outcome = await ctx.remote.commands.execute(sessionId, `/${INVENTORY_COMMAND} ${args}`, [])
         if (!outcome.ok) return undefined
         const execution = outcome.value
-        if (execution.result.kind !== 'success') return undefined
+        if (execution === undefined || execution.result.kind !== 'success') return undefined
         return execution.commandId
       } catch (_error) {
         return undefined
