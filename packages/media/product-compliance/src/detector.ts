@@ -670,7 +670,8 @@ async function recognizeUncached(
         status = answer.complete === false || photo.requiresCompleteReview === true && answer.complete !== true ? 'uncertain'
           : answer.status !== 'missing' && labelled ? 'present'
             : answer.status === 'missing' && !labelled ? 'missing' : 'uncertain'
-        // A line already located in the label corner is the faint mark. An uncertain review that does not transcribe it does not erase the line.
+        // A line already located in the label corner is the faint mark.
+        // An uncertain review that does not transcribe it does not erase the line.
         if (status === 'uncertain' && answer.complete !== false && cornerLabelLine(photo.box, observations)) status = 'present'
       } catch (error) {
         options.signal.throwIfAborted()
@@ -721,7 +722,7 @@ function cornerLabelLine(photo: ComplianceBox | undefined, observations: readonl
   if (photo === undefined) return false
   const slotLeft = photo.x + photo.width / 2
   const slotTop = photo.y + photo.height * 3 / 4
-  return observations.some(item => {
+  return observations.some((item) => {
     const box = item.box
     return item.kind === 'text' && item.scope === 'product' && box !== undefined
       && box.x + box.width / 2 >= slotLeft && box.y + box.height / 2 >= slotTop

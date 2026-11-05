@@ -223,7 +223,9 @@ describe('inventory workbook', () => {
     expect(final.getCell('G13').value).toBe(9)
     expect(final.getCell('C16').value).toBe('0001')
     expect(final.getCell('E16').value).toBe(12.5)
-    expect(final.getCell('F16').value).toMatchObject({ formula: expect.stringMatching(/D16\*E16/u), result: 37.5 })
+    // Vitest types `expect.stringMatching` as `any`; the annotated local keeps it out of the assertion.
+    const expectedFormula: unknown = expect.stringMatching(/D16\*E16/u)
+    expect(final.getCell('F16').value).toMatchObject({ formula: expectedFormula, result: 37.5 })
     for (const row of [17, 18, 19]) {
       expect(final.getCell(row, 5).value).toBeNull()
       expect(final.getCell(row, 6).text).toBe('')

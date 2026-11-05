@@ -80,7 +80,7 @@ function readInventory(sheet: Worksheet, maxRows: number, stylesByBarcode: Map<s
   const corrected = sheet.getCell('C1').value === SPECIFICATION
   const descriptors = corrected ? [SPECIFICATION, PRODUCT_NAME] : [PRODUCT_NAME, SPECIFICATION]
   const headers = ['款式编码', PRODUCT_CODE, ...descriptors, ...PROJECTS.map(project => project.header), '总计']
-  headers.forEach((header, index) => checkHeader(sheet.getCell(1, index + 1), header))
+  headers.forEach((header, index) => { checkHeader(sheet.getCell(1, index + 1), header) })
   const rows: InventoryRow[] = []
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return
@@ -196,9 +196,11 @@ function copySourceSheet(output: ExcelJS.Workbook, source: Worksheet): void {
   })
 }
 
-function writeReport(workbook: ExcelJS.Workbook, result: Reconciliation, prices: PriceByBarcode | undefined, issues: PriceIssues | undefined): void {
+function writeReport(workbook: ExcelJS.Workbook, result: Reconciliation, prices: PriceByBarcode | undefined,
+  issues: PriceIssues | undefined): void {
   const [debtSheet, shortageSheet, surplusSheet] = DETAIL_SHEETS
-  const debtRows = result.debts.map((debt): DebtRow => [PROJECT_NAMES[debt.debtor], PROJECT_NAMES[debt.creditor], debt.barcode, debt.quantity])
+  const debtRows = result.debts.map((debt): DebtRow =>
+    [PROJECT_NAMES[debt.debtor], PROJECT_NAMES[debt.creditor], debt.barcode, debt.quantity])
   writeFinal(workbook.addWorksheet('最终', { properties: { tabColor: { argb: TAB_COLOR.overview } } }), result, debtRows, prices, issues)
   writeDetail(workbook.addWorksheet(debtSheet, { properties: { tabColor: { argb: TAB_COLOR.report } } }), DEBT_HEADERS, debtRows)
   writeDetail(workbook.addWorksheet(shortageSheet, { properties: { tabColor: { argb: TAB_COLOR.review } } }), ['项目', '条形码', '待核数量（件）'],
