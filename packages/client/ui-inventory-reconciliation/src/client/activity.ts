@@ -85,7 +85,10 @@ function createSessionActivity(run: RunInventory, lifetime: AbortSignal) {
  * @param run - Browser workbook calculation.
  * @returns Session resources and their owner disposal.
  */
-export function createInventoryActivities(run: RunInventory) {
+export function createInventoryActivities(run: RunInventory): {
+  forSession: (sessionId: SessionIdOf) => ReturnType<typeof createSessionActivity>
+  dispose: () => void
+} {
   const lifetime = new AbortController()
   const sessions = new Map<SessionIdOf, ReturnType<typeof createSessionActivity>>()
   const forSession = (sessionId: SessionIdOf) => {

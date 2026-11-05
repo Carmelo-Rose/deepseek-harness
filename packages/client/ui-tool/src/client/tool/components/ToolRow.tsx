@@ -290,7 +290,10 @@ export const ToolRow = memo(function ToolRow({
         </div>
       )}
     </>
-  ), [summaryLinkKeyDown, fileContextMenuProps, urlContextMenuProps, linkHref, openFile, state, suffix, totals, summaryText, trailing, exitLabel])
+  ), [
+    summaryLinkKeyDown, fileContextMenuProps, urlContextMenuProps, linkHref, openFile,
+    state, suffix, totals, summaryText, trailing, exitLabel,
+  ])
   const expandedContent = useMemo(() => open ? (
     <div className={clsx(css.bodyWrap, detailsBody !== null && css.detailsBodyWrap)}>
       {askQuestionBody !== null

@@ -315,6 +315,12 @@ export class ConversationController extends Service implements IConversation {
   }> = []
   private activeFileUploads = 0
   private readonly maxConcurrentFileUploads: number
+  /**
+   * Builds the roster from the owning apply context. The service proxy rebinds
+   * `this` and shadows Context fields, so the registry lookup runs in this
+   * construction-time closure instead of reading `this.ctx` through the proxy.
+   */
+  private readonly buildToolRoster: () => ObservableSnapshot<readonly ComposerTool[]>
 
   /**
    * @param ctx - owning root context (the plugin apply context; the service
@@ -333,6 +339,7 @@ export class ConversationController extends Service implements IConversation {
     maxConcurrentFileUploads: number
   }) {
     super(ctx, 'conversation')
+    this.buildToolRoster = () => composerToolRoster(ctx.slots, ctx.locale)
     this.input = config.input
     this.blocks = config.blocks
     this.attachmentPresentation = config.attachmentPresentation
@@ -359,7 +366,7 @@ export class ConversationController extends Service implements IConversation {
 
   /** @inheritdoc */
   composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]> {
-    this.toolRoster ??= composerToolRoster(this.ctx.slots, this.ctx.locale)
+    this.toolRoster ??= this.buildToolRoster()
     return this.toolRoster
   }
 

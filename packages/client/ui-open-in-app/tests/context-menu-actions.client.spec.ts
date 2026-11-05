@@ -117,9 +117,9 @@ it('updates directory launch actions with business access while retaining path, 
 it('withdraws directory actions when business access changes before availability settles', async () => {
   const h = await boot()
   let finishDirectory!: (response: Response) => void
-  h.directoryFetch.mockImplementationOnce(() => new Promise(resolve => { finishDirectory = resolve }))
+  h.directoryFetch.mockImplementationOnce(() => new Promise((resolve) => { finishDirectory = resolve }))
   let finishDesktop!: (result: { ok: true; value: boolean }) => void
-  h.remote.session.canOpenWorkspacePath.mockImplementationOnce(() => new Promise(resolve => { finishDesktop = resolve }))
+  h.remote.session.canOpenWorkspacePath.mockImplementationOnce(() => new Promise((resolve) => { finishDesktop = resolve }))
   const workspace = h.registry.resolve({ kind: 'workspace', value: { workspaceId: 'workspace' as never, path: '/workspace', displayTitle: 'Workspace' } })
   const directory = h.registry.resolve({ kind: 'directory', value: { sessionId, path: 'src' } })
   expect(h.directoryFetch).toHaveBeenCalledOnce()

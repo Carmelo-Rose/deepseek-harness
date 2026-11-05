@@ -18,7 +18,7 @@ import { createInventoryActivities } from './activity.ts'
 import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 import { inventoryDefinition } from './definition.ts'
 import { failureText, inventoryFailure } from './failure.ts'
-import { en, zh } from './locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { runInventory } from './run.ts'
 
 const NS = 'inventoryReconciliation'
@@ -33,7 +33,7 @@ export const inject = ['slots', 'locale', 'conversation', 'inputTriggers', 'sess
 export function apply(ctx: Context): void {
   const global = globalThis as { [INVENTORY_CONFIG_GLOBAL]?: unknown }
   const config = Config(global[INVENTORY_CONFIG_GLOBAL] ?? {})
-  ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'ui-inventory-reconciliation: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt }), 'ui-inventory-reconciliation: dictionaries')
   const t = ctx.locale.bind(NS)
   const activities = createInventoryActivities((file, signal) => runInventory(file, config, signal))
   const staged = new Map<SessionIdOf, { id: InventoryRunId; file: File }>()

@@ -12,7 +12,7 @@ export interface AnchoredPositionOptions {
   panelRef: RefObject<HTMLElement | null>
   /** Preferred anchor edge; right-side panels align their top edges. */
   side?: 'top' | 'bottom' | 'right'
-  /** Use the opposite vertical side when the preferred side cannot fit the panel and the opposite side can. */
+  /** Use the opposite vertical side when the preferred side would start outside the visible viewport and the opposite side fits. */
   flipVertical?: boolean
   /** Horizontal alignment for panels above or below the anchor. */
   align?: 'start' | 'end'
@@ -82,7 +82,7 @@ export function useAnchoredPosition(options: AnchoredPositionOptions): CSSProper
         const minTop = y + topMargin
         const maxTop = y + height - margin - panelHeight
         let top = side === 'right' ? offsetY + rect.top : side === 'top' ? above : below
-        if (flipVertical && side !== 'right' && (top < minTop || top > maxTop)) {
+        if (flipVertical && side !== 'right' && (top < offsetY || top > maxTop)) {
           const opposite = side === 'top' ? below : above
           if (opposite >= minTop && opposite <= maxTop) top = opposite
         }

@@ -72,7 +72,7 @@ describe('file actions', () => {
         expect(bridge.save).toHaveBeenCalledWith({ url: 'blob:original', name: 'original.png', mode })
         expect(fetcher).not.toHaveBeenCalled()
       } else {
-        expect(fetcher).toHaveBeenCalledWith('blob:original', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+        expect(fetcher).toHaveBeenCalledWith('blob:original', expect.objectContaining({ signal: expect.any(AbortSignal) as AbortSignal }))
         expect(vi.mocked(URL).createObjectURL).toHaveBeenCalledWith(original)
       }
     } finally { actions.dispose() }

@@ -521,12 +521,7 @@ export class ProductCompliance extends TypertRemoteService {
     if (product === undefined || product.state !== 'completed' || report.rulesVersion !== RULES_VERSION) {
       throw unavailable('该商品需要先按当前规则完成检测', 'report-configuration')
     }
-    const snapshot = await this.masterWorkbook(this.lifetime.signal)
-    this.assertAgent(agent)
-    const version = masterVersion(snapshot, this.settings)
-    if (product.masterVersion !== undefined && product.masterVersion !== version) {
-      throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
-    }
+    const { version, snapshot } = await this.masterSelection(agent, product)
     return { version, rows: snapshot.rows.map(row => ({ row: row.row, code: row.code, name: row.name })) }
   }
 
@@ -552,12 +547,7 @@ export class ProductCompliance extends TypertRemoteService {
       if (product === undefined || product.state !== 'completed' || report.rulesVersion !== RULES_VERSION) {
         throw unavailable('该商品需要先按当前规则完成检测', 'report-configuration')
       }
-      const snapshot = await this.masterWorkbook(this.lifetime.signal)
-      this.assertAgent(agent)
-      const version = masterVersion(snapshot, this.settings)
-      if (version !== parsed.version || product.masterVersion !== undefined && product.masterVersion !== version) {
-        throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
-      }
+      const { version, snapshot } = await this.masterSelection(agent, product, parsed.version)
       if (!snapshot.rows.some(item => item.row === parsed.row)) throw invalid('表格中没有所选商品，请重新选择')
       const result = evaluateMasterProduct(product, snapshot, { selectedRow: parsed.row, sheetName: this.settings.masterSheetName,
         sizeDefaultUnit: this.settings.masterSizeDefaultUnit })
@@ -567,6 +557,27 @@ export class ProductCompliance extends TypertRemoteService {
         findings: [...product.findings.filter(finding => !finding.ruleId.startsWith('master-')), ...result.findings] }
       await this.updateProduct(agent.session, report, index, updated)
     })
+  }
+
+  /**
+   * Load the reference workbook and reject a stale reference version.
+   * @param agent - receiving Agent.
+   * @param product - owned product that may already record a reference version.
+   * @param expectedVersion - version the caller observed, when it supplies one.
+   * @returns the workbook snapshot and its current version.
+   */
+  private async masterSelection(agent: Agent, product: ComplianceProduct, expectedVersion?: string): Promise<{
+    version: string
+    snapshot: MasterWorkbookSnapshot
+  }> {
+    const snapshot = await this.masterWorkbook(this.lifetime.signal)
+    this.assertAgent(agent)
+    const version = masterVersion(snapshot, this.settings)
+    if ((expectedVersion !== undefined && version !== expectedVersion)
+      || product.masterVersion !== undefined && product.masterVersion !== version) {
+      throw unavailable('商品表格已更新，请重新检测后选择商品', 'report-configuration')
+    }
+    return { version, snapshot }
   }
 
   private async masterWorkbook(signal: AbortSignal): Promise<MasterWorkbookSnapshot> {
