@@ -32,6 +32,7 @@ const problems = [], pageErrors = [], consoleErrors = []
 page.on('pageerror', e => pageErrors.push(String(e.message ?? e).slice(0, 200)))
 page.on('console', m => { if (m.type() === 'error' && !noise.some(r => r.test(m.text()))) consoleErrors.push(m.text().slice(0, 200)) })
 page.on('requestfailed', r => { if (!noise.some(n => n.test(r.url()))) consoleErrors.push('requestfailed ' + r.url().slice(0, 120)) })
+page.on('response', r => { if (r.status() >= 400 && !noise.some(n => n.test(r.url()))) consoleErrors.push('http ' + r.status() + ' ' + r.request().method() + ' ' + r.url().replace(/\?.*$/, '').slice(0, 120)) })
 
 const docStatuses = []
 page.on('response', r => { if (r.request().resourceType() === 'document') docStatuses.push(r.status()) })
@@ -138,6 +139,27 @@ try {
   await page.screenshot({ path: join(outDir, 'feature-request.png') })
   await request.getByRole('button', { name: '关闭', exact: true }).click()
   console.log('PASS  feature request entry and form usable; nothing submitted')
+  // Product compliance folder intake: the real chip must offer the folder picker. No file is chosen, nothing is submitted.
+  const complianceEntry = page.getByRole('button', { name: '打开商品违禁检测', exact: true })
+  if (await complianceEntry.isVisible()) await complianceEntry.click({ timeout: 15000 })
+  else {
+    await page.locator('[data-composer-shortcuts] [data-tools-more]')
+      .getByRole('button', { name: '更多', exact: true }).click({ timeout: 15000 })
+    await page.getByRole('menu').getByRole('menuitem', { name: '商品违禁检测', exact: true }).click({ timeout: 15000 })
+  }
+  await page.getByText('选择文件夹', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  await page.getByText('文件 / ZIP', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  if (await page.locator('input[type="file"][webkitdirectory]').count() !== 1) throw new Error('compliance folder input is missing')
+  await page.screenshot({ path: join(outDir, 'compliance.png') })
+  console.log('PASS  compliance folder and file intake offered; nothing selected')
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
+  await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {})
+  await page.waitForTimeout(3000)
+  // Inventory reconciliation ships switched off for members; a member seeing it means the role policy widened.
+  const more = page.locator('[data-composer-shortcuts] [data-tools-more]').getByRole('button', { name: '更多', exact: true })
+  if (await more.isVisible()) { await more.click({ timeout: 15000 }); await page.waitForTimeout(500) }
+  if ((await page.locator('body').innerText()).includes('库存')) throw new Error('inventory reconciliation is visible to the member smoke account')
+  console.log('PASS  inventory reconciliation hidden from the member smoke account')
 } catch (error) {
   problems.push('business page check failed: ' + String(error.message ?? error).slice(0, 200))
 } finally {

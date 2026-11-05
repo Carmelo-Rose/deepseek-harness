@@ -70,10 +70,13 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 2. 构建 → 安装 → 校验（都在 `C:\Users\AILAB\dsh-tmp\`）：`cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>`、`cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>`、`node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级；长任务用后台执行。安装如果被中断，必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。`npm` 在安装时报 `null (reading 'children')`，是种子 lock 里丢了嵌套的 vitest，给 `overrides` 钉住线上 runtime 的 vitest 版本。
 3. **封印（必做）**：先完成上面的正式配置核对。网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
    在构建克隆目录里运行：`node --import tsx/esm C:\Users\AILAB\dsh-tmp\seal-cand.mjs <克隆目录> <候选 release 目录> <网关策略目录>`，
-   或直接跑包装脚本 `seal-run.ps1 -Src <克隆目录> -Rt <候选 release 目录> -Gw <网关策略目录> [-LiveRt <当前线上 release，用于对照>]`（封印后顺带做两次只读校验）。网关策略目录取自运行中 `tenant-runner` 的命令行；策略需要修改时使用核对过的新候选网关目录。
+   或直接跑包装脚本 `seal-run.ps1 -Src <克隆目录> -Rt <候选 release 目录> -Gw <网关策略目录> [-LiveRt <当前线上 release，用于对照>]`（封印后顺带做两次只读校验）。网关策略目录取 `tenant-runner` 命令行里 `--patch <目录>\tenant.cordis.patch.yml` 的 `<目录>`，**不是** `dist\tenant-runner.js` 所在目录：线上程序跑在 `apps\baoluo-console\gateway`（`dist` 可能被单独重建），策略目标在 `releases\baoluo-gateway-*`，用前者校验会误报 `file changed after export`。策略需要修改时使用核对过的新候选网关目录。`features.yaml` 不在封印的 `policyFiles` 范围内，只会复制进 runtime 的 `management\`；只是新增功能声明时，复制一份网关目录加声明、用它封印，封印结果同样能通过原目录校验，线上策略路径不必改（2026-11-05 做法，来源目录 `baoluo-gateway-20261105-a32cc312912`）。新包含输入框入口的插件必须先声明，否则封印报 `management coverage: declare business features for ...`。声明后插件默认值不变，成员不会看到，但 `reconcileCapabilities` 会把新功能默认授给 admin 角色。
    封印后用 `node scripts\verify-management.mjs <rt> <gw> D:\hyk_sort\dsh-lan\config\gateway.config.yaml` 对线上配置再校验一次。封印后不要再改候选目录或网关策略文件。
-4. 切换：`switch-repo-root.ps1 -To <候选 release 目录>`（自动备份配置，只改 `harness.repoRoot`）。**配置改完在重启前不生效，但网关意外退出会拉起新版，所以马上通知用户重启。**
-5. 停下，告诉用户：在 Baoluo Console 重启 `dsh-gateway`（先停，确认 9090/9091 释放，再启动），并给出回滚方式（把 `repoRoot` 改回上一个 release，再重启）。
+4. 切换。**先看 `state/tenant-deployments.json`：现在全部租户都有显式分配（2026-11-05 共 104 条），只切 `repoRoot` 会让所有租户启动失败（`legacy CLI mapping requires sourceCli`），所以不能再单独用 `switch-repo-root.ps1`。** 流程：
+   - 网关运行时：复制 `scripts/release/examples/prepare-registry.example.mjs`，改掉目录名、release id、修订号和分配数量后在服务机运行。它只写 `dsh-tmp`，生成候选分配表和切换计划，并用运行中网关的解析器验证两次启动解析。正式 release 不带 `sourceCli`（`cli` 就是新 CLI），灰度记录保留原目标、只把 `sourceCli` 改成新 CLI；已有 id 不改，新建 id。
+   - 同时核对 `config\model-control.env` 的 `DSH_MODEL_DEFAULT_RELEASE`：Console「发布到全部」用它，值过期会把全部租户指向旧 release 导致起不来，切换时一起改成新正式 release。
+   - 用户在 Console **停止** `dsh-gateway` 后：复制 `examples/switch-registry.example.mjs`，填入计划哈希并运行。它确认进程已退出、持发布锁、备份配置和违禁检测报告、原子替换分配表、`repoRoot` 和 `model-control.env`。然后运行 `restart-model-control.ps1`，让 `BC Model Control` 读到新值。
+5. 告诉用户在 Console **启动** `dsh-gateway`，并给出回滚方式：停网关，从 `D:\hyk_sort\backups\dsh-release-<日期>-<sha>` 恢复 `tenant-deployments.json`、`gateway.config.yaml`、`model-control.env` 和违禁检测报告，重启 `BC Model Control`，再启动网关。只改回 `repoRoot` 不够。
 
 ### 常规发布的坑（2026-10-21 常规发布，全程约 15 分钟 + 重启）
 
@@ -90,6 +93,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 - **灰度启动映射随正式路径核对**：存在 `state/tenant-deployments.json` 时，正式 CLI 或网关目录变更会影响已有灰度记录的 `sourceCli` 和固定补丁源路径。保留已发布灰度的 CLI、目标补丁、摘要和模型策略，创建匹配新源路径的发布记录，验证默认租户及灰度租户的两次启动解析。旧网关停止后才持发布锁、核对原 revision 和文件摘要并切换 registry；同时备份检测报告存储。新版报告含主表字段，回滚旧 runtime 时不能继续使用含新版报告的同一份存储。
 - **显式正式租户也要迁移**：registry 中指向旧正式 release 的显式分配需要改指新正式 release；只保留原 CLI 会让这些租户继续运行旧版本。没有实际目录的历史分配保留并标明无法启动验证。
 - **启动路径以实际启动链为准**：Console 的 `cwd`、计划任务、PowerShell 启动脚本及 CMD 包装脚本可能各自引用网关目录；发布前逐一核对，切换时统一，保留旧值用于回滚。封印不一致时准备新的 runtime 和网关目录，不改写正在使用的 runtime 或旧封印。
+- **发布记录 2026-11-05（`a32cc312912`，runtime `baoluo-dsh-runtime-20261105-deva32cc312912-release`，封印 `6d3dccfc`，分配表修订号 51，14:30 启动）**：相对 `ddc51111dd3` 多 1035 个提交。新入口：库存往来核对，默认关闭，声明进 `features.yaml`，admin 默认可见；`smoke-page` 已加「成员看不到」和「违禁检测文件夹入口」两项探针。新上游或新 key：无。新必填配置：无；SKU 依赖既有 `angleVision*`，`{{cwd}}` 已退役（租户补丁和角色覆盖扫描为 0）。未生效：MINISO 字标（线上 overlay 没有 `logoReferences` / `logoPlacements`）、1688 / 得物桥接补丁（`dewu-bridge\bridge.py` 仍是 9 月版本）。未实际验证：SKU 按 logo 分款和部分成功展示（要真实出图）、工作区排序迁移（只有单测）。下次封印来源要用 `baoluo-gateway-20261105-a32cc312912`，或先把声明合进 `baoluo-console` 源码。
 ### 热修发布（只送几个修复提交，不带 main 上还没发过的提交）
 
 2026-10-20 整品识别修复的做法，从决定到切换约 12 分钟：

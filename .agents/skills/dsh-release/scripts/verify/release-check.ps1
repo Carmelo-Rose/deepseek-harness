@@ -11,10 +11,12 @@ $rt = $m.Groups[1].Value -replace '/', '\'
 $rtName = Split-Path $rt -Leaf
 "repoRoot: $rt"
 
-# gateway policy dir: taken from the running tenant-runner command line, else newest baoluo-gateway-* dir
+# gateway policy dir: the directory the running tenant loads tenant.cordis.patch.yml from (the runner's own code may live elsewhere),
+# else the tenant-runner directory, else newest baoluo-gateway-* dir
 $all = Get-CimInstance Win32_Process -Filter "Name='node.exe'"
 $gw = $null
-foreach ($p in $all) { $g = [regex]::Match($p.CommandLine, '([A-Za-z]:\\[^"]+?)\\dist\\tenant-runner\.js'); if ($g.Success) { $gw = $g.Groups[1].Value; break } }
+foreach ($p in $all) { $g = [regex]::Match($p.CommandLine, '--patch\s+"?([A-Za-z]:\\[^"\s]+)\\tenant\.cordis\.patch\.yml'); if ($g.Success) { $gw = $g.Groups[1].Value; break } }
+if (-not $gw) { foreach ($p in $all) { $g = [regex]::Match($p.CommandLine, '([A-Za-z]:\\[^"]+?)\\dist\\tenant-runner\.js'); if ($g.Success) { $gw = $g.Groups[1].Value; break } } }
 if (-not $gw) { $gw = (Get-ChildItem D:\hyk_sort\releases -Directory -Filter 'baoluo-gateway-*' | Sort-Object Name -Descending | Select-Object -First 1).FullName }
 "gateway policy dir: $gw"
 
