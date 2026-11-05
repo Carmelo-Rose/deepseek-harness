@@ -637,6 +637,8 @@ export interface Config {
   maxRowsPerSheet: number
   /** Maximum Worker lifetime in milliseconds. */
   timeoutMs: number
+  /** Maximum workbooks accepted in one send. */
+  maxWorkbooks: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-inventory-reconciliation -->

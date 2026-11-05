@@ -10,14 +10,15 @@ import type { ComposerSubmitInterceptor, TokenSpan } from '@deepseek-ai/dsh-clie
 import type { SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { InventoryRunId } from '../types.ts'
-import { INVENTORY_COMMAND } from '../command.ts'
+import { formatInventoryCommand, INVENTORY_COMMAND } from '../command.ts'
 import { Config, INVENTORY_CONFIG_GLOBAL } from '../config.ts'
 import { InventoryActivityCard, InventoryCommandCard, type InventoryActivityInjected } from './ActivityCard.tsx'
 import { InventoryChip, type InventoryChipInjected } from './Chip.tsx'
 import { createInventoryActivities } from './activity.ts'
 import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 import { inventoryDefinition } from './definition.ts'
-import { failureText, inventoryFailure } from './failure.ts'
+import { inventoryFailure } from './failure.ts'
+import type { InventoryRunResult } from './protocol.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { runInventory } from './run.ts'
 
@@ -36,8 +37,15 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt }), 'ui-inventory-reconciliation: dictionaries')
   const t = ctx.locale.bind(NS)
   const activities = createInventoryActivities((file, signal) => runInventory(file, config, signal))
-  const staged = new Map<SessionIdOf, { id: InventoryRunId; file: File }>()
-  const findFile = (ref: string) => [...staged.entries()].find(([, entry]) => entry.id === ref)
+  const staged = new Map<SessionIdOf, { id: InventoryRunId; file: File }[]>()
+  const findFile = (ref: string) => {
+    for (const [sessionId, entries] of staged) {
+      const entry = entries.find(item => item.id === ref)
+      if (entry !== undefined) return [sessionId, entry] as const
+    }
+    return undefined
+  }
+  const workbookName = (file: File): boolean => /\.xlsx$/iu.test(file.name)
   ctx.effect(() => ctx.inputTriggers.registerSource({
     trigger: '@',
     name: INVENTORY_REFERENCE_SOURCE,
@@ -57,24 +65,36 @@ export function apply(ctx: Context): void {
       },
     },
   }), 'ui-inventory-reconciliation: workbook reference')
-  const stage = (sessionId: SessionIdOf, file: File, selection: () => TokenSpan): void => {
+  const stage = (sessionId: SessionIdOf, files: readonly File[], selection: () => TokenSpan): void => {
     const binding = ctx.sessions.binding(sessionId)
-    if (binding === undefined) return
+    if (binding === undefined || files.length === 0) return
     const input = ctx.conversation.input.for(binding.ctx)
     if (input.state.getSnapshot().phase !== 'plain') return
-    const id = randomUUID() as InventoryRunId
-    const previous = staged.get(sessionId)
-    staged.set(sessionId, { id, file })
-    const inserted = input.insertReference({
-      source: INVENTORY_REFERENCE_SOURCE, ref: id, label: file.name, appearance: 'file', clipboardText: file.name,
-    }, selection())
-    if (!inserted) {
-      if (previous === undefined) staged.delete(sessionId)
-      else staged.set(sessionId, previous)
+    if (files.some(file => !workbookName(file))) {
+      input.notify('error', t('error.attachments'))
       return
     }
-    input.removeReferences(reference => reference.source === INVENTORY_REFERENCE_SOURCE && reference.ref !== id)
-    activities.forSession(sessionId).dispose()
+    const current = staged.get(sessionId) ?? []
+    if (current.length + files.length > config.maxWorkbooks) {
+      input.notify('error', t('error.tooMany', { limit: config.maxWorkbooks }))
+      return
+    }
+    const added: { id: InventoryRunId; file: File }[] = []
+    for (const file of files) {
+      const id = randomUUID() as InventoryRunId
+      const inserted = input.insertReference({
+        source: INVENTORY_REFERENCE_SOURCE, ref: id, label: file.name, appearance: 'file', clipboardText: file.name,
+      }, selection())
+      if (!inserted) break
+      added.push({ id, file })
+    }
+    if (added.length !== files.length) {
+      const addedIds = new Set<string>(added.map(entry => entry.id))
+      if (addedIds.size > 0) input.removeReferences(reference => addedIds.has(reference.ref))
+      input.notify('error', t('error.selectAgain'))
+      return
+    }
+    staged.set(sessionId, [...current, ...added])
     ctx.conversation.toolFocus.set(sessionId, INVENTORY_TOOL_ID, { hidesModelSeat: true })
   }
   const clear = (sessionId: SessionIdOf): void => {
@@ -82,58 +102,89 @@ export function apply(ctx: Context): void {
     if (binding !== undefined) {
       ctx.conversation.input.for(binding.ctx).removeReferences(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
     }
-    const hadStagedWorkbook = staged.delete(sessionId)
-    if (hadStagedWorkbook) activities.forSession(sessionId).dispose()
+    staged.delete(sessionId)
+    activities.forSession(sessionId).cancel()
     if (ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === INVENTORY_TOOL_ID) {
       ctx.conversation.toolFocus.set(sessionId, null)
     }
   }
+  const stopped = (sessionId: SessionIdOf, signal: AbortSignal): boolean =>
+    signal.aborted || ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID
   const submit = (sessionId: SessionIdOf): ComposerSubmitInterceptor => async (request) => {
     if (request.composerFocus?.id !== INVENTORY_TOOL_ID) return null
     if (ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID) {
       return { kind: 'error', text: t('error.modeChanged') }
     }
-    const files = request.references.filter(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
-    const reference = files.at(0)
-    const entry = staged.get(sessionId)
-    if (entry === undefined || files.length !== 1 || reference?.ref !== entry.id) {
-      return { kind: 'error', text: t('error.selectAgain') }
+    const references = request.references.filter(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
+    if (request.references.length !== references.length) return { kind: 'error', text: t('error.extraText') }
+    const entries = staged.get(sessionId) ?? []
+    const selected: File[] = []
+    for (const reference of references) {
+      const entry = entries.find(item => item.id === reference.ref)
+      if (entry === undefined) return { kind: 'error', text: t('error.selectAgain') }
+      selected.push(entry.file)
     }
-    if (request.attachmentIds.length > 0) return { kind: 'error', text: t('error.attachments') }
+    const attachments = request.attachmentIds.length === 0
+      ? []
+      : ctx.conversation.resolveDraftAttachments(request.attachmentIds)
+    if (attachments.length !== request.attachmentIds.length) return { kind: 'error', text: t('error.selectAgain') }
+    if (attachments.some(attachment => !workbookName(attachment.file))) {
+      return { kind: 'error', text: t('error.attachments') }
+    }
+    const files = [...selected, ...attachments.map(attachment => attachment.file)]
+    if (files.length === 0) return { kind: 'error', text: t('error.selectAgain') }
+    if (files.length > config.maxWorkbooks) return { kind: 'error', text: t('error.tooMany', { limit: config.maxWorkbooks }) }
+    let cursor = 0
+    let outside = ''
+    for (const reference of references) {
+      outside += request.draftText.slice(cursor, reference.offset)
+      cursor = reference.offset + reference.length
+    }
+    if ((outside + request.draftText.slice(cursor)).trim() !== '') return { kind: 'error', text: t('error.extraText') }
     request.signal.throwIfAborted()
-    const hasNote = (request.draftText.slice(0, reference.offset)
-      + request.draftText.slice(reference.offset + reference.length)).trim() !== ''
-    if (hasNote) return { kind: 'error', text: t('error.extraText') }
     const activity = activities.forSession(sessionId)
-    let result
-    try {
-      result = await activity.calculate(entry.file, request.signal)
-    } catch (error: unknown) {
-      if (request.signal.aborted || staged.get(sessionId)?.id !== entry.id) return { kind: 'error', text: t('cancelled') }
-      return { kind: 'error', text: failureText(inventoryFailure(error), t) }
-    }
-    if (request.signal.aborted || staged.get(sessionId)?.id !== entry.id
-      || ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID) {
-      activity.dispose()
-      return { kind: 'error', text: t('cancelled') }
-    }
-    const filename = entry.file.name.replace(/[\r\n]/gu, ' ')
-    const { debtCount, debtQuantity, shortageQuantity } = result.summary
-    const line = `/${INVENTORY_COMMAND} ${JSON.stringify([filename, debtCount, debtQuantity, shortageQuantity])}`
-    try {
-      const outcome = await ctx.remote.commands.execute(sessionId, line, [])
-      if (!outcome.ok || outcome.value?.result.kind !== 'success') {
-        return { kind: 'error', text: t('error.record') }
+    const save = async (args: string) => {
+      try {
+        const outcome = await ctx.remote.commands.execute(sessionId, `/${INVENTORY_COMMAND} ${args}`, [])
+        if (!outcome.ok) return undefined
+        const execution = outcome.value
+        if (execution === undefined || execution.result.kind !== 'success') return undefined
+        return execution.commandId
+      } catch (_error) {
+        return undefined
       }
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the command await above can abort after the guard narrowed it.
-      if (staged.get(sessionId)?.id === entry.id && !request.signal.aborted) {
-        activity.complete(outcome.value.commandId, filename, result)
-        staged.delete(sessionId)
-        ctx.conversation.toolFocus.set(sessionId, null)
-      }
-    } catch (_error) {
-      return { kind: 'error', text: t('error.record') }
     }
+    for (const file of files) {
+      if (stopped(sessionId, request.signal)) {
+        activity.cancel()
+        return { kind: 'error', text: t('cancelled') }
+      }
+      let calculated: InventoryRunResult
+      try {
+        calculated = await activity.calculate(file, request.signal)
+      } catch (error: unknown) {
+        if (stopped(sessionId, request.signal)) {
+          activity.cancel()
+          return { kind: 'error', text: t('cancelled') }
+        }
+        const saved = await save(formatInventoryCommand({
+          filename: file.name.replace(/[\r\n]/gu, ' '), failure: inventoryFailure(error),
+        }))
+        if (saved === undefined) return { kind: 'error', text: t('error.record') }
+        continue
+      }
+      if (stopped(sessionId, request.signal)) {
+        activity.cancel()
+        return { kind: 'error', text: t('cancelled') }
+      }
+      const filename = file.name.replace(/[\r\n]/gu, ' ')
+      const saved = await save(formatInventoryCommand({ filename, summary: calculated.summary }))
+      if (saved === undefined) return { kind: 'error', text: t('error.record') }
+      activity.complete(saved, filename, calculated)
+    }
+    for (const id of request.attachmentIds) ctx.conversation.releaseDraftAttachment(id)
+    staged.delete(sessionId)
+    ctx.conversation.toolFocus.set(sessionId, null)
     return { kind: 'success' }
   }
   ctx.effect(() => activities.dispose, 'ui-inventory-reconciliation: local activities')

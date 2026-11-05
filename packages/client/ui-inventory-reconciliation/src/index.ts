@@ -23,11 +23,12 @@ export function apply(ctx: Context, config: Config): void {
     description: 'Record a reconciliation completed by the inventory workbook shortcut.',
     flushOnSuccess: true,
     handler: async ({ agent, rawInput }) => {
-      if (readInventoryCommand(rawInput) === undefined) {
+      const input = readInventoryCommand(rawInput)
+      if (input === undefined) {
         return { kind: 'error', text: 'Choose a workbook using the Inventory reconciliation shortcut.' }
       }
       const titles = ctx.get('sessionTitle')
-      if (titles !== undefined && titles.get(agent.session) === undefined) {
+      if (input.summary !== undefined && titles !== undefined && titles.get(agent.session) === undefined) {
         const date = new Date()
         const month = String(date.getMonth() + 1).padStart(2, '0')
         const day = String(date.getDate()).padStart(2, '0')

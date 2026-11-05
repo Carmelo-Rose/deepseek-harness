@@ -14,6 +14,8 @@ export interface Config {
   maxRowsPerSheet: number
   /** Maximum Worker lifetime in milliseconds. */
   timeoutMs: number
+  /** Maximum workbooks accepted in one send. */
+  maxWorkbooks: number
 }
 
 /** Deployment limits validated when the plugin loads. */
@@ -22,4 +24,5 @@ export const Config: z<Partial<Config>, Config> = z.object({
   maxExpandedBytes: z.natural().min(1).max(Number.MAX_SAFE_INTEGER).default(64 * 1024 * 1024),
   maxRowsPerSheet: z.natural().min(1).max(100_000).default(25_000),
   timeoutMs: z.natural().min(1).max(2_147_483_647).default(30_000),
+  maxWorkbooks: z.natural().min(1).max(100).default(10),
 })
