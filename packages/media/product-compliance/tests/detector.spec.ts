@@ -3206,6 +3206,13 @@ describe('standard wordmark measurements', { timeout: 30_000 }, () => {
       expected: [{ ruleId: 'logo-consistency', summary: /^Logo大小是\d+×\d+像素，800×800主图的标准是176×39像素$/u }] },
     { name: 'an off-standard red', left: 31, top: 32, width: 176, color: [241, 37, 53] as const,
       expected: [{ ruleId: 'logo-consistency', summary: /^Logo颜色是RGB\(24\d,3\d,5\d\)，标准色是RGB\(226,0,26\)$/u }] },
+    // Colors too far from the standard for the standard-color mask to find any pixel of the Logo.
+    { name: 'a blue Logo', left: 31, top: 32, width: 176, color: [0, 60, 200] as const,
+      expected: [{ ruleId: 'logo-consistency', summary: /^Logo颜色是RGB\(\d,[5-6]\d,(19|20)\d\)，标准色是RGB\(226,0,26\)$/u }] },
+    { name: 'a black Logo', left: 31, top: 32, width: 176, color: [20, 20, 20] as const,
+      expected: [{ ruleId: 'logo-consistency', summary: /^Logo颜色是RGB\(\d{1,2},\d{1,2},\d{1,2}\)，标准色是RGB\(226,0,26\)$/u }] },
+    { name: 'a magenta Logo', left: 31, top: 32, width: 176, color: [200, 0, 120] as const,
+      expected: [{ ruleId: 'logo-consistency', summary: /^Logo颜色是RGB\((19|20)\d,\d{1,2},1[12]\d\)，标准色是RGB\(226,0,26\)$/u }] },
   ])('measures $name on a main image scaled from the 1440×1440 standard', async ({ left, top, width, color, expected }) => {
     const io = memoryIo()
     const image = await sharp({ create: { width: 800, height: 800, channels: 3, background: '#ffffff' } })

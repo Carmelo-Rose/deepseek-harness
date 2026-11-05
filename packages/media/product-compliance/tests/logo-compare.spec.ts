@@ -148,6 +148,39 @@ describe('approved Logo pixel comparison', { timeout: 30_000 }, () => {
       })
     })
 
+    it.each([
+      { name: 'blue', color: [0, 60, 200] as const },
+      { name: 'black', color: [20, 20, 20] as const },
+      { name: 'magenta', color: [200, 0, 120] as const },
+    ])('locates a $name wordmark outside the standard color mask and reports its measured color', async ({ color }) => {
+      const reference = await prepareLogoReference('approved-wordmark', await wordmark(), settings, 1_000_000)
+      const result = await compareLogo(await placed(color, 317), { x: 36, y: 36, width: 325, height: 79 }, [reference], settings, 1_000_000)
+      expect(result.kind).toBe('match')
+      if (result.kind !== 'match') return
+      expect(result.colorDistance).toBeGreaterThan(settings.maxForegroundColorDistance)
+      result.color.forEach((channel, index) => {
+        expect(Math.abs(channel - color[index]!)).toBeLessThanOrEqual(3)
+      })
+    })
+
+    it('locates a recolored wordmark on a transparent background', async () => {
+      const reference = await prepareLogoReference('approved-wordmark', await wordmark(), settings, 1_000_000)
+      const { data, info } = await sharp(await wordmark()).resize({ width: 317 }).raw().toBuffer({ resolveWithObject: true })
+      for (let offset = 0; offset < data.length; offset += 4) data.set([0, 60, 200], offset)
+      const blue = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()
+      const image = await sharp({ create: { width: 397, height: 160, channels: 4, background: '#00000000' } })
+        .composite([{ input: blue, left: 40, top: 40 }]).png().toBuffer()
+      const result = await compareLogo(image, { x: 36, y: 36, width: 325, height: 79 }, [reference], settings, 1_000_000)
+      expect(result.kind).toBe('match')
+      if (result.kind === 'match') expect(result.colorDistance).toBeGreaterThan(settings.maxForegroundColorDistance)
+    })
+
+    it('does not locate a differently colored Logo whose letter shapes differ from the standard', async () => {
+      const reference = await prepareLogoReference('approved-wordmark', await wordmark(), settings, 1_000_000)
+      const image = await placed([0, 60, 200], 317, { left: 205, top: 0, width: 50, height: 71 })
+      expect((await compareLogo(image, { x: 36, y: 36, width: 325, height: 79 }, [reference], settings, 1_000_000)).kind).toBe('unreadable')
+    })
+
     it('rejects a wordmark with a missing letter', async () => {
       const reference = await prepareLogoReference('approved-wordmark', await wordmark(), settings, 1_000_000)
       const image = await placed([226, 0, 26], 317, { left: 205, top: 0, width: 50, height: 71 })

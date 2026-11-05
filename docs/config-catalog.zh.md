@@ -3372,7 +3372,10 @@ export interface ComplianceLogoStandard {
 export interface LogoMatchSettings {
   /** Width used for uniformly scaled pattern comparisons. */
   readonly sampleWidth: number
-  /** Maximum normalized RGB distance from the reference's dominant foreground color. */
+  /**
+   * Maximum normalized RGB distance from a Logo's dominant foreground color for a pixel to belong to it. The reference
+   * color locates a Logo first; only when it finds no pixel nearby is the area's own foreground color used.
+   */
   readonly colorTolerance: number
   /** Maximum normalized RGB distance between the located Logo's dominant color and the reference color. */
   readonly maxForegroundColorDistance: number

@@ -8,7 +8,10 @@ import type { ComplianceBox } from './types.ts'
 export interface LogoMatchSettings {
   /** Width used for uniformly scaled pattern comparisons. */
   readonly sampleWidth: number
-  /** Maximum normalized RGB distance from the reference's dominant foreground color. */
+  /**
+   * Maximum normalized RGB distance from a Logo's dominant foreground color for a pixel to belong to it. The reference
+   * color locates a Logo first; only when it finds no pixel nearby is the area's own foreground color used.
+   */
   readonly colorTolerance: number
   /** Maximum normalized RGB distance between the located Logo's dominant color and the reference color. */
   readonly maxForegroundColorDistance: number
@@ -78,6 +81,13 @@ interface NormalizedPixels extends Pixels {
 }
 
 function dominantColor(data: Uint8Array): readonly [number, number, number] {
+  const color = dominantOpaqueColor(data)
+  if (color === undefined) throw new Error('Logo reference contains no opaque pixels')
+  return color
+}
+
+/** The average color of the most populated 16-level RGB bucket among opaque pixels; undefined without any. */
+function dominantOpaqueColor(data: Uint8Array): readonly [number, number, number] | undefined {
   const buckets = new Map<number, { count: number; red: number; green: number; blue: number }>()
   for (let offset = 0; offset < data.length; offset += 4) {
     if (data[offset + 3] === 0) continue
@@ -89,8 +99,7 @@ function dominantColor(data: Uint8Array): readonly [number, number, number] {
     buckets.set(key, bucket)
   }
   const bucket = [...buckets.values()].sort((left, right) => right.count - left.count)[0]
-  if (bucket === undefined) throw new Error('Logo reference contains no opaque pixels')
-  return [bucket.red / bucket.count, bucket.green / bucket.count, bucket.blue / bucket.count]
+  return bucket === undefined ? undefined : [bucket.red / bucket.count, bucket.green / bucket.count, bucket.blue / bucket.count]
 }
 
 function foregroundMask(pixels: Pixels, color: readonly [number, number, number], tolerance: number): Uint8Array {
@@ -179,21 +188,50 @@ function regionOverlapRatio(left: ComplianceBox, right: ComplianceBox): number {
   return intersection / (left.width * left.height + right.width * right.height - intersection)
 }
 
+/**
+ * Dominant color of the opaque pixels that differ from the search area's background, the most common color on its
+ * outer edge. Locates a flat Logo whose color is too far from the standard for `foregroundMask` to find it.
+ */
+function foregroundColor(pixels: Pixels, tolerance: number): readonly [number, number, number] | undefined {
+  const edge = new Uint8Array(pixels.width * pixels.height * 4)
+  for (let y = 0; y < pixels.height; y++) {
+    for (let x = 0; x < pixels.width; x++) {
+      if (x > 1 && y > 1 && x < pixels.width - 2 && y < pixels.height - 2) continue
+      const offset = (y * pixels.width + x) * 4
+      edge.set(pixels.data.subarray(offset, offset + 4), offset)
+    }
+  }
+  // A transparent edge is itself the background, so every opaque pixel is foreground.
+  const background = dominantOpaqueColor(edge)
+  const different = new Uint8Array(pixels.data.length)
+  for (let offset = 0; offset < pixels.data.length; offset += 4) {
+    if (pixels.data.readUInt8(offset + 3) === 0) continue
+    const apart = background === undefined || colorDistance(
+      [pixels.data.readUInt8(offset), pixels.data.readUInt8(offset + 1), pixels.data.readUInt8(offset + 2)], background) > tolerance
+    if (apart) different.set(pixels.data.subarray(offset, offset + 4), offset)
+  }
+  return dominantOpaqueColor(different)
+}
+
+/**
+ * Crop `region`, keep the pixels near `maskColor` as the Logo, repaint them in `paintColor` and resample to the
+ * reference size. The color measured before repainting is returned as `color`.
+ */
 async function normalized(
   pixels: Pixels, region: ComplianceBox, width: number, height: number,
-  color: readonly [number, number, number], settings: LogoMatchSettings,
+  maskColor: readonly [number, number, number], paintColor: readonly [number, number, number], settings: LogoMatchSettings,
 ): Promise<NormalizedPixels> {
   const crop = await sharp(pixels.data, { raw: { width: pixels.width, height: pixels.height, channels: 4 } })
     .extract({ left: region.x, top: region.y, width: region.width, height: region.height }).raw().toBuffer()
   const source = { data: crop, width: region.width, height: region.height }
-  const foreground = foregroundMask(source, color, settings.colorTolerance)
+  const foreground = foregroundMask(source, maskColor, settings.colorTolerance)
   const masked = Uint8Array.from(crop)
   for (let index = 0; index < foreground.length; index++) {
     if (foreground[index] === 0) masked[index * 4 + 3] = 0
     // Shape comparison uses the reference color; the measured color is checked separately.
-    else crop.set(color.map(Math.round), index * 4)
+    else crop.set(paintColor.map(Math.round), index * 4)
   }
-  const measured = foreground.includes(1) ? dominantColor(masked) : color
+  const measured = foreground.includes(1) ? dominantColor(masked) : maskColor
   const alpha = new Uint8Array(region.width * region.height)
   for (let index = 0; index < alpha.length; index++) alpha[index] = crop[index * 4 + 3] === 0 ? 0 : 1
   const outline = enclosedSilhouette(foreground, source.width, source.height)
@@ -235,7 +273,7 @@ export async function prepareLogoReference(
   if (region.pixels === region.width * region.height) throw new Error('Logo reference contains no distinguishable pattern')
   const height = Math.round(settings.sampleWidth * region.height / region.width)
   if (settings.sampleWidth * height > settings.maxSearchPixels) throw new Error('Logo reference exceeds comparison pixel limit')
-  const { color: _measured, ...result } = await normalized(pixels, region, settings.sampleWidth, height, foreground, settings)
+  const { color: _measured, ...result } = await normalized(pixels, region, settings.sampleWidth, height, foreground, foreground, settings)
   return { id, ...result, foreground, parts: parts.length, aspectRatio: region.width / region.height }
 }
 
@@ -352,8 +390,19 @@ export async function compareLogo(
   let best: Extract<LogoComparisonResult, { kind: 'different' }> | undefined
   let unreadable: Extract<LogoComparisonResult, { kind: 'unreadable' }>['reason'] = 'no-region'
   for (const reference of references) {
-    const regions = connectedRegions(foregroundMask(pixels, reference.foreground, settings.colorTolerance), info.width, info.height)
-      .filter(region => regionOverlapRatio({ ...region, x: region.x + left, y: region.y + top }, candidateBox) > 0)
+    const near = (color: readonly [number, number, number]): Region[] =>
+      connectedRegions(foregroundMask(pixels, color, settings.colorTolerance), info.width, info.height)
+        .filter(region => regionOverlapRatio({ ...region, x: region.x + left, y: region.y + top }, candidateBox) > 0)
+    let maskColor = reference.foreground
+    let regions = near(maskColor)
+    // A Logo recolored beyond the tolerance has no pixel in the standard color; locate it by its own color instead.
+    // Such a Logo is reported only when its shapes match the standard, so the color change is measured, never assumed.
+    const recolored = regions.length === 0 ? foregroundColor(pixels, settings.colorTolerance) : undefined
+    if (recolored !== undefined && colorDistance(recolored, reference.foreground) > settings.colorTolerance) {
+      maskColor = recolored
+      regions = near(maskColor)
+    }
+    const recoloredSearch = maskColor !== reference.foreground
     // A multi-part reference is located as the rectangle around its parts; a single-part one must stay one connected mark.
     const located = reference.parts === 1 ? regions : [unionRegion(logoParts(regions, settings))].filter(region => region !== undefined)
     const readable = located.filter(region => region.width >= settings.minSourceWidth && region.height >= settings.minSourceWidth)
@@ -379,12 +428,13 @@ export async function compareLogo(
     for (const selected of candidates) {
       const selectedBox = { x: selected.x + left, y: selected.y + top, width: selected.width, height: selected.height }
       if (regionOverlapRatio(selectedBox, candidateBox) < settings.minRegionOverlapRatio) continue
-      const candidate = await normalized(pixels, selected, reference.width, reference.height, reference.foreground, settings)
+      const candidate = await normalized(pixels, selected, reference.width, reference.height, maskColor, reference.foreground, settings)
       const metrics = differences(reference, candidate, settings)
       if (metrics.differenceRatio <= settings.maxDifferenceRatio && metrics.outlineDifferenceRatio <= settings.maxDifferenceRatio
         && metrics.localDifferenceRatio <= settings.maxLocalDifferenceRatio) {
         return { kind: 'match', referenceId: reference.id, box: selectedBox, ...metrics }
       }
+      if (recoloredSearch) continue
       if (best === undefined || metrics.differenceRatio < best.differenceRatio) {
         best = { kind: 'different', referenceId: reference.id, box: selectedBox, ...metrics }
       }
