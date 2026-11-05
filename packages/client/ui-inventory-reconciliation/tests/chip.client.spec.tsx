@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Browser workbook staging and model-free conversation command submission. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { onTestFinished, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -33,7 +34,7 @@ function mount() {
     commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
     defaultSink: async () => ({ kind: 'success' }),
   })
-  const execute = vi.fn(async () => ({
+  const execute = vi.fn(async (_sessionId: SessionId, _line: string) => ({
     ok: true as const, value: { commandId: 'command-id', result: { kind: 'success' } },
   }))
   const drafts = new Map<string, File>()
@@ -77,7 +78,7 @@ function mount() {
   const request = async (): Promise<ComposerSubmitRequest> => {
     const snapshot = shell.state.getSnapshot()
     const signal = new AbortController().signal
-    const references = await Promise.all(snapshot.occurrences.map(async (occurrence) => ({
+    const references = await Promise.all(snapshot.occurrences.map(async occurrence => ({
       ...occurrence, serializedText: await codec.serialize(occurrence.ref, signal),
     })))
     return {
@@ -180,6 +181,9 @@ function commandArgs(line: unknown): string {
   return typeof line === 'string' ? line.slice('/inventory-reconciliation '.length) : ''
 }
 
+/** Props the recorded-command card receives, used by the fixtures below. */
+type CommandCardProps = ComponentProps<typeof InventoryCommandCard>
+
 function renderFailure(args: string): void {
   render(<InventoryCommandCard {...{
     node: {
@@ -191,7 +195,7 @@ function renderFailure(args: string): void {
     stage: () => {},
     download: () => {},
     t: makeTranslate(zh),
-  } as never} />)
+  } as CommandCardProps} />)
 }
 
 function commandIds(execute: ReturnType<typeof mount>['execute']): void {
@@ -223,7 +227,7 @@ it('names the failed workbook and keeps the successful output name', () => {
       args: 'not-json', outcome: { kind: 'success' },
     },
     useInventoryActivity: (select: (activities: readonly never[]) => unknown) => select([]),
-  } as never} />)
+  } as CommandCardProps} />)
   expect(screen.getByRole('alert').textContent).toBe(zh['error.commandInput'])
   cleanup()
   render(<InventoryCommandCard {...{
@@ -233,7 +237,7 @@ it('names the failed workbook and keeps the successful output name', () => {
       args: '["库存.xlsx",5,98,0]', outcome: null,
     },
     useInventoryActivity: (select: (activities: readonly never[]) => unknown) => select([]),
-  } as never} />)
+  } as CommandCardProps} />)
   expect(screen.getByText(zh.running)).toBeTruthy()
   cleanup()
   render(<InventoryCommandCard {...{
@@ -243,7 +247,7 @@ it('names the failed workbook and keeps the successful output name', () => {
       args: '["库存.xlsx",5,98,0]', outcome: { kind: 'error' },
     },
     useInventoryActivity: (select: (activities: readonly never[]) => unknown) => select([]),
-  } as never} />)
+  } as CommandCardProps} />)
   expect(screen.getByRole('alert').textContent).toBe(zh['error.record'])
   cleanup()
   render(<InventoryCommandCard {...{
@@ -256,7 +260,7 @@ it('names the failed workbook and keeps the successful output name', () => {
       id: 'command-id', filename: '库存.xlsx', kind: 'ready', downloadFailed: true,
       pricingIssues: { missingCount: 1, conflictCount: 0 },
     }]),
-  } as never} />)
+  } as CommandCardProps} />)
   expect(screen.getByText('库存-库存核对.xlsx')).toBeTruthy()
   expect(screen.getByText(zh.keepResult)).toBeTruthy()
   expect(screen.getByText('缺少有效单价的商品 1 个，单价冲突的商品 0 个。请检查原工作簿的单价')).toBeTruthy()
@@ -422,7 +426,7 @@ it('keeps the workbook available after a download gesture fails', async () => {
   expect(app.card.hooks.inventoryActivity.getSnapshot()).toEqual([
     expect.objectContaining({ id: 'command-id', downloadFailed: false }),
   ])
-  await new Promise(resolve => { setTimeout(resolve, 0) })
+  await new Promise((resolve) => { setTimeout(resolve, 0) })
 })
 
 it('rolls back a selection the editor cannot insert', () => {
