@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. Send calculates in the browser and records the file name and totals as a conversation command. The result appears with a download button. Download the workbook before closing or refreshing the page.
+The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. One send accepts up to 10 `.xlsx` workbooks, from the shortcut picker or from composer attachments. The browser reconciles each workbook separately and records that file name and its totals as its own conversation command. Each result card names its workbook and has its own download. A workbook that fails leaves the other results in place and shows that file's failure on its card. Download each result before closing or refreshing the page.
 
 ## Table of Contents
 
@@ -22,7 +22,7 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 ## Run a reconciliation
 
-Start Web with `pnpm dsh web`. Open **More → Inventory reconciliation**, choose a workbook, and select Send. Select **Download result** in the conversation, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date.
+Start Web with `pnpm dsh web`. Open **More → Inventory reconciliation**, choose one or more workbooks, and select Send. Select **Download result** on each card, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date. A send that includes a file that is not `.xlsx`, or more workbooks than `maxWorkbooks` (10 unless the deployment changes it), shows a message and does not drop those files silently.
 
 The receipts, shipments, and optional `期初库存` (opening stock) sheets share a ten-column template. Column B holds the product code. Columns C and D hold product name and specifications in either order, with matching headers. For each product and project, subtract shipments from opening stock plus receipts, then match project deficits against available stock in column order.
 
@@ -38,7 +38,7 @@ The workbook opens on `最终`. The summary matrix reads from the owing project 
 
 #### What the model sees
 
-The composer chip registers in `conversation.input.left`. The browser computes the result, and the session command records only the file name and totals. Command records are for conversation display and do not enter model context. Both workbooks remain in the browser.
+The composer chip registers in `conversation.input.left`. The browser computes each workbook separately, and each session command records only that file name and its totals, or the failure category when that workbook cannot be reconciled. Command records are for conversation display and do not enter model context. Workbook bytes remain in the browser.
 
 #### Token effect
 
@@ -46,12 +46,13 @@ Reconciliation makes no model request and consumes no tokens.
 
 #### KV Cache effect
 
-Reconciliation has no model cache effect. The file name and totals remain in the conversation after a restart. Reopen the original workbook to regenerate a download after refreshing the browser.
+Reconciliation has no model cache effect. Each file name and its totals, or its failure category, remain in the conversation after a restart. Reopen the original workbook to regenerate a download after refreshing the browser.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- One send reconciles at most `maxWorkbooks` workbooks. The default is 10.
 - The source sheets use fixed template headers, with blank cells or nonnegative whole numbers in the five project columns. Use text cells for long barcodes to preserve every digit.
 - Use the plain inventory template for source sheets with images. The export includes the supported source sheets.
 - Builds with this plugin can read both historical `inventory/reconciliation` events and inventory messages sent to a model by earlier test builds. New reconciliations use the standard `command/run` and `command/done` events.

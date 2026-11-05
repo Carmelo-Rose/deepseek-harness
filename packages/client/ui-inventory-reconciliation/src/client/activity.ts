@@ -40,19 +40,23 @@ function downloadWorkbook(filename: string, bytes: ArrayBuffer): void {
 }
 
 function createSessionActivity(run: RunInventory, lifetime: AbortSignal) {
-  const source = createSnapshotStore<InventoryActivity | undefined>(undefined)
+  const source = createSnapshotStore<readonly InventoryActivity[]>([])
+  const workbooks = new Map<CommandId, ArrayBuffer>()
   let pending: AbortController | undefined
-  let workbook: ArrayBuffer | undefined
 
-  const dispose = (): void => {
+  const cancel = (): void => {
     pending?.abort()
     pending = undefined
-    workbook = undefined
-    source.set(undefined)
+  }
+
+  const dispose = (): void => {
+    cancel()
+    workbooks.clear()
+    source.set([])
   }
 
   const calculate = async (file: File, signal: AbortSignal): Promise<InventoryRunResult> => {
-    dispose()
+    cancel()
     const controller = new AbortController()
     pending = controller
     try {
@@ -62,23 +66,29 @@ function createSessionActivity(run: RunInventory, lifetime: AbortSignal) {
     }
   }
 
+  const replace = (id: CommandId, next: InventoryActivity): void => {
+    source.set([...source.getSnapshot().filter(item => item.id !== id), next])
+  }
+
   const complete = (id: CommandId, filename: string, result: InventoryRunResult): void => {
-    workbook = result.bytes
-    source.set({ id, filename, kind: 'ready', downloadFailed: false, pricingIssues: result.pricingIssues })
+    workbooks.set(id, result.bytes)
+    replace(id, { id, filename, kind: 'ready', downloadFailed: false, pricingIssues: result.pricingIssues })
   }
 
   const download = (id: CommandId): void => {
-    const current = source.getSnapshot()
-    if (current?.id !== id || workbook === undefined) return
+    const current = source.getSnapshot().find(item => item.id === id)
+    const bytes = workbooks.get(id)
+    if (current === undefined || bytes === undefined) return
     try {
-      downloadWorkbook(current.filename, workbook)
-      if (current.downloadFailed) source.set({ ...current, downloadFailed: false })
-    } catch {
-      source.set({ ...current, downloadFailed: true })
+      downloadWorkbook(current.filename, bytes)
+      if (current.downloadFailed) replace(id, { ...current, downloadFailed: false })
+    } catch (_error) {
+      // The browser rejected the download gesture. The bytes stay available for another attempt.
+      replace(id, { ...current, downloadFailed: true })
     }
   }
 
-  return { source, calculate, complete, download, dispose }
+  return { source, calculate, complete, download, cancel, dispose }
 }
 
 /**

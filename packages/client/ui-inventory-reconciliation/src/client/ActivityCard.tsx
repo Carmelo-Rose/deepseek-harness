@@ -15,8 +15,8 @@ import css from './Chip.module.css'
 /** Current browser resources and actions for a recorded inventory task. */
 export interface InventoryActivityInjected extends InventoryPickerInjected {
   hooks: {
-    /** Last task still holding browser resources in this Session. */
-    inventoryActivity: HostObservable<InventoryActivity | undefined>
+    /** Result workbooks this page can still download. */
+    inventoryActivity: HostObservable<readonly InventoryActivity[]>
   }
   /** Download the workbook still held by the browser. */
   download: (id: CommandId) => void
@@ -54,7 +54,7 @@ export function InventoryActivityCard({ node, inputActions, stage, t }:
       <bdi>{filename}</bdi>
     </UserMessageBubble>}
     <InventoryResult filename={filename} status={status} summary={summary} failure={failure}
-      activity={undefined} stage={(file) => { stage(file, () => inputActions.captureInsertion()) }} download={undefined} t={t} />
+      activity={undefined} stage={(files) => { stage(files, () => inputActions.captureInsertion()) }} download={undefined} t={t} />
   </section>
 }
 
@@ -65,16 +65,19 @@ export function InventoryActivityCard({ node, inputActions, stage, t }:
  */
 export function InventoryCommandCard({ node, inputActions, useInventoryActivity, stage, download, t }:
   CommandRowProps & Copy & InjectFace<InventoryActivityInjected>) {
-  const activity = useInventoryActivity(value => value?.id === node.commandId ? value : undefined)
+  const activity = useInventoryActivity(activities => activities.find(item => item.id === node.commandId))
   const record = readInventoryCommand(node.args)
   if (record === undefined || node.outcome?.kind === 'error') {
     return <p role="alert" className={css.error}>{t(record === undefined ? 'error.commandInput' : 'error.record')}</p>
   }
-  const status = node.outcome === null ? 'running' : 'ready'
+  const failed = record.failure !== undefined
+  let status: InventoryRecord['status'] = 'ready'
+  if (failed) status = 'failed'
+  else if (node.outcome === null) status = 'running'
   return <section className={css.commandConversation} aria-label={t('title')} data-inventory-status={status}>
-    <InventoryResult filename={record.filename} status={status} summary={record.summary} failure={undefined}
-      activity={activity} stage={(file) => { stage(file, () => inputActions.captureInsertion()) }}
-      download={() => { download(node.commandId) }} t={t} />
+    <InventoryResult filename={record.filename} status={status} summary={record.summary} failure={record.failure}
+      activity={failed ? undefined : activity} stage={(files) => { stage(files, () => inputActions.captureInsertion()) }}
+      download={failed ? undefined : () => { download(node.commandId) }} t={t} />
   </section>
 }
 
@@ -84,7 +87,7 @@ function InventoryResult({ filename, status, summary, failure, activity, stage, 
   summary: InventorySummary | undefined
   failure: InventoryFailure | undefined
   activity: InventoryActivity | undefined
-  stage: (file: File) => void
+  stage: (files: readonly File[]) => void
   download: (() => void) | undefined
 } & Copy) {
   const input = useRef<HTMLInputElement>(null)
@@ -111,7 +114,10 @@ function InventoryResult({ filename, status, summary, failure, activity, stage, 
       <span>{needsFile ? t('resultUnavailable') : t('keepResult')}</span>
     </p>}
     {status === 'running' && needsFile && <p>{t('fileUnavailable')}</p>}
-    {status === 'failed' && failure !== undefined && <p className={css.error} role="alert">{failureText(failure, t)}</p>}
+    {status === 'failed' && failure !== undefined && <>
+      <p><bdi className={css.filename}>{filename}</bdi></p>
+      <p className={css.error} role="alert">{failureText(failure, t)}</p>
+    </>}
     {activity?.downloadFailed && <p className={css.error} role="alert">{t('error.download')}</p>}
     <div className={css.actions}>
       {(needsFile || status === 'failed' || status === 'cancelled') && <>

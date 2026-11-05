@@ -7,7 +7,9 @@ import { runInventory } from '../src/client/run.ts'
 
 vi.mock('../src/client/worker-script.ts', () => ({ default: 'test-worker' }))
 
-const limits: InventoryLimits = { maxFileBytes: 8, maxExpandedBytes: 16, maxRowsPerSheet: 5, timeoutMs: 10_000 }
+const limits: InventoryLimits = {
+  maxFileBytes: 8, maxExpandedBytes: 16, maxRowsPerSheet: 5, timeoutMs: 10_000, maxWorkbooks: 10,
+}
 const file = new File(['sample'], 'sample.xlsx')
 
 afterEach(() => {

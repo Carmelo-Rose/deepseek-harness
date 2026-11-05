@@ -5,19 +5,19 @@ import type { ComposerSubmitInterceptor, ComposerToolChipInjected, TokenSpan } f
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 
-/** Stage a workbook in the current session's composer. */
+/** Stage workbooks in the current session's composer. */
 export interface InventoryPickerInjected {
-  /** Insert a workbook reference at the live editor selection. */
-  stage: (file: File, selection: () => TokenSpan) => void
+  /** Insert one reference per workbook at the live editor selection. */
+  stage: (files: readonly File[], selection: () => TokenSpan) => void
 }
 
 type Copy = PropsLocale<'inventoryReconciliation'>
 export interface InventoryChipInjected extends InventoryPickerInjected, ComposerToolChipInjected {
   /** Register the session's inventory submission handler. */
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
-  /** Submit a staged workbook through the browser worker. */
+  /** Submit staged workbooks through the browser worker. */
   submit: ComposerSubmitInterceptor
-  /** Remove the staged workbook and leave inventory mode. */
+  /** Remove staged workbooks and leave inventory mode. */
   clear: () => void
 }
 
@@ -48,23 +48,24 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
       {focused && <ModeChip.Exit label={t('exit')} onClick={clear} />}
     </ModeChip>
     {focused && sending && <span role="status">{t('running')}</span>}
-    <WorkbookPicker input={input} label={t('select')} onSelect={(file) => { stage(file, () => inputActions.captureInsertion()) }} />
+    <WorkbookPicker input={input} label={t('select')} onSelect={(files) => { stage(files, () => inputActions.captureInsertion()) }} />
   </>
 }
 
 /**
- * Accept one workbook and reset the input so the same path can be chosen again.
+ * Accept one or more workbooks and reset the input so the same paths can be chosen again.
  * @param props - Native input ref, accessible label, and selection callback.
  * @returns A hidden file input owned by the inventory workflow.
  */
 export function WorkbookPicker({ input, label, onSelect }: {
   input: Ref<HTMLInputElement>
   label: string
-  onSelect: (file: File) => void
+  onSelect: (files: readonly File[]) => void
 }) {
-  return <input ref={input} type="file" hidden accept=".xlsx" aria-label={label} onChange={(event) => {
-    const file = event.currentTarget.files?.[0]
+  return <input ref={input} type="file" hidden multiple accept=".xlsx" aria-label={label} onChange={(event) => {
+    const selected = event.currentTarget.files
+    const files = selected === null ? [] : [...selected]
     event.currentTarget.value = ''
-    if (file !== undefined) onSelect(file)
+    if (files.length > 0) onSelect(files)
   }} />
 }
