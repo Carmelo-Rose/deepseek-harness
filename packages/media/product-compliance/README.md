@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Check batches of product materials or Taobao/Tmall listings and retain a report with the original evidence. MINISO and 名创优品 are allowed house-brand names; other content rules still apply. Report concrete content problems and retain authorization tasks for identified third-party subjects. Compare product codes, composition, dimensions and operations approval with the reference workbook. Unsubstantiated allegations do not request proof or human review. Inspection never changes the source material or listing.
+Check batches of product materials or Taobao/Tmall listings and retain a report with the original evidence. MINISO and 名创优品 are allowed house-brand names; a product's own series name, style heading, or fabric English is not another brand. A text line already located in a person photo's lower-right corner counts as its AI label. Other content rules still apply. Report concrete content problems and retain authorization tasks for identified third-party subjects. Compare product codes, composition, dimensions and operations approval with the reference workbook. Unsubstantiated allegations do not request proof or human review. Inspection never changes the source material or listing.
 
 ## Table of Contents
 

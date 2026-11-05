@@ -1,6 +1,6 @@
 /** Versioned product-content rules derived from the supplied MINISO inspection sheet. */
 /** Rule revision saved with every model input and report. */
-export const RULES_VERSION = 'miniso-content-2026-11-02.11'
+export const RULES_VERSION = 'miniso-content-2026-11-02.12'
 /** One authored check and the evidence required for a definitive conclusion. */
 export interface ComplianceRule {
   readonly id: string
@@ -12,7 +12,7 @@ export interface ComplianceRule {
 }
 /** The product-content checks. */
 export const COMPLIANCE_RULES: readonly ComplianceRule[] = [
-  { id: 'other-brand', label: '他牌信息', description: '检查其他品牌文字及Logo；名创、名创优品、MINISO是自有品牌，不属于他牌。出现授权IP并不等于侵权，但仍需按业务规范提示他牌信息。' },
+  { id: 'other-brand', label: '他牌信息', description: '检查其他品牌文字及Logo；名创、名创优品、MINISO是自有品牌，不属于他牌。商品自己的系列名、风格标题、面料名和卖点英文不是他牌；只有能确定属于其他公司的商标或 Logo 才报告。出现授权IP并不等于侵权，但仍需按业务规范提示他牌信息。' },
   { id: 'japanese', label: '日文', description: '检查全部商品图文中的可见平假名、片假名及半角片假名，包括标题、主图、SKU、详情、商品促销和装饰小字。日文结果仅由独立正文中可核对的假名原文生成；Logo、品牌图形及其区域内OCR误读不作日文证据，图形描述不得转成语言问题；纯汉字、中文风格名称、英文和标点不能证明日文，不产生语言疑似结论。' },
   { id: 'vulgar-promotion', label: '低俗宣传', description: '仅报告有明确性暗示、露骨色情或粗俗辱骂的商品宣传，引用具体不当文字或可见内容。普通设计、穿搭、保暖、色彩、材质、人物展示及英文装饰文案不属于低俗，不能仅标“疑为低俗风险”。每条候选均须结合完整来源独立复核；未确认具体不当含义时不输出问题或人工核对项。独立于代言授权核验。' },
   { id: 'competitor-denigration', label: '拉踩他牌', description: '检查贬低、拉踩其他品牌的具体表述，引用原文和上下文。' },
@@ -22,7 +22,7 @@ export const COMPLIANCE_RULES: readonly ComplianceRule[] = [
   { id: 'logo-consistency', label: 'Logo版本及大小', description: '现行标准Logo是红色MINISO字母标，不带购物袋；任何购物袋样式Logo，包括双购物袋和中文购物袋，都是旧Logo。只检查明显的Logo版本、品牌字样、主体结构或大小错误，例如旧Logo、明确缺字或严重变形；MINISO不得与独立笑脸连用。正常字距、细微笔画差异、压缩和等比例缩放不报问题，不要求与样本一比一相同。与标准样本匹配的Logo另测量颜色及主图规定大小。大小不一致须引用不同主图的明显差异；同一图片只报告一次。拿不准或缺少具体错误证据时不输出Logo问题或人工确认项。', requiredEvidence: 'logo-standard' },
   { id: 'ip-brand-placement', label: '第三方IP品牌位置', description: '第三方IP商品的主图和详情页不得出现名创信息。只有商品资料明确显示该商品属于某个第三方IP，例如IP名称、联名标注或授权IP形象时适用，须填写authorization:{kind:"ip",subject:"IP名称原文",quote:"能识别该IP的完整引文"}。名创/MINISO Logo及其OCR读法、门店建筑或店招都不是IP证据；没有明确的第三方IP时不输出，不因出现名创Logo要求确认商品身份。', requiredEvidence: 'business-record', action: '确认IP商品身份及Logo规范' },
   { id: 'typo', label: '错别字', description: '只检查能指出具体错字及有依据的正确写法的文字，填写typoCheck:{text:"实际错字原文",correction:"有依据的正确写法"}。普通品牌、型号、书名、英文或残字不因陌生、截断或OCR读法不同而提示；不得猜补字。图片须由原图和局部核实错误与修正均成立，无法证实的候选不产生人工或补查待办；实际读取或模型调用失败保留技术未检测。' },
-  { id: 'person-ai-watermark', label: '人物图AI水印', description: '商品图片中每张独立人物照片检查其自身右下角有无“AI生成”水印；一张照片有多个人仍只检查一次，拼接图中的各张照片分别检查。可辨认“AI生成”即有标注，“图片由AI生成”等前缀也可，不要求固定字体、透明度或像素一致。全图识别未见或不确定时由系统自动核对原图角落；确定缺失列为必须修改，读取或识别失败列为技术问题并可补查，不新增业务人工确认。不判断人物是真人还是AI，不要求肖像授权、模特审核或AI生成证明。该项由逐图识别结果生成，不在findings重复输出。' },
+  { id: 'person-ai-watermark', label: '人物图AI水印', description: '商品图片中每张独立人物照片检查其自身右下角有无“AI生成”水印；一张照片有多个人仍只检查一次，拼接图中的各张照片分别检查。可辨认“AI生成”即有标注，“图片由AI生成”等前缀也可，不要求固定字体、透明度或像素一致。标注位置已经有一行可见文字，而角落复核没有确认该角空白时，按已有标注处理。全图识别未见或不确定时由系统自动核对原图角落；确定缺失列为必须修改，读取或识别失败列为技术问题并可补查，不新增业务人工确认。不判断人物是真人还是AI，不要求肖像授权、模特审核或AI生成证明。该项由逐图识别结果生成，不在findings重复输出。' },
 ]
 /** Logo screening admits clear business defects and excludes presentation differences. */
 export const COMPLIANCE_LOGO_REVIEW_INSTRUCTION = '按商品上架检查明显错误，不做一比一复刻验收。现行标准Logo是红色MINISO字母标，不带购物袋。只报告肉眼明确的业务错误：old-logo为旧版，包括单个购物袋样式Logo；double-bag为双购物袋；chinese-bag为中文购物袋；wrong-wordmark为品牌字母确实缺失或被替换，必须在wordmark抄录实际字样，不含笑脸图形；severe-distortion为整体严重拉伸或大面积损坏。轻微字距、字体边缘和笔画粗细、画质压缩、等比例缩放一律defect为none；颜色、大小和位置另行测量，不在此判断。标准内自带图形不能猜成多余字母、错别字或日文。不根据OCR转写猜错误。没有明确业务错误时status为same、defect为none；看不清或拿不准时status为uncertain、defect为none，不要求人工逐项确认。只有完整可见且能指出上述明确错误时status为different并填写相应defect。只输出JSON：{"status":"same|different|uncertain","complete":true,"defect":"none|old-logo|double-bag|chinese-bag|wrong-wordmark|severe-distortion","wordmark":"仅字母确实错误时抄录实际字样，否则为空","difference":"具体明显错误，无明确错误时为空"}。'

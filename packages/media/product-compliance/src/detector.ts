@@ -670,6 +670,8 @@ async function recognizeUncached(
         status = answer.complete === false || photo.requiresCompleteReview === true && answer.complete !== true ? 'uncertain'
           : answer.status !== 'missing' && labelled ? 'present'
             : answer.status === 'missing' && !labelled ? 'missing' : 'uncertain'
+        // A line already located in the label corner is the faint mark. An uncertain review that does not transcribe it does not erase the line.
+        if (status === 'uncertain' && answer.complete !== false && cornerLabelLine(photo.box, observations)) status = 'present'
       } catch (error) {
         options.signal.throwIfAborted()
         if (error instanceof AuditFailure) throw error
@@ -702,6 +704,30 @@ function grounded(quote: string, sources: readonly string[]): boolean {
 
 function ownedBrandOnly(value: string): boolean {
   return value.replace(/[\s\p{P}\p{S}]/gu, '').replace(/miniso|名创优品|名创/giu, '') === ''
+}
+
+/** A bare Latin token beside fabric or style copy is a product heading, not another company's mark. */
+function styleHeadingBrand(quote: string, known: ComplianceCachedRecognition | undefined): boolean {
+  if (!/^[A-Za-z][A-Za-z'-]{1,30}$/u.test(quote.trim()) || known === undefined) return false
+  const observations = known.observations.filter(item => item.scope === 'product')
+  const support = observations.filter(item => grounded(quote, [item.description]))
+  const token = (value: string): string => value.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase()
+  if (support.length === 0 || support.some(item => item.kind === 'logo' || token(item.description) !== token(quote))) return false
+  const page = observations.filter(item => item.kind === 'text').map(item => item.description).join('\n')
+  return /面料|质感|氛围|软糯|tweed|skin\s*friendly|texture/iu.test(page)
+}
+
+function cornerLabelLine(photo: ComplianceBox | undefined, observations: readonly Observation[]): boolean {
+  if (photo === undefined) return false
+  const slotLeft = photo.x + photo.width / 2
+  const slotTop = photo.y + photo.height * 3 / 4
+  return observations.some(item => {
+    const box = item.box
+    return item.kind === 'text' && item.scope === 'product' && box !== undefined
+      && box.x + box.width / 2 >= slotLeft && box.y + box.height / 2 >= slotTop
+      && box.x >= photo.x && box.y >= photo.y
+      && box.x + box.width <= photo.x + photo.width + 1 && box.y + box.height <= photo.y + photo.height + 1
+  })
 }
 
 function ownedBrandStoreOnly(value: string): boolean {
@@ -1292,6 +1318,7 @@ function constrainedFinding(
   if (candidate.ruleId === 'exaggerated-claim' && !hasExtremeCue(candidate.quote)) return undefined
   const asset = product.assets.find(item => item.id === candidate.assetId || item.relativePath === candidate.assetId)
   const known = asset === undefined ? undefined : recognition.get(asset.id)
+  if (candidate.ruleId === 'other-brand' && styleHeadingBrand(candidate.quote, known)) return undefined
   if (candidate.ruleId === 'vulgar-promotion' && (asset === undefined || candidate.quote.trim() === '')) return undefined
   if (candidate.ruleId === 'exaggerated-claim') {
     const supported = asset?.kind === 'text' ? textEvidenceLocation(asset, candidate.quote, maxTextCharacters) !== undefined
