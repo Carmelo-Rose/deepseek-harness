@@ -23,8 +23,18 @@ function notes(versions: unknown[]): Record<string, unknown> {
 }
 
 it('ships the confirmed release notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-11-01')
+  expect(bundledLatestConfirmedId).toBe('2026-11-05')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-11-05',
+    confirmed: true,
+    features: [item('商品违禁检测可以直接选择整个文件夹，只加入其中的图片，并保留每张图所属的文件夹。')],
+    improvements: [
+      item('商品套图按 logo 颜色和图案区分 SKU，同款不同角度会合并；款式拿不准时明确提示失败，原有目录不会被改动。'),
+      item('商品违禁检测先对照原图确认水印和日文，减少误报；模型偶发失败会自动重试，不再让整批检测失败。'),
+      item('工作区侧栏重新默认按最近更新排序，之后切回手动排序时，之前排好的位置还在。'),
+    ],
+    fixes: [item('商品套图完成后明确显示全部完成、部分成功或失败，并列出失败图片和原因，可一键把失败的主图填回输入框重试。')],
+  }, {
     id: '2026-11-01',
     confirmed: true,
     features: [],
