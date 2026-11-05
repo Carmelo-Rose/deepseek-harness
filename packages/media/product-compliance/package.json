@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-product-compliance",
   "description": "Product listing and material compliance inspection, evidence reports, and isolated Taobao login",
-  "version": "0.2.2-alpha.3",
+  "version": "0.2.2-rc.1",
   "publishConfig": {
     "access": "public"
   },

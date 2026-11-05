@@ -23,6 +23,7 @@
 - button "compact Compacted 5 history items (~{{tokens}} tokens)"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
+- button "Context injection AGENTS.md"
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add"
 - button "Turn on generate-image mode": Generate image

@@ -75,6 +75,12 @@ function makeStore(scopeKey: string) {
   }
 }
 
+/** Hover a submenu parent row; child cards portal to document.body. */
+function hoverMenuRow(row: HTMLElement): void {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+  fireEvent.pointerEnter(row.parentElement as HTMLElement)
+}
+
 describe('reference preferences', () => {
   it('migrates a session-scoped v8 value and keeps an explicit empty selection on reload', () => {
     const scope = 'reference-preference-migration'
@@ -574,7 +580,7 @@ describe('Image2Chip', () => {
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const sunburstRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' })
-    fireEvent.mouseEnter(sunburstRow.parentElement as HTMLElement)
+    hoverMenuRow(sunburstRow)
     expect(screen.getAllByRole('menuitem', { name: /^(低|中|高|超高|极致)$/ }).map(item => item.textContent))
       .toEqual(['低', '中', '高', '超高', '极致'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
@@ -615,13 +621,13 @@ describe('Image2Chip', () => {
     expect(store.getState().generated).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const refs = screen.getByRole('menuitem', { name: '同时出参考 · +4' })
-    fireEvent.mouseEnter(refs.parentElement as HTMLElement)
+    hoverMenuRow(refs)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Fast' }))
     expect(store.getState().referenceModels).not.toContain('nano-banana-fast')
     expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+3')
     for (const label of ['GPT Image 2', 'Nano Banana 2 Lite', 'Nano Banana 2.1']) {
-      fireEvent.mouseEnter(refs.parentElement as HTMLElement)
-      fireEvent.click(within(refs.parentElement as HTMLElement).getByRole('menuitem', { name: label }))
+      hoverMenuRow(refs)
+      fireEvent.click(within(screen.getAllByRole('menu').at(-1) as HTMLElement).getByRole('menuitem', { name: label }))
     }
     expect(store.getState().referenceModels).toEqual([])
     expect(store.getState().includeReferenceModels).toBe(false)
@@ -1227,8 +1233,8 @@ describe('Image2Chip intercept branches', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const visible = screen.getByRole('menuitem', { name: '同时出参考 · +1' })
-    fireEvent.mouseEnter(visible.parentElement as HTMLElement)
-    fireEvent.click(within(visible.parentElement as HTMLElement).getByRole('menuitem', { name: 'Nano Banana Fast' }))
+    hoverMenuRow(visible)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Fast' }))
 
     expect(store.getState().referenceModels).toEqual(['gpt-image-2.5'])
     expect(store.getState().includeReferenceModels).toBe(true)
@@ -1249,8 +1255,8 @@ describe('Image2Chip intercept branches', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const only = screen.getByRole('menuitem', { name: '同时出参考 · +1' })
-    fireEvent.mouseEnter(only.parentElement as HTMLElement)
-    fireEvent.click(within(only.parentElement as HTMLElement).getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    hoverMenuRow(only)
+    fireEvent.click(within(screen.getAllByRole('menu').at(-1) as HTMLElement).getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().referenceModels).toEqual([])
     expect(store.getState().includeReferenceModels).toBe(false)
     expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({
@@ -1315,7 +1321,7 @@ describe('Image2Chip intercept branches', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const sunburstRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' })
     expect((sunburstRow as HTMLButtonElement).disabled).toBe(false)
-    fireEvent.mouseEnter(sunburstRow.parentElement as HTMLElement)
+    hoverMenuRow(sunburstRow)
     fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
 
     await waitFor(() => {
