@@ -12,7 +12,6 @@ import {
 } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, ZH_BROWSER_LOCALE } from './support.ts'
 
-const inventoryPatch = fileURLToPath(new URL('../../cli/config/examples/inventory-reconciliation.cordis.yml', import.meta.url))
 const pickerPatch = fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url))
 const fixture = fileURLToPath(new URL('./fixtures/inventory-reconciliation.xlsx', import.meta.url))
 const pricedFixture = fileURLToPath(new URL('./fixtures/inventory-reconciliation-priced.xlsx', import.meta.url))
@@ -29,7 +28,7 @@ it('replays a saved reconciliation in the Chat timeline', async () => {
   onTestFinished(async () => {
     try { await owned.browser?.close() } finally { await owned.scaffold?.close() }
   })
-  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [inventoryPatch, pickerPatch] })
+  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [pickerPatch] })
   await seedSession(scaffold, await readFile(recordedSession, 'utf8'), 'inventory-recorded-web')
   const browser = owned.browser = await chromium.launch()
   const page = await newEnglishPage(browser)
@@ -47,7 +46,7 @@ it('replays an ordinary inventory conversation and its unavailable download', as
   onTestFinished(async () => {
     try { await owned.browser?.close() } finally { await owned.scaffold?.close() }
   })
-  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [inventoryPatch, pickerPatch] })
+  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [pickerPatch] })
   await seedSession(scaffold, await readFile(turnSession, 'utf8'), 'inventory-turn-recorded-web')
   const browser = owned.browser = await chromium.launch()
   const page = await newEnglishPage(browser)
@@ -65,7 +64,7 @@ it('replays a completed inventory command with its saved totals', async () => {
   onTestFinished(async () => {
     try { await owned.browser?.close() } finally { await owned.scaffold?.close() }
   })
-  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [inventoryPatch, pickerPatch] })
+  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [pickerPatch] })
   await seedSession(scaffold, await readFile(join(commandSnapshotDir, 'session.v4.jsonl'), 'utf8'), 'inventory-command-web')
   const browser = owned.browser = await chromium.launch()
   const page = await newEnglishPage(browser)
@@ -99,7 +98,7 @@ it('records the workbook command and offers a download without starting a model 
   onTestFinished(async () => {
     try { await owned.browser?.close() } finally { await owned.scaffold?.close() }
   })
-  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [inventoryPatch, pickerPatch] })
+  const scaffold = owned.scaffold = await launchWebScaffold({ extraOverlayPath: [pickerPatch] })
   const events: SessionEvent[] = []
   let sessionId: SessionId | undefined
   scaffold.ctx.on('session/event', (session, event) => {

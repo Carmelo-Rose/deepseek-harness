@@ -483,7 +483,6 @@
 
     - id: ui-inventory-reconciliation
       name: '@deepseek-ai/dsh-client-ui-inventory-reconciliation'
-      disabled: true
 
     - id: ui-image-to-prompt
       name: '@deepseek-ai/dsh-ui-image-to-prompt'

@@ -22,7 +22,7 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 ## Run a reconciliation
 
-Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation**, choose a workbook, and select Send. Select **Download result** in the conversation, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date.
+Start Web with `pnpm dsh web`. Open **More → Inventory reconciliation**, choose a workbook, and select Send. Select **Download result** in the conversation, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date.
 
 The receipts, shipments, and optional `期初库存` (opening stock) sheets share a ten-column template. Column B holds the product code. Columns C and D hold product name and specifications in either order, with matching headers. For each product and project, subtract shipments from opening stock plus receipts, then match project deficits against available stock in column order.
 

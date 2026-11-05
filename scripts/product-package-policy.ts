@@ -39,7 +39,6 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/fs/tool-str-replace-editor': { category: 'optional', reason: 'Explicit alternative to the default filesystem editing tools.' },
   'packages/fs/fs-observation-policy': { category: 'optional', reason: 'Read-before-mutation guard that a deployment enables on the disabled dsh-base row.' },
   'packages/client/ui-gateway-account': { category: 'optional', reason: 'Gateway account launcher for gateway-hosted deployments; listed by the web-app bundle but not mounted by default.' },
-  'packages/client/ui-inventory-reconciliation': { category: 'optional', reason: 'Workbook reconciliation shortcut selected by the inventory Web overlay.' },
   'packages/client/ui-workspace-managed': { category: 'optional', reason: 'Managed Workspace add-flow UI used with the managed-workspaces provider in gateway-hosted deployments.' },
   'packages/interaction/entitlement-policy': { category: 'optional', reason: 'Per-tenant option entitlements and quotas read by tenant compositions that offer paid choices.' },
   'packages/media/product-pipeline': { category: 'optional', reason: 'Host kernel for product-set jobs, selected by explicit product-pipeline compositions.' },
