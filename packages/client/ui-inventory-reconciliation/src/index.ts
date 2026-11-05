@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
+import type {} from '@deepseek-ai/dsh-session-title'
 import { INVENTORY_COMMAND, readInventoryCommand } from './command.ts'
 import { type Config, INVENTORY_CONFIG_GLOBAL } from './config.ts'
 
@@ -24,6 +25,13 @@ export function apply(ctx: Context, config: Config): void {
     handler: async ({ agent, rawInput }) => {
       if (readInventoryCommand(rawInput) === undefined) {
         return { kind: 'error', text: 'Choose a workbook using the Inventory reconciliation shortcut.' }
+      }
+      const titles = ctx.get('sessionTitle')
+      if (titles !== undefined && titles.get(agent.session) === undefined) {
+        const date = new Date()
+        const month = String(date.getMonth() + 1).padStart(2, '0')
+        const day = String(date.getDate()).padStart(2, '0')
+        titles.rename(agent.session, `库存核对-${month}${day}`)
       }
       // The cold session list uses the checkpoint to avoid treating the first
       // command as a blank draft after a restart.

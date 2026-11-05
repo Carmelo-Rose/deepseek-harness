@@ -10,6 +10,7 @@ export interface InventoryActivity {
   readonly filename: string
   readonly kind: 'ready'
   readonly downloadFailed: boolean
+  readonly pricingIssues: InventoryRunResult['pricingIssues']
 }
 
 /** Run a workbook calculation in the browser. */
@@ -63,7 +64,7 @@ function createSessionActivity(run: RunInventory, lifetime: AbortSignal) {
 
   const complete = (id: CommandId, filename: string, result: InventoryRunResult): void => {
     workbook = result.bytes
-    source.set({ id, filename, kind: 'ready', downloadFailed: false })
+    source.set({ id, filename, kind: 'ready', downloadFailed: false, pricingIssues: result.pricingIssues })
   }
 
   const download = (id: CommandId): void => {

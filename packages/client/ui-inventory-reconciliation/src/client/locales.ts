@@ -3,6 +3,7 @@
 /** Simplified Chinese inventory reconciliation copy. */
 export const zh = {
   title: '库存往来核对',
+  shortcut: '库存核对',
   select: '选择库存工作簿',
   exit: '退出库存核对',
   defaultRequest: '请核对这份库存表',
@@ -13,7 +14,7 @@ export const zh = {
   resultUnavailable: '结果文件已释放，请重新选择文件核对',
   'error.record': '会话记录未保存，请重试',
   'error.extraText': '库存核对只需要工作簿，请移除其他文字后发送',
-  'error.commandInput': '请从库存往来核对入口选择工作簿',
+  'error.commandInput': '请从库存核对入口选择工作簿',
   'error.selectAgain': '请重新选择库存工作簿',
   'error.attachments': '库存核对仅支持选择一个库存工作簿',
   'error.modeChanged': '库存核对模式已关闭，请重新选择工作簿',
@@ -26,6 +27,7 @@ export const zh = {
   running: '正在计算',
   'summary.complete': '核对完成，共 {count} 笔、{quantity} 件，无待核差额。',
   'summary.withShortage': '核对完成，共 {count} 笔、{quantity} 件，待核差额 {shortage} 件。',
+  'summary.pricingIssues': '缺少有效单价的商品 {missing} 个，单价冲突的商品 {conflict} 个。请检查原工作簿的单价',
   'error.invalidExtension': '请选择 .xlsx 格式的文件',
   'error.invalidWorkbook': '无法读取工作簿，请在 Excel 中打开并另存为 .xlsx 后重试',
   'error.missingSheet': '缺少工作表，请补齐后重试',
@@ -56,6 +58,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** English and fallback inventory reconciliation copy. */
 export const en = {
   title: 'Inventory reconciliation',
+  shortcut: 'Inventory reconciliation',
   select: 'Choose inventory workbook',
   exit: 'Exit inventory reconciliation',
   defaultRequest: 'Reconcile this inventory workbook',
@@ -79,6 +82,7 @@ export const en = {
   running: 'Calculating',
   'summary.complete': 'Reconciliation complete. Transfers: {count} · Units: {quantity} · No units to review.',
   'summary.withShortage': 'Reconciliation complete. Transfers: {count} · Units: {quantity} · Units to review: {shortage}.',
+  'summary.pricingIssues': 'Check the source workbook for product codes with missing or invalid unit prices ({missing}) or conflicting unit prices ({conflict}).',
   'error.invalidExtension': 'Choose a file in .xlsx format.',
   'error.invalidWorkbook': 'Could not read the workbook. Save it as .xlsx in Excel and try again.',
   'error.missingSheet': 'Add the missing worksheet and try again.',
@@ -100,6 +104,7 @@ export const en = {
 /** Japanese inventory reconciliation copy. */
 export const ja = {
   title: '在庫照合',
+  shortcut: '在庫照合',
   select: '在庫ワークブックを選択',
   exit: '在庫照合を終了',
   defaultRequest: 'この在庫表を照合してください',
@@ -123,6 +128,7 @@ export const ja = {
   running: '計算中',
   'summary.complete': '照合が完了しました。合計 {count} 件、{quantity} 個、確認が必要な差異はありません。',
   'summary.withShortage': '照合が完了しました。合計 {count} 件、{quantity} 個、確認が必要な差異は {shortage} 個です。',
+  'summary.pricingIssues': '単価がない、または無効な商品コードが {missing} 件、単価が矛盾する商品コードが {conflict} 件あります。元のワークブックの単価を確認してください。',
   'error.invalidExtension': '.xlsx 形式のファイルを選択してください。',
   'error.invalidWorkbook': 'ワークブックを読み取れませんでした。Excel で開き、.xlsx として保存してから再試行してください。',
   'error.missingSheet': 'ワークシートが不足しています。追加して再試行してください。',
@@ -144,6 +150,7 @@ export const ja = {
 /** Spanish inventory reconciliation copy. */
 export const es = {
   title: 'Conciliación de inventario',
+  shortcut: 'Conciliación de inventario',
   select: 'Elegir libro de inventario',
   exit: 'Salir de la conciliación de inventario',
   defaultRequest: 'Concilia este libro de inventario',
@@ -167,6 +174,7 @@ export const es = {
   running: 'Calculando',
   'summary.complete': 'Conciliación completada. Registros: {count} · Unidades: {quantity} · No hay unidades por revisar.',
   'summary.withShortage': 'Conciliación completada. Registros: {count} · Unidades: {quantity} · Unidades por revisar: {shortage}.',
+  'summary.pricingIssues': 'Revisa el libro de origen: códigos con precio unitario ausente o no válido ({missing}) o con precios unitarios en conflicto ({conflict}).',
   'error.invalidExtension': 'Elige un archivo en formato .xlsx.',
   'error.invalidWorkbook': 'No se pudo leer el libro. Ábrelo en Excel, guárdalo como .xlsx e inténtalo de nuevo.',
   'error.missingSheet': 'Añade la hoja que falta e inténtalo de nuevo.',
@@ -188,6 +196,7 @@ export const es = {
 /** French inventory reconciliation copy. */
 export const fr = {
   title: 'Rapprochement des stocks',
+  shortcut: 'Rapprochement des stocks',
   select: 'Choisir le classeur de stock',
   exit: 'Quitter le rapprochement des stocks',
   defaultRequest: 'Rapprochez ce classeur de stock',
@@ -211,6 +220,7 @@ export const fr = {
   running: 'Calcul en cours',
   'summary.complete': 'Rapprochement terminé. Écritures : {count} · Unités : {quantity} · Aucune unité à vérifier.',
   'summary.withShortage': 'Rapprochement terminé. Écritures : {count} · Unités : {quantity} · Unités à vérifier : {shortage}.',
+  'summary.pricingIssues': 'Vérifiez le classeur source : codes produit sans prix unitaire valide ({missing}) ou avec des prix unitaires en conflit ({conflict}).',
   'error.invalidExtension': 'Choisissez un fichier au format .xlsx.',
   'error.invalidWorkbook': 'Impossible de lire le classeur. Ouvrez-le dans Excel, enregistrez-le au format .xlsx et réessayez.',
   'error.missingSheet': 'Ajoutez la feuille manquante et réessayez.',
@@ -232,6 +242,7 @@ export const fr = {
 /** German inventory reconciliation copy. */
 export const de = {
   title: 'Bestandsabgleich',
+  shortcut: 'Bestandsabgleich',
   select: 'Bestandsarbeitsmappe auswählen',
   exit: 'Bestandsabgleich beenden',
   defaultRequest: 'Diese Bestandsarbeitsmappe abgleichen',
@@ -255,6 +266,7 @@ export const de = {
   running: 'Berechnung läuft',
   'summary.complete': 'Abgleich abgeschlossen. Buchungen: {count} · Stück: {quantity} · Keine Stück zur Prüfung.',
   'summary.withShortage': 'Abgleich abgeschlossen. Buchungen: {count} · Stück: {quantity} · Zu prüfende Stück: {shortage}.',
+  'summary.pricingIssues': 'Prüfen Sie die Einzelpreise in der Quellarbeitsmappe: Produktcodes ohne gültigen Preis ({missing}) oder mit widersprüchlichen Preisen ({conflict}).',
   'error.invalidExtension': 'Wählen Sie eine Datei im Format .xlsx.',
   'error.invalidWorkbook': 'Die Arbeitsmappe konnte nicht gelesen werden. Öffnen Sie sie in Excel, speichern Sie sie als .xlsx und versuchen Sie es erneut.',
   'error.missingSheet': 'Fügen Sie das fehlende Arbeitsblatt hinzu und versuchen Sie es erneut.',
@@ -276,6 +288,7 @@ export const de = {
 /** Russian inventory reconciliation copy. */
 export const ru = {
   title: 'Сверка запасов',
+  shortcut: 'Сверка запасов',
   select: 'Выбрать книгу запасов',
   exit: 'Выйти из сверки запасов',
   defaultRequest: 'Сверьте эту книгу запасов',
@@ -299,6 +312,7 @@ export const ru = {
   running: 'Расчёт',
   'summary.complete': 'Сверка завершена. Позиций: {count} · Штук: {quantity} · Расхождений не найдено.',
   'summary.withShortage': 'Сверка завершена. Позиций: {count} · Штук: {quantity} · Требуют проверки: {shortage} шт.',
+  'summary.pricingIssues': 'Проверьте исходную книгу: коды товаров без действительной цены ({missing}) или с конфликтующими ценами ({conflict}).',
   'error.invalidExtension': 'Выберите файл формата .xlsx.',
   'error.invalidWorkbook': 'Не удалось прочитать книгу. Откройте её в Excel, сохраните как .xlsx и повторите попытку.',
   'error.missingSheet': 'Добавьте отсутствующий лист и повторите попытку.',
@@ -320,6 +334,7 @@ export const ru = {
 /** Portuguese inventory reconciliation copy. */
 export const pt = {
   title: 'Conciliação de inventário',
+  shortcut: 'Conciliação de inventário',
   select: 'Escolher pasta de trabalho de inventário',
   exit: 'Sair da conciliação de inventário',
   defaultRequest: 'Concilie esta pasta de trabalho de inventário',
@@ -343,6 +358,7 @@ export const pt = {
   running: 'Calculando',
   'summary.complete': 'Conciliação concluída. Registros: {count} · Unidades: {quantity} · Nenhuma unidade para revisar.',
   'summary.withShortage': 'Conciliação concluída. Registros: {count} · Unidades: {quantity} · Unidades para revisar: {shortage}.',
+  'summary.pricingIssues': 'Confira a pasta de origem: códigos sem preço unitário válido ({missing}) ou com preços unitários em conflito ({conflict}).',
   'error.invalidExtension': 'Escolha um arquivo no formato .xlsx.',
   'error.invalidWorkbook': 'Não foi possível ler a pasta de trabalho. Abra-a no Excel, salve como .xlsx e tente novamente.',
   'error.missingSheet': 'Adicione a planilha ausente e tente novamente.',

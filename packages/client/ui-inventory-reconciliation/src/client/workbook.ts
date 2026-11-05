@@ -4,11 +4,23 @@ import { InventoryWorkbookError, type InventoryRunResult } from './protocol.ts'
 import { InventoryOverflowError, PROJECTS, reconcile, type InventoryRow, type Project, type Reconciliation } from './reconcile.ts'
 
 const SOURCE_SHEETS = ['进货表', '出库表'] as const
+const OPENING_SHEET = '期初库存'
+const PRICE_SHEET = '单价表'
 const DETAIL_SHEETS = ['往来明细', '待核差额', '库存结余'] as const
-const HEADERS = ['款式编码', '商品编码', '商品名称', '颜色及规格', ...PROJECTS.map(project => project.header), '总计']
+const DEBT_HEADERS = ['欠货方', '应收方', '条形码', '数量（件）']
+const PRODUCT_CODE = '商品编码'
+const UNIT_PRICE = '单价'
+const PRODUCT_NAME = '商品名称'
+const SPECIFICATION = '颜色及规格'
 const PROJECT_NAMES = Object.fromEntries(PROJECTS.map(project => [project.id, project.name])) as Record<Project, string>
 const QUANTITY_FORMAT = '#,##0'
+const AMOUNT_FORMAT = '#,##0.00'
+const TAB_COLOR = { overview: 'FF22845A', report: 'FF3576AA', review: 'FFD88A23', source: 'FF9AA5B1' } as const
 type ProjectPair = `${Project}:${Project}`
+type PriceByBarcode = ReadonlyMap<string, number | 'conflict'>
+type PriceIssues = NonNullable<InventoryRunResult['pricingIssues']>
+type DebtRow = readonly [debtor: string, creditor: string, barcode: string, quantity: number]
+type BalanceRow = readonly [project: string, barcode: string, quantity: number]
 
 /** Bounds for unpacking an input workbook and reading its source sheets. */
 export interface WorkbookLimits {
@@ -19,10 +31,10 @@ export interface WorkbookLimits {
 }
 
 /**
- * Read and reconcile the fixed source sheets, then export them alongside the overview and detail sheets.
+ * Reconcile quantities with optional opening stock and price the results from the unit price sheet when present.
  * @param bytes - Complete XLSX bytes that have passed the archive size check.
  * @param limits - Workbook processing bounds.
- * @returns A fresh XLSX buffer and the totals counted once per debt.
+ * @returns A fresh XLSX buffer, reconciliation totals, and price issue counts when pricing is active.
  * @throws InventoryWorkbookError for expected input or export failures.
  */
 export async function reconcileWorkbook(bytes: ArrayBuffer, limits: WorkbookLimits): Promise<InventoryRunResult> {
@@ -35,12 +47,16 @@ export async function reconcileWorkbook(bytes: ArrayBuffer, limits: WorkbookLimi
   const [receipts, shipments] = SOURCE_SHEETS.map(name => source.getWorksheet(name))
   if (receipts === undefined) throw new InventoryWorkbookError('missingSheet', SOURCE_SHEETS[0])
   if (shipments === undefined) throw new InventoryWorkbookError('missingSheet', SOURCE_SHEETS[1])
+  const opening = source.getWorksheet(OPENING_SHEET)
+  const priceSheet = source.getWorksheet(PRICE_SHEET)
   const stylesByBarcode = new Map<string, string>()
   const received = readInventory(receipts, limits.maxRowsPerSheet, stylesByBarcode)
   const shipped = readInventory(shipments, limits.maxRowsPerSheet, stylesByBarcode)
+  const available = opening === undefined ? received : received.concat(readInventory(opening, limits.maxRowsPerSheet, stylesByBarcode))
+  const prices = priceSheet === undefined ? undefined : readPrices(priceSheet, limits.maxRowsPerSheet)
   let result: Reconciliation
   try {
-    result = reconcile(received, shipped)
+    result = reconcile(available, shipped)
   } catch (error) {
     /* v8 ignore next -- Validated inputs reach only checked quantity overflow in the pure calculation. */
     if (!(error instanceof InventoryOverflowError)) throw error
@@ -50,18 +66,21 @@ export async function reconcileWorkbook(bytes: ArrayBuffer, limits: WorkbookLimi
   output.properties.date1904 = source.properties.date1904
   output.model = { ...output.model, themes: source.model.themes }
   output.views = [{ x: 0, y: 0, width: 12000, height: 24000, firstSheet: 0, activeTab: 0, visibility: 'visible' }]
-  writeReport(output, result)
-  for (const sheet of [receipts, shipments]) copySourceSheet(output, sheet)
+  const pricingIssues = prices === undefined ? undefined : countPriceIssues(result, prices)
+  writeReport(output, result, prices, pricingIssues)
+  for (const sheet of [receipts, shipments, opening, priceSheet]) {
+    if (sheet !== undefined) copySourceSheet(output, sheet)
+  }
   const exported = new Uint8Array(await output.xlsx.writeBuffer())
-  return { bytes: exported.buffer, summary: result.summary }
+  return { bytes: exported.buffer, summary: result.summary, ...(pricingIssues === undefined ? {} : { pricingIssues }) }
 }
 
 function readInventory(sheet: Worksheet, maxRows: number, stylesByBarcode: Map<string, string>): InventoryRow[] {
   if (sheet.rowCount > maxRows) throw new InventoryWorkbookError('tooLarge', sheet.name)
-  HEADERS.forEach((header, index) => {
-    const cell = sheet.getCell(1, index + 1)
-    if (cell.value !== header) throw new InventoryWorkbookError('invalidHeader', sheet.name, cell.address)
-  })
+  const corrected = sheet.getCell('C1').value === SPECIFICATION
+  const descriptors = corrected ? [SPECIFICATION, PRODUCT_NAME] : [PRODUCT_NAME, SPECIFICATION]
+  const headers = ['款式编码', PRODUCT_CODE, ...descriptors, ...PROJECTS.map(project => project.header), '总计']
+  headers.forEach((header, index) => checkHeader(sheet.getCell(1, index + 1), header))
   const rows: InventoryRow[] = []
   sheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return
@@ -82,6 +101,47 @@ function readInventory(sheet: Worksheet, maxRows: number, stylesByBarcode: Map<s
     rows.push({ barcode, quantities })
   })
   return rows
+}
+
+function checkHeader(cell: Cell, header: string): void {
+  if (cell.value !== header) throw new InventoryWorkbookError('invalidHeader', cell.worksheet.name, cell.address)
+}
+
+function readPrices(sheet: Worksheet, maxRows: number): PriceByBarcode {
+  if (sheet.rowCount > maxRows) throw new InventoryWorkbookError('tooLarge', sheet.name)
+  checkHeader(sheet.getCell('B1'), PRODUCT_CODE)
+  checkHeader(sheet.getCell('E1'), UNIT_PRICE)
+  const prices = new Map<string, number | 'conflict'>()
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return
+    const code = row.getCell('B')
+    const value = row.getCell('E').value
+    if (blank(code.value)) {
+      if (!blank(value)) throw new InventoryWorkbookError('missingBarcode', sheet.name, code.address)
+      return
+    }
+    const barcode = identifier(code)
+    if (barcode === undefined) throw new InventoryWorkbookError('invalidBarcode', sheet.name, code.address)
+    const price = typeof value === 'string' && /^\d+(?:\.\d+)?$/u.test(value.trim()) ? Number(value) : value
+    if (typeof price !== 'number' || price < 0 || !Number.isFinite(price * Number.MAX_SAFE_INTEGER)) return
+    const previous = prices.get(barcode)
+    prices.set(barcode, previous === undefined || previous === price ? price : 'conflict')
+  })
+  return prices
+}
+
+function countPriceIssues({ debts, shortages }: Reconciliation, prices: PriceByBarcode): PriceIssues {
+  const barcodes = new Set<string>()
+  for (const row of debts) barcodes.add(row.barcode)
+  for (const row of shortages) barcodes.add(row.barcode)
+  let missingCount = 0
+  let conflictCount = 0
+  for (const barcode of barcodes) {
+    const price = prices.get(barcode)
+    if (price === undefined) missingCount++
+    if (price === 'conflict') conflictCount++
+  }
+  return { missingCount, conflictCount }
 }
 
 function blank(value: CellValue): boolean {
@@ -127,6 +187,7 @@ function copySourceSheet(output: ExcelJS.Workbook, source: Worksheet): void {
   const views = (model.views ?? []).map(view => ({ ...view, tabSelected: false }))
   const modelForImport = { ...model, mergeCells: model.merges, views }
   target.model = modelForImport
+  target.properties.tabColor = { argb: TAB_COLOR.source }
   source.eachRow((row) => {
     row.eachCell((cell) => {
       // The model setter recreates merged cells without their individual styles.
@@ -135,21 +196,22 @@ function copySourceSheet(output: ExcelJS.Workbook, source: Worksheet): void {
   })
 }
 
-function writeReport(workbook: ExcelJS.Workbook, result: Reconciliation): void {
+function writeReport(workbook: ExcelJS.Workbook, result: Reconciliation, prices: PriceByBarcode | undefined, issues: PriceIssues | undefined): void {
   const [debtSheet, shortageSheet, surplusSheet] = DETAIL_SHEETS
-  writeFinal(workbook.addWorksheet('最终'), result)
-  writeDetail(workbook.addWorksheet(debtSheet), ['欠货方', '应收方', '条形码', '数量（件）'],
-    result.debts.map(debt => [PROJECT_NAMES[debt.debtor], PROJECT_NAMES[debt.creditor], debt.barcode, debt.quantity]))
-  writeDetail(workbook.addWorksheet(shortageSheet), ['项目', '条形码', '待核数量（件）'],
-    result.shortages.map(row => [PROJECT_NAMES[row.project], row.barcode, row.quantity]))
-  writeDetail(workbook.addWorksheet(surplusSheet), ['项目', '条形码', '结余数量（件）'],
+  const debtRows = result.debts.map((debt): DebtRow => [PROJECT_NAMES[debt.debtor], PROJECT_NAMES[debt.creditor], debt.barcode, debt.quantity])
+  writeFinal(workbook.addWorksheet('最终', { properties: { tabColor: { argb: TAB_COLOR.overview } } }), result, debtRows, prices, issues)
+  writeDetail(workbook.addWorksheet(debtSheet, { properties: { tabColor: { argb: TAB_COLOR.report } } }), DEBT_HEADERS, debtRows)
+  writeDetail(workbook.addWorksheet(shortageSheet, { properties: { tabColor: { argb: TAB_COLOR.review } } }), ['项目', '条形码', '待核数量（件）'],
+    result.shortages.map(row => [PROJECT_NAMES[row.project], row.barcode, row.quantity]), prices)
+  writeDetail(workbook.addWorksheet(surplusSheet, { properties: { tabColor: { argb: TAB_COLOR.report } } }), ['项目', '条形码', '结余数量（件）'],
     result.surpluses.map(row => [PROJECT_NAMES[row.project], row.barcode, row.quantity]))
 }
 
-function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation): void {
+function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation, debtRows: readonly DebtRow[],
+  prices: PriceByBarcode | undefined, issues: PriceIssues | undefined): void {
   const view = { state: 'normal' as const, showGridLines: false, tabSelected: true }
   sheet.views = [view]
-  setReportColumns(sheet, [28, ...PROJECTS.map(() => 19), 16])
+  setReportColumns(sheet, [28, 19, 26, 19, 19, 19, 16])
   const title = sheet.addRow(['库存往来核对'])
   title.height = 30
   title.font = { bold: true, size: 18, color: { argb: 'FF163348' } }
@@ -170,7 +232,14 @@ function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation): void 
     result: `查看${name}`,
   })))
   links.font = { color: { argb: 'FF1D5F91' }, underline: true }
-  sheet.addRow([])
+  if (issues !== undefined && (issues.missingCount > 0 || issues.conflictCount > 0)) {
+    const warning = sheet.addRow([`缺价商品 ${issues.missingCount} 个，单价冲突商品 ${issues.conflictCount} 个。请检查「单价表」。`])
+    warning.font = { bold: true, color: { argb: 'FF862B14' } }
+    warning.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE9D4' } }
+    sheet.mergeCells('A6:G6')
+  } else {
+    sheet.addRow([])
+  }
 
   const quantities = new Map<ProjectPair, number>()
   for (const { debtor, creditor, quantity } of debts) {
@@ -187,6 +256,17 @@ function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation): void 
   const totals = addMatrixRow(sheet, ['应收合计', ...received, summary.debtQuantity])
   totals.font = { bold: true }
   totals.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5EEF4' } }
+
+  sheet.addRow([])
+  const header = sheet.addRow([...DEBT_HEADERS, UNIT_PRICE, '金额'])
+  styleHeader(header)
+  for (const entry of debtRows) {
+    const row = sheet.addRow([...entry])
+    row.getCell(3).numFmt = '@'
+    row.getCell(4).numFmt = QUANTITY_FORMAT
+    if (prices !== undefined) writePrice(row, 4, entry[3], prices.get(entry[2]))
+  }
+  sheet.autoFilter = { from: { row: header.number, column: 1 }, to: { row: sheet.rowCount, column: header.cellCount } }
 }
 
 function addMatrixRow(sheet: Worksheet, values: readonly (string | number)[]): Row {
@@ -196,14 +276,44 @@ function addMatrixRow(sheet: Worksheet, values: readonly (string | number)[]): R
   return row
 }
 
-function writeDetail(sheet: Worksheet, headers: readonly string[], entries: readonly (readonly (string | number)[])[]): void {
+function writeDetail(sheet: Worksheet, headers: readonly string[], entries: readonly (DebtRow | BalanceRow)[],
+  prices?: PriceByBarcode): void {
   sheet.views = [{ state: 'frozen', ySplit: 1, showGridLines: false }]
-  setReportColumns(sheet, headers.map((_, index) => index === headers.length - 2 ? 26 : 19))
+  const widths = headers.map((_, index) => index === headers.length - 2 ? 26 : 19)
+  if (prices !== undefined) widths.push(19, 19)
+  setReportColumns(sheet, widths)
   sheet.getColumn(headers.length - 1).numFmt = '@'
   sheet.getColumn(headers.length).numFmt = QUANTITY_FORMAT
-  styleHeader(sheet.addRow([...headers]))
-  for (const entry of entries) sheet.addRow([...entry])
-  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: sheet.rowCount, column: headers.length } }
+  styleHeader(sheet.addRow(prices === undefined ? [...headers] : [...headers, UNIT_PRICE, '待核金额']))
+  for (const entry of entries) {
+    const row = sheet.addRow([...entry])
+    if (prices !== undefined && entry.length === 3) writePrice(row, 3, entry[2], prices.get(entry[1]))
+  }
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: sheet.rowCount, column: widths.length } }
+}
+
+function writePrice(row: Row, quantityColumn: number, quantity: number, price: number | 'conflict' | undefined): void {
+  const quantityAddress = row.getCell(quantityColumn).address
+  const priceCell = row.getCell(quantityColumn + 1)
+  const amountCell = row.getCell(quantityColumn + 2)
+  priceCell.numFmt = '#,##0.00#############'
+  if (typeof price === 'number') priceCell.value = price
+  amountCell.numFmt = AMOUNT_FORMAT
+  amountCell.value = {
+    formula: `IF(ISNUMBER(${priceCell.address}),ROUND(${quantityAddress}*${priceCell.address},2),"")`,
+    result: typeof price === 'number' ? roundedAmount(quantity, price) : '',
+  }
+}
+
+function roundedAmount(quantity: number, price: number): number {
+  // Match Excel's cent rounding for decimal half-cent values in the cached result.
+  const [decimal = '', exponent = '0'] = price.toString().split('e')
+  const [whole = '', fraction = ''] = decimal.split('.')
+  const product = BigInt(whole + fraction) * BigInt(quantity)
+  const centExponent = Number(exponent) - fraction.length + 2
+  if (centExponent >= 0) return Number(`${product}e${centExponent - 2}`)
+  const divisor = 10n ** BigInt(-centExponent)
+  return Number(`${(product + divisor / 2n) / divisor}e-2`)
 }
 
 function setReportColumns(sheet: Worksheet, widths: readonly number[]): void {

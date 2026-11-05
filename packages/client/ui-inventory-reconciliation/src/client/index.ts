@@ -147,7 +147,7 @@ export function apply(ctx: Context): void {
     id: INVENTORY_TOOL_ID,
     order: 48,
     locale: NS,
-    label: () => t('title'),
+    label: () => t('shortcut'),
     inject: (sessionId): InventoryChipInjected => ({
       ...ctx.conversation.composerToolChip(sessionId),
       stage: (file, selection) => { stage(sessionId, file, selection) },

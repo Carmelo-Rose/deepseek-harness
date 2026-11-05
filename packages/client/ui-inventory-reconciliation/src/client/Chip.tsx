@@ -43,8 +43,8 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
 
   return <>
     <ModeChip focused={focused}>
-      <ModeChip.Segment kind="identity" label={t('title')} onClick={activate}
-        icon={<IconCompareSplitOutlineRegular size={14} />}>{t('title')}</ModeChip.Segment>
+      <ModeChip.Segment kind="identity" label={t('shortcut')} onClick={activate}
+        icon={<IconCompareSplitOutlineRegular size={14} />}>{t('shortcut')}</ModeChip.Segment>
       {focused && <ModeChip.Exit label={t('exit')} onClick={clear} />}
     </ModeChip>
     {focused && sending && <span role="status">{t('running')}</span>}

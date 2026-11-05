@@ -22,9 +22,13 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 ## Run a reconciliation
 
-Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation**, choose a workbook, and select Send. Select **Download result** in the conversation, including when it reports units to review.
+Start Web with `pnpm dsh web --patch apps/cli/config/examples/inventory-reconciliation.cordis.yml`. Open **More → Inventory reconciliation**, choose a workbook, and select Send. Select **Download result** in the conversation, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date.
 
-The two source sheets use the same ten columns. Product codes in column B identify inventory across both sheets. For each code, the calculation matches project deficits against available stock in column order on both sides. The workbook opens on `最终`, with totals and a matrix that reads from the owing project down the rows to the receiving project across the columns. `往来明细` lists each transfer once. `待核差额` lists uncovered shortages and `库存结余` lists remaining stock. The four report sheets center their contents. Each of the three detail sheets supports filters and freezes its header row.
+The receipts, shipments, and optional `期初库存` (opening stock) sheets share a ten-column template. Column B holds the product code. Columns C and D hold product name and specifications in either order, with matching headers. For each product and project, subtract shipments from opening stock plus receipts, then match project deficits against available stock in column order.
+
+The workbook opens on `最终`. The summary matrix reads from the owing project down the rows to the receiving project across the columns. The filterable detail below it lists the owing project, receiving project, barcode, quantity, unit price, and amount. If the workbook includes `单价表` (unit prices), match its column B product codes to column E prices. The amount is quantity times unit price, rounded to two decimal places. Missing, invalid, or conflicting unit prices leave both price fields blank and are counted once per affected product code. Without the price sheet, the workbook reports quantities with blank prices and amounts.
+
+`往来明细` lists each transfer once. `待核差额` lists uncovered shortages with a separate amount when pricing is available. `库存结余` lists remaining stock. Each detail sheet supports filters and freezes its header row. The workbook uses green for the overview tab, blue for detail and remaining stock, orange for shortages to review, and gray for source sheets.
 
 <a id="model-experience"></a>
 
@@ -49,7 +53,7 @@ Reconciliation has no model cache effect. The file name and totals remain in the
 <a id="known-limitations-and-deferred-work"></a>
 
 - The source sheets use fixed template headers, with blank cells or nonnegative whole numbers in the five project columns. Use text cells for long barcodes to preserve every digit.
-- Use the plain inventory template for source sheets with images. The export copies the two inventory sheets into a new workbook.
+- Use the plain inventory template for source sheets with images. The export includes the supported source sheets.
 - Builds with this plugin can read both historical `inventory/reconciliation` events and inventory messages sent to a model by earlier test builds. New reconciliations use the standard `command/run` and `command/done` events.
 
 <a id="dev-note"></a>
@@ -58,6 +62,6 @@ Reconciliation has no model cache effect. The file name and totals remain in the
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The reconciliation runs in a Web Worker over the two source sheets and never uploads them. `packages/client/ui-inventory-reconciliation/src/client/workbook.ts` reads and rewrites sheets through ExcelJS, whose model setter names merge ranges `mergeCells` while its getter returns `merges`, and whose sheet view type omits `tabSelected`.
+The reconciliation reads the workbook in a Web Worker. `packages/client/ui-inventory-reconciliation/src/client/workbook.ts` reads and rewrites sheets through ExcelJS, whose model setter names merge ranges `mergeCells` while its getter returns `merges`, and whose sheet view type omits `tabSelected`.
 
 </details>

@@ -89,6 +89,7 @@ function InventoryResult({ filename, status, summary, failure, activity, stage, 
 } & Copy) {
   const input = useRef<HTMLInputElement>(null)
   const needsFile = activity === undefined && (status === 'ready' || (status === 'running' && summary === undefined))
+  const pricingIssues = activity?.pricingIssues
 
   return <div className={css.card}>
     <div role="status" className={css.status}>
@@ -100,6 +101,10 @@ function InventoryResult({ filename, status, summary, failure, activity, stage, 
           count: summary.debtCount, quantity: summary.debtQuantity, shortage: summary.shortageQuantity,
         })}
       </p>}
+      {status === 'ready' && pricingIssues !== undefined && (pricingIssues.missingCount > 0 || pricingIssues.conflictCount > 0)
+        && <p className={css.statusLine}><StateDot state="warning" />
+          {t('summary.pricingIssues', { missing: pricingIssues.missingCount, conflict: pricingIssues.conflictCount })}
+        </p>}
     </div>
     {status === 'ready' && <p className={css.output}>
       <bdi className={css.filename}>{inventoryOutputFilename(filename)}</bdi>

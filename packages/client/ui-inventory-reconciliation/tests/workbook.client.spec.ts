@@ -5,14 +5,16 @@ import { reconcileWorkbook } from '../src/client/workbook.ts'
 
 const limits = { maxExpandedBytes: 1_000_000, maxRowsPerSheet: 100 }
 const headers = ['款式编码', '商品编码', '商品名称', '颜色及规格', '1.包罗', '2.名创', '3.皮尔卡丹', '4.IT', '5.马克华菲', '总计']
+const correctedHeaders = [...headers.slice(0, 2), '颜色及规格', '商品名称', ...headers.slice(4)]
+const priceHeaders = ['款号', '商品编码', '颜色及规格', '商品名称', '单价']
 
-function template(hiddenFirst = false) {
+function template(hiddenFirst = false, quantityHeaders = headers) {
   const workbook = new ExcelJS.Workbook()
   if (hiddenFirst) workbook.addWorksheet('子账号', { state: 'hidden' }).getCell('A1').value = '无关数据'
   const shipments = workbook.addWorksheet('出库表')
   const receipts = workbook.addWorksheet('进货表')
-  receipts.addRow(headers)
-  shipments.addRow(headers)
+  receipts.addRow(quantityHeaders)
+  shipments.addRow(quantityHeaders)
   return { workbook, receipts, shipments }
 }
 
@@ -92,6 +94,7 @@ describe('inventory workbook', () => {
     const before = new Uint8Array(input.slice(0))
     const result = await reconcileWorkbook(input, limits)
     expect(result.summary).toEqual({ debtCount: 5, debtQuantity: 98, shortageQuantity: 0 })
+    expect(result.pricingIssues).toBeUndefined()
     expect(new Uint8Array(input)).toEqual(before)
     const exported = await load(result.bytes)
     expect(exported.worksheets.map(s => [s.id, s.name])).toEqual([
@@ -145,6 +148,15 @@ describe('inventory workbook', () => {
       ['名创', '包罗', '0104', 20],
       ['马克华菲', 'IT', '0105', 5],
     ])
+    expect(rowValues(final.getRow(15))).toEqual(['欠货方', '应收方', '条形码', '数量（件）', '单价', '金额'])
+    expect(Array.from({ length: 5 }, (_, index) => rowValues(final.getRow(index + 16)))).toEqual(sheetValues(debts).slice(1))
+    for (let row = 16; row <= 20; row++) {
+      expect(final.getCell(row, 3).numFmt).toBe('@')
+      expect(final.getCell(row, 4).numFmt).toBe('#,##0')
+      expect(final.getCell(row, 5).value).toBeNull()
+      expect(final.getCell(row, 6).value).toBeNull()
+    }
+    expect(final.autoFilter).toBe('A15:F20')
     expect(sheetValues(shortages)).toEqual([['项目', '条形码', '待核数量（件）']])
     expect(sheetValues(surpluses)).toEqual([['项目', '条形码', '结余数量（件）'], ['皮尔卡丹', '0102', 10]])
     expect([debts.autoFilter, shortages.autoFilter, surpluses.autoFilter]).toEqual(['A1:D6', 'A1:C1', 'A1:C2'])
@@ -160,6 +172,91 @@ describe('inventory workbook', () => {
     }
     expect(debts.getCell('C4').numFmt).toBe('@')
     expect(surpluses.getCell('B2').numFmt).toBe('@')
+  })
+
+  test('uses opening stock and prices from the corrected template', async () => {
+    const { workbook, receipts, shipments } = template(false, correctedHeaders)
+    const opening = workbook.addWorksheet('期初库存')
+    opening.addRows([correctedHeaders, ['A', '0001', '白', '商品甲', 1], ['E', '0005', '蓝', '商品戊', 4]])
+    const prices = workbook.addWorksheet('单价表')
+    prices.addRows([
+      priceHeaders,
+      ['D', '0004', null, null, 0],
+      ['A', '0001', null, null, 12.5],
+      ['A', '0001', null, null, '12.50'],
+      ['C', '0003', null, null, 5],
+      ['C', '0003', null, null, 6],
+      ['C', '0003', null, null, 5],
+      ['F', '0006', null, null, 20],
+    ])
+    receipts.addRows([
+      ['A', '0001', '白', '商品甲', 2],
+      ['B', '0002', null, null, 1, 1],
+      ['C', '0003', null, null, 3],
+      ['D', '0004', null, null, 1],
+    ])
+    shipments.addRows([
+      ['A', 1, '白', '商品甲', null, 3],
+      ['B', '0002', null, null, null, null, 3],
+      ['C', '0003', null, null, null, 3],
+      ['D', '0004', null, null, null, 1],
+      ['E', '0005', null, null, 4],
+      ['F', '0006', null, null, null, null, 3],
+    ])
+    shipments.getCell('B2').numFmt = '0000'
+    const result = await reconcileWorkbook(await workbookBytes(workbook), limits)
+    expect(result.summary).toEqual({ debtCount: 5, debtQuantity: 9, shortageQuantity: 4 })
+    expect(result.pricingIssues).toEqual({ missingCount: 1, conflictCount: 1 })
+    const exported = await load(result.bytes)
+    expect(exported.worksheets.map(source => source.name).slice(-4)).toEqual(['进货表', '出库表', '期初库存', '单价表'])
+    expect(exported.worksheets.map(source => source.properties.tabColor?.argb)).toEqual([
+      'FF22845A', 'FF3576AA', 'FFD88A23', 'FF3576AA', 'FF9AA5B1', 'FF9AA5B1', 'FF9AA5B1', 'FF9AA5B1',
+    ])
+    expect(sheetValues(sheet(exported, '期初库存'))).toEqual(sheetValues(opening))
+    expect(sheetValues(sheet(exported, '单价表'))).toEqual(sheetValues(prices))
+    expect(rowValues(sheet(exported, '进货表').getRow(1))).toEqual(correctedHeaders)
+    expect(rowValues(sheet(exported, '出库表').getRow(1))).toEqual(correctedHeaders)
+
+    const final = sheet(exported, '最终')
+    expect(final.getCell('A6').value).toEqual(expect.stringContaining('缺价'))
+    expect(final.getCell('A6').value).toEqual(expect.stringContaining('冲突'))
+    expect(final.getCell('G13').value).toBe(9)
+    expect(final.getCell('C16').value).toBe('0001')
+    expect(final.getCell('E16').value).toBe(12.5)
+    expect(final.getCell('F16').value).toMatchObject({ formula: expect.stringMatching(/D16\*E16/u), result: 37.5 })
+    for (const row of [17, 18, 19]) {
+      expect(final.getCell(row, 5).value).toBeNull()
+      expect(final.getCell(row, 6).text).toBe('')
+    }
+    expect(final.getCell('E20').value).toBe(0)
+    expect(final.getCell('F20').result).toBe(0)
+    const shortages = sheet(exported, '待核差额')
+    expect(rowValues(shortages.getRow(1))).toEqual(['项目', '条形码', '待核数量（件）', '单价', '待核金额'])
+    expect(shortages.getCell('B2').value).toBe('0002')
+    expect(shortages.getCell('D2').value).toBeNull()
+    expect(shortages.getCell('E2').text).toBe('')
+    expect(rowValues(shortages.getRow(3)).slice(0, 4)).toEqual(['皮尔卡丹', '0006', 3, 20])
+    expect(shortages.getCell('E3').result).toBe(60)
+  })
+
+  test('uses opening stock with legacy movement sheets and no price sheet', async () => {
+    const { workbook, shipments } = template()
+    const opening = workbook.addWorksheet('期初库存')
+    opening.addRows([headers, ['A', '0001', null, null, 5]])
+    shipments.addRow(['A', '0001', null, null, 3])
+    const result = await reconcileWorkbook(await workbookBytes(workbook), limits)
+    expect(result.summary).toEqual({ debtCount: 0, debtQuantity: 0, shortageQuantity: 0 })
+    expect(result.pricingIssues).toBeUndefined()
+    const exported = await load(result.bytes)
+    expect(rowValues(sheet(exported, '库存结余').getRow(2))).toEqual(['包罗', '0001', 2])
+  })
+
+  test('reports a misplaced price column in the unit-price sheet', async () => {
+    const { workbook } = template()
+    workbook.addWorksheet('单价表').addRow([...priceHeaders.slice(0, 4), '金额'])
+    await expect(reconcileWorkbook(await workbookBytes(workbook), limits)).rejects.toMatchObject({
+      code: 'invalidHeader', sheet: '单价表', cell: 'E1',
+    })
   })
 
   test('exports shortages by project and barcode, including stock present on only one side', async () => {
@@ -186,6 +283,8 @@ describe('inventory workbook', () => {
     const final = sheet(exported, '最终')
     expect(rowValues(final.getRow(4))).toEqual([0, 0, 0])
     expect(rowValues(final.getRow(13))).toEqual(['应收合计', 0, 0, 0, 0, 0, 0])
+    expect(final.rowCount).toBe(15)
+    expect(rowValues(final.getRow(15))).toEqual(['欠货方', '应收方', '条形码', '数量（件）', '单价', '金额'])
     expect(['往来明细', '待核差额', '库存结余'].map(name => sheet(exported, name).rowCount)).toEqual([1, 1, 1])
   })
 

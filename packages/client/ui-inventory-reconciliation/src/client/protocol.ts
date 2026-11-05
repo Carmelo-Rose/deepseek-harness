@@ -12,6 +12,8 @@ export interface InventoryRunResult {
   bytes: ArrayBuffer
   /** Totals shown in the panel. */
   summary: ReconciliationSummary
+  /** Distinct product codes with missing or conflicting prices across transfers and uncovered shortages. */
+  pricingIssues?: { readonly missingCount: number; readonly conflictCount: number }
 }
 
 /** Failures that the inventory panel can explain. */

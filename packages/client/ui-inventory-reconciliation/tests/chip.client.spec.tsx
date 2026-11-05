@@ -90,10 +90,11 @@ it('waits for Send and records only the metadata of the browser result', async (
   const send = app.chip.submit(await app.request())
   expect(run).toHaveBeenCalledOnce()
   expect(app.execute).not.toHaveBeenCalled()
-  pending.resolve(result)
+  const pricingIssues = { missingCount: 2, conflictCount: 1 }
+  pending.resolve({ ...result, pricingIssues })
   await expect(send).resolves.toEqual({ kind: 'success' })
   expect(app.execute).toHaveBeenCalledExactlyOnceWith(sid, '/inventory-reconciliation ["库存.xlsx",5,98,0]', [])
-  expect(app.card.hooks.inventoryActivity.getSnapshot()).toMatchObject({ id: 'command-id', kind: 'ready' })
+  expect(app.card.hooks.inventoryActivity.getSnapshot()).toMatchObject({ id: 'command-id', kind: 'ready', pricingIssues })
   expect(app.focus.storeFor(sid).getSnapshot()).toBeNull()
   app.chip.clear()
   expect(app.card.hooks.inventoryActivity.getSnapshot()).toMatchObject({ id: 'command-id', kind: 'ready' })
