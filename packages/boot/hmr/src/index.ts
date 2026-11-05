@@ -380,7 +380,18 @@ class Hmr extends Service {
         }
         started.resolve(true)
       })
-      yield () => { unsubscribe(); started.resolve(false); return Promise.resolve() }
+      const abandon = (): void => {
+        unsubscribe()
+        started.resolve(false)
+      }
+      // A queued configuration reload is awaited by this fiber's startup work,
+      // while the disposer that would release it runs only after that work
+      // settles. A closing profile can never commit readiness, so the barrier
+      // ends when this fiber starts unloading.
+      this.ctx.on('internal/plugin', (fiber) => {
+        if (fiber === this.ctx.fiber && fiber.uid === null) abandon()
+      }, { global: true })
+      yield () => { abandon(); return Promise.resolve() }
       const manifestPath = join(profile.dir, 'package.json')
       const patchFiles = [profile.patchPath, join(profile.home, PROFILE_PATCH_FILENAME)]
       let lastInputs: string | undefined
