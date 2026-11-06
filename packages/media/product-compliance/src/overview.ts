@@ -68,7 +68,7 @@ export function overviewProductCounts(product: ComplianceProduct): { fix: number
  * @returns KPI totals, one bar per product, and the priority list.
  */
 export function complianceOverview(report: ComplianceReport): ComplianceOverview {
-  const products = report.products.map((product) => ({
+  const products = report.products.map(product => ({
     productId: product.id, name: product.name, ...overviewProductCounts(product),
   }))
   const priority: ComplianceOverviewAction[] = []

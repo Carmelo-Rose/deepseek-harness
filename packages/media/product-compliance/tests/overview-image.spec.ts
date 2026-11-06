@@ -36,6 +36,20 @@ describe('overview image', () => {
       priority: [],
     })
     expect(small).not.toContain('另有')
+    const emoji = '👨‍👩‍👧‍👦'
+    const kept = overviewSvg({
+      fix: 0, confirm: 0, unchecked: 0,
+      products: [product(`短名${emoji}`, { fix: 0, confirm: 0, unchecked: 0 }, 0)],
+      priority: [],
+    })
+    expect(kept).toContain(emoji)
+    const clipped = overviewSvg({
+      fix: 0, confirm: 0, unchecked: 0,
+      products: [product(`${'名称'.repeat(6)}${emoji}`, { fix: 0, confirm: 0, unchecked: 0 }, 0)],
+      priority: [],
+    })
+    expect(clipped).not.toContain(emoji)
+    expect(clipped).not.toContain('\u200d')
     const png = await renderOverviewPng(overview)
     expect(Buffer.from(png.subarray(0, 8)).toString('hex')).toBe('89504e470d0a1a0a')
   })

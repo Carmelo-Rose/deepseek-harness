@@ -5,6 +5,7 @@ import type { ComplianceOverview } from './overview.ts'
 const WIDTH = 960
 const BAR_PRODUCTS = 8
 const PRIORITY_ROWS = 6
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 /**
  * Escape text placed in the overview SVG.
@@ -22,7 +23,7 @@ function xml(value: string): string {
  * @returns the label, with an ellipsis when it was shortened.
  */
 function clip(value: string, max: number): string {
-  const chars = [...value]
+  const chars = Array.from(GRAPHEMES.segment(value), part => part.segment)
   return chars.length <= max ? value : `${chars.slice(0, max - 1).join('')}…`
 }
 

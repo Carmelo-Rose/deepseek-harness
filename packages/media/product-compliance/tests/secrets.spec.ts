@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 const ROOT = join(import.meta.dirname, '../../../..')
 const SKIP = new Set(['.git', 'node_modules', 'lib', 'dist', 'coverage', '.pnpm-store'])
-const corpId = new RegExp(`\\bww${'[0-9a-fA-F]{16,}'}\\b`)
+const corpId = new RegExp(String.raw`\bww[0-9a-fA-F]{16,}\b`)
 const assigned = new RegExp(['PRODUCT', 'COMPLIANCE', 'WECOM', '(?:CORP_ID|SECRET)'].join('_').replace('CORP_ID\\|SECRET', '(?:CORP_ID|SECRET)') + String.raw`\s*=\s*\S`)
 
 async function files(directory: string): Promise<string[]> {

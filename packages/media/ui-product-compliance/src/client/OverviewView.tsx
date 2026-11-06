@@ -1,5 +1,5 @@
 /** Wireframe-3 overview: KPI counts, stacked bars, and the priority list. */
-import { complianceOverview, type ComplianceOverviewAction } from '@deepseek-ai/dsh-product-compliance/src/overview.ts'
+import { complianceOverview, type ComplianceOverviewAction } from '@deepseek-ai/dsh-product-compliance/overview'
 import type { ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './compliance.module.css'

@@ -62,7 +62,7 @@ export function ForwardDialog({ sessionId, reportId, api, onClose, onOpenShared,
         <ul className={css.forwardList}>
           {options?.wecom.map(recipient => <li key={`${recipient.label}:${recipient.userId}`}>
             <span>{recipient.label}{recipient.userId === '' ? '' : ` · ${recipient.userId}`}</span>
-            {recipient.ready ? <Button size="sm" disabled={pending !== undefined || options?.wecomReady !== true}
+            {recipient.ready ? <Button size="sm" disabled={pending !== undefined || !options.wecomReady}
               onClick={() => { send(recipient.userId) }}>{t('forward.send')}</Button>
               : <span className={css.hint}>{t('forward.missingUserId', { label: recipient.label })}</span>}
           </li>)}

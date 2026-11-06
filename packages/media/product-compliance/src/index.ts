@@ -32,8 +32,8 @@ import { AuditFailure, inspectProduct, type ComplianceCachedRecognition, type Co
 import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
 import {
-  ComplianceDeliveryError, complianceDeliveryDomain, deliverWecomReport, forwardOptionsFor, grantReportShare,
-  listGrantedReports, readGrantedReport, type DeliveryStore,
+  ComplianceDeliveryError, complianceDeliveryDomain, decideReportAccess, deliverWecomReport, forwardOptionsFor,
+  grantReportShare, listGrantedReports, readGrantedReport, type DeliveryStore,
 } from './delivery.ts'
 import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
 import { PinduoduoCollector } from './pinduoduo.ts'
@@ -674,9 +674,10 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Export a real Excel workbook from an owned report.
+   * Export a real Excel workbook from a report the caller may read.
+   * A Session that neither owns the report nor holds a grant gets the same unavailable result as a missing report.
    * @param agent - receiving Agent.
-   * @param request - owned report id.
+   * @param request - report id.
    * @returns temporary workbook bytes and a display filename.
    */
   @Remote('exportReport')
@@ -736,7 +737,9 @@ export class ProductCompliance extends TypertRemoteService {
     const parsed = shareRequest.parse(request)
     const report = await this.ownedReport(agent, parsed.reportId)
     await this.guardDelivery(async () => {
-      await grantReportShare({ report, accountId: parsed.accountId, settings: this.settings, store: await this.deliveryStore(), now: Date.now() })
+      await grantReportShare({
+        report, accountId: parsed.accountId, settings: this.settings, store: await this.deliveryStore(), now: Date.now(),
+      })
     })
     return { shared: true }
   }
@@ -775,7 +778,8 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Read original evidence only after checking report and Session ownership.
+   * Read original evidence for the owning Session or a granted account.
+   * Any other Session gets the same unavailable result as a missing report.
    * @param agent - receiving Agent.
    * @param request - report and evidence asset ids.
    * @param signal - caller cancellation.
@@ -980,9 +984,14 @@ export class ProductCompliance extends TypertRemoteService {
     this.assertAgent(agent)
     const stored = await this.loadStored(id)
     if (stored === undefined || stored.owner === agent.session.id) return await this.ownedReport(agent, id)
-    return await this.guardDelivery(async () => readGrantedReport({
-      report: stored, callerSessionId: agent.session.id, callerAccountId: await this.callerAccountId(), store: await this.deliveryStore(),
-    }))
+    const store = await this.deliveryStore()
+    const decision = decideReportAccess({
+      ownerSessionId: stored.owner, callerSessionId: agent.session.id, callerAccountId: await this.callerAccountId(),
+      grants: [...store.shares()].filter(grant => grant.reportId === stored.id),
+    })
+    // Ordinary reads stay indistinguishable from a missing report. Share calls report the specific refusal.
+    if (!decision.ok) throw invalid('Report is unavailable in this Session')
+    return stored
   }
 
   private async callerAccountId(): Promise<string | undefined> {

@@ -60,9 +60,15 @@ export interface ComplianceApi {
   readonly exportReport: (
     sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal,
   ) => Promise<{ data: Uint8Array; name: string }>
-  readonly forwardOptions: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<ComplianceForwardOptions>
-  readonly forwardWecom: (sessionId: SessionId, request: ComplianceWecomForwardRequest, signal?: AbortSignal) => Promise<ComplianceWecomForwardResult>
-  readonly shareReport: (sessionId: SessionId, request: { reportId: ComplianceReportId; accountId: string }, signal?: AbortSignal) => Promise<{ shared: true }>
+  readonly forwardOptions: (
+    sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal,
+  ) => Promise<ComplianceForwardOptions>
+  readonly forwardWecom: (
+    sessionId: SessionId, request: ComplianceWecomForwardRequest, signal?: AbortSignal,
+  ) => Promise<ComplianceWecomForwardResult>
+  readonly shareReport: (
+    sessionId: SessionId, request: { reportId: ComplianceReportId; accountId: string }, signal?: AbortSignal,
+  ) => Promise<{ shared: true }>
   readonly sharedReports: (sessionId: SessionId, signal?: AbortSignal) => Promise<readonly ComplianceSharedListing[]>
   readonly sharedReport: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<ComplianceReport>
   readonly asset: (

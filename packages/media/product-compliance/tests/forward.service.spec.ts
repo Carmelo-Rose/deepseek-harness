@@ -43,8 +43,18 @@ class FixtureAccount extends DeepSeekAccount {
   override async getPlatformSession(): Promise<never> { throw new Error('unused') }
 }
 
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
+  return input.url
+}
+
+function isForwardError(error: unknown): error is RemoteError<'product-compliance/forward'> {
+  return error instanceof RemoteError && error.code === 'product-compliance/forward'
+}
+
 function reason(error: unknown): string {
-  if (!(error instanceof RemoteError) || error.code !== 'product-compliance/forward') throw error
+  if (!isForwardError(error)) throw error
   return error.details.reason
 }
 
@@ -75,7 +85,7 @@ describe('product compliance forward', () => {
     let mode: 'ok' | 'invalid' | 'throw' = 'ok'
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       if (mode === 'throw') throw new TypeError('network down')
-      const url = String(input)
+      const url = requestUrl(input)
       const body = typeof init?.body === 'string' ? init.body : undefined
       calls.push({ url, ...(body === undefined ? {} : { body }) })
       if (url.includes('/gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture', expires_in: 10 })
@@ -90,37 +100,58 @@ describe('product compliance forward', () => {
     expect(options.share).toEqual([{ accountId: 'acct-1', label: '测试账号', shared: false }])
     await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toEqual({ reports: [] })
     await expect(ctx.productCompliance.sharedReport(owner, { reportId })).resolves.toMatchObject({ id: reportId })
-    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
-    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId: randomUUID() as ComplianceReportId }).then(() => undefined, (error: unknown) => error))).toBe('not-shared')
+    await expect(ctx.productCompliance.exportReport(reader, { reportId })).rejects.toThrow('unavailable in this Session')
+    const unsigned = await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(unsigned)).toBe('sign-in-required')
+    const missing = await ctx.productCompliance.sharedReport(reader, { reportId: randomUUID() as ComplianceReportId })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(missing)).toBe('not-shared')
 
     const account = new FixtureAccount(ctx)
-    await expect(reason(await ctx.productCompliance.shareReport(owner, { reportId, accountId: 'other' }).then(() => undefined, (error: unknown) => error))).toBe('unknown-account')
+    const unknownAccount = await ctx.productCompliance.shareReport(owner, { reportId, accountId: 'other' })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(unknownAccount)).toBe('unknown-account')
     await expect(ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })).resolves.toEqual({ shared: true })
     await expect(ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })).resolves.toEqual({ shared: true })
-    await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toMatchObject({ reports: [{ reportId, fix: 0, confirm: 0, unchecked: 0 }] })
+    await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toMatchObject({
+      reports: [{ reportId, fix: 0, confirm: 0, unchecked: 0 }],
+    })
     await expect(ctx.productCompliance.sharedReport(reader, { reportId })).resolves.toMatchObject({ id: reportId })
     await expect(ctx.productCompliance.exportReport(reader, { reportId })).resolves.toMatchObject({ name: `商品违禁检测-${reportId}.xlsx` })
-    await expect(ctx.productCompliance.asset(reader, { reportId, assetId: 'missing' as ComplianceAssetId }, new AbortController().signal)).rejects.toThrow('Evidence file is unavailable')
+    const missingAsset = ctx.productCompliance.asset(
+      reader, { reportId, assetId: 'missing' as ComplianceAssetId }, new AbortController().signal,
+    )
+    await expect(missingAsset).rejects.toThrow('Evidence file is unavailable')
     account.userId = 'acct-2'
-    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('not-shared')
+    const otherAccount = await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(otherAccount)).toBe('not-shared')
+    await expect(ctx.productCompliance.exportReport(reader, { reportId })).rejects.toThrow('unavailable in this Session')
     account.fail = true
-    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
+    const failedIdentity = await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(failedIdentity)).toBe('sign-in-required')
     account.fail = false
     account.userId = undefined
-    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
+    const signedOut = await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(signedOut)).toBe('sign-in-required')
     account.userId = '   '
-    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
+    const blankAccount = await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(blankAccount)).toBe('sign-in-required')
     await ctx.productCompliance.exportReport(owner, { reportId })
     await expect(ctx.productCompliance.exportReport(owner, { reportId: randomUUID() as ComplianceReportId })).rejects.toThrow()
     account.userId = 'acct-1'
 
-    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'nope' }).then(() => undefined, (error: unknown) => error))).toBe('unknown-recipient')
+    const unknownRecipient = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'nope' })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(unknownRecipient)).toBe('unknown-recipient')
     vi.stubEnv(WECOM_DEFAULT_USER_ENV, WECOM_DEFAULT_LABEL)
-    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: WECOM_DEFAULT_LABEL }).then(() => undefined, (error: unknown) => error))).toBe('display-name')
+    const displayName = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: WECOM_DEFAULT_LABEL })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(displayName)).toBe('display-name')
     vi.stubEnv(WECOM_DEFAULT_USER_ENV, '')
     const first = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
     const overlapped = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
-    await expect(reason(await overlapped.then(() => undefined, (error: unknown) => error))).toBe('in-progress')
+    const overlap = await overlapped.then(() => undefined, (error: unknown) => error)
+    expect(reason(overlap)).toBe('in-progress')
     await expect(first).resolves.toEqual({ sent: true, userId: 'member-a' })
     const sent = calls.filter(call => call.url.includes('/message/send'))
     expect(sent.map(call => JSON.parse(call.body ?? '{}') as { msgtype?: string; touser?: string })).toEqual([
@@ -128,17 +159,23 @@ describe('product compliance forward', () => {
       expect.objectContaining({ touser: 'member-a', msgtype: 'text' }),
       { touser: 'member-a', msgtype: 'file', agentid: 1000009, file: { media_id: 'media-file' } },
     ])
-    expect(sent.every(call => !call.body?.includes(corp) && !call.body?.includes(secret) && !call.body?.includes(WECOM_DEFAULT_LABEL))).toBe(true)
-    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' }).then(() => undefined, (error: unknown) => error))).toBe('already-sent')
+    const bodies = sent.map(call => call.body ?? '')
+    expect(bodies.every(body => !body.includes(corp) && !body.includes(secret) && !body.includes(WECOM_DEFAULT_LABEL))).toBe(true)
+    const repeated = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(repeated)).toBe('already-sent')
     mode = 'throw'
     await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'outside-range' })).rejects.toBeInstanceOf(TypeError)
     mode = 'invalid'
     const rejected = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'outside-range' }).then(() => undefined, (error: unknown) => error)
     expect(reason(rejected)).toBe('wecom-rejected')
-    if (rejected instanceof RemoteError && rejected.code === 'product-compliance/forward') expect(rejected.details.wecomCode).toBe(81013)
+    if (isForwardError(rejected)) expect(rejected.details.wecomCode).toBe(81013)
     vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_SECRET', '')
-    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a', confirmRepeat: true }).then(() => undefined, (error: unknown) => error))).toBe('not-configured')
-    await expect((await ctx.productCompliance.forwardOptions(owner, { reportId })).wecom.find(item => item.userId === 'member-a')?.sentAt).toEqual(expect.any(Number))
+    const unconfigured = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a', confirmRepeat: true })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(unconfigured)).toBe('not-configured')
+    const afterSend = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(afterSend.wecom.find(item => item.userId === 'member-a')?.sentAt).toEqual(expect.any(Number))
   })
 })
 

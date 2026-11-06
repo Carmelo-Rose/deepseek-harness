@@ -122,11 +122,12 @@ export function forwardOptionsFor(
       ...(sent === undefined ? {} : { sentAt: sent.sentAt }),
     }
   })
-  const share = settings.shareRecipients.map((recipient) => ({
+  const share = settings.shareRecipients.map(recipient => ({
     accountId: recipient.accountId, label: recipient.label,
     shared: store.share(shareKey(report.id, recipient.accountId)) !== undefined,
   }))
-  return { wecomReady: readWeComCredentials({ corpIdEnv: settings.wecomCorpIdEnv, secretEnv: settings.wecomSecretEnv }, env) !== undefined, wecom, share }
+  const credentials = readWeComCredentials({ corpIdEnv: settings.wecomCorpIdEnv, secretEnv: settings.wecomSecretEnv }, env)
+  return { wecomReady: credentials !== undefined, wecom, share }
 }
 
 /**
@@ -153,7 +154,9 @@ export async function deliverWecomReport(input: {
   if (repeatDecision(prior?.sentAt, input.confirmRepeat) === 'confirm') {
     throw new ComplianceDeliveryError('already-sent', 'This report was already sent to this WeCom UserID')
   }
-  const credentials = readWeComCredentials({ corpIdEnv: input.settings.wecomCorpIdEnv, secretEnv: input.settings.wecomSecretEnv }, input.env)
+  const credentials = readWeComCredentials(
+    { corpIdEnv: input.settings.wecomCorpIdEnv, secretEnv: input.settings.wecomSecretEnv }, input.env,
+  )
   if (credentials === undefined) throw new ComplianceDeliveryError('not-configured', 'WeCom credentials are not configured')
   const overview = complianceOverview(input.report)
   const recent = input.history.get(recipient.userId) ?? []
@@ -227,23 +230,27 @@ export async function listGrantedReports(input: {
 /**
  * Read a report for a caller who is the owning Session or a granted signed-in account.
  * @param input - caller identity and the requested report.
- * @returns the saved report.
+ * @returns the saved report. Refusal is a rejected promise with `not-shared` or `sign-in-required`.
  */
-export async function readGrantedReport(input: {
+export function readGrantedReport(input: {
   readonly report: ComplianceReport | undefined
   readonly callerSessionId: SessionId
   readonly callerAccountId: string | undefined
   readonly store: DeliveryStore
 }): Promise<ComplianceReport> {
   const report = input.report
-  if (report === undefined) throw new ComplianceDeliveryError('not-shared', 'Report is not shared with this account')
+  if (report === undefined) {
+    return Promise.reject(new ComplianceDeliveryError('not-shared', 'Report is not shared with this account'))
+  }
   const grants = [...input.store.shares()].filter(grant => grant.reportId === report.id)
   const decision = decideReportAccess({
     ownerSessionId: report.owner, callerSessionId: input.callerSessionId,
     callerAccountId: input.callerAccountId, grants,
   })
-  if (!decision.ok) throw new ComplianceDeliveryError(decision.reason, 'Report is not shared with this account')
-  return report
+  if (!decision.ok) {
+    return Promise.reject(new ComplianceDeliveryError(decision.reason, 'Report is not shared with this account'))
+  }
+  return Promise.resolve(report)
 }
 
 function shareKey(reportId: string, accountId: string): string {

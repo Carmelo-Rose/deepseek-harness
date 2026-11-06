@@ -10,6 +10,12 @@ const corp = ['fixture', 'corp'].join('-')
 const secret = ['fixture', 'secret'].join('-')
 const names = { corpIdEnv: 'CORP_ENV', secretEnv: 'SECRET_ENV' }
 
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
+  return input.url
+}
+
 function overview(summary = '发现其他品牌'): ComplianceOverview {
   return {
     fix: 1, confirm: 2, unchecked: 3, products: [],
@@ -60,7 +66,7 @@ describe('WeCom message send', () => {
   it('sends the overview image, then the KPI text, then the Excel file to the UserID', async () => {
     const calls: Array<{ url: string; body: string | undefined }> = []
     const fetchImpl: typeof fetch = async (input, init) => {
-      const url = String(input)
+      const url = requestUrl(input)
       const body = typeof init?.body === 'string' ? init.body : undefined
       calls.push({ url, body })
       if (url.includes('/cgi-bin/gettoken')) return json({ errcode: 0, access_token: 'token-fixture', expires_in: 10, extra: true })
@@ -94,16 +100,17 @@ describe('WeCom message send', () => {
     await expect(send(async () => json({ errmsg: '' }))).rejects.toMatchObject({ reason: 'wecom-rejected' })
     await expect(send(async () => json({ errcode: 40014, errmsg: 'invalid' }))).rejects.toMatchObject({ reason: 'wecom-rejected', wecomCode: 40014 })
     await expect(send(async () => json({ errcode: 0, access_token: '' }))).rejects.toMatchObject({ reason: 'wecom-rejected' })
-    await expect(send(async (input) => json(String(input).includes('upload') ? { errcode: 45009, errmsg: 'api freq out of limit' } : { errcode: 0, access_token: 'token-fixture' })))
+    await expect(send(async input => json(requestUrl(input).includes('upload')
+      ? { errcode: 45009, errmsg: 'api freq out of limit' } : { errcode: 0, access_token: 'token-fixture' })))
       .rejects.toMatchObject({ wecomCode: 45009 })
     await expect(send(async (input) => {
-      const url = String(input)
+      const url = requestUrl(input)
       if (url.includes('gettoken')) return json({ errcode: 0, access_token: 'token-fixture' })
       if (url.includes('upload')) return json({ errcode: 0, media_id: 'media' })
       return json({ errcode: 0, invaliduser: 'member-a' })
     })).rejects.toMatchObject({ wecomCode: 81013, wecomError: 'invaliduser:member-a' })
     await expect(send(async (input) => {
-      const url = String(input)
+      const url = requestUrl(input)
       if (url.includes('gettoken')) return json({ errcode: 0, access_token: 'token-fixture' })
       if (url.includes('upload')) return json({ errcode: 0, media_id: 'media' })
       return json({ errcode: 81013, errmsg: 'invaliduser' })

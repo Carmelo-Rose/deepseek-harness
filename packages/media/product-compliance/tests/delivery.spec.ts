@@ -10,6 +10,12 @@ import { WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV } from '../src/wecom.ts'
 
 const reportId = '11111111-1111-4111-8111-111111111111' as ComplianceReportId
 
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
+  return input.url
+}
+
 function report(): ComplianceReport {
   return {
     version: 1, id: reportId, owner: 'owner-session' as SessionId, createdAt: 1, updatedAt: 2,
@@ -63,7 +69,7 @@ describe('report access', () => {
     await expect(readGrantedReport({ report: saved, callerSessionId: 'other' as SessionId, callerAccountId: 'acct-1', store: memory }))
       .resolves.toBe(saved)
     const listings = await listGrantedReports({
-      callerAccountId: 'acct-1', store: memory, load: async (id) => id === reportId ? saved : undefined,
+      callerAccountId: 'acct-1', store: memory, load: async id => id === reportId ? saved : undefined,
     })
     expect(listings).toEqual([{ reportId, ownerSessionId: 'owner-session', updatedAt: 2, fix: 0, confirm: 0, unchecked: 0 }])
     const skipped = store()
@@ -83,8 +89,11 @@ describe('WeCom delivery ledger', () => {
     const env = { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret', [WECOM_DEFAULT_USER_ENV]: '' }
     const base = { report: saved, settings: settings(), store: memory, env, history, fetch: vi.fn<typeof fetch>(), now: 10 }
     await expect(deliverWecomReport({ ...base, userId: 'missing', confirmRepeat: false })).rejects.toMatchObject({ reason: 'unknown-recipient' })
-    await expect(deliverWecomReport({ ...base, userId: WECOM_DEFAULT_LABEL, confirmRepeat: false, settings: settings({ wecomRecipients: [] }), env: { ...env, [WECOM_DEFAULT_USER_ENV]: WECOM_DEFAULT_LABEL } }))
-      .rejects.toMatchObject({ reason: 'display-name' })
+    const displayName = deliverWecomReport({
+      ...base, userId: WECOM_DEFAULT_LABEL, confirmRepeat: false, settings: settings({ wecomRecipients: [] }),
+      env: { ...env, [WECOM_DEFAULT_USER_ENV]: WECOM_DEFAULT_LABEL },
+    })
+    await expect(displayName).rejects.toMatchObject({ reason: 'display-name' })
     await grantReportShare({ report: saved, accountId: 'missing', settings: settings(), store: memory, now: 1 })
       .then(() => { throw new Error('missing account was accepted') }, (error: unknown) => {
         expect(error).toBeInstanceOf(ComplianceDeliveryError)
@@ -103,7 +112,7 @@ describe('WeCom delivery ledger', () => {
     const saved = report()
     const memory = store()
     const fetchImpl = vi.fn<typeof fetch>(async (input) => {
-      const url = String(input)
+      const url = requestUrl(input)
       if (url.includes('gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture' })
       if (url.includes('upload')) return Response.json({ errcode: 0, media_id: 'media' })
       if (url.includes('message/send')) return Response.json({ errcode: 81013, errmsg: 'invaliduser' })
@@ -115,7 +124,7 @@ describe('WeCom delivery ledger', () => {
     })).rejects.toMatchObject({ reason: 'wecom-rejected', wecomCode: 81013 })
     expect(memory.send(`${reportId}\tmember-a`)).toBeUndefined()
     fetchImpl.mockImplementation(async (input) => {
-      const url = String(input)
+      const url = requestUrl(input)
       if (url.includes('gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture' })
       if (url.includes('upload')) return Response.json({ errcode: 0, media_id: 'media' })
       return Response.json({ errcode: 0, errmsg: 'ok' })
