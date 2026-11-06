@@ -861,7 +861,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/model-input': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly input: ComplianceModelInput }
 ```
 
-来源：[`packages/media/product-compliance/src/index.ts:64`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:70`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancemodel-output--log-only"></a>
 
@@ -875,7 +875,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/model-output': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly inputId: string; readonly raw: string }
 ```
 
-来源：[`packages/media/product-compliance/src/index.ts:69`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:75`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancereport-published--log-only"></a>
 
@@ -889,7 +889,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'productCompliance/report-published': CompliancePublished
 ```
 
-来源：[`packages/media/product-compliance/src/types.ts:321`](../packages/media/product-compliance/src/types.ts)
+来源：[`packages/media/product-compliance/src/types.ts:378`](../packages/media/product-compliance/src/types.ts)
 
 ### `productPipeline/*`
 
@@ -9281,7 +9281,7 @@ SHA-256: `17d1afb770d9941936130996da00dc86782cfef731d8d6526162c301256a4ac3`
 
 SHA-256: `0ef39596f3f869a0946d6c9002aefcac61cbd8cad57b379e8dc11cc1452e4334`
 
-来源：[`packages/media/product-compliance/src/index.ts:64`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:70`](../packages/media/product-compliance/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9295,7 +9295,7 @@ SHA-256: `0ef39596f3f869a0946d6c9002aefcac61cbd8cad57b379e8dc11cc1452e4334`
 
 SHA-256: `4fc5d0c0492eb943aa0ea0ad444a0a0d726104365453c7ba6f7ff14922b3466d`
 
-来源：[`packages/media/product-compliance/src/index.ts:69`](../packages/media/product-compliance/src/index.ts)
+来源：[`packages/media/product-compliance/src/index.ts:75`](../packages/media/product-compliance/src/index.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

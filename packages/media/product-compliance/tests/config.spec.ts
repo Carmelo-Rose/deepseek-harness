@@ -204,6 +204,32 @@ describe('compliance deployment configuration', () => {
     expect(validateConfig(config).browserStartTimeoutMs).toBe(1000)
   })
 
+  it('keeps the phase-1 WeCom label configurable and refuses a display name as a UserID', () => {
+    const config = Config()
+    expect(config.wecomAgentId).toBe(1000009)
+    expect(config.wecomCorpIdEnv).toBe('PRODUCT_COMPLIANCE_WECOM_CORP_ID')
+    expect(config.wecomSecretEnv).toBe('PRODUCT_COMPLIANCE_WECOM_SECRET')
+    expect(config.wecomRecipients).toEqual([])
+    expect(config.shareRecipients).toEqual([])
+    config.wecomRecipients = [{ label: '何盈快', userId: '' }]
+    expect(validateConfig(config)).toBe(config)
+    config.wecomRecipients = [{ label: '何盈快', userId: '何盈快' }]
+    expect(() => validateConfig(config)).toThrow('address-book UserID')
+    config.wecomRecipients = [{ label: '何盈快', userId: 'member-a' }, { label: '另一位', userId: 'member-a' }]
+    expect(() => validateConfig(config)).toThrow('unique')
+    config.wecomRecipients = [{ label: '', userId: 'member-a' }]
+    expect(() => validateConfig(config)).toThrow('label')
+    config.wecomRecipients = []
+    config.wecomAgentId = 1.5
+    expect(() => validateConfig(config)).toThrow('wecomAgentId')
+    config.wecomAgentId = 1000009
+    config.wecomCorpIdEnv = 'lower'
+    expect(() => validateConfig(config)).toThrow('environment variables')
+    config.wecomCorpIdEnv = 'PRODUCT_COMPLIANCE_WECOM_CORP_ID'
+    config.shareRecipients = [{ accountId: 'not a valid id', label: '账号' }]
+    expect(() => validateConfig(config)).toThrow('share recipients')
+  })
+
   it.each([999, 120_001, 1.5, Infinity, -1])('rejects an invalid browser start timeout %s', (value) => {
     const config = Config()
     config.browserStartTimeoutMs = value

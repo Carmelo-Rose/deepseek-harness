@@ -64,7 +64,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
  * @param refresh - explicit read commands that keep the resource open between reads.
  * @returns the report resource provider.
  */
-export function reportResource(api: Pick<ComplianceApi, 'report'>, refresh?: ComplianceReportRefresh): ResourceProvider<'product-compliance'> {
+export function reportResource(api: Pick<ComplianceApi, 'report' | 'sharedReport'>, refresh?: ComplianceReportRefresh): ResourceProvider<'product-compliance'> {
   return {
     protocol: 'product-compliance',
     async *open(address, { signal }) {
@@ -82,7 +82,9 @@ export function reportResource(api: Pick<ComplianceApi, 'report'>, refresh?: Com
         poll.requested = false
         let running = false
         try {
-          const report = await api.report(target.sessionId, { reportId: target.reportId }, signal)
+          const report = target.shared === true
+            ? await api.sharedReport(target.sessionId, { reportId: target.reportId }, signal)
+            : await api.report(target.sessionId, { reportId: target.reportId }, signal)
           if (aborted()) return
           yield { ok: true, value: report }
           running = report.state === 'running' || report.state === 'awaiting-user'

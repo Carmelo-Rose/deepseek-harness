@@ -8,6 +8,7 @@ import type { AdmittedPromptContentPart, AttachmentId, FileAttachmentRef, ImageA
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import type { StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import type {} from '@deepseek-ai/dsh-deepseek-account'
 import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
@@ -30,6 +31,10 @@ import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from '.
 import { AuditFailure, inspectProduct, type ComplianceCachedRecognition, type ComplianceDetectorOptions, type ComplianceModelInput } from './detector.ts'
 import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
+import {
+  ComplianceDeliveryError, complianceDeliveryDomain, decideReportAccess, deliverWecomReport, forwardOptionsFor,
+  grantReportShare, listGrantedReports, readGrantedReport, type DeliveryStore,
+} from './delivery.ts'
 import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
 import { PinduoduoCollector } from './pinduoduo.ts'
 import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
@@ -39,7 +44,8 @@ import type {
   ComplianceControlId, ComplianceControlRequest, ComplianceDirectory, ComplianceMaterialFile, ComplianceProduct,
   ComplianceProductId, CompliancePublished, CompliancePublishedFinding, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
   ComplianceReportRequest, ComplianceResumeRequest, ComplianceStarted, ComplianceStartRequest, ComplianceMaterialGroup,
-  ComplianceSubmittedFolder,
+  ComplianceSubmittedFolder, ComplianceForwardOptions, ComplianceSharedListing, ComplianceWecomForwardRequest,
+  ComplianceWecomForwardResult, ComplianceShareRequest,
 } from './types.ts'
 
 export { Config } from './config.ts'
@@ -83,6 +89,8 @@ function stagedFileRef(staged: StagedAttachment, fallbackName: string): FileAtta
 }
 
 const reportRequest = z.object({ reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict()
+const wecomForwardRequest = reportRequest.extend({ userId: z.string(), confirmRepeat: z.boolean().optional() }).strict()
+const shareRequest = reportRequest.extend({ accountId: z.string() }).strict()
 const resumeRequest = reportRequest.extend({
   productId: z.string().min(1).transform(value => value as ComplianceProductId).optional(),
 }).strict()
@@ -225,6 +233,9 @@ export class ProductCompliance extends TypertRemoteService {
   private readonly settings: Config
   private logoReferences: NonNullable<ComplianceDetectorOptions['logoComparison']>['references'] = []
   private domain: Promise<Domain<typeof complianceDomain>> | undefined
+  private deliveryPromise: Promise<Domain<typeof complianceDeliveryDomain>> | undefined
+  private readonly wecomHistory = new Map<string, number[]>()
+  private readonly wecomInflight = new Set<string>()
   private readonly active = new Map<ComplianceReportId, Execution>()
   private collector: TaobaoCollector | undefined
   private pddCollector: PinduoduoCollector | undefined
@@ -267,7 +278,10 @@ export class ProductCompliance extends TypertRemoteService {
         try { await this.collector?.close() }
         finally {
           try { await this.tunnel?.close() }
-          finally { await this.domain?.then(domain => domain.close()) }
+          finally {
+            await this.domain?.then(domain => domain.close())
+            await this.deliveryPromise?.then(domain => domain.close())
+          }
         }
       }
     }, 'product-compliance: owned tasks, browser, and report storage')
@@ -660,19 +674,112 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Export a real Excel workbook from an owned report.
+   * Export a real Excel workbook from a report the caller may read.
+   * A Session that neither owns the report nor holds a grant gets the same unavailable result as a missing report.
    * @param agent - receiving Agent.
-   * @param request - owned report id.
+   * @param request - report id.
    * @returns temporary workbook bytes and a display filename.
    */
   @Remote('exportReport')
   async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }> {
-    const report = await this.ownedReport(agent, reportRequest.parse(request).reportId)
+    const report = await this.readableReport(agent, reportRequest.parse(request).reportId)
     return { data: await exportComplianceExcel(report), name: `商品违禁检测-${report.id}.xlsx` }
   }
 
   /**
-   * Read original evidence only after checking report and Session ownership.
+   * List WeCom members and dsh accounts configured for one owned report.
+   * @param agent - receiving Agent.
+   * @param request - owned report id.
+   * @returns recipient labels and readiness. Credential values are omitted.
+   */
+  @Remote('forwardOptions')
+  async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions> {
+    const report = await this.ownedReport(agent, reportRequest.parse(request).reportId)
+    return forwardOptionsFor(report, this.settings, await this.deliveryStore(), process.env)
+  }
+
+  /**
+   * Send the overview image, KPI text, and Excel file through the WeCom self-built app.
+   * A repeat send of the same report to the same UserID waits for `confirmRepeat`.
+   * @param agent - receiving Agent.
+   * @param request - owned report, configured UserID, and repeat confirmation.
+   * @returns after WeCom accepts all three messages.
+   */
+  @Remote('forwardWecom')
+  async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult> {
+    const parsed = wecomForwardRequest.parse(request)
+    const userId = parsed.userId.trim()
+    const flight = `${parsed.reportId}\t${userId}`
+    if (this.wecomInflight.has(flight)) throw forwardFailure(new ComplianceDeliveryError('in-progress', 'A WeCom send for this report and UserID is already running'))
+    this.wecomInflight.add(flight)
+    try {
+      const report = await this.ownedReport(agent, parsed.reportId)
+      await this.guardDelivery(async () => {
+        await deliverWecomReport({
+          report, userId, confirmRepeat: parsed.confirmRepeat === true, settings: this.settings,
+          store: await this.deliveryStore(), env: process.env, history: this.wecomHistory, fetch, now: Date.now(),
+        })
+      })
+      return { sent: true, userId }
+    } finally {
+      this.wecomInflight.delete(flight)
+    }
+  }
+
+  /**
+   * Grant a configured dsh account permission to open this report after signing in.
+   * @param agent - receiving Agent.
+   * @param request - owned report and configured account id.
+   * @returns after the grant is stored. A repeated grant is unchanged.
+   */
+  @Remote('shareReport')
+  async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true }> {
+    const parsed = shareRequest.parse(request)
+    const report = await this.ownedReport(agent, parsed.reportId)
+    await this.guardDelivery(async () => {
+      await grantReportShare({
+        report, accountId: parsed.accountId, settings: this.settings, store: await this.deliveryStore(), now: Date.now(),
+      })
+    })
+    return { shared: true }
+  }
+
+  /**
+   * List reports granted to the account signed in on this Host.
+   * @param agent - receiving Agent.
+   * @param _request - empty request.
+   * @returns overview counts. An unsigned-in caller receives an empty list.
+   */
+  @Remote('sharedReports')
+  async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }> {
+    this.assertAgent(agent)
+    const reports = await listGrantedReports({
+      callerAccountId: await this.callerAccountId(), store: await this.deliveryStore(),
+      load: reportId => this.loadStored(reportId),
+    })
+    return { reports }
+  }
+
+  /**
+   * Read one report for its owning Session or for a signed-in account that was granted access.
+   * Knowing the report id is not access.
+   * @param agent - receiving Agent.
+   * @param request - report id.
+   * @returns the saved report, including evidence the overview links to.
+   */
+  @Remote('sharedReport')
+  async sharedReport(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceReport> {
+    this.assertAgent(agent)
+    const reportId = reportRequest.parse(request).reportId
+    return await this.guardDelivery(async () => readGrantedReport({
+      report: await this.loadStored(reportId),
+      callerSessionId: agent.session.id, callerAccountId: await this.callerAccountId(), store: await this.deliveryStore(),
+    }))
+  }
+
+  /**
+   * Read original evidence for the owning Session or a granted account.
+   * Any other Session gets the same unavailable result as a missing report.
    * @param agent - receiving Agent.
    * @param request - report and evidence asset ids.
    * @param signal - caller cancellation.
@@ -682,7 +789,7 @@ export class ProductCompliance extends TypertRemoteService {
   async asset(
     agent: Agent, request: ComplianceReportRequest & { readonly assetId: ComplianceAssetId }, signal: AbortSignal,
   ): Promise<{ data: Uint8Array; mediaType: string; name: string }> {
-    const report = await this.ownedReport(agent, reportRequest.parse({ reportId: request.reportId }).reportId)
+    const report = await this.readableReport(agent, reportRequest.parse({ reportId: request.reportId }).reportId)
     const asset = report.products.flatMap(product => product.assets).find(asset => asset.id === request.assetId)
     if (asset?.file === undefined) throw invalid('Evidence file is unavailable')
     const data = await this.io().readFile(asset.file, signal)
@@ -836,6 +943,68 @@ export class ProductCompliance extends TypertRemoteService {
       this.ctx.logger('productCompliance').warn('Taobao login window did not close cleanly', describe(error))
     })
     return await this.account(agent, {})
+  }
+
+  private async guardDelivery<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation()
+    } catch (error) {
+      if (error instanceof ComplianceDeliveryError) throw forwardFailure(error)
+      throw error
+    }
+  }
+
+  private async delivery(): Promise<Domain<typeof complianceDeliveryDomain>> {
+    this.lifetime.signal.throwIfAborted()
+    this.deliveryPromise ??= this.ctx.storageDomain.open(complianceDeliveryDomain)
+    const domain = await this.deliveryPromise
+    this.lifetime.signal.throwIfAborted()
+    return domain
+  }
+
+  private async deliveryStore(): Promise<DeliveryStore> {
+    const domain = await this.delivery()
+    const shares = domain.table('shares')
+    const sends = domain.table('wecom_sends')
+    return {
+      share: key => shares.get(key),
+      putShare: (key, value) => shares.put(key, value),
+      shares: () => [...shares.entries()].map(([, value]) => value),
+      send: key => sends.get(key),
+      putSend: (key, value) => sends.put(key, value),
+    }
+  }
+
+  private async loadStored(id: ComplianceReportId): Promise<ComplianceReport | undefined> {
+    const stored = (await this.storage()).table('reports').get(id)
+    return stored === undefined ? undefined : this.executionState(stored)
+  }
+
+  private async readableReport(agent: Agent, id: ComplianceReportId): Promise<ComplianceReport> {
+    this.assertAgent(agent)
+    const stored = await this.loadStored(id)
+    if (stored === undefined || stored.owner === agent.session.id) return await this.ownedReport(agent, id)
+    const store = await this.deliveryStore()
+    const decision = decideReportAccess({
+      ownerSessionId: stored.owner, callerSessionId: agent.session.id, callerAccountId: await this.callerAccountId(),
+      grants: [...store.shares()].filter(grant => grant.reportId === stored.id),
+    })
+    // Ordinary reads stay indistinguishable from a missing report. Share calls report the specific refusal.
+    if (!decision.ok) throw invalid('Report is unavailable in this Session')
+    return stored
+  }
+
+  private async callerAccountId(): Promise<string | undefined> {
+    const account = this.ctx.get('deepseekAccount')
+    if (account === undefined) return undefined
+    try {
+      const userId = (await account.getDeviceIdentity()).userId?.trim()
+      return userId === undefined || userId === '' ? undefined : userId
+    } catch (error) {
+      // A failed identity read is not a signed-in recipient.
+      this.ctx.logger('productCompliance').warn('compliance share could not read the signed-in account', describe(error))
+      return undefined
+    }
   }
 
   private assertAgent(agent: Agent): void {
@@ -1287,6 +1456,14 @@ export class ProductCompliance extends TypertRemoteService {
     await this.collector?.release(id)
     this.browserOwner = undefined
   }
+}
+
+function forwardFailure(error: ComplianceDeliveryError): RemoteError<'product-compliance/forward'> {
+  return new RemoteError('product-compliance/forward', error.message, {
+    reason: error.reason,
+    ...(error.wecomCode === undefined ? {} : { wecomCode: error.wecomCode }),
+    ...(error.wecomError === undefined ? {} : { wecomError: error.wecomError }),
+  })
 }
 
 function invalid(message: string): RemoteError<'gateway/bad-request'> {

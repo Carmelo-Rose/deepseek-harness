@@ -2771,13 +2771,43 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'exportReport\') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>',
-        description: 'Export a real Excel workbook from an owned report.',
-        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report id.' }],
+        description: 'Export a real Excel workbook from a report the caller may read. A Session that neither owns the report nor holds a grant gets the same unavailable result as a missing report.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report id.' }],
         returns: 'temporary workbook bytes and a display filename.',
       },
       {
+        signature: '@Remote(\'forwardOptions\') async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions>',
+        description: 'List WeCom members and dsh accounts configured for one owned report.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report id.' }],
+        returns: 'recipient labels and readiness. Credential values are omitted.',
+      },
+      {
+        signature: '@Remote(\'forwardWecom\') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>',
+        description: 'Send the overview image, KPI text, and Excel file through the WeCom self-built app. A repeat send of the same report to the same UserID waits for `confirmRepeat`.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report, configured UserID, and repeat confirmation.' }],
+        returns: 'after WeCom accepts all three messages.',
+      },
+      {
+        signature: '@Remote(\'shareReport\') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true }>',
+        description: 'Grant a configured dsh account permission to open this report after signing in.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report and configured account id.' }],
+        returns: 'after the grant is stored. A repeated grant is unchanged.',
+      },
+      {
+        signature: '@Remote(\'sharedReports\') async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }>',
+        description: 'List reports granted to the account signed in on this Host.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: '_request', description: 'empty request.' }],
+        returns: 'overview counts. An unsigned-in caller receives an empty list.',
+      },
+      {
+        signature: '@Remote(\'sharedReport\') async sharedReport(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceReport>',
+        description: 'Read one report for its owning Session or for a signed-in account that was granted access. Knowing the report id is not access.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report id.' }],
+        returns: 'the saved report, including evidence the overview links to.',
+      },
+      {
         signature: '@Remote(\'asset\') async asset( agent: Agent, request: ComplianceReportRequest & { readonly assetId: ComplianceAssetId }, signal: AbortSignal, ): Promise<{ data: Uint8Array; mediaType: string; name: string }>',
-        description: 'Read original evidence only after checking report and Session ownership.',
+        description: 'Read original evidence for the owning Session or a granted account. Any other Session gets the same unavailable result as a missing report.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'report and evidence asset ids.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'immutable source bytes with their admitted media type.',
       },
@@ -6774,6 +6804,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ComplianceFolderOrigin {\n    readonly name: string;\n    readonly paths: readonly string[];\n}',
   },
   {
+    name: 'ComplianceForwardOptions',
+    declaration: 'export interface ComplianceForwardOptions {\n    readonly wecomReady: boolean;\n    readonly wecom: readonly ComplianceWecomRecipientView[];\n    readonly share: readonly ComplianceShareRecipientView[];\n}',
+  },
+  {
     name: 'ComplianceGrouping',
     declaration: 'export type ComplianceGrouping = \'single\' | \'subfolders\';',
   },
@@ -6834,6 +6868,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ComplianceResumeRequest extends ComplianceReportRequest {\n    readonly productId?: ComplianceProductId | undefined;\n}',
   },
   {
+    name: 'ComplianceSharedListing',
+    declaration: 'export interface ComplianceSharedListing {\n    readonly reportId: ComplianceReportId;\n    readonly ownerSessionId: SessionId;\n    readonly updatedAt: number;\n    readonly fix: number;\n    readonly confirm: number;\n    readonly unchecked: number;\n}',
+  },
+  {
+    name: 'ComplianceShareRecipientView',
+    declaration: 'export interface ComplianceShareRecipientView {\n    readonly accountId: string;\n    readonly label: string;\n    readonly shared: boolean;\n}',
+  },
+  {
+    name: 'ComplianceShareRequest',
+    declaration: 'export interface ComplianceShareRequest extends ComplianceReportRequest {\n    readonly accountId: string;\n}',
+  },
+  {
     name: 'ComplianceSource',
     declaration: 'export type ComplianceSource = {\n    readonly kind: \'links\';\n    readonly urls: readonly string[];\n} | {\n    readonly kind: \'report\';\n    readonly reportId: ComplianceReportId;\n} | {\n    readonly kind: \'materials\';\n    readonly files: readonly ComplianceUpload[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n    readonly groups?: readonly ComplianceMaterialGroup[] | undefined;\n} | {\n    readonly kind: \'session\';\n    readonly attachmentIds: readonly AttachmentId[];\n    readonly text?: string | undefined;\n    readonly name?: string | undefined;\n    readonly grouping: ComplianceGrouping;\n} | {\n    readonly kind: \'drive\';\n    readonly rootId: string;\n    readonly relativePath: string;\n    readonly grouping: ComplianceGrouping;\n};',
   },
@@ -6852,6 +6898,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ComplianceUpload',
     declaration: 'export interface ComplianceUpload {\n    readonly receiptId: FileUploadReceiptId;\n    readonly relativePath: string;\n    readonly part?: CompliancePart | undefined;\n}',
+  },
+  {
+    name: 'ComplianceWecomForwardRequest',
+    declaration: 'export interface ComplianceWecomForwardRequest extends ComplianceReportRequest {\n    readonly userId: string;\n    readonly confirmRepeat?: boolean;\n}',
+  },
+  {
+    name: 'ComplianceWecomForwardResult',
+    declaration: 'export interface ComplianceWecomForwardResult {\n    readonly sent: true;\n    readonly userId: string;\n}',
+  },
+  {
+    name: 'ComplianceWecomRecipientView',
+    declaration: 'export interface ComplianceWecomRecipientView {\n    readonly userId: string;\n    readonly label: string;\n    readonly ready: boolean;\n    readonly sentAt?: number;\n}',
   },
   {
     name: 'CompositionRowEnablement',

@@ -473,15 +473,59 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('resume') async resume(agent: Agent, request: ComplianceResumeRequest): Promise<ComplianceStarted>
 
 /**
- * Export a real Excel workbook from an owned report.
+ * Export a real Excel workbook from a report the caller may read.
+ * A Session that neither owns the report nor holds a grant gets the same unavailable result as a missing report.
  * @param agent - receiving Agent.
- * @param request - owned report id.
+ * @param request - report id.
  * @returns temporary workbook bytes and a display filename.
  */
 @Remote('exportReport') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>
 
 /**
- * Read original evidence only after checking report and Session ownership.
+ * List WeCom members and dsh accounts configured for one owned report.
+ * @param agent - receiving Agent.
+ * @param request - owned report id.
+ * @returns recipient labels and readiness. Credential values are omitted.
+ */
+@Remote('forwardOptions') async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions>
+
+/**
+ * Send the overview image, KPI text, and Excel file through the WeCom self-built app.
+ * A repeat send of the same report to the same UserID waits for `confirmRepeat`.
+ * @param agent - receiving Agent.
+ * @param request - owned report, configured UserID, and repeat confirmation.
+ * @returns after WeCom accepts all three messages.
+ */
+@Remote('forwardWecom') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>
+
+/**
+ * Grant a configured dsh account permission to open this report after signing in.
+ * @param agent - receiving Agent.
+ * @param request - owned report and configured account id.
+ * @returns after the grant is stored. A repeated grant is unchanged.
+ */
+@Remote('shareReport') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true }>
+
+/**
+ * List reports granted to the account signed in on this Host.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns overview counts. An unsigned-in caller receives an empty list.
+ */
+@Remote('sharedReports') async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }>
+
+/**
+ * Read one report for its owning Session or for a signed-in account that was granted access.
+ * Knowing the report id is not access.
+ * @param agent - receiving Agent.
+ * @param request - report id.
+ * @returns the saved report, including evidence the overview links to.
+ */
+@Remote('sharedReport') async sharedReport(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceReport>
+
+/**
+ * Read original evidence for the owning Session or a granted account.
+ * Any other Session gets the same unavailable result as a missing report.
  * @param agent - receiving Agent.
  * @param request - report and evidence asset ids.
  * @param signal - caller cancellation.

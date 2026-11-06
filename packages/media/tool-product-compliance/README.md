@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Ask the conversation agent to inspect product links, selected source folders, pasted copy or its own Session attachments, or to recheck a saved batch from its retained originals. The check tool returns a background task and a new report identity. Follow-up questions read retained reports without repeating detection. Findings distinguish visible issues from uncertainty, missing evidence and unchecked material.
+Ask the conversation agent to inspect product links, selected source folders, pasted copy or its own Session attachments, or to recheck a saved batch from its retained originals. The check tool returns a background task and a new report identity. Follow-up questions read retained reports without repeating detection. Findings distinguish visible issues from uncertainty, missing evidence and unchecked material. Forwarding a report through WeCom or inside dsh is a person action on the saved report, not a model tool.
 
 ## Table of Contents
 

@@ -24,6 +24,22 @@ export interface ComplianceLogoPlacement {
   readonly box: ComplianceBox
 }
 
+/** One WeCom member who may receive a forwarded report. */
+export interface ComplianceWecomRecipient {
+  /** Address-book UserID. Empty until operations fills it. A display name is never stored here. */
+  readonly userId: string
+  /** Human-readable name shown beside the UserID. */
+  readonly label: string
+}
+
+/** One signed-in dsh account who may be granted a report. */
+export interface ComplianceShareRecipient {
+  /** Account id from the signed-in identity on this Host. */
+  readonly accountId: string
+  /** Human-readable name shown beside the account id. */
+  readonly label: string
+}
+
 /** A read-only directory visible under a stable, non-path identifier. */
 export interface ComplianceRoot {
   /** Stable source name accepted by browser and tool requests. */
@@ -123,6 +139,16 @@ export interface Config {
   browserControlLeaseMs: number
   /** Admission and image-tiling budgets shared by every intake route. */
   limits: ComplianceLimits
+  /** WeCom self-built app AgentId. This is not a secret. */
+  wecomAgentId: number
+  /** Environment variable that holds the corp id. The value is never stored here. */
+  wecomCorpIdEnv: string
+  /** Environment variable that holds the app secret. The value is never stored here. */
+  wecomSecretEnv: string
+  /** Members who may receive a report. An empty list still offers the default label with an empty UserID. */
+  wecomRecipients: ComplianceWecomRecipient[]
+  /** Signed-in dsh accounts who may be granted a report. Empty until operations names them. */
+  shareRecipients: ComplianceShareRecipient[]
 }
 
 /** Loader validation and explicit defaults for every deployment-varying limit. */
@@ -198,6 +224,11 @@ export const Config: Schema<Config> = z.object({
     tileHeight: z.number().min(64).default(2000),
     tileOverlap: z.number().min(0).default(160),
   }).default({}),
+  wecomAgentId: z.number().min(1).default(1000009),
+  wecomCorpIdEnv: z.string().default('PRODUCT_COMPLIANCE_WECOM_CORP_ID'),
+  wecomSecretEnv: z.string().default('PRODUCT_COMPLIANCE_WECOM_SECRET'),
+  wecomRecipients: z.array(z.object({ userId: z.string().default(''), label: z.string().required() })).default([]),
+  shareRecipients: z.array(z.object({ accountId: z.string().required(), label: z.string().required() })).default([]),
 })
 
 /**
@@ -287,6 +318,30 @@ export function validateConfig(config: Config): Config {
   const endpoint = new URL(config.visionBaseUrl)
   if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== '') {
     throw new Error('product-compliance: vision endpoint must be an HTTP URL without embedded credentials')
+  }
+  if (!Number.isSafeInteger(config.wecomAgentId) || config.wecomAgentId < 1) throw new Error('product-compliance: wecomAgentId must be a positive integer')
+  if (!/^[A-Z][A-Z0-9_]*$/u.test(config.wecomCorpIdEnv) || !/^[A-Z][A-Z0-9_]*$/u.test(config.wecomSecretEnv)) {
+    throw new Error('product-compliance: WeCom credential settings must name environment variables')
+  }
+  const wecomIds = new Set<string>()
+  for (const recipient of config.wecomRecipients) {
+    const userId = recipient.userId.trim()
+    const label = recipient.label.trim()
+    if (label === '' || label.length > 40) throw new Error('product-compliance: WeCom recipient label must be 1-40 characters')
+    if (userId !== '' && (userId === label || !/^[A-Za-z0-9_\-@.]{1,64}$/u.test(userId))) {
+      throw new Error('product-compliance: WeCom userId must be an address-book UserID, not a display name')
+    }
+    if (userId !== '' && wecomIds.has(userId)) throw new Error('product-compliance: WeCom userIds must be unique')
+    if (userId !== '') wecomIds.add(userId)
+  }
+  const shareIds = new Set<string>()
+  for (const recipient of config.shareRecipients) {
+    const accountId = recipient.accountId.trim()
+    const label = recipient.label.trim()
+    if (label === '' || label.length > 40 || !/^[\w@.-]{1,128}$/u.test(accountId) || shareIds.has(accountId)) {
+      throw new Error('product-compliance: share recipients need a unique account id and a 1-40 character label')
+    }
+    shareIds.add(accountId)
   }
   if (config.browserCdpUrl !== undefined) {
     if (config.browserTunnelUrl === undefined) throw new Error('product-compliance: shared Chrome requires browserTunnelUrl')

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconFolderOpenOutlineRegular, IconPaperclipOutlineRegular, IconWarningOutlineRegular, ModeChip,
+  Button, IconFolderOpenOutlineRegular, IconPaperclipOutlineRegular, IconWarningOutlineRegular, Modal, ModeChip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
@@ -15,6 +15,7 @@ import { MaterialOrganizer } from './MaterialOrganizer.tsx'
 import { readDroppedFolders } from './drop-folders.ts'
 import type { ComplianceSubmissionOutcome, ComplianceSubmissionProblem } from './submission.ts'
 import type { ComplianceIntakeState } from './intake-state.ts'
+import type { ComplianceReportId, ComplianceSharedListing } from '@deepseek-ai/dsh-product-compliance/types'
 import css from './compliance.module.css'
 
 const TOOL_ID = 'product-compliance'
@@ -32,6 +33,8 @@ export interface ComplianceChipInjected {
   readonly releaseDrafts: (ids: readonly DraftAttachmentId[]) => void
   readonly takeReview: () => boolean
   readonly setUncertain: (uncertain: boolean) => void
+  readonly listShared?: () => Promise<readonly ComplianceSharedListing[]>
+  readonly openShared?: (reportId: ComplianceReportId) => void
   readonly hooks: { readonly toolFocus: ObservableSnapshot<string | null>; readonly intake: ObservableSnapshot<ComplianceIntakeState> }
 }
 
@@ -47,6 +50,7 @@ export type ComplianceChipProps = PropsRuntime<'conversation.input.left'>
 export function ComplianceChip({
   inputActions, useInput, pickAttachments, setFocus, focusInput, registerSubmitInterceptor,
   submit, materials, createDrafts, releaseDrafts, useToolFocus, useIntake, takeReview, setUncertain, registerActivation, sessionId, t,
+  listShared, openShared,
 }: ComplianceChipProps) {
   const focusedId = useToolFocus(value => value)
   const active = focusedId === TOOL_ID
@@ -57,6 +61,8 @@ export function ComplianceChip({
   const folderInput = useRef<HTMLInputElement | null>(null)
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [submitProblem, setSubmitProblem] = useState<string | null>(null)
+  const [received, setReceived] = useState<readonly ComplianceSharedListing[] | null>(null)
+  const inbox = listShared === undefined || openShared === undefined ? undefined : { listShared, openShared }
   const [organizer, setOrganizer] = useState<{
     readonly materials: readonly ComplianceMaterial[]
     readonly text: string | undefined
@@ -223,6 +229,17 @@ export function ComplianceChip({
         chooseFolder(Array.from(event.currentTarget.files ?? []), true)
         event.currentTarget.value = ''
       }} />}
+    {inbox !== undefined && <Button size="sm" onClick={() => {
+      void inbox.listShared().then(setReceived, () => { setReceived([]) })
+    }}>{t('forward.received')}</Button>}
+    {inbox !== undefined && received !== null && <Modal open title={t('forward.received')} description={t('forward.shareHint')} closeLabel={t('forward.close')} onClose={() => { setReceived(null) }}>
+      {received.length === 0 ? <p className={css.hint}>{t('forward.receivedEmpty')}</p> : <ul className={css.forwardList}>
+        {received.map(item => <li key={item.reportId}>
+          <span>{t('overview.fix')} {item.fix} · {t('overview.confirm')} {item.confirm} · {t('overview.unchecked')} {item.unchecked}</span>
+          <Button size="sm" onClick={() => { inbox.openShared(item.reportId); setReceived(null) }}>{t('forward.openShared')}</Button>
+        </li>)}
+      </ul>}
+    </Modal>}
     {(submitProblem ?? folderProblem) !== null
       && <span className={css.notice} role="status">{submitProblem ?? folderProblem}</span>}
   </>

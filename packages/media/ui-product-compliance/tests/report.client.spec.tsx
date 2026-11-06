@@ -388,7 +388,7 @@ describe('inspection sheet', () => {
     expect(screen.getByText('整批共 1 个商品')).toBeTruthy()
     expect(currentProduct().getByText('1 处需修改 · 1 处待确认')).toBeTruthy()
     expect(screen.queryByText(/^已读取素材：/)).toBeNull()
-    expect(screen.getByText('发现其他品牌信息')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: '问题列表' })).getByText('发现其他品牌信息')).toBeTruthy()
     expect(currentProduct().getAllByText('主图第 1 张').length).toBeGreaterThan(0)
     expect(screen.getByText('OTHER')).toBeTruthy()
     expect(screen.getByText('核实并移除无关品牌')).toBeTruthy()
@@ -941,7 +941,7 @@ describe('inspection sheet', () => {
   })
 
   it('accepts only its owned report address format', () => {
-    expect(parseReportAddress(reportAddress(SESSION, REPORT))).toEqual({ sessionId: SESSION, reportId: REPORT })
+    expect(parseReportAddress(reportAddress(SESSION, REPORT))).toEqual({ sessionId: SESSION, reportId: REPORT, shared: false })
     expect(parseReportAddress('https://example.com/product-compliance/session/report')).toBeUndefined()
     expect(parseReportAddress('dsh-resource://product-compliance/session/%2fetc%2fpasswd')).toBeUndefined()
     expect(parseReportAddress('dsh-resource://product-compliance/session/%')).toBeUndefined()
