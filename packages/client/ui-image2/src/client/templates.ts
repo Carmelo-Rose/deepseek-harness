@@ -21,6 +21,7 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-replace-product',
   'tpl-design-to-photo',
   'tpl-ref-gen',
+  'tpl-viral-hero',
   'tpl-night-flash',
   'tpl-mid-century',
   'tpl-triptych',
@@ -40,10 +41,10 @@ export type Image2EdgeMode = Image2EdgeStyle
 export const IMAGE2_EDGE_MODES: readonly Image2EdgeMode[] = IMAGE2_EDGE_STYLES
 
 /** Structured dual-slot mode compiled only in the UI. */
-export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
+export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo' | 'viral-hero'
 
 /** Locale keys naming structured image roles. */
-export type Image2SlotKey = 'slot.product' | 'slot.scene' | 'slot.inspiration' | 'slot.design' | 'slot.photo'
+export type Image2SlotKey = 'slot.product' | 'slot.scene' | 'slot.inspiration' | 'slot.design' | 'slot.photo' | 'slot.viral' | 'slot.ownProduct'
 
 /** One client-compiled template. */
 export interface Image2Template {
@@ -138,6 +139,15 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     prompt: '参考图1是产品图，参考图2是人物/场景灵感参考图。先识别参考图1中的产品类型（例如帽子、手套、鞋子、衣服、包、配饰等），再参考图2里人物的穿戴位置、姿势动态、生活方式场景、镜头角度、色彩氛围和画面质感，重新生成一张新的完整生活方式场景图。生成结果必须让参考图1的产品自然穿戴或使用在人物身上：如果是帽子就戴在头上，如果是手套就戴在手上，如果是鞋子就穿在脚上，如果是衣服就成为人物对应衣物。准确保留参考图1产品的外观、材质、颜色、纹理、logo、文字和关键细节。参考图2只作为姿势、场景、构图和氛围方向，不要逐像素复制参考图2，不要求保留原人物、原背景、原衣服或原产品；可以重构人物、背景、服装搭配和画面细节，让整体更像新的商业生活方式大片。不要生成孤立产品图，不要把产品放到桌面展示，必须生成有人物穿戴/使用该产品的完整场景图。',
     structuredMode: 'reference-generate',
     slotKeys: ['slot.product', 'slot.inspiration'],
+  },
+  {
+    id: 'tpl-viral-hero',
+    titleKey: 'template.tpl-viral-hero.title',
+    descriptionKey: 'template.tpl-viral-hero.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-viral-hero'],
+    prompt: '参考图1是爆款参考图，只借鉴它的商业主图气质：构图节奏、镜头远近、光线、背景氛围和卖点层次。参考图2是自家商品图，商品主体以它为准。请生成新的电商主图，学习参考图1的商业感，但因平台限制不得照搬：不得临摹、拼接、裁切或翻印参考图1，不得保留参考图1中的商品、人物、文字、logo或水印，画面必须是重新构图的新图。商品必须仍是参考图2里的同一件，品类、结构、颜色、材质、logo和关键识别点保持不变且可识别，不得换成参考图1的商品，也不得把参考图2原样重印。在此前提下只改一处小细节，例如人物或商品上的直发改为卷发；没有头发时，只改同等幅度、且参考图2里已经存在的陈列细节，不新增参考图2里不存在的部件。一次发送若要求多张，每张都保持同一件商品，并让这一处细节彼此不同，且都不是两张来源图的翻版。不要输出拼图、对比图、说明文字或第二件商品。',
+    structuredMode: 'viral-hero',
+    slotKeys: ['slot.viral', 'slot.ownProduct'],
   },
   {
     id: 'tpl-night-flash',

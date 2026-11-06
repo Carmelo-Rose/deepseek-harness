@@ -34,7 +34,7 @@ import { Image2UsePrompt } from '../src/client/Image2UsePrompt.tsx'
 import { tileSize } from '../src/client/ImageGallery.tsx'
 import { RatioGlyph } from '../src/client/RatioGlyph.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
-import { image2AspectRatioOf } from '../src/client/constants.ts'
+import { IMAGE2_VARIANT_COUNTS, image2AspectRatioOf } from '../src/client/constants.ts'
 import { image2JobDefinition, type Image2JobChatData } from '../src/client/image2-job-definition.ts'
 import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
 import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
@@ -890,6 +890,7 @@ describe('StructuredAttachments', () => {
       ['tpl-design-to-photo', '目标设计稿', '同款实拍参考'],
       ['tpl-replace-product', '产品图', '场景参考图'],
       ['tpl-ref-gen', '产品图', '灵感参考图'],
+      ['tpl-viral-hero', '爆款参考图', '自家商品图'],
     ] as const) {
       store.actions.setTemplateId(id)
       await waitFor(() => { expect(screen.getByRole('button', { name: first })).toBeTruthy() })
@@ -2955,6 +2956,81 @@ interface ChipSeat {
 }
 
 describe('stores and templates', () => {
+  it('keeps viral-hero on the Image2 template path and the existing counts', async () => {
+    const template = image2Template('tpl-viral-hero')!
+    expect(template).toMatchObject({
+      id: 'tpl-viral-hero',
+      structuredMode: 'viral-hero',
+      slotKeys: ['slot.viral', 'slot.ownProduct'],
+    })
+    expect(template.variants).toBeUndefined()
+    expect(template.baseImages).toBeUndefined()
+    expect(template.prompt).toContain('爆款参考图')
+    expect(template.prompt).toContain('自家商品图')
+    expect(template.prompt).toContain('直发改为卷发')
+    expect(template.prompt).toContain('不得')
+    expect(template.prompt).toContain('翻印')
+    await expect(`${template.prompt}\n`).toMatchFileSnapshot('./expected/viral-hero-prompt.expected.txt')
+    const setTemplateId = vi.fn()
+    const setVariants = vi.fn()
+    const setDraft = vi.fn()
+    applyImage2Template(template, {
+      setTemplateId, setAspectRatio: vi.fn(), setVariants, setDraft,
+    })
+    expect(setTemplateId).toHaveBeenCalledWith('tpl-viral-hero')
+    expect(setDraft).toHaveBeenCalledWith(template.prompt)
+    expect(setVariants).not.toHaveBeenCalled()
+    expect([...IMAGE2_VARIANT_COUNTS]).toEqual([1, 2, 4, 6, 8])
+    for (const count of IMAGE2_VARIANT_COUNTS) {
+      cleanup()
+      const store = makeStore(`viral-hero-${String(count)}`)
+      store.actions.setTemplateId('tpl-viral-hero')
+      store.actions.setVariants(count)
+      let interceptor: ComposerSubmitInterceptor | undefined
+      const submit = vi.fn(async () => ({ ok: true as const }))
+      const setPresentation = vi.fn()
+      render(<Image2Chip {...chipProps({
+        useStore: store.useStore, actions: store.actions, submit, t, useProjection: () => undefined,
+        setPresentation,
+        releaseDraftAttachment: vi.fn(),
+        registerSubmitInterceptor: (fn) => {
+          interceptor = fn
+          return () => undefined
+        },
+      })} />)
+      await waitFor(() => { expect(interceptor).toBeDefined() })
+      await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
+      if (count === 6) {
+        const countButton = screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' })
+        expect(countButton.disabled).toBe(false)
+        fireEvent.click(countButton)
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+          .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
+      }
+      await expect(interceptor?.(send({
+        text: '', attachmentIds: ['only' as DraftAttachmentId],
+      }))).resolves.toEqual({ kind: 'error', text: t('submit.error.structuredImages') })
+      expect(submit).not.toHaveBeenCalled()
+      await expect(interceptor?.(send({
+        text: '',
+        attachmentIds: ['viral' as DraftAttachmentId, 'product' as DraftAttachmentId],
+      }))).resolves.toEqual({ kind: 'success' })
+      const payload = submit.mock.calls.at(-1)?.[0] as {
+        prompt: string
+        imageIds: readonly string[]
+        variants: number
+      }
+      expect(payload).toEqual(expect.objectContaining({
+        prompt: template.prompt,
+        imageIds: ['viral', 'product'],
+        variants: count,
+      }))
+      expect(payload).not.toHaveProperty('baseImages')
+      expect(payload).not.toHaveProperty('edge')
+      expect(payload).not.toHaveProperty('slotMasterCount')
+    }
+  })
+
   it('pins the design-to-photo editing instructions', async () => {
     await expect(`${image2Template('tpl-design-to-photo')!.prompt}\n`)
       .toMatchFileSnapshot('./expected/design-to-photo-prompt.expected.txt')

@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 Image2 browser surface: keyed `generate_image` toolview (prompt-titled batch row, selectable gallery, overlay continue and download, lightbox), plus, when the Host mounts `image2`, the composer tool chip, the inspiration-template track (bundled and reader templates grouped by author), model and per-model-quality selector, `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node with batch re-roll and per-image re-run, panel-split confirmation and committed-split Node, history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host owns, never guessing an attachment id. Its model menu lets each session choose and remember permitted parallel reference models.
 
+The **Viral hero variants** card (`tpl-viral-hero`) sits on that same inspiration-template track. It takes two ordered uploads, a viral reference then the merchant's own product, and applies through the same built-in template path as the other cards. The prompt asks for the reference's commercial look without reprinting either source, and for the product to stay recognizable while one small detail changes, for example straight hair becoming curly hair. Model, ratio, and count stay selectable, and the count choices remain 1, 2, 4, 6, and 8. Send calls `image2.generate` and does not enter the product-set pipeline.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -122,6 +124,7 @@ None.
 
 ## Known Limitations and Deferred Work
 
+- **Viral hero variants are prompt guidance**: `tpl-viral-hero` cannot lock product identity or block a near-copy of either upload. Review that the product is still recognizable and that neither source was reprinted before batch use.
 - **The scarf masters are reference guidance**: the current service has no mask, depth, or contour controls; neither pixel-identical folds nor accurate product patterns are guaranteed. Review geometry, pattern scale, color, and fringes before batch use. The card carries a fringed and a fringe-free master set behind its **围巾边缘** choice: the user picks 有流苏 (the default) or 无流苏 to match the product. Re-rolls and slot retries keep each slot on its recorded master; saved inspiration cards keep prompts and settings, not the built-in masters, so use the built-in card for the four-pose send.
 - **Meta is authoritative for the toolview**: images missing from a settled result's meta (window truncation, malformed entries) simply do not render; the row never falls back to guessing attachment ids.
 - **No streaming progress on the tool call**: the chat tool is one settled result; live slot states belong to the Image2 job Node.

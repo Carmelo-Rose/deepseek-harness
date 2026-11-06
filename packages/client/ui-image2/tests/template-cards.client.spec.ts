@@ -88,6 +88,11 @@ describe('image2TemplateCard', () => {
       title: '设计稿转实拍', structuredMode: 'design-to-photo', slotKeys: ['slot.design', 'slot.photo'],
     })
     expect(image2TemplateCard(cards, 'tpl-design-to-photo')).not.toHaveProperty('variants')
+    expect(image2TemplateCard(cards, 'tpl-viral-hero')).toMatchObject({
+      title: '爆款主图裂变', structuredMode: 'viral-hero', slotKeys: ['slot.viral', 'slot.ownProduct'],
+    })
+    expect(image2TemplateCard(cards, 'tpl-viral-hero')).not.toHaveProperty('variants')
+    expect(image2TemplateCard(cards, 'tpl-viral-hero')).not.toHaveProperty('baseImages')
     expect(image2TemplateCard(cards, 'tpl-scarf-fold')).toMatchObject({
       aspectRatio: '3:4', variants: 4, minImages: 1,
     })

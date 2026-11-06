@@ -77,6 +77,7 @@ describe('Image2TemplateTrack', () => {
       />,
     )
     expect(screen.getByRole('button', { name: '电商详情页' }).getAttribute('data-active')).toBe('true')
+    expect(screen.getByRole('button', { name: '爆款主图裂变' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '我的模板' }))
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', kind: 'saved' }))
   })
