@@ -7813,7 +7813,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2GenerateRequest',
-    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly returnOnStart?: boolean;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n}',
+    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly returnOnStart?: boolean;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n    readonly inspiration?: Image2InspirationUse;\n}',
   },
   {
     name: 'Image2GenerateResult',
@@ -7829,7 +7829,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly favorite: boolean;\n}',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly inspiration?: Image2InspirationUse;\n    readonly favorite: boolean;\n}',
+  },
+  {
+    name: 'Image2InspirationUse',
+    declaration: 'export interface Image2InspirationUse {\n    readonly id: string;\n    readonly origin: \'builtin\' | \'saved\';\n    readonly name?: string;\n}',
   },
   {
     name: 'Image2JobId',
@@ -10857,7 +10861,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'StorageBackend',
-    declaration: 'export interface StorageBackend {\n    readonly kv?: KvFacet;\n    close(): Promise<void>;\n}',
+    declaration: 'export interface StorageBackend {\n    readonly kv?: KvFacet;\n    readonly root?: string;\n    close(): Promise<void>;\n}',
   },
   {
     name: 'StorageForms',

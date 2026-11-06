@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,8 @@ import { image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices } f
 import Image2ModeService, {
   image2OpenJobsProjection, image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
+import { IMAGE2_BUILTIN_INSPIRATION } from '../src/inspiration-builtins.ts'
+import { IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE, IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE } from '../src/inspiration-usage.ts'
 import { image2HistoryItemSchema, image2SavedTemplateSchema } from '../src/spec.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_TEST_KEY'
@@ -74,6 +76,13 @@ const jsonResponse = (value: unknown): Response =>
 
 const pngResponse = (): Response =>
   new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/png' } })
+
+const stubOkVendor = (): void => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+    String(input).endsWith('/generate')
+      ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+      : pngResponse()))
+}
 
 async function mount(): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-image2-mode-'))
@@ -1471,12 +1480,6 @@ describe('Image2 model routing', () => {
 })
 
 describe('Image2 regenerate', () => {
-  const okFetch = (): void => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
-      String(input).endsWith('/generate')
-        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-        : pngResponse()))
-  }
 
   it('keeps legacy standard history and templates readable while replaying at 2K', async () => {
     const bodies: Record<string, unknown>[] = []
@@ -1528,7 +1531,7 @@ describe('Image2 regenerate', () => {
   })
 
   it('re-rolls a recorded job as a new job on the same recorded parameters', async () => {
-    okFetch()
+    stubOkVendor()
     const session = ctx.sessions.create(SessionId('image2-reroll'))
     const first = await ctx.image2.generate({
       sessionId: session.id,
@@ -2167,5 +2170,172 @@ describe('Image2 restart recovery', () => {
     expect(checkpointed).toBe(true)
     const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
     expect(end?.type === 'image2/job-end' ? end.data.snapshot.slots[0] : undefined).not.toHaveProperty('taskId')
+  })
+})
+
+describe('inspiration template usage', () => {
+  const builtin = { id: 'tpl-ecommerce', origin: 'builtin' as const, name: '电商详情页' }
+  const saved = { id: 'saved-1', origin: 'saved' as const, name: '我的棚拍' }
+
+  interface UsageEntry { id: string; origin: string; name: string; count: number; updatedAt: string }
+
+  async function usage(): Promise<{ version: number; entries: UsageEntry[] }> {
+    const text = await readFile(join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE), 'utf8')
+    return JSON.parse(text) as { version: number; entries: UsageEntry[] }
+  }
+
+  it('adds one built-in use when a generate is sent, including several variants', async () => {
+    stubOkVendor()
+    const session = ctx.sessions.create(SessionId('image2-inspiration-builtin'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 4,
+      inspiration: builtin,
+    })
+    expect(result.ok).toBe(true)
+    const file = await usage()
+    expect(file.version).toBe(1)
+    expect(file.entries).toEqual([expect.objectContaining({
+      id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页', count: 1,
+    })])
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.inspiration).toEqual(builtin)
+  })
+
+  it('adds one saved use and leaves a generate without a template at zero', async () => {
+    stubOkVendor()
+    const session = ctx.sessions.create(SessionId('image2-inspiration-saved'))
+    await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+    })
+    expect((await usage()).entries).toEqual([])
+    await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: saved,
+    })
+    expect((await usage()).entries).toEqual([expect.objectContaining({
+      id: 'saved-1', origin: 'saved', name: '我的棚拍', count: 1,
+    })])
+  })
+
+  it('counts a dispatched generate that the vendor rejects, and does not count slot retry', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      return new Response('nope', { status: 500 })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-inspiration-fail'))
+    const failed = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: builtin,
+    })
+    expect(failed.ok).toBe(true)
+    if (!failed.ok) return
+    expect(failed.value.snapshot.failed).toBeGreaterThan(0)
+    expect((await usage()).entries[0]?.count).toBe(1)
+    const retried = await ctx.image2.retrySlot({ sessionId: session.id, jobId: failed.value.jobId, index: 0 })
+    expect(retried.ok).toBe(true)
+    expect((await usage()).entries[0]?.count).toBe(1)
+    const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: failed.value.jobId })
+    expect(again.ok).toBe(true)
+    expect((await usage()).entries).toEqual([expect.objectContaining({ id: 'tpl-ecommerce', count: 2 })])
+  })
+
+  it('counts a reference-model generate once', async () => {
+    stubOkVendor()
+    const session = ctx.sessions.create(SessionId('image2-inspiration-refs'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      includeReferenceModels: true,
+      inspiration: builtin,
+    })
+    expect(result.ok).toBe(true)
+    expect((await usage()).entries).toEqual([expect.objectContaining({ id: 'tpl-ecommerce', count: 1 })])
+  })
+
+  it('does not call the kernel when the usage file cannot be written', async () => {
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate')
+    const path = join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE)
+    await rm(path, { force: true })
+    await mkdir(path)
+    const session = ctx.sessions.create(SessionId('image2-inspiration-blocked'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: builtin,
+    })).rejects.toThrow()
+    expect(generate).not.toHaveBeenCalled()
+  })
+
+  it('rejects an inspiration value the wire cannot name before generating', async () => {
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate')
+    const session = ctx.sessions.create(SessionId('image2-inspiration-invalid'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      inspiration: { id: 'tpl-ecommerce', origin: 'nope' as 'builtin' },
+    })).rejects.toThrow('image2: inspiration template is invalid')
+    expect(generate).not.toHaveBeenCalled()
+    expect((await usage()).entries).toEqual([])
+  })
+
+  it('backfills identifiable history on the next open and skips rows it cannot name', async () => {
+    const session = ctx.sessions.create(SessionId('image2-inspiration-backfill'))
+    const history = ctx.storageDomain.get('image2_history')
+    const templates = ctx.storageDomain.get('image2_templates')
+    if (history === undefined || templates === undefined) throw new Error('Image2 domains not open')
+    const prompt = IMAGE2_BUILTIN_INSPIRATION[0]?.prompt
+    if (prompt === undefined) throw new Error('missing built-in prompt')
+    const dispatched = image2HistoryItemSchema.parse({
+      jobId: '00000000-0000-4000-8000-000000000091', createdAt: 1, sessionId: session.id,
+      prompt, generationPrompt: prompt,
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 1, error: 'vendor exploded', errorSource: 'vendor' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+      references: [], favorite: false,
+    })
+    const unnamed = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000092',
+      prompt: '改过的提示词',
+      generationPrompt: '改过的提示词',
+    })
+    const quota = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000093',
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 0, error: '今日额度已用完（gpt-image-2.5 每天 1 张），明天重置后可继续生成' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+    })
+    const template = image2SavedTemplateSchema.parse({
+      id: '00000000-0000-4000-8000-000000000094', createdAt: 2,
+      title: '我的棚拍', prompt: '只属于这个模板的提示词',
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
+    })
+    const fromSaved = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000095',
+      prompt: template.prompt,
+      generationPrompt: template.prompt,
+    })
+    await history.table('jobs').put(dispatched.jobId, dispatched)
+    await history.table('jobs').put(unnamed.jobId, unnamed)
+    await history.table('jobs').put(quota.jobId, quota)
+    await templates.table('templates').put(template.id, template)
+    await history.table('jobs').put(fromSaved.jobId, fromSaved)
+    await rm(join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE), { force: true })
+    await image2Fiber.dispose()
+    image2Fiber = await ctx.plugin(Image2ModeService)
+    const file = await usage()
+    expect(file.entries).toEqual([
+      expect.objectContaining({ id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页', count: 1 }),
+      expect.objectContaining({ id: template.id, origin: 'saved', name: '我的棚拍', count: 1 }),
+    ])
   })
 })

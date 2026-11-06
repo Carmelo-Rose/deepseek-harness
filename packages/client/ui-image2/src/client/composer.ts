@@ -28,7 +28,7 @@ import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-inp
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
+  Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2InspirationUse, Image2ModelSelection, Image2PanelBox,
   Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
@@ -421,6 +421,7 @@ export function apply(ctx: Context): void {
         mode: Image2EdgeMode
         masters: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
       }
+      inspiration?: Image2InspirationUse
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
     const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
@@ -487,6 +488,7 @@ export function apply(ctx: Context): void {
         ? { referenceModels: request.referenceModels } : {},
       aspectRatio: request.aspectRatio,
       variants: request.variants,
+      ...request.inspiration === undefined ? {} : { inspiration: request.inspiration },
       returnOnStart: true,
       ...images.length === 0 ? {} : { images },
       ...bases.length > 1 && bases.length === request.variants ? { slotMasterCount: request.variants } : {},

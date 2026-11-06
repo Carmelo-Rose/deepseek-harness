@@ -289,6 +289,9 @@ export function Image2Chip({
           referenceModels: state.referenceModels,
           aspectRatio: state.aspectRatio,
           variants: builtin?.variants ?? state.variants,
+          ...selected === undefined ? {} : {
+            inspiration: { id: selected.id, origin: selected.kind, name: selected.title },
+          },
           ...edgeMasters !== undefined
             ? { edge: { mode: state.edgeMode, masters: edgeMasters } }
             : baseImages === undefined || baseImages.length === 0 ? {} : { baseImages },

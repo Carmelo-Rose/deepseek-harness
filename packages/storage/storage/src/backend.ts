@@ -17,6 +17,11 @@ export const UNIT_NAME_RE = /^[a-z][a-z0-9_]*$/
 export interface StorageBackend {
   /** Key-value operations; absent when this backend cannot serve them. */
   readonly kv?: KvFacet
+  /**
+   * Absolute directory of one `<unit>.json` file per unit, when this backend
+   * publishes that directory. Absent when the medium is not a directory of unit files.
+   */
+  readonly root?: string
 
   /**
    * Drain in-flight writes across all open units and release the medium.

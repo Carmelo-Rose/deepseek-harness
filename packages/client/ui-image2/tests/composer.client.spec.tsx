@@ -622,6 +622,7 @@ describe('Image2Chip', () => {
       referenceModels: null,
       aspectRatio: '4:3',
       variants: 8,
+      inspiration: { id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页' },
     })
     // Subjects follow the chip's own focus and template.
     expect(setSubjectBlock).toHaveBeenCalledWith(undefined)
@@ -2511,6 +2512,13 @@ describe('composer inject closures', () => {
       variants: 1,
       returnOnStart: true,
     })
+    await expect(left.submit({
+      ...request,
+      inspiration: { id: 'saved-1', origin: 'saved', name: '我的模板' },
+    })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({
+      inspiration: { id: 'saved-1', origin: 'saved', name: '我的模板' },
+    }))
     await expect(left.submit({ ...request, includeReferenceModels: true })).resolves.toEqual({ ok: true })
     expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: true }))
     await expect(left.submit({

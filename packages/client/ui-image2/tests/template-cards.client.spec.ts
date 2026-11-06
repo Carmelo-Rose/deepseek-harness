@@ -5,12 +5,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { IMAGE2_BUILTIN_INSPIRATION } from '@deepseek-ai/dsh-image2-mode/src/inspiration-builtins.ts'
 import type { Image2SavedTemplate, Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
 import { zh } from '../src/client/locales.ts'
 import {
   image2TemplateCard, image2TemplateCards, moveImage2TemplateCard, placeImage2TemplateFirst,
 } from '../src/client/template-cards.ts'
-import { IMAGE2_TEMPLATE_IDS } from '../src/client/templates.ts'
+import { IMAGE2_TEMPLATE_IDS, IMAGE2_TEMPLATES } from '../src/client/templates.ts'
 
 const t = makeTranslate(zh)
 
@@ -20,6 +21,18 @@ const saved = (id: string, title: string, over: Partial<Image2SavedTemplate> = {
   title,
   prompt: `${title} 的提示词`,
   ...over,
+})
+
+describe('built-in inspiration catalog', () => {
+  it('uses the host prompt and the Chinese card title for every built-in id', () => {
+    expect(IMAGE2_TEMPLATE_IDS).toEqual(IMAGE2_BUILTIN_INSPIRATION.map(item => item.id))
+    const titles: Record<string, string> = zh
+    for (const template of IMAGE2_TEMPLATES) {
+      const builtin = IMAGE2_BUILTIN_INSPIRATION.find(item => item.id === template.id)
+      expect(builtin?.prompt).toBe(template.prompt)
+      expect(builtin?.name).toBe(titles[`template.${template.id}.title`])
+    }
+  })
 })
 
 describe('image2TemplateCards', () => {
