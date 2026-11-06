@@ -36,6 +36,12 @@ interface StorageBackend {
   readonly kv?: KvFacet
 
   /**
+   * Absolute directory of one `<unit>.json` file per unit, when this backend
+   * publishes that directory. Absent when the medium is not a directory of unit files.
+   */
+  readonly root?: string
+
+  /**
    * Drain in-flight writes across all open units and release the medium.
    * Idempotent; concurrent and repeated calls resolve once teardown finishes.
    * @returns resolution after the medium is released.

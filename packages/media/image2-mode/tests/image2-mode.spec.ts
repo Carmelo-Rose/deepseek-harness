@@ -77,6 +77,13 @@ const jsonResponse = (value: unknown): Response =>
 const pngResponse = (): Response =>
   new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/png' } })
 
+const stubOkVendor = (): void => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+    String(input).endsWith('/generate')
+      ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+      : pngResponse()))
+}
+
 async function mount(): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-image2-mode-'))
   const next = new Context()
@@ -1473,12 +1480,6 @@ describe('Image2 model routing', () => {
 })
 
 describe('Image2 regenerate', () => {
-  const okFetch = (): void => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
-      String(input).endsWith('/generate')
-        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-        : pngResponse()))
-  }
 
   it('keeps legacy standard history and templates readable while replaying at 2K', async () => {
     const bodies: Record<string, unknown>[] = []
@@ -1530,7 +1531,7 @@ describe('Image2 regenerate', () => {
   })
 
   it('re-rolls a recorded job as a new job on the same recorded parameters', async () => {
-    okFetch()
+    stubOkVendor()
     const session = ctx.sessions.create(SessionId('image2-reroll'))
     const first = await ctx.image2.generate({
       sessionId: session.id,
@@ -2176,20 +2177,15 @@ describe('inspiration template usage', () => {
   const builtin = { id: 'tpl-ecommerce', origin: 'builtin' as const, name: '电商详情页' }
   const saved = { id: 'saved-1', origin: 'saved' as const, name: '我的棚拍' }
 
-  async function usage(): Promise<{ version: number; entries: { id: string; origin: string; name: string; count: number; updatedAt: string }[] }> {
-    const text = await readFile(join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE), 'utf8')
-    return JSON.parse(text) as { version: number; entries: { id: string; origin: string; name: string; count: number; updatedAt: string }[] }
-  }
+  interface UsageEntry { id: string; origin: string; name: string; count: number; updatedAt: string }
 
-  function stubVendor(): void {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
-      String(input).endsWith('/generate')
-        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-        : pngResponse()))
+  async function usage(): Promise<{ version: number; entries: UsageEntry[] }> {
+    const text = await readFile(join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE), 'utf8')
+    return JSON.parse(text) as { version: number; entries: UsageEntry[] }
   }
 
   it('adds one built-in use when a generate is sent, including several variants', async () => {
-    stubVendor()
+    stubOkVendor()
     const session = ctx.sessions.create(SessionId('image2-inspiration-builtin'))
     const result = await ctx.image2.generate({
       sessionId: session.id,
@@ -2209,7 +2205,7 @@ describe('inspiration template usage', () => {
   })
 
   it('adds one saved use and leaves a generate without a template at zero', async () => {
-    stubVendor()
+    stubOkVendor()
     const session = ctx.sessions.create(SessionId('image2-inspiration-saved'))
     await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
@@ -2245,7 +2241,7 @@ describe('inspiration template usage', () => {
   })
 
   it('counts a reference-model generate once', async () => {
-    stubVendor()
+    stubOkVendor()
     const session = ctx.sessions.create(SessionId('image2-inspiration-refs'))
     const result = await ctx.image2.generate({
       sessionId: session.id,

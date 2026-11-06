@@ -99,7 +99,7 @@ const QUOTA_MARK = '今日额度'
  */
 export function inspirationSnapshotWasDispatched(snapshot: InspirationUsageHistoryJob['snapshot']): boolean {
   const probes = [...snapshot.slots, ...(snapshot.referenceModels ?? [])]
-  return probes.some(probe => {
+  return probes.some((probe) => {
     if (probe.status !== 'failed' || (probe.attempt ?? 0) > 0) return true
     if (probe.image !== undefined || probe.taskId !== undefined || probe.errorSource !== undefined) return true
     return probe.error !== undefined && !probe.error.includes(QUOTA_MARK)
