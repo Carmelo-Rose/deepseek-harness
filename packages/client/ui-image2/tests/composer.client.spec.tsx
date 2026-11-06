@@ -2987,7 +2987,7 @@ describe('stores and templates', () => {
       store.actions.setTemplateId('tpl-viral-hero')
       store.actions.setVariants(count)
       let interceptor: ComposerSubmitInterceptor | undefined
-      const submit = vi.fn(async () => ({ ok: true as const }))
+      const submit = vi.fn(async (_request: Parameters<Image2ChipProps['submit']>[0]) => ({ ok: true as const }))
       const setPresentation = vi.fn()
       render(<Image2Chip {...chipProps({
         useStore: store.useStore, actions: store.actions, submit, t, useProjection: () => undefined,
@@ -3015,11 +3015,7 @@ describe('stores and templates', () => {
         text: '',
         attachmentIds: ['viral' as DraftAttachmentId, 'product' as DraftAttachmentId],
       }))).resolves.toEqual({ kind: 'success' })
-      const payload = submit.mock.calls.at(-1)?.[0] as {
-        prompt: string
-        imageIds: readonly string[]
-        variants: number
-      }
+      const payload = submit.mock.calls.at(-1)?.[0]
       expect(payload).toEqual(expect.objectContaining({
         prompt: template.prompt,
         imageIds: ['viral', 'product'],
