@@ -1,5 +1,5 @@
 /** Round-trip fixtures for the inventory workbook template. */
-import ExcelJS, { type CellValue, type Row, type Worksheet } from 'exceljs'
+import ExcelJS, { type Cell, type CellValue, type Row, type Worksheet } from 'exceljs'
 import { describe, expect, test } from 'vitest'
 import { reconcileWorkbook } from '../src/client/workbook.ts'
 
@@ -51,6 +51,12 @@ function sheetValues(sheet: Worksheet): CellValue[][] {
   const rows: CellValue[][] = []
   sheet.eachRow((row) => { rows.push(rowValues(row)) })
   return rows
+}
+
+function cached(cell: Cell): CellValue {
+  const value = cell.value
+  if (typeof value === 'object' && value !== null && 'formula' in value) return cell.result ?? ''
+  return value
 }
 
 describe('inventory workbook', () => {
@@ -127,7 +133,15 @@ describe('inventory workbook', () => {
       { formula: 'HYPERLINK("#\'待核差额\'!A1","查看待核差额")', result: '查看待核差额' },
       { formula: 'HYPERLINK("#\'库存结余\'!A1","查看库存结余")', result: '查看库存结余' },
     ])
-    expect(Array.from({ length: 7 }, (_, index) => rowValues(final.getRow(index + 7)))).toEqual([
+    expect(final.getCell('A2').value).toBe('按行看欠货方，按列看应收方。左侧为数量（件），右侧为金额（元）；缺价或单价冲突的金额留空。')
+    expect(final.getCell('M1').master.address).toBe('A1')
+    expect(final.getCell('B7').value).toBe('数量（件）')
+    expect(final.getCell('H7').value).toBe('金额（元）')
+    expect(final.getCell('G7').master.address).toBe('B7')
+    expect(final.getCell('M7').master.address).toBe('H7')
+    expect(final.getCell('B8').fill).toMatchObject({ fgColor: { argb: 'FF245673' } })
+    expect(final.getCell('H8').fill).toMatchObject({ fgColor: { argb: 'FF22845A' } })
+    expect([8, 9, 10, 11, 12, 13, 14].map(row => [1, 2, 3, 4, 5, 6, 7].map(column => final.getCell(row, column).value))).toEqual([
       ['欠货方 ↓ / 应收方 →', '包罗', '名创', '皮尔卡丹', 'IT', '马克华菲', '应付合计'],
       ['包罗', 0, 13, 0, 0, 0, 13],
       ['名创', 70, 0, 0, 0, 0, 70],
@@ -136,6 +150,18 @@ describe('inventory workbook', () => {
       ['马克华菲', 0, 0, 0, 5, 0, 5],
       ['应收合计', 70, 23, 0, 5, 0, 98],
     ])
+    expect([9, 10, 11, 12, 13, 14].map(row => [8, 9, 10, 11, 12, 13].map(column => cached(final.getCell(row, column))))).toEqual([
+      [0, '', 0, 0, 0, ''],
+      ['', 0, 0, 0, 0, ''],
+      [0, '', 0, 0, 0, ''],
+      [0, 0, 0, 0, 0, 0],
+      [0, 0, 0, '', 0, ''],
+      ['', '', 0, '', 0, ''],
+    ])
+    const pairFormula: unknown = expect.stringContaining('COUNTIFS($A$17:$A$21')
+    expect(final.getCell('I9').value).toMatchObject({ formula: pairFormula })
+    expect(final.getCell('H9').numFmt).toBe('#,##0.00')
+    expect(final.getCell('B9').numFmt).toBe('#,##0')
 
     const debts = sheet(exported, '往来明细')
     const shortages = sheet(exported, '待核差额')
@@ -148,15 +174,15 @@ describe('inventory workbook', () => {
       ['名创', '包罗', '0104', 20],
       ['马克华菲', 'IT', '0105', 5],
     ])
-    expect(rowValues(final.getRow(15))).toEqual(['欠货方', '应收方', '条形码', '数量（件）', '单价', '金额'])
-    expect(Array.from({ length: 5 }, (_, index) => rowValues(final.getRow(index + 16)))).toEqual(sheetValues(debts).slice(1))
-    for (let row = 16; row <= 20; row++) {
+    expect(rowValues(final.getRow(16))).toEqual(['欠货方', '应收方', '条形码', '数量（件）', '单价', '金额'])
+    expect(Array.from({ length: 5 }, (_, index) => rowValues(final.getRow(index + 17)))).toEqual(sheetValues(debts).slice(1))
+    for (let row = 17; row <= 21; row++) {
       expect(final.getCell(row, 3).numFmt).toBe('@')
       expect(final.getCell(row, 4).numFmt).toBe('#,##0')
       expect(final.getCell(row, 5).value).toBeNull()
       expect(final.getCell(row, 6).value).toBeNull()
     }
-    expect(final.autoFilter).toBe('A15:F20')
+    expect(final.autoFilter).toBe('A16:F21')
     expect(sheetValues(shortages)).toEqual([['项目', '条形码', '待核数量（件）']])
     expect(sheetValues(surpluses)).toEqual([['项目', '条形码', '结余数量（件）'], ['皮尔卡丹', '0102', 10]])
     expect([debts.autoFilter, shortages.autoFilter, surpluses.autoFilter]).toEqual(['A1:D6', 'A1:C1', 'A1:C2'])
@@ -172,6 +198,49 @@ describe('inventory workbook', () => {
     }
     expect(debts.getCell('C4').numFmt).toBe('@')
     expect(surpluses.getCell('B2').numFmt).toBe('@')
+  })
+
+  test('sums priced transfers and leaves an incomplete pair blank', async () => {
+    const { workbook, receipts, shipments } = template()
+    receipts.addRows([
+      ['A', '0001', null, null, 2],
+      ['A', '0006', null, null, 1],
+      ['B', '0002', null, null, null, 4],
+      ['B', '0005', null, null, null, 1],
+      ['D', '0007', null, null, null, null, null, 2],
+      ['C', '0003', null, null, 1],
+      ['E', '0008', null, null, null, null, null, 1],
+    ])
+    shipments.addRows([
+      ['A', '0001', null, null, null, 2],
+      ['A', '0006', null, null, null, 1],
+      ['B', '0002', null, null, 4],
+      ['B', '0005', null, null, 1],
+      ['D', '0007', null, null, 2],
+      ['C', '0003', null, null, null, null, 1],
+      ['E', '0008', null, null, null, null, null, null, 1],
+    ])
+    const prices = workbook.addWorksheet('单价表')
+    prices.addRows([
+      priceHeaders,
+      [null, '0001', null, null, 10.5],
+      [null, '0006', null, null, 1.005],
+      [null, '0002', null, null, 3],
+      [null, '0007', null, null, 5],
+      [null, '0008', null, null, 0],
+    ])
+    const exported = await load((await reconcileWorkbook(await workbookBytes(workbook), limits)).bytes)
+    const final = sheet(exported, '最终')
+    expect([9, 10, 11, 12, 13, 14].map(row => [8, 9, 10, 11, 12, 13].map(column => cached(final.getCell(row, column))))).toEqual([
+      [0, '', 0, 10, 0, ''],
+      [22.01, 0, 0, 0, 0, 22.01],
+      ['', 0, 0, 0, 0, ''],
+      [0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0],
+      ['', '', 0, 10, 0, ''],
+    ])
+    expect(final.getCell('M14').fill).toMatchObject({ fgColor: { argb: 'FFE3F2EA' } })
+    expect(final.getCell('G14').fill).toMatchObject({ fgColor: { argb: 'FFE5EEF4' } })
   })
 
   test('uses opening stock and prices from the corrected template', async () => {
@@ -220,18 +289,18 @@ describe('inventory workbook', () => {
     const final = sheet(exported, '最终')
     expect(final.getCell('A6').value).toEqual(expect.stringContaining('缺价'))
     expect(final.getCell('A6').value).toEqual(expect.stringContaining('冲突'))
-    expect(final.getCell('G13').value).toBe(9)
-    expect(final.getCell('C16').value).toBe('0001')
-    expect(final.getCell('E16').value).toBe(12.5)
+    expect(final.getCell('G14').value).toBe(9)
+    expect(final.getCell('C17').value).toBe('0001')
+    expect(final.getCell('E17').value).toBe(12.5)
     // Vitest types `expect.stringMatching` as `any`; the annotated local keeps it out of the assertion.
-    const expectedFormula: unknown = expect.stringMatching(/D16\*E16/u)
-    expect(final.getCell('F16').value).toMatchObject({ formula: expectedFormula, result: 37.5 })
-    for (const row of [17, 18, 19]) {
+    const expectedFormula: unknown = expect.stringMatching(/D17\*E17/u)
+    expect(final.getCell('F17').value).toMatchObject({ formula: expectedFormula, result: 37.5 })
+    for (const row of [18, 19, 20]) {
       expect(final.getCell(row, 5).value).toBeNull()
       expect(final.getCell(row, 6).text).toBe('')
     }
-    expect(final.getCell('E20').value).toBe(0)
-    expect(final.getCell('F20').result).toBe(0)
+    expect(final.getCell('E21').value).toBe(0)
+    expect(final.getCell('F21').result).toBe(0)
     const shortages = sheet(exported, '待核差额')
     expect(rowValues(shortages.getRow(1))).toEqual(['项目', '条形码', '待核数量（件）', '单价', '待核金额'])
     expect(shortages.getCell('B2').value).toBe('0002')
@@ -284,9 +353,10 @@ describe('inventory workbook', () => {
     const exported = await load(result.bytes)
     const final = sheet(exported, '最终')
     expect(rowValues(final.getRow(4))).toEqual([0, 0, 0])
-    expect(rowValues(final.getRow(13))).toEqual(['应收合计', 0, 0, 0, 0, 0, 0])
-    expect(final.rowCount).toBe(15)
-    expect(rowValues(final.getRow(15))).toEqual(['欠货方', '应收方', '条形码', '数量（件）', '单价', '金额'])
+    expect(rowValues(final.getRow(14))).toEqual(['应收合计', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect(final.getCell('H9').value).toBe(0)
+    expect(final.rowCount).toBe(16)
+    expect(rowValues(final.getRow(16))).toEqual(['欠货方', '应收方', '条形码', '数量（件）', '单价', '金额'])
     expect(['往来明细', '待核差额', '库存结余'].map(name => sheet(exported, name).rowCount)).toEqual([1, 1, 1])
   })
 

@@ -159,7 +159,7 @@ it('records the workbook command and offers a download without starting a model 
     .toEqual(['最终', '往来明细', '待核差额', '库存结余', '进货表', '出库表'])
   const finalSheet = part('xl/worksheets/sheet1.xml')
   expect(finalSheet).toContain('tabSelected="1"')
-  expect(finalSheet).toContain('<autoFilter ref="A15:F20"/>')
+  expect(finalSheet).toContain('<autoFilter ref="A16:F21"/>')
   expect(part('xl/worksheets/sheet2.xml')).toContain('<autoFilter ref="A1:D6"/>')
   expect(part('xl/worksheets/sheet3.xml')).toContain('<autoFilter ref="A1:C1"/>')
   expect(part('xl/worksheets/sheet4.xml')).toContain('<autoFilter ref="A1:C2"/>')
@@ -196,7 +196,7 @@ it('records the workbook command and offers a download without starting a model 
   expect(strFromU8(pricedParts['xl/workbook.xml'] ?? new Uint8Array())).toContain('name="期初库存"')
   expect(strFromU8(pricedParts['xl/workbook.xml'] ?? new Uint8Array())).toContain('name="单价表"')
   expect(strFromU8(pricedParts['xl/worksheets/sheet1.xml'] ?? new Uint8Array())).toMatch(
-    /<c r="F16"[^>]*><f>[^<]*D16\*E16[^<]*<\/f><v>100<\/v><\/c>/u,
+    /<c r="F17"[^>]*><f>[^<]*D17\*E17[^<]*<\/f><v>100<\/v><\/c>/u,
   )
   expect(uploads).toEqual([])
   expect(events.filter(event => event.type === 'command/run')).toHaveLength(2)

@@ -15,8 +15,19 @@ const SPECIFICATION = '颜色及规格'
 const PROJECT_NAMES = Object.fromEntries(PROJECTS.map(project => [project.id, project.name])) as Record<Project, string>
 const QUANTITY_FORMAT = '#,##0'
 const AMOUNT_FORMAT = '#,##0.00'
+const AMOUNT_FIRST = 8
+const AMOUNT_LAST = AMOUNT_FIRST + PROJECTS.length
+const MATRIX_FILL = { quantity: 'FFE5EEF4', amount: 'FFE3F2EA' } as const
 const TAB_COLOR = { overview: 'FF22845A', report: 'FF3576AA', review: 'FFD88A23', source: 'FF9AA5B1' } as const
 type ProjectPair = `${Project}:${Project}`
+type MoneyCell = number | ''
+interface AmountColumns {
+  baoluo: MoneyCell[]
+  miniso: MoneyCell[]
+  pierreCardin: MoneyCell[]
+  it: MoneyCell[]
+  markFairwhale: MoneyCell[]
+}
 type PriceByBarcode = ReadonlyMap<string, number | 'conflict'>
 type PriceIssues = NonNullable<InventoryRunResult['pricingIssues']>
 type DebtRow = readonly [debtor: string, creditor: string, barcode: string, quantity: number]
@@ -213,13 +224,13 @@ function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation, debtRo
   prices: PriceByBarcode | undefined, issues: PriceIssues | undefined): void {
   const view = { state: 'normal' as const, showGridLines: false, tabSelected: true }
   sheet.views = [view]
-  setReportColumns(sheet, [28, 19, 26, 19, 19, 19, 16])
+  setReportColumns(sheet, [28, 19, 26, 19, 19, 19, 16, 16, 16, 16, 16, 16, 16])
   const title = sheet.addRow(['库存往来核对'])
   title.height = 30
   title.font = { bold: true, size: 18, color: { argb: 'FF163348' } }
-  sheet.mergeCells('A1:G1')
-  sheet.addRow(['按行看欠货方，按列看应收方，交叉格为欠货数量（件）。'])
-  sheet.mergeCells('A2:G2')
+  sheet.mergeCells('A1:M1')
+  sheet.addRow(['按行看欠货方，按列看应收方。左侧为数量（件），右侧为金额（元）；缺价或单价冲突的金额留空。'])
+  sheet.mergeCells('A2:M2')
   styleHeader(sheet.addRow(['往来笔数', '往来件数', '待核差额（件）']))
   const figures = sheet.addRow([summary.debtCount, summary.debtQuantity, summary.shortageQuantity])
   figures.font = { bold: true, size: 14 }
@@ -238,7 +249,7 @@ function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation, debtRo
     const warning = sheet.addRow([`缺价商品 ${issues.missingCount} 个，单价冲突商品 ${issues.conflictCount} 个。请检查「单价表」。`])
     warning.font = { bold: true, color: { argb: 'FF862B14' } }
     warning.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE9D4' } }
-    sheet.mergeCells('A6:G6')
+    sheet.mergeCells('A6:M6')
   } else {
     sheet.addRow([])
   }
@@ -249,15 +260,61 @@ function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation, debtRo
     quantities.set(pair, (quantities.get(pair) ?? 0) + quantity)
   }
   const quantityAt = (debtor: Project, creditor: Project): number => quantities.get(`${debtor}:${creditor}`) ?? 0
-  styleHeader(sheet.addRow(['欠货方 ↓ / 应收方 →', ...PROJECTS.map(project => project.name), '应付合计']))
+  const moneyAt = transferAmounts(debts, prices)
+  const banner = sheet.addRow([])
+  banner.height = 22
+  banner.getCell(2).value = '数量（件）'
+  banner.getCell(AMOUNT_FIRST).value = '金额（元）'
+  sheet.mergeCells(banner.number, 2, banner.number, AMOUNT_FIRST - 1)
+  sheet.mergeCells(banner.number, AMOUNT_FIRST, banner.number, AMOUNT_LAST)
+  paintGroup(banner, 2, AMOUNT_FIRST - 1, MATRIX_FILL.quantity, 'FF163348')
+  paintGroup(banner, AMOUNT_FIRST, AMOUNT_LAST, MATRIX_FILL.amount, 'FF163348')
+  const names = PROJECTS.map(project => project.name)
+  const matrixHeader = sheet.addRow(['欠货方 ↓ / 应收方 →', ...names, '应付合计', ...names, '应付合计'])
+  styleHeader(matrixHeader)
+  paintGroup(matrixHeader, AMOUNT_FIRST, AMOUNT_LAST, TAB_COLOR.overview, 'FFFFFFFF')
+  // Rows after the column header: one per project, the total, a blank row, and the detail header.
+  const dataStart = matrixHeader.number + PROJECTS.length + 4
+  const dataEnd = dataStart + debtRows.length - 1
+  const linked = dataEnd >= dataStart
+  const columns = emptyAmountColumns()
+  let bodyStart = 0
+  let bodyEnd = 0
   for (const debtor of PROJECTS) {
     const owed = PROJECTS.map(creditor => quantityAt(debtor.id, creditor.id))
-    addMatrixRow(sheet, [debtor.name, ...owed, owed.reduce((total, quantity) => total + quantity, 0)])
+    const row = addMatrixRow(sheet, [debtor.name, ...owed, owed.reduce((total, quantity) => total + quantity, 0)])
+    bodyStart = bodyStart === 0 ? row.number : bodyStart
+    bodyEnd = row.number
+    const line: MoneyCell[] = []
+    for (const creditor of PROJECTS) {
+      const amount = moneyAt(debtor.id, creditor.id)
+      line.push(amount)
+      columns[creditor.id].push(amount)
+      const formula = linked ? pairFormula(debtor.name, creditor.name, dataStart, dataEnd) : undefined
+      writeMoney(row.getCell(AMOUNT_FIRST + creditor.index), amount, formula)
+    }
+    const span = `${columnName(AMOUNT_FIRST)}${row.number}:${columnName(AMOUNT_LAST - 1)}${row.number}`
+    writeMoney(row.getCell(AMOUNT_LAST), sumMoney(line), linked ? guardedSum(span) : undefined)
+    row.getCell(AMOUNT_LAST).font = { bold: true }
   }
   const received = PROJECTS.map(creditor => PROJECTS.reduce((total, debtor) => total + quantityAt(debtor.id, creditor.id), 0))
   const totals = addMatrixRow(sheet, ['应收合计', ...received, summary.debtQuantity])
   totals.font = { bold: true }
-  totals.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5EEF4' } }
+  totals.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MATRIX_FILL.quantity } }
+  const columnTotals: MoneyCell[] = []
+  for (const creditor of PROJECTS) {
+    const total = sumMoney(columns[creditor.id])
+    columnTotals.push(total)
+    const column = AMOUNT_FIRST + creditor.index
+    const totalCell = totals.getCell(column)
+    writeMoney(totalCell, total, linked ? guardedSum(`${columnName(column)}${bodyStart}:${columnName(column)}${bodyEnd}`) : undefined)
+    totalCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MATRIX_FILL.amount } }
+    totalCell.font = { bold: true }
+  }
+  const grandSpan = `${columnName(AMOUNT_FIRST)}${bodyStart}:${columnName(AMOUNT_LAST - 1)}${bodyEnd}`
+  writeMoney(totals.getCell(AMOUNT_LAST), sumMoney(columnTotals), linked ? guardedSum(grandSpan) : undefined)
+  totals.getCell(AMOUNT_LAST).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MATRIX_FILL.amount } }
+  totals.getCell(AMOUNT_LAST).font = { bold: true }
 
   sheet.addRow([])
   const header = sheet.addRow([...DEBT_HEADERS, UNIT_PRICE, '金额'])
@@ -269,6 +326,77 @@ function writeFinal(sheet: Worksheet, { summary, debts }: Reconciliation, debtRo
     if (prices !== undefined) writePrice(row, 4, entry[3], prices.get(entry[2]))
   }
   sheet.autoFilter = { from: { row: header.number, column: 1 }, to: { row: sheet.rowCount, column: header.cellCount } }
+}
+
+function emptyAmountColumns(): AmountColumns {
+  return { baoluo: [], miniso: [], pierreCardin: [], it: [], markFairwhale: [] }
+}
+
+function transferAmounts(debts: Reconciliation['debts'], prices: PriceByBarcode | undefined):
+  (debtor: Project, creditor: Project) => MoneyCell {
+  const blank = new Set<ProjectPair>()
+  const cents = new Map<ProjectPair, bigint>()
+  for (const debt of debts) {
+    const key: ProjectPair = `${debt.debtor}:${debt.creditor}`
+    const price = prices?.get(debt.barcode)
+    if (typeof price !== 'number') {
+      blank.add(key)
+      continue
+    }
+    cents.set(key, (cents.get(key) ?? 0n) + centsOf(roundedAmount(debt.quantity, price)))
+  }
+  return (debtor, creditor) => {
+    const key: ProjectPair = `${debtor}:${creditor}`
+    if (blank.has(key)) return ''
+    return fromCents(cents.get(key) ?? 0n)
+  }
+}
+
+function sumMoney(amounts: readonly MoneyCell[]): MoneyCell {
+  let cents = 0n
+  for (const amount of amounts) {
+    if (amount === '') return ''
+    cents += centsOf(amount)
+  }
+  return fromCents(cents)
+}
+
+function centsOf(amount: number): bigint {
+  return BigInt(amount.toFixed(2).replace('.', ''))
+}
+
+function fromCents(cents: bigint): number {
+  return Number(`${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`)
+}
+
+function columnName(column: number): string {
+  return String.fromCharCode(64 + column)
+}
+
+// A blank detail amount stays blank here. SUMIFS would count that blank as zero.
+function pairFormula(debtor: string, creditor: string, start: number, end: number): string {
+  const owedBy = `$A$${start}:$A$${end}`
+  const owedTo = `$B$${start}:$B$${end}`
+  const amounts = `$F$${start}:$F$${end}`
+  return `IF(COUNTIFS(${owedBy},"${debtor}",${owedTo},"${creditor}",${amounts},"")>0,"",SUMIFS(${amounts},${owedBy},"${debtor}",${owedTo},"${creditor}"))`
+}
+
+function guardedSum(range: string): string {
+  return `IF(COUNTBLANK(${range})>0,"",SUM(${range}))`
+}
+
+function writeMoney(cell: Cell, amount: MoneyCell, formula: string | undefined): void {
+  cell.numFmt = AMOUNT_FORMAT
+  cell.alignment = { horizontal: 'center', vertical: 'middle' }
+  cell.value = formula === undefined ? amount : { formula, result: amount }
+}
+
+function paintGroup(row: Row, start: number, end: number, fill: string, color: string): void {
+  for (let column = start; column <= end; column += 1) {
+    const cell = row.getCell(column)
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } }
+    cell.font = { bold: true, color: { argb: color } }
+  }
 }
 
 function addMatrixRow(sheet: Worksheet, values: readonly (string | number)[]): Row {
