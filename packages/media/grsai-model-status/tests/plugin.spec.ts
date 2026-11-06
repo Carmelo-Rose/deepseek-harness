@@ -61,16 +61,80 @@ describe('scheduled maintenance monitor', () => {
     await expect(ctx.waterfall('image-generation/admit', 'gpt-image-2.5', baseUrl, async () => {})).resolves.toBeUndefined()
   })
 
-  it('marks a failed synchronization unknown and recovers from the next announcement', async () => {
+  it('marks a failed synchronization unknown and recovers from its retry', async () => {
     await mount()
     fetchMock.mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
     expect(ctx.grsaiModelStatus.snapshot()).toMatchObject({ unknown: true, models: [{ status: 'unknown' }] })
     await expect(admit()).resolves.toBeUndefined()
     fetchMock.mockResolvedValueOnce(response(false))
-    await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
     expect(ctx.grsaiModelStatus.snapshot()).toMatchObject({ unknown: false, models: [{ status: 'available' }] })
     await expect(admit()).resolves.toBeUndefined()
+  })
+
+  it('retries a failed startup check without delaying startup and notifies on recovery', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('timed out'))
+    fiber = ctx.plugin(GrsaiModelStatusService, { generationBaseUrl: baseUrl, catalogUrl, timeZone: 'Asia/Shanghai' })
+    await fiber
+    expect(ctx.grsaiModelStatus.snapshot()).toMatchObject({ unknown: true, checkedAt: null })
+    const changed = vi.fn()
+    ctx.on('grsai-model-status/changed', changed)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(ctx.grsaiModelStatus.snapshot().unknown).toBe(false)
+    expect(changed).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops after the retry budget and gives the next daily failure a fresh budget', async () => {
+    fetchMock.mockRejectedValue(new Error('down'))
+    fiber = ctx.plugin(GrsaiModelStatusService, { generationBaseUrl: baseUrl, catalogUrl, timeZone: 'Asia/Shanghai' })
+    await fiber
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+    await vi.advanceTimersByTimeAsync(54 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(7)
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(12)
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(12)
+  })
+
+  it('lets a daily time that precedes the retry run instead of it', async () => {
+    vi.setSystemTime(new Date('2026-10-04T08:59:30+08:00'))
+    fetchMock.mockRejectedValueOnce(new Error('down'))
+    fiber = ctx.plugin(GrsaiModelStatusService, { generationBaseUrl: baseUrl, catalogUrl, timeZone: 'Asia/Shanghai' })
+    await fiber
+    await vi.advanceTimersByTimeAsync(30 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(ctx.grsaiModelStatus.snapshot().unknown).toBe(false)
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('unloading cancels a pending retry', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('down'))
+    fiber = ctx.plugin(GrsaiModelStatusService, { generationBaseUrl: baseUrl, catalogUrl, timeZone: 'Asia/Shanghai' })
+    await fiber
+    await fiber.dispose()
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the daily time when retries are disabled', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('down'))
+    fiber = ctx.plugin(GrsaiModelStatusService, { generationBaseUrl: baseUrl, catalogUrl, timeZone: 'Asia/Shanghai', maxRetries: 0 })
+    await fiber
+    await vi.advanceTimersByTimeAsync(59 * 60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('expires a maintenance observation without treating it as current', async () => {
@@ -173,6 +237,11 @@ describe('monitor configuration', () => {
     ['a zero request deadline', { generationBaseUrl: baseUrl, timeoutMs: 0 }, /expected number >= 1/],
     ['a fractional observation age', { generationBaseUrl: baseUrl, staleAfterMs: 1.5 }, /positive safe integers/],
     ['a deadline beyond a Node timer', { generationBaseUrl: baseUrl, timeoutMs: 2_147_483_648 }, /must fit a Node timer/],
+    ['a zero retry delay', { generationBaseUrl: baseUrl, retryDelayMs: 0 }, /expected number >= 1/],
+    ['a fractional retry delay', { generationBaseUrl: baseUrl, retryDelayMs: 1.5 }, /positive safe integers/],
+    ['a retry delay beyond a Node timer', { generationBaseUrl: baseUrl, retryDelayMs: 2_147_483_648 }, /must fit a Node timer/],
+    ['a negative retry budget', { generationBaseUrl: baseUrl, maxRetries: -1 }, /expected number >= 0/],
+    ['a fractional retry budget', { generationBaseUrl: baseUrl, maxRetries: 1.5 }, /maxRetries must be/],
   ] satisfies [string, Config, RegExp][])(
     'refuses %s', async (_label, config, message) => {
       await expect(ctx.plugin(GrsaiModelStatusService, config)).rejects.toThrow(message)
