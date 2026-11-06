@@ -1,6 +1,5 @@
 // cand-verify.mjs - static checks on an installed candidate runtime, then write the origin record file + RELEASE-NOTES.md.
 // usage: node cand-verify.mjs <release dir> <built clone dir> <commit sha> <gateway release dir>
-import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 

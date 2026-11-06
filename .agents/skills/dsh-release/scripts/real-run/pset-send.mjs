@@ -3,7 +3,7 @@
 //   mode "images"      -> range images with the live stable hat template hat-closeup-ulzzang-v2 "年轻人群25-40" (4 paid model pages; counts as one template start)
 // Safety: the chat draft is checked BEFORE sending; if range / workflowId / path are not exactly what is expected, nothing is sent.
 // After sending it waits for a NEW job row in the tenant's product_jobs.json and prints it; the job itself keeps running server side.
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 

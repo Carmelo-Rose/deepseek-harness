@@ -15,7 +15,7 @@ function execute(command, args) {
   try {
     return execFileSync(command, args, { stdio: 'pipe', timeout: 120_000, encoding: 'utf8' })
   }
-  catch (error) {
+  catch (_error) {
     // execFile errors contain the command line, including private-key passwords.
     throw new Error(`desktop macOS signing: ${command} ${args[0]} failed; check certificate, password, and signing access`)
   }

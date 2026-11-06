@@ -505,7 +505,7 @@ test('updates the App-owned run instead of creating another', async () => {
     checkAppSlug: 'dsh-weighted-approval',
     getOwnership: async () => ({ totalLines: 0, reviewerLines: {} }),
     getMergedCount: async () => 0,
-    api: async (path, options = {}) => {
+    api: async (path, _options) => {
       if (path.includes('/reviews?')) return [review('writer', 'APPROVED')]
       if (path.includes('/collaborators/writer/permission')) return { permission: 'write' }
       if (path.includes('/comments?')) return []

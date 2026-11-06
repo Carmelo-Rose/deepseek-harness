@@ -158,6 +158,54 @@ export const longProbe = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
     }
   }, 90_000)
 
+  it('lints maintained .mjs scripts under the repository profile', async () => {
+    // The probe files keep a name outside `**/oxlint-contract-*`, which the repository profile ignores:
+    // this case must prove that profile reaches `.mjs`, not a widened copy of it.
+    const suffix = randomUUID()
+    const defectPath = join(repositoryRoot, 'scripts', `mjs-lint-probe-${suffix}.mjs`)
+    const exemptPath = join(repositoryRoot, 'scripts', `mjs-lint-exempt-${suffix}.mjs`)
+    const defectSource = `import { readFileSync } from 'node:fs'
+
+var counter = 0
+
+export function probe(value) {
+  return value
+}
+
+probe(counter)
+`
+    // Both forms the .mjs override waives: a binding read by a callback created before its assignment,
+    // and omit-by-rest projection.
+    const exemptSource = `let hook
+const read = () => hook
+hook = 1
+
+export function project({ dropped, ...rest }) {
+  return rest
+}
+
+export const value = [read, project]
+`
+
+    try {
+      await Promise.all([writeFile(defectPath, defectSource), writeFile(exemptPath, exemptSource)])
+
+      const defect = runRepositoryOxlint(['--format', 'unix', relative(repositoryRoot, defectPath)])
+      const defectOutput = normalizedOutput(defect)
+      expect(defect.error).toBeUndefined()
+      expect(defect.status, defectOutput).toBe(1)
+      expect(defectOutput).toContain('eslint(no-unused-vars)')
+      expect(defectOutput).toContain('eslint(no-var)')
+
+      const exempt = runRepositoryOxlint(['--format', 'unix', relative(repositoryRoot, exemptPath)])
+      const exemptOutput = normalizedOutput(exempt)
+      expect(exempt.error).toBeUndefined()
+      expect(exempt.status, exemptOutput).toBe(0)
+    } finally {
+      await Promise.all([rm(defectPath, { force: true }), rm(exemptPath, { force: true })])
+    }
+  }, 90_000)
+
   it('keeps the complete stylistic contract in Oxlint', async () => {
     const oxlintPath = join(repositoryRoot, '.oxlintrc.json')
     const result = parseConfigFileTextToJson(oxlintPath, await readFile(oxlintPath, 'utf8'))
@@ -355,7 +403,7 @@ export function unrelatedRead(): void {
     const result = runOxlint([
       '--fix',
       '--no-error-on-unmatched-pattern',
-      'scripts/install-lefthook.mjs',
+      'packages/client/tsdown.client.ts',
     ])
 
     expect(result.error).toBeUndefined()

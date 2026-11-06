@@ -31,7 +31,6 @@ const presentations = []
 let screenshot = { captured: false, reason: 'not attempted' }
 let dialogScreenshots = []
 const { NsisUpdater } = updaterModule
-const messages = resolveDesktopLocale('zh-CN').messages
 
 async function main() {
   await app.whenReady()

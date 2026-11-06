@@ -1,5 +1,5 @@
 // smoke-page.mjs <login link> <out dir> <expect.json> <gateway dir> - headless login + page health check.
-import { readFileSync, mkdirSync, existsSync, writeFileSync, globSync, statSync } from 'node:fs'
+import { readFileSync, mkdirSync, existsSync, writeFileSync, globSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'

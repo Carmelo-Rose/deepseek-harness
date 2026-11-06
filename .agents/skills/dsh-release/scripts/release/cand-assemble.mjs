@@ -6,7 +6,7 @@
 //      THIRD-PARTY dependency versions stay where production has been running them for days.
 // usage: tsx cand-assemble.mjs <release dir> <live bundle tgz> <live package-lock.json> <built source>
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
