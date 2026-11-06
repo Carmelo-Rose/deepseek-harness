@@ -43,6 +43,7 @@ apps/web/dist/
 # in the Web app; the bundle does not ship experimental packages.
 .dsh-dewu.patch.yml
 .dsh-report/
+.ui-review/
 .playwright-mcp/
 .orig
 .worktrees/
