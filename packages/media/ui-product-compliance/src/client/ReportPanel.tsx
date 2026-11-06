@@ -20,7 +20,7 @@ import css from './compliance.module.css'
 export interface ReportPanelActions {
   readonly api: ComplianceApi
   readonly prefill: (sessionId: SessionId, text: string) => 'filled' | 'occupied'
-  readonly onOpenShared?: (sessionId: SessionId, reportId: ComplianceReportId) => void
+  readonly onOpenShared?: ((sessionId: SessionId, reportId: ComplianceReportId) => void) | undefined
 }
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'productCompliance'> & ReportPanelActions
 type ReportBodyProps = Pick<PanelProps, 'useResource' | 't'> & ReportPanelActions & {

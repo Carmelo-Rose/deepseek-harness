@@ -20,7 +20,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
-import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceStarted, ComplianceWecomForwardResult } from '@deepseek-ai/dsh-product-compliance/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceChip, type ComplianceChipInjected, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
@@ -41,6 +41,7 @@ const SERVICES = 'test-compliance-services'
 const UI = '@deepseek-ai/dsh-ui-product-compliance/client'
 const DRAFT = 'loader-draft' as DraftAttachmentId
 type StartCall = (...args: Parameters<ComplianceApi['start']>) => Promise<RemoteResult<ComplianceStarted>>
+type ForwardWecomCall = (...args: Parameters<ComplianceApi['forwardWecom']>) => Promise<RemoteResult<ComplianceWecomForwardResult>>
 
 class RemoteService extends Service {
   readonly mounts = vi.fn()
@@ -85,7 +86,7 @@ async function load() {
     resume: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reportId: REPORT, jobId: 'job-resume' } })),
     exportReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), name: 'report.xlsx' } })),
     forwardOptions: vi.fn(async (_session: SessionId) => ({ ok: true, value: { wecomReady: false, wecom: [], share: [] } })),
-    forwardWecom: vi.fn(async (_session: SessionId) => ({ ok: true, value: { sent: true as const, userId: 'member-a' } })),
+    forwardWecom: vi.fn<ForwardWecomCall>(async () => ({ ok: true, value: { sent: true, userId: 'member-a' } })),
     shareReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: { shared: true as const } })),
     sharedReports: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reports: [] } })),
     sharedReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: report })),

@@ -60,10 +60,10 @@ describe('report forward', () => {
       forwardWecom: vi.fn()
         .mockRejectedValueOnce(new ComplianceForwardError(t('forward.alreadySent'), 'already-sent'))
         .mockResolvedValueOnce({ sent: true, userId: 'member-a' }),
-      shareReport: vi.fn(async () => ({ shared: true })),
+      shareReport: vi.fn(async () => ({ shared: true as const })),
       sharedReports: vi.fn(async () => [{ reportId: REPORT, ownerSessionId: SESSION, updatedAt: 2, fix: 1, confirm: 1, unchecked: 2 }]),
     })
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled')}
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)}
       useResource={useResource} onOpenShared={openShared} t={t} />)
     const overview = screen.getByRole('region', { name: '各商品' })
     expect(within(overview).getAllByText('要改').length).toBeGreaterThan(0)
@@ -111,7 +111,7 @@ describe('report forward', () => {
         .mockRejectedValueOnce(new Error('nope'))
         .mockRejectedValueOnce(new ComplianceForwardError(t('forward.unknownAccount'), 'unknown-account')),
     })
-    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled')}
+    const view = render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)}
       useResource={useResource} t={t} />)
     const open = (): void => { fireEvent.click(screen.getByRole('button', { name: '转发' })) }
     const close = (): void => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' })) }
@@ -142,7 +142,7 @@ describe('report forward', () => {
     function emptyResource(): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
       return { status: 'live', value: empty, failure: undefined }
     }
-    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT, shared: true }} api={makeApi()} prefill={vi.fn(() => 'filled')}
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT, shared: true }} api={makeApi()} prefill={vi.fn(() => 'filled' as const)}
       useResource={emptyResource} t={t} />)
     expect(screen.getAllByText('未发现问题').length).toBeGreaterThan(0)
   })

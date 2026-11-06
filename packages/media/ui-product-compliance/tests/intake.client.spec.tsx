@@ -35,7 +35,7 @@ function folderInput(): HTMLInputElement {
   return input
 }
 
-function harness(options: {
+type HarnessOptions = {
   readonly focus?: string | null
   readonly draft?: string
   readonly attachmentIds?: readonly DraftAttachmentId[]
@@ -44,7 +44,9 @@ function harness(options: {
   readonly outcome?: ComplianceSubmissionOutcome | Promise<ComplianceSubmissionOutcome>
   readonly listShared?: () => Promise<readonly import('@deepseek-ai/dsh-product-compliance/types').ComplianceSharedListing[]>
   readonly openShared?: (reportId: import('@deepseek-ai/dsh-product-compliance/types').ComplianceReportId) => void
-} = {}) {
+}
+
+function harness(options: HarnessOptions = {}) {
   let focus = options.focus === undefined ? 'product-compliance' : options.focus
   let input: InputState = {
     draft: options.draft ?? '', attachmentIds: options.attachmentIds ?? [], draftRev: 0,
@@ -408,7 +410,7 @@ describe('compliance composer mode', () => {
 
   it('lists reports shared with the signed-in account', async () => {
     const openShared = vi.fn()
-    const listShared = vi.fn<NonNullable<Parameters<typeof harness>[0]['listShared']>>()
+    const listShared = vi.fn<NonNullable<HarnessOptions['listShared']>>()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce([{ reportId: REPORT, ownerSessionId: SESSION, updatedAt: 1, fix: 1, confirm: 0, unchecked: 2 }])
     const h = harness({ listShared, openShared })

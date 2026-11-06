@@ -29,18 +29,18 @@ class FixtureAccount extends DeepSeekAccount {
     if (this.userId === undefined) return { osVersion: 'test' }
     return { osVersion: 'test', userId: this.userId as AccountUserId }
   }
-  override async getState() { throw new Error('unused') }
-  override async getProfile() { throw new Error('unused') }
-  override async getBalance() { throw new Error('unused') }
-  override async getUnnotifiedBonuses() { throw new Error('unused') }
-  override async ackBonusNotified() { throw new Error('unused') }
-  override async startSignIn() { throw new Error('unused') }
-  override async cancelSignIn() { throw new Error('unused') }
-  override async signOut() { throw new Error('unused') }
-  override async *watch() { throw new Error('unused') }
-  override async resolveToken() { throw new Error('unused') }
-  override async rejectToken() { throw new Error('unused') }
-  override async getPlatformSession() { throw new Error('unused') }
+  override async getState(): Promise<never> { throw new Error('unused') }
+  override async getProfile(): Promise<never> { throw new Error('unused') }
+  override async getBalance(): Promise<never> { throw new Error('unused') }
+  override async getUnnotifiedBonuses(): Promise<never> { throw new Error('unused') }
+  override async ackBonusNotified(): Promise<never> { throw new Error('unused') }
+  override async startSignIn(): Promise<never> { throw new Error('unused') }
+  override async cancelSignIn(): Promise<never> { throw new Error('unused') }
+  override async signOut(): Promise<never> { throw new Error('unused') }
+  override async *watch(): AsyncGenerator<never, void, undefined> { throw new Error('unused') }
+  override async resolveToken(): Promise<never> { throw new Error('unused') }
+  override async rejectToken(): Promise<never> { throw new Error('unused') }
+  override async getPlatformSession(): Promise<never> { throw new Error('unused') }
 }
 
 function reason(error: unknown): string {
@@ -100,7 +100,7 @@ describe('product compliance forward', () => {
     await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toMatchObject({ reports: [{ reportId, fix: 0, confirm: 0, unchecked: 0 }] })
     await expect(ctx.productCompliance.sharedReport(reader, { reportId })).resolves.toMatchObject({ id: reportId })
     await expect(ctx.productCompliance.exportReport(reader, { reportId })).resolves.toMatchObject({ name: `商品违禁检测-${reportId}.xlsx` })
-    await expect(ctx.productCompliance.asset(reader, { reportId, assetId: 'missing' as ComplianceAssetId })).rejects.toThrow('Evidence file is unavailable')
+    await expect(ctx.productCompliance.asset(reader, { reportId, assetId: 'missing' as ComplianceAssetId }, new AbortController().signal)).rejects.toThrow('Evidence file is unavailable')
     account.userId = 'acct-2'
     await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('not-shared')
     account.fail = true
