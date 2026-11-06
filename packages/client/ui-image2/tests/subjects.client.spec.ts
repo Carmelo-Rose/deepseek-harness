@@ -69,6 +69,19 @@ describe('model selection rules', () => {
       .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
+  it('lands GPT Image 2.6 on HD 1K and keeps other sizes off that model', () => {
+    expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.6'))
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(image2SelectModel(
+      { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
+      'gpt-image-2.6',
+    )).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, '4K'))
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, 'standard'))
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+  })
+
   it('defaults Nano Banana 2.1 to 2K and retains an available 4K selection', () => {
     expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1'))
       .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })

@@ -10,7 +10,7 @@ Image2 keeps a focused single-vendor catalog. The current exclusions are `gpt-im
 
 ## Decision
 
-Image2 stays on MONO_IMAGE and keeps `gpt-image-2.5` as its default and unstable-model downgrade target. `gpt-image-2.5-flare` and `nano-banana-2` remain outside the primary catalog. The transparent-background template uses sunburst HD 4K. Deployment-owned entitlement policies decide which catalog models and HD sizes each account can use.
+Image2 stays on MONO_IMAGE and keeps `gpt-image-2.5` as its default and unstable-model downgrade target. `gpt-image-2.5-flare` and `nano-banana-2` remain outside the primary catalog. [GPT Image 2.6](2026-11-06-image2-gpt-image-2-6.md) is in the catalog at HD 1K. The transparent-background template uses sunburst HD 4K. Deployment-owned entitlement policies decide which catalog models and HD sizes each account can use.
 
 A brief Seedream/Ark dual-vendor experiment was reverted before shipping; Image2 stays on MONO_IMAGE only. Workspace `image2_history` moves to domain version 3 so rows that still name a retired selection (including Seedream) are rejected on open; local media must be deleted or scrubbed, and the domain uses `invalidRecords: 'backup-and-skip'` so a single bad row does not block startup when the backend can move documents aside.
 

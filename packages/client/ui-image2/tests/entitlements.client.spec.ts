@@ -17,7 +17,7 @@ describe('reading the projection', () => {
     const entitlements = image2EntitlementsOf(undefined)
     expect(entitlements.models).toEqual([...IMAGE2_MODEL_CHOICES])
     expect(entitlements.variants).toEqual([...IMAGE2_VARIANT_COUNTS])
-    expect(entitlements.hdSizes).toEqual(['2K', '4K'])
+    expect(entitlements.hdSizes).toEqual(['1K', '2K', '4K'])
     expect(entitlements.referenceModels).toEqual(IMAGE2_REFERENCE_MODEL_CHOICES)
   })
 
@@ -115,6 +115,21 @@ describe('clamping a stored selection', () => {
       'image2.model': ['gpt-image-2.5-sunburst', 'gpt-image-2.5'],
     })
     expect(image2FallbackSelection(entitlements)).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+  })
+
+  it('falls back to GPT Image 2.6 at 1K only when that size is permitted', () => {
+    const permitted = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.6'],
+      'image2.hdSize': ['1K', '2K', '4K'],
+    })
+    expect(image2FallbackSelection(permitted)).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, permitted)).toBe(true)
+    const withoutOneK = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.6'],
+      'image2.hdSize': ['2K', '4K'],
+    })
+    expect(image2FallbackSelection(withoutOneK)).toBeUndefined()
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, withoutOneK)).toBe(false)
   })
 
   it('falls back to an HD route when the permitted model takes no standard one', () => {

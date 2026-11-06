@@ -169,7 +169,10 @@ export const image2HistoryDomainSpec = defineDomain({
   // optional fields. A later in-place widening added the optional per-slot
   // and per-reference-model vendor `taskId`. A later in-place widening
   // accepts `nano-banana-2.1` on the model and reference-model unions; older
-  // rows stay legal. Pre-release stance: no
+  // rows stay legal. A later in-place widening accepts `gpt-image-2.6` at HD
+  // 1K and `1K` on the snapshot `imageSize` union. Other models' stored
+  // quality arms stay on their own capability lists, so a 1K size on those
+  // models still fails the row schema. Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
   // Retired selections from a local Seedream trial (or any other dropped UI

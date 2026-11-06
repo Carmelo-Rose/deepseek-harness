@@ -117,6 +117,9 @@ describe('Image2ModeService', () => {
     expect(image2ReferenceChoices('gpt-image-2.5')).toEqual([
       'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
+    expect(image2ReferenceChoices('gpt-image-2.6')).toEqual([
+      'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+    ])
     expect(image2ReferenceChoices('nano-banana-2.1')).toEqual([
       'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite',
     ])
@@ -1196,6 +1199,7 @@ describe('Image2 model routing', () => {
     [{ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.5', undefined, undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K', undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K', undefined],
+    [{ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, 'gpt-image-2.6', '1K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '2K' }, 'nano-banana-2.1', '2K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '4K' }, 'nano-banana-2.1', '4K', undefined],
   ] as const
@@ -1211,7 +1215,12 @@ describe('Image2 model routing', () => {
     }
     expect(isImage2ModelSelection({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '1K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'nano-banana-2.1', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'standard' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '2K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'nano-banana-2.1', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'standard' })).toBe(false)
@@ -1257,6 +1266,43 @@ describe('Image2 model routing', () => {
     expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.5-sunburst', aspectRatio: '1152x2048', quality: 'medium' })
     expect(bodies[0]).not.toHaveProperty('imageSize')
     expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.5-sunburst', imageSize: '2K' })
+  })
+
+  it('sends GPT Image 2.6 at 1K as a ratio tag plus imageSize and stores a GIF result', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) {
+        return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/gif' } })
+      }
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.gif' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-gpt-26-gif'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.6', aspectRatio: '9:16', imageSize: '1K' })
+    expect(bodies[0]).not.toHaveProperty('outputFormat')
+    expect(bodies[0]).not.toHaveProperty('output_format')
+    expect(bodies[0]).not.toHaveProperty('frame_count')
+    expect(bodies[0]).not.toHaveProperty('frame_duration_ms')
+    expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.6', imageSize: '1K' })
+    expect(result.value.snapshot.slots[0]?.image?.mediaType).toBe('image/gif')
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type === 'image2/job-start' ? start.data.modelV4 : undefined)
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(start?.type === 'image2/job-start' ? start.data.model : undefined).toBeUndefined()
+    expect(start?.type === 'image2/job-start' ? start.data.modelV2 : undefined).toBeUndefined()
+    expect(start?.type === 'image2/job-start' ? start.data.modelV3 : undefined).toBeUndefined()
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(listed.ok && listed.value.items[0]?.snapshot.slots[0]?.image?.mediaType).toBe('image/gif')
   })
 
   it('sends the resolved model and size, and records both on the snapshot', async () => {
