@@ -31,7 +31,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
-| `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, returnOnStart?, aspectRatio, variants, slotMasterCount?, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, returnOnStart?, aspectRatio, variants, slotMasterCount?, images?, inspiration? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }`（新任务） | `session-not-found`、`job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
@@ -74,7 +74,7 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关、`referenceModels` 自选清单和各模型结果；旧记录缺少这些字段仍可读取。声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关、`referenceModels` 自选清单、各模型结果和可选的 `inspiration`；旧记录缺少这些字段仍可读取。`generate` 接受可选的 `inspiration`（`id`、取值为 `builtin` 或 `saved` 的 `origin`，以及可选的 `name`）。真正发给内核且带有该字段的生成，会在调用内核之前把一次使用写入 json 存储目录里的 `image_inspiration_template_usage.json`——与 `product_template_usage.json` 同一目录，已发布的 profile 把它放在租户主目录下的 `storages/`。之后供应商或本地失败仍然计入。一次任务只计一次，包含同时跑参考模型或一次出多张的任务。额度拒绝、`retrySlot`、分镜识别和分镜拆分不计。文件内容是 `{ "version": 1, "entries": [ { "id", "origin", "name", "count", "updatedAt" } ] }`，`updatedAt` 为 ISO-8601。发送方没有提供名称时 `name` 为空，之后的计数不会用空名称覆盖已知名称。写入对文件加锁并原子替换；与 storage-domain 的单元写入不同，这里不做 fsync。首次打开时，历史行在已经存有 `inspiration`，或 `prompt` 与恰好一个内置或已保存模板完全相同时计入。匹配不到、匹配到多个模板、或从未离开额度拒绝检查点的行会被跳过。`image_inspiration_template_usage.backfill.json` 记下这次扫描已经完成，重启时不再重复计入这些行。`regenerate` 会沿用该行的 `inspiration`，新任务真正发出时再计一次。Session 事件不携带模板 id。历史 schema 声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
 
 <a id="panel-split"></a>
 ## 分镜拆分
@@ -109,6 +109,7 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 - **修正在客户端做，不在本包做** — `detectPanels` 与 `splitPanels` 只按拿到的框行事，从不征询人的意见；提交前拖动、缩放、新增、重新均分或改指比例，都落在 `ui-image2` 画在图片上的确认层里。
 - **同一张未中断照片里裁出的两块不会被拆分** — 第二遍识别只在画面"整行一起变"的地方切，所以拼图若没有画出来的缝、只是从一张连续图像里裁出来的版式，会读成"无可拆分"。
 - **附件被删后模板会失去配图** — 保存的模板只是指向一张它并不拥有的已落盘图片，配图没了的卡片仍然能应用提示词，只是画成一个空框。
+- **改过的提示词无法识别** — 没有存下 `inspiration` 的历史行，只有在 `prompt` 与恰好一个内置或已保存模板完全相同时才计入。改过的提示词，或内置模板与已保存模板共用的同一段提示词，会被跳过。
 - **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除或清洗版本 3 之前的介质（或仍携带 Seedream / flare / nano-banana-2 等退役 UI 模型的行）；在声明 `invalidRecords: 'backup-and-skip'` 且后端支持时，单条坏记录可被挪开而不拖垮启动。
 
 <a id="dev-note"></a>

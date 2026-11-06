@@ -771,6 +771,21 @@ export interface Image2GenerateRequest {
   readonly slotMasterCount?: Image2VariantCount
   /** Reference images in order; at most 6 after admission, or `slotMasterCount + 5` when masters are set. */
   readonly images?: readonly Image2GenerateImage[]
+  /**
+   * Inspiration template the composer had selected when this generate was sent.
+   * Absent when the run was not tied to a template. Preview sends omit it.
+   */
+  readonly inspiration?: Image2InspirationUse
+}
+
+/** Identity of the inspiration template a dispatched Image2 generate carried. */
+export interface Image2InspirationUse {
+  /** Stable template id: a built-in card id or a saved template id. */
+  readonly id: string
+  /** `builtin` for a card shipped in this build; `saved` for a tenant template. */
+  readonly origin: 'builtin' | 'saved'
+  /** Display name when the sender knew one. Omitted when it did not. */
+  readonly name?: string
 }
 
 /** Successful generate value: job id and opening or terminal snapshot, according to the request. */
@@ -899,6 +914,11 @@ export interface Image2HistoryItem {
    * master per slot. Omit on rows that sent the whole list to every slot.
    */
   readonly slotMasterCount?: Image2VariantCount
+  /**
+   * Inspiration template this run carried, when the composer sent one.
+   * Older rows omit it. Regeneration repeats it.
+   */
+  readonly inspiration?: Image2InspirationUse
   readonly favorite: boolean
 }
 

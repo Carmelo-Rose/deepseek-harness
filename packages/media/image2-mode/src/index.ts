@@ -23,7 +23,8 @@ import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-se
 import type {} from '@deepseek-ai/dsh-session-title'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
-import { image2HistoryDomainSpec, image2TemplatesDomainSpec } from './spec.ts'
+import { backfillInspirationTemplateUsage, inspirationDispatchUse, jsonStorageRoot, recordInspirationTemplateUse } from './inspiration-usage.ts'
+import { image2HistoryDomainSpec, image2TemplatesDomainSpec, parseImage2InspirationUse } from './spec.ts'
 import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import {
@@ -53,6 +54,7 @@ import type {
   Image2GenerateValue,
   Image2HdSize,
   Image2HistoryItem,
+  Image2InspirationUse,
   Image2JobEventData,
   Image2JobId,
   Image2JobSlot,
@@ -668,6 +670,8 @@ export class Image2ModeService extends TypertRemoteService {
     return this.ctx.get('grsaiModelStatus')?.snapshot() ?? null
   }
 
+  /** Json storage directory that holds `image_inspiration_template_usage.json`. */
+  private usageDirectory = ''
   private table?: KvTable<Image2JobId, Image2HistoryItem>
   private templates?: KvTable<Image2SavedTemplateId, Image2SavedTemplate>
   private templateOrder?: DomainGlobal<Image2TemplateOrder>
@@ -762,9 +766,20 @@ export class Image2ModeService extends TypertRemoteService {
         await Promise.all([history.close(), templates.close()])
       }
     }, 'image2-mode.domainClose')
-    this.table = history.table('jobs')
-    this.templates = templates.table('templates')
+    const jobsTable = history.table('jobs')
+    const templatesTable = templates.table('templates')
+    this.table = jobsTable
+    this.templates = templatesTable
     this.templateOrder = templates.global
+    this.usageDirectory = jsonStorageRoot(this.ctx.get('storage'))
+    const jobs = [...jobsTable.entries()].map(([, row]) => row)
+    const saved = [...templatesTable.entries()].map(([, item]) => ({
+      id: item.id, name: item.title, prompt: item.prompt,
+    }))
+    const report = await backfillInspirationTemplateUsage({ directory: this.usageDirectory, jobs, saved })
+    this.ctx.logger.info(
+      `image2: inspiration template usage backfill counted ${String(report.counted)}, skipped ${String(report.skippedUnidentified)} unidentified and ${String(report.skippedNotDispatched)} not dispatched`,
+    )
   }
 
   /** Stop admitted jobs while their session and storage resources are still live. */
@@ -911,6 +926,7 @@ export class Image2ModeService extends TypertRemoteService {
     }
     const references = await this.admitImages(request.images, request.slotMasterCount)
     signal?.throwIfAborted()
+    const inspiration = request.inspiration === undefined ? undefined : parseImage2InspirationUse(request.inspiration)
     return this.startJob({
       session,
       sessionId: request.sessionId,
@@ -920,6 +936,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       references,
+      ...inspiration === undefined ? {} : { inspiration },
       ...(request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...request.referenceModels === undefined ? {} : { referenceModels: request.referenceModels },
       ...request.slotMasterCount === undefined ? {} : { slotMasterCount: request.slotMasterCount },
@@ -955,6 +972,7 @@ export class Image2ModeService extends TypertRemoteService {
       ...(row.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
       ...row.slotMasterCount === undefined ? {} : { slotMasterCount: row.slotMasterCount },
+      ...row.inspiration === undefined ? {} : { inspiration: row.inspiration },
     }, undefined, signal))
   }
 
@@ -977,6 +995,7 @@ export class Image2ModeService extends TypertRemoteService {
     slotMasterCount?: Image2VariantCount
     includeReferenceModels?: boolean
     referenceModels?: readonly Image2ReferenceModelChoice[]
+    inspiration?: Image2InspirationUse
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
@@ -1007,6 +1026,7 @@ export class Image2ModeService extends TypertRemoteService {
       await record(denied)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: denied }))
     }
+    await this.recordInspiration(input.inspiration)
     const started: { value: boolean } = { value: false }
     // The row opens with the job, not only when it settles: it is what holds
     // the references, so a job a restart cut off can still be retried slot by
@@ -1073,6 +1093,7 @@ export class Image2ModeService extends TypertRemoteService {
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
     referenceModels?: readonly Image2ReferenceModelChoice[]
+    inspiration?: Image2InspirationUse
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
@@ -1132,8 +1153,14 @@ export class Image2ModeService extends TypertRemoteService {
       return meterTail
     }
     const resolved = resolveImage2Model(selection)
+    let recorded: Promise<void> | undefined
+    const recordOnce = (): Promise<void> => {
+      recorded ??= this.recordInspiration(input.inspiration)
+      return recorded
+    }
     const mainTask = async (): Promise<void> => {
       if (mainDenial !== undefined) return
+      await recordOnce()
       let run: ImageGenerationRun | undefined
       let terminal: Image2JobSnapshot
       try {
@@ -1160,6 +1187,7 @@ export class Image2ModeService extends TypertRemoteService {
     const referenceTasks = referenceChoices.map((model, index) => async (): Promise<void> => {
       const initialResult = referenceModels[index]
       if (initialResult === undefined || initialResult.status === 'failed') return
+      await recordOnce()
       const slotRefs = image2SlotReferences(input.references, input.slotMasterCount, 0)
       let run: ImageGenerationRun | undefined
       let terminal: ImageGenerationSnapshot
@@ -1535,6 +1563,22 @@ export class Image2ModeService extends TypertRemoteService {
   }
 
   /**
+   * Count one dispatched generate that carried an inspiration template.
+   * Preview, quota refusal, and slot retry never call this.
+   * @param use - template the request carried, when it carried one.
+   * @returns resolution after the tenant file includes the new count.
+   */
+  private recordInspiration(use: Image2InspirationUse | undefined): Promise<void> {
+    const decision = inspirationDispatchUse({
+      kind: 'generate',
+      dispatched: true,
+      ...use === undefined ? {} : { template: use },
+    })
+    if (decision === undefined) return Promise.resolve()
+    return recordInspirationTemplateUse(this.usageDirectory, decision).then(() => {})
+  }
+
+  /**
    * Settle the opening history write of one job without ever failing the job:
    * the row only matters to a restart, and the closing write still runs.
    * @param jobId - the job the write belongs to, for the log line.
@@ -1568,6 +1612,7 @@ export class Image2ModeService extends TypertRemoteService {
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
     referenceModels?: readonly Image2ReferenceModelChoice[]
+    inspiration?: Image2InspirationUse
   }, jobId: Image2JobId, createdAt: number, snapshot: Image2JobSnapshot, referenceModels: boolean): Promise<void> {
     return this.requireTable().put(jobId, Object.freeze({
       jobId,
@@ -1583,6 +1628,7 @@ export class Image2ModeService extends TypertRemoteService {
       snapshot,
       references: input.references,
       ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
+      ...input.inspiration === undefined ? {} : { inspiration: input.inspiration },
       favorite: false,
     }))
   }

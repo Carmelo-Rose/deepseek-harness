@@ -8,7 +8,7 @@
  * changes nothing.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -508,6 +508,31 @@ describe('daily quota', () => {
       model: { model: 'gpt-image-2.5', quality: 'standard' },
     })
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(9)
+  })
+
+  it('does not count an inspiration template when quota refuses the generate', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 1 } } })
+    const session = ctx.sessions.create(SessionId('e-quota-inspiration'))
+    const request = {
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1' as const,
+      variants: 1 as const,
+      model: { model: 'gpt-image-2.5' as const, quality: 'standard' as const },
+      inspiration: { id: 'tpl-ecommerce', origin: 'builtin' as const, name: '电商详情页' },
+    }
+    const first = await ctx.image2.generate(request)
+    expect(first.ok).toBe(true)
+    const second = await ctx.image2.generate(request)
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
+    expect(second.value.snapshot.slots[0]?.error).toMatch(/今日额度/u)
+    const directory = ctx.storage.backend.get('json').root
+    if (directory === undefined) throw new Error('json storage root missing')
+    const file = JSON.parse(await readFile(join(directory, 'image_inspiration_template_usage.json'), 'utf8')) as {
+      entries: { count: number }[]
+    }
+    expect(file.entries).toEqual([expect.objectContaining({ id: 'tpl-ecommerce', origin: 'builtin', count: 1 })])
   })
 
   it('renders a spent limit as failed slots rather than throwing', async () => {

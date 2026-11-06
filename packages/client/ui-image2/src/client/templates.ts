@@ -1,4 +1,5 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
+import { image2BuiltinInspiration } from '@deepseek-ai/dsh-image2-mode/src/inspiration-builtins.ts'
 import { IMAGE2_EDGE_STYLES, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
@@ -101,7 +102,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-ecommerce.title',
     descriptionKey: 'template.tpl-ecommerce.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ecommerce'],
-    prompt: '生成这个产品的电商详情页',
+    prompt: image2BuiltinInspiration('tpl-ecommerce').prompt,
   },
   {
     id: 'tpl-transparent',
@@ -110,14 +111,14 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
     // Transparent output targets sunburst at HD 4K, which accepts `background`.
     model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
-    prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
+    prompt: image2BuiltinInspiration('tpl-transparent').prompt,
   },
   {
     id: 'tpl-replace-product',
     titleKey: 'template.tpl-replace-product.title',
     descriptionKey: 'template.tpl-replace-product.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-replace-product'],
-    prompt: '参考图1是产品图，参考图2是场景参考图。使用参考图2作为最终画面的背景、构图、机位、视角、光线、色调和画幅。将参考图1中的产品完整替换到参考图2里原本对应的产品位置，只替换产品本身，不改变参考图2的背景、空间结构、人物姿态、道具关系和整体构图。保持产品外观、材质、颜色、logo和关键细节准确，边缘融合自然，阴影、透视、接触关系与参考图2一致，输出真实商业摄影质感。',
+    prompt: image2BuiltinInspiration('tpl-replace-product').prompt,
     structuredMode: 'replace-product',
     slotKeys: ['slot.product', 'slot.scene'],
   },
@@ -126,7 +127,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-design-to-photo.title',
     descriptionKey: 'template.tpl-design-to-photo.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-design-to-photo'],
-    prompt: '参考图1是目标设计稿，参考图2是同结构商品的实拍底图。请在参考图2的照片上完成目标款的局部修色与必要的图案替换。实拍决定产品结构、轮廓、软硬与塌陷程度、褶皱、不对称、磨损、破洞、接缝、五金、纹理尺度，以及构图、机位、透视、背景和光影；设计稿仅决定各部位的目标配色、图案和文字内容。忽略设计稿的描边、辅助线、尺寸标注、说明文字与插画阴影。逐部位对应后，只修改明确不同的配色和图案，未要求变化的部分沿用实拍。相同图案仅配色不同时，只改变颜色，保留实拍中的尺寸、位置、轮廓、针脚和工艺厚度；图案或文字不同时，按设计稿替换并贴合实拍表面的弯曲、褶皱和透视，沿用实拍对应区域的工艺表现，不把印花变成立体刺绣，不放大或加厚刺绣。改变材质本色时保留自然明暗和纹理，浅色区域保留灰阶阴影，深色区域保留可辨识细节。不要撑起、抚平、对称化或重塑产品，不增加均匀密集的布纹，不过度锐化。设计稿与实拍的造型比例有差异时，沿用实拍结构，不根据设计稿增加或删除结构。输出一张目标款商品照片，不输出拼图、说明或额外物品。',
+    prompt: image2BuiltinInspiration('tpl-design-to-photo').prompt,
     structuredMode: 'design-to-photo',
     slotKeys: ['slot.design', 'slot.photo'],
   },
@@ -135,7 +136,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-ref-gen.title',
     descriptionKey: 'template.tpl-ref-gen.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ref-gen'],
-    prompt: '参考图1是产品图，参考图2是人物/场景灵感参考图。先识别参考图1中的产品类型（例如帽子、手套、鞋子、衣服、包、配饰等），再参考图2里人物的穿戴位置、姿势动态、生活方式场景、镜头角度、色彩氛围和画面质感，重新生成一张新的完整生活方式场景图。生成结果必须让参考图1的产品自然穿戴或使用在人物身上：如果是帽子就戴在头上，如果是手套就戴在手上，如果是鞋子就穿在脚上，如果是衣服就成为人物对应衣物。准确保留参考图1产品的外观、材质、颜色、纹理、logo、文字和关键细节。参考图2只作为姿势、场景、构图和氛围方向，不要逐像素复制参考图2，不要求保留原人物、原背景、原衣服或原产品；可以重构人物、背景、服装搭配和画面细节，让整体更像新的商业生活方式大片。不要生成孤立产品图，不要把产品放到桌面展示，必须生成有人物穿戴/使用该产品的完整场景图。',
+    prompt: image2BuiltinInspiration('tpl-ref-gen').prompt,
     structuredMode: 'reference-generate',
     slotKeys: ['slot.product', 'slot.inspiration'],
   },
@@ -144,14 +145,14 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-night-flash.title',
     descriptionKey: 'template.tpl-night-flash.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-night-flash'],
-    prompt: '把这张照片变成夜间时髦直闪摄影风格。使用强烈的机顶直闪，让主体有明显高光、深阴影，并略微过曝。场景设在夜晚，背景昏暗、有氛围感，同时保持真实的色彩和纹理。加入抓拍般的杂志大片感、略带瑕疵的构图、运动感和自然流露的表情。突出高对比、皮肤的光泽高光和细微胶片颗粒，呈现生猛的时尚夜生活美学。',
+    prompt: image2BuiltinInspiration('tpl-night-flash').prompt,
   },
   {
     id: 'tpl-mid-century',
     titleKey: 'template.tpl-mid-century.title',
     descriptionKey: 'template.tpl-mid-century.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-mid-century'],
-    prompt: '把这张图变成一个逼真的中世纪现代风室内空间：线条利落，材质温暖天然，家具富有雕塑感，并用明亮、自然、富有电影感的光线突出房间肌理。保持空间为照片级写实效果，像一张高端编辑风室内摄影作品。',
+    prompt: image2BuiltinInspiration('tpl-mid-century').prompt,
   },
   {
     id: 'tpl-triptych',
@@ -159,7 +160,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     descriptionKey: 'template.tpl-triptych.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-triptych'],
     aspectRatio: '16:9',
-    prompt: '把上传的图片转成电影感的三联连续剧照（横向画幅纵向堆叠），全出血铺满边缘。每一帧都呈现同一场景中的不同时刻，并有清晰推进。通过变化构图、机位和景别来营造运动感与叙事感。采用电影感、偏冷调、高对比、黑位深邃的胶片质感，并保持自然调色。加入细微胶片颗粒、轻微动态模糊和自然瑕疵，模拟胶片摄影。保持抓拍式、情绪真实的构图，带有运动感和安静叙事。整体美学：电影感、怀旧、自然，像未经修饰的原始胶片剧照。',
+    prompt: image2BuiltinInspiration('tpl-triptych').prompt,
   },
   {
     id: 'tpl-scarf-fold',
@@ -179,7 +180,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
         SCARF_FOLD_PLAIN_POSE_KNOT,
       ],
     },
-    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、折叠与披绕结构、布段前后遮挡、折痕、下摆展开范围与下摆末端位置、纯白背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。背景保持均匀白色，只保留母版原有的柔和接触阴影，不引入米黄或其他色调。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色，以及布边工艺（流苏、锁边、包边或毛边）的样式、颜色和质感；母版下摆末端只表示位置：商品有流苏时，在该位置按商品流苏的长度、密度和捻绳质感生成；商品没有流苏时，按商品实拍的布边收口，不得添加流苏；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版是无图案的中性素色坯样，其颜色不代表商品外观，母版本身不含任何吊牌或标签。输出不得出现任何吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果。一次发送固定产出四张，顺序为环扣横压摆、环扣盘绕摆、卷领垂幅摆、环扣结摆，四摆法各一；本张只使用参考图1这一摆法，不要混入其他摆法。',
+    prompt: image2BuiltinInspiration('tpl-scarf-fold').prompt,
   },
 ]
 
