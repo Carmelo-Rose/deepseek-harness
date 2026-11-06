@@ -382,12 +382,13 @@ describe('reference-model entitlement and usage', () => {
         'image2.referenceModel': {
           'gpt-image-2': 1,
           'gpt-image-2.5': 1,
+          'gpt-image-2.6': 1,
           'nano-banana-fast': 1,
           'nano-banana-2-lite': 1,
           'nano-banana-2': 1,
           'nano-banana-2.1': 1,
         },
-        'image2.hdSize': { '2K': 1, '4K': 1 },
+        'image2.hdSize': { '1K': 1, '2K': 1, '4K': 1 },
       },
     })
     const session = ctx.sessions.create(SessionId('e-reference-metered'))
@@ -402,16 +403,17 @@ describe('reference-model entitlement and usage', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(2)
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('succeeded'))
     const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: primary })).toBe(1)
-    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite'] as const) {
+    for (const model of [reference, 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite'] as const) {
       expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: model })).toBe(0)
     }
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2.1' })).toBe(0)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '1K' })).toBe(0)
   })
 
   it('omits unauthorized references and fails authorized references with exhausted 2K quota', async () => {

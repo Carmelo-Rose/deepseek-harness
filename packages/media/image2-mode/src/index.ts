@@ -305,10 +305,11 @@ function image2Charges(selection: Image2ModelSelection): readonly EntitlementCha
   ])
 }
 
-/** Hidden-model and optional 4K charges for one reference image. */
+/** Hidden-model and HD-size charges for one reference image. */
 function referenceModelCharges(model: Image2ReferenceModelChoice): readonly EntitlementCharge[] {
   return Object.freeze([
     { key: 'image2.referenceModel' as const, value: model },
+    ...model === 'gpt-image-2.6' ? [{ key: 'image2.hdSize' as const, value: '1K' }] : [],
     ...model === 'nano-banana-2' ? [{ key: 'image2.hdSize' as const, value: '4K' }] : [],
     ...model === 'nano-banana-2.1' ? [{ key: 'image2.hdSize' as const, value: '2K' }] : [],
   ])
@@ -1079,6 +1080,7 @@ export class Image2ModeService extends TypertRemoteService {
     const referenceChoices = image2ReferenceChoices(selection.model).filter(model =>
       (input.referenceModels === undefined || input.referenceModels.includes(model))
       && (policy === undefined || (policy.isAllowed('image2.referenceModel', model)
+        && (model !== 'gpt-image-2.6' || policy.isAllowed('image2.hdSize', '1K'))
         && (model !== 'nano-banana-2.1' || policy.isAllowed('image2.hdSize', '2K')))),
     )
     const referenceModels: Image2ReferenceModelResult[] = referenceChoices.map((model): Image2ReferenceModelResult => {
@@ -1167,6 +1169,7 @@ export class Image2ModeService extends TypertRemoteService {
           aspectRatio: input.aspectRatio,
           variants: 1,
           model,
+          ...(model === 'gpt-image-2.6' ? { imageSize: '1K' as const } : {}),
           ...(model === 'nano-banana-2' ? { imageSize: '4K' as const } : {}),
           ...(model === 'nano-banana-2.1' ? { imageSize: '2K' as const } : {}),
           ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),

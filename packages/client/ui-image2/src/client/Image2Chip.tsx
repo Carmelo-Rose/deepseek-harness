@@ -22,7 +22,7 @@ import {
   image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
   image2SelectPermittedModel, isImage2SelectionPermitted,
 } from './entitlements.ts'
-import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
+import { image2QualityTierLabel, image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
@@ -149,6 +149,7 @@ export function Image2Chip({
     if (storedReferenceModels !== null) {
       const allowed = storedReferenceModels.filter(choice => entitlements.referenceModels.includes(choice)
         && choice !== 'nano-banana-2'
+        && (choice !== 'gpt-image-2.6' || entitlements.hdSizes.includes('1K'))
         && (choice !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')))
       if (allowed.length !== storedReferenceModels.length) actions.setReferenceModels(allowed)
     }
@@ -477,7 +478,7 @@ export function Image2Chip({
       <QuickMenu
         open={open === 'quality'}
         label={t('control.quality')}
-        value={model.quality === 'standard' ? t('quality.standard') : t('quality.hd', { size: model.size })}
+        value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t)}
         icon={<IconFullscreenOutlineRegular />}
         selectedId={model.quality === 'standard' ? 'standard' : model.size}
         items={[
@@ -486,7 +487,7 @@ export function Image2Chip({
             : []),
           ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
             .filter(size => entitlements.hdSizes.includes(size))
-            .map(size => ({ id: size, label: t('quality.hd', { size }) })),
+            .map(size => ({ id: size, label: image2QualityTierLabel(size, t) })),
         ]}
         onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
         onSelect={(id) => {

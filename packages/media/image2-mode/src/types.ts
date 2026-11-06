@@ -44,7 +44,7 @@ export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 
 /** Reference ids accepted by snapshots and entitlements, including retired ids. */
 export const IMAGE2_REFERENCE_MODEL_CHOICES = [
-  'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1',
+  'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1',
 ] as const
 
 /** One reference id accepted in current or historical Image2 results. */
@@ -52,20 +52,25 @@ export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)
 
 /**
  * Active reference models one primary comparison calls, in result order.
- * GPT Image 2 keeps GPT Image 2.5 as its GPT reference. GPT Image 2.5,
- * Sunburst, and GPT Image 2.6 keep GPT Image 2. All four also call Nano Banana
- * Fast, Nano Banana 2 Lite, and Nano Banana 2.1. A Nano Banana 2.1 primary omits itself
- * and calls GPT Image 2 and GPT Image 2.5. The retired Nano Banana 2 id
+ * GPT Image 2 keeps GPT Image 2.5. GPT Image 2.5, Sunburst, and GPT Image 2.6
+ * keep GPT Image 2 and omit GPT Image 2.5. Every primary except GPT Image 2.6
+ * also calls GPT Image 2.6; that primary omits itself. All of those also call
+ * Nano Banana Fast, Nano Banana 2 Lite, and Nano Banana 2.1, except a Nano
+ * Banana 2.1 primary, which omits itself and calls both GPT Image 2 and GPT
+ * Image 2.5. Sunburst is not a reference id. The retired Nano Banana 2 id
  * remains accepted for historical results but is not called.
  * @param primary - the job's primary model.
  * @returns the reference models this run calls.
  */
 export function image2ReferenceChoices(primary: Image2ModelChoice): readonly Image2ReferenceModelChoice[] {
-  const excluded: ReadonlySet<Image2ReferenceModelChoice> = primary === 'nano-banana-2.1'
-    ? new Set<Image2ReferenceModelChoice>(['nano-banana-2.1'])
-    : primary === 'gpt-image-2'
-      ? new Set<Image2ReferenceModelChoice>(['gpt-image-2'])
-      : new Set<Image2ReferenceModelChoice>(['gpt-image-2.5'])
+  const excluded = new Set<Image2ReferenceModelChoice>(
+    primary === 'nano-banana-2.1'
+      ? ['nano-banana-2.1']
+      : primary === 'gpt-image-2'
+        ? ['gpt-image-2']
+        : ['gpt-image-2.5'],
+  )
+  if (primary === 'gpt-image-2.6') excluded.add('gpt-image-2.6')
   return IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'nano-banana-2' && !excluded.has(model))
 }
 
@@ -450,8 +455,10 @@ export type Image2JobEventSnapshot = Omit<Image2JobSnapshot, 'slots' | 'referenc
   readonly referenceModels?: readonly Image2ReferenceModelResultV1[]
   /** Reference results including GPT Image 2.5 and excluding Nano Banana 2.1. */
   readonly referenceModelsV2?: readonly Image2ReferenceModelResultV2[]
-  /** Reference results including Nano Banana 2.1. */
-  readonly referenceModelsV3?: readonly Image2ReferenceModelResult[]
+  /** Reference results including Nano Banana 2.1 and excluding GPT Image 2.6. */
+  readonly referenceModelsV3?: readonly Image2ReferenceModelResultV3[]
+  /** Reference results including GPT Image 2.6. Older readers ignore this field. */
+  readonly referenceModelsV4?: readonly Image2ReferenceModelResult[]
 }
 
 /** Reference-model ids accepted by `referenceModelsV2`. */
@@ -473,6 +480,20 @@ type Image2ReferenceModelResultV1 = Omit<Image2ReferenceModelResult, 'model'> & 
 /** Reference result models accepted by `referenceModelsV2`. */
 type Image2ReferenceModelResultV2 = Omit<Image2ReferenceModelResult, 'model'> & {
   readonly model: Image2ReferenceModelChoiceV2
+}
+
+/** Reference-model ids accepted by `referenceModelsV3`. */
+type Image2ReferenceModelChoiceV3 =
+  | 'gpt-image-2'
+  | 'gpt-image-2.5'
+  | 'nano-banana-fast'
+  | 'nano-banana-2-lite'
+  | 'nano-banana-2'
+  | 'nano-banana-2.1'
+
+/** Reference result models accepted by `referenceModelsV3`. */
+type Image2ReferenceModelResultV3 = Omit<Image2ReferenceModelResult, 'model'> & {
+  readonly model: Image2ReferenceModelChoiceV3
 }
 
 /** Independent state and committed image for one hidden reference model. */
@@ -557,7 +578,7 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
  */
 export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventValue {
   const { model, modelV2, modelV3, modelV4, snapshot, ...fields } = data
-  const { referenceModels, referenceModelsV2, referenceModelsV3, ...snapshotFields } = snapshot
+  const { referenceModels, referenceModelsV2, referenceModelsV3, referenceModelsV4, ...snapshotFields } = snapshot
   const slots = snapshot.slots.map((slot) => {
     const { model: slotModel, modelV2: slotModelV2, modelV3: slotModelV3, modelV4: slotModelV4, ...slotFields } = slot
     const selection = image2ModelSelectionOf(slotModelV4)
@@ -570,7 +591,7 @@ export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventV
     ?? image2ModelSelectionOf(modelV3)
     ?? image2ModelSelectionOf(modelV2)
     ?? image2ModelSelectionOf(model)
-  const references = referenceModelsV3 ?? referenceModelsV2 ?? referenceModels
+  const references = referenceModelsV4 ?? referenceModelsV3 ?? referenceModelsV2 ?? referenceModels
   return Object.freeze({
     ...fields,
     ...selection === undefined ? {} : { model: selection },
@@ -584,26 +605,35 @@ export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventV
 
 /** True when one reference result still fits the original `referenceModels` field. */
 function isReferenceResultV1(result: Image2ReferenceModelResult): result is Image2ReferenceModelResultV1 {
-  return result.model !== 'gpt-image-2.5' && result.model !== 'nano-banana-2.1'
+  return result.model !== 'gpt-image-2.5'
+    && result.model !== 'nano-banana-2.1'
+    && result.model !== 'gpt-image-2.6'
 }
 
 /** True when one reference result still fits `referenceModelsV2`. */
 function isReferenceResultV2(result: Image2ReferenceModelResult): result is Image2ReferenceModelResultV2 {
-  return result.model !== 'nano-banana-2.1'
+  return result.model !== 'nano-banana-2.1' && result.model !== 'gpt-image-2.6'
+}
+
+/** True when one reference result still fits `referenceModelsV3`. */
+function isReferenceResultV3(result: Image2ReferenceModelResult): result is Image2ReferenceModelResultV3 {
+  return result.model !== 'gpt-image-2.6'
 }
 
 /**
  * Keep the oldest reference field whose literal set can hold every result.
- * A Nano Banana 2.1 result uses `referenceModelsV3`. A GPT Image 2.5 result
- * uses `referenceModelsV2`. Every other list keeps `referenceModels`.
+ * A GPT Image 2.6 result uses `referenceModelsV4`. A Nano Banana 2.1 result
+ * uses `referenceModelsV3`. A GPT Image 2.5 result uses `referenceModelsV2`.
+ * Every other list keeps `referenceModels`.
  */
 function jobEventReferenceFields(
   referenceModels: readonly Image2ReferenceModelResult[] | undefined,
-): Pick<Image2JobEventSnapshot, 'referenceModels' | 'referenceModelsV2' | 'referenceModelsV3'> {
+): Pick<Image2JobEventSnapshot, 'referenceModels' | 'referenceModelsV2' | 'referenceModelsV3' | 'referenceModelsV4'> {
   if (referenceModels === undefined) return {}
   if (referenceModels.every(isReferenceResultV1)) return { referenceModels }
   if (referenceModels.every(isReferenceResultV2)) return { referenceModelsV2: referenceModels }
-  return { referenceModelsV3: referenceModels }
+  if (referenceModels.every(isReferenceResultV3)) return { referenceModelsV3: referenceModels }
+  return { referenceModelsV4: referenceModels }
 }
 
 /** True when this selection is stored in `modelV4`. */

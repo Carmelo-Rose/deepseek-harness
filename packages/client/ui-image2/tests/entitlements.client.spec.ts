@@ -86,6 +86,19 @@ describe('available reference models', () => {
       'image2.referenceModel': ['nano-banana-2.1'], 'image2.hdSize': ['4K'],
     }))).toEqual([])
   })
+
+  it('offers GPT Image 2.6 only when another model is selected and 1K is permitted', () => {
+    const granted = image2EntitlementsOf({
+      'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.6'],
+      'image2.hdSize': ['1K', '2K', '4K'],
+    })
+    expect(image2PermittedReferenceChoices('gpt-image-2', granted)).toEqual(['gpt-image-2.6'])
+    expect(image2PermittedReferenceChoices('gpt-image-2.6', granted)).toEqual(['gpt-image-2'])
+    expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
+      'image2.referenceModel': ['gpt-image-2.6'],
+      'image2.hdSize': ['2K', '4K'],
+    }))).toEqual([])
+  })
 })
 
 describe('clamping a stored selection', () => {
