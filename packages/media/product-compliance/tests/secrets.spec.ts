@@ -20,6 +20,7 @@ async function files(directory: string): Promise<string[]> {
 }
 
 describe('committed WeCom credentials', () => {
+  // The scan reads every tracked source file, which needs more than the five-second default.
   it('does not commit a corp id or an app secret value', async () => {
     const hits: string[] = []
     for (const path of await files(ROOT)) {
@@ -27,5 +28,5 @@ describe('committed WeCom credentials', () => {
       if (corpId.test(text) || assigned.test(text)) hits.push(relative(ROOT, path))
     }
     expect(hits).toEqual([])
-  })
+  }, 120_000)
 })
