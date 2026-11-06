@@ -890,7 +890,6 @@ describe('StructuredAttachments', () => {
       ['tpl-design-to-photo', '目标设计稿', '同款实拍参考'],
       ['tpl-replace-product', '产品图', '场景参考图'],
       ['tpl-ref-gen', '产品图', '灵感参考图'],
-      ['tpl-viral-hero', '爆款参考图', '自家商品图'],
     ] as const) {
       store.actions.setTemplateId(id)
       await waitFor(() => { expect(screen.getByRole('button', { name: first })).toBeTruthy() })
@@ -2958,23 +2957,19 @@ interface ChipSeat {
 describe('stores and templates', () => {
   it('keeps viral-hero on the Image2 template path and the existing counts', async () => {
     const template = image2Template('tpl-viral-hero')!
-    expect(template).toMatchObject({
-      id: 'tpl-viral-hero',
-      structuredMode: 'viral-hero',
-      slotKeys: ['slot.viral', 'slot.ownProduct'],
-    })
+    expect(template).toMatchObject({ id: 'tpl-viral-hero', minImages: 1 })
+    expect(template.structuredMode).toBeUndefined()
+    expect(template.slotKeys).toBeUndefined()
     expect(template.variants).toBeUndefined()
     expect(template.baseImages).toBeUndefined()
-    expect(template.prompt).toContain('爆款参考图')
-    expect(template.prompt).toContain('自家商品图')
-    expect(template.prompt).toContain('抓拍语气')
-    expect(template.prompt).toContain('不是要修改的底图')
-    expect(template.prompt).toContain('同一张脸')
-    expect(template.prompt).toContain('金色圈环耳环')
-    expect(template.prompt).toContain('新模特')
+    expect(template.prompt).toContain('上传的这张图')
     expect(template.prompt).toContain('直发改为卷发')
-    expect(template.prompt).toContain('不得')
+    expect(template.prompt).toContain('可识别')
     expect(template.prompt).toContain('翻印')
+    expect(template.prompt).not.toContain('参考图1')
+    expect(template.prompt).not.toContain('参考图2')
+    expect(template.prompt).not.toContain('爆款参考图')
+    expect(template.prompt).not.toContain('自家商品图')
     await expect(`${template.prompt}\n`).toMatchFileSnapshot('./expected/viral-hero-prompt.expected.txt')
     const setTemplateId = vi.fn()
     const setVariants = vi.fn()
@@ -3004,7 +2999,8 @@ describe('stores and templates', () => {
         },
       })} />)
       await waitFor(() => { expect(interceptor).toBeDefined() })
-      await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
+      await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+      expect(setPresentation).not.toHaveBeenCalledWith({ kind: 'structured' })
       if (count === 6) {
         const countButton = screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' })
         expect(countButton.disabled).toBe(false)
@@ -3013,17 +3009,17 @@ describe('stores and templates', () => {
           .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
       }
       await expect(interceptor?.(send({
-        text: '', attachmentIds: ['only' as DraftAttachmentId],
-      }))).resolves.toEqual({ kind: 'error', text: t('submit.error.structuredImages') })
+        text: '', attachmentIds: [],
+      }))).resolves.toEqual({ kind: 'error', text: t('submit.error.minImages', { count: 1 }) })
       expect(submit).not.toHaveBeenCalled()
       await expect(interceptor?.(send({
         text: '',
-        attachmentIds: ['viral' as DraftAttachmentId, 'product' as DraftAttachmentId],
+        attachmentIds: ['source' as DraftAttachmentId],
       }))).resolves.toEqual({ kind: 'success' })
       const payload = submit.mock.calls.at(-1)?.[0]
       expect(payload).toEqual(expect.objectContaining({
         prompt: template.prompt,
-        imageIds: ['viral', 'product'],
+        imageIds: ['source'],
         variants: count,
       }))
       expect(payload).not.toHaveProperty('baseImages')
