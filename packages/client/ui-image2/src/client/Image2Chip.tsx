@@ -29,7 +29,9 @@ import type { createImage2Store, Image2ModeState } from './stores.ts'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
 import { TemplateCardThumb } from './Image2Templates.tsx'
 import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
-import { applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template } from './templates.ts'
+import {
+  applyImage2Template, IMAGE2_EDGE_MODES, IMAGE2_VIRAL_DEGREES, image2Template, viralHeroPrompt, type Image2Template,
+} from './templates.ts'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
@@ -104,7 +106,7 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | null
+type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'viral' | 'ratio' | 'variants' | null
 
 /** Footer row id in the model menu: toggle parallel reference-model runs. */
 const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
@@ -135,6 +137,7 @@ export function Image2Chip({
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const edgeMode = useStore(s => s.edgeMode)
+  const viralDegree = useStore(s => s.viralDegree)
   const attachmentIds = useInput(state => state.attachmentIds)
   const imageIds = imageAttachmentIds(attachmentIds)
   // Permitted option sets for this account. Absent projection = unrestricted,
@@ -190,18 +193,19 @@ export function Image2Chip({
   // Only the facts the Send interceptor reads; the ref exists so the
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
-  type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
+  type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode' | 'viralDegree'>
     & { active: boolean; template: Image2TemplateCard | undefined }
   const stateRef = useRef<Image2SendState>({
-    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode,
+    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode, viralDegree,
   })
   stateRef.current = {
-    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode,
+    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode, viralDegree,
   }
   const structured = template?.structuredMode !== undefined
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
   const hasEdgeChoice = image2Template(templateId)?.edgeMasters !== undefined
+  const hasViralChoice = templateId === 'tpl-viral-hero'
   const activate = useCallback(() => { setFocus(IMAGE2_TOOL_ID) }, [setFocus])
 
   useEffect(() => registerActivation(activate), [activate, registerActivation])
@@ -260,7 +264,9 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
         const selected = state.template
-        const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
+        const prompt = request.text.trim() === ''
+          ? (selected?.id === 'tpl-viral-hero' ? viralHeroPrompt(state.viralDegree) : (selected?.prompt ?? ''))
+          : request.text
         if (prompt.trim() === '') {
           return { kind: 'error', text: t('submit.error.promptRequired') }
         }
@@ -363,7 +369,9 @@ export function Image2Chip({
             setAspectRatio: actions.setAspectRatio,
             setModel: actions.setModel,
             setVariants: actions.setVariants,
-            setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
+            setDraft: (prompt: string) => {
+              inputActions?.setDraft(next.id === 'tpl-viral-hero' ? viralHeroPrompt(viralDegree) : prompt)
+            },
           })
           setOpen(null)
         }}
@@ -506,6 +514,23 @@ export function Image2Chip({
           onOpenChange={(next) => { setOpen(next ? 'edge' : null) }}
           onSelect={(id) => {
             actions.setEdgeMode(id as Image2ModeState['edgeMode'])
+            setOpen(null)
+          }}
+        />
+      ) : null}
+      {hasViralChoice ? (
+        <QuickMenu
+          open={open === 'viral'}
+          label={t('control.viralDegree')}
+          value={t(`viralDegree.${viralDegree}`)}
+          icon={<IconSlidersTwoOutlineRegular />}
+          selectedId={viralDegree}
+          items={IMAGE2_VIRAL_DEGREES.map(degree => ({ id: degree, label: t(`viralDegree.${degree}`) }))}
+          onOpenChange={(next) => { setOpen(next ? 'viral' : null) }}
+          onSelect={(id) => {
+            const degree = id as Image2ModeState['viralDegree']
+            actions.setViralDegree(degree)
+            inputActions?.setDraft(viralHeroPrompt(degree))
             setOpen(null)
           }}
         />
