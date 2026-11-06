@@ -57,6 +57,21 @@ for (const name of [...referenced].sort()) {
 }
 notes.push(`${String(referenced.size)} packages referenced by the production patches, all checked`)
 
+// 3b. lazy chunks: a client bundle loads `require.async("./client.<name>.js")` on demand. The build writes the chunk
+// next to client.js, but `pnpm pack` ships only what the package `files` list names. 2026-11-06 the inventory
+// reconciliation Worker chunk was left out, so the feature failed with "unavailable" while the chip still rendered.
+let chunkRefs = 0
+for (const name of readdirSync(scoped).sort()) {
+  const lib = join(scoped, name, 'lib')
+  const entry = join(lib, 'client.js')
+  if (!existsSync(entry)) continue
+  for (const match of readFileSync(entry, 'utf8').matchAll(/require\.async\(\s*["']\.\/([\w.-]+\.js)["']\s*\)/g)) {
+    chunkRefs += 1
+    check(existsSync(join(lib, match[1])), `${name}/lib/client.js loads ${match[1]} on demand, but the installed package does not contain it (add "lib/client.*.js" to its package.json files)`)
+  }
+}
+notes.push(`${String(chunkRefs)} lazy chunk reference(s) in installed client bundles, all present`)
+
 // 4. installed versions, and nested copies (a nested @deepseek-ai copy means a range did not resolve to the packed tarball)
 const versions = {}
 const nested = []

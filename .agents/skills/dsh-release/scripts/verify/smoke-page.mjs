@@ -155,21 +155,56 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 })
   await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {})
   await page.waitForTimeout(3000)
-  // Inventory reconciliation ships switched off for members; a member seeing it means the role policy widened.
-  const more = page.locator('[data-composer-shortcuts] [data-tools-more]').getByRole('button', { name: '更多', exact: true })
-  if (await more.isVisible()) { await more.click({ timeout: 15000 }); await page.waitForTimeout(500) }
-  if ((await page.locator('body').innerText()).includes('库存')) throw new Error('inventory reconciliation is visible to the member smoke account')
-  console.log('PASS  inventory reconciliation hidden from the member smoke account')
+  // Inventory reconciliation is open to members since 2026-11-06. Run the real path with a fixture workbook: the
+  // calculation loads a lazy Worker chunk (client.worker-script.js) that a package `files` omission once left out of
+  // the runtime, and the chip alone still rendered. Only the result card proves the chunk is shipped and served.
+  const inventoryFixture = expect.inventoryFixture ?? 'C:/Users/AILAB/dsh-tmp/inventory-reconciliation.xlsx'
+  if (!existsSync(inventoryFixture)) throw new Error('inventory fixture workbook is missing on this machine: ' + inventoryFixture)
+  // The compliance step above leaves its prompt text in the composer draft, which survives the reload; an inventory
+  // command must be the only content, so empty the draft first.
+  const draftBox = page.locator('[data-composer-seat]').getByRole('textbox').first()
+  if (await draftBox.count()) {
+    await draftBox.click({ timeout: 15000 })
+    await page.keyboard.press('Control+A')
+    await page.keyboard.press('Delete')
+    await page.waitForTimeout(500)
+  }
+  const inventoryChip = page.locator('[data-composer-shortcuts]').getByRole('button', { name: '库存核对', exact: true })
+  const pickerOpened = page.waitForEvent('filechooser', { timeout: 20000 })
+  if (await inventoryChip.isVisible()) await inventoryChip.click({ timeout: 15000 })
+  else {
+    await page.locator('[data-composer-shortcuts] [data-tools-more]')
+      .getByRole('button', { name: '更多', exact: true }).click({ timeout: 15000 })
+    await page.getByRole('menu').getByRole('menuitem', { name: '库存核对', exact: true }).click({ timeout: 15000 })
+  }
+  await (await pickerOpened).setFiles(inventoryFixture)
+  const composerSeat = page.locator('[data-composer-seat]')
+  await composerSeat.getByText('inventory-reconciliation.xlsx', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
+  await page.screenshot({ path: join(outDir, 'inventory-draft.png') })
+  await composerSeat.getByRole('button', { name: /^(发送|Send)/ }).click({ timeout: 15000 })
+  const inventoryResult = page.locator('[data-inventory-status]').first()
+  await inventoryResult.waitFor({ state: 'visible', timeout: 60000 })
+  const inventoryStatus = await page.waitForFunction(
+    () => { const s = document.querySelector('[data-inventory-status]')?.getAttribute('data-inventory-status'); return s && s !== 'running' ? s : null },
+    undefined, { timeout: 60000 }).then(handle => handle.jsonValue())
+  await page.screenshot({ path: join(outDir, 'inventory.png') })
+  if (inventoryStatus !== 'ready') throw new Error('inventory reconciliation did not complete, status=' + inventoryStatus)
+  console.log('PASS  inventory reconciliation computed the fixture workbook for the member smoke account')
   // Each configured Logo standard is snapshotted when product compliance activates, so a snapshot newer than the
   // backend's latest spawn proves this release loaded it. A gateway directory without the overlay lines fails here.
   const tenant = join(data, 'tenants', 'smoke')
   const spawns = [...readFileSync(join(tenant, 'gateway-backend.log'), 'utf8').matchAll(/^=== (\S+) spawn on port/gmu)]
   const spawned = Date.parse(spawns.at(-1)?.[1] ?? '')
   if (Number.isNaN(spawned)) throw new Error('smoke backend spawn time not found')
+  // Snapshots are immutable attachments: their mtime never moves after the first write, so a restart cannot be
+  // detected by time. Compare content with the configured standard instead.
   for (const id of expect.logoStandards ?? []) {
+    const standard = join(data, '..', 'data', 'product-compliance', 'logo-standards', `${id}.png`)
     const names = globSync(`attachments/v1/files/*/*/logo-standard-${id}.png`, { cwd: tenant })
-    if (!names.some(name => statSync(join(tenant, name)).mtimeMs >= spawned)) throw new Error('Logo standard not loaded by the running backend: ' + id)
-    console.log('PASS  Logo standard loaded by the running backend: ' + id)
+    const standardBytes = existsSync(standard) ? readFileSync(standard) : undefined
+    if (standardBytes === undefined) throw new Error('Logo standard file is missing: ' + id)
+    if (!names.some(name => readFileSync(join(tenant, name)).equals(standardBytes))) throw new Error('Logo standard snapshot does not match the configured standard: ' + id)
+    console.log('PASS  Logo standard snapshot matches the configured standard: ' + id)
   }
 } catch (error) {
   problems.push('business page check failed: ' + String(error.message ?? error).slice(0, 200))
