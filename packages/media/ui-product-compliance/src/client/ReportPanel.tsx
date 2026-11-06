@@ -7,7 +7,9 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type { SidebarRightResourceParamsMap } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
-import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
+import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, shareAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
+import { ForwardDialog } from './ForwardDialog.tsx'
+import { OverviewView } from './OverviewView.tsx'
 import { imageAddress } from './report-resource.ts'
 import { assetPosition, coverageEntries, failureCopy, findingCopy, imageRecognition, inspectionSummary, isLegacyReport, productUrl, skippedBrandImages, sortProducts, type ChecklistResult } from './report-view.ts'
 import { BrowserLogin } from './BrowserLogin.tsx'
@@ -18,6 +20,7 @@ import css from './compliance.module.css'
 export interface ReportPanelActions {
   readonly api: ComplianceApi
   readonly prefill: (sessionId: SessionId, text: string) => 'filled' | 'occupied'
+  readonly onOpenShared?: (sessionId: SessionId, reportId: ComplianceReportId) => void
 }
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'productCompliance'> & ReportPanelActions
 type ReportBodyProps = Pick<PanelProps, 'useResource' | 't'> & ReportPanelActions & {
@@ -51,16 +54,17 @@ export function ReportPanel(props: PanelProps) {
   return coordinates === undefined ? <p role="alert" className={css.notice}>{props.t('unavailable')}</p>
     : <ReportBody key={address} coordinates={coordinates} api={props.api} prefill={props.prefill}
       selectedProductId={selected?.product} selectedFindingId={selected?.finding}
-      navigationRevision={revision} useResource={props.useResource} t={props.t} />
+      navigationRevision={revision} useResource={props.useResource} onOpenShared={props.onOpenShared} t={props.t} />
 }
 
 /** Saved reports refresh through the shared resource provider, never a second local copy. */
 export function ReportBody({ coordinates, selectedProductId, selectedFindingId, navigationRevision,
-  api, prefill, useResource, t }: ReportBodyProps) {
+  api, prefill, useResource, onOpenShared, t }: ReportBodyProps) {
   const { sessionId, reportId } = coordinates
   const [pending, setPending] = useState(false)
   const mutation = useRef(false)
   const [loginOpen, setLoginOpen] = useState(false)
+  const [forwardOpen, setForwardOpen] = useState(false)
   const [preview, setPreview] = useState<ComplianceAssetId | null>(null)
   const [masterProduct, setMasterProduct] = useState<ComplianceProductId | null>(null)
   const [retryFailure, setRetryFailure] = useState<{ productId: ComplianceProductId | undefined; text: string } | null>(null)
@@ -68,7 +72,7 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
   const [filterChoice, setFilterChoice] = useState<{ navigation: string; value: ProductFilter } | null>(null)
   const [productChoice, setProductChoice] = useState<{ navigation: string; id: ComplianceProductId } | null>(null)
   const [findingChoice, setFindingChoice] = useState<{ navigation: string; productId: ComplianceProductId; id: string | null } | null>(null)
-  const resource = useResource<'product-compliance'>(reportAddress(sessionId, reportId))
+  const resource = useResource<'product-compliance'>(coordinates.shared === true ? shareAddress(sessionId, reportId) : reportAddress(sessionId, reportId))
   const refresh = (): void => { api.refreshReport(sessionId, reportId) }
   const report = resource.value
   const notify = (text: string): void => { setNotice(current => ({ seq: (current?.seq ?? 0) + 1, text })) }
@@ -141,8 +145,14 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
           const file = await api.exportReport(sessionId, { reportId })
           downloadBytes(file.data, file.name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         }) }}>{t('export')}</Button>}
+        {!active && <Button size="sm" disabled={pending} onClick={() => { setForwardOpen(true) }}>{t('forward')}</Button>}
       </div>
     </header>
+    {!active && <OverviewView report={report} onOpen={(action) => {
+      setFilterChoice({ navigation, value: 'all' })
+      setProductChoice({ navigation, id: action.productId })
+      setFindingChoice({ navigation, productId: action.productId, id: action.findingId })
+    }} t={t} />}
     {retryFailure !== null && retryFailure.productId === undefined && <p role="alert" className={css.notice}>{retryFailure.text}</p>}
     {resource.status === 'failed' && <div role="alert" className={css.notice}>{t('failed')}
       <Button size="sm" onClick={refresh}>{t('retryRead')}</Button></div>}
@@ -182,6 +192,9 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
     {masterProduct !== null && <MasterPicker key={masterProduct} sessionId={sessionId} reportId={reportId}
       productId={masterProduct} api={api} t={t} onClose={() => { setMasterProduct(null) }}
       onSaved={() => { setMasterProduct(null); refresh() }} />}
+    {forwardOpen && <ForwardDialog sessionId={sessionId} reportId={reportId} api={api} t={t}
+      onClose={() => { setForwardOpen(false) }}
+      onOpenShared={(id) => { onOpenShared?.(sessionId, id); setForwardOpen(false) }} />}
     {loginOpen && <BrowserLogin sessionId={sessionId} api={api} t={t} onDone={(account) => {
       setLoginOpen(false)
       if (account?.state === 'logged-in') resume()

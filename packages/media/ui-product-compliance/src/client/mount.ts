@@ -15,7 +15,8 @@ import { ComplianceToolView } from './ComplianceToolView.tsx'
 import { ReportCard, ReportTitle } from './ReportCard.tsx'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { reportDefinition } from './report-definition.ts'
-import { ComplianceActionError, parseReportAddress, reportAddress, type ComplianceApi } from './api.ts'
+import { ComplianceActionError, ComplianceForwardError, parseReportAddress, reportAddress, shareAddress, type ComplianceApi } from './api.ts'
+import { forwardFailureText } from './forward-text.ts'
 import { reportResource, imageResource, createReportRefresh, createReportUpdates } from './report-resource.ts'
 import { prefillQuestion } from './prefill.ts'
 import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
@@ -73,6 +74,9 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
     const response = await result
     signal?.throwIfAborted()
     if (!response.ok) {
+      if (response.error.code === 'product-compliance/forward') {
+        throw new ComplianceForwardError(forwardFailureText(t, response.error.details), response.error.details.reason)
+      }
       throw new ComplianceActionError(response.error.code === 'product-compliance/unavailable'
         ? t(`error.${response.error.details.reason}`)
         : response.error.code === 'product-compliance/invalid-link' ? t('submit.invalidLink') : t('operationFailed'))
@@ -94,6 +98,11 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
     cancel: (session, request, signal) => value(remote().cancel(session, request), signal),
     resume: (session, request, signal) => value(remote().resume(session, request), signal),
     exportReport: (session, request, signal) => value(remote().exportReport(session, request), signal),
+    forwardOptions: (session, request, signal) => value(remote().forwardOptions(session, request), signal),
+    forwardWecom: (session, request, signal) => value(remote().forwardWecom(session, request), signal),
+    shareReport: (session, request, signal) => value(remote().shareReport(session, request), signal),
+    sharedReports: async (session, signal) => (await value(remote().sharedReports(session, {}), signal)).reports,
+    sharedReport: (session, request, signal) => value(remote().sharedReport(session, request), signal),
     asset: (session, request, signal) => value(remote().asset(session, request, signal)),
     // An admitted lease must reach the caller so closing during acquisition can release it.
     takeControl: (session, request) => value(remote().takeControl(session, request)),
@@ -170,6 +179,10 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
         releaseDrafts: (ids: readonly DraftAttachmentId[]) => {
           for (const id of ids) ctx.conversation.releaseDraftAttachment(id)
         },
+        listShared: () => api.sharedReports(sessionId),
+        openShared: (reportId: ComplianceReportId) => {
+          ctx.sidebarRight.openResourceIn(sessionId, shareAddress(sessionId, reportId))
+        },
         takeReview: () => intakeFor(sessionId).takeReview(),
         setUncertain: (uncertain: boolean) => { intakeFor(sessionId).setUncertain(uncertain) },
         hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId), intake: intakeFor(sessionId).state },
@@ -219,6 +232,12 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
     name: 'sidebar.right.pane.tab.title', key: id, locale,
   }, ReportTitle))
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api, prefill }),
+    name: 'sidebar.right.pane.tab', key: id, locale,
+    inject: () => ({
+      api, prefill,
+      onOpenShared: (sessionId: SessionId, reportId: ComplianceReportId) => {
+        ctx.sidebarRight.openResourceIn(sessionId, shareAddress(sessionId, reportId))
+      },
+    }),
   }, ReportPanel))
 }

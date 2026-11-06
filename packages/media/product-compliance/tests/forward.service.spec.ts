@@ -1,0 +1,147 @@
+/** Forwarding a saved report uses the Host account and records WeCom only after acceptance. */
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { type Context } from '@deepseek-ai/cordis'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { DeepSeekAccount, type AccountUserId } from '@deepseek-ai/dsh-deepseek-account'
+import type { ComplianceAssetId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
+import { RULES_VERSION } from '../src/rules.ts'
+import { complianceDomain } from '../src/schema.ts'
+import { WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV } from '../src/wecom.ts'
+import { bootCompliance } from './fixtures/composition.ts'
+
+const cleanup: Array<() => Promise<void>> = []
+afterEach(async () => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  for (const close of cleanup.splice(0).reverse()) await close()
+})
+
+class FixtureAccount extends DeepSeekAccount {
+  userId: string | undefined = 'acct-1'
+  fail = false
+  override async getDeviceIdentity() {
+    if (this.fail) throw new Error('identity unavailable')
+    if (this.userId === undefined) return { osVersion: 'test' }
+    return { osVersion: 'test', userId: this.userId as AccountUserId }
+  }
+  override async getState() { throw new Error('unused') }
+  override async getProfile() { throw new Error('unused') }
+  override async getBalance() { throw new Error('unused') }
+  override async getUnnotifiedBonuses() { throw new Error('unused') }
+  override async ackBonusNotified() { throw new Error('unused') }
+  override async startSignIn() { throw new Error('unused') }
+  override async cancelSignIn() { throw new Error('unused') }
+  override async signOut() { throw new Error('unused') }
+  override async *watch() { throw new Error('unused') }
+  override async resolveToken() { throw new Error('unused') }
+  override async rejectToken() { throw new Error('unused') }
+  override async getPlatformSession() { throw new Error('unused') }
+}
+
+function reason(error: unknown): string {
+  if (!(error instanceof RemoteError) || error.code !== 'product-compliance/forward') throw error
+  return error.details.reason
+}
+
+describe('product compliance forward', () => {
+  it('sends a configured UserID and opens a login-required share', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-forward-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    const corp = ['fixture', 'corp'].join('-')
+    const secret = ['fixture', 'secret'].join('-')
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_CORP_ID', corp)
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_SECRET', secret)
+    const ctx = await bootCompliance(root, {
+      wecomRecipients: [{ label: '成员', userId: 'member-a' }, { label: '范围外', userId: 'outside-range' }],
+      shareRecipients: [{ accountId: 'acct-1', label: '测试账号' }],
+    })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const owner = await agent(ctx, 'owner')
+    const reader = await agent(ctx, 'reader')
+    const reportId = randomUUID() as ComplianceReportId
+    const saved: ComplianceReport = {
+      version: 1, id: reportId, owner: owner.session.id, createdAt: 1, updatedAt: 2, rulesVersion: RULES_VERSION,
+      model: 'test', state: 'completed', products: [],
+    }
+    const domain = await ctx.storageDomain.open(complianceDomain)
+    await domain.table('reports').put(reportId, saved)
+    await domain.close()
+    const calls: Array<{ url: string; body?: string }> = []
+    let mode: 'ok' | 'invalid' | 'throw' = 'ok'
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (mode === 'throw') throw new TypeError('network down')
+      const url = String(input)
+      const body = typeof init?.body === 'string' ? init.body : undefined
+      calls.push({ url, ...(body === undefined ? {} : { body }) })
+      if (url.includes('/gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture', expires_in: 10 })
+      if (url.includes('/media/upload')) return Response.json({ errcode: 0, media_id: url.includes('type=image') ? 'media-image' : 'media-file' })
+      if (mode === 'invalid') return Response.json({ errcode: 0, invaliduser: 'outside-range' })
+      return Response.json({ errcode: 0, errmsg: 'ok' })
+    })
+
+    const options = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(options.wecomReady).toBe(true)
+    expect(options.wecom.find(item => item.label === WECOM_DEFAULT_LABEL)).toMatchObject({ userId: '', ready: false })
+    expect(options.share).toEqual([{ accountId: 'acct-1', label: '测试账号', shared: false }])
+    await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toEqual({ reports: [] })
+    await expect(ctx.productCompliance.sharedReport(owner, { reportId })).resolves.toMatchObject({ id: reportId })
+    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
+    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId: randomUUID() as ComplianceReportId }).then(() => undefined, (error: unknown) => error))).toBe('not-shared')
+
+    const account = new FixtureAccount(ctx)
+    await expect(reason(await ctx.productCompliance.shareReport(owner, { reportId, accountId: 'other' }).then(() => undefined, (error: unknown) => error))).toBe('unknown-account')
+    await expect(ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })).resolves.toEqual({ shared: true })
+    await expect(ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })).resolves.toEqual({ shared: true })
+    await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toMatchObject({ reports: [{ reportId, fix: 0, confirm: 0, unchecked: 0 }] })
+    await expect(ctx.productCompliance.sharedReport(reader, { reportId })).resolves.toMatchObject({ id: reportId })
+    await expect(ctx.productCompliance.exportReport(reader, { reportId })).resolves.toMatchObject({ name: `商品违禁检测-${reportId}.xlsx` })
+    await expect(ctx.productCompliance.asset(reader, { reportId, assetId: 'missing' as ComplianceAssetId })).rejects.toThrow('Evidence file is unavailable')
+    account.userId = 'acct-2'
+    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('not-shared')
+    account.fail = true
+    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
+    account.fail = false
+    account.userId = undefined
+    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
+    account.userId = '   '
+    await expect(reason(await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error))).toBe('sign-in-required')
+    await ctx.productCompliance.exportReport(owner, { reportId })
+    await expect(ctx.productCompliance.exportReport(owner, { reportId: randomUUID() as ComplianceReportId })).rejects.toThrow()
+    account.userId = 'acct-1'
+
+    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'nope' }).then(() => undefined, (error: unknown) => error))).toBe('unknown-recipient')
+    vi.stubEnv(WECOM_DEFAULT_USER_ENV, WECOM_DEFAULT_LABEL)
+    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: WECOM_DEFAULT_LABEL }).then(() => undefined, (error: unknown) => error))).toBe('display-name')
+    vi.stubEnv(WECOM_DEFAULT_USER_ENV, '')
+    const first = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
+    const overlapped = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
+    await expect(reason(await overlapped.then(() => undefined, (error: unknown) => error))).toBe('in-progress')
+    await expect(first).resolves.toEqual({ sent: true, userId: 'member-a' })
+    const sent = calls.filter(call => call.url.includes('/message/send'))
+    expect(sent.map(call => JSON.parse(call.body ?? '{}') as { msgtype?: string; touser?: string })).toEqual([
+      { touser: 'member-a', msgtype: 'image', agentid: 1000009, image: { media_id: 'media-image' } },
+      expect.objectContaining({ touser: 'member-a', msgtype: 'text' }),
+      { touser: 'member-a', msgtype: 'file', agentid: 1000009, file: { media_id: 'media-file' } },
+    ])
+    expect(sent.every(call => !call.body?.includes(corp) && !call.body?.includes(secret) && !call.body?.includes(WECOM_DEFAULT_LABEL))).toBe(true)
+    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' }).then(() => undefined, (error: unknown) => error))).toBe('already-sent')
+    mode = 'throw'
+    await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'outside-range' })).rejects.toBeInstanceOf(TypeError)
+    mode = 'invalid'
+    const rejected = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'outside-range' }).then(() => undefined, (error: unknown) => error)
+    expect(reason(rejected)).toBe('wecom-rejected')
+    if (rejected instanceof RemoteError && rejected.code === 'product-compliance/forward') expect(rejected.details.wecomCode).toBe(81013)
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_SECRET', '')
+    await expect(reason(await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a', confirmRepeat: true }).then(() => undefined, (error: unknown) => error))).toBe('not-configured')
+    await expect((await ctx.productCompliance.forwardOptions(owner, { reportId })).wecom.find(item => item.userId === 'member-a')?.sentAt).toEqual(expect.any(Number))
+  })
+})
+
+async function agent(ctx: Context, name: string) {
+  return (await ctx.agents.create({ sessionId: SessionId(name), agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
+}

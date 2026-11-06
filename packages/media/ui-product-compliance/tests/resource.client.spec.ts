@@ -201,6 +201,16 @@ describe('report resources', () => {
     expect(api.asset).not.toHaveBeenCalled()
   })
 
+  it('reads a shared report without treating the address as ownership', async () => {
+    const api = makeApi()
+    const abort = new AbortController()
+    const stream = reportResource(api).open(`${reportAddress(SESSION, REPORT)}?share=1`, { signal: abort.signal })[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toMatchObject({ ok: true, value: report })
+    expect(api.sharedReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT }, abort.signal)
+    expect(api.report).not.toHaveBeenCalled()
+    abort.abort()
+  })
+
   it('releases an image subscriber that was already awaiting cancellation', async () => {
     const revoke = vi.fn()
     vi.stubGlobal('URL', class extends URL {

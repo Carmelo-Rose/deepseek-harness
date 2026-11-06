@@ -295,6 +295,53 @@ export interface CompliancePublished {
   /** Per-product conclusions; absent in previously recorded publications. */
   readonly items?: readonly CompliancePublishedItem[]
 }
+/** One configured WeCom member as shown before a send. `userId` is empty until operations fills the address-book id. */
+export interface ComplianceWecomRecipientView {
+  /** Address-book UserID. Empty when the member has not been identified yet. */
+  readonly userId: string
+  /** Human-readable label. This is never sent as `touser`. */
+  readonly label: string
+  /** Whether `userId` is present and is not the display name. */
+  readonly ready: boolean
+  /** When this report was last sent to this UserID. */
+  readonly sentAt?: number
+}
+/** One configured dsh account that may receive this report. */
+export interface ComplianceShareRecipientView {
+  /** Logged-in account id. Callers never supply their own identity. */
+  readonly accountId: string
+  /** Human-readable label stored beside the account id. */
+  readonly label: string
+  /** Whether this report is already shared with the account. */
+  readonly shared: boolean
+}
+/** Recipients available for one owned report. Secrets are not included. */
+export interface ComplianceForwardOptions {
+  /** Whether both WeCom credential environment variables are non-empty. */
+  readonly wecomReady: boolean
+  readonly wecom: readonly ComplianceWecomRecipientView[]
+  readonly share: readonly ComplianceShareRecipientView[]
+}
+/** Send one owned report to one configured WeCom UserID. */
+export interface ComplianceWecomForwardRequest extends ComplianceReportRequest {
+  /** Address-book UserID selected from the configured list. */
+  readonly userId: string
+  /** Set after the operator confirms a repeat send of the same report to the same UserID. */
+  readonly confirmRepeat?: boolean
+}
+/** Acknowledgement that WeCom accepted the overview image, the KPI text, and the Excel file. */
+export interface ComplianceWecomForwardResult { readonly sent: true; readonly userId: string }
+/** Grant this report to one configured dsh account. */
+export interface ComplianceShareRequest extends ComplianceReportRequest { readonly accountId: string }
+/** A report the signed-in account may open. */
+export interface ComplianceSharedListing {
+  readonly reportId: ComplianceReportId
+  readonly ownerSessionId: SessionId
+  readonly updatedAt: number
+  readonly fix: number
+  readonly confirm: number
+  readonly unchecked: number
+}
 /** Taobao browser readiness shown before a batch starts. */
 export type ComplianceAccount =
   | { readonly state: 'logged-in'; readonly nick?: string }
@@ -308,6 +355,16 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     /** Actionable setup and source failures; clients localize the stable reason. */
     'product-compliance/unavailable': {
       readonly reason: 'model-configuration' | 'browser-configuration' | 'source-unavailable' | 'browser-busy' | 'report-configuration'
+    }
+    /**
+     * Report forward failed. `wecomCode` and `wecomError` are present only when WeCom returned them.
+     * Credential values are never included.
+     */
+    'product-compliance/forward': {
+      readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
+        | 'rate-limited' | 'wecom-rejected' | 'in-progress' | 'not-shared' | 'sign-in-required' | 'unknown-account'
+      readonly wecomCode?: number
+      readonly wecomError?: string
     }
   }
 }

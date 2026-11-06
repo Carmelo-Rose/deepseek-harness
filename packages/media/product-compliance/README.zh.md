@@ -57,6 +57,13 @@ kind: "package-reference"
 | `browserAllowFakeIp` | `false` | 接受 TUN 代理为共享隧道允许的域名返回的 fake-ip DNS 地址（`198.18.0.0/15`）。 |
 | `browserDnsServers` | `[]` | 本 Host 所拥有的监听器或私有浏览器使用的 DNS 服务器 IP。配置后每个 CONNECT 连接仅解析 IPv4 A 记录；空列表使用系统 DNS。所有结果都必须符合公网地址策略，TCP 连接直接使用已检查的数字地址。引用共享隧道的租户使用该监听器的 DNS 策略。 |
 | `limits` | Loader 默认值 | 文件数、商品数、字节、文本、像素及图片重叠分块限制。 |
+| `wecomAgentId` | `1000009` | 企业微信自建应用的 AgentId。接收人在「Agent应用」会话中看到消息。 |
+| `wecomCorpIdEnv` | `PRODUCT_COMPLIANCE_WECOM_CORP_ID` | 存放企业 ID 的环境变量名。发送时由服务机读取，不写入配置。 |
+| `wecomSecretEnv` | `PRODUCT_COMPLIANCE_WECOM_SECRET` | 存放应用 Secret 的环境变量名。发送时由服务机读取，不写入配置。 |
+| `wecomRecipients` | `[]` | 可以接收报告的成员。`label` 是显示名，`userId` 是通讯录 UserID，可以留空。名单里没有「何盈快」时会补上这个显示名；其 UserID 来自 `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`，运维填写前保持空白。 |
+| `shareRecipients` | `[]` | 登录后可以打开分享报告的 dsh 账号。`accountId` 是登录账号标识。 |
+
+转发已完成的报告时，企业微信自建应用会先发送概览图和简短计数，再发送 Excel 文件；也可以授权已配置的 dsh 账号登录后打开同一份概览，再查看证据。Excel 只作为下载。不在应用可见范围内的 UserID 会以企业微信的 `invaliduser` 或错误码 81013 失败。同一份报告发给同一个 UserID 时，再次发送需要确认。企业 ID 和应用 Secret 只放在上面命名的服务机环境变量中。
 
 全部字段见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-product-compliance)。链接使用 `links` 来源，上传文件和文案使用 `materials` 来源。`report` 来源接受本会话拥有的 `reportId`，保留素材路径、部位和商品分组，重新读取已保存的原始素材并创建独立检测；链接商品重新采集。原报告保持不变。正在检测或等待登录的报告需先完成或取消，再重新检测。没有明确分组时，`grouping: 'single'` 将全部素材保留为一个商品。可选 `groups` 在展开 ZIP 前将每个原始上传路径分配给一个命名商品；各组可有自己的文案，同名商品仍保持独立。明确分组要求 `grouping: 'single'`，且不传顶层 `name`、`text`。全部分组共用商品数、文件数、字节和文字上限。直接 UI 将附件旁的网址当作文案，共享盘来源仍供其他 Host 客户端及工具使用。
 
@@ -132,6 +139,7 @@ Host 在创建报告或启动浏览器上下文前规范化每个 `links` 项。
 - 日文自动检查以可见平假名、片假名及半角片假名为依据；`日本製` 等纯汉字日文需要人工检查。
 - 首版直接使用视觉模型，不依赖服务机 OCR。图片疑似错别字会对原图局部重新识别；识别不清或结果不一致时需人工核对。Logo 标准和授权记录需要另行提供，才能作确定核验。
 - 浏览器资料属于租户私有部署数据；不能让多个租户 Host 共用，也不能放进发布目录。
+- 企业微信转发需要服务机设置 `wecomCorpIdEnv` 和 `wecomSecretEnv` 所命名的环境变量，并把何盈快的通讯录 UserID 写入 `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`。单元测试模拟 `message/send`，不会联系企业微信。dsh 分享只匹配这台 Host 上已登录的账号，不是公开链接。
 
 <a id="dev-note"></a>
 ### 开发备注

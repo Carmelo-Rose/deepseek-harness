@@ -5,6 +5,7 @@ import type {
   ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceProductId,
   CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId, ComplianceReportRequest,
   ComplianceStartRequest, ComplianceStarted, ComplianceUpload, ComplianceResumeRequest,
+  ComplianceForwardOptions, ComplianceSharedListing, ComplianceWecomForwardRequest, ComplianceWecomForwardResult,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
@@ -17,6 +18,22 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
 
 /** Displayable failure whose message comes only from this plugin's locale dictionary. */
 export class ComplianceActionError extends Error {}
+
+/** Forward failure that keeps the stable reason for a confirmation prompt. */
+export class ComplianceForwardError extends ComplianceActionError {
+  /** Stable forward failure identity. */
+  readonly reason: string
+
+  /**
+   * @param message - localized text.
+   * @param reason - stable forward failure identity.
+   */
+  constructor(message: string, reason: string) {
+    super(message)
+    this.name = 'ComplianceForwardError'
+    this.reason = reason
+  }
+}
 
 /** One workbook row offered for a product in its owning session. */
 export interface ComplianceMasterChoice { readonly row: number; readonly code: string; readonly name: string }
@@ -43,6 +60,11 @@ export interface ComplianceApi {
   readonly exportReport: (
     sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal,
   ) => Promise<{ data: Uint8Array; name: string }>
+  readonly forwardOptions: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<ComplianceForwardOptions>
+  readonly forwardWecom: (sessionId: SessionId, request: ComplianceWecomForwardRequest, signal?: AbortSignal) => Promise<ComplianceWecomForwardResult>
+  readonly shareReport: (sessionId: SessionId, request: { reportId: ComplianceReportId; accountId: string }, signal?: AbortSignal) => Promise<{ shared: true }>
+  readonly sharedReports: (sessionId: SessionId, signal?: AbortSignal) => Promise<readonly ComplianceSharedListing[]>
+  readonly sharedReport: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<ComplianceReport>
   readonly asset: (
     sessionId: SessionId, request: { reportId: ComplianceReportId; assetId: ComplianceAssetId }, signal?: AbortSignal,
   ) => Promise<{ data: Uint8Array; mediaType: string; name: string }>
@@ -66,7 +88,12 @@ export interface ComplianceApi {
 }
 
 /** Parsed, owned coordinates of a report navigation address. */
-export interface ReportCoordinates { readonly sessionId: SessionId; readonly reportId: ComplianceReportId }
+export interface ReportCoordinates {
+  readonly sessionId: SessionId
+  readonly reportId: ComplianceReportId
+  /** True when the address is a login-required share rather than the owning Session. */
+  readonly shared?: boolean
+}
 
 /**
  * Construct the report's shareable in-app resource address.
@@ -76,6 +103,17 @@ export interface ReportCoordinates { readonly sessionId: SessionId; readonly rep
  */
 export function reportAddress(sessionId: SessionId, reportId: ComplianceReportId): string {
   return `dsh-resource://product-compliance/${encodeURIComponent(sessionId)}/${encodeURIComponent(reportId)}`
+}
+
+/**
+ * Address a report opened through a login-required share.
+ * The address carries no access token. The Host still checks the signed-in account.
+ * @param sessionId - Session the signed-in recipient is using.
+ * @param reportId - report identity.
+ * @returns a resource address on the same report protocol.
+ */
+export function shareAddress(sessionId: SessionId, reportId: ComplianceReportId): string {
+  return `${reportAddress(sessionId, reportId)}?share=1`
 }
 
 /**
@@ -92,7 +130,7 @@ export function parseReportAddress(address: string): ReportCoordinates | undefin
     const reportId = parts[1]
     if (parts.length !== 2 || sessionId === undefined || reportId === undefined
       || !/^[\w-]{1,200}$/.test(sessionId) || !/^[\w-]{1,200}$/.test(reportId)) return undefined
-    return { sessionId: sessionId as SessionId, reportId: reportId as ComplianceReportId }
+    return { sessionId: sessionId as SessionId, reportId: reportId as ComplianceReportId, shared: url.searchParams.get('share') === '1' }
   } catch (error) {
     // Malformed navigation addresses have no report target.
     void error

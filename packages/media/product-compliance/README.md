@@ -57,6 +57,13 @@ Mount the service with its [Web overlay](../../../apps/cli/config/examples/produ
 | `browserAllowFakeIp` | `false` | Accept a TUN proxy's fake-ip DNS answers (`198.18.0.0/15`) for hosts the shared tunnel admits. |
 | `browserDnsServers` | `[]` | DNS server IPs for the listener owned by this Host or its private browser. Configured servers resolve IPv4 A records for each CONNECT connection; an empty list uses OS DNS. Every answer must satisfy the public-address policy, and the TCP connection uses a checked numeric address. A tenant referencing a shared tunnel uses that listener’s DNS policy. |
 | `limits` | Loader defaults | Bounded files, products, bytes, text, pixels and overlapping image tiles. |
+| `wecomAgentId` | `1000009` | AgentId of the self-built WeCom app. Recipients see the Agent app chat. |
+| `wecomCorpIdEnv` | `PRODUCT_COMPLIANCE_WECOM_CORP_ID` | Name of the environment variable that holds the corp id. The value is read on the server at send time and is not stored in configuration. |
+| `wecomSecretEnv` | `PRODUCT_COMPLIANCE_WECOM_SECRET` | Name of the environment variable that holds the app secret. The value is read on the server at send time and is not stored in configuration. |
+| `wecomRecipients` | `[]` | Members who may receive a report. `label` is the display name. `userId` is the address-book UserID and may be empty. The phase-1 label 何盈快 is added when the list does not already contain it; its UserID is `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI` and stays empty until operations sets that variable. |
+| `shareRecipients` | `[]` | dsh accounts who may open a shared report after signing in. `accountId` is the signed-in account id. |
+
+Forwarding a finished report sends an overview image, a short count, and the Excel file through the WeCom self-built app, or grants a configured dsh account permission to open the same overview and then the evidence. Excel stays a download. A UserID outside the app's visible department fails with WeCom's `invaliduser` or errcode 81013. Sending the same report to the same UserID again waits for confirmation. The corp id and app secret stay in the server environment named above.
 
 See the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-product-compliance) for all fields. Submit a `links` source for links or a `materials` source for uploaded files and copy. A `report` source accepts an owned `reportId` and creates a separate inspection, rereading saved original materials with their paths, sections and product grouping; linked products are collected again. The earlier report remains unchanged. Finish or cancel a running or login-paused report before checking it again. Without explicit groups, `grouping: 'single'` keeps the selection in one product. Optional `groups` assigns each original upload path to exactly one named product before ZIP expansion; each group may own copy, and repeated names remain independent products. Explicit groups require `grouping: 'single'` and omit top-level `name` and `text`. All groups share the configured product, file, byte and text limits. The direct UI treats URLs beside attachments as copy and leaves configured drive roots to other Host clients and tools.
 
@@ -132,6 +139,7 @@ Rule instructions stay stable within one recorded rule version. Product text, re
 - Automatic Japanese checks use visible hiragana, katakana and half-width katakana. Kanji-only Japanese, including `日本製`, requires human inspection.
 - The initial engine uses direct vision rather than the service machine's OCR. Suspected spelling errors in images receive a separate cropped-image reading; unclear or conflicting readings require human review. Logo standards and authorization records must be supplied separately for definitive verification.
 - Browser profiles are tenant-private deployment data. Do not point multiple tenant Hosts at one profile or place profiles inside release directories.
+- WeCom forwarding needs the server environment variables named by `wecomCorpIdEnv` and `wecomSecretEnv`, and 何盈快's address-book UserID in `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`. Unit tests mock `message/send` and do not contact WeCom. A dsh share matches the account signed in on this Host; it is not a public link.
 
 <a id="dev-note"></a>
 ### Dev Note

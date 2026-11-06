@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Start product inspection directly from the composer with links, copy, screenshots, images, files, ZIP files, or one selected or dropped folder. The conversation card separates completion from findings. Choose **View results** to see what needs changing or confirmation, expand a finding for its original evidence and suggested action, or retry checks that could not finish. Viewing, exporting, and asking about saved results does not restart inspection.
+Start product inspection directly from the composer with links, copy, screenshots, images, files, ZIP files, or one selected or dropped folder. The conversation card separates completion from findings. Choose **View results** to see the overview counts first, then what needs changing or confirmation. Expand a finding for its original evidence and suggested action, or retry checks that could not finish. **Forward** sends the overview through WeCom or shares it with a signed-in dsh account. **Received reports** opens reports shared with the account signed in on this Host. Viewing, exporting, forwarding, and asking about saved results does not restart inspection.
 
 ## Table of Contents
 

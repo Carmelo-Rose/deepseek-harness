@@ -3258,7 +3258,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-product-compliance`
 
 - `inject`: `agents` · `attachments` · `sessions` · `jobs` · `storageDomain`
-- `source`: [`packages/media/product-compliance/src/config.ts:38`](../packages/media/product-compliance/src/config.ts)
+- `source`: [`packages/media/product-compliance/src/config.ts:54`](../packages/media/product-compliance/src/config.ts)
 
 ```ts config-catalog
 /** Deployment choices; unavailable shared drives do not prevent activation. */
@@ -3350,6 +3350,16 @@ export interface Config {
   browserControlLeaseMs: number
   /** Admission and image-tiling budgets shared by every intake route. */
   limits: ComplianceLimits
+  /** WeCom self-built app AgentId. This is not a secret. */
+  wecomAgentId: number
+  /** Environment variable that holds the corp id. The value is never stored here. */
+  wecomCorpIdEnv: string
+  /** Environment variable that holds the app secret. The value is never stored here. */
+  wecomSecretEnv: string
+  /** Members who may receive a report. An empty list still offers the default label with an empty UserID. */
+  wecomRecipients: ComplianceWecomRecipient[]
+  /** Signed-in dsh accounts who may be granted a report. Empty until operations names them. */
+  shareRecipients: ComplianceShareRecipient[]
 }
 
 /** A read-only directory visible under a stable, non-path identifier. */
@@ -3434,6 +3444,22 @@ export interface ComplianceLimits {
   readonly tileHeight: number
   /** Shared original pixels between adjacent recognition tiles. */
   readonly tileOverlap: number
+}
+
+/** One WeCom member who may receive a forwarded report. */
+export interface ComplianceWecomRecipient {
+  /** Address-book UserID. Empty until operations fills it. A display name is never stored here. */
+  readonly userId: string
+  /** Human-readable name shown beside the UserID. */
+  readonly label: string
+}
+
+/** One signed-in dsh account who may be granted a report. */
+export interface ComplianceShareRecipient {
+  /** Account id from the signed-in identity on this Host. */
+  readonly accountId: string
+  /** Human-readable name shown beside the account id. */
+  readonly label: string
 }
 
 /** Coordinates on the orientation-corrected original image, in pixels. */

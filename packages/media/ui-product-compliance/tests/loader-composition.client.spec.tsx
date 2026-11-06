@@ -84,6 +84,11 @@ async function load() {
     cancel: vi.fn(async (_session: SessionId) => ({ ok: true, value: { cancelled: true } })),
     resume: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reportId: REPORT, jobId: 'job-resume' } })),
     exportReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), name: 'report.xlsx' } })),
+    forwardOptions: vi.fn(async (_session: SessionId) => ({ ok: true, value: { wecomReady: false, wecom: [], share: [] } })),
+    forwardWecom: vi.fn(async (_session: SessionId) => ({ ok: true, value: { sent: true as const, userId: 'member-a' } })),
+    shareReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: { shared: true as const } })),
+    sharedReports: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reports: [] } })),
+    sharedReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: report })),
     asset: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), mediaType: 'image/png', name: 'a.png' } })),
     takeControl: vi.fn(async (_session: SessionId) => ({ ok: true, value: { controlId: 'control' } })),
     browserFrame: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), width: 100, height: 100, hostname: 'taobao.com' } })),
@@ -335,7 +340,7 @@ describe('Loader-composed product compliance UI', () => {
   })
 
   it('localizes structured Host failures, including invalid links, and hides diagnostics', async () => {
-    const { ctx, starts } = await load()
+    const { ctx, starts, calls } = await load()
     const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]
     if (entry === undefined) throw new Error('missing report panel')
     const { api } = panelActions(entry)
@@ -348,10 +353,14 @@ describe('Loader-composed product compliance UI', () => {
     await expect(api.start(SESSION, request)).rejects.toThrow(t('submit.invalidLink'))
     starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private-unclassified-error', {}) })
     await expect(api.start(SESSION, request)).rejects.toThrow('操作没有完成，请稍后重试')
+    calls.forwardWecom.mockResolvedValueOnce({ ok: false, error: new RemoteError('product-compliance/forward', 'hidden', { reason: 'already-sent' }) })
+    await expect(api.forwardWecom(SESSION, { reportId: REPORT, userId: 'member-a' })).rejects.toThrow('这份报告已经发给该成员')
+    calls.forwardWecom.mockResolvedValueOnce({ ok: false, error: new RemoteError('product-compliance/forward', 'hidden', { reason: 'wecom-rejected', wecomCode: 81013, wecomError: 'invaliduser:member-a' }) })
+    await expect(api.forwardWecom(SESSION, { reportId: REPORT, userId: 'member-a' })).rejects.toThrow('可见范围')
   })
 
   it('wires report, private browser, image upload, and report-prefill operations to the Session', async () => {
-    const { ctx, calls, uploads, scope, composer, tabDefinitions, toolFocusSet } = await load()
+    const { ctx, calls, uploads, scope, composer, tabDefinitions, toolFocusSet, openResource } = await load()
     const tab = tabDefinitions.get('@deepseek-ai/dsh-ui-product-compliance')
     expect(tab?.canOpen(`dsh-resource://product-compliance/${SESSION}/${REPORT}`)).toBe(true)
     expect(tab?.canOpen('https://example.com')).toBe(false)
@@ -360,7 +369,7 @@ describe('Loader-composed product compliance UI', () => {
     expect(screen.getByText('商品检测报告')).toBeTruthy()
     const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]
     if (entry === undefined) throw new Error('missing report panel')
-    const { api, prefill } = panelActions(entry)
+    const { api, prefill, onOpenShared } = panelActions(entry)
     const target = { reportId: REPORT }
     const control = await api.takeControl(SESSION, target)
     const leased = { ...target, ...control }
@@ -368,6 +377,19 @@ describe('Loader-composed product compliance UI', () => {
     await api.cancel(SESSION, target)
     await api.resume(SESSION, target)
     await api.exportReport(SESSION, target)
+    await api.forwardOptions(SESSION, target)
+    await api.forwardWecom(SESSION, { ...target, userId: 'member-a' })
+    await api.shareReport(SESSION, { ...target, accountId: 'acct-1' })
+    await expect(api.sharedReports(SESSION)).resolves.toEqual([])
+    await api.sharedReport(SESSION, target)
+    onOpenShared?.(SESSION, REPORT)
+    expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}?share=1`)
+    const chip = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
+    if (chip === undefined) throw new Error('missing direct-mode contribution')
+    const inbox = injection(chip)
+    await expect(inbox.listShared?.()).resolves.toEqual([])
+    inbox.openShared?.(REPORT)
+    expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}?share=1`)
     await api.asset(SESSION, { ...target, assetId: ASSET })
     await api.browserFrame(SESSION, leased)
     await api.browserInput(SESSION, { ...leased, action: { kind: 'text', text: 'private' } })

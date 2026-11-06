@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The compliance mode owns direct Send, shared attachment actions, and inline retry feedback. */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
@@ -11,7 +11,7 @@ import { COMPLIANCE_USER_PROMPT_PREFIX } from '../src/client/prompt.ts'
 import { complianceMaterials } from '../src/client/grouping.ts'
 import { createComplianceIntakeState } from '../src/client/intake-state.ts'
 import type { ComplianceSubmissionOutcome } from '../src/client/submission.ts'
-import { SESSION, t } from './fixtures.client.ts'
+import { REPORT, SESSION, t } from './fixtures.client.ts'
 
 const FIRST = 'folder-first' as DraftAttachmentId
 const SECOND = 'folder-second' as DraftAttachmentId
@@ -42,6 +42,8 @@ function harness(options: {
   readonly addAttachments?: boolean
   readonly folderIds?: readonly DraftAttachmentId[]
   readonly outcome?: ComplianceSubmissionOutcome | Promise<ComplianceSubmissionOutcome>
+  readonly listShared?: () => Promise<readonly import('@deepseek-ai/dsh-product-compliance/types').ComplianceSharedListing[]>
+  readonly openShared?: (reportId: import('@deepseek-ai/dsh-product-compliance/types').ComplianceReportId) => void
 } = {}) {
   let focus = options.focus === undefined ? 'product-compliance' : options.focus
   let input: InputState = {
@@ -94,6 +96,7 @@ function harness(options: {
     materials: ids => complianceMaterials(ids.map(id => originals.get(id) ?? { id, kind: 'file' as const, file: new File(['x'], `${id}.txt`) })),
     useToolFocus: select => select(focus), useIntake: select => select(intake.state.getSnapshot()),
     takeReview: intake.takeReview, setUncertain: intake.setUncertain, t,
+    ...(options.listShared === undefined ? {} : { listShared: options.listShared, openShared: options.openShared }),
   }
   return {
     props, setDraft, addAttachments, setFocus, focusInput, pickAttachments, createDrafts, releaseDrafts,
@@ -401,6 +404,24 @@ describe('compliance composer mode', () => {
     expect(h.submit).not.toHaveBeenCalled()
     view.unmount()
     expect(h.unregister).toHaveBeenCalledOnce()
+  })
+
+  it('lists reports shared with the signed-in account', async () => {
+    const openShared = vi.fn()
+    const listShared = vi.fn<NonNullable<Parameters<typeof harness>[0]['listShared']>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ reportId: REPORT, ownerSessionId: SESSION, updatedAt: 1, fix: 1, confirm: 0, unchecked: 2 }])
+    const h = harness({ listShared, openShared })
+    render(<ComplianceChip {...h.props} />)
+    fireEvent.click(screen.getByRole('button', { name: t('forward.received') }))
+    expect(await screen.findByText(t('forward.receivedEmpty'))).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog', { name: t('forward.received') })).getByRole('button', { name: t('forward.close') }))
+    fireEvent.click(screen.getByRole('button', { name: t('forward.received') }))
+    fireEvent.click(await screen.findByRole('button', { name: t('forward.openShared') }))
+    expect(openShared).toHaveBeenCalledWith(REPORT)
+    cleanup()
+    render(<ComplianceChip {...harness({ listShared }).props} />)
+    expect(screen.queryByRole('button', { name: t('forward.received') })).toBeNull()
   })
 
   it('hides itself while another composer mode owns focus', () => {
