@@ -20,7 +20,7 @@ import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
-import { image2JobEventValueOf, image2ReferenceChoices } from '../src/types.ts'
+import { image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices } from '../src/types.ts'
 import Image2ModeService, {
   image2OpenJobsProjection, image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
@@ -112,17 +112,64 @@ afterEach(async () => {
 describe('Image2ModeService', () => {
   it('keeps Nano Banana 2.1 in active references and excludes retired Nano Banana 2', () => {
     expect(image2ReferenceChoices('gpt-image-2')).toEqual([
-      'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+      'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('gpt-image-2.5')).toEqual([
-      'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+      'gpt-image-2', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('gpt-image-2.6')).toEqual([
       'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('nano-banana-2.1')).toEqual([
-      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite',
+      'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite',
     ])
+  })
+
+  it('writes GPT Image 2.6 reference results on referenceModelsV4 and keeps older lists on their fields', () => {
+    const snapshot = {
+      slots: [],
+      succeeded: 0,
+      failed: 0,
+      stopped: false,
+      model: 'gpt-image-2.5',
+    }
+    const event = {
+      jobId: '00000000-0000-4000-8000-000000000026' as Image2JobId,
+      prompt: '参考字段',
+      aspectRatio: '1:1' as const,
+      variants: 1 as const,
+    }
+    const withBanana = image2JobEventDataOf({
+      ...event,
+      snapshot: { ...snapshot, referenceModels: [{ model: 'nano-banana-2.1', status: 'generating' }] },
+    })
+    expect(withBanana.snapshot.referenceModelsV3?.map(item => item.model)).toEqual(['nano-banana-2.1'])
+    expect(withBanana.snapshot.referenceModelsV4).toBeUndefined()
+    const with26 = image2JobEventDataOf({
+      ...event,
+      snapshot: {
+        ...snapshot,
+        referenceModels: [
+          { model: 'gpt-image-2', status: 'generating' },
+          { model: 'gpt-image-2.6', status: 'generating' },
+        ],
+      },
+    })
+    expect(with26.snapshot.referenceModelsV4?.map(item => item.model)).toEqual(['gpt-image-2', 'gpt-image-2.6'])
+    expect(with26.snapshot.referenceModelsV3).toBeUndefined()
+    expect(image2JobEventValueOf(with26).snapshot.referenceModels?.map(item => item.model))
+      .toEqual(['gpt-image-2', 'gpt-image-2.6'])
+    expect(image2JobEventValueOf(withBanana).snapshot.referenceModels?.map(item => item.model))
+      .toEqual(['nano-banana-2.1'])
+  })
+
+  it('offers GPT Image 2.6 as a reference for every other primary and omits it for itself', () => {
+    expect(image2ReferenceChoices('gpt-image-2')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.5')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.5-sunburst')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('nano-banana-2.1')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.6')).not.toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.6')).not.toContain('gpt-image-2.5-sunburst')
   })
 
   it('publishes the Gateway namespace and Remote method names', () => {
@@ -376,7 +423,7 @@ describe('Image2ModeService', () => {
       includeReferenceModels: true, returnOnStart: true,
     })
     expect(result.ok).toBe(true)
-    expect(runs).toHaveLength(5)
+    expect(runs).toHaveLength(6)
     vi.spyOn(session, 'append').mockImplementationOnce(() => { throw new Error('progress write failed') })
     runs[0]!.reject(new Error('primary run failed'))
     await new Promise<void>((resolve) => { setImmediate(resolve) })
@@ -403,7 +450,7 @@ describe('Image2ModeService', () => {
     expect(end?.type).toBe('image2/job-end')
     if (end?.type === 'image2/job-end') {
       expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed', error: 'primary run failed' }])
-      expect(image2JobEventValueOf(end.data).snapshot.referenceModels).toHaveLength(4)
+      expect(image2JobEventValueOf(end.data).snapshot.referenceModels).toHaveLength(5)
     }
   })
 
@@ -457,21 +504,23 @@ describe('Image2ModeService', () => {
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(bodies).toHaveLength(6)
+    expect(bodies).toHaveLength(7)
     expect(bodies.every(body => body.prompt === '参考图1中的纸船在海面上' && body.aspectRatio === '16:9')).toBe(true)
     expect(bodies.filter(body => body.model === 'gpt-image-2.5')).toHaveLength(2)
-    for (const model of ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
+    for (const model of ['gpt-image-2', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
       expect(bodies.filter(body => body.model === model)).toHaveLength(1)
       const body = bodies.find(candidate => candidate.model === model)
       if (body === undefined) continue
       if (model === 'nano-banana-2.1') expect(body.imageSize).toBe('2K')
+      else if (model === 'gpt-image-2.6') expect(body.imageSize).toBe('1K')
       else expect(body).not.toHaveProperty('imageSize')
       expect(body).not.toHaveProperty('quality')
     }
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('succeeded'))
     const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
-    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV3?.map(item => item.status) : undefined)
-      .toEqual(Array(4).fill('generating'))
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV4?.map(item => item.status) : undefined)
+      .toEqual(Array(5).fill('generating'))
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV3 : undefined).toBeUndefined()
     const end = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
     expect(end?.type === 'image2/job-end' ? end.data.includeReferenceModels : undefined).toBe(true)
     const history = await ctx.image2.list({})
@@ -480,7 +529,7 @@ describe('Image2ModeService', () => {
     expect(retry.ok).toBe(true)
     const retryEvent = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
     expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.includeReferenceModels : undefined).toBe(true)
-    expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.snapshot.referenceModelsV3?.length : undefined).toBe(4)
+    expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.snapshot.referenceModelsV4?.length : undefined).toBe(5)
   })
 
   it('keeps an explicit subset through regeneration and treats an empty subset as no references', async () => {
@@ -542,8 +591,8 @@ describe('Image2ModeService', () => {
       ['data:image/png;base64,AQ=='],
       ['data:image/png;base64,Ag=='],
     ])
-    expect(refBodies).toHaveLength(4)
-    expect(refBodies.map(body => body.images)).toEqual(Array(4).fill(['data:image/png;base64,AQ==']))
+    expect(refBodies).toHaveLength(5)
+    expect(refBodies.map(body => body.images)).toEqual(Array(5).fill(['data:image/png;base64,AQ==']))
     expect(bodyList.every(body => body.prompt === '以首张图为主体' && body.aspectRatio === '3:4')).toBe(true)
   })
 
@@ -569,9 +618,9 @@ describe('Image2ModeService', () => {
     expect(called.filter(model => model === 'nano-banana-fast')).toHaveLength(3)
     expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
     expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
-      'succeeded', 'failed', 'succeeded', 'succeeded',
+      'succeeded', 'succeeded', 'failed', 'succeeded', 'succeeded',
     ])
-    expect(result.value.snapshot.referenceModels?.[1]).toMatchObject({
+    expect(result.value.snapshot.referenceModels?.[2]).toMatchObject({
       model: 'nano-banana-fast', status: 'failed', errorSource: 'vendor',
     })
   })
@@ -1540,13 +1589,14 @@ describe('Image2 regenerate', () => {
     })
     expect(first.ok).toBe(true)
     if (!first.ok) return
-    expect(models).toHaveLength(5)
+    expect(models).toHaveLength(6)
     const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
     expect(first.value.snapshot.referenceModels?.map(item => item.model)).toEqual([
-      reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+      reference, 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(models.filter(model => model === primary)).toHaveLength(1)
     expect(models.filter(model => model === reference)).toHaveLength(1)
+    expect(models.filter(model => model === 'gpt-image-2.6')).toHaveLength(1)
     expect(models.filter(model => model === 'nano-banana-2.1')).toHaveLength(1)
     expect(bananaSizes).toEqual(['2K'])
     const listed = await ctx.image2.list({})
@@ -1554,18 +1604,19 @@ describe('Image2 regenerate', () => {
     models.length = 0
     const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
     expect(again.ok).toBe(true)
-    expect(models).toHaveLength(5)
+    expect(models).toHaveLength(6)
     expect(bananaSizes).toEqual(['2K', '2K'])
-    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
+    for (const model of [reference, 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
       expect(models.filter(actual => actual === model)).toHaveLength(1)
     }
     const starts = session.snapshotEvents().filter(event => event.type === 'image2/job-start')
     expect(starts).toHaveLength(2)
     expect(starts.every(event => image2JobEventValueOf(event.data).snapshot.referenceModels?.[0]?.model === reference))
       .toBe(true)
-    expect(starts[0]?.data.snapshot.referenceModelsV3?.[0]?.model).toBe(reference)
+    expect(starts[0]?.data.snapshot.referenceModelsV4?.[0]?.model).toBe(reference)
     expect(starts[0]?.data.snapshot.referenceModels).toBeUndefined()
     expect(starts[0]?.data.snapshot.referenceModelsV2).toBeUndefined()
+    expect(starts[0]?.data.snapshot.referenceModelsV3).toBeUndefined()
     expect(starts[1]?.type === 'image2/job-start' ? starts[1].data.includeReferenceModels : undefined).toBe(true)
   })
 
@@ -1591,7 +1642,7 @@ describe('Image2 regenerate', () => {
     expect(primary).toBeDefined()
     expect(primary?.imageSize).toBe('2K')
     expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual([
-      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite',
+      'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite',
     ])
     expect(bodies.some(body => body.model === 'nano-banana-2')).toBe(false)
     expect(bodies.filter(body => body.model === 'nano-banana-2.1')).toHaveLength(1)
@@ -1602,9 +1653,11 @@ describe('Image2 regenerate', () => {
     expect(start?.type === 'image2/job-start' ? start.data.model : undefined).toBeUndefined()
     expect(start?.type === 'image2/job-start' ? start.data.modelV2 : undefined).toBeUndefined()
     expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModels : undefined).toBeUndefined()
-    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV2?.map(item => item.model) : undefined)
-      .toEqual(['gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite'])
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV2 : undefined).toBeUndefined()
     expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV3 : undefined).toBeUndefined()
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV4?.map(item => item.model) : undefined)
+      .toEqual(['gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite'])
+    expect(bodies.find(body => body.model === 'gpt-image-2.6')?.imageSize).toBe('1K')
     const listed = await ctx.image2.list({})
     expect(listed.ok && listed.value.items[0]?.model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
   })
