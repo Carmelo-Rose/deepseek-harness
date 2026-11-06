@@ -139,6 +139,33 @@ describe('generate admission', () => {
     })).rejects.toThrow(/image2\.model/)
   })
 
+  it('refuses GPT Image 2.6 at 1K when this account may not use that size', async () => {
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['2K', '4K'] } })
+    const session = ctx.sessions.create(SessionId('e-gpt-26-size'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+    })).rejects.toThrow(/image2\.hdSize/)
+  })
+
+  it('admits GPT Image 2.6 when the account permits the model and 1K', async () => {
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['1K'] } })
+    const session = ctx.sessions.create(SessionId('e-gpt-26-ok'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.6', imageSize: '1K' })
+  })
+
   it('refuses a high-definition tier this account may not run', async () => {
     const ctx = await mount({ allow: { 'image2.hdSize': ['2K'] } })
     const session = ctx.sessions.create(SessionId('e-hd'))

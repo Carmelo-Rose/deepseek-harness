@@ -10,7 +10,7 @@ Image2 保持精简的单厂商目录。当前排除 `gpt-image-2.5-flare` 与 `
 
 ## 决策
 
-Image2 继续使用 MONO_IMAGE，并保留 `gpt-image-2.5` 作为默认模型和不稳定模型的降级目标。`gpt-image-2.5-flare` 与 `nano-banana-2` 仍不在主目录中。透明底图模板使用 Sunburst 高清 4K。部署侧权益策略决定每个账号能使用哪些目录模型与高清尺寸。
+Image2 继续使用 MONO_IMAGE，并保留 `gpt-image-2.5` 作为默认模型和不稳定模型的降级目标。`gpt-image-2.5-flare` 与 `nano-banana-2` 仍不在主目录中。[GPT Image 2.6](2026-11-06-image2-gpt-image-2-6.zh.md) 以高清 1K 进入目录。透明底图模板使用 Sunburst 高清 4K。部署侧权益策略决定每个账号能使用哪些目录模型与高清尺寸。
 
 一度尝试过的 Seedream/Ark 双厂商已在发版前撤回；Image2 仍只走 MONO_IMAGE。工作区 `image2_history` 升到域版本 3，仍携带退役选择（含 Seedream）的行在打开时会被拒；本地介质需删除或清洗。域声明 `invalidRecords: 'backup-and-skip'`，后端能挪开文档时，单条坏记录不会拖垮启动。
 
