@@ -1,0 +1,75 @@
+# DSH 正式环境发布记录
+
+流程在 [SKILL.md](SKILL.md)，名词解释在 [GLOSSARY.md](GLOSSARY.md)。本文件只记「每次发布实际发生了什么」，按时间倒序，**每次发布结束当场追加**，不要等用户提醒。
+
+提交号、release 目录名、release id 保持线上原样（操作员会复制这些串，registry 行也靠它匹配），不要改写。
+
+## 记录模板
+
+```
+### <日期>（<提交>）
+- 产物：runtime <目录> / 网关目录 <目录或"沿用"> / 封印 <8 位> / 备份 <目录> / <HH:MM> 启动
+- 相对上一版：多 N 个提交；有没有漏掉的热修（git cherry）
+- 新入口 / 新上游或 key / 新必填配置 / 新增取值词表：各写结论（"无"也要写）
+- 更新日志：已写入 <条目 id> / 延后（N 条入台账）
+- 核对结果：release-check / smoke-page / scan-tenants / smoke-func（非付费、付费）/ scan-product-jobs / scan-classifier
+- 未验证范围与已知缺口
+- 回滚方式（具体目录名以当时 release-check 输出为准）
+```
+
+## 2026-11-06（`03519ab7e73`，16:55 切换）
+
+- 产物：runtime `baoluo-dsh-runtime-20261106-dev03519ab7e73-release`，封印 `b9bdf34f`，没有新建网关目录（`releases\baoluo-gateway-*` 已不存在，策略直接从 `apps\baoluo-console\gateway` 读）。
+- 内容：GPT Image 2.6 的 1K 档位（`29549a33b9f`、`03519ab7e73`，#249/#250）。
+- **registry 已退役**：`state/tenant-deployments.json` 在 15:41 被另一位操作员改名为 `.retired-20261106-154148`，没有 registry 时租户按 `harness.repoRoot` 启动，所以只切 `repoRoot`（`switch-repo-root.ps1`）就够了。每次发布前都要重新确认这个文件是否回来。
+- **停/启网关**：先改 `repoRoot`，再 `taskkill /T` 网关的父 cmd，ConsoleAgent（`restart: on-failure`）约 6 秒自动拉起。
+- **封印**：`apps\baoluo-console\gateway` 里没有 `gateway.config.yaml`，所以拷一份到临时目录（放线上配置 + `node_modules` junction），对这份副本封印，再对真实目录校验。
+- 过长的 `-EncodedCommand` 会在 cmd 长度限制处静默失效，改 scp 一个 `.ps1` 过去执行。
+- `DSH_MODEL_DEFAULT_RELEASE` 当时仍是 `prod-cf4fa08e-release`（没跟着改）。
+- 回滚：`switch-repo-root.ps1 -To …20261105-devcf4fa08eddb-release` 后重启；配置备份 `gateway.config.yaml.before-…03519ab7e73-release-20261106-165526`。注意：已经用了 `gpt-image-2.6` / `1K` 的记录在旧 runtime 的 schema 下会失败。
+- 同日事故（上线前）：Console 目录已有 `gpt-image-2.6` / `1K`，旧 runtime 没有，成员报「1 images per run is not available」。原因和处理见 SKILL.md「已知坑」的取值词表一条。
+- 未生效：库存往来核对仍是 admin 默认可见；1688 / 得物桥接补丁未应用。未在线上验证：SKU 按 logo 分款、部分成功展示（需要真实付费出图）。
+
+## 2026-11-06（`cf4fa08eddb`，09:13 启动）
+
+- 产物：runtime `baoluo-dsh-runtime-20261105-devcf4fa08eddb-release`，网关目录沿用 `baoluo-gateway-20261105-workbook`，封印 `21a2b0ad`，分配表修订号 54，正式 release id `prod-cf4fa08e-release`，灰度 `canary-model-storage-cf4fa08e`，备份 `D:\hyk_sort\backups\dsh-release-20261105-cf4fa08e`。
+- 相对 `a32cc312912` 多 9 个提交，没有漏掉的热修。纯代码发布，策略不变；用户同意不新增更新日志条目。
+- 内容：库存往来核对默认挂载（去掉 bundle 里的 `disabled: true`，对成员开放，用户 2026-11-06 决定）、一次最多 10 个库存表、期初库存和单价；违禁检测识别面料页系列名和右下角淡色 AI 标识。新上游或新 key：无；新必填配置：无（`maxWorkbooks` 默认 10）。
+- 分配表迁移用 `prepare-registry` / `switch-registry` 模板（103 条正式 + 1 条灰度，28 个有目录的分配双解析通过，76 个无目录静态保留）。
+- **上线后发现的缺陷（已热修）**：库存核对点开后报「无法完成计算，请重试或刷新页面」（错误码 `unavailable`，只出在客户端：懒加载分片或 Worker 没起来）。原因：构建产出了 `lib/client.worker-script.js`（973 KB，内含读 xlsx 的 Worker），但 `ui-inventory-reconciliation/package.json` 的 `files` 白名单只有 `lib/client.js`，`pnpm pack` 没带上它。热修 = 把候选克隆里的同名文件复制进线上 runtime 对应包的 `lib\`（哈希 `3C604DA9…`），只加一个文件；封印仍通过，租户不用重启就能加载。源码侧修复：`files` 加 `"lib/client.*.js"`，已由 `be0250e4bfa` 合入 main。
+- **新增防线**：`cand-verify.mjs` 第 3b 步扫描所有已装客户端包，`require.async("./client.*.js")` 引用的分片必须存在；`smoke-page` 的库存探针从「成员看不到」改成「成员真实选样例 xlsx 并算出结果卡」（样例 `scripts/verify/inventory-reconciliation.xlsx`）。
+- `smoke-page` 字标探针已修：旧写法比较快照修改时间与后端启动时间，快照是不可变附件，重启后必 FAIL；现改为快照内容必须与配置的标准图字节一致。
+- 探针串扰：违禁检测步骤会在输入框草稿里留下「请检测以下商品是否违规：」，且草稿刷新后还在，后面任何要往输入框放内容的探针都必须先清空草稿。
+- `release-check` 的 seal 检查：这次取到的是默认网关目录，没有再误报；上一次误报是因为灰度租户 `test` 的进程排在前面。
+- 重启后核对：`release-check` PASS（5 个租户后端都在新 runtime）、`smoke-page` PASS、`scan-tenants` 29 个租户 0 FAIL、`smoke-func` 非付费 PASS、付费生图 `gpt-image-2.5` 33 秒出图 PASS。`scan-product-jobs`（发布前后都是 0 个任务）和 `scan-classifier`（近 3 天没有真实样本）没有数据，只能说没有坏信号。库存核对的真实业务数据未验证，只验证了样例表。
+
+## 2026-11-05 商品表格路径（同提交 `a32cc312912`，17:58 启动）
+
+- runtime `baoluo-dsh-runtime-20261105-deva32cc312912-workbook`，网关 `baoluo-gateway-20261105-workbook`，封印 `6d1e15ce`，分配表修订号 53，备份 `D:\hyk_sort\backups\dsh-release-20261105-workbook`，正式 release id `prod-a32cc312-workbook`。
+- 只改配置。两份 overlay 都加了 `masterWorkbookPath`，默认 `D:/hyk_sort/data/product-compliance/名创爆款.xlsx`，`PRODUCT_COMPLIANCE_MASTER_PATH` 仍可覆盖。字标配置保留。
+- 这些配置还没进 `baoluo-console` 源码。灰度租户 `test` 仍走固定策略目录，不读这张表。
+- `smoke-page` 的字标快照检查当时会失败（快照是不可变附件，第一次写入后修改时间不变）；已在 11-06 修。
+
+## 2026-11-05 字标单独上线（同提交 `a32cc312912`，15:16 启动）
+
+- runtime `…-minisologo`，网关 `baoluo-gateway-20261105-minisologo`，封印 `c2f149fe`，分配表修订号 52，备份 `D:\hyk_sort\backups\dsh-release-20261105-minisologo`。
+- 只改配置，两份 overlay 都加了 `logoReferences` 和 `logoPlacements`（两处都挂 `product-compliance` 行，没确认哪份生效），标准图在 `D:\hyk_sort\data\product-compliance\logo-standards\miniso-wordmark.png`，读不到会让整个违禁检测插件激活失败。
+- 做法：复制线上 runtime（去掉 `management\`）+ 新网关目录 + 重新封印 + 新 release 记录的 `policyRoot` 和 7 个补丁目标都改到新目录。灰度租户 `test` 走固定策略目录，不带字标。
+- 探针：`smoke-expect.json` 的 `logoStandards`。
+- 开发侧合成主图实测（真实 `deepseek-flash`）：旧购物袋有字标 5/5、无字标 2/5；移动并放大能准确报出；接近的错红色 2/2；**蓝、黑、洋红 0/6 查不出**，正确 Logo 0/3 误报。线上还没跑过真实商品图的字标检测。主图坐标来自仓库示例，已由用户确认。
+
+## 2026-11-05（`a32cc312912`，runtime `baoluo-dsh-runtime-20261105-deva32cc312912-release`，封印 `6d3dccfc`，分配表修订号 51，14:30 启动）
+
+- 相对 `ddc51111dd3` 多 1035 个提交。新入口：库存往来核对，默认关闭，声明进 `features.yaml`，admin 默认可见；`smoke-page` 已加「成员看不到」和「违禁检测文件夹入口」两项探针。新上游或新 key：无。新必填配置：无；SKU 依赖既有 `angleVision*`，`{{cwd}}` 已退役（租户补丁和角色覆盖扫描为 0）。
+- 未生效：MINISO 字标（当时线上 overlay 没有 `logoReferences` / `logoPlacements`）、1688 / 得物桥接补丁（`dewu-bridge\bridge.py` 仍是 9 月版本）。
+- 未实际验证：SKU 按 logo 分款和部分成功展示（要真实出图）、工作区排序迁移（只有单测）。功能声明已合进 `baoluo-console`（#15）。
+- 来源目录 `baoluo-gateway-20261105-a32cc312912` 含库存核对的功能声明；`features.yaml` 不在封印的 `policyFiles` 范围内，只复制进 runtime 的 `management\`，所以新增功能声明时复制一份网关目录加声明、用它封印即可，线上策略路径不必改。
+
+## 2026-10-21 常规发布（全程约 15 分钟 + 重启）
+
+- 更新日志被测试锁死、已发布条目不能回写、cand-install 的 vitest 坑、别人挂着没重启的发布、防护钩子拦 `dsh-lan` 字样、回滚要分层说清楚：这些教训已提炼进 SKILL.md「常规发布的坑」。
+- 同日 12:42 的「思考强度」网关 + runtime 一起上线；热修 `dcf4f03` 的做法见 SKILL.md「热修发布」。
+
+## 2026-10-20 热修（整品识别）
+
+- 从决定到切换约 12 分钟；三个包装脚本示例在 `scripts/release/examples/`。整品识别问题的完整来龙去脉见 SKILL.md「整品识别（classifier）」。

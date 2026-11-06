@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-grsai-model-status",
   "description": "Scheduled Grsai image-model maintenance announcements and generation admission",
-  "version": "0.2.2-alpha.3",
+  "version": "0.2.2-rc.1",
   "publishConfig": {
     "access": "public"
   },

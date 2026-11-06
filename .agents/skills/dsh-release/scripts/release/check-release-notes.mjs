@@ -8,7 +8,8 @@ import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 
 const NOTES_PATH = 'packages/client/ui-release-notes/src/notes/release-notes.json'
-const BUNDLE_PATH = 'node_modules/@deepseek-ai/dsh-client-ui-release-notes/lib/client.js'
+const BACKLOG_PATH = '.agents/skills/dsh-release/release-notes-backlog.md'
+const BUNDLE_PATH ='node_modules/@deepseek-ai/dsh-client-ui-release-notes/lib/client.js'
 const BUNDLE_MARKER = 'var release_notes_default = '
 const GROUPS = ['features', 'improvements', 'fixes']
 
@@ -118,6 +119,17 @@ function describeChanges(live, current) {
   }
 }
 
+/** Count backlog table rows whose status cell is exactly "待写". A missing file means nothing is deferred. */
+function backlogPending(repo) {
+  let text
+  try {
+    text = readFileSync(join(repo, BACKLOG_PATH), 'utf8')
+  } catch {
+    return 0
+  }
+  return text.split(/\r?\n/).filter(line => /^\|.*\|\s*待写\s*\|\s*$/.test(line)).length
+}
+
 function main() {
   const { repo, live } = parseArgs(process.argv.slice(2))
   const notesPath = join(repo, NOTES_PATH)
@@ -160,6 +172,14 @@ function main() {
   }
   if (newerPending > 1) {
     console.log(`WARN     ${String(newerPending)} pending entries; fold all unreleased changes into one entry before release`)
+  }
+
+  // Informational only: items parked by a deferred release wait here until the next entry is written.
+  const backlog = backlogPending(repo)
+  if (backlog > 0) {
+    console.log(`BACKLOG  ${String(backlog)} deferred item(s) still marked "待写" in ${BACKLOG_PATH}`)
+    if (newerPending > 0) console.log('NOTE     fold the backlog items into the pending entry, then mark them as written')
+    else console.log('NOTE     no pending entry: fold them into the next entry you add, or keep deferring')
   }
 
   console.log(failures === 0 ? 'RESULT: PASS' : `RESULT: FAIL (${String(failures)})`)

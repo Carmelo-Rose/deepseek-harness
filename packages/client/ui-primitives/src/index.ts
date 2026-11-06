@@ -44,12 +44,11 @@ export type {
   ModeChipProps, ModeChipSegmentProps, ModeChipSegmentKind, ModeChipBackProps, ModeChipExitProps,
 } from './ModeChip.tsx'
 export { useAnchoredMaxHeight } from './useAnchoredMaxHeight.ts'
-export { useAnchoredPosition } from './useAnchoredPosition.ts'
-export type { AnchoredPositionOptions } from './useAnchoredPosition.ts'
 export { useDismissOnOutsidePointer } from './useDismissOnOutsidePointer.ts'
 export { useNearViewport } from './useNearViewport.ts'
 export { HoverCard } from './HoverCard.tsx'
 export { HoverCardGroup } from './HoverCardGroup.tsx'
+export { usePointerGrace } from './pointer-grace.ts'
 export { ShortcutKeys } from './ShortcutKeys.tsx'
 export { observeComposition } from './keyboard-composition.ts'
 export { focusWithoutRing, isMobileDevice } from './focus.ts'

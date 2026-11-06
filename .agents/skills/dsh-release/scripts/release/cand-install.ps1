@@ -35,6 +35,10 @@ Step 'assemble package.json + bundle + seeded lock' {
   & "$Work\node_modules\.bin\tsx.cmd" "$tmp\cand-assemble.mjs" $Rel $liveBundle[0].FullName "$LiveRel\package-lock.json" $Work
 }
 
+Step 'pin live vitest via overrides (npm otherwise fails with: null reading children)' {
+  node "$tmp\pin-vitest.cjs" $LiveRel $Rel
+}
+
 Push-Location $Rel
 try {
   Step 'npm install (file: tarballs, third-party pinned by the seeded lock)' {
