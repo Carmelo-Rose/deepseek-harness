@@ -1,9 +1,11 @@
 /**
  * One optional public-IPv4 observation at Host start.
  *
- * It runs only when `PRODUCT_COMPLIANCE_EGRESS_PROBE=1`, at most once per process, and only after
- * the launch `fetch`, the installed dispatcher, and the WeCom route agree. It requests
- * `https://api4.ipify.org/` and never requests `qyapi.weixin.qq.com`.
+ * It runs only when `PRODUCT_COMPLIANCE_EGRESS_PROBE=1`, at most once per process. It requests
+ * `https://api4.ipify.org/` only when the WeCom `fetch` is still the launch `fetch` and the
+ * installed policy gives that URL and `qyapi.weixin.qq.com` the same route. An installed direct
+ * route does not need a proxy dispatcher. No installed policy is not a direct route. It never
+ * requests `qyapi.weixin.qq.com`.
  * @module @deepseek-ai/dsh-product-compliance/egress-probe
  */
 
@@ -14,8 +16,17 @@ import {
   type ProxyRouteDescription,
 } from '@deepseek-ai/dsh-http-proxy'
 
-/** Logged when the probe cannot prove the route. No request is made. */
-export const EGRESS_PROBE_STOP_LINE = '出口诊断：不一致或不确定，已停止，未发请求'
+/** Why the probe stopped before the ipify request. */
+type StopReason = 'fetch-replaced' | 'route-differs' | 'unconfirmed' | 'exception'
+
+/** Written to stderr before any check, once the switch is exactly `1`. */
+const CHECK_LINE = '出口诊断：即将检查'
+
+/** Written to stderr immediately before the one ipify GET. */
+const REQUEST_LINE = '出口诊断：即将请求'
+
+/** Written to stderr when the probe promise rejects. The rejection value is not included. */
+const ERROR_LINE = '出口诊断：异常'
 
 const QYAPI = new URL('https://qyapi.weixin.qq.com/')
 const IPIFY = new URL('https://api4.ipify.org/')
@@ -44,23 +55,39 @@ export interface EgressProbeInput {
   readonly currentFetch: () => typeof fetch
   /** Whether undici's global dispatcher is the object this process installed. */
   readonly dispatcherIsGlobal: () => boolean | Promise<boolean>
-  /** Route of one URL under the installed policy. Must not open a connection. */
-  readonly describe: (url: URL) => ProxyRouteDescription
+  /**
+   * Route of one URL under the installed policy. Must not open a connection.
+   * `installed: true` means a policy is installed. A direct description without it is not a decision.
+   */
+  readonly describe: (url: URL) => ProxyRouteDescription & { readonly installed?: boolean }
 }
 
 let started = false
 
 /**
+ * Write one diagnostic line to stderr before returning.
+ * The line starts with `出口诊断`, then an ISO-8601 time and the process id.
+ * Callers pass a fixed sentence or the structured result. Error text is never appended.
+ * @param body - the line, which already starts with `出口诊断`.
+ */
+function writeStderr(body: string): void {
+  const rest = body.slice('出口诊断'.length)
+  process.stderr.write(`出口诊断 time=${new Date().toISOString()} pid=${String(process.pid)}${rest}\n`)
+}
+
+/**
  * Start the probe when the environment switch is exactly `1`.
  * A second call in the same process does nothing. The returned promise is intentionally not exposed:
- * the caller must not wait on it, and a failure is reported through `log` rather than thrown.
- * @param log - receives the one result line.
+ * the caller must not wait on it. A rejection is written to stderr and not rethrown.
+ * Any other switch value writes nothing.
+ * @param log - receives the one result line for the Cordis logger.
  * @param wecomFetch - the `fetch` binding the WeCom client uses.
  */
 export function probeEgressAtStartup(log: (line: string) => void, wecomFetch: typeof fetch): void {
   if (process.env.PRODUCT_COMPLIANCE_EGRESS_PROBE !== '1') return
   if (started) return
   started = true
+  writeStderr(CHECK_LINE)
   void runEgressProbe({
     log,
     wecomFetch,
@@ -68,46 +95,67 @@ export function probeEgressAtStartup(log: (line: string) => void, wecomFetch: ty
     currentFetch: () => globalThis.fetch,
     dispatcherIsGlobal: installedDispatcherIsGlobal,
     describe: describeInstalledProxyRoute,
+  }).catch((error: unknown) => {
+    void error
+    writeStderr(ERROR_LINE)
   })
+}
+
+function report(input: EgressProbeInput, body: string): void {
+  writeStderr(body)
+  input.log(body)
 }
 
 /**
  * Run the checks and, only when they pass, one ipify GET.
+ * The result line goes to stderr and to `input.log`.
  * @param input - process observations and the fetch the checks cleared.
- * @returns when the one log line has been written.
+ * @returns when the one result line has been written.
  */
 export async function runEgressProbe(input: EgressProbeInput): Promise<void> {
   const opened = await openProbe(input)
   if (opened.kind === 'stop') {
-    input.log(EGRESS_PROBE_STOP_LINE)
+    report(input, opened.line)
     return
   }
   if (input.currentFetch() !== opened.fetch) {
-    input.log(EGRESS_PROBE_STOP_LINE)
+    report(input, stopLine('fetch-replaced'))
     return
   }
   const outcome = await readIp(opened.fetch)
   const changed = confirmChanged(input, opened.hop)
-  input.log(resultLine(opened.hop, outcome, changed))
+  report(input, resultLine(opened.hop, outcome, changed))
+}
+
+function stopLine(reason: StopReason, detail?: string): string {
+  return `出口诊断 outcome=stopped reason=${reason}${detail === undefined ? '' : ` ${detail}`}`
 }
 
 async function openProbe(
   input: EgressProbeInput,
-): Promise<{ readonly kind: 'stop' } | { readonly kind: 'go'; readonly hop: Hop; readonly fetch: typeof fetch }> {
+): Promise<{ readonly kind: 'stop'; readonly line: string } | { readonly kind: 'go'; readonly hop: Hop; readonly fetch: typeof fetch }> {
   try {
-    const dispatcherOk = await input.dispatcherIsGlobal()
     const remembered = input.launchFetch
+    if (remembered === undefined) return { kind: 'stop', line: stopLine('unconfirmed', 'basis=no-launch-fetch') }
     const current = input.currentFetch()
-    const fetchOk = remembered !== undefined && input.wecomFetch === remembered && current === remembered
-    if (!dispatcherOk || !fetchOk) return { kind: 'stop' }
-    const qyapi = hop(input.describe(QYAPI))
-    const ipify = hop(input.describe(IPIFY))
-    if (!sameHop(qyapi, ipify)) return { kind: 'stop' }
-    return { kind: 'go', hop: qyapi, fetch: current }
+    if (input.wecomFetch !== remembered || current !== remembered) return { kind: 'stop', line: stopLine('fetch-replaced') }
+    const qyapi = input.describe(QYAPI)
+    const ipify = input.describe(IPIFY)
+    if (qyapi.installed !== true || ipify.installed !== true) return { kind: 'stop', line: stopLine('unconfirmed', 'basis=no-policy') }
+    const qyapiHop = hop(qyapi)
+    const ipifyHop = hop(ipify)
+    if (!sameHop(qyapiHop, ipifyHop)) {
+      return { kind: 'stop', line: stopLine('route-differs', `qyapi=${summarize(qyapiHop)} ipify=${summarize(ipifyHop)}`) }
+    }
+    if (qyapiHop.kind === 'proxy') {
+      const dispatcherOk = await input.dispatcherIsGlobal()
+      if (!dispatcherOk) return { kind: 'stop', line: stopLine('unconfirmed', 'basis=dispatcher') }
+    }
+    return { kind: 'go', hop: qyapiHop, fetch: current }
   } catch (error: unknown) {
-    // A thrown route or dispatcher check is uncertainty. The caller logs the stop line and does not request.
+    // A thrown fetch, route, or dispatcher check is not a route. The caller logs it without the thrown text.
     void error
-    return { kind: 'stop' }
+    return { kind: 'stop', line: stopLine('exception') }
   }
 }
 
@@ -136,7 +184,8 @@ function summarize(route: Hop): string {
 }
 
 function resultLine(route: Hop, outcome: IpResult, changed: boolean): string {
-  const head = `出口诊断 outcome=${changed ? 'invalid' : outcome.kind} route=${summarize(route)} dispatcher=same fetch=same routeChanged=${changed ? 'yes' : 'no'}`
+  const dispatcher = route.kind === 'direct' ? 'none' : 'same'
+  const head = `出口诊断 outcome=${changed ? 'invalid' : outcome.kind} route=${summarize(route)} dispatcher=${dispatcher} fetch=same routeChanged=${changed ? 'yes' : 'no'}`
   if (changed) return `${head} reason=route-changed`
   if (outcome.kind === 'ok') return `${head} ipv4=${outcome.ipv4}`
   return `${head} reason=${outcome.reason}`
@@ -146,6 +195,7 @@ async function readIp(fetchImpl: typeof fetch): Promise<IpResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => { controller.abort() }, TIMEOUT_MS)
   timer.unref()
+  writeStderr(REQUEST_LINE)
   try {
     const response = await fetchImpl(IPIFY, {
       method: 'GET',

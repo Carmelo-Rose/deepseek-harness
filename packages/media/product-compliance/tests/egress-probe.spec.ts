@@ -4,7 +4,7 @@
  */
 import { describeInstalledProxyRoute, installedDispatcherIsGlobal, launchFetch } from '@deepseek-ai/dsh-http-proxy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { EGRESS_PROBE_STOP_LINE, probeEgressAtStartup, runEgressProbe, type EgressProbeInput } from '../src/egress-probe.ts'
+import { probeEgressAtStartup, runEgressProbe, type EgressProbeInput } from '../src/egress-probe.ts'
 
 vi.mock('@deepseek-ai/dsh-http-proxy', () => ({
   describeInstalledProxyRoute: vi.fn(() => {
@@ -23,9 +23,25 @@ const SECRET_PASSWORD = 's3cret-token'
 const SAMPLE_IP = '203.0.113.8'
 
 let externalCalls = 0
+let stderrText = ''
+
+const STAMP = new RegExp(String.raw`^出口诊断 time=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z pid=${process.pid}(.*)$`)
+
+function stderrBodies(): string[] {
+  return stderrText.split('\n').filter(line => line.startsWith('出口诊断')).map((line) => {
+    const match = STAMP.exec(line)
+    expect(match, line).not.toBeNull()
+    return match?.[1] ?? ''
+  })
+}
 
 beforeEach(() => {
   externalCalls = 0
+  stderrText = ''
+  vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    stderrText += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')
+    return true
+  })
   vi.stubGlobal('fetch', () => {
     externalCalls += 1
     throw new Error('external fetch')
@@ -36,6 +52,7 @@ afterEach(() => {
   try {
     expect(externalCalls).toBe(0)
   } finally {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     vi.useRealTimers()
@@ -59,14 +76,18 @@ function harness(fetchImpl?: typeof fetch): {
     dispatcherIsGlobal: async () => true,
     describe: (url) => {
       described.push(url)
-      return { kind: 'direct' }
+      return installedDirect()
     },
   }
   return { lines, requests, input, described }
 }
 
 function proxy(port = '9') {
-  return { kind: 'proxy' as const, protocol: 'http' as const, host: '127.0.0.1', port, authenticated: true }
+  return { kind: 'proxy' as const, protocol: 'http' as const, host: '127.0.0.1', port, authenticated: true, installed: true }
+}
+
+function installedDirect() {
+  return { kind: 'direct' as const, installed: true }
 }
 
 describe('probeEgressAtStartup', () => {
@@ -76,6 +97,7 @@ describe('probeEgressAtStartup', () => {
     vi.stubEnv('PRODUCT_COMPLIANCE_EGRESS_PROBE', 'true')
     probeEgressAtStartup((line) => { lines.push(line) }, globalThis.fetch)
     expect(lines).toEqual([])
+    expect(stderrText).not.toContain('出口诊断')
     expect(installedDispatcherIsGlobal).not.toHaveBeenCalled()
   })
 
@@ -84,42 +106,126 @@ describe('probeEgressAtStartup', () => {
     const lines: string[] = []
     probeEgressAtStartup((line) => { lines.push(line) }, globalThis.fetch)
     probeEgressAtStartup((line) => { lines.push(line) }, globalThis.fetch)
-    await vi.waitFor(() => { expect(lines).toEqual([EGRESS_PROBE_STOP_LINE]) })
+    await vi.waitFor(() => { expect(lines).toEqual(['出口诊断 outcome=stopped reason=unconfirmed basis=no-launch-fetch']) })
+    expect(stderrBodies()).toEqual(['：即将检查', ' outcome=stopped reason=unconfirmed basis=no-launch-fetch'])
+    expect(stderrText).not.toContain('即将请求')
     expect(describeInstalledProxyRoute).not.toHaveBeenCalled()
     expect(launchFetch).toHaveBeenCalled()
+  })
+
+  it('writes check, request, and the result to stderr in that order', async () => {
+    vi.resetModules()
+    vi.stubEnv('PRODUCT_COMPLIANCE_EGRESS_PROBE', '1')
+    const localFetch = vi.fn<typeof fetch>(async () => new Response(`${SAMPLE_IP}\n`))
+    vi.stubGlobal('fetch', localFetch)
+    const probe = await import('../src/egress-probe.ts')
+    const proxy = await import('@deepseek-ai/dsh-http-proxy')
+    vi.mocked(proxy.launchFetch).mockReturnValue(localFetch)
+    vi.mocked(proxy.installedDispatcherIsGlobal).mockResolvedValue(true)
+    vi.mocked(proxy.describeInstalledProxyRoute).mockReturnValue({ kind: 'direct', installed: true })
+    const lines: string[] = []
+    probe.probeEgressAtStartup((line) => { lines.push(line) }, localFetch)
+    await vi.waitFor(() => { expect(lines).toHaveLength(1) })
+    expect(stderrBodies()).toEqual([
+      '：即将检查',
+      '：即将请求',
+      ` outcome=ok route=direct dispatcher=none fetch=same routeChanged=no ipv4=${SAMPLE_IP}`,
+    ])
+    expect(lines[0]).toBe(`出口诊断 outcome=ok route=direct dispatcher=none fetch=same routeChanged=no ipv4=${SAMPLE_IP}`)
+    expect(localFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes an exception line and does not reject out of the starter', async () => {
+    vi.resetModules()
+    vi.stubEnv('PRODUCT_COMPLIANCE_EGRESS_PROBE', '1')
+    const unhandled: unknown[] = []
+    const onUnhandled = (error: unknown): void => { unhandled.push(error) }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const probe = await import('../src/egress-probe.ts')
+      probe.probeEgressAtStartup(() => {
+        throw new Error(`http://${SECRET_USER}:${SECRET_PASSWORD}@127.0.0.1:9`)
+      }, globalThis.fetch)
+      await vi.waitFor(() => { expect(stderrText).toContain('：异常') })
+      expect(stderrBodies()[0]).toBe('：即将检查')
+      expect(stderrText).not.toContain('即将请求')
+      expect(stderrText).not.toContain(SECRET_USER)
+      expect(stderrText).not.toContain(SECRET_PASSWORD)
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })
 
 describe('runEgressProbe', () => {
-  it('stops before any request when the dispatcher is not the installed object', async () => {
+  it('records one direct address when no proxy dispatcher is stored', async () => {
     const { lines, requests, input, described } = harness()
-    await runEgressProbe({ ...input, dispatcherIsGlobal: () => false })
-    expect(lines).toEqual([EGRESS_PROBE_STOP_LINE])
+    let dispatcherReads = 0
+    await runEgressProbe({
+      ...input,
+      dispatcherIsGlobal: () => {
+        dispatcherReads += 1
+        return false
+      },
+    })
+    expect(lines).toEqual([
+      `出口诊断 outcome=ok route=direct dispatcher=none fetch=same routeChanged=no ipv4=${SAMPLE_IP}`,
+    ])
+    expect(requests).toHaveBeenCalledTimes(1)
+    expect(dispatcherReads).toBe(0)
+    expect(described.map(url => url.href)).toEqual([QYAPI, IPIFY, QYAPI, IPIFY])
+    expect(JSON.stringify(requests.mock.calls)).not.toContain('qyapi')
+  })
+
+  it('stops a proxy route when the installed dispatcher is no longer global', async () => {
+    const { lines, requests, input, described } = harness()
+    await runEgressProbe({
+      ...input,
+      dispatcherIsGlobal: () => false,
+      describe: (url) => {
+        described.push(url)
+        return proxy()
+      },
+    })
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=unconfirmed basis=dispatcher'])
     expect(requests).not.toHaveBeenCalled()
-    expect(described).toEqual([])
+    expect(described.map(url => url.href)).toEqual([QYAPI, IPIFY])
+  })
+
+  it('does not treat a missing policy as direct', async () => {
+    const { lines, requests, input } = harness()
+    await runEgressProbe({
+      ...input,
+      describe: () => ({ kind: 'direct' }),
+    })
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=unconfirmed basis=no-policy'])
+    expect(requests).not.toHaveBeenCalled()
   })
 
   it('stops when launch did not record fetch', async () => {
     const { lines, requests, input, described } = harness()
     await runEgressProbe({ ...input, launchFetch: undefined })
-    expect(lines).toEqual([EGRESS_PROBE_STOP_LINE])
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=unconfirmed basis=no-launch-fetch'])
     expect(requests).not.toHaveBeenCalled()
     expect(described).toEqual([])
   })
 
   it('stops when WeCom fetch is not the launch fetch', async () => {
-    const { lines, requests, input } = harness()
+    const { lines, requests, input, described } = harness()
     const other: typeof fetch = async () => new Response(SAMPLE_IP)
     await runEgressProbe({ ...input, wecomFetch: other })
-    expect(lines).toEqual([EGRESS_PROBE_STOP_LINE])
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=fetch-replaced'])
     expect(requests).not.toHaveBeenCalled()
+    expect(described).toEqual([])
   })
 
   it('stops when the current global fetch is not the launch fetch', async () => {
     const { lines, requests, input } = harness()
     const other: typeof fetch = async () => new Response(SAMPLE_IP)
     await runEgressProbe({ ...input, currentFetch: () => other })
-    expect(lines).toEqual([EGRESS_PROBE_STOP_LINE])
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=fetch-replaced'])
     expect(requests).not.toHaveBeenCalled()
   })
 
@@ -134,7 +240,7 @@ describe('runEgressProbe', () => {
         return reads === 1 ? requests : other
       },
     })
-    expect(lines).toEqual([EGRESS_PROBE_STOP_LINE])
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=fetch-replaced'])
     expect(requests).not.toHaveBeenCalled()
     expect(reads).toBe(2)
   })
@@ -142,16 +248,17 @@ describe('runEgressProbe', () => {
   it('stops when the two targets would use different routes', async () => {
     const mismatches = [
       (url: URL) => url.hostname === 'qyapi.weixin.qq.com' ? proxy('9') : proxy('10'),
-      (url: URL) => url.hostname === 'qyapi.weixin.qq.com' ? proxy('9') : { kind: 'direct' as const },
+      (url: URL) => url.hostname === 'qyapi.weixin.qq.com' ? proxy('9') : installedDirect(),
       (url: URL) => url.hostname === 'qyapi.weixin.qq.com'
-        ? { kind: 'proxy' as const, protocol: 'https' as const, host: 'proxy.example', port: '443', authenticated: false }
+        ? { kind: 'proxy' as const, protocol: 'https' as const, host: 'proxy.example', port: '443', authenticated: false, installed: true }
         : proxy('9'),
       (url: URL) => url.hostname === 'qyapi.weixin.qq.com' ? proxy('9') : { ...proxy('9'), host: '10.0.0.8' },
     ]
     for (const describe of mismatches) {
       const { lines, requests, input, described } = harness()
       await runEgressProbe({ ...input, describe: (url) => { described.push(url); return describe(url) } })
-      expect(lines).toEqual([EGRESS_PROBE_STOP_LINE])
+      expect(lines[0]).toContain('outcome=stopped reason=route-differs')
+      expect(lines[0]).not.toContain('authenticated')
       expect(requests).not.toHaveBeenCalled()
       expect(described.map(url => url.href)).toEqual([QYAPI, IPIFY])
     }
@@ -161,10 +268,22 @@ describe('runEgressProbe', () => {
     const { lines, requests, input } = harness()
     await runEgressProbe({
       ...input,
-      dispatcherIsGlobal: () => { throw new Error(`proxy ${SECRET_USER}:${SECRET_PASSWORD}`) },
-      describe: () => { throw new Error('route') },
+      describe: () => { throw new Error(`route ${SECRET_USER}:${SECRET_PASSWORD}`) },
     })
-    expect(lines).toEqual([EGRESS_PROBE_STOP_LINE])
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=exception'])
+    expect(lines.join('\n')).not.toContain(SECRET_USER)
+    expect(lines.join('\n')).not.toContain(SECRET_PASSWORD)
+    expect(requests).not.toHaveBeenCalled()
+  })
+
+  it('stops when the proxy dispatcher check throws', async () => {
+    const { lines, requests, input } = harness()
+    await runEgressProbe({
+      ...input,
+      dispatcherIsGlobal: () => { throw new Error(`proxy ${SECRET_USER}:${SECRET_PASSWORD}`) },
+      describe: () => proxy(),
+    })
+    expect(lines).toEqual(['出口诊断 outcome=stopped reason=exception'])
     expect(lines.join('\n')).not.toContain(SECRET_USER)
     expect(lines.join('\n')).not.toContain(SECRET_PASSWORD)
     expect(requests).not.toHaveBeenCalled()
@@ -174,7 +293,7 @@ describe('runEgressProbe', () => {
     const { lines, requests, input, described } = harness()
     await runEgressProbe(input)
     expect(lines).toEqual([
-      `出口诊断 outcome=ok route=direct dispatcher=same fetch=same routeChanged=no ipv4=${SAMPLE_IP}`,
+      `出口诊断 outcome=ok route=direct dispatcher=none fetch=same routeChanged=no ipv4=${SAMPLE_IP}`,
     ])
     expect(requests).toHaveBeenCalledTimes(1)
     const [url, init] = requests.mock.calls[0] ?? []
@@ -208,11 +327,11 @@ describe('runEgressProbe', () => {
       ...input,
       describe: () => {
         reads += 1
-        return reads <= 2 ? { kind: 'direct' } : proxy()
+        return reads <= 2 ? installedDirect() : proxy()
       },
     })
     expect(lines).toEqual([
-      '出口诊断 outcome=invalid route=direct dispatcher=same fetch=same routeChanged=yes reason=route-changed',
+      '出口诊断 outcome=invalid route=direct dispatcher=none fetch=same routeChanged=yes reason=route-changed',
     ])
     expect(lines.join('\n')).not.toContain(SAMPLE_IP)
     expect(requests).toHaveBeenCalledTimes(1)
@@ -225,11 +344,11 @@ describe('runEgressProbe', () => {
       ...input,
       describe: () => {
         reads += 1
-        return reads <= 2 ? { kind: 'direct' } : proxy()
+        return reads <= 2 ? installedDirect() : proxy()
       },
     })
     expect(lines).toEqual([
-      '出口诊断 outcome=invalid route=direct dispatcher=same fetch=same routeChanged=yes reason=route-changed',
+      '出口诊断 outcome=invalid route=direct dispatcher=none fetch=same routeChanged=yes reason=route-changed',
     ])
     expect(requests).toHaveBeenCalledTimes(1)
   })
@@ -242,11 +361,11 @@ describe('runEgressProbe', () => {
       describe: () => {
         reads += 1
         if (reads > 2) throw new Error(`later ${SECRET_PASSWORD}`)
-        return { kind: 'direct' }
+        return installedDirect()
       },
     })
     expect(lines).toEqual([
-      '出口诊断 outcome=invalid route=direct dispatcher=same fetch=same routeChanged=yes reason=route-changed',
+      '出口诊断 outcome=invalid route=direct dispatcher=none fetch=same routeChanged=yes reason=route-changed',
     ])
     expect(lines.join('\n')).not.toContain(SAMPLE_IP)
     expect(lines.join('\n')).not.toContain(SECRET_PASSWORD)
@@ -258,7 +377,7 @@ describe('runEgressProbe', () => {
     })
     await runEgressProbe(input)
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=redirect',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=redirect',
     ])
     expect(lines.join('\n')).not.toContain(SECRET_USER)
     expect(lines.join('\n')).not.toContain(SECRET_PASSWORD)
@@ -269,7 +388,7 @@ describe('runEgressProbe', () => {
     const { lines, requests, input } = harness(async () => new Response(SAMPLE_IP, { status: 302 }))
     await runEgressProbe(input)
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=redirect',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=redirect',
     ])
     expect(lines.join('\n')).not.toContain(SAMPLE_IP)
     expect(requests).toHaveBeenCalledTimes(1)
@@ -279,7 +398,7 @@ describe('runEgressProbe', () => {
     const { lines, input } = harness(async () => new Response(SAMPLE_IP, { status: 500 }))
     await runEgressProbe(input)
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=status',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=status',
     ])
     expect(lines.join('\n')).not.toContain(SAMPLE_IP)
   })
@@ -288,7 +407,7 @@ describe('runEgressProbe', () => {
     const { lines, input } = harness(async () => new Response(new Uint8Array(65).fill(0x31)))
     await runEgressProbe(input)
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=too-long',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=too-long',
     ])
   })
 
@@ -309,7 +428,7 @@ describe('runEgressProbe', () => {
     })
     await runEgressProbe(input)
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=too-long',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=too-long',
     ])
   })
 
@@ -319,7 +438,7 @@ describe('runEgressProbe', () => {
       const { lines, input } = harness(async () => new Response(body))
       await runEgressProbe(input)
       expect(lines).toEqual([
-        '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=invalid-ipv4',
+        '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=invalid-ipv4',
       ])
     }
     for (const body of ['0.0.0.0', '255.255.255.255', `  ${SAMPLE_IP}  `]) {
@@ -343,7 +462,7 @@ describe('runEgressProbe', () => {
     await vi.advanceTimersByTimeAsync(TIMEOUT_WAIT)
     await pending
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=timeout',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=timeout',
     ])
     expect(requests).toHaveBeenCalledTimes(1)
   })
@@ -352,7 +471,7 @@ describe('runEgressProbe', () => {
     const { lines, requests, input } = harness(() => { throw SECRET_PASSWORD })
     await runEgressProbe(input)
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=network',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=network',
     ])
     expect(lines.join('\n')).not.toContain(SECRET_PASSWORD)
     expect(requests).toHaveBeenCalledTimes(1)
@@ -366,7 +485,7 @@ describe('runEgressProbe', () => {
     })
     await runEgressProbe(input)
     expect(lines).toEqual([
-      '出口诊断 outcome=failed route=direct dispatcher=same fetch=same routeChanged=no reason=invalid-ipv4',
+      '出口诊断 outcome=failed route=direct dispatcher=none fetch=same routeChanged=no reason=invalid-ipv4',
     ])
     expect(lines.join('\n')).not.toContain(SAMPLE_IP)
   })
