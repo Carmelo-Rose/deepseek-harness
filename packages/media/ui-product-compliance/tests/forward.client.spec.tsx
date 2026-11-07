@@ -28,6 +28,20 @@ function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[Reso
 }
 
 describe('report forward', () => {
+  it('keeps the owner report on the inspection sheet', () => {
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()} prefill={vi.fn(() => 'filled' as const)}
+      useResource={useResource} t={t} />)
+    expect(screen.queryByRole('region', { name: '各商品' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: '各商品' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: '优先处理' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^优先处理/ })).toBeNull()
+    expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
+    expect(screen.getByText('整批共 1 个商品')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '下载 Excel' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '转发' })).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: '问题列表' })).getByText('发现其他品牌信息')).toBeTruthy()
+  })
+
   it('localizes every forward reason', () => {
     expect(forwardFailureText(t, { reason: 'not-configured' })).toContain('尚未配置')
     expect(forwardFailureText(t, { reason: 'missing-userid' })).toContain('UserID')
@@ -46,7 +60,7 @@ describe('report forward', () => {
     expect(forwardFailureText(t, { reason: 'other' })).toBe(t('operationFailed'))
   })
 
-  it('shows the overview and sends only a configured UserID', async () => {
+  it('forwards from the owner report and sends only a configured UserID', async () => {
     const openShared = vi.fn()
     const api = makeApi({
       forwardOptions: vi.fn(async () => ({
@@ -65,13 +79,7 @@ describe('report forward', () => {
     })
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)}
       useResource={useResource} onOpenShared={openShared} t={t} />)
-    const overview = screen.getByRole('region', { name: '各商品' })
-    expect(within(overview).getAllByText('要改').length).toBeGreaterThan(0)
-    expect(within(overview).getAllByText('需确认').length).toBeGreaterThan(0)
-    expect(within(overview).getAllByText('暂无法判定').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('button', { name: '优先处理 1：P1' }))
-    expect(screen.getByRole('button', { name: /发现其他品牌信息/ }).getAttribute('aria-expanded')).toBe('true')
-
+    expect(screen.queryByRole('region', { name: '各商品' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '转发' }))
     expect(await screen.findByText(/还没有成员 UserID/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: '发送' })).toBeTruthy()
@@ -134,6 +142,22 @@ describe('report forward', () => {
     fireEvent.click(screen.getByRole('button', { name: '打开概览' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     view.unmount()
+  })
+
+  it('shows the overview on a shared report and opens the named finding', () => {
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT, shared: true }} api={makeApi()} prefill={vi.fn(() => 'filled' as const)}
+      useResource={useResource} t={t} />)
+    const overview = screen.getByRole('region', { name: '各商品' })
+    expect(within(overview).getAllByText('要改').length).toBeGreaterThan(0)
+    expect(within(overview).getAllByText('需确认').length).toBeGreaterThan(0)
+    expect(within(overview).getAllByText('暂无法判定').length).toBeGreaterThan(0)
+    expect(within(overview).getByRole('heading', { name: '各商品' })).toBeTruthy()
+    expect(within(overview).getByRole('heading', { name: '优先处理' })).toBeTruthy()
+    expect(within(overview).getByText('1/1/2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '优先处理 1：P1' }))
+    expect(screen.getByRole('button', { name: /发现其他品牌信息/ }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '转发' })).toBeTruthy()
   })
 
   it('shows an empty overview when a product has no findings', () => {
