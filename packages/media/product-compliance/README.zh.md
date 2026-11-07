@@ -144,6 +144,7 @@ Host 在创建报告或启动浏览器上下文前规范化每个 `links` 项。
 - 浏览器资料属于租户私有部署数据；不能让多个租户 Host 共用，也不能放进发布目录。
 - 企业微信转发需要服务机设置 `wecomCorpIdEnv` 和 `wecomSecretEnv` 所命名的环境变量。两项都设置后，弹层读取可见部门，不再使用 `wecomRecipients`。修改任一变量后需要重启 Host。单元测试模拟部门读取和 `message/send`，不会联系企业微信。dsh 分享只匹配这台 Host 上已登录的账号，不是公开链接。`shareRecipients` 仍是手工配置的名单。
 - 企业微信测试模式默认关闭。运维把 `PRODUCT_COMPLIANCE_WECOM_DEMO` 设为 `1`，并把 `PRODUCT_COMPLIANCE_WECOM_DEMO_RECIPIENTS` 设为演示用的 `{label,userId}` JSON 数组，然后重启 Host。随附覆盖层把这两个变量读入 `wecomDemo` 和 `wecomDemoRecipients`。示例数组见 [wecom-demo-recipients.example.json](tests/fixtures/wecom-demo-recipients.example.json)。去掉该变量，或把它改成不是 `1` 的值，再重启，即恢复正式企业微信转发。已经在运行的 Host 不会看到事后修改的环境变量。
+- 将 `PRODUCT_COMPLIANCE_EGRESS_PROBE` 设为 `1` 并重启 Host 后，会在代理安装完成后向 `https://api4.ipify.org/` 记录一次公网 IPv4。仅当这次请求与 `qyapi.weixin.qq.com` 使用同一个 dispatcher、同一个 `fetch` 和同一条路由时才会发出；否则只记一行 `出口诊断：不一致或不确定，已停止，未发请求`，不发任何请求。该开关默认关闭，不接受目标地址，也不开放 HTTP 接口。它不请求企业微信。代理安装没有留下 dispatcher 的进程（包括直连策略）会在不发请求的情况下停止。在 `productCompliance` 日志中搜索 `出口诊断`。
 
 <a id="dev-note"></a>
 ### 开发备注

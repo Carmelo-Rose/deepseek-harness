@@ -40,6 +40,12 @@ let inheritedProxyEnv: Readonly<Record<string, string | undefined>> | undefined
 let installed: Dispatcher | undefined
 
 /**
+ * `fetch` at launcher start, before proxy installation and before plugins load.
+ * The first record wins, so a later replacement of `globalThis.fetch` stays comparable.
+ */
+let launchFetchImpl: typeof fetch | undefined
+
+/**
  * How this process must send one request.
  *
  * A caller that branches on the answer needs the transport that answer assumed, or an install or
@@ -85,6 +91,44 @@ export function proxyRouteFor(url: URL): ProxyRoute {
   if (policy === undefined || dispatcher === undefined) return DIRECT_ROUTE
   const proxy = proxyForUrl(policy, url)
   return proxy === undefined ? DIRECT_ROUTE : { proxied: true, proxy, dispatcher }
+}
+
+/**
+ * The dispatcher object the current install stored, if it stored one.
+ * A direct policy does not store a dispatcher, so this stays `undefined` and identity with
+ * `getGlobalDispatcher()` cannot be shown.
+ * @returns that object, or `undefined` when this process has none.
+ */
+export function installedDispatcher(): Dispatcher | undefined {
+  return installed
+}
+
+/**
+ * Whether undici's global dispatcher is the same object {@link installedDispatcher} returns.
+ * @returns false when nothing was stored or a later `setGlobalDispatcher` replaced it.
+ */
+export async function installedDispatcherIsGlobal(): Promise<boolean> {
+  const ours = installed
+  if (ours === undefined) return false
+  const { getGlobalDispatcher } = await import('undici')
+  return getGlobalDispatcher() === ours
+}
+
+/**
+ * Record the `fetch` the process had at launch.
+ * A second call is ignored, so later code cannot move the baseline.
+ * @param fetchImpl - `globalThis.fetch` before proxy installation and before plugins load.
+ */
+export function rememberLaunchFetch(fetchImpl: typeof fetch): void {
+  launchFetchImpl ??= fetchImpl
+}
+
+/**
+ * The `fetch` recorded by {@link rememberLaunchFetch}.
+ * @returns that function, or `undefined` when launch did not record one.
+ */
+export function launchFetch(): typeof fetch | undefined {
+  return launchFetchImpl
 }
 
 /**

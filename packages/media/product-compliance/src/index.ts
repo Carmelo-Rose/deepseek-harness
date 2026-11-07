@@ -35,6 +35,7 @@ import {
   ComplianceDeliveryError, complianceDeliveryDomain, decideReportAccess, deliverWecomReport, loadForwardOptions,
   grantReportShare, listGrantedReports, readGrantedReport, type DeliveryStore,
 } from './delivery.ts'
+import { probeEgressAtStartup } from './egress-probe.ts'
 import { type WecomDirectoryCache } from './wecom.ts'
 import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
 import { PinduoduoCollector } from './pinduoduo.ts'
@@ -260,6 +261,9 @@ export class ProductCompliance extends TypertRemoteService {
       throw new Error('product-compliance: browserProfileDir must be an absolute, tenant-private directory')
     }
     ctx.effect(async () => {
+      // Default off. One public-IPv4 observation after the launcher installed the proxy.
+      // Not awaited: a slow or failed probe must not delay the tunnel or fail Host startup.
+      probeEgressAtStartup((line) => { ctx.logger('productCompliance').info(line) }, fetch)
       this.logoReferences = await loadLogoStandards(this.settings, this.io(), this.lifetime.signal)
       if (this.settings.browserTunnelListenPort !== undefined) {
         this.tunnel = new TaobaoTunnel({

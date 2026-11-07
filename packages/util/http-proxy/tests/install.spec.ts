@@ -7,8 +7,12 @@ import {
   clearedProxyEnv,
   describeInstalledProxyRoute,
   installProxyFromEnvironment,
+  installedDispatcher,
+  installedDispatcherIsGlobal,
+  launchFetch,
   proxyEnvironmentForChild,
   proxyRouteFor,
+  rememberLaunchFetch,
 } from '../src/index.ts'
 import { PROXY_ENV_NAMES } from '../src/policy.ts'
 
@@ -100,9 +104,13 @@ describe('describeInstalledProxyRoute', () => {
   it('reports direct before install and the redacted hop after, without a request', async () => {
     const target = new URL('https://qyapi.weixin.qq.com/cgi-bin/gettoken')
     expect(describeInstalledProxyRoute(target)).toEqual({ kind: 'direct', installed: false })
+    expect(installedDispatcher()).toBeUndefined()
+    await expect(installedDispatcherIsGlobal()).resolves.toBe(false)
     await withCleanProxyEnv(async () => {
       const { dispose } = await install(env({ HTTPS_PROXY: 'http://ops-user:s3cret-token@127.0.0.1:9' }))
       try {
+        expect(installedDispatcher()).toBe(getGlobalDispatcher())
+        await expect(installedDispatcherIsGlobal()).resolves.toBe(true)
         const described = describeInstalledProxyRoute(target)
         expect(described).toEqual({
           kind: 'proxy', protocol: 'http', host: '127.0.0.1', port: '9', authenticated: true, installed: true,
@@ -113,7 +121,20 @@ describe('describeInstalledProxyRoute', () => {
       } finally {
         await dispose()
       }
+      expect(installedDispatcher()).toBeUndefined()
+      await expect(installedDispatcherIsGlobal()).resolves.toBe(false)
     })
+  })
+})
+
+describe('rememberLaunchFetch', () => {
+  it('keeps the first fetch and ignores a later one', () => {
+    const current = globalThis.fetch
+    rememberLaunchFetch(current)
+    rememberLaunchFetch(() => {
+      throw new Error('replacement')
+    })
+    expect(launchFetch()).toBe(current)
   })
 })
 

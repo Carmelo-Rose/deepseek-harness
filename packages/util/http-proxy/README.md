@@ -40,6 +40,8 @@ Plain `fetch()` is proxied, and so is any SDK that reaches `globalThis.fetch` â€
 | A spawn whose environment you build yourself | apply `proxyEnvironmentForChild()` to it (`undefined` means remove) |
 | A harness that must reach its own fixture server | apply `clearedProxyEnv()` to the spawn |
 | The proxy hop for one URL, without a connection or credentials | `describeProxyRoute(policy, url)`, or `describeInstalledProxyRoute(url)` for the policy already installed |
+| Whether this process still uses the dispatcher installed here | `installedDispatcherIsGlobal()` |
+| The `fetch` captured before installation | `launchFetch()`, after the launcher calls `rememberLaunchFetch(fetch)` |
 
 `proxyRouteFor` answers with the transport that answer assumed, not just the answer: its proxied arm carries the dispatcher already routing by this policy. A caller that read the policy and then built its own transport could have an unmount land between the two and send the request somewhere its branch never cleared.
 
@@ -76,7 +78,7 @@ A proxy value the package cannot use â€” a SOCKS or PAC URL, an unparseable stri
 |---|---|
 | `src/policy.ts` | Resolution and bypass matching; a diagnostic names the variable, never its value. Imports no transport, so it stays loadable where undici is absent. |
 | `src/install.ts` | The global dispatcher, the active-policy record, the route, and the child environment. Imports undici dynamically. |
-| `src/index.ts` | The package face: eight functions and three types. |
+| `src/index.ts` | The package face: eleven functions and three types. |
 
 ### Bypass matching
 

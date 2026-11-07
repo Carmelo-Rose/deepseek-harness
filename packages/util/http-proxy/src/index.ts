@@ -10,7 +10,8 @@
  * for a composition to mount, swap, or scope.
  *
  * Callers install the policy, build a dispatcher, ask how to send one request, describe that
- * route without credentials, build a child's environment, or strip the ambient one for a replay.
+ * route without credentials, record the launch `fetch`, ask whether the installed dispatcher is
+ * still the global one, build a child's environment, or strip the ambient one for a replay.
  * @module @deepseek-ai/dsh-http-proxy
  */
 
@@ -19,8 +20,12 @@ export {
   createRouteDispatcher,
   describeInstalledProxyRoute,
   installProxyFromEnvironment,
+  installedDispatcher,
+  installedDispatcherIsGlobal,
+  launchFetch,
   proxyEnvironmentForChild,
   proxyRouteFor,
+  rememberLaunchFetch,
   type DispatcherOptions,
   type ProxyRoute,
 } from './install.ts'
