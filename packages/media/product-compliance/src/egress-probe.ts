@@ -17,6 +17,15 @@ import {
 /** Logged when the probe cannot prove the route. No request is made. */
 export const EGRESS_PROBE_STOP_LINE = '出口诊断：不一致或不确定，已停止，未发请求'
 
+/** Written to stderr before any check, once the switch is exactly `1`. */
+const CHECK_LINE = '出口诊断：即将检查'
+
+/** Written to stderr immediately before the one ipify GET. */
+const REQUEST_LINE = '出口诊断：即将请求'
+
+/** Written to stderr when the probe promise rejects. The rejection value is not included. */
+const ERROR_LINE = '出口诊断：异常'
+
 const QYAPI = new URL('https://qyapi.weixin.qq.com/')
 const IPIFY = new URL('https://api4.ipify.org/')
 const TIMEOUT_MS = 5000
@@ -51,16 +60,29 @@ export interface EgressProbeInput {
 let started = false
 
 /**
+ * Write one diagnostic line to stderr before returning.
+ * The line starts with `出口诊断`, then an ISO-8601 time and the process id.
+ * Callers pass a fixed sentence or the structured result. Error text is never appended.
+ * @param body - the line, which already starts with `出口诊断`.
+ */
+function writeStderr(body: string): void {
+  const rest = body.slice('出口诊断'.length)
+  process.stderr.write(`出口诊断 time=${new Date().toISOString()} pid=${String(process.pid)}${rest}\n`)
+}
+
+/**
  * Start the probe when the environment switch is exactly `1`.
  * A second call in the same process does nothing. The returned promise is intentionally not exposed:
- * the caller must not wait on it, and a failure is reported through `log` rather than thrown.
- * @param log - receives the one result line.
+ * the caller must not wait on it. A rejection is written to stderr and not rethrown.
+ * Any other switch value writes nothing.
+ * @param log - receives the one result line for the Cordis logger.
  * @param wecomFetch - the `fetch` binding the WeCom client uses.
  */
 export function probeEgressAtStartup(log: (line: string) => void, wecomFetch: typeof fetch): void {
   if (process.env.PRODUCT_COMPLIANCE_EGRESS_PROBE !== '1') return
   if (started) return
   started = true
+  writeStderr(CHECK_LINE)
   void runEgressProbe({
     log,
     wecomFetch,
@@ -68,27 +90,36 @@ export function probeEgressAtStartup(log: (line: string) => void, wecomFetch: ty
     currentFetch: () => globalThis.fetch,
     dispatcherIsGlobal: installedDispatcherIsGlobal,
     describe: describeInstalledProxyRoute,
+  }).catch((error: unknown) => {
+    void error
+    writeStderr(ERROR_LINE)
   })
+}
+
+function report(input: EgressProbeInput, body: string): void {
+  writeStderr(body)
+  input.log(body)
 }
 
 /**
  * Run the checks and, only when they pass, one ipify GET.
+ * The result line goes to stderr and to `input.log`.
  * @param input - process observations and the fetch the checks cleared.
- * @returns when the one log line has been written.
+ * @returns when the one result line has been written.
  */
 export async function runEgressProbe(input: EgressProbeInput): Promise<void> {
   const opened = await openProbe(input)
   if (opened.kind === 'stop') {
-    input.log(EGRESS_PROBE_STOP_LINE)
+    report(input, EGRESS_PROBE_STOP_LINE)
     return
   }
   if (input.currentFetch() !== opened.fetch) {
-    input.log(EGRESS_PROBE_STOP_LINE)
+    report(input, EGRESS_PROBE_STOP_LINE)
     return
   }
   const outcome = await readIp(opened.fetch)
   const changed = confirmChanged(input, opened.hop)
-  input.log(resultLine(opened.hop, outcome, changed))
+  report(input, resultLine(opened.hop, outcome, changed))
 }
 
 async function openProbe(
@@ -146,6 +177,7 @@ async function readIp(fetchImpl: typeof fetch): Promise<IpResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => { controller.abort() }, TIMEOUT_MS)
   timer.unref()
+  writeStderr(REQUEST_LINE)
   try {
     const response = await fetchImpl(IPIFY, {
       method: 'GET',

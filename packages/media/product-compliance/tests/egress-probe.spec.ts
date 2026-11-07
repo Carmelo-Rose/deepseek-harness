@@ -23,9 +23,25 @@ const SECRET_PASSWORD = 's3cret-token'
 const SAMPLE_IP = '203.0.113.8'
 
 let externalCalls = 0
+let stderrText = ''
+
+const STAMP = new RegExp(String.raw`^出口诊断 time=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z pid=${process.pid}(.*)$`)
+
+function stderrBodies(): string[] {
+  return stderrText.split('\n').filter(line => line.startsWith('出口诊断')).map((line) => {
+    const match = STAMP.exec(line)
+    expect(match, line).not.toBeNull()
+    return match?.[1] ?? ''
+  })
+}
 
 beforeEach(() => {
   externalCalls = 0
+  stderrText = ''
+  vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    stderrText += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')
+    return true
+  })
   vi.stubGlobal('fetch', () => {
     externalCalls += 1
     throw new Error('external fetch')
@@ -36,6 +52,7 @@ afterEach(() => {
   try {
     expect(externalCalls).toBe(0)
   } finally {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     vi.useRealTimers()
@@ -76,6 +93,7 @@ describe('probeEgressAtStartup', () => {
     vi.stubEnv('PRODUCT_COMPLIANCE_EGRESS_PROBE', 'true')
     probeEgressAtStartup((line) => { lines.push(line) }, globalThis.fetch)
     expect(lines).toEqual([])
+    expect(stderrText).not.toContain('出口诊断')
     expect(installedDispatcherIsGlobal).not.toHaveBeenCalled()
   })
 
@@ -85,8 +103,55 @@ describe('probeEgressAtStartup', () => {
     probeEgressAtStartup((line) => { lines.push(line) }, globalThis.fetch)
     probeEgressAtStartup((line) => { lines.push(line) }, globalThis.fetch)
     await vi.waitFor(() => { expect(lines).toEqual([EGRESS_PROBE_STOP_LINE]) })
+    expect(stderrBodies()).toEqual(['：即将检查', '：不一致或不确定，已停止，未发请求'])
+    expect(stderrText).not.toContain('即将请求')
     expect(describeInstalledProxyRoute).not.toHaveBeenCalled()
     expect(launchFetch).toHaveBeenCalled()
+  })
+
+  it('writes check, request, and the result to stderr in that order', async () => {
+    vi.resetModules()
+    vi.stubEnv('PRODUCT_COMPLIANCE_EGRESS_PROBE', '1')
+    const localFetch = vi.fn<typeof fetch>(async () => new Response(`${SAMPLE_IP}\n`))
+    vi.stubGlobal('fetch', localFetch)
+    const probe = await import('../src/egress-probe.ts')
+    const proxy = await import('@deepseek-ai/dsh-http-proxy')
+    vi.mocked(proxy.launchFetch).mockReturnValue(localFetch)
+    vi.mocked(proxy.installedDispatcherIsGlobal).mockResolvedValue(true)
+    vi.mocked(proxy.describeInstalledProxyRoute).mockReturnValue({ kind: 'direct', installed: true })
+    const lines: string[] = []
+    probe.probeEgressAtStartup((line) => { lines.push(line) }, localFetch)
+    await vi.waitFor(() => { expect(lines).toHaveLength(1) })
+    expect(stderrBodies()).toEqual([
+      '：即将检查',
+      '：即将请求',
+      ` outcome=ok route=direct dispatcher=same fetch=same routeChanged=no ipv4=${SAMPLE_IP}`,
+    ])
+    expect(lines[0]).toBe(`出口诊断 outcome=ok route=direct dispatcher=same fetch=same routeChanged=no ipv4=${SAMPLE_IP}`)
+    expect(localFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes an exception line and does not reject out of the starter', async () => {
+    vi.resetModules()
+    vi.stubEnv('PRODUCT_COMPLIANCE_EGRESS_PROBE', '1')
+    const unhandled: unknown[] = []
+    const onUnhandled = (error: unknown): void => { unhandled.push(error) }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const probe = await import('../src/egress-probe.ts')
+      probe.probeEgressAtStartup(() => {
+        throw new Error(`http://${SECRET_USER}:${SECRET_PASSWORD}@127.0.0.1:9`)
+      }, globalThis.fetch)
+      await vi.waitFor(() => { expect(stderrText).toContain('：异常') })
+      expect(stderrBodies()[0]).toBe('：即将检查')
+      expect(stderrText).not.toContain('即将请求')
+      expect(stderrText).not.toContain(SECRET_USER)
+      expect(stderrText).not.toContain(SECRET_PASSWORD)
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })
 
