@@ -25,6 +25,13 @@ const sendRecord = z.object({
   userId: z.string().min(1),
   sentAt: z.number(),
 }).strict()
+const deliveryRecord = z.object({
+  reportId: z.string().min(1),
+  recipient: z.string().min(1),
+  fromName: z.string().min(1),
+  fromDisplayName: z.string(),
+  receivedAt: z.number(),
+}).strict()
 
 /** Grants and completed WeCom sends. Reports stay in the inspection domain. */
 export const complianceDeliveryDomain = defineDomain({
@@ -33,11 +40,13 @@ export const complianceDeliveryDomain = defineDomain({
   tables: {
     shares: domainTable(shareRecord),
     wecom_sends: domainTable(sendRecord),
+    deliveries: domainTable(deliveryRecord),
   },
 })
 
 type ShareRecord = z.infer<typeof shareRecord>
 type SendRecord = z.infer<typeof sendRecord>
+type DeliveryRecord = z.infer<typeof deliveryRecord>
 
 /** In-memory view of the delivery tables. */
 export interface DeliveryStore {
@@ -46,6 +55,12 @@ export interface DeliveryStore {
   readonly shares: () => Iterable<ShareRecord>
   readonly send: (key: string) => SendRecord | undefined
   readonly putSend: (key: string, value: SendRecord) => Promise<void>
+  /** Gateway copy recorded for this home, keyed by report id. */
+  readonly delivery: (key: string) => DeliveryRecord | undefined
+  /** Record that this home received one report for its gateway login. */
+  readonly putDelivery: (key: string, value: DeliveryRecord) => Promise<void>
+  /** Every report the gateway has copied into this home. */
+  readonly deliveries: () => Iterable<DeliveryRecord>
 }
 
 /** Deployment fields the forward path reads. Credential values are not included. */
@@ -70,6 +85,7 @@ export class ComplianceDeliveryError extends Error {
   /** Stable failure identity. */
   readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
     | 'rate-limited' | 'wecom-rejected' | 'in-progress' | 'not-shared' | 'sign-in-required' | 'unknown-account'
+    | 'gateway-rejected'
   /** WeCom errcode when the API returned one. */
   readonly wecomCode?: number
   /** WeCom errmsg when the API returned one. Credential values are absent. */
@@ -94,8 +110,9 @@ export class ComplianceDeliveryError extends Error {
 
 /**
  * Decide whether the caller may read a report that is not their Session.
- * The owner Session is allowed. Everyone else needs a signed-in account id that matches a grant.
- * @param input - owner, caller, and grants.
+ * A gateway copy is readable only by `deliveredTo`. The owner Session and a DeepSeek account id do not open it.
+ * Every other report allows the owner Session, then a signed-in account id that matches a grant.
+ * @param input - owner, caller, grants, and the gateway copy when this home received one.
  * @returns allow, or the reason to refuse.
  */
 export function decideReportAccess(input: {
@@ -103,7 +120,16 @@ export function decideReportAccess(input: {
   readonly callerSessionId: string
   readonly callerAccountId: string | undefined
   readonly grants: readonly { readonly accountId: string }[]
+  /** Set only when this home received the report from the gateway. */
+  readonly deliveredTo?: string
+  /** `DSH_GATEWAY_USER` for this process. Browser headers are not a source. */
+  readonly gatewayUser?: string
 }): { ok: true } | { ok: false; reason: 'sign-in-required' | 'not-shared' } {
+  if (input.deliveredTo !== undefined) {
+    return input.gatewayUser !== undefined && input.gatewayUser !== '' && input.gatewayUser === input.deliveredTo
+      ? { ok: true }
+      : { ok: false, reason: 'not-shared' }
+  }
   if (input.callerSessionId === input.ownerSessionId) return { ok: true }
   if (input.callerAccountId === undefined || input.callerAccountId === '') return { ok: false, reason: 'sign-in-required' }
   if (input.grants.some(grant => grant.accountId === input.callerAccountId)) return { ok: true }
@@ -116,10 +142,12 @@ export function decideReportAccess(input: {
  * @param settings - deployment recipient lists and credential variable names.
  * @param store - delivery ledger.
  * @param env - process environment.
+ * @param gatewayUser - gateway login for this Host. Absent outside a gateway launch. The share token is not included.
  * @returns options safe to show in the browser.
  */
 export function forwardOptionsFor(
   report: ComplianceReport, settings: DeliverySettings, store: DeliveryStore, env: NodeJS.ProcessEnv,
+  gatewayUser?: string,
 ): ComplianceForwardOptions {
   const wecom = resolveWecomRecipients(settings.wecomRecipients, env).map((recipient) => {
     const sent = store.send(sendKey(report.id, recipient.userId))
@@ -129,18 +157,20 @@ export function forwardOptionsFor(
       ...(sent === undefined ? {} : { sentAt: sent.sentAt }),
     }
   })
-  const share = settings.shareRecipients.map(recipient => ({
+  const login = gatewayLoginOf(gatewayUser)
+  const share = login === undefined ? settings.shareRecipients.map(recipient => ({
     accountId: recipient.accountId, label: recipient.label,
     shared: store.share(shareKey(report.id, recipient.accountId)) !== undefined,
-  }))
+  })) : []
+  const gateway = login === undefined ? {} : { gateway: true as const, gatewayUser: login }
   if (settings.wecomDemo) {
     return {
-      wecomReady: true, wecomDemo: true, share,
+      wecomReady: true, wecomDemo: true, share, ...gateway,
       wecom: settings.wecomDemoRecipients.map(recipient => demoView(recipient)),
     }
   }
   const credentials = readWeComCredentials({ corpIdEnv: settings.wecomCorpIdEnv, secretEnv: settings.wecomSecretEnv }, env)
-  return { wecomReady: credentials !== undefined, wecom, share }
+  return { wecomReady: credentials !== undefined, wecom, share, ...gateway }
 }
 
 /**
@@ -158,8 +188,10 @@ export async function loadForwardOptions(input: {
   readonly fetch: typeof fetch
   readonly now: number
   readonly directory: WecomDirectoryCache
+  /** Gateway login for this Host. Absent outside a gateway launch. */
+  readonly gatewayUser?: string
 }): Promise<ComplianceForwardOptions> {
-  const listed = forwardOptionsFor(input.report, input.settings, input.store, input.env)
+  const listed = forwardOptionsFor(input.report, input.settings, input.store, input.env, input.gatewayUser)
   if (input.settings.wecomDemo) return listed
   const credentials = readWeComCredentials(
     { corpIdEnv: input.settings.wecomCorpIdEnv, secretEnv: input.settings.wecomSecretEnv }, input.env,
@@ -169,9 +201,10 @@ export async function loadForwardOptions(input: {
     ...credentials, departmentName: input.settings.wecomDepartmentName, fetch: input.fetch, now: input.now,
     cache: input.directory,
   })
-  if (!directory.ok) return { wecomReady: false, wecom: [], share: listed.share, wecomBlock: directory.block }
+  const gateway = gatewayFields(listed)
+  if (!directory.ok) return { wecomReady: false, wecom: [], share: listed.share, wecomBlock: directory.block, ...gateway }
   return {
-    wecomReady: true, share: listed.share,
+    wecomReady: true, share: listed.share, ...gateway,
     wecom: directory.members.map((recipient) => {
       const sent = input.store.send(sendKey(input.report.id, recipient.userId))
       return { userId: recipient.userId, label: recipient.label, ready: true, ...(sent === undefined ? {} : { sentAt: sent.sentAt }) }
@@ -284,20 +317,35 @@ export async function grantReportShare(input: {
  */
 export async function listGrantedReports(input: {
   readonly callerAccountId: string | undefined
+  readonly gatewayUser?: string
   readonly store: DeliveryStore
   readonly load: (reportId: ComplianceReportId) => Promise<ComplianceReport | undefined>
 }): Promise<ComplianceSharedListing[]> {
-  if (input.callerAccountId === undefined || input.callerAccountId === '') return []
+  const login = gatewayLoginOf(input.gatewayUser)
+  const accountId = input.callerAccountId?.trim()
+  if ((accountId === undefined || accountId === '') && login === undefined) return []
+  const seen = new Set<string>()
   const listings: ComplianceSharedListing[] = []
-  for (const grant of input.store.shares()) {
-    if (grant.accountId !== input.callerAccountId) continue
-    const report = await input.load(grant.reportId as ComplianceReportId)
-    if (report === undefined) continue
+  const push = async (reportId: string): Promise<void> => {
+    if (seen.has(reportId)) return
+    seen.add(reportId)
+    const report = await input.load(reportId as ComplianceReportId)
+    if (report === undefined) return
     const overview = complianceOverview(report)
     listings.push({
       reportId: report.id, ownerSessionId: report.owner, updatedAt: report.updatedAt,
       fix: overview.fix, confirm: overview.confirm, unchecked: overview.unchecked,
     })
+  }
+  if (accountId !== undefined && accountId !== '') {
+    for (const grant of input.store.shares()) {
+      if (grant.accountId === accountId) await push(grant.reportId)
+    }
+  }
+  if (login !== undefined) {
+    for (const delivery of input.store.deliveries()) {
+      if (delivery.recipient === login) await push(delivery.reportId)
+    }
   }
   return listings
 }
@@ -311,6 +359,7 @@ export function readGrantedReport(input: {
   readonly report: ComplianceReport | undefined
   readonly callerSessionId: SessionId
   readonly callerAccountId: string | undefined
+  readonly gatewayUser?: string
   readonly store: DeliveryStore
 }): Promise<ComplianceReport> {
   const report = input.report
@@ -318,14 +367,29 @@ export function readGrantedReport(input: {
     return Promise.reject(new ComplianceDeliveryError('not-shared', 'Report is not shared with this account'))
   }
   const grants = [...input.store.shares()].filter(grant => grant.reportId === report.id)
+  const delivery = input.store.delivery(report.id)
+  const gatewayUser = gatewayLoginOf(input.gatewayUser)
   const decision = decideReportAccess({
     ownerSessionId: report.owner, callerSessionId: input.callerSessionId,
     callerAccountId: input.callerAccountId, grants,
+    ...(delivery === undefined ? {} : { deliveredTo: delivery.recipient }),
+    ...(delivery !== undefined && gatewayUser !== undefined ? { gatewayUser } : {}),
   })
   if (!decision.ok) {
     return Promise.reject(new ComplianceDeliveryError(decision.reason, 'Report is not shared with this account'))
   }
   return Promise.resolve(report)
+}
+
+function gatewayLoginOf(value: string | undefined): string | undefined {
+  const login = value?.trim()
+  return login === undefined || login === '' ? undefined : login
+}
+
+function gatewayFields(options: ComplianceForwardOptions): Pick<ComplianceForwardOptions, 'gateway' | 'gatewayUser'> {
+  return options.gateway === true && options.gatewayUser !== undefined
+    ? { gateway: true, gatewayUser: options.gatewayUser }
+    : {}
 }
 
 function shareKey(reportId: string, accountId: string): string {

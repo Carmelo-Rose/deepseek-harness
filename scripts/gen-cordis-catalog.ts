@@ -1165,6 +1165,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ComplianceWecomForwardRequest: 'inspection WeCom forward request is owned by packages/media/product-compliance/README.md',
   ComplianceWecomForwardResult: 'inspection WeCom forward acknowledgement is owned by packages/media/product-compliance/README.md',
   ComplianceShareRequest: 'inspection report grant request is owned by packages/media/product-compliance/README.md',
+  ComplianceSharePersonResult: 'inspection gateway share result is owned by packages/media/product-compliance/README.md',
   ComplianceSharedListing: 'inspection shared report listing is owned by packages/media/product-compliance/README.md',
   BeginCommandRequest: 'event-local request contract is owned by packages/client/ui-input-trigger/src/types.ts',
   InsertReferenceRequest: 'event-local request contract is owned by packages/client/ui-input-trigger/src/types.ts',

@@ -53,6 +53,7 @@ describe('report forward', () => {
     expect(forwardFailureText(t, { reason: 'not-shared' })).toContain('没有打开')
     expect(forwardFailureText(t, { reason: 'sign-in-required' })).toContain('登录')
     expect(forwardFailureText(t, { reason: 'unknown-account' })).toContain('不在可转发名单')
+    expect(forwardFailureText(t, { reason: 'gateway-rejected' })).toBe('工作台转发没有送出，请稍后再试')
     expect(forwardFailureText(t, { reason: 'wecom-rejected', wecomCode: 81013, wecomError: 'invaliduser:member-a' })).toContain('可见范围')
     expect(forwardFailureText(t, { reason: 'wecom-rejected', wecomError: 'invaliduser:member-a' })).toContain('可见范围')
     expect(forwardFailureText(t, { reason: 'wecom-rejected', wecomCode: 45009 })).toContain('30')

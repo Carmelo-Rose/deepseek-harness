@@ -2788,10 +2788,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'after WeCom accepts all three messages, or after demo mode simulates that send.',
       },
       {
-        signature: '@Remote(\'shareReport\') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true }>',
-        description: 'Grant a configured dsh account permission to open this report after signing in.',
-        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report and configured account id.' }],
-        returns: 'after the grant is stored. A repeated grant is unchanged.',
+        signature: '@Remote(\'shareReport\') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>',
+        description: 'Grant a configured dsh account, or ask the gateway to copy this one report to the named logins. The caller must already own the report. Gateway mode does not write an account grant.',
+        parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report, and either a configured account id or gateway logins.' }],
+        returns: 'after the grant is stored, or one result per requested login. Gateway error text is omitted.',
       },
       {
         signature: '@Remote(\'sharedReports\') async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }>',
@@ -6805,7 +6805,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceForwardOptions',
-    declaration: 'export interface ComplianceForwardOptions {\n    readonly wecomReady: boolean;\n    readonly wecomDemo?: boolean;\n    readonly wecomBlock?: \'forbidden\' | \'untrusted-ip\' | \'network\' | \'unavailable\';\n    readonly wecom: readonly ComplianceWecomRecipientView[];\n    readonly share: readonly ComplianceShareRecipientView[];\n}',
+    declaration: 'export interface ComplianceForwardOptions {\n    readonly wecomReady: boolean;\n    readonly wecomDemo?: boolean;\n    readonly wecomBlock?: \'forbidden\' | \'untrusted-ip\' | \'network\' | \'unavailable\';\n    readonly wecom: readonly ComplianceWecomRecipientView[];\n    readonly share: readonly ComplianceShareRecipientView[];\n    readonly gateway?: true;\n    readonly gatewayUser?: string;\n}',
   },
   {
     name: 'ComplianceGrouping',
@@ -6872,12 +6872,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ComplianceSharedListing {\n    readonly reportId: ComplianceReportId;\n    readonly ownerSessionId: SessionId;\n    readonly updatedAt: number;\n    readonly fix: number;\n    readonly confirm: number;\n    readonly unchecked: number;\n}',
   },
   {
+    name: 'ComplianceSharePersonResult',
+    declaration: 'export interface ComplianceSharePersonResult {\n    readonly name: string;\n    readonly ok: boolean;\n}',
+  },
+  {
     name: 'ComplianceShareRecipientView',
     declaration: 'export interface ComplianceShareRecipientView {\n    readonly accountId: string;\n    readonly label: string;\n    readonly shared: boolean;\n}',
   },
   {
     name: 'ComplianceShareRequest',
-    declaration: 'export interface ComplianceShareRequest extends ComplianceReportRequest {\n    readonly accountId: string;\n}',
+    declaration: 'export type ComplianceShareRequest = ComplianceReportRequest & ({\n    readonly accountId: string;\n} | {\n    readonly recipients: readonly string[];\n});',
   },
   {
     name: 'ComplianceSource',

@@ -10,6 +10,14 @@ import css from './compliance.module.css'
 type Copy = PropsLocale<'productCompliance'>
 type Channel = 'wecom' | 'share'
 interface Notice { readonly text: string; readonly error: boolean }
+interface SharePerson { readonly accountId: string; readonly label: string }
+type DirectoryState =
+  | { readonly status: 'idle' | 'loading' | 'failed' }
+  | { readonly status: 'ready'; readonly people: readonly SharePerson[] }
+
+/** Document-relative directory, same as `__gw/whoami`. The gateway authenticates the cookie. */
+const DIRECTORY_PATH = '__gw/directory'
+const LOGIN_NAME = /^[^\s\p{C}]{1,128}$/u
 
 /**
  * Choose recipients on one channel and send only that channel's selection.
@@ -34,6 +42,8 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
   const [repeatWecom, setRepeatWecom] = useState<ReadonlySet<string>>(new Set())
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState<Notice | undefined>()
+  const [directory, setDirectory] = useState<DirectoryState>({ status: 'idle' })
+  const [results, setResults] = useState<readonly { readonly name: string; readonly ok: boolean }[] | undefined>()
   useEffect(() => {
     const controller = new AbortController()
     void api.forwardOptions(sessionId, { reportId }, controller.signal).then(setOptions, () => {
@@ -42,26 +52,50 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
     })
     return () => { controller.abort() }
   }, [api, reportId, sessionId, t])
+  useEffect(() => {
+    if (options?.gateway !== true) return undefined
+    if (options.gatewayUser === undefined || options.gatewayUser === '') {
+      setDirectory({ status: 'failed' })
+      return undefined
+    }
+    const controller = new AbortController()
+    const self = options.gatewayUser
+    setDirectory({ status: 'loading' })
+    void loadDirectory(self, controller.signal).then((people) => {
+      if (!controller.signal.aborted) setDirectory({ status: 'ready', people })
+    }, () => {
+      if (!controller.signal.aborted) setDirectory({ status: 'failed' })
+    })
+    return () => { controller.abort() }
+  }, [options])
 
   const query = queries[channel].trim().toLocaleLowerCase()
   const wecomOpen = options !== undefined && (options.wecomReady || options.wecomDemo === true)
   const wecomListed = wecomOpen ? options.wecom : []
-  const shareListed = options?.share ?? []
+  const gatewayShare = options?.gateway === true
+  const shareListed: readonly SharePerson[] = gatewayShare
+    ? (directory.status === 'ready' ? directory.people : [])
+    : (options?.share ?? [])
   const listed = channel === 'wecom' ? wecomListed : shareListed
   const visibleWecom = query === '' ? wecomListed : wecomListed.filter(person => person.label.toLocaleLowerCase().includes(query))
-  const visibleShare = query === '' ? shareListed : shareListed.filter(person => person.label.toLocaleLowerCase().includes(query))
+  const visibleShare = shareListed.filter(person => matchesShare(person, query, gatewayShare))
   const visibleCount = channel === 'wecom' ? visibleWecom.length : visibleShare.length
   const selectedIds = channel === 'wecom'
     ? wecomListed.filter(person => person.ready && wecomIds.has(person.userId)).map(person => person.userId)
     : shareListed.filter(person => shareIds.has(person.accountId)).map(person => person.accountId)
   const directoryBlock = channel === 'wecom' && options?.wecomBlock !== undefined ? wecomBlockCopy(options.wecomBlock, t) : undefined
+  const shareDirectoryFailed = channel === 'share' && gatewayShare && directory.status === 'failed'
+  const shareDirectoryLoading = channel === 'share' && gatewayShare && directory.status === 'loading'
   const blocked = options === undefined ? undefined
     : directoryBlock !== undefined ? directoryBlock
       : channel === 'wecom' && !wecomOpen ? t('forward.wecomUnavailable')
-        : listed.length === 0 ? t('forward.noRecipients')
-          : undefined
-  const unmatched = options !== undefined && blocked === undefined && visibleCount === 0
+        : shareDirectoryFailed ? t('forward.directoryFailed')
+          : shareDirectoryLoading ? undefined
+            : listed.length === 0 ? t('forward.noRecipients')
+              : undefined
+  const unmatched = options !== undefined && blocked === undefined && !shareDirectoryLoading && visibleCount === 0
   const sendDisabled = sending || options === undefined || blocked !== undefined || selectedIds.length === 0
+    || (channel === 'share' && gatewayShare && directory.status !== 'ready')
 
   const send = (): void => {
     /* v8 ignore next -- Send stays disabled until options load and a recipient is checked. */
@@ -70,11 +104,13 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
     const ids = selectedIds
     setSending(true)
     setNotice(undefined)
+    setResults(undefined)
     const repeats = new Set(repeatWecom)
     void (async () => {
       let hard: string | undefined
       let repeatMessage: string | undefined
       let simulated = false
+      let partial = false
       if (sentChannel === 'wecom') {
         for (const userId of ids) {
           try {
@@ -93,6 +129,17 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
           }
         }
         setRepeatWecom(repeats)
+      } else if (options.gateway === true) {
+        try {
+          const result = await api.shareReport(sessionId, { reportId, recipients: ids })
+          if (result.results === undefined) hard = t('forward.gatewayRejected')
+          else {
+            partial = result.results.some(item => !item.ok)
+            setResults(result.results)
+          }
+        } catch (error: unknown) {
+          hard = error instanceof ComplianceForwardError ? error.message : t('operationFailed')
+        }
       } else {
         for (const accountId of ids) {
           try {
@@ -103,6 +150,7 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
         }
       }
       const failure = hard ?? repeatMessage
+      if (failure === undefined && partial) return
       setNotice(failure === undefined
         ? { text: t(simulated ? 'forward.demoSent' : sentChannel === 'wecom' ? 'forward.sent' : 'forward.shared'), error: false }
         : { text: failure, error: true })
@@ -120,6 +168,7 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
         ]} />
       <div id={`product-compliance-forward-${channel}-panel`} className={css.forwardPanel} role="tabpanel" aria-labelledby={`product-compliance-forward-${channel}`}>
         {options === undefined && notice === undefined && <p className={css.forwardEmpty} role="status">{t('loading')}</p>}
+        {shareDirectoryLoading && <p className={css.forwardEmpty} role="status">{t('loading')}</p>}
         {options !== undefined && <div className={css.forwardSearch}>
           <Input className={css.forwardSearchField} icon={<IconSearchOutlineRegular size={16} />} value={queries[channel]}
             placeholder={t('forward.search')} aria-label={t('forward.search')}
@@ -150,6 +199,9 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
           </li>)}
         </ul>}
       </div>
+      {results !== undefined && <ul className={css.forwardResults} role={results.some(result => !result.ok) ? 'alert' : 'status'}>
+        {results.map(result => <li key={result.name}>{t(result.ok ? 'forward.gatewayReceived' : 'forward.gatewayMissed', { name: result.name })}</li>)}
+      </ul>}
       {notice !== undefined && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? css.notice : css.hint}>{notice.text}</p>}
       <Button variant="primary" className={css.forwardSend} disabled={sendDisabled} onClick={send}>
         {selectedIds.length === 0 ? t('forward.send') : t('forward.sendCount', { count: selectedIds.length })}
@@ -175,6 +227,45 @@ function assertNever(value: never): never {
   throw new Error(`Unexpected WeCom directory result: ${String(value)}`)
 }
 /* v8 ignore stop */
+
+/** Keep a share row when the query is empty, or when the visible label matches. Gateway search also matches the login name. */
+function matchesShare(person: SharePerson, query: string, gateway: boolean): boolean {
+  if (query === '') return true
+  if (person.label.toLocaleLowerCase().includes(query)) return true
+  return gateway && person.accountId.toLocaleLowerCase().includes(query)
+}
+
+/**
+ * Read the gateway directory and drop the current login.
+ * A failed response or a body that is not the directory fails the whole list.
+ * @param self - `DSH_GATEWAY_USER` published by the server.
+ * @param signal - cancelled when the dialog closes or the options change.
+ * @returns login names and display labels. Extra directory fields are ignored.
+ */
+async function loadDirectory(self: string, signal: AbortSignal): Promise<readonly SharePerson[]> {
+  const response = await fetch(DIRECTORY_PATH, { credentials: 'same-origin', cache: 'no-store', signal })
+  if (!response.ok || !(response.headers.get('content-type') ?? '').includes('application/json')) {
+    throw new Error('directory unavailable')
+  }
+  const body: unknown = await response.json()
+  const people = directoryPeople(body, self)
+  if (people === undefined) throw new Error('directory unavailable')
+  return people
+}
+
+function directoryPeople(body: unknown, self: string): SharePerson[] | undefined {
+  if (typeof body !== 'object' || body === null || !('users' in body) || !Array.isArray(body.users)) return undefined
+  const people: SharePerson[] = []
+  for (const entry of body.users) {
+    if (typeof entry !== 'object' || entry === null || !('name' in entry) || typeof entry.name !== 'string') return undefined
+    if (!LOGIN_NAME.test(entry.name)) return undefined
+    if ('displayName' in entry && entry.displayName !== undefined && typeof entry.displayName !== 'string') return undefined
+    const display = 'displayName' in entry && typeof entry.displayName === 'string' ? entry.displayName.trim() : ''
+    if (entry.name === self) continue
+    people.push({ accountId: entry.name, label: display === '' ? entry.name : display })
+  }
+  return people
+}
 
 /** Copy a selection set with one id added or removed. */
 function toggleId(ids: ReadonlySet<string>, id: string, checked: boolean): ReadonlySet<string> {

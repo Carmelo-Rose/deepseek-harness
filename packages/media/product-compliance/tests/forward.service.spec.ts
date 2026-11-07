@@ -1,5 +1,5 @@
 /** Forwarding a saved report uses the Host account and records WeCom only after acceptance. */
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -282,6 +282,153 @@ describe('product compliance forward', () => {
     expect(fetchImpl).not.toHaveBeenCalled()
     expect(callsToWecom(fetchImpl)).toBe(0)
   })
+
+  it('keeps configured accounts when the Host has no gateway login', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-share-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    const ctx = await bootCompliance(root, { shareRecipients: [{ accountId: 'acct-1', label: '测试账号' }] })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const owner = await agent(ctx, 'owner')
+    const reportId = randomUUID() as ComplianceReportId
+    await saveReport(ctx, reportId, owner.session.id)
+    const options = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(options.gateway).toBeUndefined()
+    expect(options.share).toEqual([{ accountId: 'acct-1', label: '测试账号', shared: false }])
+    const refused = await ctx.productCompliance.shareReport(owner, { reportId, recipients: ['bob'] })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(refused)).toBe('gateway-rejected')
+    await expect(ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })).resolves.toEqual({ shared: true })
+  })
+
+  it('sends one owned report with the server token and refuses a report the caller does not own', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-gateway-send-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', 'share-token-value')
+    vi.stubEnv('DSH_GATEWAY_INTERNAL_URL', 'http://127.0.0.1:9')
+    const ctx = await bootCompliance(root, { shareRecipients: [{ accountId: 'acct-1', label: '测试账号' }] })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const owner = await agent(ctx, 'owner')
+    const reader = await agent(ctx, 'reader')
+    const reportId = randomUUID() as ComplianceReportId
+    const otherId = randomUUID() as ComplianceReportId
+    await saveReport(ctx, reportId, owner.session.id, '渔夫帽')
+    await saveReport(ctx, otherId, owner.session.id, '另一份')
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
+    const fetchImpl = vi.fn<typeof fetch>(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as { recipients: string[]; report: { id: string; payload: { id: string } } }
+      expect(body.recipients).toEqual(['bob', 'cara'])
+      expect(body.report.id).toBe(reportId)
+      expect(body.report.payload.id).toBe(reportId)
+      expect(JSON.stringify(body)).not.toContain(otherId)
+      expect(init?.headers).toMatchObject({ authorization: 'Bearer share-token-value' })
+      return Response.json({ results: [{ name: 'bob', ok: true }, { name: 'cara', ok: false, error: 'hidden' }] })
+    })
+    vi.stubGlobal('fetch', fetchImpl)
+    const denied = await ctx.productCompliance.shareReport(reader, { reportId, recipients: ['bob'] })
+      .then(() => undefined, (error: unknown) => error)
+    expect(denied).toBeInstanceOf(RemoteError)
+    if (!(denied instanceof RemoteError)) throw denied
+    expect(denied.code).toBe('gateway/bad-request')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    const options = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(options.gateway).toBe(true)
+    expect(options.gatewayUser).toBe('alice')
+    expect(options.share).toEqual([])
+    expect(JSON.stringify(options)).not.toContain('share-token-value')
+    await expect(ctx.productCompliance.shareReport(owner, { reportId, recipients: ['bob', 'cara', 'alice'] })).resolves.toEqual({
+      shared: true, results: [{ name: 'bob', ok: true }, { name: 'cara', ok: false }, { name: 'alice', ok: false }],
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const accountGrant = await ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(accountGrant)).toBe('gateway-rejected')
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    vi.stubEnv('DSH_GATEWAY_INTERNAL_URL', 'http://example.com/gw')
+    const missingTarget = await ctx.productCompliance.shareReport(owner, { reportId, recipients: ['bob'] })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(missingTarget)).toBe('gateway-rejected')
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    vi.stubEnv('DSH_GATEWAY_INTERNAL_URL', 'http://127.0.0.1:9')
+    fetchImpl.mockResolvedValueOnce(new Response('no', { status: 502 }))
+    const rejected = await ctx.productCompliance.shareReport(owner, { reportId, recipients: ['bob'] })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(rejected)).toBe('gateway-rejected')
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('share-token-value')
+    expect(JSON.stringify(rejected)).not.toContain('share-token-value')
+  })
+
+  it('stores a delivered report for the gateway login and refuses every other login', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-gateway-receive-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', 'share-token-value')
+    const ctx = await bootCompliance(root, {}, { web: true })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const port = ctx.webServer.port
+    if (port === undefined) throw new Error('expected the share route to listen')
+    const base = `http://127.0.0.1:${String(port)}/__share/internal/deliveries`
+    const owner = await agent(ctx, 'owner')
+    const reader = await agent(ctx, 'reader')
+    const reportId = randomUUID() as ComplianceReportId
+    const otherId = randomUUID() as ComplianceReportId
+    const conflictId = randomUUID() as ComplianceReportId
+    await saveReport(ctx, otherId, owner.session.id, '未转发')
+    await saveReport(ctx, conflictId, owner.session.id, '本地')
+    const before = await treeText(join(root, 'sessions'))
+    const headers = { 'content-type': 'application/json', authorization: 'Bearer share-token-value', 'x-dsh-user': 'mallory' }
+    expect((await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401)
+    vi.stubEnv('DSH_GATEWAY_USER', '')
+    expect((await fetch(base, { method: 'POST', headers, body: '{}' })).status).toBe(404)
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    expect((await fetch(base, {
+      method: 'POST', headers, body: JSON.stringify({
+        from: { name: 'sender', displayName: '发送人' },
+        report: { id: conflictId, title: '本地', payload: reportBody(conflictId, owner.session.id, '本地') },
+      }),
+    })).status).toBe(409)
+    const delivered = await fetch(base, {
+      method: 'POST', headers, body: JSON.stringify({
+        from: { name: 'sender', displayName: '发送人' },
+        report: { id: reportId, title: '渔夫帽', payload: reportBody(reportId, reader.session.id, '渔夫帽') },
+      }),
+    })
+    expect(delivered.status).toBe(200)
+    expect(await delivered.json()).toEqual({ ok: true })
+    expect(await treeText(join(root, 'sessions'))).toBe(before)
+    const duplicate = await fetch(base, {
+      method: 'POST', headers, body: JSON.stringify({
+        from: { name: 'sender', displayName: '发送人' },
+        report: { id: reportId, title: '渔夫帽', payload: reportBody(reportId, reader.session.id, '渔夫帽') },
+      }),
+    })
+    expect(duplicate.status).toBe(200)
+    expect(await duplicate.json()).toEqual({ ok: true, duplicate: true })
+    const stored = JSON.parse(await readFile(join(root, 'storage', 'product_compliance_delivery.json'), 'utf8')) as {
+      tables: { deliveries: Record<string, { recipient: string; fromName: string }> }
+    }
+    expect(stored.tables.deliveries[reportId]).toMatchObject({ recipient: 'alice', fromName: 'sender' })
+    await expect(ctx.productCompliance.list(reader, {})).resolves.toEqual([])
+    await expect(ctx.productCompliance.sharedReport(reader, { reportId })).resolves.toMatchObject({ id: reportId })
+    await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toMatchObject({ reports: [{ reportId }] })
+    await expect(ctx.productCompliance.asset(reader, { reportId, assetId: 'missing' as ComplianceAssetId }, AbortSignal.timeout(5_000)))
+      .rejects.toThrow('Evidence file is unavailable')
+    const forwardedAgain = await ctx.productCompliance.shareReport(reader, { reportId, recipients: ['bob'] })
+      .then(() => undefined, (error: unknown) => error)
+    expect(forwardedAgain).toBeInstanceOf(RemoteError)
+    if (!(forwardedAgain instanceof RemoteError)) throw forwardedAgain
+    expect(forwardedAgain.code).toBe('gateway/bad-request')
+    new FixtureAccount(ctx)
+    vi.stubEnv('DSH_GATEWAY_USER', 'mallory')
+    const otherLogin = await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(otherLogin)).toBe('not-shared')
+    await expect(ctx.productCompliance.exportReport(reader, { reportId })).rejects.toThrow('unavailable in this Session')
+    await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toEqual({ reports: [] })
+    const unforwarded = await ctx.productCompliance.sharedReport(reader, { reportId: otherId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(unforwarded)).toBe('not-shared')
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    await expect(ctx.productCompliance.sharedReport(reader, { reportId })).resolves.toMatchObject({ id: reportId })
+  })
 })
 
 /** Count fetch calls whose URL would reach WeCom. The demo spy should stay at zero. */
@@ -291,4 +438,33 @@ function callsToWecom(fetchImpl: ReturnType<typeof vi.fn>): number {
 
 async function agent(ctx: Context, name: string) {
   return (await ctx.agents.create({ sessionId: SessionId(name), agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
+}
+
+function reportBody(id: ComplianceReportId, owner: ComplianceReport['owner'], name = ''): ComplianceReport {
+  return {
+    version: 1, id, owner, createdAt: 1, updatedAt: 2, rulesVersion: RULES_VERSION,
+    model: 'test', state: 'completed',
+    products: name === '' ? [] : [{
+      id: 'product-1' as ComplianceReport['products'][number]['id'], name, state: 'completed', assets: [], coverage: [], findings: [],
+    }],
+  }
+}
+
+async function saveReport(ctx: Context, id: ComplianceReportId, owner: ComplianceReport['owner'], name = ''): Promise<void> {
+  const domain = await ctx.storageDomain.open(complianceDomain)
+  await domain.table('reports').put(id, reportBody(id, owner, name))
+  await domain.close()
+}
+
+async function treeText(dir: string): Promise<string> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return []
+    throw error
+  })
+  const parts: Buffer[] = []
+  for (const entry of [...entries].sort((left, right) => left.name.localeCompare(right.name))) {
+    const path = join(dir, entry.name)
+    parts.push(entry.isDirectory() ? Buffer.from(await treeText(path)) : await readFile(path))
+  }
+  return Buffer.concat(parts).toString('utf8')
 }

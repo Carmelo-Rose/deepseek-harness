@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The forward dialog keeps each channel's checks and sends only the open channel. */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,10 @@ import { ForwardDialog } from '../src/client/ForwardDialog.tsx'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
 import { REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 
-afterEach(() => { cleanup() })
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const ready: ComplianceForwardOptions = {
   wecomReady: true,
@@ -250,5 +253,196 @@ describe('forward dialog', () => {
     expect(await within(view).findByText('测试模式：已模拟发送，未请求企业微信')).toBeTruthy()
     expect(within(view).queryByText('已通过企业微信发送')).toBeNull()
     expect(api.forwardWecom).toHaveBeenCalledWith(SESSION, { reportId: REPORT, userId: 'demo-member-a' })
+  })
+
+  it('keeps the configured workbench list when the Host is not a gateway', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    dialog()
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(within(view).getByRole('checkbox', { name: '林四' })).toBeTruthy()
+    fireEvent.change(within(view).getByRole('textbox', { name: '搜索接收人' }), { target: { value: 'acct-4' } })
+    expect(within(view).getByText('没有找到匹配的接收人')).toBeTruthy()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('reads the gateway directory, drops the current login, and sends one report', async () => {
+    const token = 'share-token-value'
+    let release: (response: Response) => void = () => {}
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+      expect(String(input)).toBe('__gw/directory')
+      return new Promise<Response>((resolve) => { release = resolve })
+    })
+    const shareReport = vi.fn(async () => ({
+      shared: true as const,
+      results: [{ name: 'bob', ok: true }, { name: 'cara', ok: false }],
+    }))
+    const options: ComplianceForwardOptions = {
+      wecomReady: false, wecom: [], gateway: true as const, gatewayUser: 'alice',
+      share: [{ accountId: 'acct-1', label: '配置账号', shared: false }],
+    }
+    const api = makeApi({ forwardOptions: vi.fn(async () => options), shareReport })
+    dialog(api)
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(await within(view).findByText('正在读取')).toBeTruthy()
+    expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
+    release(Response.json({ users: [
+      { name: 'alice', displayName: '自己' },
+      { name: 'bob', displayName: '鲍勃' },
+      { name: 'cara', displayName: '' },
+      { name: 'erin' },
+      { name: 'dana', displayName: '达娜', email: 'd@example.com' },
+    ] }))
+    expect(await within(view).findByRole('checkbox', { name: '鲍勃' })).toBeTruthy()
+    expect(within(view).queryByRole('checkbox', { name: '自己' })).toBeNull()
+    expect(within(view).queryByRole('checkbox', { name: '配置账号' })).toBeNull()
+    expect(within(view).queryByText('d@example.com')).toBeNull()
+    expect(within(view).getByRole<HTMLInputElement>('checkbox', { name: '鲍勃' }).checked).toBe(false)
+    expect(within(view).getByRole('checkbox', { name: 'cara' })).toBeTruthy()
+    expect(within(view).getByRole('list').className).toContain(css.forwardPeople)
+    expect(view.innerHTML).not.toContain(token)
+    expect(JSON.stringify(options)).not.toContain(token)
+    fireEvent.change(within(view).getByRole('textbox', { name: '搜索接收人' }), { target: { value: 'bob' } })
+    expect(within(view).getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.click(within(view).getByRole('checkbox', { name: '鲍勃' }))
+    fireEvent.click(within(view).getByRole('button', { name: '清除搜索' }))
+    fireEvent.click(within(view).getByRole('checkbox', { name: 'cara' }))
+    fireEvent.click(within(view).getByRole('button', { name: '发送（2）' }))
+    expect(await within(view).findByText('bob 已收到这份报告')).toBeTruthy()
+    expect(within(view).getByText('cara 没有收到这份报告')).toBeTruthy()
+    expect(within(view).queryByText('已分享')).toBeNull()
+    expect(shareReport).toHaveBeenCalledTimes(1)
+    expect(shareReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT, recipients: ['bob', 'cara'] })
+    expect(JSON.stringify(shareReport.mock.calls)).not.toContain(token)
+    expect(within(view).getByRole('checkbox', { name: 'erin' })).toBeTruthy()
+  })
+
+  it('shows each successful gateway delivery and a refusal when the send does not return results', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ users: [{ name: 'bob', displayName: '鲍勃' }] }))
+    const sent = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+      shareReport: vi.fn(async () => ({ shared: true as const, results: [{ name: 'bob', ok: true }] })),
+    })
+    dialog(sent)
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    fireEvent.click(await within(view).findByRole('checkbox', { name: '鲍勃' }))
+    fireEvent.click(within(view).getByRole('button', { name: '发送（1）' }))
+    expect(await within(view).findByText('bob 已收到这份报告')).toBeTruthy()
+    expect(within(view).getByText('已分享')).toBeTruthy()
+    cleanup()
+    const missing = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+      shareReport: vi.fn(async () => ({ shared: true as const })),
+    })
+    dialog(missing)
+    const refused = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(refused).getByRole('tab', { name: '工作台内转发' }))
+    fireEvent.click(await within(refused).findByRole('checkbox', { name: '鲍勃' }))
+    fireEvent.click(within(refused).getByRole('button', { name: '发送（1）' }))
+    expect(await within(refused).findByText('工作台转发没有送出，请稍后再试')).toBeTruthy()
+    cleanup()
+    const failed = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+      shareReport: vi.fn(async () => { throw new ComplianceForwardError('工作台转发没有送出，请稍后再试', 'gateway-rejected') }),
+    })
+    dialog(failed)
+    const broken = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(broken).getByRole('tab', { name: '工作台内转发' }))
+    fireEvent.click(await within(broken).findByRole('checkbox', { name: '鲍勃' }))
+    fireEvent.click(within(broken).getByRole('button', { name: '发送（1）' }))
+    expect(await within(broken).findByText('工作台转发没有送出，请稍后再试')).toBeTruthy()
+    cleanup()
+    const offline = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+      shareReport: vi.fn(async () => { throw new Error('offline') }),
+    })
+    dialog(offline)
+    const dropped = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(dropped).getByRole('tab', { name: '工作台内转发' }))
+    fireEvent.click(await within(dropped).findByRole('checkbox', { name: '鲍勃' }))
+    fireEvent.click(within(dropped).getByRole('button', { name: '发送（1）' }))
+    expect(await within(dropped).findByText('操作没有完成，请稍后重试')).toBeTruthy()
+  })
+
+  it('disables send when the gateway directory cannot be read', async () => {
+    const shareReport = vi.fn()
+    const cases: Array<() => Promise<Response>> = [
+      async () => {
+        const response = new Response('{"users":[]}', { status: 200 })
+        response.headers.delete('content-type')
+        return response
+      },
+      async () => new Response('no', { status: 503, headers: { 'content-type': 'application/json' } }),
+      async () => new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+      async () => new Response('not-json', { status: 200, headers: { 'content-type': 'application/json' } }),
+      async () => Response.json({ users: 'nope' }),
+      async () => Response.json(null),
+      async () => Response.json({ users: [null] }),
+      async () => Response.json({ users: [{ displayName: '鲍勃' }] }),
+      async () => Response.json({ users: [{ name: 'bad name', displayName: '鲍勃' }] }),
+      async () => Response.json({ users: [{ name: 'bob', displayName: 1 }] }),
+    ]
+    for (const respond of cases) {
+      vi.stubGlobal('fetch', respond)
+      const api = makeApi({
+        forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+        shareReport,
+      })
+      dialog(api)
+      const view = await screen.findByRole('dialog', { name: '转发报告' })
+      fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+      expect(await within(view).findByText('成员名单暂时无法读取，暂时不能发送')).toBeTruthy()
+      expect(within(view).queryByRole('checkbox')).toBeNull()
+      expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
+      cleanup()
+    }
+    vi.stubGlobal('fetch', async () => Response.json({ users: [{ name: 'alice', displayName: '自己' }] }))
+    dialog(makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+      shareReport,
+    }))
+    const onlySelf = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(onlySelf).getByRole('tab', { name: '工作台内转发' }))
+    expect(await within(onlySelf).findByText('暂无可选接收人')).toBeTruthy()
+    dialog(makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const })),
+      shareReport,
+    }))
+    const missingLogin = (await screen.findAllByRole('dialog', { name: '转发报告' })).at(-1)
+    if (missingLogin === undefined) throw new Error('expected a dialog')
+    fireEvent.click(within(missingLogin).getByRole('tab', { name: '工作台内转发' }))
+    expect(await within(missingLogin).findByText('成员名单暂时无法读取，暂时不能发送')).toBeTruthy()
+    expect(shareReport).not.toHaveBeenCalled()
+  })
+
+  it('ignores a directory that resolves after the dialog closes', async () => {
+    let resolveFetch: (response: Response) => void = () => {}
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => { resolveFetch = resolve }))
+    dialog(makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+    }))
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(await within(view).findByText('正在读取')).toBeTruthy()
+    cleanup()
+    resolveFetch(Response.json({ users: [{ name: 'bob', displayName: '鲍勃' }] }))
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0) }) })
+  })
+
+  it('ignores a directory response that arrives after the dialog closes', async () => {
+    let rejectFetch: (error: Error) => void = () => {}
+    vi.stubGlobal('fetch', (_input: RequestInfo | URL, init?: RequestInit) => new Promise((_resolve, reject) => {
+      rejectFetch = reject
+      init?.signal?.addEventListener('abort', () => { reject(new Error('aborted')) })
+    }))
+    dialog(makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+    }))
+    await screen.findByRole('dialog', { name: '转发报告' })
+    cleanup()
+    rejectFetch(new Error('late'))
   })
 })

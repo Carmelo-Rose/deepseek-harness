@@ -36,6 +36,7 @@ export function forwardFailureText(
     'not-shared': 'forward.notShared',
     'sign-in-required': 'forward.signIn',
     'unknown-account': 'forward.unknownAccount',
+    'gateway-rejected': 'forward.gatewayRejected',
   }
   const key = known[details.reason]
   return key === undefined ? t('operationFailed') : t(key, { label: '' })

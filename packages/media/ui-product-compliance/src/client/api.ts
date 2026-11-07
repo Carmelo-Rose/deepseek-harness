@@ -5,7 +5,7 @@ import type {
   ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceProductId,
   CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId, ComplianceReportRequest,
   ComplianceStartRequest, ComplianceStarted, ComplianceUpload, ComplianceResumeRequest,
-  ComplianceForwardOptions, ComplianceSharedListing, ComplianceWecomForwardRequest, ComplianceWecomForwardResult,
+  ComplianceForwardOptions, ComplianceSharePersonResult, ComplianceSharedListing, ComplianceWecomForwardRequest, ComplianceWecomForwardResult,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
@@ -67,8 +67,10 @@ export interface ComplianceApi {
     sessionId: SessionId, request: ComplianceWecomForwardRequest, signal?: AbortSignal,
   ) => Promise<ComplianceWecomForwardResult>
   readonly shareReport: (
-    sessionId: SessionId, request: { reportId: ComplianceReportId; accountId: string }, signal?: AbortSignal,
-  ) => Promise<{ shared: true }>
+    sessionId: SessionId,
+    request: { reportId: ComplianceReportId; accountId: string } | { reportId: ComplianceReportId; recipients: readonly string[] },
+    signal?: AbortSignal,
+  ) => Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>
   readonly sharedReports: (sessionId: SessionId, signal?: AbortSignal) => Promise<readonly ComplianceSharedListing[]>
   readonly sharedReport: (sessionId: SessionId, request: ComplianceReportRequest, signal?: AbortSignal) => Promise<ComplianceReport>
   readonly asset: (

@@ -36,17 +36,27 @@ function settings(extra: Partial<DeliverySettings> = {}): DeliverySettings {
   }
 }
 
-function store(seed?: { share?: boolean; send?: boolean }): DeliveryStore {
+function store(seed?: { share?: boolean; send?: boolean; delivery?: { recipient: string; fromName?: string } }): DeliveryStore {
   const shares = new Map<string, { reportId: string; accountId: string; ownerSessionId: string; grantedAt: number }>()
   const sends = new Map<string, { reportId: string; userId: string; sentAt: number }>()
+  const deliveries = new Map<string, { reportId: string; recipient: string; fromName: string; fromDisplayName: string; receivedAt: number }>()
   if (seed?.share === true) shares.set(`${reportId}\tacct-1`, { reportId, accountId: 'acct-1', ownerSessionId: 'owner-session', grantedAt: 5 })
   if (seed?.send === true) sends.set(`${reportId}\tmember-a`, { reportId, userId: 'member-a', sentAt: 9 })
+  if (seed?.delivery !== undefined) {
+    deliveries.set(reportId, {
+      reportId, recipient: seed.delivery.recipient, fromName: seed.delivery.fromName ?? 'sender',
+      fromDisplayName: '', receivedAt: 6,
+    })
+  }
   return {
     share: key => shares.get(key),
     putShare: async (key, value) => { shares.set(key, value) },
     shares: () => shares.values(),
     send: key => sends.get(key),
     putSend: async (key, value) => { sends.set(key, value) },
+    delivery: key => deliveries.get(key),
+    putDelivery: async (key, value) => { deliveries.set(key, value) },
+    deliveries: () => deliveries.values(),
   }
 }
 
@@ -58,6 +68,18 @@ describe('report access', () => {
     expect(decideReportAccess({ ownerSessionId: 'owner', callerSessionId: 'other', callerAccountId: '', grants })).toEqual({ ok: false, reason: 'sign-in-required' })
     expect(decideReportAccess({ ownerSessionId: 'owner', callerSessionId: 'other', callerAccountId: 'acct-1', grants })).toEqual({ ok: true })
     expect(decideReportAccess({ ownerSessionId: 'owner', callerSessionId: 'other', callerAccountId: 'acct-2', grants })).toEqual({ ok: false, reason: 'not-shared' })
+    expect(decideReportAccess({
+      ownerSessionId: 'owner', callerSessionId: 'owner', callerAccountId: 'acct-1', grants,
+      deliveredTo: 'alice', gatewayUser: 'alice',
+    })).toEqual({ ok: true })
+    expect(decideReportAccess({
+      ownerSessionId: 'owner', callerSessionId: 'owner', callerAccountId: 'acct-1', grants,
+      deliveredTo: 'alice', gatewayUser: 'mallory',
+    })).toEqual({ ok: false, reason: 'not-shared' })
+    expect(decideReportAccess({
+      ownerSessionId: 'owner', callerSessionId: 'owner', callerAccountId: 'acct-1', grants,
+      deliveredTo: 'alice',
+    })).toEqual({ ok: false, reason: 'not-shared' })
   })
 
   it('reads a granted report and skips grants the caller does not hold', async () => {
@@ -73,6 +95,28 @@ describe('report access', () => {
       .resolves.toBe(saved)
     await expect(readGrantedReport({ report: saved, callerSessionId: 'other' as SessionId, callerAccountId: 'acct-1', store: memory }))
       .resolves.toBe(saved)
+    const copied = store({ share: true, delivery: { recipient: 'alice' } })
+    await expect(readGrantedReport({
+      report: saved, callerSessionId: 'owner-session' as SessionId, callerAccountId: 'acct-1', gatewayUser: 'mallory', store: copied,
+    })).rejects.toMatchObject({ reason: 'not-shared' })
+    await expect(readGrantedReport({
+      report: saved, callerSessionId: 'owner-session' as SessionId, callerAccountId: 'acct-1', store: copied,
+    })).rejects.toMatchObject({ reason: 'not-shared' })
+    await expect(readGrantedReport({
+      report: saved, callerSessionId: 'other' as SessionId, callerAccountId: undefined, gatewayUser: 'alice', store: copied,
+    })).resolves.toBe(saved)
+    const received = await listGrantedReports({
+      callerAccountId: undefined, gatewayUser: 'alice', store: copied, load: async id => id === reportId ? saved : undefined,
+    })
+    expect(received.map(item => item.reportId)).toEqual([reportId])
+    const both = await listGrantedReports({
+      callerAccountId: 'acct-1', gatewayUser: 'alice', store: copied, load: async id => id === reportId ? saved : undefined,
+    })
+    expect(both.map(item => item.reportId)).toEqual([reportId])
+    const otherLogin = await listGrantedReports({
+      callerAccountId: 'acct-2', gatewayUser: 'mallory', store: copied, load: async id => id === reportId ? saved : undefined,
+    })
+    expect(otherLogin).toEqual([])
     const listings = await listGrantedReports({
       callerAccountId: 'acct-1', store: memory, load: async id => id === reportId ? saved : undefined,
     })
@@ -187,6 +231,10 @@ describe('WeCom delivery ledger', () => {
     await grantReportShare({ report: saved, accountId: 'acct-1', settings: settings(), store: memory, now: 9 })
     expect(memory.share(`${reportId}\tacct-1`)?.grantedAt).toBe(8)
     expect(forwardOptionsFor(saved, settings(), memory, {}).share).toEqual([{ accountId: 'acct-1', label: '账号', shared: true }])
+    const gatewayOptions = forwardOptionsFor(saved, settings(), memory, {}, ' alice ')
+    expect(gatewayOptions.gateway).toBe(true)
+    expect(gatewayOptions.gatewayUser).toBe('alice')
+    expect(gatewayOptions.share).toEqual([])
     expect(forwardOptionsFor(saved, settings(), memory, {}).wecomDemo).toBeUndefined()
   })
 
@@ -238,6 +286,7 @@ describe('WeCom delivery ledger', () => {
     const env = { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }
     const loaded = await loadForwardOptions({
       report: saved, settings: settings(), store: memory, env, fetch: fetchImpl, now: 1_000, directory,
+      gatewayUser: 'alice',
     })
     expect(loaded.wecom).toEqual([{ userId: 'member-a', label: '成员甲', ready: true, sentAt: 9 }])
     const unsent = await loadForwardOptions({
@@ -245,6 +294,9 @@ describe('WeCom delivery ledger', () => {
     })
     expect(unsent.wecom).toEqual([{ userId: 'member-a', label: '成员甲', ready: true }])
     expect(loaded.wecomReady).toBe(true)
+    expect(loaded.gateway).toBe(true)
+    expect(loaded.gatewayUser).toBe('alice')
+    expect(loaded.share).toEqual([])
     expect(loaded.wecomBlock).toBeUndefined()
     expect(JSON.stringify(loaded)).not.toContain('13800000000')
     await loadForwardOptions({
@@ -255,8 +307,9 @@ describe('WeCom delivery ledger', () => {
     const blockedCache: WecomDirectoryCache = {}
     const blocked = await loadForwardOptions({
       report: saved, settings: settings(), store: memory, env, fetch: blockedFetch, now: 5_000, directory: blockedCache,
+      gatewayUser: 'alice',
     })
-    expect(blocked).toMatchObject({ wecomReady: false, wecom: [], wecomBlock: 'untrusted-ip' })
+    expect(blocked).toMatchObject({ wecomReady: false, wecom: [], share: [], wecomBlock: 'untrusted-ip', gateway: true, gatewayUser: 'alice' })
     expect(JSON.stringify(blocked)).not.toContain('not allow')
     await loadForwardOptions({
       report: saved, settings: settings(), store: memory, env, fetch: blockedFetch,
@@ -266,9 +319,11 @@ describe('WeCom delivery ledger', () => {
     const demo = settings({ wecomDemo: true, wecomDemoRecipients: [{ label: '演示成员甲', userId: 'demo-member-a' }] })
     const demoFetch = vi.fn<typeof fetch>()
     const demoOptions = await loadForwardOptions({
-      report: saved, settings: demo, store: memory, env, fetch: demoFetch, now: 1, directory: {},
+      report: saved, settings: demo, store: memory, env, fetch: demoFetch, now: 1, directory: {}, gatewayUser: 'alice',
     })
     expect(demoOptions.wecom.map(item => item.userId)).toEqual(['demo-member-a'])
+    expect(demoOptions.gateway).toBe(true)
+    expect(demoOptions.share).toEqual([])
     expect(demoFetch).not.toHaveBeenCalled()
     const offline = await loadForwardOptions({
       report: saved, settings: settings(), store: memory, env: {}, fetch: demoFetch, now: 1, directory: {},
