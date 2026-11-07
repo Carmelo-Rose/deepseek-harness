@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComplianceForwardOptions } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceForwardOptions, ComplianceReportRequest } from '@deepseek-ai/dsh-product-compliance/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComplianceForwardError } from '../src/client/api.ts'
 import { ForwardDialog } from '../src/client/ForwardDialog.tsx'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
@@ -43,7 +44,7 @@ describe('forward dialog', () => {
     dialog(api)
     const view = await screen.findByRole('dialog', { name: '转发报告' })
     expect(within(view).getByText('秋季渔夫帽')).toBeTruthy()
-    expect((within(view).getByRole('checkbox', { name: '何盈快' }) as HTMLInputElement).checked).toBe(false)
+    expect(within(view).getByRole<HTMLInputElement>('checkbox', { name: '何盈快' }).checked).toBe(false)
     expect(within(view).getByText('未配置')).toBeTruthy()
     expect(within(view).queryByRole('checkbox', { name: '未登记' })).toBeNull()
     fireEvent.change(within(view).getByRole('textbox', { name: '搜索接收人' }), { target: { value: '林三' } })
@@ -55,30 +56,30 @@ describe('forward dialog', () => {
     expect(within(view).getByRole('button', { name: '发送（1）' })).toBeTruthy()
     fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
     const search = within(view).getByRole('textbox', { name: '搜索接收人' })
-    expect((within(view).getByRole('checkbox', { name: '林二' }) as HTMLInputElement).checked).toBe(false)
-    expect((within(view).getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(view).getByRole<HTMLInputElement>('checkbox', { name: '林二' }).checked).toBe(false)
+    expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
     fireEvent.click(within(view).getByRole('checkbox', { name: '林四' }))
     fireEvent.click(within(view).getByRole('checkbox', { name: '林二' }))
     expect(within(view).getByRole('button', { name: '发送（2）' })).toBeTruthy()
     fireEvent.change(search, { target: { value: '并不存在' } })
     expect(within(view).getByText('没有找到匹配的接收人')).toBeTruthy()
     expect(within(view).queryByRole('checkbox')).toBeNull()
-    expect((within(view).getByRole('button', { name: '发送（2）' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送（2）' }).disabled).toBe(true)
     fireEvent.click(within(view).getByRole('button', { name: '清除搜索' }))
     expect(within(view).getAllByRole('checkbox')).toHaveLength(4)
     fireEvent.change(within(view).getByRole('textbox', { name: '搜索接收人' }), { target: { value: '林四' } })
     expect(within(view).getAllByRole('checkbox')).toHaveLength(1)
     fireEvent.click(within(view).getByRole('tab', { name: '企业微信' }))
-    expect((within(view).getByRole('checkbox', { name: '林二' }) as HTMLInputElement).checked).toBe(true)
-    expect((within(view).getByRole('checkbox', { name: '林一' }) as HTMLInputElement).checked).toBe(false)
-    expect((within(view).getByRole('checkbox', { name: '何盈快' }) as HTMLInputElement).checked).toBe(false)
+    expect(within(view).getByRole<HTMLInputElement>('checkbox', { name: '林二' }).checked).toBe(true)
+    expect(within(view).getByRole<HTMLInputElement>('checkbox', { name: '林一' }).checked).toBe(false)
+    expect(within(view).getByRole<HTMLInputElement>('checkbox', { name: '何盈快' }).checked).toBe(false)
     fireEvent.click(within(view).getByRole('button', { name: '发送（1）' }))
     expect(await within(view).findByText('已通过企业微信发送')).toBeTruthy()
     expect(api.forwardWecom).toHaveBeenCalledTimes(1)
     expect(api.forwardWecom).toHaveBeenCalledWith(SESSION, { reportId: REPORT, userId: 'lin-2' })
     expect(api.shareReport).not.toHaveBeenCalled()
     fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
-    expect((within(view).getByRole('textbox', { name: '搜索接收人' }) as HTMLInputElement).value).toBe('林四')
+    expect(within(view).getByRole<HTMLInputElement>('textbox', { name: '搜索接收人' }).value).toBe('林四')
     fireEvent.click(within(view).getByRole('button', { name: '清除搜索' }))
     fireEvent.click(within(view).getByRole('button', { name: '发送（2）' }))
     expect(await within(view).findByText('已分享')).toBeTruthy()
@@ -97,8 +98,8 @@ describe('forward dialog', () => {
     expect(await within(view).findByText('企业微信转发暂未开通')).toBeTruthy()
     expect(within(view).queryByRole('checkbox')).toBeNull()
     expect(within(view).queryByText(/环境变量|UserID|Secret|企业ID|AgentId/)).toBeNull()
-    const blockedSend = within(view).getByRole('button', { name: '发送' })
-    expect((blockedSend as HTMLButtonElement).disabled).toBe(true)
+    const blockedSend = within(view).getByRole<HTMLButtonElement>('button', { name: '发送' })
+    expect(blockedSend.disabled).toBe(true)
     fireEvent.click(blockedSend)
     expect(api.forwardWecom).not.toHaveBeenCalled()
     fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
@@ -123,9 +124,12 @@ describe('forward dialog', () => {
 
   it('ignores an aborted recipient load and keeps the send control disabled while a send is open', async () => {
     const pending = makeApi({
-      forwardOptions: vi.fn((_session, _request, signal) => new Promise<ComplianceForwardOptions>((_resolve, reject) => {
-        signal?.addEventListener('abort', () => { reject(new DOMException('The operation was aborted.', 'AbortError')) })
-      })),
+      forwardOptions: vi.fn((_session: SessionId, _request: ComplianceReportRequest, signal?: AbortSignal) =>
+        new Promise<ComplianceForwardOptions>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            reject(new DOMException('The operation was aborted.', 'AbortError'))
+          })
+        })),
     })
     const first = dialog(pending)
     expect(await screen.findByText('正在读取')).toBeTruthy()
@@ -147,8 +151,8 @@ describe('forward dialog', () => {
     fireEvent.click(await within(view).findByRole('checkbox', { name: '林一' }))
     expect(within(view).queryByRole('textbox', { name: '搜索接收人' })).toBeNull()
     fireEvent.click(within(view).getByRole('button', { name: '发送（1）' }))
-    expect((within(view).getByRole('button', { name: '发送（1）' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((within(view).getByRole('tab', { name: '工作台内转发' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送（1）' }).disabled).toBe(true)
+    expect(within(view).getByRole<HTMLButtonElement>('tab', { name: '工作台内转发' }).disabled).toBe(true)
     finish?.({ sent: true, userId: 'lin-1' })
     expect(await within(view).findByText('已通过企业微信发送')).toBeTruthy()
   })

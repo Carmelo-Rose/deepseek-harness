@@ -134,14 +134,16 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
         {options !== undefined && empty === undefined && channel === 'wecom' && <ul className={css.forwardPeople}>
           {visibleWecom.map(recipient => <li key={recipient.ready ? recipient.userId : `${recipient.label}:${recipient.userId}`}>
             {recipient.ready ? <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
-              checked={wecomIds.has(recipient.userId)} onChange={(checked) => { setWecomIds(current => toggleId(current, recipient.userId, checked)) }} />
+              checked={wecomIds.has(recipient.userId)}
+              onChange={(checked) => { setWecomIds(current => toggleId(current, recipient.userId, checked)) }} />
               : <div className={css.forwardStatic}><span>{recipient.label}</span><span>{t('forward.unconfigured')}</span></div>}
           </li>)}
         </ul>}
         {options !== undefined && empty === undefined && channel === 'share' && <ul className={css.forwardPeople}>
           {visibleShare.map(recipient => <li key={recipient.accountId}>
             <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
-              checked={shareIds.has(recipient.accountId)} onChange={(checked) => { setShareIds(current => toggleId(current, recipient.accountId, checked)) }} />
+              checked={shareIds.has(recipient.accountId)}
+              onChange={(checked) => { setShareIds(current => toggleId(current, recipient.accountId, checked)) }} />
           </li>)}
         </ul>}
       </div>
