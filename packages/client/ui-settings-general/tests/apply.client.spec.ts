@@ -134,8 +134,8 @@ describe('ui-settings-general apply', () => {
       hooks: { busyEnter: { getSnapshot(): string } }
     })()
     const schema = JSON.parse(JSON.stringify(z.object({}).toJSON())) as SettingsNamespaceView['schema']
-    const section = (ns: string, value: Record<string, unknown>, revision: number): SettingsNamespaceView => ({
-      ns: ns as SettingsNamespaceView['ns'], schema, value, autoGenerate: false, applies: 'live', secrets: [], revision,
+    const section = (ns: string, value: SettingsNamespaceView['value'], revision: number): SettingsNamespaceView => ({
+      ns, schema, value, autoGenerate: false, applies: 'live', secrets: [], revision,
     })
     const mirror = c.ctx.configForms.describe()
     const writes = mock.remote.settings.mutate.mock.calls.length

@@ -28,7 +28,7 @@ import type {
 import type { QuotaNoticeInjected } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PerformanceUsageRowInjected } from '../src/client/settings/PerformanceUsageRow.tsx'
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
-import type { ConversationSettings } from '@deepseek-ai/dsh-client-ui-conversation'
+import type { ConversationSettings } from '@deepseek-ai/dsh-client-ui-conversation/src/submission-settings.ts'
 import { ActivityPill, UsagePill } from '../src/client/chat/StatsPills.tsx'
 import { createFlowMotion, type InputFoldDriver } from '../src/client/chat/flow-motion.ts'
 import { CHAT_FLOW_INJECT, CHAT_NODE_INJECT } from '../src/client/apply.ts'
@@ -158,8 +158,12 @@ describe('Chat apply wiring', () => {
     onTestFinished(() => b.runtime.dispose())
     const ids = () => b.runtime.slots.entries('settings.general.item').map(row => row.options.id).slice().sort()
     const row = (id: string) => b.runtime.slots.entries('settings.general.item').find(entry => entry.options.id === id)!
-    const transcript = (row('transcript-view').inject as () => TranscriptViewRowInjected)()
-    const performance = (row('performance-usage').inject as () => PerformanceUsageRowInjected)()
+    const transcript = (row('transcript-view').inject as () => Pick<
+      TranscriptViewRowInjected, 'hooks' | 'setTranscriptView' | 'setCollapseTiming' | 'setFoldedReplies'
+    >)()
+    const performance = (row('performance-usage').inject as () => Pick<
+      PerformanceUsageRowInjected, 'hooks' | 'setPerformanceUsage'
+    >)()
     const enter = row('composer-enter').inject!() as {
       hooks: { busyEnter: { getSnapshot(): string } }
       setBusyEnter: (behavior: 'queue' | 'steer') => void

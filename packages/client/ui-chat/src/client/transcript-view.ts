@@ -23,7 +23,8 @@ export class TranscriptViewPolicy {
   /**
    * @param host - durable Chat settings scope.
    * @param defaultMode - presentation used without an explicit saved mode.
-   * @param locked - member lock. While true, the live values are Compact, completion, and all replies, and setters leave the document unchanged.
+   * @param locked - member lock. While true, the live values are Compact,
+   * completion, and all replies, and setters leave the document unchanged.
    */
   constructor(
     private readonly host: ConfigForm<ChatSettings>,

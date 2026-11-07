@@ -25,7 +25,5 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export function configWithoutMemberGeneralLock(config: unknown): unknown {
   if (!isRecord(config) || !Object.hasOwn(config, MEMBER_GENERAL_LOCKED_FIELD)) return config
-  const rest: Record<string, unknown> = { ...config }
-  delete rest[MEMBER_GENERAL_LOCKED_FIELD]
-  return rest
+  return Object.fromEntries(Object.entries(config).filter(([key]) => key !== MEMBER_GENERAL_LOCKED_FIELD))
 }

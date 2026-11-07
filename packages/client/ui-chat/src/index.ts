@@ -49,6 +49,7 @@ export const Config = z.object({
 })
 
 // Validation ignores a stored copy of the lock and keeps the launch default.
+// oxlint-disable-next-line typescript/unbound-method -- invoked below with the schema as an explicit receiver.
 const readStandard = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Config), '~standard')?.get
 /* v8 ignore next 3 -- Schema.prototype defines ~standard on every schema */
 if (readStandard === undefined) {

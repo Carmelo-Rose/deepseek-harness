@@ -20,7 +20,7 @@ export function registerWhileUnlocked(
   let remove: (() => void) | undefined
   let shown = false
   const sync = (): void => {
-    const visible = source.getSnapshot() !== true
+    const visible = !source.getSnapshot()
     if (visible === shown) return
     if (visible) {
       remove = register()
