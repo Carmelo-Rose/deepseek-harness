@@ -32,7 +32,7 @@ Status: implemented
 
 不在 `harness.admin.roles` 里的租户使用其组装默认选定的模型，且无法更改，包括继承了管理员 overlay 的自定义角色。可见性现在只回答一个问题——这个角色是不是管理员——而不是某人恰好收到的那些层的并集，所以授予选择器是改 `admin.roles`，不是新增角色文件。
 
-代价是两个文件之间的网关内部约定：`DSH_GATEWAY_ADMIN` 只被 `model-selection-policy.cordis.patch.yml` 读取，而该 overlay 只被 `tenantLaunch` 应用。改动其中任何一侧的名字，都会静默地放宽或收紧所有租户的界面集合，下面这些对 argv 与行内容的断言就是钉住它的证据。
+启动变量是 `DSH_GATEWAY_ADMIN`，由 `tenantLaunch` 按 `isAdminIn` 发布。成员通用设置锁定读取同一个变量（[成员通用设置](2026-11-07-member-general-settings-lock.zh.md)）。只改一侧的变量名时，另一侧会落在未设置、未锁定的行为上。
 
 以上都不改变账号边界：角色权益管理的是产品向租户提供什么，而不是操作系统允许其 agent 做什么。
 

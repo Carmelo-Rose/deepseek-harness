@@ -28,6 +28,7 @@ import type {
 import type { QuotaNoticeInjected } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PerformanceUsageRowInjected } from '../src/client/settings/PerformanceUsageRow.tsx'
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
+import type { ConversationSettings } from '@deepseek-ai/dsh-client-ui-conversation/src/submission-settings.ts'
 import { ActivityPill, UsagePill } from '../src/client/chat/StatsPills.tsx'
 import { createFlowMotion, type InputFoldDriver } from '../src/client/chat/flow-motion.ts'
 import { CHAT_FLOW_INJECT, CHAT_NODE_INJECT } from '../src/client/apply.ts'
@@ -47,11 +48,16 @@ async function bench() {
   const runtime = await SlotTestRuntime.create()
   runtime.ctx.provide('fileDrag', { actions: { prepare: async () => ({ start: () => true, release: () => {} }), reportFailure: () => {} }, read: () => undefined } satisfies import('@deepseek-ai/cordis').Context['fileDrag'])
   const chatSettings = stubConfigForm<ChatSettings>()
+  const conversationSettings = stubConfigForm<ConversationSettings>()
+  const memberGeneralLocked = createSnapshotStore(false)
   runtime.ctx.provide('configForms', {
     developerTools: { enabled: createSnapshotStore(true) },
-    get: (namespace: string) => namespace === CHAT_SETTINGS_NAMESPACE
-      ? chatSettings.scope
-      : stubConfigForm().scope,
+    memberGeneralLocked,
+    get: (namespace: string) => {
+      if (namespace === CHAT_SETTINGS_NAMESPACE) return chatSettings.scope
+      if (namespace === 'ui-conversation') return conversationSettings.scope
+      return stubConfigForm().scope
+    },
   } as never)
   runtime.ctx.provide('connection', { state: createSnapshotStore('connected') } as never)
   runtime.ctx.provide('layout', { openRightbar: vi.fn(), closeRightbar: vi.fn() } as never)
@@ -92,7 +98,7 @@ async function bench() {
   const chat = await runtime.mount({ inject: [...injectChat], apply: applyChat })
   const sourceDescriptor = provide.mock.calls[0]?.[0]
   if (sourceDescriptor === undefined) throw new Error('ui-chat did not provide its standard source')
-  return { runtime, conversation, chat, chatSettings, sourceDescriptor }
+  return { runtime, conversation, chat, chatSettings, conversationSettings, memberGeneralLocked, sourceDescriptor }
 }
 
 function storeOf(runtime: SlotTestRuntime, key: 'conversation.session' | 'conversation.session.header' | 'conversation.view') {
@@ -145,6 +151,70 @@ describe('Chat apply wiring', () => {
     expect(b.runtime.slots.entries('settings.general.item').map(row => row.options.id))
       .toEqual(['transcript-view', 'link-opening', 'composer-enter', 'performance-usage'])
     await b.runtime.dispose()
+  })
+
+  it('forces the six member values, hides their rows, and restores an administrator section', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const ids = () => b.runtime.slots.entries('settings.general.item').map(row => row.options.id).slice().sort()
+    const row = (id: string) => b.runtime.slots.entries('settings.general.item').find(entry => entry.options.id === id)!
+    const transcript = (row('transcript-view').inject as () => Pick<
+      TranscriptViewRowInjected, 'hooks' | 'setTranscriptView' | 'setCollapseTiming' | 'setFoldedReplies'
+    >)()
+    const performance = (row('performance-usage').inject as () => Pick<
+      PerformanceUsageRowInjected, 'hooks' | 'setPerformanceUsage'
+    >)()
+    const enter = row('composer-enter').inject!() as {
+      hooks: { busyEnter: { getSnapshot(): string } }
+      setBusyEnter: (behavior: 'queue' | 'steer') => void
+    }
+
+    b.memberGeneralLocked.set(true)
+    expect(ids()).toEqual(['link-opening'])
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+
+    b.chatSettings.publish({
+      status: 'ready', value: {
+        transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+        performanceUsage: 'detailed', linkOpening: 'new-tab',
+      }, revision: 1, writable: true,
+    })
+    b.conversationSettings.publish({
+      status: 'ready', value: { busyEnter: 'queue', pinnedToolIds: [] }, revision: 1, writable: true,
+    })
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    transcript.setTranscriptView('verbose')
+    transcript.setCollapseTiming('next-input')
+    transcript.setFoldedReplies('final')
+    performance.setPerformanceUsage('detailed')
+    enter.setBusyEnter('queue')
+    expect(b.chatSettings.set).not.toHaveBeenCalled()
+    expect(b.conversationSettings.set).not.toHaveBeenCalled()
+    expect(b.chatSettings.scope.getSnapshot().value?.transcriptView).toBe('verbose')
+    expect(b.conversationSettings.scope.getSnapshot().value?.busyEnter).toBe('queue')
+
+    b.memberGeneralLocked.set(false)
+    expect(ids()).toEqual(['composer-enter', 'link-opening', 'performance-usage', 'transcript-view'])
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('verbose')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('next-input')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('final')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('detailed')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('queue')
+
+    b.memberGeneralLocked.set(true)
+    expect(ids()).toEqual(['link-opening'])
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(b.chatSettings.set).not.toHaveBeenCalled()
+    expect(b.conversationSettings.set).not.toHaveBeenCalled()
   })
 
   it('owns node dispatch in the shared flow and image Slots in their domain renderers', async () => {

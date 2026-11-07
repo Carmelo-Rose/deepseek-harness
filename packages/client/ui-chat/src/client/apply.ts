@@ -48,6 +48,7 @@ import { CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_TRANSCRIPT_VIEW_
 import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
 import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
 import { PerformanceUsagePolicy } from './performance-usage.ts'
+import { registerWhileUnlocked } from './register-while-unlocked.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
@@ -168,9 +169,12 @@ export function apply(ctx: Context): void {
       }),
     }, LinkOpeningRow))
   })
-  const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
+  const memberLock = ctx.configForms.memberGeneralLocked
+  const transcriptView = new TranscriptViewPolicy(
+    chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE, memberLock,
+  )
   const presentation = derivePresentationPolicy(transcriptView.mode, transcriptView.collapseTiming, transcriptView.foldedReplies)
-  const performancePolicy = new PerformanceUsagePolicy(chatSettings)
+  const performancePolicy = new PerformanceUsagePolicy(chatSettings, memberLock)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
   registerChatNodeRenderers(ctx, performanceUsage, presentation)
@@ -183,7 +187,7 @@ export function apply(ctx: Context): void {
     children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
   }, UserAttachments)
 
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+  ctx.slots.inject('settings.general.item', () => registerWhileUnlocked(memberLock, () => ctx.slots.register({
     name: 'settings.general.item',
     id: 'performance-usage',
     order: 30,
@@ -192,9 +196,9 @@ export function apply(ctx: Context): void {
       hooks: { performanceUsage },
       setPerformanceUsage: (mode) => { performancePolicy.setMode(mode) },
     }),
-  }, PerformanceUsageRow))
+  }, PerformanceUsageRow)))
 
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+  ctx.slots.inject('settings.general.item', () => registerWhileUnlocked(memberLock, () => ctx.slots.register({
     name: 'settings.general.item',
     id: 'transcript-view',
     order: 12,
@@ -209,7 +213,7 @@ export function apply(ctx: Context): void {
       setCollapseTiming: (timing) => { transcriptView.setCollapseTiming(timing) },
       setFoldedReplies: (replies) => { transcriptView.setFoldedReplies(replies) },
     }),
-  }, TranscriptViewRow))
+  }, TranscriptViewRow)))
 
   const connectionState = (ctx.get('connection') as ConnectionHandle).state
   const nodeSources = (binding: SessionBinding): Pick<ChatViewInjected, 'keyedHooks'> => {

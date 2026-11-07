@@ -42,6 +42,7 @@ import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
 import { GeneralSection } from './GeneralSection.tsx'
 import { CurrentVersionRow } from './CurrentVersionRow.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
+import { registerWhileUnlocked } from './register-while-unlocked.ts'
 import { InteractionPreferenceRow, type InteractionPreferenceInjected, type InteractionPreferenceSettings } from './InteractionPreferenceRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
@@ -83,7 +84,7 @@ export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settin
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+  ctx.slots.inject('settings.general.item', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
     name: 'settings.general.item', id: 'developer-tools', order: 15, locale: NS,
     inject: (): DeveloperToolsRowInjected => ({
       hooks: { developerTools: ctx.configForms.developerTools.enabled },
@@ -97,7 +98,7 @@ export function apply(ctx: ClientContext): void {
         }
       },
     }),
-  }, DeveloperToolsRow))
+  }, DeveloperToolsRow)))
   const interactionPreference = ctx.configForms.get<InteractionPreferenceSettings>('system-prompt')
   const interactionPreferenceInjected = (): InteractionPreferenceInjected => ({
     hooks: { preference: interactionPreference },

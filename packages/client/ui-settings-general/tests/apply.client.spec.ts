@@ -114,6 +114,92 @@ describe('ui-settings-general apply', () => {
     expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess'])
   })
 
+  it('hides the six member settings, forces their values, and keeps appearance, font size, and shortcuts', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    const has = (id: string) => c.ctx.slots.entries('settings.general.item').some(row => row.options.id === id)
+    for (const id of ['transcript-view', 'performance-usage', 'developer-tools', 'composer-enter', 'appearance', 'font-size', 'shortcuts']) {
+      expect(has(id)).toBe(true)
+    }
+    const transcript = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'transcript-view')!.inject as () => {
+      hooks: {
+        transcriptView: { getSnapshot(): string }
+        collapseTiming: { getSnapshot(): string }
+        foldedReplies: { getSnapshot(): string }
+      }
+    })()
+    const performance = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'performance-usage')!.inject as () => {
+      hooks: { performanceUsage: { getSnapshot(): string } }
+    })()
+    const enter = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'composer-enter')!.inject as () => {
+      hooks: { busyEnter: { getSnapshot(): string } }
+    })()
+    const schema = JSON.parse(JSON.stringify(z.object({}).toJSON())) as SettingsNamespaceView['schema']
+    const section = (ns: string, value: SettingsNamespaceView['value'], revision: number): SettingsNamespaceView => ({
+      ns, schema, value, autoGenerate: false, applies: 'live', secrets: [], revision,
+    })
+    const mirror = c.ctx.configForms.describe()
+    const writes = mock.remote.settings.mutate.mock.calls.length
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: true, performanceUsage: 'detailed', linkOpening: 'sidebar',
+      collapseTiming: 'completion', foldedReplies: 'all',
+    }, 1))
+    mirror.acceptView(section('ui-conversation', { busyEnter: 'queue', pinnedToolIds: [] }, 1))
+    mirror.acceptView(section('ui-settings', { enabled: true }, 1))
+    expect(has('transcript-view')).toBe(false)
+    expect(has('performance-usage')).toBe(false)
+    expect(has('developer-tools')).toBe(false)
+    expect(has('composer-enter')).toBe(false)
+    expect(has('appearance')).toBe(true)
+    expect(has('font-size')).toBe(true)
+    expect(has('shortcuts')).toBe(true)
+    expect(has('link-opening')).toBe(true)
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(false)
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: true, transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+      performanceUsage: 'detailed', linkOpening: 'sidebar',
+    }, 2))
+    mirror.acceptView(section('ui-conversation', { busyEnter: 'queue', pinnedToolIds: [] }, 2))
+    mirror.acceptView(section('ui-settings', { enabled: true }, 2))
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(false)
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: false, transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+      performanceUsage: 'detailed', linkOpening: 'sidebar',
+    }, 3))
+    expect(has('transcript-view')).toBe(true)
+    expect(has('performance-usage')).toBe(true)
+    expect(has('developer-tools')).toBe(true)
+    expect(has('composer-enter')).toBe(true)
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('verbose')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('next-input')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('final')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('detailed')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('queue')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(true)
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: true, transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+      performanceUsage: 'detailed', linkOpening: 'sidebar',
+    }, 4))
+    expect(has('transcript-view')).toBe(false)
+    expect(has('developer-tools')).toBe(false)
+    expect(has('appearance')).toBe(true)
+    expect(has('font-size')).toBe(true)
+    expect(has('shortcuts')).toBe(true)
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(false)
+    expect(mock.remote.settings.mutate.mock.calls.length).toBe(writes)
+  }, COLD_BOOT_TIMEOUT_MS)
+
   it('fills the five seats of the shell it declares, with the locale-following General label', async ({ mock, start }) => {
     const { c } = await client(mock, start)
     expect(c.ctx.locale.getSnapshot().active).toBe('zh')
