@@ -4,7 +4,7 @@ import type {
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
-import type { Image2EdgeMode, Image2ViralDegree } from './templates.ts'
+import type { Image2EdgeMode } from './templates.ts'
 
 /**
  * Persisted Image2 composer-mode state. Whether the mode is engaged is NOT
@@ -24,8 +24,6 @@ export interface Image2ModeState {
   variants: Image2VariantCount
   /** Edge finish for templates carrying `edgeMasters`; the user picks it, there is no auto detection. */
   edgeMode: Image2EdgeMode
-  /** Viral-hero tweak size. `tight` is 偏紧; `mid` is 中间. */
-  viralDegree: Image2ViralDegree
   historyOpen: boolean
   /** Whether the template manage dialog is showing. */
   templatesOpen: boolean
@@ -45,7 +43,6 @@ type Image2Actions = {
   setAspectRatio: (draft: Image2ModeState, aspectRatio: Image2AspectRatio) => void
   setVariants: (draft: Image2ModeState, variants: Image2VariantCount) => void
   setEdgeMode: (draft: Image2ModeState, edgeMode: Image2EdgeMode) => void
-  setViralDegree: (draft: Image2ModeState, viralDegree: Image2ViralDegree) => void
   setHistoryOpen: (draft: Image2ModeState, historyOpen: boolean) => void
   setTemplatesOpen: (draft: Image2ModeState, templatesOpen: boolean) => void
   markGenerated: (draft: Image2ModeState) => void
@@ -69,7 +66,6 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       aspectRatio: '9:16',
       variants: 1,
       edgeMode: 'fringe',
-      viralDegree: 'tight',
       historyOpen: false,
       templatesOpen: false,
       generated: false,
@@ -93,7 +89,8 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // v9: selected reference models joined the shape; create() copies v8
     // settings and marks the new list unset.
     // v10: `viralDegree` joined the shape; a v9 blob would rehydrate without it.
-    persist: 'dsh.image2.mode.v10',
+    // v11: `viralDegree` left the shape; a v10 blob would rehydrate with it.
+    persist: 'dsh.image2.mode.v11',
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = image2SelectionForNewRun(model) },
@@ -102,7 +99,6 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       setAspectRatio: (d, aspectRatio: Image2AspectRatio) => { d.aspectRatio = aspectRatio },
       setVariants: (d, variants: Image2VariantCount) => { d.variants = variants },
       setEdgeMode: (d, edgeMode: Image2EdgeMode) => { d.edgeMode = edgeMode },
-      setViralDegree: (d, viralDegree: Image2ViralDegree) => { d.viralDegree = viralDegree },
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
       setTemplatesOpen: (d, templatesOpen: boolean) => { d.templatesOpen = templatesOpen },
       markGenerated: (d) => { d.generated = true },
@@ -124,19 +120,21 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       if (typeof localStorage !== 'undefined') {
         const suffix = scopeKey === undefined ? '' : `.${scopeKey}`
         try {
-          const nextKey = `dsh.image2.mode.v10${suffix}`
+          const nextKey = `dsh.image2.mode.v11${suffix}`
           if (localStorage.getItem(nextKey) === null) {
+            const v10 = localStorage.getItem(`dsh.image2.mode.v10${suffix}`)
             const v9 = localStorage.getItem(`dsh.image2.mode.v9${suffix}`)
             const v8 = localStorage.getItem(`dsh.image2.mode.v8${suffix}`)
-            const old = v9 ?? v8
+            const old = v10 ?? v9 ?? v8
             if (old !== null) {
               const parsed: unknown = JSON.parse(old)
               if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
                 && 'model' in parsed && 'includeReferenceModels' in parsed) {
                 localStorage.setItem(nextKey, JSON.stringify({
                   ...parsed,
-                  ...(v9 === null ? { referenceModels: null } : {}),
-                  viralDegree: 'tight',
+                  // Drop the retired tightness field. JSON.stringify omits undefined.
+                  viralDegree: undefined,
+                  ...(v10 === null && v9 === null ? { referenceModels: null } : {}),
                 }))
               }
             }
