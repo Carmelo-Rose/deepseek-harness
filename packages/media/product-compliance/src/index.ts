@@ -32,9 +32,10 @@ import { AuditFailure, inspectProduct, type ComplianceCachedRecognition, type Co
 import { COMPLIANCE_RULES, RULES_VERSION } from './rules.ts'
 import { exportComplianceExcel } from './excel.ts'
 import {
-  ComplianceDeliveryError, complianceDeliveryDomain, decideReportAccess, deliverWecomReport, forwardOptionsFor,
+  ComplianceDeliveryError, complianceDeliveryDomain, decideReportAccess, deliverWecomReport, loadForwardOptions,
   grantReportShare, listGrantedReports, readGrantedReport, type DeliveryStore,
 } from './delivery.ts'
+import { type WecomDirectoryCache } from './wecom.ts'
 import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
 import { PinduoduoCollector } from './pinduoduo.ts'
 import { TaobaoCollector, TaobaoCollectorError, TAOBAO_LOGIN_OWNER } from './taobao.ts'
@@ -236,6 +237,7 @@ export class ProductCompliance extends TypertRemoteService {
   private deliveryPromise: Promise<Domain<typeof complianceDeliveryDomain>> | undefined
   private readonly wecomHistory = new Map<string, number[]>()
   private readonly wecomInflight = new Set<string>()
+  private readonly wecomDirectory: WecomDirectoryCache = {}
   private readonly active = new Map<ComplianceReportId, Execution>()
   private collector: TaobaoCollector | undefined
   private pddCollector: PinduoduoCollector | undefined
@@ -687,7 +689,9 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * List WeCom members and dsh accounts configured for one owned report.
+   * List WeCom members and dsh accounts for one owned report.
+   * With app credentials and demo mode off, WeCom names come from the app's visible department.
+   * A failed read sets `wecomBlock` and returns no WeCom members. Credential values are omitted.
    * @param agent - receiving Agent.
    * @param request - owned report id.
    * @returns recipient labels and readiness. Credential values are omitted.
@@ -695,7 +699,10 @@ export class ProductCompliance extends TypertRemoteService {
   @Remote('forwardOptions')
   async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions> {
     const report = await this.ownedReport(agent, reportRequest.parse(request).reportId)
-    return forwardOptionsFor(report, this.settings, await this.deliveryStore(), process.env)
+    return loadForwardOptions({
+      report, settings: this.settings, store: await this.deliveryStore(), env: process.env,
+      fetch, now: Date.now(), directory: this.wecomDirectory,
+    })
   }
 
   /**
@@ -717,6 +724,7 @@ export class ProductCompliance extends TypertRemoteService {
       const outcome = await this.guardDelivery(async () => deliverWecomReport({
         report, userId, confirmRepeat: parsed.confirmRepeat === true, settings: this.settings,
         store: await this.deliveryStore(), env: process.env, history: this.wecomHistory, fetch, now: Date.now(),
+        directory: this.wecomDirectory,
       }))
       return outcome?.demo === true ? { sent: true, userId, demo: true } : { sent: true, userId }
     } finally {

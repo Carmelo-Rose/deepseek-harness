@@ -5,6 +5,7 @@ import { afterEach, beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { getGlobalDispatcher } from 'undici'
 import {
   clearedProxyEnv,
+  describeInstalledProxyRoute,
   installProxyFromEnvironment,
   proxyEnvironmentForChild,
   proxyRouteFor,
@@ -94,6 +95,27 @@ async function withCleanProxyEnv(run: () => Promise<void>): Promise<void> {
     }
   }
 }
+
+describe('describeInstalledProxyRoute', () => {
+  it('reports direct before install and the redacted hop after, without a request', async () => {
+    const target = new URL('https://qyapi.weixin.qq.com/cgi-bin/gettoken')
+    expect(describeInstalledProxyRoute(target)).toEqual({ kind: 'direct', installed: false })
+    await withCleanProxyEnv(async () => {
+      const { dispose } = await install(env({ HTTPS_PROXY: 'http://ops-user:s3cret-token@127.0.0.1:9' }))
+      try {
+        const described = describeInstalledProxyRoute(target)
+        expect(described).toEqual({
+          kind: 'proxy', protocol: 'http', host: '127.0.0.1', port: '9', authenticated: true, installed: true,
+        })
+        expect(JSON.stringify(described)).not.toContain('ops-user')
+        expect(JSON.stringify(described)).not.toContain('s3cret-token')
+        expect(proxied).toEqual([])
+      } finally {
+        await dispose()
+      }
+    })
+  })
+})
 
 describe('installProxyFromEnvironment', () => {
   it('routes the built-in global fetch through the proxy', async () => {

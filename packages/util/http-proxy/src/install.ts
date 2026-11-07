@@ -9,6 +9,7 @@
 
 import type { Dispatcher, Pool } from 'undici'
 import {
+  describeProxyRoute,
   isSupportedProxyUrl,
   POLICY_ENV_NAMES,
   PROXY_ENV_NAMES,
@@ -16,6 +17,7 @@ import {
   resolveProxyPolicy,
   type EnvLookup,
   type ProxyPolicy,
+  type ProxyRouteDescription,
 } from './policy.ts'
 
 
@@ -83,6 +85,18 @@ export function proxyRouteFor(url: URL): ProxyRoute {
   if (policy === undefined || dispatcher === undefined) return DIRECT_ROUTE
   const proxy = proxyForUrl(policy, url)
   return proxy === undefined ? DIRECT_ROUTE : { proxied: true, proxy, dispatcher }
+}
+
+/**
+ * Describe the route the installed dispatcher would use, without opening a connection.
+ * Before a policy is installed this reports direct and `installed: false`, which is also what `fetch` does then.
+ * @param url - the request URL.
+ * @returns the redacted hop plus whether a policy is installed. Proxy credentials are omitted.
+ */
+export function describeInstalledProxyRoute(url: URL): ProxyRouteDescription & { readonly installed: boolean } {
+  const policy = active
+  if (policy === undefined) return { kind: 'direct', installed: false }
+  return { ...describeProxyRoute(policy, url), installed: true }
 }
 
 /**

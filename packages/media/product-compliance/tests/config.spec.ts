@@ -210,6 +210,7 @@ describe('compliance deployment configuration', () => {
     expect(config.wecomCorpIdEnv).toBe('PRODUCT_COMPLIANCE_WECOM_CORP_ID')
     expect(config.wecomSecretEnv).toBe('PRODUCT_COMPLIANCE_WECOM_SECRET')
     expect(config.wecomRecipients).toEqual([])
+    expect(config.wecomDepartmentName).toBe('温州包罗')
     expect(config.wecomDemo).toBe(false)
     expect(config.wecomDemoRecipients).toEqual([])
     expect(config.shareRecipients).toEqual([])
@@ -236,6 +237,13 @@ describe('compliance deployment configuration', () => {
     expect(validateConfig(config)).toBe(config)
     config.wecomDemoRecipients = []
     config.wecomRecipients = []
+    config.wecomDepartmentName = ' '
+    expect(() => validateConfig(config)).toThrow('wecomDepartmentName')
+    config.wecomDepartmentName = '部'.repeat(65)
+    expect(() => validateConfig(config)).toThrow('wecomDepartmentName')
+    config.wecomDepartmentName = '温州\n包罗'
+    expect(() => validateConfig(config)).toThrow('wecomDepartmentName')
+    config.wecomDepartmentName = '温州包罗'
     config.wecomAgentId = 1.5
     expect(() => validateConfig(config)).toThrow('wecomAgentId')
     config.wecomAgentId = 1000009

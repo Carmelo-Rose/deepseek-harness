@@ -145,8 +145,13 @@ export interface Config {
   wecomCorpIdEnv: string
   /** Environment variable that holds the app secret. The value is never stored here. */
   wecomSecretEnv: string
-  /** Members who may receive a report. An empty list still offers the default label with an empty UserID. */
+  /**
+   * Members shown when WeCom credentials are absent.
+   * An empty list still offers the default label with an empty UserID.
+   */
   wecomRecipients: ComplianceWecomRecipient[]
+  /** Department name listed when credentials are set. Only departments the app can already see are read. */
+  wecomDepartmentName: string
   /**
    * When true, WeCom forwarding lists `wecomDemoRecipients` and simulates a send.
    * It does not call WeCom and does not use the live recipient list. Default false.
@@ -235,6 +240,7 @@ export const Config: Schema<Config> = z.object({
   wecomCorpIdEnv: z.string().default('PRODUCT_COMPLIANCE_WECOM_CORP_ID'),
   wecomSecretEnv: z.string().default('PRODUCT_COMPLIANCE_WECOM_SECRET'),
   wecomRecipients: z.array(z.object({ userId: z.string().default(''), label: z.string().required() })).default([]),
+  wecomDepartmentName: z.string().default('温州包罗'),
   wecomDemo: z.boolean().default(false),
   wecomDemoRecipients: z.array(z.object({ userId: z.string().default(''), label: z.string().required() })).default([]),
   shareRecipients: z.array(z.object({ accountId: z.string().required(), label: z.string().required() })).default([]),
@@ -331,6 +337,10 @@ export function validateConfig(config: Config): Config {
   if (!Number.isSafeInteger(config.wecomAgentId) || config.wecomAgentId < 1) throw new Error('product-compliance: wecomAgentId must be a positive integer')
   if (!/^[A-Z][A-Z0-9_]*$/u.test(config.wecomCorpIdEnv) || !/^[A-Z][A-Z0-9_]*$/u.test(config.wecomSecretEnv)) {
     throw new Error('product-compliance: WeCom credential settings must name environment variables')
+  }
+  const departmentName = config.wecomDepartmentName.trim()
+  if (departmentName === '' || departmentName.length > 64 || /[\r\n]/u.test(departmentName)) {
+    throw new Error('product-compliance: wecomDepartmentName must be 1-64 characters')
   }
   const wecomIds = new Set<string>()
   for (const recipient of config.wecomRecipients) {

@@ -9,18 +9,19 @@
  * This is a library, not a plugin: transport policy has one answer per process, so there is nothing
  * for a composition to mount, swap, or scope.
  *
- * Five functions, one per way a caller needs the policy — install it, build a dispatcher with its
- * own transport choices, ask how to send one request, build a child's environment, and strip the
- * ambient one for a replay.
+ * Callers install the policy, build a dispatcher, ask how to send one request, describe that
+ * route without credentials, build a child's environment, or strip the ambient one for a replay.
  * @module @deepseek-ai/dsh-http-proxy
  */
 
 export {
   clearedProxyEnv,
   createRouteDispatcher,
+  describeInstalledProxyRoute,
   installProxyFromEnvironment,
   proxyEnvironmentForChild,
   proxyRouteFor,
   type DispatcherOptions,
   type ProxyRoute,
 } from './install.ts'
+export { describeProxyRoute, type ProxyRouteDescription } from './policy.ts'

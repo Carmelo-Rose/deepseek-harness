@@ -2777,7 +2777,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'forwardOptions\') async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions>',
-        description: 'List WeCom members and dsh accounts configured for one owned report.',
+        description: 'List WeCom members and dsh accounts for one owned report. With app credentials and demo mode off, WeCom names come from the app\'s visible department. A failed read sets `wecomBlock` and returns no WeCom members. Credential values are omitted.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report id.' }],
         returns: 'recipient labels and readiness. Credential values are omitted.',
       },
@@ -6805,7 +6805,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceForwardOptions',
-    declaration: 'export interface ComplianceForwardOptions {\n    readonly wecomReady: boolean;\n    readonly wecomDemo?: boolean;\n    readonly wecom: readonly ComplianceWecomRecipientView[];\n    readonly share: readonly ComplianceShareRecipientView[];\n}',
+    declaration: 'export interface ComplianceForwardOptions {\n    readonly wecomReady: boolean;\n    readonly wecomDemo?: boolean;\n    readonly wecomBlock?: \'forbidden\' | \'untrusted-ip\' | \'network\' | \'unavailable\';\n    readonly wecom: readonly ComplianceWecomRecipientView[];\n    readonly share: readonly ComplianceShareRecipientView[];\n}',
   },
   {
     name: 'ComplianceGrouping',

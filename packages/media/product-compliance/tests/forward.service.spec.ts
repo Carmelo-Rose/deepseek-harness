@@ -88,7 +88,20 @@ describe('product compliance forward', () => {
       const url = requestUrl(input)
       const body = typeof init?.body === 'string' ? init.body : undefined
       calls.push({ url, ...(body === undefined ? {} : { body }) })
-      if (url.includes('/gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture', expires_in: 10 })
+      if (url.includes('/gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture', expires_in: 7200 })
+      if (url.includes('/department/list')) {
+        return Response.json({ errcode: 0, department: [
+          { id: 10, name: '温州包罗', parentid: 1 },
+          { id: 11, name: '子部门', parentid: 10 },
+          { id: 99, name: '其他部门', parentid: 1 },
+        ] })
+      }
+      if (url.includes('/user/simplelist')) {
+        const id = new URL(url).searchParams.get('department_id')
+        if (id === '99') throw new Error('outside the visible department')
+        if (id === '11') return Response.json({ errcode: 0, userlist: [{ userid: 'member-b', name: '' }] })
+        return Response.json({ errcode: 0, userlist: [{ userid: 'member-a', name: '成员', mobile: '13800000000' }] })
+      }
       if (url.includes('/media/upload')) return Response.json({ errcode: 0, media_id: url.includes('type=image') ? 'media-image' : 'media-file' })
       if (mode === 'invalid') return Response.json({ errcode: 0, invaliduser: 'outside-range' })
       return Response.json({ errcode: 0, errmsg: 'ok' })
@@ -96,7 +109,14 @@ describe('product compliance forward', () => {
 
     const options = await ctx.productCompliance.forwardOptions(owner, { reportId })
     expect(options.wecomReady).toBe(true)
-    expect(options.wecom.find(item => item.label === WECOM_DEFAULT_LABEL)).toMatchObject({ userId: '', ready: false })
+    expect(options.wecom.map(item => ({ userId: item.userId, label: item.label, ready: item.ready }))).toEqual([
+      { userId: 'member-a', label: '成员', ready: true },
+      { userId: 'member-b', label: 'member-b', ready: true },
+    ])
+    expect(JSON.stringify(options)).not.toContain('13800000000')
+    expect(options.wecom.some(item => item.label === WECOM_DEFAULT_LABEL || item.userId === 'outside-range')).toBe(false)
+    await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(calls.filter(call => call.url.includes('/department/list'))).toHaveLength(1)
     expect(options.share).toEqual([{ accountId: 'acct-1', label: '测试账号', shared: false }])
     await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toEqual({ reports: [] })
     await expect(ctx.productCompliance.sharedReport(owner, { reportId })).resolves.toMatchObject({ id: reportId })
@@ -146,7 +166,7 @@ describe('product compliance forward', () => {
     vi.stubEnv(WECOM_DEFAULT_USER_ENV, WECOM_DEFAULT_LABEL)
     const displayName = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: WECOM_DEFAULT_LABEL })
       .then(() => undefined, (error: unknown) => error)
-    expect(reason(displayName)).toBe('display-name')
+    expect(reason(displayName)).toBe('unknown-recipient')
     vi.stubEnv(WECOM_DEFAULT_USER_ENV, '')
     const first = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
     const overlapped = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
@@ -164,10 +184,15 @@ describe('product compliance forward', () => {
     const repeated = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
       .then(() => undefined, (error: unknown) => error)
     expect(reason(repeated)).toBe('already-sent')
+    const sentCount = calls.filter(call => call.url.includes('/message/send')).length
     mode = 'throw'
-    await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'outside-range' })).rejects.toBeInstanceOf(TypeError)
+    const outside = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'outside-range' })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(outside)).toBe('unknown-recipient')
+    expect(calls.filter(call => call.url.includes('/message/send'))).toHaveLength(sentCount)
+    await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-b' })).rejects.toBeInstanceOf(TypeError)
     mode = 'invalid'
-    const rejected = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'outside-range' }).then(() => undefined, (error: unknown) => error)
+    const rejected = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-b' }).then(() => undefined, (error: unknown) => error)
     expect(reason(rejected)).toBe('wecom-rejected')
     if (isForwardError(rejected)) expect(rejected.details.wecomCode).toBe(81013)
     vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_SECRET', '')
@@ -175,8 +200,44 @@ describe('product compliance forward', () => {
       .then(() => undefined, (error: unknown) => error)
     expect(reason(unconfigured)).toBe('not-configured')
     const afterSend = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(afterSend.wecomReady).toBe(false)
+    expect(afterSend.wecomBlock).toBeUndefined()
+    expect(afterSend.wecom.find(item => item.label === WECOM_DEFAULT_LABEL)).toMatchObject({ userId: '', ready: false })
     expect(afterSend.wecom.find(item => item.userId === 'member-a')?.sentAt).toEqual(expect.any(Number))
     expect(afterSend.wecomDemo).toBeUndefined()
+    expect(calls.filter(call => call.url.includes('/department/list'))).toHaveLength(1)
+  })
+
+  it('disables WeCom send when the department read is refused', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-wecom-block-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_CORP_ID', 'fixture-corp')
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_SECRET', 'fixture-secret')
+    const calls: string[] = []
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = requestUrl(input)
+      calls.push(url)
+      return Response.json({ errcode: 60020, errmsg: 'not allow to access from your ip' })
+    })
+    const ctx = await bootCompliance(root, { wecomRecipients: [{ label: '成员', userId: 'member-a' }] })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const owner = await agent(ctx, 'owner')
+    const reportId = randomUUID() as ComplianceReportId
+    const domain = await ctx.storageDomain.open(complianceDomain)
+    await domain.table('reports').put(reportId, {
+      version: 1, id: reportId, owner: owner.session.id, createdAt: 1, updatedAt: 2, rulesVersion: RULES_VERSION,
+      model: 'test', state: 'completed', products: [],
+    })
+    await domain.close()
+    const options = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(options).toMatchObject({ wecomReady: false, wecom: [], wecomBlock: 'untrusted-ip' })
+    expect(JSON.stringify(options)).not.toMatch(/Secret|企业ID|token|UserID|AgentId|环境变量|60020|not allow/)
+    const refused = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(refused)).toBe('wecom-rejected')
+    expect(calls.some(url => url.includes('/message/send'))).toBe(false)
+    await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(calls.filter(url => url.includes('/gettoken'))).toHaveLength(1)
   })
 
   it('simulates a demo roster without credentials and without calling WeCom', async () => {

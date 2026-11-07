@@ -109,6 +109,26 @@ describe('forward dialog', () => {
     expect(within(view).getByRole('textbox', { name: '搜索接收人' })).toBeTruthy()
   })
 
+  it.each([
+    ['forbidden', '当前应用无权读取该部门成员，暂时不能发送'],
+    ['untrusted-ip', '企业微信拒绝了这台服务器的访问。请让管理员把服务器的公网出口加入企业可信 IP 后再试'],
+    ['network', '企业微信成员暂时无法读取，请稍后再试'],
+    ['unavailable', '企业微信成员暂时无法读取，请让管理员核对应用配置后再试'],
+  ] as const)('disables send when the department read is %s', async (block, line) => {
+    const api = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], wecomBlock: block, share: [] })),
+    })
+    dialog(api)
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    expect(await within(view).findByText(line)).toBeTruthy()
+    expect(within(view).queryByRole('checkbox')).toBeNull()
+    expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
+    expect(view.textContent ?? '').not.toMatch(/Secret|企业ID|token|UserID|AgentId|环境变量|60020/)
+    expect(within(view).getByRole('textbox', { name: '搜索接收人' })).toBeTruthy()
+    fireEvent.click(within(view).getByRole('button', { name: '发送' }))
+    expect(api.forwardWecom).not.toHaveBeenCalled()
+  })
+
   it('uses the report title when every saved product name is blank', async () => {
     const unnamed = { ...report, products: report.products.map(product => ({ ...product, name: '  ' })) }
     function unnamedResource<P extends ResourceProtocol>(_address: string): ResourceSnapshot<ResourceProtocolMap[P]>

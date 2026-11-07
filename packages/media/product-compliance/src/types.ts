@@ -324,6 +324,11 @@ export interface ComplianceForwardOptions {
    * Absent on a live deployment. Demo mode lists only the configured demo members and does not call WeCom.
    */
   readonly wecomDemo?: boolean
+  /**
+   * Set only after a live department read failed. Absent when credentials are missing, demo mode is on,
+   * or the member list was read. The dialog shows one localized line and does not send.
+   */
+  readonly wecomBlock?: 'forbidden' | 'untrusted-ip' | 'network' | 'unavailable'
   readonly wecom: readonly ComplianceWecomRecipientView[]
   readonly share: readonly ComplianceShareRecipientView[]
 }

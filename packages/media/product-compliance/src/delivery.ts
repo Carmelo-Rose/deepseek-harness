@@ -9,8 +9,9 @@ import type {
   ComplianceForwardOptions, ComplianceReport, ComplianceReportId, ComplianceSharedListing,
 } from './types.ts'
 import {
-  WECOM_USER_ID, WeComSendError, readWeComCredentials, repeatDecision, resolveWecomRecipients, sendWecomOverview, wecomOverviewText,
-  type WeComRecipient,
+  WECOM_USER_ID, WeComSendError, readWeComCredentials, readWecomDirectory, repeatDecision, resolveWecomRecipients,
+  sendWecomOverview, wecomOverviewText,
+  type WeComRecipient, type WecomDirectoryCache,
 } from './wecom.ts'
 
 const shareRecord = z.object({
@@ -53,6 +54,8 @@ export interface DeliverySettings {
   readonly wecomCorpIdEnv: string
   readonly wecomSecretEnv: string
   readonly wecomRecipients: readonly WeComRecipient[]
+  /** Department listed when credentials are present. */
+  readonly wecomDepartmentName: string
   /** When true, WeCom uses only `wecomDemoRecipients` and never calls WeCom. */
   readonly wecomDemo: boolean
   /** Members shown and accepted only while `wecomDemo` is true. */
@@ -140,6 +143,42 @@ export function forwardOptionsFor(
   return { wecomReady: credentials !== undefined, wecom, share }
 }
 
+/**
+ * List recipients for one report.
+ * Demo mode and a deployment without credentials keep {@link forwardOptionsFor}.
+ * With credentials, WeCom members come from the visible department and a failed read returns `wecomBlock`.
+ * @param input - owned report, deployment settings, and the process directory cache.
+ * @returns options safe to show in the browser. Credential values are omitted.
+ */
+export async function loadForwardOptions(input: {
+  readonly report: ComplianceReport
+  readonly settings: DeliverySettings
+  readonly store: DeliveryStore
+  readonly env: NodeJS.ProcessEnv
+  readonly fetch: typeof fetch
+  readonly now: number
+  readonly directory: WecomDirectoryCache
+}): Promise<ComplianceForwardOptions> {
+  const listed = forwardOptionsFor(input.report, input.settings, input.store, input.env)
+  if (input.settings.wecomDemo) return listed
+  const credentials = readWeComCredentials(
+    { corpIdEnv: input.settings.wecomCorpIdEnv, secretEnv: input.settings.wecomSecretEnv }, input.env,
+  )
+  if (credentials === undefined) return listed
+  const directory = await readWecomDirectory({
+    ...credentials, departmentName: input.settings.wecomDepartmentName, fetch: input.fetch, now: input.now,
+    cache: input.directory,
+  })
+  if (!directory.ok) return { wecomReady: false, wecom: [], share: listed.share, wecomBlock: directory.block }
+  return {
+    wecomReady: true, share: listed.share,
+    wecom: directory.members.map((recipient) => {
+      const sent = input.store.send(sendKey(input.report.id, recipient.userId))
+      return { userId: recipient.userId, label: recipient.label, ready: true, ...(sent === undefined ? {} : { sentAt: sent.sentAt }) }
+    }),
+  }
+}
+
 /** One demo member. The live ledger and the live recipient list are not consulted. */
 function demoView(recipient: WeComRecipient): ComplianceForwardOptions['wecom'][number] {
   const userId = recipient.userId.trim()
@@ -163,6 +202,7 @@ export async function deliverWecomReport(input: {
   readonly history: Map<string, number[]>
   readonly fetch: typeof fetch
   readonly now: number
+  readonly directory: WecomDirectoryCache
 }): Promise<{ readonly demo: true } | undefined> {
   if (input.settings.wecomDemo) {
     const recipient = input.settings.wecomDemoRecipients
@@ -171,17 +211,26 @@ export async function deliverWecomReport(input: {
     if (recipient === undefined) throw new ComplianceDeliveryError('unknown-recipient', 'WeCom UserID is not in the configured demo recipient list')
     return { demo: true }
   }
-  const recipients = resolveWecomRecipients(input.settings.wecomRecipients, input.env)
-  const recipient = recipients.find(item => item.userId === input.userId.trim())
-  if (recipient === undefined) throw new ComplianceDeliveryError('unknown-recipient', 'WeCom UserID is not in the configured recipient list')
+  const credentials = readWeComCredentials(
+    { corpIdEnv: input.settings.wecomCorpIdEnv, secretEnv: input.settings.wecomSecretEnv }, input.env,
+  )
+  const recipient = credentials === undefined
+    ? resolveWecomRecipients(input.settings.wecomRecipients, input.env).find(item => item.userId === input.userId.trim())
+    : (await readWecomDirectory({
+      ...credentials, departmentName: input.settings.wecomDepartmentName, fetch: input.fetch, now: input.now,
+      cache: input.directory,
+    }).then((directory) => {
+      if (!directory.ok) throw new ComplianceDeliveryError('wecom-rejected', 'WeCom directory is unavailable')
+      return directory.members.find(item => item.userId === input.userId.trim())
+    }))
+  if (recipient === undefined) throw new ComplianceDeliveryError('unknown-recipient', credentials === undefined
+    ? 'WeCom UserID is not in the configured recipient list'
+    : 'WeCom UserID is not in the visible department')
   const key = sendKey(input.report.id, recipient.userId)
   const prior = input.store.send(key)
   if (repeatDecision(prior?.sentAt, input.confirmRepeat) === 'confirm') {
     throw new ComplianceDeliveryError('already-sent', 'This report was already sent to this WeCom UserID')
   }
-  const credentials = readWeComCredentials(
-    { corpIdEnv: input.settings.wecomCorpIdEnv, secretEnv: input.settings.wecomSecretEnv }, input.env,
-  )
   if (credentials === undefined) throw new ComplianceDeliveryError('not-configured', 'WeCom credentials are not configured')
   const overview = complianceOverview(input.report)
   const recent = input.history.get(recipient.userId) ?? []

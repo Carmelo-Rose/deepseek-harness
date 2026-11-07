@@ -482,7 +482,9 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('exportReport') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>
 
 /**
- * List WeCom members and dsh accounts configured for one owned report.
+ * List WeCom members and dsh accounts for one owned report.
+ * With app credentials and demo mode off, WeCom names come from the app's visible department.
+ * A failed read sets `wecomBlock` and returns no WeCom members. Credential values are omitted.
  * @param agent - receiving Agent.
  * @param request - owned report id.
  * @returns recipient labels and readiness. Credential values are omitted.

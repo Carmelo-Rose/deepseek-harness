@@ -54,10 +54,12 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
   const selectedIds = channel === 'wecom'
     ? wecomListed.filter(person => person.ready && wecomIds.has(person.userId)).map(person => person.userId)
     : shareListed.filter(person => shareIds.has(person.accountId)).map(person => person.accountId)
+  const directoryBlock = channel === 'wecom' && options?.wecomBlock !== undefined ? wecomBlockCopy(options.wecomBlock, t) : undefined
   const blocked = options === undefined ? undefined
-    : channel === 'wecom' && !wecomOpen ? t('forward.wecomUnavailable')
-      : listed.length === 0 ? t('forward.noRecipients')
-        : undefined
+    : directoryBlock !== undefined ? directoryBlock
+      : channel === 'wecom' && !wecomOpen ? t('forward.wecomUnavailable')
+        : listed.length === 0 ? t('forward.noRecipients')
+          : undefined
   const unmatched = options !== undefined && blocked === undefined && visibleCount === 0
   const sendDisabled = sending || options === undefined || blocked !== undefined || selectedIds.length === 0
 
@@ -155,6 +157,24 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
     </div>
   </Modal>
 }
+
+/** One localized line for a failed department read. */
+function wecomBlockCopy(block: NonNullable<ComplianceForwardOptions['wecomBlock']>, t: Copy['t']): string {
+  switch (block) {
+    case 'forbidden': return t('forward.wecomForbidden')
+    case 'untrusted-ip': return t('forward.wecomUntrustedIp')
+    case 'network': return t('forward.wecomNetwork')
+    case 'unavailable': return t('forward.wecomDirectory')
+    /* v8 ignore next -- the four directory results have arms above */
+    default: return assertNever(block)
+  }
+}
+
+/* v8 ignore start -- the four directory results have arms above */
+function assertNever(value: never): never {
+  throw new Error(`Unexpected WeCom directory result: ${String(value)}`)
+}
+/* v8 ignore stop */
 
 /** Copy a selection set with one id added or removed. */
 function toggleId(ids: ReadonlySet<string>, id: string, checked: boolean): ReadonlySet<string> {
