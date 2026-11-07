@@ -34,7 +34,7 @@ import { Image2UsePrompt } from '../src/client/Image2UsePrompt.tsx'
 import { tileSize } from '../src/client/ImageGallery.tsx'
 import { RatioGlyph } from '../src/client/RatioGlyph.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
-import { image2AspectRatioOf } from '../src/client/constants.ts'
+import { IMAGE2_VARIANT_COUNTS, image2AspectRatioOf } from '../src/client/constants.ts'
 import { image2JobDefinition, type Image2JobChatData } from '../src/client/image2-job-definition.ts'
 import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
 import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
@@ -43,7 +43,7 @@ import type { Image2HistoryPick } from '../src/client/SubjectPanel.tsx'
 import { zh } from '../src/client/locales.ts'
 import type { Image2TemplateReveal } from '../src/client/template-save-notice.ts'
 import { createImage2Store } from '../src/client/stores.ts'
-import { applyImage2Template, image2Template } from '../src/client/templates.ts'
+import { applyImage2Template, image2Template, viralHeroPrompt } from '../src/client/templates.ts'
 
 /** One `slots.register` call: the entry's declaration plus its Component. */
 interface Registered {
@@ -85,7 +85,7 @@ describe('reference preferences', () => {
   it('migrates a session-scoped v8 value and keeps an explicit empty selection on reload', () => {
     const scope = 'reference-preference-migration'
     const oldKey = `dsh.image2.mode.v8.${scope}`
-    const key = `dsh.image2.mode.v9.${scope}`
+    const key = `dsh.image2.mode.v10.${scope}`
     localStorage.removeItem(key)
     localStorage.setItem(oldKey, JSON.stringify({
       templateId: null, model: { model: 'gpt-image-2.5', quality: 'standard' },
@@ -95,10 +95,24 @@ describe('reference preferences', () => {
     const migrated = createImage2Store().create(scope)
     expect(migrated.getSnapshot().includeReferenceModels).toBe(true)
     expect(migrated.getSnapshot().referenceModels).toBeNull()
+    expect(migrated.getSnapshot().viralDegree).toBe('tight')
     migrated.actions.setReferenceModels([])
     expect(createImage2Store().create(scope).getSnapshot().referenceModels).toEqual([])
     localStorage.removeItem(oldKey)
     localStorage.removeItem(key)
+    const v9Scope = 'reference-preference-v9'
+    const v9Key = `dsh.image2.mode.v9.${v9Scope}`
+    const v10Key = `dsh.image2.mode.v10.${v9Scope}`
+    localStorage.setItem(v9Key, JSON.stringify({
+      templateId: null, model: { model: 'gpt-image-2.5', quality: 'standard' },
+      includeReferenceModels: true, referenceModels: ['gpt-image-2.5'], aspectRatio: '9:16', variants: 1,
+      edgeMode: 'fringe', historyOpen: false, templatesOpen: false, generated: false,
+    }))
+    const fromV9 = createImage2Store().create(v9Scope)
+    expect(fromV9.getSnapshot().referenceModels).toEqual(['gpt-image-2.5'])
+    expect(fromV9.getSnapshot().viralDegree).toBe('tight')
+    localStorage.removeItem(v9Key)
+    localStorage.removeItem(v10Key)
   })
 })
 
@@ -1247,7 +1261,7 @@ describe('Image2Chip intercept branches', () => {
 
     expect(store.getState().referenceModels).toEqual(['gpt-image-2.5'])
     expect(store.getState().includeReferenceModels).toBe(true)
-    const key = `dsh.image2.mode.v9.${scope}`
+    const key = `dsh.image2.mode.v10.${scope}`
     expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ referenceModels: ['gpt-image-2.5'] })
     await expect(interceptor?.(send({ text: '当前主模型不再出参考' }))).resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -2963,6 +2977,165 @@ interface ChipSeat {
 }
 
 describe('stores and templates', () => {
+  it('keeps viral-hero on the Image2 template path and the existing counts', async () => {
+    const template = image2Template('tpl-viral-hero')!
+    expect(template).toMatchObject({ id: 'tpl-viral-hero', minImages: 1 })
+    expect(template.structuredMode).toBeUndefined()
+    expect(template.slotKeys).toBeUndefined()
+    expect(template.variants).toBeUndefined()
+    expect(template.baseImages).toBeUndefined()
+    expect(template.prompt).toBe(viralHeroPrompt('tight'))
+    expect(template.prompt).toContain('必须保住')
+    const keepAt = template.prompt.indexOf('必须保住')
+    const scheme1At = template.prompt.indexOf('当前选择是方案1（偏紧）')
+    const failAt = template.prompt.indexOf('翻拍算不合格')
+    expect(keepAt).toBeGreaterThanOrEqual(0)
+    const stillAt = template.prompt.indexOf('输出也必须仍是单品静物')
+    const onlyAt = template.prompt.indexOf('唯一允许的变化是轻微改角度或光影')
+    const bodyAt = template.prompt.indexOf('身体部位')
+    const personBranchAt = template.prompt.indexOf('源图里已经能看见人物，并且已经有场景')
+    const textureAt = template.prompt.indexOf('发型、表情、细小纹理')
+    expect(scheme1At).toBeGreaterThan(keepAt)
+    expect(stillAt).toBeGreaterThan(scheme1At)
+    expect(onlyAt).toBeGreaterThan(stillAt)
+    expect(bodyAt).toBeGreaterThan(onlyAt)
+    expect(personBranchAt).toBeGreaterThan(bodyAt)
+    expect(textureAt).toBeGreaterThan(personBranchAt)
+    expect(template.prompt.indexOf('不把衣服颜色、小道具当成这一档的例行改动')).toBeGreaterThan(textureAt)
+    expect(template.prompt).toContain('背包')
+    expect(template.prompt).toContain('蓝天')
+    expect(template.prompt).not.toContain('年轻男子')
+    expect(failAt).toBeGreaterThan(textureAt)
+    expect(template.prompt).toContain('不要理解成必须是棒球帽')
+    expect(template.prompt).toContain('带毛球的针织帽')
+    expect(template.prompt).toContain('改掉爆款逻辑也算不合格')
+    expect(template.prompt).toContain('无论选方案1还是方案2')
+    expect(template.prompt).toContain('不要用改背景氛围')
+    expect(template.prompt).not.toContain('当前选择是方案2（中间）')
+    expect(template.prompt).not.toContain('先锁住取景')
+    expect(template.prompt).not.toContain('衣服颜色、小道具、光影')
+    const mid = viralHeroPrompt('mid')
+    const scheme2At = mid.indexOf('当前选择是方案2（中间）')
+    const whiteFirstAt = mid.indexOf('若源图没有人物和场景，只轻微改角度或光影')
+    const hatAt = mid.indexOf('白底黑帽不要编成女子戴帽的海滩图')
+    const frameAt = mid.indexOf('先锁住取景')
+    const hueAt = mid.indexOf('把衣服换成一个明显不同的色相')
+    const fallbackAt = mid.indexOf('若这四项都没有改，衣服色相必须改变')
+    const lightAt = mid.indexOf('光单独变化不能满足这一条')
+    expect(scheme2At).toBeGreaterThan(mid.indexOf('必须保住'))
+    expect(whiteFirstAt).toBeGreaterThan(scheme2At)
+    expect(hatAt).toBeGreaterThan(whiteFirstAt)
+    expect(frameAt).toBeGreaterThan(hatAt)
+    expect(hueAt).toBeGreaterThan(frameAt)
+    expect(fallbackAt).toBeGreaterThan(hueAt)
+    expect(lightAt).toBeGreaterThan(fallbackAt)
+    expect(mid).toContain('相机距离和画面裁切保持与源图一致')
+    expect(mid).toContain('侧光')
+    expect(mid).not.toContain('执行这一条变换')
+    expect(mid).not.toContain('路人能用一句话说出来')
+    expect(mid.indexOf('翻拍算不合格')).toBeGreaterThan(lightAt)
+    expect(mid).toContain('咖啡厅不要换成海边或户外')
+    expect(mid).toContain('不要新增人物、墨镜、海滩、棕榈树')
+    expect(mid).toContain('已经有人物和场景时')
+    expect(mid).toContain('不能换成另一套动作或另一套构图')
+    expect(mid).toContain('不换模特')
+    expect(mid).not.toContain('不把衣服颜色、小道具当成这一档的例行改动')
+    expect(template.prompt).not.toContain('参考图1')
+    expect(template.prompt).not.toContain('参考图2')
+    expect(template.prompt).not.toContain('爆款参考图')
+    expect(template.prompt).not.toContain('自家商品图')
+    expect(template.prompt).not.toContain('换模特或换地点')
+    await expect(`${template.prompt}\n`).toMatchFileSnapshot('./expected/viral-hero-prompt-tight.expected.txt')
+    await expect(`${viralHeroPrompt('mid')}\n`).toMatchFileSnapshot('./expected/viral-hero-prompt-mid.expected.txt')
+    const setTemplateId = vi.fn()
+    const setVariants = vi.fn()
+    const setDraft = vi.fn()
+    applyImage2Template(template, {
+      setTemplateId, setAspectRatio: vi.fn(), setVariants, setDraft,
+    })
+    expect(setTemplateId).toHaveBeenCalledWith('tpl-viral-hero')
+    expect(setDraft).toHaveBeenCalledWith(template.prompt)
+    expect(setVariants).not.toHaveBeenCalled()
+    expect([...IMAGE2_VARIANT_COUNTS]).toEqual([1, 2, 4, 6, 8])
+    for (const count of IMAGE2_VARIANT_COUNTS) {
+      cleanup()
+      const store = makeStore(`viral-hero-${String(count)}`)
+      store.actions.setTemplateId('tpl-viral-hero')
+      store.actions.setVariants(count)
+      let interceptor: ComposerSubmitInterceptor | undefined
+      const submit = vi.fn(async (_request: Parameters<Image2ChipProps['submit']>[0]) => ({ ok: true as const }))
+      const setPresentation = vi.fn()
+      render(<Image2Chip {...chipProps({
+        useStore: store.useStore, actions: store.actions, submit, t, useProjection: () => undefined,
+        setPresentation,
+        releaseDraftAttachment: vi.fn(),
+        registerSubmitInterceptor: (fn) => {
+          interceptor = fn
+          return () => undefined
+        },
+      })} />)
+      await waitFor(() => { expect(interceptor).toBeDefined() })
+      await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+      expect(setPresentation).not.toHaveBeenCalledWith({ kind: 'structured' })
+      if (count === 6) {
+        const countButton = screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' })
+        expect(countButton.disabled).toBe(false)
+        fireEvent.click(countButton)
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+          .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
+      }
+      await expect(interceptor?.(send({
+        text: '', attachmentIds: [],
+      }))).resolves.toEqual({ kind: 'error', text: t('submit.error.minImages', { count: 1 }) })
+      expect(submit).not.toHaveBeenCalled()
+      await expect(interceptor?.(send({
+        text: '',
+        attachmentIds: ['source' as DraftAttachmentId],
+      }))).resolves.toEqual({ kind: 'success' })
+      const payload = submit.mock.calls.at(-1)?.[0]
+      expect(payload).toEqual(expect.objectContaining({
+        prompt: template.prompt,
+        imageIds: ['source'],
+        variants: count,
+      }))
+      expect(payload).not.toHaveProperty('baseImages')
+      expect(payload).not.toHaveProperty('edge')
+      expect(payload).not.toHaveProperty('slotMasterCount')
+      if (count === 1) {
+        const setDraft = vi.fn()
+        cleanup()
+        render(<Image2Chip {...chipProps({
+          useStore: store.useStore, actions: store.actions, submit, t, useProjection: () => undefined,
+          inputActions: { ...inputActions, setDraft },
+          setPresentation: vi.fn(),
+          releaseDraftAttachment: vi.fn(),
+          registerSubmitInterceptor: (fn) => {
+            interceptor = fn
+            return () => undefined
+          },
+        })} />)
+        const degreeButton = screen.getByRole<HTMLButtonElement>('button', { name: '裂变松紧' })
+        fireEvent.click(degreeButton)
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['方案1（偏紧）', '方案2（中间）'])
+        expect(screen.queryByRole('menuitem', { name: '换模特或换地点' })).toBeNull()
+        expect(screen.queryByRole('menuitem', { name: '方案3' })).toBeNull()
+        fireEvent.click(screen.getByRole('menuitem', { name: '方案2（中间）' }))
+        expect(store.getState().viralDegree).toBe('mid')
+        expect(setDraft).toHaveBeenCalledWith(viralHeroPrompt('mid'))
+        await expect(interceptor?.(send({
+          text: '',
+          attachmentIds: ['source' as DraftAttachmentId],
+        }))).resolves.toEqual({ kind: 'success' })
+        expect(submit.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({
+          prompt: viralHeroPrompt('mid'),
+          imageIds: ['source'],
+          variants: 1,
+        }))
+        expect(submit.mock.calls.at(-1)?.[0]).not.toHaveProperty('edge')
+      }
+    }
+  })
+
   it('pins the design-to-photo editing instructions', async () => {
     await expect(`${image2Template('tpl-design-to-photo')!.prompt}\n`)
       .toMatchFileSnapshot('./expected/design-to-photo-prompt.expected.txt')
