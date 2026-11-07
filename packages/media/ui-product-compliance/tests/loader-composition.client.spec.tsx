@@ -370,7 +370,7 @@ describe('Loader-composed product compliance UI', () => {
     expect(screen.getByText('商品检测报告')).toBeTruthy()
     const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]
     if (entry === undefined) throw new Error('missing report panel')
-    const { api, prefill, onOpenShared } = panelActions(entry)
+    const { api, prefill } = panelActions(entry)
     const target = { reportId: REPORT }
     const control = await api.takeControl(SESSION, target)
     const leased = { ...target, ...control }
@@ -383,8 +383,6 @@ describe('Loader-composed product compliance UI', () => {
     await api.shareReport(SESSION, { ...target, accountId: 'acct-1' })
     await expect(api.sharedReports(SESSION)).resolves.toEqual([])
     await api.sharedReport(SESSION, target)
-    onOpenShared?.(SESSION, REPORT)
-    expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}?share=1`)
     const chip = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
     if (chip === undefined) throw new Error('missing direct-mode contribution')
     const inbox = injection(chip)

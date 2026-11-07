@@ -1,97 +1,162 @@
-/** Forward one saved report through WeCom or a login-required dsh share. */
+/** Forward one saved report through WeCom or a login-required workbench share. */
 import { useEffect, useState } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, IconCloseOutlineRegular, IconSearchOutlineRegular, Input, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ComplianceForwardOptions, ComplianceReportId, ComplianceSharedListing } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceForwardOptions, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceForwardError, type ComplianceApi } from './api.ts'
 import css from './compliance.module.css'
 
 type Copy = PropsLocale<'productCompliance'>
+type Channel = 'wecom' | 'share'
+interface Notice { readonly text: string; readonly error: boolean }
+
+/** Search appears once a channel lists more people than the dialog can show at once. */
+const SEARCH_MIN = 4
 
 /**
- * Choose a configured WeCom UserID or dsh account. Repeat WeCom sends ask before calling again.
- * @param props - report callbacks and the recipient's open action.
+ * Choose recipients on one channel and send only that channel's selection.
+ * The dialog opens with nobody selected. Each channel keeps its own checks.
+ * A second click sends again only after the existing API asks for confirmation.
+ * @param props - report name from saved products, and the existing forward API.
  * @returns the forward dialog.
  */
-export function ForwardDialog({ sessionId, reportId, api, onClose, onOpenShared, t }: Copy & {
+export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t }: Copy & {
   readonly sessionId: SessionId
   readonly reportId: ComplianceReportId
+  /** Product names already stored on the report, or the report title when none are named. */
+  readonly reportName: string
   readonly api: ComplianceApi
   readonly onClose: () => void
-  readonly onOpenShared: (reportId: ComplianceReportId) => void
 }) {
   const [options, setOptions] = useState<ComplianceForwardOptions | undefined>()
-  const [received, setReceived] = useState<readonly ComplianceSharedListing[] | undefined>()
-  const [pending, setPending] = useState<string | undefined>()
-  const [notice, setNotice] = useState<string | undefined>()
-  const [repeatUserId, setRepeatUserId] = useState<string | undefined>()
+  const [channel, setChannel] = useState<Channel>('wecom')
+  const [wecomIds, setWecomIds] = useState<ReadonlySet<string>>(new Set())
+  const [shareIds, setShareIds] = useState<ReadonlySet<string>>(new Set())
+  const [queries, setQueries] = useState<{ wecom: string; share: string }>({ wecom: '', share: '' })
+  const [repeatWecom, setRepeatWecom] = useState<ReadonlySet<string>>(new Set())
+  const [sending, setSending] = useState(false)
+  const [notice, setNotice] = useState<Notice | undefined>()
   useEffect(() => {
     const controller = new AbortController()
-    void api.forwardOptions(sessionId, { reportId }, controller.signal).then(setOptions, () => { setNotice(t('operationFailed')) })
-    void api.sharedReports(sessionId, controller.signal).then(setReceived, () => { setReceived([]) })
+    void api.forwardOptions(sessionId, { reportId }, controller.signal).then(setOptions, () => {
+      if (controller.signal.aborted) return
+      setNotice({ text: t('operationFailed'), error: true })
+    })
     return () => { controller.abort() }
   }, [api, reportId, sessionId, t])
-  const send = (userId: string, confirmRepeat = false): void => {
-    setPending(userId)
+
+  const query = queries[channel].trim().toLocaleLowerCase()
+  const wecomListed = options !== undefined && options.wecomReady ? options.wecom : []
+  const shareListed = options?.share ?? []
+  const listed = channel === 'wecom' ? wecomListed : shareListed
+  const visibleWecom = query === '' ? wecomListed : wecomListed.filter(person => person.label.toLocaleLowerCase().includes(query))
+  const visibleShare = query === '' ? shareListed : shareListed.filter(person => person.label.toLocaleLowerCase().includes(query))
+  const visibleCount = channel === 'wecom' ? visibleWecom.length : visibleShare.length
+  const showSearch = listed.length >= SEARCH_MIN
+  const selectedIds = channel === 'wecom'
+    ? wecomListed.filter(person => person.ready && wecomIds.has(person.userId)).map(person => person.userId)
+    : shareListed.filter(person => shareIds.has(person.accountId)).map(person => person.accountId)
+  const empty = options === undefined ? undefined
+    : channel === 'wecom' && !options.wecomReady ? t('forward.wecomUnavailable')
+      : listed.length === 0 ? t('forward.noRecipients')
+        : visibleCount === 0 ? t('forward.noMatches')
+          : undefined
+  const sendDisabled = sending || options === undefined || empty !== undefined || selectedIds.length === 0
+
+  const send = (): void => {
+    /* v8 ignore next -- Send stays disabled until options load and a recipient is checked. */
+    if (options === undefined || sendDisabled) return
+    const sentChannel = channel
+    const ids = selectedIds
+    setSending(true)
     setNotice(undefined)
-    void api.forwardWecom(sessionId, { reportId, userId, ...(confirmRepeat ? { confirmRepeat: true } : {}) }).then(() => {
-      setRepeatUserId(undefined)
-      setNotice(t('forward.sent'))
-    }, (error: unknown) => {
-      if (error instanceof ComplianceForwardError && error.reason === 'already-sent') setRepeatUserId(userId)
-      setNotice(error instanceof ComplianceForwardError ? error.message : t('operationFailed'))
-    }).finally(() => { setPending(undefined) })
+    const repeats = new Set(repeatWecom)
+    void (async () => {
+      let hard: string | undefined
+      let repeatMessage: string | undefined
+      if (sentChannel === 'wecom') {
+        for (const userId of ids) {
+          try {
+            await api.forwardWecom(sessionId, repeats.has(userId)
+              ? { reportId, userId, confirmRepeat: true }
+              : { reportId, userId })
+            repeats.delete(userId)
+          } catch (error: unknown) {
+            if (error instanceof ComplianceForwardError && error.reason === 'already-sent') {
+              repeats.add(userId)
+              repeatMessage ??= error.message
+            } else {
+              hard ??= error instanceof ComplianceForwardError ? error.message : t('operationFailed')
+            }
+          }
+        }
+        setRepeatWecom(repeats)
+      } else {
+        for (const accountId of ids) {
+          try {
+            await api.shareReport(sessionId, { reportId, accountId })
+          } catch (error: unknown) {
+            hard ??= error instanceof ComplianceForwardError ? error.message : t('operationFailed')
+          }
+        }
+      }
+      const failure = hard ?? repeatMessage
+      setNotice(failure === undefined
+        ? { text: t(sentChannel === 'wecom' ? 'forward.sent' : 'forward.shared'), error: false }
+        : { text: failure, error: true })
+    })().finally(() => { setSending(false) })
   }
-  const share = (accountId: string): void => {
-    setPending(accountId)
-    setNotice(undefined)
-    void api.shareReport(sessionId, { reportId, accountId }).then(() => {
-      setNotice(t('forward.shared'))
-    }, (error: unknown) => {
-      setNotice(error instanceof ComplianceForwardError ? error.message : t('operationFailed'))
-    }).finally(() => { setPending(undefined) })
-  }
-  return <Modal open title={t('forward.title')} description={t('forward.description')} closeLabel={t('forward.close')} onClose={onClose}>
+
+  return <Modal open title={t('forward.title')} closeLabel={t('forward.close')} onClose={onClose} className={css.forwardDialog}>
     <div className={css.forward}>
-      {notice !== undefined && <p role="alert" className={css.notice}>{notice}</p>}
-      <section>
-        <h3>{t('forward.wecom')}</h3>
-        <p className={css.hint}>{t('forward.wecomHint')}</p>
-        {options !== undefined && !options.wecomReady && <p className={css.notice}>{t('forward.notConfigured')}</p>}
-        <ul className={css.forwardList}>
-          {options?.wecom.map(recipient => <li key={`${recipient.label}:${recipient.userId}`}>
-            <span>{recipient.label}{recipient.userId === '' ? '' : ` · ${recipient.userId}`}</span>
-            {recipient.ready ? <Button size="sm" disabled={pending !== undefined || !options.wecomReady}
-              onClick={() => { send(recipient.userId) }}>{t('forward.send')}</Button>
-              : <span className={css.hint}>{t('forward.missingUserId', { label: recipient.label })}</span>}
+      <p className={css.forwardReportName} title={reportName}>{reportName}</p>
+      <SegmentedControl id="product-compliance-forward" label={t('forward.channel')} value={channel} disabled={sending}
+        className={css.forwardChannels} onChange={setChannel} options={[
+          { value: 'wecom', label: t('forward.wecom') },
+          { value: 'share', label: t('forward.share') },
+        ]} />
+      <div id={`product-compliance-forward-${channel}-panel`} role="tabpanel" aria-labelledby={`product-compliance-forward-${channel}`}>
+        {options === undefined && notice === undefined && <p className={css.forwardEmpty} role="status">{t('loading')}</p>}
+        {showSearch && <div className={css.forwardSearch}>
+          <Input className={css.forwardSearchField} icon={<IconSearchOutlineRegular size={16} />} value={queries[channel]}
+            placeholder={t('forward.search')} aria-label={t('forward.search')}
+            onChange={(event) => {
+              const value = event.target.value
+              setQueries(current => ({ ...current, [channel]: value }))
+            }} />
+          {queries[channel] !== '' && <button type="button" className={css.forwardSearchClear} aria-label={t('forward.clearSearch')}
+            onClick={() => { setQueries(current => ({ ...current, [channel]: '' })) }}>
+            <IconCloseOutlineRegular size={14} />
+          </button>}
+        </div>}
+        {empty !== undefined && <p className={css.forwardEmpty}>{empty}</p>}
+        {options !== undefined && empty === undefined && channel === 'wecom' && <ul className={css.forwardPeople}>
+          {visibleWecom.map(recipient => <li key={recipient.ready ? recipient.userId : `${recipient.label}:${recipient.userId}`}>
+            {recipient.ready ? <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
+              checked={wecomIds.has(recipient.userId)} onChange={(checked) => { setWecomIds(current => toggleId(current, recipient.userId, checked)) }} />
+              : <div className={css.forwardStatic}><span>{recipient.label}</span><span>{t('forward.unconfigured')}</span></div>}
           </li>)}
-        </ul>
-        {repeatUserId !== undefined && <Button size="sm" disabled={pending !== undefined} onClick={() => { send(repeatUserId, true) }}>{t('forward.confirmRepeat')}</Button>}
-      </section>
-      <section>
-        <h3>{t('forward.share')}</h3>
-        <p className={css.hint}>{t('forward.shareHint')}</p>
-        {options !== undefined && options.share.length === 0 && <p className={css.hint}>{t('forward.noneShare')}</p>}
-        <ul className={css.forwardList}>
-          {options?.share.map(recipient => <li key={recipient.accountId}>
-            <span>{recipient.label} · {recipient.accountId}</span>
-            <Button size="sm" disabled={pending !== undefined || recipient.shared} onClick={() => { share(recipient.accountId) }}>
-              {recipient.shared ? t('forward.shared') : t('forward.shareAction')}
-            </Button>
+        </ul>}
+        {options !== undefined && empty === undefined && channel === 'share' && <ul className={css.forwardPeople}>
+          {visibleShare.map(recipient => <li key={recipient.accountId}>
+            <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
+              checked={shareIds.has(recipient.accountId)} onChange={(checked) => { setShareIds(current => toggleId(current, recipient.accountId, checked)) }} />
           </li>)}
-        </ul>
-      </section>
-      <section>
-        <h3>{t('forward.received')}</h3>
-        {received !== undefined && received.length === 0 && <p className={css.hint}>{t('forward.receivedEmpty')}</p>}
-        <ul className={css.forwardList}>
-          {received?.map(item => <li key={item.reportId}>
-            <span>{t('overview.fix')} {item.fix} · {t('overview.confirm')} {item.confirm} · {t('overview.unchecked')} {item.unchecked}</span>
-            <Button size="sm" onClick={() => { onOpenShared(item.reportId) }}>{t('forward.openShared')}</Button>
-          </li>)}
-        </ul>
-      </section>
+        </ul>}
+      </div>
+      {notice !== undefined && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? css.notice : css.hint}>{notice.text}</p>}
+      <Button variant="primary" className={css.forwardSend} disabled={sendDisabled} onClick={send}>
+        {selectedIds.length === 0 ? t('forward.send') : t('forward.sendCount', { count: selectedIds.length })}
+      </Button>
     </div>
   </Modal>
+}
+
+/** Copy a selection set with one id added or removed. */
+function toggleId(ids: ReadonlySet<string>, id: string, checked: boolean): ReadonlySet<string> {
+  const next = new Set(ids)
+  if (checked) next.add(id)
+  else next.delete(id)
+  return next
 }

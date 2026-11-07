@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Start product inspection from the composer with links, copy, screenshots, images, files, ZIPs, or a selected or dropped folder. The card separates completion from findings. **View results** shows what needs changing or confirmation; expand a finding for its original evidence and suggested action, or retry unfinished checks. **Forward** sends the overview through WeCom or shares it with a signed-in dsh account. A shared report opens the overview counts, product bars, and priority list, then the same evidence. **Received reports** opens reports shared with the signed-in account on this Host. Viewing, exporting, forwarding, and asking about saved results never restarts inspection.
+Start product inspection from the composer with links, copy, screenshots, images, files, ZIPs, or a selected or dropped folder. The card separates completion from findings. **View results** shows what needs changing or confirmation; expand a finding for its original evidence and suggested action, or retry unfinished checks. **Forward** opens a dialog listing the report's product names and the configured WeCom or workbench recipients. It starts with nobody selected and sends only the people checked on the current channel. A shared report opens the overview counts, product bars, and priority list, then the same evidence. **Received reports** opens reports shared with the signed-in account on this Host. Viewing, exporting, forwarding, and asking about saved results never restarts inspection.
 
 ## Table of Contents
 

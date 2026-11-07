@@ -1,0 +1,172 @@
+// @vitest-environment jsdom
+/** The forward dialog keeps each channel's checks and sends only the open channel. */
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
+import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ComplianceForwardOptions } from '@deepseek-ai/dsh-product-compliance/types'
+import { ComplianceForwardError } from '../src/client/api.ts'
+import { ForwardDialog } from '../src/client/ForwardDialog.tsx'
+import { ReportBody } from '../src/client/ReportPanel.tsx'
+import { REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
+
+afterEach(() => { cleanup() })
+
+const ready: ComplianceForwardOptions = {
+  wecomReady: true,
+  wecom: [
+    { label: '何盈快', userId: 'member-hyk', ready: true },
+    { label: '未登记', userId: '', ready: false },
+    { label: '林一', userId: 'lin-1', ready: true },
+    { label: '林二', userId: 'lin-2', ready: true },
+    { label: '林三', userId: 'lin-3', ready: true },
+  ],
+  share: [
+    { accountId: 'acct-1', label: '林一', shared: false },
+    { accountId: 'acct-2', label: '林二', shared: true },
+    { accountId: 'acct-3', label: '林三', shared: false },
+    { accountId: 'acct-4', label: '林四', shared: false },
+  ],
+}
+
+function dialog(api = makeApi({ forwardOptions: vi.fn(async () => ready) }), reportName = '秋季渔夫帽') {
+  return render(<ForwardDialog sessionId={SESSION} reportId={REPORT} reportName={reportName} api={api} onClose={vi.fn()} t={t} />)
+}
+
+describe('forward dialog', () => {
+  it('starts unchecked, remembers each channel, and sends only the open one', async () => {
+    const api = makeApi({
+      forwardOptions: vi.fn(async () => ready),
+      forwardWecom: vi.fn(async () => ({ sent: true as const, userId: 'lin-1' })),
+      shareReport: vi.fn(async () => ({ shared: true as const })),
+    })
+    dialog(api)
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    expect(within(view).getByText('秋季渔夫帽')).toBeTruthy()
+    expect((within(view).getByRole('checkbox', { name: '何盈快' }) as HTMLInputElement).checked).toBe(false)
+    expect(within(view).getByText('未配置')).toBeTruthy()
+    expect(within(view).queryByRole('checkbox', { name: '未登记' })).toBeNull()
+    fireEvent.change(within(view).getByRole('textbox', { name: '搜索接收人' }), { target: { value: '林三' } })
+    expect(within(view).getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.click(within(view).getByRole('button', { name: '清除搜索' }))
+    fireEvent.click(within(view).getByRole('checkbox', { name: '林一' }))
+    fireEvent.click(within(view).getByRole('checkbox', { name: '林二' }))
+    fireEvent.click(within(view).getByRole('checkbox', { name: '林一' }))
+    expect(within(view).getByRole('button', { name: '发送（1）' })).toBeTruthy()
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    const search = within(view).getByRole('textbox', { name: '搜索接收人' })
+    expect((within(view).getByRole('checkbox', { name: '林二' }) as HTMLInputElement).checked).toBe(false)
+    expect((within(view).getByRole('button', { name: '发送' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(view).getByRole('checkbox', { name: '林四' }))
+    fireEvent.click(within(view).getByRole('checkbox', { name: '林二' }))
+    expect(within(view).getByRole('button', { name: '发送（2）' })).toBeTruthy()
+    fireEvent.change(search, { target: { value: '并不存在' } })
+    expect(within(view).getByText('没有找到匹配的接收人')).toBeTruthy()
+    expect(within(view).queryByRole('checkbox')).toBeNull()
+    expect((within(view).getByRole('button', { name: '发送（2）' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(view).getByRole('button', { name: '清除搜索' }))
+    expect(within(view).getAllByRole('checkbox')).toHaveLength(4)
+    fireEvent.change(within(view).getByRole('textbox', { name: '搜索接收人' }), { target: { value: '林四' } })
+    expect(within(view).getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.click(within(view).getByRole('tab', { name: '企业微信' }))
+    expect((within(view).getByRole('checkbox', { name: '林二' }) as HTMLInputElement).checked).toBe(true)
+    expect((within(view).getByRole('checkbox', { name: '林一' }) as HTMLInputElement).checked).toBe(false)
+    expect((within(view).getByRole('checkbox', { name: '何盈快' }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(within(view).getByRole('button', { name: '发送（1）' }))
+    expect(await within(view).findByText('已通过企业微信发送')).toBeTruthy()
+    expect(api.forwardWecom).toHaveBeenCalledTimes(1)
+    expect(api.forwardWecom).toHaveBeenCalledWith(SESSION, { reportId: REPORT, userId: 'lin-2' })
+    expect(api.shareReport).not.toHaveBeenCalled()
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect((within(view).getByRole('textbox', { name: '搜索接收人' }) as HTMLInputElement).value).toBe('林四')
+    fireEvent.click(within(view).getByRole('button', { name: '清除搜索' }))
+    fireEvent.click(within(view).getByRole('button', { name: '发送（2）' }))
+    expect(await within(view).findByText('已分享')).toBeTruthy()
+    expect(api.shareReport).toHaveBeenCalledTimes(2)
+    expect(api.shareReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT, accountId: 'acct-4' })
+    expect(api.shareReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT, accountId: 'acct-2' })
+    expect(api.forwardWecom).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows one line when WeCom is off, the workbench list is empty, or nobody matches', async () => {
+    const api = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [] })),
+    })
+    dialog(api, 'P1')
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    expect(await within(view).findByText('企业微信转发暂未开通')).toBeTruthy()
+    expect(within(view).queryByRole('checkbox')).toBeNull()
+    expect(within(view).queryByText(/环境变量|UserID|Secret|企业ID|AgentId/)).toBeNull()
+    const blockedSend = within(view).getByRole('button', { name: '发送' })
+    expect((blockedSend as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(blockedSend)
+    expect(api.forwardWecom).not.toHaveBeenCalled()
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(within(view).getByText('暂无可选接收人')).toBeTruthy()
+    expect(within(view).queryByRole('textbox')).toBeNull()
+  })
+
+  it('uses the report title when every saved product name is blank', async () => {
+    const unnamed = { ...report, products: report.products.map(product => ({ ...product, name: '  ' })) }
+    function unnamedResource<P extends ResourceProtocol>(_address: string): ResourceSnapshot<ResourceProtocolMap[P]>
+    function unnamedResource(): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
+      return { status: 'live', value: unnamed, failure: undefined }
+    }
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: true, wecom: [], share: [] })),
+    })} prefill={vi.fn(() => 'filled' as const)} useResource={unnamedResource} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '转发' }))
+    const view = screen.getByRole('dialog', { name: '转发报告' })
+    expect(within(view).getByText('商品检测报告')).toBeTruthy()
+    expect(await within(view).findByText('暂无可选接收人')).toBeTruthy()
+  })
+
+  it('ignores an aborted recipient load and keeps the send control disabled while a send is open', async () => {
+    const pending = makeApi({
+      forwardOptions: vi.fn((_session, _request, signal) => new Promise<ComplianceForwardOptions>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => { reject(new DOMException('The operation was aborted.', 'AbortError')) })
+      })),
+    })
+    const first = dialog(pending)
+    expect(await screen.findByText('正在读取')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    expect(pending.forwardWecom).not.toHaveBeenCalled()
+    first.unmount()
+
+    let finish: ((value: { sent: true; userId: string }) => void) | undefined
+    const api = makeApi({
+      forwardOptions: vi.fn(async () => ({
+        wecomReady: true,
+        wecom: [{ label: '林一', userId: 'lin-1', ready: true }],
+        share: [],
+      })),
+      forwardWecom: vi.fn(() => new Promise<{ sent: true; userId: string }>((resolve) => { finish = resolve })),
+    })
+    dialog(api, '两件商品、另一件')
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(await within(view).findByRole('checkbox', { name: '林一' }))
+    expect(within(view).queryByRole('textbox', { name: '搜索接收人' })).toBeNull()
+    fireEvent.click(within(view).getByRole('button', { name: '发送（1）' }))
+    expect((within(view).getByRole('button', { name: '发送（1）' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(view).getByRole('tab', { name: '工作台内转发' }) as HTMLButtonElement).disabled).toBe(true)
+    finish?.({ sent: true, userId: 'lin-1' })
+    expect(await within(view).findByText('已通过企业微信发送')).toBeTruthy()
+  })
+
+  it('shows a localized WeCom refusal and does not report the send as done', async () => {
+    const api = makeApi({
+      forwardOptions: vi.fn(async () => ({
+        wecomReady: true,
+        wecom: [{ label: '林一', userId: 'lin-1', ready: true }],
+        share: [],
+      })),
+      forwardWecom: vi.fn(async () => { throw new ComplianceForwardError(t('forward.unknownRecipient'), 'unknown-recipient') }),
+    })
+    dialog(api)
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(await within(view).findByRole('checkbox', { name: '林一' }))
+    fireEvent.click(within(view).getByRole('button', { name: '发送（1）' }))
+    expect(await within(view).findByRole('alert')).toHaveProperty('textContent', t('forward.unknownRecipient'))
+    expect(within(view).queryByText('已通过企业微信发送')).toBeNull()
+  })
+})
