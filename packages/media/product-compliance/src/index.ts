@@ -1527,9 +1527,9 @@ export class ProductCompliance extends TypertRemoteService {
    * Keep one chunk until the report arrives. The recipient is this home.
    * @param chunk - parsed file part.
    * @param signal - caller cancellation. An aborted signal is not stored.
-   * @returns `rejected` when the chunk cannot be kept.
+   * @returns `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
    */
-  private acceptChunk(chunk: ShareChunk, signal: AbortSignal): Promise<'stored' | 'rejected'> {
+  private acceptChunk(chunk: ShareChunk, signal: AbortSignal): Promise<'stored' | 'rejected' | 'too_large'> {
     void signal
     return this.staging().putChunk(chunk)
   }

@@ -348,6 +348,7 @@ export async function postGatewayReport(input: {
  * The route answers 404 when this Host has no share token, matching a disabled internal route.
  * The recipient is `DSH_GATEWAY_USER`. Request headers do not choose it.
  * A body of more than {@link SHARE_MAX_BODY_BYTES} answers 413 and closes the connection.
+ * A recognized refusal includes a protocol `reason` and a fixed `error` code, not the thrown message.
  * After the body parses, an aborted signal does not call `accept` or `acceptChunk`.
  * @param req - the gateway's request.
  * @param res - response owned by this handler.
@@ -359,7 +360,7 @@ export async function handleShareDelivery(
   deps: {
     readonly env: NodeJS.ProcessEnv
     readonly log: (message: string) => void
-    readonly acceptChunk: (chunk: ShareChunk, signal: AbortSignal) => Promise<'stored' | 'rejected'>
+    readonly acceptChunk: (chunk: ShareChunk, signal: AbortSignal) => Promise<'stored' | 'rejected' | 'too_large'>
     readonly accept: (delivery: AcceptedShare, signal: AbortSignal) => Promise<ShareCommitResult>
     readonly signal?: AbortSignal
     readonly maxBytes?: number
@@ -388,8 +389,8 @@ export async function handleShareDelivery(
       return
     }
     const inbound = parseInbound(raw, secret.user)
-    if (inbound === undefined) {
-      sendJson(res, 400, { error: 'invalid delivery' })
+    if (inbound.kind === 'invalid') {
+      sendRefusal(res, 400, 'invalid delivery', inbound.reason)
       return
     }
     if (watched.signal.aborted) {
@@ -398,8 +399,8 @@ export async function handleShareDelivery(
     }
     if (inbound.kind === 'chunk') {
       const outcome = await deps.acceptChunk(inbound.chunk, watched.signal)
-      if (outcome === 'rejected') {
-        sendJson(res, 400, { error: 'invalid delivery' })
+      if (outcome !== 'stored') {
+        sendRefusal(res, 400, 'invalid delivery', outcome)
         return
       }
       sendJson(res, 200, { ok: true })
@@ -510,9 +511,9 @@ export class ShareStaging {
    * Store one chunk. The same index and bytes may be repeated.
    * A different payload, a new file past the count, or a reserved size past the total deletes the share.
    * @param chunk - parsed chunk for one sender and share.
-   * @returns `rejected` when the chunk cannot be kept.
+   * @returns `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
    */
-  putChunk(chunk: ShareChunk): Promise<'stored' | 'rejected'> {
+  putChunk(chunk: ShareChunk): Promise<'stored' | 'rejected' | 'too_large'> {
     return this.queue(() => this.writeChunk(chunk))
   }
 
@@ -551,15 +552,14 @@ export class ShareStaging {
     })
   }
 
-  private async writeChunk(chunk: ShareChunk): Promise<'stored' | 'rejected'> {
-    if (chunk.data.byteLength > SHARE_MAX_CHUNK_BYTES || chunk.index >= chunk.total || chunk.total > MAX_CHUNKS) {
-      return 'rejected'
-    }
+  private async writeChunk(chunk: ShareChunk): Promise<'stored' | 'rejected' | 'too_large'> {
+    if (chunk.data.byteLength > SHARE_MAX_CHUNK_BYTES || chunk.total > MAX_CHUNKS) return 'too_large'
+    if (chunk.index >= chunk.total) return 'rejected'
     const ledger = await this.loadLedger(chunk.from.name, chunk.shareId) ?? { savedAt: this.now(), attachments: {} }
     const current = ledger.attachments[chunk.attachmentId]
     if (current === undefined && Object.keys(ledger.attachments).length >= SHARE_MAX_ATTACHMENTS) {
       await this.remove(chunk.from.name, chunk.shareId)
-      return 'rejected'
+      return 'too_large'
     }
     if (current !== undefined && current.total !== chunk.total) {
       await this.remove(chunk.from.name, chunk.shareId)
@@ -567,7 +567,7 @@ export class ShareStaging {
     }
     if (reservedBytes(ledger, chunk) > SHARE_MAX_ATTACHMENT_BYTES) {
       await this.remove(chunk.from.name, chunk.shareId)
-      return 'rejected'
+      return 'too_large'
     }
     const dir = join(this.shareDir(chunk.from.name, chunk.shareId), stageHash(chunk.attachmentId))
     const file = join(dir, String(chunk.index))
@@ -900,30 +900,40 @@ function applyOutcomes(
   }
 }
 
-function parseInbound(text: string, recipient: string): { kind: 'chunk'; chunk: ShareChunk } | { kind: 'report'; delivery: AcceptedShare } | undefined {
+type ParsedDelivery =
+  | { kind: 'chunk'; chunk: ShareChunk }
+  | { kind: 'report'; delivery: AcceptedShare }
+  | { kind: 'invalid'; reason: 'rejected' | 'too_large' }
+
+function invalidDelivery(reason: 'rejected' | 'too_large' = 'rejected'): ParsedDelivery {
+  return { kind: 'invalid', reason }
+}
+
+function parseInbound(text: string, recipient: string): ParsedDelivery {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch (error) {
     // A body that is not JSON is not a delivery.
     void error
-    return undefined
+    return invalidDelivery()
   }
-  if (!isLoginName(recipient)) return undefined
+  if (!isLoginName(recipient)) return invalidDelivery()
   if (isRecord(parsed) && 'kind' in parsed) {
     if (parsed.kind === 'attachment-chunk') return parseChunk(parsed)
     if (parsed.kind === 'report') return parseReport(parsed, recipient)
-    return undefined
+    return invalidDelivery()
   }
   return parseLegacy(parsed, recipient)
 }
 
-function parseChunk(value: unknown): { kind: 'chunk'; chunk: ShareChunk } | undefined {
+function parseChunk(value: unknown): ParsedDelivery {
   const parsed = recipientChunk.safeParse(value)
-  if (!parsed.success || !validFrom(parsed.data.from) || parsed.data.index >= parsed.data.total) return undefined
-  if (!ATTACHMENT_ID.test(parsed.data.attachmentId)) return undefined
+  if (!parsed.success || !validFrom(parsed.data.from) || parsed.data.index >= parsed.data.total) return invalidDelivery()
+  if (!ATTACHMENT_ID.test(parsed.data.attachmentId)) return invalidDelivery()
   const data = decodeChunk(parsed.data.dataB64)
-  if (data === undefined) return undefined
+  if (data === 'too_large') return invalidDelivery('too_large')
+  if (data === undefined) return invalidDelivery()
   return {
     kind: 'chunk',
     chunk: {
@@ -933,11 +943,13 @@ function parseChunk(value: unknown): { kind: 'chunk'; chunk: ShareChunk } | unde
   }
 }
 
-function parseReport(value: unknown, recipient: string): { kind: 'report'; delivery: AcceptedShare } | undefined {
+function parseReport(value: unknown, recipient: string): ParsedDelivery {
   const parsed = recipientReport.safeParse(value)
-  if (!parsed.success || !validFrom(parsed.data.from) || !validManifest(parsed.data.manifest)) return undefined
+  if (!parsed.success || !validFrom(parsed.data.from)) return invalidDelivery()
+  const manifest = manifestVerdict(parsed.data.manifest)
+  if (manifest !== 'ok') return invalidDelivery(manifest)
   const report = reportFromCarrier(parsed.data.report)
-  if (report === undefined) return undefined
+  if (report === undefined) return invalidDelivery()
   return {
     kind: 'report',
     delivery: {
@@ -947,11 +959,11 @@ function parseReport(value: unknown, recipient: string): { kind: 'report'; deliv
   }
 }
 
-function parseLegacy(value: unknown, recipient: string): { kind: 'report'; delivery: AcceptedShare } | undefined {
+function parseLegacy(value: unknown, recipient: string): ParsedDelivery {
   const parsed = legacyReport.safeParse(value)
-  if (!parsed.success || !validFrom(parsed.data.from)) return undefined
+  if (!parsed.success || !validFrom(parsed.data.from)) return invalidDelivery()
   const report = reportFromCarrier(parsed.data.report)
-  if (report === undefined) return undefined
+  if (report === undefined) return invalidDelivery()
   return { kind: 'report', delivery: { shareId: '', from: parsed.data.from, report, recipient, manifest: [] } }
 }
 
@@ -965,22 +977,22 @@ function validFrom(from: { name: string; displayName: string }): boolean {
   return isLoginName(from.name) && from.displayName.length <= 128
 }
 
-function validManifest(items: readonly ShareManifestItem[]): boolean {
+function manifestVerdict(items: readonly ShareManifestItem[]): 'ok' | 'rejected' | 'too_large' {
   const seen = new Set<string>()
   let total = 0
   for (const item of items) {
-    if (!ATTACHMENT_ID.test(item.attachmentId) || !SHA256_HEX.test(item.sha256)) return false
-    if (item.mediaType.length > 128 || !MEDIA_TYPE.test(item.mediaType)) return false
-    if (seen.has(item.attachmentId)) return false
+    if (!ATTACHMENT_ID.test(item.attachmentId) || !SHA256_HEX.test(item.sha256)) return 'rejected'
+    if (item.mediaType.length > 128 || !MEDIA_TYPE.test(item.mediaType)) return 'rejected'
+    if (seen.has(item.attachmentId)) return 'rejected'
     seen.add(item.attachmentId)
     total += item.bytes
-    if (total > SHARE_MAX_ATTACHMENT_BYTES) return false
+    if (total > SHARE_MAX_ATTACHMENT_BYTES) return 'too_large'
   }
-  return true
+  return 'ok'
 }
 
-function decodeChunk(dataB64: string): Uint8Array | undefined {
-  if (dataB64.length > Math.ceil(SHARE_MAX_CHUNK_BYTES / 3) * 4) return undefined
+function decodeChunk(dataB64: string): Uint8Array | 'too_large' | undefined {
+  if (dataB64.length > Math.ceil(SHARE_MAX_CHUNK_BYTES / 3) * 4) return 'too_large'
   if (!CHUNK_B64.test(dataB64)) return undefined
   const data = Buffer.from(dataB64, 'base64')
   if (data.byteLength > SHARE_MAX_CHUNK_BYTES || data.toString('base64') !== dataB64) return undefined
@@ -1104,10 +1116,10 @@ function sendCommit(res: ServerResponse, outcome: ShareCommitResult, log: (messa
       sendJson(res, 200, { ok: true, duplicate: true })
       return
     case 'conflict':
-      sendJson(res, 409, { error: 'conflict' })
+      sendRefusal(res, 409, 'conflict', 'rejected')
       return
     case 'incomplete':
-      sendJson(res, 400, { error: 'invalid delivery' })
+      sendRefusal(res, 400, 'invalid delivery', 'incomplete')
       return
     case 'aborted':
       refuseDelivery(res, log)
@@ -1119,7 +1131,16 @@ function sendCommit(res: ServerResponse, outcome: ShareCommitResult, log: (messa
 
 function refuseDelivery(res: ServerResponse, log: (message: string) => void): void {
   log('share delivery failed')
-  sendJson(res, 500, { error: 'delivery failed' })
+  sendRefusal(res, 500, 'delivery failed', 'internal')
+}
+
+function sendRefusal(
+  res: ServerResponse,
+  status: number,
+  error: 'invalid delivery' | 'conflict' | 'delivery failed',
+  reason: 'incomplete' | 'too_large' | 'internal' | 'rejected',
+): void {
+  sendJson(res, status, { error, reason })
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown, close = false): void {

@@ -200,7 +200,7 @@ describe('gateway share protocol', () => {
     }, async (base) => {
       const conflict = await post(base, envelope(), { authorization: `Bearer ${token}` })
       expect(conflict.status).toBe(409)
-      expect(await conflict.json()).toEqual({ error: 'conflict' })
+      expect(await conflict.json()).toEqual({ error: 'conflict', reason: 'rejected' })
     })
     await serve({
       ...deps, accept: async () => { throw new Error(`boom ${token}`) },

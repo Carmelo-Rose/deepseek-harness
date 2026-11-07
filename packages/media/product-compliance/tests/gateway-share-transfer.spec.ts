@@ -368,8 +368,8 @@ describe('gateway share transfer', () => {
     await expect(first).rejects.toThrow()
     await expect(second).rejects.toThrow()
     await expect(staging.putChunk({ ...picture, index: 1, total: 1 })).resolves.toBe('rejected')
-    await expect(staging.putChunk({ ...picture, data: new Uint8Array(SHARE_MAX_CHUNK_BYTES + 1) })).resolves.toBe('rejected')
-    await expect(staging.putChunk({ ...picture, total: 21 })).resolves.toBe('rejected')
+    await expect(staging.putChunk({ ...picture, data: new Uint8Array(SHARE_MAX_CHUNK_BYTES + 1) })).resolves.toBe('too_large')
+    await expect(staging.putChunk({ ...picture, total: 21 })).resolves.toBe('too_large')
     await expect(staging.take('alice', '', [])).resolves.toBeUndefined()
     await expect(staging.discard('alice', '')).resolves.toBeUndefined()
     const injected = join(dir, 'inject')
@@ -381,9 +381,9 @@ describe('gateway share transfer', () => {
     for (let index = 0; index < SHARE_MAX_ATTACHMENTS; index += 1) {
       await staging.putChunk({ ...picture, attachmentId: `sha256:${index.toString(16).padStart(64, '0')}`, data: new Uint8Array([index + 1]) })
     }
-    await expect(staging.putChunk({ ...picture, attachmentId: `sha256:${'f'.repeat(64)}` })).resolves.toBe('rejected')
+    await expect(staging.putChunk({ ...picture, attachmentId: `sha256:${'f'.repeat(64)}` })).resolves.toBe('too_large')
     await staging.putChunk({ ...picture, attachmentId: `sha256:${'1'.repeat(64)}`, total: SHARE_MAX_ATTACHMENT_BYTES / SHARE_MAX_CHUNK_BYTES, data: new Uint8Array([1]) })
-    await expect(staging.putChunk({ ...picture, attachmentId: `sha256:${'2'.repeat(64)}` })).resolves.toBe('rejected')
+    await expect(staging.putChunk({ ...picture, attachmentId: `sha256:${'2'.repeat(64)}` })).resolves.toBe('too_large')
     const head = Buffer.from(png.subarray(0, 2))
     const tail = Buffer.from(png.subarray(2))
     await staging.putChunk({ ...picture, total: 2, data: head })
@@ -714,6 +714,64 @@ describe('gateway share transfer', () => {
         }), headers, false)
         expect(response.status).toBe(400)
       }
+    })
+  })
+
+  it('returns reason incomplete when a valid manifest is missing its chunk', async () => {
+    const report = reportWith([{ data: png, name: 'hat.png' }])
+    const file = fileRef(png, 'hat.png')
+    const body = JSON.stringify({
+      kind: 'report', protocol: SHARE_PROTOCOL, shareId,
+      from: { name: 'alice', displayName: '爱丽丝' },
+      report: { id: reportId, title: '帽子', payload: report },
+      manifest: [{
+        attachmentId: String(file.attachmentId), bytes: png.byteLength,
+        mediaType: 'image/png', sha256: digest(png),
+      }],
+    })
+    const headers = { authorization: `Bearer ${token}` }
+    const staging = new ShareStaging(await tempDir())
+    let saved = false
+    await serve(deps({
+      acceptChunk: (chunk) => staging.putChunk(chunk),
+      accept: (delivery, signal) => commitGatewayShare({
+        delivery, signal, staging, now: () => 1,
+        saveFile: async (data, name) => { saved = true; return fileRef(data, name) },
+        getReport: () => undefined, getDelivery: () => undefined,
+        putReport: async () => undefined, deleteReport: async () => undefined, putDelivery: async () => undefined,
+      }),
+    }), async (base) => {
+      const response = await rawPost(base, body, headers, false)
+      expect(response.status).toBe(400)
+      expect(JSON.parse(response.body)).toEqual({ error: 'invalid delivery', reason: 'incomplete' })
+      expect(response.body).not.toContain('sha256 mismatch')
+    })
+    expect(saved).toBe(false)
+    const picture = chunk(png)
+    const chunkBody = JSON.stringify({
+      kind: 'attachment-chunk', protocol: SHARE_PROTOCOL, shareId, from: picture.from, reportId,
+      attachmentId: picture.attachmentId, index: 0, total: 1, dataB64: png.toString('base64'),
+    })
+    await serve(deps({ acceptChunk: async () => 'too_large' }), async (base) => {
+      const response = await rawPost(base, chunkBody, headers, false)
+      expect(response.status).toBe(400)
+      expect(JSON.parse(response.body)).toEqual({ error: 'invalid delivery', reason: 'too_large' })
+    })
+    await serve(deps({ acceptChunk: async () => 'rejected' }), async (base) => {
+      const response = await rawPost(base, chunkBody, headers, false)
+      expect(JSON.parse(response.body)).toEqual({ error: 'invalid delivery', reason: 'rejected' })
+    })
+    await serve(deps(), async (base) => {
+      const response = await rawPost(base, '{', headers, false)
+      expect(JSON.parse(response.body)).toEqual({ error: 'invalid delivery', reason: 'rejected' })
+    })
+    await serve(deps({
+      accept: async () => { throw new Error('SECRET path /tmp/share-token-value') },
+    }), async (base) => {
+      const response = await rawPost(base, body, headers, false)
+      expect(response.status).toBe(500)
+      expect(JSON.parse(response.body)).toEqual({ error: 'delivery failed', reason: 'internal' })
+      expect(response.body).not.toContain('SECRET')
     })
   })
 })
