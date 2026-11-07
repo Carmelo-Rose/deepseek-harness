@@ -85,7 +85,7 @@ export class ComplianceDeliveryError extends Error {
   /** Stable failure identity. */
   readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
     | 'rate-limited' | 'wecom-rejected' | 'in-progress' | 'not-shared' | 'sign-in-required' | 'unknown-account'
-    | 'gateway-rejected'
+    | 'gateway-rejected' | 'gateway-too-large'
   /** WeCom errcode when the API returned one. */
   readonly wecomCode?: number
   /** WeCom errmsg when the API returned one. Credential values are absent. */

@@ -1,14 +1,18 @@
 /**
  * Gateway workbench sharing.
  * The browser reads `GET /__gw/directory` itself. This module sends one report
- * to the gateway and accepts the copy the gateway posts back to this Host.
- * `DSH_GATEWAY_SHARE_TOKEN` stays in the process environment.
+ * and the local files that report references, then accepts the copy the gateway
+ * posts back to this Host. `DSH_GATEWAY_SHARE_TOKEN` stays in the process environment.
+ * Limits and `reason` values match the gateway share protocol.
  */
-import { createHash, timingSafeEqual } from 'node:crypto'
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
+import { isAbsolute, join, resolve } from 'node:path'
+import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import { z } from 'zod'
 import { complianceReportSchema } from './schema.ts'
-import type { ComplianceReport } from './types.ts'
+import type { ComplianceReport, ComplianceReportId, ShareFailureReason } from './types.ts'
 
 /** Recipient backend route. The gateway posts here with the recipient's share token. */
 export const SHARE_DELIVERIES_PATH = '/__share/internal/deliveries'
@@ -16,13 +20,40 @@ export const SHARE_DELIVERIES_PATH = '/__share/internal/deliveries'
 export const REPORT_SHARES_PATH = '/__gw/internal/report-shares'
 /** Browser route for the tenant directory. The dialog requests it; this process does not. */
 export const GATEWAY_DIRECTORY_PATH = '__gw/directory'
+/** Protocol generation shared with the gateway. */
+export const SHARE_PROTOCOL = 2 as const
+/**
+ * One HTTP body, in bytes. The gateway entry and this receiver both use 2 MiB.
+ * This receiver previously allowed 8 MiB; that value is not part of the protocol.
+ */
+export const SHARE_MAX_BODY_BYTES = 2 * 1024 * 1024
+/** Raw bytes in one attachment chunk, before base64. The encoded request stays under {@link SHARE_MAX_BODY_BYTES}. */
+export const SHARE_MAX_CHUNK_BYTES = 1 * 1024 * 1024
+/** File references copied with one report. */
+export const SHARE_MAX_ATTACHMENTS = 20
+/** Total raw bytes of the file references copied with one report. */
+export const SHARE_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+/** Staged chunks older than this are deleted and cannot complete a report. */
+export const SHARE_STAGING_TTL_MS = 10 * 60 * 1000
+/**
+ * Bytes reserved so the gateway can replace `recipients` with `from` and stay within
+ * {@link SHARE_MAX_BODY_BYTES}. `from` holds two login fields of at most 128 characters each.
+ */
+export const SHARE_REENCODE_MARGIN_BYTES = 512
+/** Failure reasons the gateway may return. Any other value is {@link normalizeShareReason}'s `internal`. */
+export const SHARE_FAILURE_REASONS = [
+  'unknown_user', 'self', 'recipient_unavailable', 'rejected', 'too_large', 'incomplete', 'internal',
+] as const satisfies readonly ShareFailureReason[]
 
 const USER_ENV = 'DSH_GATEWAY_USER'
 const TOKEN_ENV = 'DSH_GATEWAY_SHARE_TOKEN'
 const URL_ENV = 'DSH_GATEWAY_INTERNAL_URL'
-/** A copied report is text and attachment references, not image bytes. */
-const DEFAULT_MAX_BODY_BYTES = 8 * 1024 * 1024
 const LOGIN_NAME = /^[^\s\p{C}]{1,128}$/u
+const ATTACHMENT_ID = /^sha256:[a-f0-9]{64}$/u
+const SHA256_HEX = /^[a-f0-9]{64}$/u
+const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/u
+const MAX_CHUNKS = SHARE_MAX_ATTACHMENT_BYTES / SHARE_MAX_CHUNK_BYTES
+const CHUNK_B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u
 
 /** One gateway login and the loopback call that can spend its share token. */
 export interface GatewayShareTarget {
@@ -31,25 +62,185 @@ export interface GatewayShareTarget {
   readonly endpoint: string
 }
 
+/** One file the gateway listed for the report being delivered. */
+export interface ShareManifestItem {
+  readonly attachmentId: string
+  readonly bytes: number
+  readonly mediaType: string
+  readonly sha256: string
+}
+
+/** One chunk of a file referenced by the report being delivered. */
+export interface ShareChunk {
+  readonly from: { readonly name: string; readonly displayName: string }
+  readonly shareId: string
+  readonly reportId: string
+  readonly attachmentId: string
+  readonly index: number
+  readonly total: number
+  readonly data: Uint8Array
+}
+
 /** A report the gateway asked this Host to keep for its own login. */
 export interface AcceptedShare {
+  /** Empty for a body that has no `kind`. Protocol 2 sends a UUID. */
+  readonly shareId: string
   readonly from: { readonly name: string; readonly displayName: string }
   readonly report: ComplianceReport
   readonly recipient: string
+  readonly manifest: readonly ShareManifestItem[]
 }
 
+/** Outcome of publishing one delivered report. `aborted` and `incomplete` publish nothing. */
+export type ShareCommitResult = 'stored' | 'duplicate' | 'conflict' | 'incomplete' | 'aborted'
+
+/** Staged bytes for one share. {@link ShareStaging} is the home-backed implementation. */
+export interface ShareStage {
+  /** Delete staged chunks for one sender and share. An empty share id has no directory. */
+  discard(fromName: string, shareId: string): Promise<void>
+  /**
+   * Read chunks that match the manifest.
+   * @returns the bytes, or absence when the share cannot be published.
+   */
+  take(fromName: string, shareId: string, manifest: readonly ShareManifestItem[]): Promise<Map<string, Uint8Array> | undefined>
+}
+
+/** Fields this Host can read and write while publishing one delivery. */
+export interface ShareCommitPorts {
+  readonly delivery: AcceptedShare
+  readonly signal: AbortSignal
+  readonly staging: ShareStage
+  readonly now: () => number
+  readonly saveFile: (data: Uint8Array, name: string) => Promise<FileAttachmentRef>
+  readonly getReport: (id: ComplianceReportId) => ComplianceReport | undefined
+  readonly getDelivery: (id: string) => unknown
+  readonly putReport: (report: ComplianceReport) => Promise<unknown>
+  readonly deleteReport: (id: ComplianceReportId) => Promise<unknown>
+  readonly putDelivery: (record: {
+    readonly reportId: string
+    readonly recipient: string
+    readonly fromName: string
+    readonly fromDisplayName: string
+    readonly receivedAt: number
+  }) => Promise<void>
+}
+
+/**
+ * A share post failed before or instead of a per-login result.
+ * The message is fixed and does not include the gateway body or the share token.
+ */
+export class GatewayShareError extends Error {
+  /** `too_large` is a size refusal. `refused` is every other transport or body refusal. */
+  readonly reason: 'too_large' | 'refused'
+
+  /**
+   * @param reason - stable failure identity.
+   */
+  constructor(reason: 'too_large' | 'refused') {
+    super(reason === 'too_large' ? 'The report or attachment is too large' : 'Gateway share delivery was refused')
+    this.name = 'GatewayShareError'
+    this.reason = reason
+  }
+}
+
+const fromSchema = z.object({ name: z.string(), displayName: z.string() }).strict()
+const manifestItem = z.object({
+  attachmentId: z.string(),
+  bytes: z.number().int().nonnegative(),
+  mediaType: z.string(),
+  sha256: z.string(),
+}).strict()
+const reportCarrier = z.object({
+  id: z.string(), title: z.string(), payload: z.unknown(),
+}).strict()
+const senderChunk = z.object({
+  kind: z.literal('attachment-chunk'),
+  protocol: z.literal(SHARE_PROTOCOL),
+  shareId: z.uuid(),
+  recipients: z.array(z.string()).min(1).max(100),
+  reportId: z.uuid(),
+  attachmentId: z.string(),
+  index: z.number().int().nonnegative(),
+  total: z.number().int().min(1).max(MAX_CHUNKS),
+  dataB64: z.string(),
+}).strict()
+const senderReport = z.object({
+  kind: z.literal('report'),
+  protocol: z.literal(SHARE_PROTOCOL),
+  shareId: z.uuid(),
+  recipients: z.array(z.string()).min(1).max(100),
+  report: reportCarrier,
+  manifest: z.array(manifestItem).max(SHARE_MAX_ATTACHMENTS),
+}).strict()
+const recipientChunk = senderChunk.omit({ recipients: true }).extend({ from: fromSchema }).strict()
+const recipientReport = senderReport.omit({ recipients: true }).extend({ from: fromSchema }).strict()
+const legacyReport = z.object({
+  from: fromSchema,
+  report: reportCarrier,
+}).strict()
 const shareReply = z.object({
   results: z.array(z.object({
     name: z.string(),
     ok: z.boolean(),
-    error: z.string().optional(),
+    reason: z.string().optional(),
   }).strict()),
 }).strict()
 
-const deliveryEnvelope = z.object({
-  from: z.object({ name: z.string(), displayName: z.string() }).strict(),
-  report: z.object({ id: z.string(), title: z.string(), payload: z.unknown() }).strict(),
-}).strict()
+interface ShareFile {
+  readonly ref: FileAttachmentRef
+  readonly mediaType: string
+  readonly data: Uint8Array
+  readonly sha256: string
+}
+
+interface PreparedShare {
+  readonly files: readonly ShareFile[]
+}
+
+/**
+ * Map a gateway `reason` onto the protocol set.
+ * A missing or unrecognized value is `internal` and is not returned unchanged.
+ * @param value - the `reason` field, when the gateway sent one.
+ * @returns a protocol reason.
+ */
+export function normalizeShareReason(value: string | undefined): ShareFailureReason {
+  switch (value) {
+    case 'unknown_user':
+    case 'self':
+    case 'recipient_unavailable':
+    case 'rejected':
+    case 'too_large':
+    case 'incomplete':
+    case 'internal':
+      return value
+    default:
+      return 'internal'
+  }
+}
+
+/**
+ * Whether one sender body leaves room for the gateway to add `from`.
+ * The count is UTF-8 bytes, not JavaScript string length.
+ * @param body - JSON text this Host would post.
+ * @returns false when the gateway's re-encoded body could exceed {@link SHARE_MAX_BODY_BYTES}.
+ */
+export function shareRequestFits(body: string): boolean {
+  return Buffer.byteLength(body, 'utf8') + SHARE_REENCODE_MARGIN_BYTES <= SHARE_MAX_BODY_BYTES
+}
+
+/**
+ * Directory for staged chunks, beside the local attachment root.
+ * The attachment root is `<home>/attachments/v1`, so the result is `<home>/share-staging`.
+ * @param attachments - the mounted attachment service. Only a local store has `root`.
+ * @returns the absolute staging directory.
+ * @throws when this Host has no local attachment root. Chunks are not written anywhere else.
+ */
+export function shareStagingDirectory(attachments: object): string {
+  if (!('root' in attachments)) throw new Error('Share staging requires the local attachment store')
+  const root = attachments.root
+  if (typeof root !== 'string' || !isAbsolute(root)) throw new Error('Share staging requires the local attachment store')
+  return resolve(root, '..', '..', 'share-staging')
+}
 
 /**
  * Login name injected for this Host. Empty and whitespace are absent.
@@ -92,40 +283,72 @@ export function gatewayReportTitle(report: ComplianceReport): string {
 }
 
 /**
- * Post one report to the gateway for the named logins.
- * The body contains that report only. The token is the Authorization value and is not returned.
- * @param input - owned report, selected logins, and the gateway target.
+ * Post one report, then its referenced local files, to the gateway.
+ * Files are the `products.assets` references of this report only. External URLs are not read.
+ * The token is the Authorization value and is not returned. Gateway `reason` values outside
+ * the protocol set become `internal`.
+ * @param input - owned report, selected logins, the gateway target, and a reader for this home's files.
  * @returns one result per requested login. People omitted by the gateway are failures.
+ * @throws GatewayShareError when the body cannot be sent or the gateway refuses the whole post.
  */
 export async function postGatewayReport(input: {
   readonly report: ComplianceReport
   readonly recipients: readonly string[]
   readonly target: GatewayShareTarget
   readonly fetch: typeof fetch
-}): Promise<readonly { readonly name: string; readonly ok: boolean }[]> {
+  readonly readFile?: (ref: FileAttachmentRef) => Promise<Uint8Array>
+}): Promise<readonly { readonly name: string; readonly ok: boolean; readonly reason?: ShareFailureReason }[]> {
   const requested = uniqueLogins(input.recipients)
-  const accepted = requested.filter(name => name !== input.target.user && isLoginName(name))
-  if (accepted.length === 0) return requested.map(name => ({ name, ok: false }))
-  const response = await input.fetch(input.target.endpoint, {
-    method: 'POST',
-    redirect: 'error',
-    headers: { authorization: `Bearer ${input.target.token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      recipients: accepted,
-      report: { id: input.report.id, title: gatewayReportTitle(input.report), payload: input.report },
-    }),
+  const local = new Map<string, { name: string; ok: false; reason: ShareFailureReason }>()
+  const accepted: string[] = []
+  for (const name of requested) {
+    if (name === input.target.user) local.set(name, { name, ok: false, reason: 'self' })
+    else if (!isLoginName(name)) local.set(name, { name, ok: false, reason: 'unknown_user' })
+    else accepted.push(name)
+  }
+  const finish = (remote: ReadonlyMap<string, { ok: boolean; reason?: ShareFailureReason }>) => requested.map((name) => {
+    const held = local.get(name)
+    if (held !== undefined) return held
+    const result = remote.get(name)
+    if (result?.ok === true) return { name, ok: true as const }
+    return { name, ok: false as const, reason: result?.reason ?? 'internal' }
   })
-  if (!response.ok) throw new Error('Gateway share delivery was refused')
-  const parsed = shareReply.safeParse(await response.json())
-  if (!parsed.success) throw new Error('Gateway share delivery was refused')
-  const byName = new Map(parsed.data.results.map(result => [result.name, result.ok]))
-  return requested.map(name => ({ name, ok: accepted.includes(name) && byName.get(name) === true }))
+  if (accepted.length === 0) return finish(new Map())
+  const prepared = await prepareShare(input.report, input.readFile)
+  const shareId = randomUUID()
+  const outcomes = new Map<string, { ok: boolean; reason?: ShareFailureReason }>(accepted.map(name => [name, { ok: true }]))
+  for (const file of prepared.files) {
+    const parts = chunkBytes(file.data)
+    for (const [index, part] of parts.entries()) {
+      const pending = accepted.filter(name => outcomes.get(name)?.ok === true)
+      if (pending.length === 0) break
+      applyOutcomes(outcomes, await postShare(input, {
+        kind: 'attachment-chunk', protocol: SHARE_PROTOCOL, shareId, recipients: pending,
+        reportId: input.report.id, attachmentId: String(file.ref.attachmentId),
+        index, total: parts.length, dataB64: Buffer.from(part).toString('base64'),
+      }))
+    }
+  }
+  const pending = accepted.filter(name => outcomes.get(name)?.ok === true)
+  if (pending.length > 0) {
+    applyOutcomes(outcomes, await postShare(input, {
+      kind: 'report', protocol: SHARE_PROTOCOL, shareId, recipients: pending,
+      report: { id: input.report.id, title: gatewayReportTitle(input.report), payload: input.report },
+      manifest: prepared.files.map(file => ({
+        attachmentId: String(file.ref.attachmentId), bytes: file.data.byteLength,
+        mediaType: file.mediaType, sha256: file.sha256,
+      })),
+    }))
+  }
+  return finish(outcomes)
 }
 
 /**
  * Accept or refuse `POST /__share/internal/deliveries`.
  * The route answers 404 when this Host has no share token, matching a disabled internal route.
  * The recipient is `DSH_GATEWAY_USER`. Request headers do not choose it.
+ * A body of more than {@link SHARE_MAX_BODY_BYTES} answers 413 and closes the connection.
+ * After the body parses, an aborted signal does not call `accept` or `acceptChunk`.
  * @param req - the gateway's request.
  * @param res - response owned by this handler.
  * @param deps - process environment, a log line that must not include the token, and storage.
@@ -136,7 +359,9 @@ export async function handleShareDelivery(
   deps: {
     readonly env: NodeJS.ProcessEnv
     readonly log: (message: string) => void
-    readonly accept: (delivery: AcceptedShare) => Promise<'stored' | 'duplicate' | 'conflict'>
+    readonly acceptChunk: (chunk: ShareChunk, signal: AbortSignal) => Promise<'stored' | 'rejected'>
+    readonly accept: (delivery: AcceptedShare, signal: AbortSignal) => Promise<ShareCommitResult>
+    readonly signal?: AbortSignal
     readonly maxBytes?: number
   },
 ): Promise<void> {
@@ -155,29 +380,362 @@ export async function handleShareDelivery(
     sendJson(res, 401, { error: 'unauthorized' })
     return
   }
-  const raw = await readBody(req, deps.maxBytes ?? DEFAULT_MAX_BODY_BYTES)
-  if (raw === null) {
-    sendJson(res, 413, { error: 'body too large' })
-    return
-  }
-  const delivery = parseDelivery(raw, secret.user)
-  if (delivery === undefined) {
-    sendJson(res, 400, { error: 'invalid delivery' })
-    return
-  }
+  const watched = bindShareAbort(req, deps.signal)
   try {
-    const outcome = await deps.accept(delivery)
-    if (outcome === 'conflict') {
-      sendJson(res, 409, { error: 'conflict' })
+    const raw = await readBody(req, deps.maxBytes ?? SHARE_MAX_BODY_BYTES)
+    if (raw === null) {
+      sendJson(res, 413, { error: 'payload too large' }, true)
       return
     }
-    sendJson(res, 200, outcome === 'duplicate' ? { ok: true, duplicate: true } : { ok: true })
+    const inbound = parseInbound(raw, secret.user)
+    if (inbound === undefined) {
+      sendJson(res, 400, { error: 'invalid delivery' })
+      return
+    }
+    if (watched.signal.aborted) {
+      refuseDelivery(res, deps.log)
+      return
+    }
+    if (inbound.kind === 'chunk') {
+      const outcome = await deps.acceptChunk(inbound.chunk, watched.signal)
+      if (outcome === 'rejected') {
+        sendJson(res, 400, { error: 'invalid delivery' })
+        return
+      }
+      sendJson(res, 200, { ok: true })
+      return
+    }
+    sendCommit(res, await deps.accept(inbound.delivery, watched.signal), deps.log)
   } catch (error) {
-    // The token and the request body stay out of the log. The gateway sees only this refusal.
+    // A storage failure must not return the token or the request body.
     void error
-    deps.log('share delivery failed')
-    sendJson(res, 500, { error: 'delivery failed' })
+    refuseDelivery(res, deps.log)
+  } finally {
+    watched.stop()
   }
+}
+
+/**
+ * Publish a parsed delivery into this home.
+ * The signal is checked after the manifest matches the staged bytes and before any attachment or report write.
+ * An abort between the report write and the delivery write deletes the report. A delivery-write failure does too.
+ * @param input - parsed delivery, staging, and this home's report and attachment operations.
+ * @returns the publish outcome. `stored` is the only outcome that leaves both rows in place.
+ */
+export async function commitGatewayShare(input: ShareCommitPorts): Promise<ShareCommitResult> {
+  const { delivery } = input
+  const id = delivery.report.id
+  if (input.getDelivery(id) !== undefined) {
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    return 'duplicate'
+  }
+  if (input.getReport(id) !== undefined) {
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    return 'conflict'
+  }
+  const required = referencedFiles(delivery.report)
+  if (required === undefined || !manifestMatches(required, delivery.manifest)) {
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    return 'incomplete'
+  }
+  const files = delivery.manifest.length === 0
+    ? new Map<string, Uint8Array>()
+    : await input.staging.take(delivery.from.name, delivery.shareId, delivery.manifest)
+  if (files === undefined) return 'incomplete'
+  if (input.signal.aborted) {
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    return 'aborted'
+  }
+  const saved = new Map<string, FileAttachmentRef>()
+  for (const item of delivery.manifest) {
+    const data = files.get(item.attachmentId)
+    const name = required.names.get(item.attachmentId)
+    /* v8 ignore next -- a matching manifest always has the staged bytes and the file name */
+    if (data === undefined || name === undefined) {
+      await input.staging.discard(delivery.from.name, delivery.shareId)
+      return 'incomplete'
+    }
+    saved.set(item.attachmentId, await input.saveFile(data, name))
+  }
+  if (input.signal.aborted) {
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    return 'aborted'
+  }
+  const report = remapReport(delivery.report, saved)
+  try {
+    await input.putReport(report)
+  } catch (error) {
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    throw error
+  }
+  if (input.signal.aborted) {
+    await input.deleteReport(id)
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    return 'aborted'
+  }
+  try {
+    await input.putDelivery({
+      reportId: id, recipient: delivery.recipient, fromName: delivery.from.name,
+      fromDisplayName: delivery.from.displayName, receivedAt: input.now(),
+    })
+  } catch (error) {
+    await input.deleteReport(id)
+    await input.staging.discard(delivery.from.name, delivery.shareId)
+    throw error
+  }
+  await input.staging.discard(delivery.from.name, delivery.shareId)
+  return 'stored'
+}
+
+interface LedgerAttachment { readonly total: number; readonly bytes: number }
+interface Ledger { readonly savedAt: number; readonly attachments: Readonly<Record<string, LedgerAttachment>> }
+
+/**
+ * Chunks staged under one home until the report arrives or the TTL passes.
+ * Directory names are hashes. Attachment ids and login names are not path segments.
+ */
+export class ShareStaging {
+  private tail: Promise<void> = Promise.resolve()
+
+  /**
+   * @param directory - absolute directory owned by this home.
+   * @param now - clock used for the staging TTL. Production uses `Date.now`.
+   */
+  constructor(
+    private readonly directory: string,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  /**
+   * Store one chunk. The same index and bytes may be repeated.
+   * A different payload, a new file past the count, or a reserved size past the total deletes the share.
+   * @param chunk - parsed chunk for one sender and share.
+   * @returns `rejected` when the chunk cannot be kept.
+   */
+  putChunk(chunk: ShareChunk): Promise<'stored' | 'rejected'> {
+    return this.queue(() => this.writeChunk(chunk))
+  }
+
+  /**
+   * Read and check every manifest entry. A gap, hash mismatch, or size mismatch deletes the share.
+   * @param fromName - sender login.
+   * @param shareId - protocol share id. An empty id has no staged files.
+   * @param manifest - files the report claims.
+   * @returns the raw bytes, or absence when the share cannot be published.
+   */
+  take(
+    fromName: string, shareId: string, manifest: readonly ShareManifestItem[],
+  ): Promise<Map<string, Uint8Array> | undefined> {
+    if (shareId === '') return Promise.resolve(undefined)
+    return this.queue(() => this.readShare(fromName, shareId, manifest))
+  }
+
+  /**
+   * Delete one share's staged chunks. An empty share id is the legacy report body and has nothing to delete.
+   * @param fromName - sender login.
+   * @param shareId - protocol share id.
+   * @returns after the directory is gone.
+   */
+  discard(fromName: string, shareId: string): Promise<void> {
+    if (shareId === '') return Promise.resolve()
+    return this.queue(async () => { await rm(this.shareDir(fromName, shareId), { recursive: true, force: true }) })
+  }
+
+  private queue<T>(job: () => Promise<T>): Promise<T> {
+    const previous = this.tail
+    const gate = Promise.withResolvers<void>()
+    this.tail = gate.promise
+    return previous.then(async () => {
+      try { return await job() }
+      finally { gate.resolve() }
+    })
+  }
+
+  private async writeChunk(chunk: ShareChunk): Promise<'stored' | 'rejected'> {
+    if (chunk.data.byteLength > SHARE_MAX_CHUNK_BYTES || chunk.index >= chunk.total || chunk.total > MAX_CHUNKS) {
+      return 'rejected'
+    }
+    const ledger = await this.loadLedger(chunk.from.name, chunk.shareId) ?? { savedAt: this.now(), attachments: {} }
+    const current = ledger.attachments[chunk.attachmentId]
+    if (current === undefined && Object.keys(ledger.attachments).length >= SHARE_MAX_ATTACHMENTS) {
+      await this.remove(chunk.from.name, chunk.shareId)
+      return 'rejected'
+    }
+    if (current !== undefined && current.total !== chunk.total) {
+      await this.remove(chunk.from.name, chunk.shareId)
+      return 'rejected'
+    }
+    if (reservedBytes(ledger, chunk) > SHARE_MAX_ATTACHMENT_BYTES) {
+      await this.remove(chunk.from.name, chunk.shareId)
+      return 'rejected'
+    }
+    const dir = join(this.shareDir(chunk.from.name, chunk.shareId), stageHash(chunk.attachmentId))
+    const file = join(dir, String(chunk.index))
+    const previous = await readOptional(file)
+    if (previous !== undefined) {
+      if (Buffer.compare(previous, chunk.data) !== 0) {
+        await this.remove(chunk.from.name, chunk.shareId)
+        return 'rejected'
+      }
+      await this.writeLedger(chunk.from.name, chunk.shareId, { ...ledger, savedAt: this.now() })
+      return 'stored'
+    }
+    const nextBytes = (current?.bytes ?? 0) + chunk.data.byteLength
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await writeFile(file, chunk.data, { mode: 0o600 })
+    await this.writeLedger(chunk.from.name, chunk.shareId, {
+      savedAt: this.now(),
+      attachments: { ...ledger.attachments, [chunk.attachmentId]: { total: chunk.total, bytes: nextBytes } },
+    })
+    return 'stored'
+  }
+
+  private async readShare(
+    fromName: string, shareId: string, manifest: readonly ShareManifestItem[],
+  ): Promise<Map<string, Uint8Array> | undefined> {
+    const ledger = await this.loadLedger(fromName, shareId)
+    if (ledger === undefined) return undefined
+    const files = new Map<string, Uint8Array>()
+    for (const item of manifest) {
+      const meta = ledger.attachments[item.attachmentId]
+      if (meta === undefined) {
+        await this.remove(fromName, shareId)
+        return undefined
+      }
+      const parts: Buffer[] = []
+      const dir = join(this.shareDir(fromName, shareId), stageHash(item.attachmentId))
+      for (let index = 0; index < meta.total; index += 1) {
+        const part = await readOptional(join(dir, String(index)))
+        if (part === undefined) {
+          await this.remove(fromName, shareId)
+          return undefined
+        }
+        parts.push(part)
+      }
+      const data = Buffer.concat(parts)
+      const digest = createHash('sha256').update(data).digest('hex')
+      if (data.byteLength !== item.bytes || digest !== item.sha256 || `sha256:${digest}` !== item.attachmentId) {
+        await this.remove(fromName, shareId)
+        return undefined
+      }
+      files.set(item.attachmentId, data)
+    }
+    return files
+  }
+
+  private shareDir(fromName: string, shareId: string): string {
+    return join(this.directory, stageHash(`${fromName}\0${shareId}`))
+  }
+
+  private async loadLedger(fromName: string, shareId: string): Promise<Ledger | undefined> {
+    const text = await readOptional(join(this.shareDir(fromName, shareId), 'ledger.json'))
+    if (text === undefined) return undefined
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(text.toString('utf8'))
+    } catch (error) {
+      // A ledger that is not JSON cannot name a complete share.
+      void error
+      await this.remove(fromName, shareId)
+      return undefined
+    }
+    if (!isLedger(parsed) || this.now() - parsed.savedAt > SHARE_STAGING_TTL_MS) {
+      await this.remove(fromName, shareId)
+      return undefined
+    }
+    return parsed
+  }
+
+  private async writeLedger(fromName: string, shareId: string, ledger: Ledger): Promise<void> {
+    const dir = this.shareDir(fromName, shareId)
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await writeFile(join(dir, 'ledger.json'), JSON.stringify(ledger), { mode: 0o600 })
+  }
+
+  private async remove(fromName: string, shareId: string): Promise<void> {
+    await rm(this.shareDir(fromName, shareId), { recursive: true, force: true })
+  }
+}
+
+/** A request abort source. `IncomingMessage` satisfies it. */
+export interface ShareAbortSource {
+  readonly aborted: boolean
+  once(event: 'aborted', listener: () => void): void
+  removeListener(event: 'aborted', listener: () => void): void
+}
+
+/**
+ * Abort when the HTTP request aborts or `extra` aborts.
+ * @param req - the delivery request.
+ * @param extra - optional signal, such as the Host lifetime.
+ * @returns the combined signal and a stop function that removes the listeners.
+ */
+export function bindShareAbort(req: ShareAbortSource, extra: AbortSignal | undefined): {
+  readonly signal: AbortSignal
+  readonly stop: () => void
+} {
+  const controller = new AbortController()
+  const abort = (): void => { controller.abort() }
+  if (req.aborted) abort()
+  else req.once('aborted', abort)
+  if (extra?.aborted === true) abort()
+  else if (extra !== undefined) extra.addEventListener('abort', abort, { once: true })
+  return {
+    signal: controller.signal,
+    stop: () => {
+      req.removeListener('aborted', abort)
+      extra?.removeEventListener('abort', abort)
+    },
+  }
+}
+
+/**
+ * Read one local file for a share, stopping once the protocol byte limit is passed.
+ * @param attachments - this home's attachment store.
+ * @param ref - file referenced by the report being sent.
+ * @param signal - caller cancellation. It does not change the byte limit.
+ * @returns the verbatim file bytes.
+ * @throws GatewayShareError when the file is larger than {@link SHARE_MAX_ATTACHMENT_BYTES}.
+ */
+export async function readShareAttachment(
+  attachments: { readFileStream(ref: FileAttachmentRef, signal?: AbortSignal): AsyncIterable<Uint8Array> },
+  ref: FileAttachmentRef,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = []
+  let bytes = 0
+  for await (const chunk of attachments.readFileStream(ref, signal)) {
+    bytes += chunk.byteLength
+    if (bytes > SHARE_MAX_ATTACHMENT_BYTES) throw new GatewayShareError('too_large')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks, bytes)
+}
+
+/**
+ * Run one share commit after the previous commit for the same report id.
+ * A rejected commit does not reject the chain, so the next commit still runs.
+ * @param previous - the previous commit's settled promise.
+ * @param job - the next commit.
+ * @returns the commit result and a promise that is fulfilled either way.
+ */
+export function chainShareCommit<T>(previous: Promise<void>, job: () => Promise<T>): {
+  readonly result: Promise<T>
+  readonly settled: Promise<void>
+} {
+  const result = previous.then(job)
+  const settled = result.then(() => undefined, () => undefined)
+  return { result, settled }
+}
+
+/**
+ * Drop the recorded commit when it is still the latest one for this report id.
+ * @param writes - in-process commits keyed by report id.
+ * @param id - report being published.
+ * @param settled - the commit being released.
+ */
+export function releaseShareCommit(writes: Map<string, Promise<void>>, id: string, settled: Promise<void>): void {
+  if (writes.get(id) === settled) writes.delete(id)
 }
 
 function uniqueLogins(recipients: readonly string[]): string[] {
@@ -227,7 +785,122 @@ function tokenMatches(expected: string, presented: string): boolean {
   return timingSafeEqual(left, right)
 }
 
-function parseDelivery(text: string, recipient: string): AcceptedShare | undefined {
+async function prepareShare(
+  report: ComplianceReport,
+  readFile: ((ref: FileAttachmentRef) => Promise<Uint8Array>) | undefined,
+): Promise<PreparedShare> {
+  const listed = listShareFiles(report)
+  if (!listed.ok) throw new GatewayShareError(listed.reason)
+  if (listed.files.length === 0) return { files: [] }
+  if (readFile === undefined) throw new GatewayShareError('refused')
+  const files: ShareFile[] = []
+  for (const file of listed.files) {
+    const data = await readListedFile(file.ref, readFile)
+    if (data.byteLength !== file.ref.bytes) throw new GatewayShareError('refused')
+    const sha256 = createHash('sha256').update(data).digest('hex')
+    if (`sha256:${sha256}` !== String(file.ref.attachmentId)) throw new GatewayShareError('refused')
+    files.push({ ...file, data, sha256 })
+  }
+  return { files }
+}
+
+function listShareFiles(
+  report: ComplianceReport,
+): { ok: true; files: readonly { ref: FileAttachmentRef; mediaType: string }[] } | { ok: false; reason: 'too_large' | 'refused' } {
+  const files: { ref: FileAttachmentRef; mediaType: string }[] = []
+  const seen = new Map<string, string>()
+  let total = 0
+  for (const product of report.products) {
+    for (const asset of product.assets) {
+      if (asset.file === undefined) continue
+      const id = String(asset.file.attachmentId)
+      if (!ATTACHMENT_ID.test(id)) return { ok: false, reason: 'refused' }
+      const mediaType = asset.mediaType ?? 'application/octet-stream'
+      if (mediaType.length > 128 || !MEDIA_TYPE.test(mediaType)) return { ok: false, reason: 'refused' }
+      const previous = seen.get(id)
+      if (previous === undefined) {
+        if (files.length >= SHARE_MAX_ATTACHMENTS) return { ok: false, reason: 'too_large' }
+        total += asset.file.bytes
+        if (total > SHARE_MAX_ATTACHMENT_BYTES) return { ok: false, reason: 'too_large' }
+        seen.set(id, mediaType)
+        files.push({ ref: asset.file, mediaType })
+      } else if (previous !== mediaType) return { ok: false, reason: 'refused' }
+    }
+  }
+  return { ok: true, files }
+}
+
+async function readListedFile(
+  ref: FileAttachmentRef,
+  readFile: (ref: FileAttachmentRef) => Promise<Uint8Array>,
+): Promise<Uint8Array> {
+  try {
+    return await readFile(ref)
+  } catch (error) {
+    if (error instanceof GatewayShareError) throw error
+    // The reader can include a local path. The share error stays fixed.
+    void error
+    throw new GatewayShareError('refused')
+  }
+}
+
+function chunkBytes(data: Uint8Array): Uint8Array[] {
+  if (data.byteLength === 0) return [new Uint8Array()]
+  const parts: Uint8Array[] = []
+  for (let offset = 0; offset < data.byteLength; offset += SHARE_MAX_CHUNK_BYTES) {
+    parts.push(data.subarray(offset, Math.min(data.byteLength, offset + SHARE_MAX_CHUNK_BYTES)))
+  }
+  return parts
+}
+
+async function postShare(
+  input: { readonly target: GatewayShareTarget; readonly fetch: typeof fetch },
+  body: unknown,
+): Promise<readonly { readonly name: string; readonly ok: boolean; readonly reason?: ShareFailureReason }[]> {
+  const text = JSON.stringify(body)
+  if (!shareRequestFits(text)) throw new GatewayShareError('too_large')
+  const response = await input.fetch(input.target.endpoint, {
+    method: 'POST', redirect: 'error',
+    headers: { authorization: `Bearer ${input.target.token}`, 'content-type': 'application/json' },
+    body: text,
+  })
+  if (response.status === 413) {
+    if (response.body !== null) await response.body.cancel()
+    throw new GatewayShareError('too_large')
+  }
+  if (!response.ok) throw new GatewayShareError('refused')
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch (error) {
+    // A body that is not JSON is a refusal. Its text is not kept.
+    void error
+    throw new GatewayShareError('refused')
+  }
+  const parsed = shareReply.safeParse(payload)
+  if (!parsed.success) throw new GatewayShareError('refused')
+  return parsed.data.results.map(result => {
+    if (result.ok) return { name: result.name, ok: true as const }
+    if (result.reason === undefined) return { name: result.name, ok: false as const }
+    return { name: result.name, ok: false as const, reason: normalizeShareReason(result.reason) }
+  })
+}
+
+function applyOutcomes(
+  outcomes: Map<string, { ok: boolean; reason?: ShareFailureReason }>,
+  results: readonly { readonly name: string; readonly ok: boolean; readonly reason?: ShareFailureReason }[],
+): void {
+  for (const [name, outcome] of outcomes) {
+    if (!outcome.ok) continue
+    const next = results.find(item => item.name === name)
+    if (next === undefined || !next.ok) {
+      const reason = next?.reason
+      outcomes.set(name, reason === undefined ? { ok: false } : { ok: false, reason })
+    }
+  }
+}
+
+function parseInbound(text: string, recipient: string): { kind: 'chunk'; chunk: ShareChunk } | { kind: 'report'; delivery: AcceptedShare } | undefined {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -236,17 +909,174 @@ function parseDelivery(text: string, recipient: string): AcceptedShare | undefin
     void error
     return undefined
   }
-  const envelope = deliveryEnvelope.safeParse(parsed)
-  if (!envelope.success) return undefined
-  if (!isLoginName(envelope.data.from.name)) return undefined
-  if (envelope.data.from.displayName.length > 128) return undefined
-  const report = complianceReportSchema.safeParse(envelope.data.report.payload)
-  if (!report.success || report.data.id !== envelope.data.report.id) return undefined
   if (!isLoginName(recipient)) return undefined
+  if (isRecord(parsed) && 'kind' in parsed) {
+    if (parsed.kind === 'attachment-chunk') return parseChunk(parsed)
+    if (parsed.kind === 'report') return parseReport(parsed, recipient)
+    return undefined
+  }
+  return parseLegacy(parsed, recipient)
+}
+
+function parseChunk(value: unknown): { kind: 'chunk'; chunk: ShareChunk } | undefined {
+  const parsed = recipientChunk.safeParse(value)
+  if (!parsed.success || !validFrom(parsed.data.from) || parsed.data.index >= parsed.data.total) return undefined
+  if (!ATTACHMENT_ID.test(parsed.data.attachmentId)) return undefined
+  const data = decodeChunk(parsed.data.dataB64)
+  if (data === undefined) return undefined
   return {
-    from: { name: envelope.data.from.name, displayName: envelope.data.from.displayName },
-    report: report.data,
-    recipient,
+    kind: 'chunk',
+    chunk: {
+      from: parsed.data.from, shareId: parsed.data.shareId, reportId: parsed.data.reportId,
+      attachmentId: parsed.data.attachmentId, index: parsed.data.index, total: parsed.data.total, data,
+    },
+  }
+}
+
+function parseReport(value: unknown, recipient: string): { kind: 'report'; delivery: AcceptedShare } | undefined {
+  const parsed = recipientReport.safeParse(value)
+  if (!parsed.success || !validFrom(parsed.data.from) || !validManifest(parsed.data.manifest)) return undefined
+  const report = reportFromCarrier(parsed.data.report)
+  if (report === undefined) return undefined
+  return {
+    kind: 'report',
+    delivery: {
+      shareId: parsed.data.shareId, from: parsed.data.from, report, recipient,
+      manifest: parsed.data.manifest,
+    },
+  }
+}
+
+function parseLegacy(value: unknown, recipient: string): { kind: 'report'; delivery: AcceptedShare } | undefined {
+  const parsed = legacyReport.safeParse(value)
+  if (!parsed.success || !validFrom(parsed.data.from)) return undefined
+  const report = reportFromCarrier(parsed.data.report)
+  if (report === undefined) return undefined
+  return { kind: 'report', delivery: { shareId: '', from: parsed.data.from, report, recipient, manifest: [] } }
+}
+
+function reportFromCarrier(carrier: { id: string; title: string; payload: unknown }): ComplianceReport | undefined {
+  const report = complianceReportSchema.safeParse(carrier.payload)
+  if (!report.success || report.data.id !== carrier.id) return undefined
+  return report.data
+}
+
+function validFrom(from: { name: string; displayName: string }): boolean {
+  return isLoginName(from.name) && from.displayName.length <= 128
+}
+
+function validManifest(items: readonly ShareManifestItem[]): boolean {
+  const seen = new Set<string>()
+  let total = 0
+  for (const item of items) {
+    if (!ATTACHMENT_ID.test(item.attachmentId) || !SHA256_HEX.test(item.sha256)) return false
+    if (item.mediaType.length > 128 || !MEDIA_TYPE.test(item.mediaType)) return false
+    if (seen.has(item.attachmentId)) return false
+    seen.add(item.attachmentId)
+    total += item.bytes
+    if (total > SHARE_MAX_ATTACHMENT_BYTES) return false
+  }
+  return true
+}
+
+function decodeChunk(dataB64: string): Uint8Array | undefined {
+  if (dataB64.length > Math.ceil(SHARE_MAX_CHUNK_BYTES / 3) * 4) return undefined
+  if (!CHUNK_B64.test(dataB64)) return undefined
+  const data = Buffer.from(dataB64, 'base64')
+  if (data.byteLength > SHARE_MAX_CHUNK_BYTES || data.toString('base64') !== dataB64) return undefined
+  return data
+}
+
+interface RequiredFiles {
+  readonly ids: readonly string[]
+  readonly names: ReadonlyMap<string, string>
+  readonly media: ReadonlyMap<string, string>
+}
+
+function referencedFiles(report: ComplianceReport): RequiredFiles | undefined {
+  const ids: string[] = []
+  const names = new Map<string, string>()
+  const media = new Map<string, string>()
+  for (const product of report.products) {
+    for (const asset of product.assets) {
+      if (asset.file === undefined) continue
+      const id = String(asset.file.attachmentId)
+      if (!ATTACHMENT_ID.test(id)) return undefined
+      const mediaType = asset.mediaType ?? 'application/octet-stream'
+      const previous = media.get(id)
+      if (previous === undefined) {
+        ids.push(id)
+        names.set(id, asset.file.name)
+        media.set(id, mediaType)
+      } else if (previous !== mediaType) return undefined
+    }
+  }
+  return { ids, names, media }
+}
+
+function manifestMatches(required: RequiredFiles, manifest: readonly ShareManifestItem[]): boolean {
+  if (manifest.length !== required.ids.length) return false
+  const declared = new Set<string>()
+  let total = 0
+  for (const item of manifest) {
+    if (required.media.get(item.attachmentId) !== item.mediaType) return false
+    declared.add(item.attachmentId)
+    total += item.bytes
+  }
+  if (total > SHARE_MAX_ATTACHMENT_BYTES) return false
+  return required.ids.every(id => declared.has(id))
+}
+
+function remapReport(report: ComplianceReport, saved: ReadonlyMap<string, FileAttachmentRef>): ComplianceReport {
+  return {
+    ...report,
+    products: report.products.map(product => ({
+      ...product,
+      assets: product.assets.map((asset) => {
+        if (asset.file === undefined) return asset
+        const local = saved.get(String(asset.file.attachmentId))
+        /* v8 ignore next -- every referenced file was saved before the report is published */
+        if (local === undefined) return asset
+        return { ...asset, file: local }
+      }),
+    })),
+  }
+}
+
+function reservedBytes(ledger: Ledger, chunk: ShareChunk): number {
+  let sum = chunk.total * SHARE_MAX_CHUNK_BYTES
+  for (const [id, item] of Object.entries(ledger.attachments)) {
+    if (id !== chunk.attachmentId) sum += item.total * SHARE_MAX_CHUNK_BYTES
+  }
+  return sum
+}
+
+function isLedger(value: unknown): value is Ledger {
+  if (typeof value !== 'object' || value === null || !('savedAt' in value) || !('attachments' in value)) return false
+  const { savedAt, attachments } = value
+  if (typeof savedAt !== 'number' || !Number.isSafeInteger(savedAt)) return false
+  if (typeof attachments !== 'object' || attachments === null) return false
+  return Object.values(attachments).every((entry) => {
+    if (typeof entry !== 'object' || entry === null || !('total' in entry) || !('bytes' in entry)) return false
+    return typeof entry.total === 'number' && typeof entry.bytes === 'number'
+  })
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function stageHash(value: string): string {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+async function readOptional(path: string): Promise<Buffer | undefined> {
+  try {
+    return await readFile(path)
+  } catch (error) {
+    // Absence and a raced delete are the same for a chunk that is not complete yet.
+    void error
+    return undefined
   }
 }
 
@@ -265,12 +1095,47 @@ async function readBody(req: IncomingMessage, maxBytes: number): Promise<string 
   return Buffer.concat(chunks, size).toString('utf8')
 }
 
-function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+function sendCommit(res: ServerResponse, outcome: ShareCommitResult, log: (message: string) => void): void {
+  switch (outcome) {
+    case 'stored':
+      sendJson(res, 200, { ok: true })
+      return
+    case 'duplicate':
+      sendJson(res, 200, { ok: true, duplicate: true })
+      return
+    case 'conflict':
+      sendJson(res, 409, { error: 'conflict' })
+      return
+    case 'incomplete':
+      sendJson(res, 400, { error: 'invalid delivery' })
+      return
+    case 'aborted':
+      refuseDelivery(res, log)
+      return
+    /* v8 ignore next -- sendCommit lists every outcome */
+    default: return assertNever(outcome)
+  }
+}
+
+function refuseDelivery(res: ServerResponse, log: (message: string) => void): void {
+  log('share delivery failed')
+  sendJson(res, 500, { error: 'delivery failed' })
+}
+
+function sendJson(res: ServerResponse, status: number, payload: unknown, close = false): void {
   const body = Buffer.from(JSON.stringify(payload), 'utf8')
-  res.writeHead(status, {
+  const headers: OutgoingHttpHeaders = {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'content-length': String(body.byteLength),
-  })
+  }
+  if (close) headers.connection = 'close'
+  res.writeHead(status, headers)
   res.end(body)
 }
+
+/* v8 ignore start -- sendCommit lists every outcome before this fallback */
+function assertNever(value: never): never {
+  throw new Error(`Unexpected share delivery outcome: ${String(value)}`)
+}
+/* v8 ignore stop */

@@ -6873,7 +6873,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceSharePersonResult',
-    declaration: 'export interface ComplianceSharePersonResult {\n    readonly name: string;\n    readonly ok: boolean;\n}',
+    declaration: 'export interface ComplianceSharePersonResult {\n    readonly name: string;\n    readonly ok: boolean;\n    readonly reason?: ShareFailureReason;\n}',
   },
   {
     name: 'ComplianceShareRecipientView',
@@ -10638,6 +10638,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ShareCapabilityOffers',
     declaration: 'export interface ShareCapabilityOffers {\n    readonly capabilities: readonly ShareCapabilityGroup[];\n}',
+  },
+  {
+    name: 'ShareFailureReason',
+    declaration: 'export type ShareFailureReason = \'unknown_user\' | \'self\' | \'recipient_unavailable\' | \'rejected\' | \'too_large\' | \'incomplete\' | \'internal\';',
   },
   {
     name: 'ShellExecRequest',

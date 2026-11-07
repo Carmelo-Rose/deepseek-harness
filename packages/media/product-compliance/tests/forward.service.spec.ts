@@ -2,12 +2,13 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { DeepSeekAccount, type AccountUserId } from '@deepseek-ai/dsh-deepseek-account'
+import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceAssetId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
 import { RULES_VERSION } from '../src/rules.ts'
 import { complianceDomain } from '../src/schema.ts'
@@ -322,7 +323,7 @@ describe('product compliance forward', () => {
       expect(body.report.payload.id).toBe(reportId)
       expect(JSON.stringify(body)).not.toContain(otherId)
       expect(init?.headers).toMatchObject({ authorization: 'Bearer share-token-value' })
-      return Response.json({ results: [{ name: 'bob', ok: true }, { name: 'cara', ok: false, error: 'hidden' }] })
+      return Response.json({ results: [{ name: 'bob', ok: true }, { name: 'cara', ok: false, reason: 'rejected' }] })
     })
     vi.stubGlobal('fetch', fetchImpl)
     const denied = await ctx.productCompliance.shareReport(reader, { reportId, recipients: ['bob'] })
@@ -337,7 +338,12 @@ describe('product compliance forward', () => {
     expect(options.share).toEqual([])
     expect(JSON.stringify(options)).not.toContain('share-token-value')
     await expect(ctx.productCompliance.shareReport(owner, { reportId, recipients: ['bob', 'cara', 'alice'] })).resolves.toEqual({
-      shared: true, results: [{ name: 'bob', ok: true }, { name: 'cara', ok: false }, { name: 'alice', ok: false }],
+      shared: true,
+      results: [
+        { name: 'bob', ok: true },
+        { name: 'cara', ok: false, reason: 'rejected' },
+        { name: 'alice', ok: false, reason: 'self' },
+      ],
     })
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     const accountGrant = await ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })
@@ -356,6 +362,19 @@ describe('product compliance forward', () => {
     expect(reason(rejected)).toBe('gateway-rejected')
     expect(JSON.stringify(warn.mock.calls)).not.toContain('share-token-value')
     expect(JSON.stringify(rejected)).not.toContain('share-token-value')
+    fetchImpl.mockResolvedValueOnce(new Response(JSON.stringify({
+      results: [{ name: 'bob', ok: true }], leak: 'SECRET=abc',
+    }), { status: 413, headers: { 'content-type': 'application/json' } }))
+    const tooLarge = await ctx.productCompliance.shareReport(owner, { reportId, recipients: ['bob'] })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(tooLarge)).toBe('gateway-too-large')
+    expect(JSON.stringify(tooLarge)).not.toContain('SECRET')
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('SECRET')
+    fetchImpl.mockRejectedValueOnce(new Error('SECRET-network'))
+    const offline = await ctx.productCompliance.shareReport(owner, { reportId, recipients: ['bob'] })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(offline)).toBe('gateway-rejected')
+    expect(JSON.stringify(offline)).not.toContain('SECRET')
   })
 
   it('stores a delivered report for the gateway login and refuses every other login', async () => {
@@ -428,7 +447,120 @@ describe('product compliance forward', () => {
     expect(reason(unforwarded)).toBe('not-shared')
     vi.stubEnv('DSH_GATEWAY_USER', 'alice')
     await expect(ctx.productCompliance.sharedReport(reader, { reportId })).resolves.toMatchObject({ id: reportId })
+    const raceId = randomUUID() as ComplianceReportId
+    const raceBody = JSON.stringify({
+      from: { name: 'sender', displayName: '发送人' },
+      report: { id: raceId, title: '并行', payload: reportBody(raceId, reader.session.id, '并行') },
+    })
+    const [left, right] = await Promise.all([
+      fetch(base, { method: 'POST', headers, body: raceBody }),
+      fetch(base, { method: 'POST', headers, body: raceBody }),
+    ])
+    expect([left.status, right.status].sort()).toEqual([200, 200])
+    const racePayloads = [await left.json(), await right.json()] as Array<{ ok: boolean; duplicate?: boolean }>
+    expect(racePayloads.filter(item => item.duplicate === true)).toHaveLength(1)
+    await expect(ctx.productCompliance.sharedReport(reader, { reportId: raceId })).resolves.toMatchObject({
+      products: [{ name: '并行' }],
+    })
   })
+
+  it('copies referenced PNG and JPEG bytes into the recipient home', async () => {
+    const aliceRoot = await mkdtemp(join(tmpdir(), 'dsh-compliance-share-alice-'))
+    const bobRoot = await mkdtemp(join(tmpdir(), 'dsh-compliance-share-bob-'))
+    cleanup.push(async () => { await rm(aliceRoot, { recursive: true, force: true }) })
+    cleanup.push(async () => { await rm(bobRoot, { recursive: true, force: true }) })
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', 'share-token-value')
+    vi.stubEnv('DSH_GATEWAY_INTERNAL_URL', 'http://127.0.0.1:9')
+    const alice = await bootCompliance(aliceRoot)
+    const bob = await bootCompliance(bobRoot, {}, { web: true })
+    let aliceClosed = false
+    cleanup.push(async () => { if (!aliceClosed) await alice.fiber.dispose() })
+    cleanup.push(async () => { await bob.fiber.dispose() })
+    const owner = await agent(alice, 'owner')
+    const reader = await agent(bob, 'reader')
+    const png = Buffer.from(PNG_BASE64, 'base64')
+    const jpeg = Buffer.from(JPEG_BASE64, 'base64')
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    expect(jpeg.subarray(0, 3).toString('hex')).toBe('ffd8ff')
+    expect(jpeg.subarray(jpeg.byteLength - 2).toString('hex')).toBe('ffd9')
+    const extra = Buffer.from(png)
+    extra[extra.byteLength - 1] = extra[extra.byteLength - 1] === 0 ? 1 : 0
+    const pngFile = await alice.attachments.saveFile({ data: png, name: 'hat.png' })
+    const jpegFile = await alice.attachments.saveFile({ data: jpeg, name: 'hat.jpg' })
+    const extraFile = await alice.attachments.saveFile({ data: extra, name: 'extra.png' })
+    const reportId = randomUUID() as ComplianceReportId
+    const otherId = randomUUID() as ComplianceReportId
+    const sourceUrl = 'https://example.invalid/not-fetched'
+    await saveCustom(alice, imageReport(reportId, owner.session.id, pngFile, jpegFile, sourceUrl))
+    await saveCustom(alice, imageReport(otherId, owner.session.id, extraFile, extraFile, sourceUrl))
+    const realFetch = globalThis.fetch
+    const posted: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (!url.includes('/__gw/internal/report-shares')) return realFetch(input, init)
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown> & { recipients?: string[] }
+      posted.push(body)
+      return Response.json({ results: (body.recipients ?? []).map(name => ({ name, ok: true })) })
+    })
+    await expect(alice.productCompliance.shareReport(owner, { reportId, recipients: ['bob'] })).resolves.toMatchObject({
+      shared: true, results: [{ name: 'bob', ok: true }],
+    })
+    expect(posted.map(item => item.kind)).toEqual(['attachment-chunk', 'attachment-chunk', 'report'])
+    const wire = JSON.stringify(posted)
+    expect(wire).not.toContain(String(extraFile.attachmentId))
+    expect(wire).not.toContain(otherId)
+    const reportPost = posted.find(item => item.kind === 'report')
+    expect(JSON.stringify(reportPost?.manifest)).not.toContain(sourceUrl)
+    expect(JSON.stringify(posted.filter(item => item.kind === 'attachment-chunk'))).not.toContain(sourceUrl)
+    expect(wire).not.toContain('share-token-value')
+    const port = bob.webServer.port
+    if (port === undefined) throw new Error('expected the share route to listen')
+    const endpoint = `http://127.0.0.1:${String(port)}/__share/internal/deliveries`
+    vi.stubEnv('DSH_GATEWAY_USER', 'bob')
+    const headers = { 'content-type': 'application/json', authorization: 'Bearer share-token-value' }
+    for (const body of posted) {
+      const delivered = await realFetch(endpoint, { method: 'POST', headers, body: inbound(body) })
+      expect(delivered.status).toBe(200)
+      expect(await delivered.json()).toEqual({ ok: true })
+    }
+    const stored = await bob.productCompliance.sharedReport(reader, { reportId })
+    const assets = stored.products[0]?.assets ?? []
+    const pngAsset = assets.find(asset => asset.file?.name === 'hat.png')
+    const jpegAsset = assets.find(asset => asset.file?.name === 'hat.jpg')
+    if (pngAsset === undefined || jpegAsset === undefined) throw new Error('expected both image files')
+    const storedPng = pngAsset.file
+    const storedJpeg = jpegAsset.file
+    if (storedPng === undefined || storedJpeg === undefined) throw new Error('expected both image files')
+    const pngRead = await bob.productCompliance.asset(reader, { reportId, assetId: pngAsset.id }, AbortSignal.timeout(5_000))
+    const jpegRead = await bob.productCompliance.asset(reader, { reportId, assetId: jpegAsset.id }, AbortSignal.timeout(5_000))
+    expect(Buffer.from(pngRead.data).equals(png)).toBe(true)
+    expect(Buffer.from(jpegRead.data).equals(jpeg)).toBe(true)
+    expect(`sha256:${createHash('sha256').update(pngRead.data).digest('hex')}`).toBe(String(storedPng.attachmentId))
+    expect(`sha256:${createHash('sha256').update(jpegRead.data).digest('hex')}`).toBe(String(storedJpeg.attachmentId))
+    const pngPath = bob.attachments.fileHostPath(storedPng)
+    const jpegPath = bob.attachments.fileHostPath(storedJpeg)
+    if (pngPath === undefined || jpegPath === undefined) throw new Error('expected stored image paths')
+    expect(pngPath.startsWith(join(bobRoot, 'home'))).toBe(true)
+    expect(jpegPath.startsWith(join(aliceRoot, 'home'))).toBe(false)
+    await expect(readFile(join(bobRoot, 'home', 'attachments', 'v1', 'file-objects', shaDir(extraFile), shaLeaf(extraFile))))
+      .rejects.toThrow()
+    const duplicate = await realFetch(endpoint, { method: 'POST', headers, body: inbound(posted.at(-1) ?? {}) })
+    expect(duplicate.status).toBe(200)
+    expect(await duplicate.json()).toEqual({ ok: true, duplicate: true })
+    expect((await realFetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(401)
+    vi.stubEnv('DSH_GATEWAY_USER', '')
+    expect((await realFetch(endpoint, { method: 'POST', headers, body: '{}' })).status).toBe(404)
+    vi.stubEnv('DSH_GATEWAY_USER', 'carol')
+    const otherLogin = await bob.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)
+    expect(reason(otherLogin)).toBe('not-shared')
+    await rm(join(aliceRoot, 'home', 'attachments'), { recursive: true, force: true })
+    await alice.fiber.dispose()
+    aliceClosed = true
+    vi.stubEnv('DSH_GATEWAY_USER', 'bob')
+    const afterSender = await bob.productCompliance.asset(reader, { reportId, assetId: pngAsset.id }, AbortSignal.timeout(5_000))
+    expect(Buffer.from(afterSender.data).equals(png)).toBe(true)
+  }, 60_000)
 })
 
 /** Count fetch calls whose URL would reach WeCom. The demo spy should stay at zero. */
@@ -467,4 +599,49 @@ async function treeText(dir: string): Promise<string> {
     parts.push(entry.isDirectory() ? Buffer.from(await treeText(path)) : await readFile(path))
   }
   return Buffer.concat(parts).toString('utf8')
+}
+
+const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='
+const JPEG_BASE64 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGf/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9k='
+
+function imageReport(
+  id: ComplianceReportId, owner: ComplianceReport['owner'],
+  left: FileAttachmentRef, right: FileAttachmentRef, sourceUrl: string,
+): ComplianceReport {
+  const asset = (assetId: string, file: FileAttachmentRef, mediaType: string) => ({
+    id: assetId as ComplianceAssetId, relativePath: file.name, part: 'main' as const, kind: 'image' as const,
+    file, mediaType, width: 1, height: 1,
+  })
+  return {
+    version: 1, id, owner, createdAt: 1, updatedAt: 2, rulesVersion: RULES_VERSION, model: 'test', state: 'completed',
+    products: [{
+      id: 'product-1' as ComplianceReport['products'][number]['id'], name: '渔夫帽', state: 'completed',
+      assets: [
+        asset('hat-png', left, 'image/png'),
+        asset('hat-jpg', right, 'image/jpeg'),
+        { id: 'page' as ComplianceAssetId, relativePath: 'page', part: 'detail', kind: 'text', sourceUrl },
+      ],
+      coverage: [], findings: [],
+    }],
+  }
+}
+
+async function saveCustom(ctx: Context, report: ComplianceReport): Promise<void> {
+  const domain = await ctx.storageDomain.open(complianceDomain)
+  await domain.table('reports').put(report.id, report)
+  await domain.close()
+}
+
+function inbound(body: Record<string, unknown>): string {
+  const { recipients: _recipients, ...rest } = body
+  void _recipients
+  return JSON.stringify({ ...rest, from: { name: 'alice', displayName: '爱丽丝' } })
+}
+
+function shaLeaf(ref: FileAttachmentRef): string {
+  return String(ref.attachmentId).slice('sha256:'.length)
+}
+
+function shaDir(ref: FileAttachmentRef): string {
+  return shaLeaf(ref).slice(0, 2)
 }

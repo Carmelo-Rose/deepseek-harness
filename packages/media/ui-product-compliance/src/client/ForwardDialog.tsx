@@ -5,6 +5,7 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceForwardOptions, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { ComplianceForwardError, type ComplianceApi } from './api.ts'
+import { forwardFailureText, gatewayPersonText } from './forward-text.ts'
 import css from './compliance.module.css'
 
 type Copy = PropsLocale<'productCompliance'>
@@ -138,7 +139,9 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
             setResults(result.results)
           }
         } catch (error: unknown) {
-          hard = error instanceof ComplianceForwardError ? error.message : t('operationFailed')
+          hard = error instanceof ComplianceForwardError
+            ? forwardFailureText(t, { reason: error.reason })
+            : t('operationFailed')
         }
       } else {
         for (const accountId of ids) {
@@ -200,7 +203,7 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
         </ul>}
       </div>
       {results !== undefined && <ul className={css.forwardResults} role={results.some(result => !result.ok) ? 'alert' : 'status'}>
-        {results.map(result => <li key={result.name}>{t(result.ok ? 'forward.gatewayReceived' : 'forward.gatewayMissed', { name: result.name })}</li>)}
+        {results.map(result => <li key={result.name}>{gatewayPersonText(t, result)}</li>)}
       </ul>}
       {notice !== undefined && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? css.notice : css.hint}>{notice.text}</p>}
       <Button variant="primary" className={css.forwardSend} disabled={sendDisabled} onClick={send}>

@@ -37,7 +37,30 @@ export function forwardFailureText(
     'sign-in-required': 'forward.signIn',
     'unknown-account': 'forward.unknownAccount',
     'gateway-rejected': 'forward.gatewayRejected',
+    'gateway-too-large': 'forward.gatewayTooLarge',
   }
   const key = known[details.reason]
   return key === undefined ? t('operationFailed') : t(key, { label: '' })
+}
+
+/**
+ * One line for a gateway login. A reason outside the protocol set uses the generic miss text.
+ * The reason string itself is not shown.
+ * @param t - locale lookup.
+ * @param result - one login from the gateway reply.
+ * @returns the localized line.
+ */
+export function gatewayPersonText(
+  t: (key: ComplianceKey, parameters?: Readonly<Record<string, string | number>>) => string,
+  result: { readonly name: string; readonly ok: boolean; readonly reason?: string },
+): string {
+  if (result.ok) return t('forward.gatewayReceived', { name: result.name })
+  switch (result.reason) {
+    case 'unknown_user': return t('forward.gatewayUnknownUser', { name: result.name })
+    case 'self': return t('forward.gatewaySelf', { name: result.name })
+    case 'recipient_unavailable': return t('forward.gatewayUnavailable', { name: result.name })
+    case 'too_large': return t('forward.gatewayTooLarge', { name: result.name })
+    case 'incomplete': return t('forward.gatewayIncomplete', { name: result.name })
+    default: return t('forward.gatewayMissed', { name: result.name })
+  }
 }

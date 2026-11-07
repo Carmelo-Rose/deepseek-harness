@@ -80,8 +80,8 @@ describe('gateway share protocol', () => {
     const fetchImpl: typeof fetch = async (input, init) => {
       calls.push({ url: String(input), init })
       return Response.json({ results: [
-        { name: 'bob', ok: true, error: 'hidden-gateway-error' },
-        { name: '张三', ok: false, error: 'also-hidden' },
+        { name: 'bob', ok: true },
+        { name: '张三', ok: false, reason: 'not-a-reason' },
       ] })
     }
     const target = gatewayShareTarget(env())
@@ -94,17 +94,33 @@ describe('gateway share protocol', () => {
     expect(calls[0]?.init?.redirect).toBe('error')
     const headers = calls[0]?.init?.headers
     expect(headers).toMatchObject({ authorization: `Bearer ${token}` })
-    const body = JSON.parse(String(calls[0]?.init?.body)) as { recipients: string[]; report: { id: string; title: string; payload: { id: string } } }
-    expect(Object.keys(body)).toEqual(['recipients', 'report'])
+    const body = JSON.parse(String(calls[0]?.init?.body)) as {
+      kind: string
+      protocol: number
+      shareId: string
+      recipients: string[]
+      manifest: unknown[]
+      report: { id: string; title: string; payload: { id: string } }
+    }
+    expect(Object.keys(body).sort()).toEqual(['kind', 'manifest', 'protocol', 'recipients', 'report', 'shareId'])
+    expect(body.kind).toBe('report')
+    expect(body.protocol).toBe(2)
+    expect(body.manifest).toEqual([])
+    expect(body.shareId).toMatch(/^[0-9a-f-]{36}$/u)
     expect(body.recipients).toEqual(['bob', '张三'])
     expect(body.report).toMatchObject({ id: reportId, title: '帽子', payload: { id: reportId } })
     expect(JSON.stringify(body)).not.toContain('other-report')
     expect(results).toEqual([
-      { name: 'alice', ok: false }, { name: 'bob', ok: true }, { name: '张三', ok: false }, { name: 'bad name', ok: false },
+      { name: 'alice', ok: false, reason: 'self' },
+      { name: 'bob', ok: true },
+      { name: '张三', ok: false, reason: 'internal' },
+      { name: 'bad name', ok: false, reason: 'unknown_user' },
     ])
-    expect(JSON.stringify(results)).not.toContain('hidden-gateway-error')
+    expect(JSON.stringify(results)).not.toContain('not-a-reason')
     expect(JSON.stringify(results)).not.toContain(token)
-    await expect(postGatewayReport({ report: saved(), recipients: ['alice'], target, fetch: fetchImpl })).resolves.toEqual([{ name: 'alice', ok: false }])
+    await expect(postGatewayReport({ report: saved(), recipients: ['alice'], target, fetch: fetchImpl })).resolves.toEqual([
+      { name: 'alice', ok: false, reason: 'self' },
+    ])
     expect(calls).toHaveLength(1)
     const refused = vi.fn<typeof fetch>(async () => new Response('no', { status: 503 }))
     await expect(postGatewayReport({ report: saved(), recipients: ['bob'], target, fetch: refused })).rejects.toThrow('refused')
@@ -113,7 +129,9 @@ describe('gateway share protocol', () => {
     const shaped = vi.fn<typeof fetch>(async () => Response.json({ results: [{ name: 'bob', ok: true, detail: 'extra' }] }))
     await expect(postGatewayReport({ report: saved(), recipients: ['bob'], target, fetch: shaped })).rejects.toThrow('refused')
     const missing = vi.fn<typeof fetch>(async () => Response.json({ results: [] }))
-    await expect(postGatewayReport({ report: saved(), recipients: ['bob'], target, fetch: missing })).resolves.toEqual([{ name: 'bob', ok: false }])
+    await expect(postGatewayReport({ report: saved(), recipients: ['bob'], target, fetch: missing })).resolves.toEqual([
+      { name: 'bob', ok: false, reason: 'internal' },
+    ])
   })
 
   it('stores a delivery for the process login and ignores browser identity headers', async () => {
@@ -122,6 +140,7 @@ describe('gateway share protocol', () => {
     const deps = {
       env: env(),
       log: (message: string) => { logs.push(message) },
+      acceptChunk: async () => 'stored' as const,
       accept: async (delivery: AcceptedShare) => {
         seen.push(delivery)
         return seen.length === 1 ? 'stored' as const : 'duplicate' as const
@@ -171,7 +190,10 @@ describe('gateway share protocol', () => {
     await serve({
       ...deps, maxBytes: 8, accept: async () => 'conflict',
     }, async (base) => {
-      expect((await post(base, envelope(), { authorization: `Bearer ${token}` })).status).toBe(413)
+      const tooBig = await post(base, envelope(), { authorization: `Bearer ${token}` })
+      expect(tooBig.status).toBe(413)
+      expect(await tooBig.json()).toEqual({ error: 'payload too large' })
+      expect(tooBig.headers.get('connection')).toBe('close')
     })
     await serve({
       ...deps, accept: async () => 'conflict',

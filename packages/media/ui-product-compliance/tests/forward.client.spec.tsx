@@ -6,7 +6,8 @@ import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceForwardError } from '../src/client/api.ts'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
-import { forwardFailureText } from '../src/client/forward-text.ts'
+import { forwardFailureText, gatewayPersonText } from '../src/client/forward-text.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { PRODUCT, REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 
 afterEach(() => { cleanup() })
@@ -54,6 +55,22 @@ describe('report forward', () => {
     expect(forwardFailureText(t, { reason: 'sign-in-required' })).toContain('登录')
     expect(forwardFailureText(t, { reason: 'unknown-account' })).toContain('不在可转发名单')
     expect(forwardFailureText(t, { reason: 'gateway-rejected' })).toBe('工作台转发没有送出，请稍后再试')
+    expect(forwardFailureText(t, { reason: 'gateway-too-large' })).toBe('报告或附件过大，未发送')
+    expect(gatewayPersonText(t, { name: 'bob', ok: true, reason: 'SECRET' })).toBe('bob 已收到这份报告')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'unknown_user' })).toBe('cara 不是工作台账号，未发送')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'self' })).toBe('不能把这份报告转发给自己')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'recipient_unavailable' })).toBe('cara 暂时无法接收，未发送')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'too_large' })).toBe('报告或附件过大，未发送')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'incomplete' })).toBe('cara 没有收全这份报告，未发送')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'rejected' })).toBe('cara 没有收到这份报告')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'internal' })).toBe('cara 没有收到这份报告')
+    expect(gatewayPersonText(t, { name: 'cara', ok: false, reason: 'SECRET=abc' })).toBe('cara 没有收到这份报告')
+    expect(JSON.stringify(zh['forward.gatewayTooLarge'])).not.toContain('SECRET')
+    expect(en['forward.gatewayTooLarge']).toBe('The report or attachment is too large and was not sent')
+    expect(en['forward.gatewayUnknownUser']).toBe('{name} is not a workbench account and was not sent')
+    expect(en['forward.gatewaySelf']).toBe('This report cannot be forwarded to you')
+    expect(en['forward.gatewayUnavailable']).toBe('{name} cannot receive this report right now')
+    expect(en['forward.gatewayIncomplete']).toBe('{name} did not receive the complete report')
     expect(forwardFailureText(t, { reason: 'wecom-rejected', wecomCode: 81013, wecomError: 'invaliduser:member-a' })).toContain('可见范围')
     expect(forwardFailureText(t, { reason: 'wecom-rejected', wecomError: 'invaliduser:member-a' })).toContain('可见范围')
     expect(forwardFailureText(t, { reason: 'wecom-rejected', wecomCode: 45009 })).toContain('30')

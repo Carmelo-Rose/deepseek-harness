@@ -38,8 +38,9 @@ import {
 } from './delivery.ts'
 import { probeEgressAtStartup } from './egress-probe.ts'
 import {
-  SHARE_DELIVERIES_PATH, gatewayLogin, gatewayShareTarget, handleShareDelivery, postGatewayReport,
-  type AcceptedShare,
+  SHARE_DELIVERIES_PATH, GatewayShareError, chainShareCommit, commitGatewayShare, gatewayLogin, gatewayShareTarget,
+  handleShareDelivery, postGatewayReport, readShareAttachment, releaseShareCommit, shareStagingDirectory, ShareStaging,
+  type AcceptedShare, type ShareChunk, type ShareCommitResult,
 } from './gateway-share.ts'
 import { type WecomDirectoryCache } from './wecom.ts'
 import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
@@ -257,6 +258,8 @@ export class ProductCompliance extends TypertRemoteService {
   private readonly starts = new Map<string, Promise<ComplianceStarted>>()
   private readonly controls = new Map<ComplianceReportId, Promise<void>>()
   private readonly reconciliations = new Map<ComplianceReportId, Promise<void>>()
+  private shareStaging: ShareStaging | undefined
+  private readonly shareWrites = new Map<string, Promise<void>>()
 
   /**
    * @param ctx - Host services supplying Agent ownership, jobs, storage, and attachments.
@@ -1512,30 +1515,58 @@ export class ProductCompliance extends TypertRemoteService {
         handler: (req, res) => handleShareDelivery(req, res, {
           env: process.env,
           log: this.warnShare.bind(this),
-          accept: delivery => this.acceptShare(delivery),
+          signal: this.lifetime.signal,
+          acceptChunk: (chunk, signal) => this.acceptChunk(chunk, signal),
+          accept: (delivery, signal) => this.acceptShare(delivery, signal),
         }),
       }), 'product-compliance: share deliveries')
     })
   }
 
   /**
-   * Copy one gateway report into this home for `DSH_GATEWAY_USER`.
-   * The recipient comes from the process environment. This does not append to a Session.
-   * @param delivery - parsed report and sender.
-   * @returns whether the copy was stored, repeated, or blocked by a local report.
+   * Keep one chunk until the report arrives. The recipient is this home.
+   * @param chunk - parsed file part.
+   * @param signal - caller cancellation. An aborted signal is not stored.
+   * @returns `rejected` when the chunk cannot be kept.
    */
-  private async acceptShare(delivery: AcceptedShare): Promise<'stored' | 'duplicate' | 'conflict'> {
+  private acceptChunk(chunk: ShareChunk, signal: AbortSignal): Promise<'stored' | 'rejected'> {
+    void signal
+    return this.staging().putChunk(chunk)
+  }
+
+  /** Staged chunks beside this home's attachment files. */
+  private staging(): ShareStaging {
+    this.shareStaging ??= new ShareStaging(shareStagingDirectory(this.ctx.attachments))
+    return this.shareStaging
+  }
+
+  /**
+   * Copy one gateway report into this home for `DSH_GATEWAY_USER`.
+   * Commits for the same report id run one at a time. This does not append to a Session.
+   * @param delivery - parsed report and sender.
+   * @param signal - caller cancellation. It is checked after validation and before the writes.
+   * @returns whether the copy was stored, repeated, blocked, incomplete, or aborted.
+   */
+  private acceptShare(delivery: AcceptedShare, signal: AbortSignal): Promise<ShareCommitResult> {
+    const previous = this.shareWrites.get(delivery.report.id) ?? Promise.resolve()
+    const chained = chainShareCommit(previous, () => this.commitShare(delivery, signal))
+    this.shareWrites.set(delivery.report.id, chained.settled)
+    return chained.result.finally(() => { releaseShareCommit(this.shareWrites, delivery.report.id, chained.settled) })
+  }
+
+  /** Publish one parsed delivery into this home's attachment store and report tables. */
+  private async commitShare(delivery: AcceptedShare, signal: AbortSignal): Promise<ShareCommitResult> {
     const reports = (await this.storage()).table('reports')
     const store = await this.deliveryStore()
-    const recorded = store.delivery(delivery.report.id)
-    if (recorded !== undefined) return 'duplicate'
-    if (reports.get(delivery.report.id) !== undefined) return 'conflict'
-    await reports.put(delivery.report.id, delivery.report)
-    await store.putDelivery(delivery.report.id, {
-      reportId: delivery.report.id, recipient: delivery.recipient,
-      fromName: delivery.from.name, fromDisplayName: delivery.from.displayName, receivedAt: Date.now(),
+    return commitGatewayShare({
+      delivery, signal, staging: this.staging(), now: () => Date.now(),
+      saveFile: async (data, name) => this.ctx.attachments.saveFile({ data, name }),
+      getReport: id => reports.get(id),
+      getDelivery: id => store.delivery(id),
+      putReport: report => reports.put(report.id, report),
+      deleteReport: reports.delete.bind(reports),
+      putDelivery: record => store.putDelivery(record.reportId, record),
     })
-    return 'stored'
   }
 
   /**
@@ -1551,13 +1582,20 @@ export class ProductCompliance extends TypertRemoteService {
     const target = gatewayShareTarget(process.env)
     if (target === undefined) throw forwardFailure(new ComplianceDeliveryError('gateway-rejected', 'Gateway share delivery was refused'))
     try {
-      const results = await postGatewayReport({ report, recipients, target, fetch })
+      const results = await postGatewayReport({
+        report, recipients, target, fetch,
+        readFile: ref => readShareAttachment(this.ctx.attachments, ref, this.lifetime.signal),
+      })
       return { shared: true, results }
     } catch (error) {
       // The gateway response can repeat the request. Keep the token and that body out of the log.
       void error
       this.warnShare('Gateway share delivery was refused')
-      throw forwardFailure(new ComplianceDeliveryError('gateway-rejected', 'Gateway share delivery was refused'))
+      const tooLarge = error instanceof GatewayShareError && error.reason === 'too_large'
+      throw forwardFailure(new ComplianceDeliveryError(
+        tooLarge ? 'gateway-too-large' : 'gateway-rejected',
+        tooLarge ? 'The report or attachment is too large' : 'Gateway share delivery was refused',
+      ))
     }
   }
 

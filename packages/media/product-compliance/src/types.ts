@@ -358,8 +358,19 @@ export type ComplianceShareRequest = ComplianceReportRequest & (
   | { readonly accountId: string }
   | { readonly recipients: readonly string[] }
 )
+/**
+ * Failure reason returned by the gateway for one login.
+ * Unknown values are stored as `internal` and are not the gateway's original text.
+ */
+export type ShareFailureReason =
+  | 'unknown_user' | 'self' | 'recipient_unavailable' | 'rejected' | 'too_large' | 'incomplete' | 'internal'
 /** One gateway login after a workbench send. Gateway error text is not included. */
-export interface ComplianceSharePersonResult { readonly name: string; readonly ok: boolean }
+export interface ComplianceSharePersonResult {
+  readonly name: string
+  readonly ok: boolean
+  /** Present when `ok` is false. Absent when the login received the report. */
+  readonly reason?: ShareFailureReason
+}
 /** A report the signed-in account may open. */
 export interface ComplianceSharedListing {
   readonly reportId: ComplianceReportId
@@ -390,7 +401,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'product-compliance/forward': {
       readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
         | 'rate-limited' | 'wecom-rejected' | 'in-progress' | 'not-shared' | 'sign-in-required' | 'unknown-account'
-        | 'gateway-rejected'
+        | 'gateway-rejected' | 'gateway-too-large'
       readonly wecomCode?: number
       readonly wecomError?: string
     }

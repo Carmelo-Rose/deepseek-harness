@@ -365,6 +365,48 @@ describe('forward dialog', () => {
     fireEvent.click(await within(dropped).findByRole('checkbox', { name: '鲍勃' }))
     fireEvent.click(within(dropped).getByRole('button', { name: '发送（1）' }))
     expect(await within(dropped).findByText('操作没有完成，请稍后重试')).toBeTruthy()
+    cleanup()
+    const mixed = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+      shareReport: vi.fn(async () => ({
+        shared: true as const,
+        results: [
+          { name: 'bob', ok: true },
+          { name: 'cara', ok: false, reason: 'too_large' as const },
+          { name: 'erin', ok: false, reason: 'unknown_user' as const },
+          { name: 'dana', ok: false, reason: 'self' as const },
+          { name: 'frank', ok: false, reason: 'recipient_unavailable' as const },
+          { name: 'gina', ok: false, reason: 'incomplete' as const },
+          { name: 'hugh', ok: false, reason: 'rejected' as const },
+        ],
+      })),
+    })
+    dialog(mixed)
+    const partial = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(partial).getByRole('tab', { name: '工作台内转发' }))
+    fireEvent.click(await within(partial).findByRole('checkbox', { name: '鲍勃' }))
+    fireEvent.click(within(partial).getByRole('button', { name: '发送（1）' }))
+    expect(await within(partial).findByText('bob 已收到这份报告')).toBeTruthy()
+    expect(within(partial).getByText('报告或附件过大，未发送')).toBeTruthy()
+    expect(within(partial).getByText('erin 不是工作台账号，未发送')).toBeTruthy()
+    expect(within(partial).getByText('不能把这份报告转发给自己')).toBeTruthy()
+    expect(within(partial).getByText('frank 暂时无法接收，未发送')).toBeTruthy()
+    expect(within(partial).getByText('gina 没有收全这份报告，未发送')).toBeTruthy()
+    expect(within(partial).getByText('hugh 没有收到这份报告')).toBeTruthy()
+    expect(within(partial).queryByText('已分享')).toBeNull()
+    cleanup()
+    const oversized = makeApi({
+      forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [], gateway: true as const, gatewayUser: 'alice' })),
+      shareReport: vi.fn(async () => { throw new ComplianceForwardError('payload too large SECRET', 'gateway-too-large') }),
+    })
+    dialog(oversized)
+    const blocked = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(blocked).getByRole('tab', { name: '工作台内转发' }))
+    fireEvent.click(await within(blocked).findByRole('checkbox', { name: '鲍勃' }))
+    fireEvent.click(within(blocked).getByRole('button', { name: '发送（1）' }))
+    expect(await within(blocked).findByText('报告或附件过大，未发送')).toBeTruthy()
+    expect(blocked.innerHTML).not.toContain('SECRET')
+    expect(blocked.innerHTML).not.toContain('payload too large')
   })
 
   it('disables send when the gateway directory cannot be read', async () => {
