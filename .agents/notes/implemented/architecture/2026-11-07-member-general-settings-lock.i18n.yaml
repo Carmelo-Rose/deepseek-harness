@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-07-member-general-settings-lock.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-07-member-general-settings-lock.md
+/agent-note-member-general-settings-lock:
+  en: ad9aaddb9147ccbe
+  zh: 3cff14d99f0eba57
+/agent-note-member-general-settings-lock/problem:
+  en: 3bc11e11feefdaa1
+  zh: 04fad3a77eeb017c
+/agent-note-member-general-settings-lock/decision:
+  en: 135baf545c3b107d
+  zh: 5580ff636d8a031c
+/agent-note-member-general-settings-lock/alternatives-considered:
+  en: b0beedc41be94b20
+  zh: 781c67cf2a6bc1a1
+/agent-note-member-general-settings-lock/consequences:
+  en: 90b26dce873f437c
+  zh: 7d0e3715d1e126f8

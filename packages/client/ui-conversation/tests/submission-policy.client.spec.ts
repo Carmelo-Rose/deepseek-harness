@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   ComposerSubmissionPolicy, DEFAULT_BUSY_ENTER_BEHAVIOR, resolveSubmitMode,
@@ -70,5 +71,22 @@ describe('ComposerSubmissionPolicy', () => {
     host.publish({ status: 'ready', value: { busyEnter: 'steer', pinnedToolIds: [] }, revision: 1, writable: true })
     const policy = new ComposerSubmissionPolicy(host.scope)
     expect(policy.busyEnter.getSnapshot()).toBe('steer')
+  })
+
+  it('uses Steer for a member, including a stored Queue, and restores Queue for an administrator', () => {
+    const host = stubConfigForm<ConversationSettings>()
+    host.publish({ status: 'ready', value: { busyEnter: 'queue', pinnedToolIds: [] }, revision: 1, writable: true })
+    const locked = createSnapshotStore(false)
+    const policy = new ComposerSubmissionPolicy(host.scope, locked)
+    expect(policy.busyEnter.getSnapshot()).toBe('queue')
+    locked.set(true)
+    expect(policy.busyEnter.getSnapshot()).toBe('steer')
+    policy.setBusyEnter('queue')
+    expect(policy.busyEnter.getSnapshot()).toBe('steer')
+    expect(host.set).not.toHaveBeenCalled()
+    expect(host.scope.getSnapshot().value?.busyEnter).toBe('queue')
+    locked.set(false)
+    expect(policy.busyEnter.getSnapshot()).toBe('queue')
+    policy.dispose()
   })
 })

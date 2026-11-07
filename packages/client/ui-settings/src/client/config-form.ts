@@ -7,7 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {
   SettingsNamespaceView, SettingsPathOpView,
 } from '@deepseek-ai/dsh-api-remotes/client'
-import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 // Type-only, and deliberately NOT `@deepseek-ai/dsh-api-remotes/client`: this
 // package is reachable from the Host build graph through its feature-package
@@ -237,6 +237,11 @@ export class ConfigForms extends Service {
   private readonly forms = new Map<string, ConfigFormController<unknown>>()
   /** Shared developer-tool preference owned by this settings provider. */
   readonly developerTools: DeveloperToolsPreference
+  /**
+   * True when this tenant process locks the six General settings.
+   * Reads `memberGeneralLocked` from the `ui-chat` entry. A missing entry stays unlocked.
+   */
+  readonly memberGeneralLocked: ObservableSnapshot<boolean>
   private readonly mirror: SettingsDescribeMirror
   private readonly schema: SettingsSchemaService
   /**
@@ -259,7 +264,12 @@ export class ConfigForms extends Service {
     this.mirror = config.mirror
     this.schema = config.schema
     this.owner = ctx
-    this.developerTools = new DeveloperToolsPreference(this.get(DEVELOPER_TOOLS_NAMESPACE))
+    const chat = this.get<{ memberGeneralLocked?: boolean }>('ui-chat')
+    this.memberGeneralLocked = {
+      getSnapshot: () => chat.getSnapshot().value?.memberGeneralLocked === true,
+      subscribe: listener => chat.subscribe(listener),
+    }
+    this.developerTools = new DeveloperToolsPreference(this.get(DEVELOPER_TOOLS_NAMESPACE), this.memberGeneralLocked)
     ctx.effect(() => async () => {
       await Promise.all([...this.forms.values()].map(form => form.dispose()))
       this.forms.clear()

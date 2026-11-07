@@ -32,7 +32,7 @@ This extends [tenant role entitlements](2026-09-07-tenant-role-entitlements.md),
 
 Tenants outside `harness.admin.roles` run on whatever model their composition selects by default and cannot change it, including a custom role that inherited an administrator's overlays. Visibility now answers to one question — is this role an administrator — instead of to the union of layers a tenant happens to receive, so granting the picker is an edit to `admin.roles` rather than a new role file.
 
-The cost is a gateway-internal contract between two files: `DSH_GATEWAY_ADMIN` is read only by `model-selection-policy.cordis.patch.yml`, and that overlay is applied only by `tenantLaunch`. Renaming either side silently widens or narrows every tenant's surface set, which is what the argv and row assertions below pin.
+The launch variable is `DSH_GATEWAY_ADMIN`, published by `tenantLaunch` from `isAdminIn`. The member general-settings lock reads that same variable ([member general settings](2026-11-07-member-general-settings-lock.md)). Renaming the variable on one side only leaves the other side on the unset, unlocked behavior.
 
 None of this changes the account boundary: role entitlements govern what the product offers a tenant, not what the operating system permits their agent.
 
