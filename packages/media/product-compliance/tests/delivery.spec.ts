@@ -26,7 +26,8 @@ function report(): ComplianceReport {
 function settings(extra: Partial<DeliverySettings> = {}): DeliverySettings {
   return {
     wecomAgentId: 1000009, wecomCorpIdEnv: 'CORP_ENV', wecomSecretEnv: 'SECRET_ENV',
-    wecomRecipients: [{ label: '成员', userId: 'member-a' }], shareRecipients: [{ accountId: 'acct-1', label: '账号' }],
+    wecomRecipients: [{ label: '成员', userId: 'member-a' }], wecomDemo: false, wecomDemoRecipients: [],
+    shareRecipients: [{ accountId: 'acct-1', label: '账号' }],
     ...extra,
   }
 }
@@ -145,5 +146,34 @@ describe('WeCom delivery ledger', () => {
     await grantReportShare({ report: saved, accountId: 'acct-1', settings: settings(), store: memory, now: 9 })
     expect(memory.share(`${reportId}\tacct-1`)?.grantedAt).toBe(8)
     expect(forwardOptionsFor(saved, settings(), memory, {}).share).toEqual([{ accountId: 'acct-1', label: '账号', shared: true }])
+    expect(forwardOptionsFor(saved, settings(), memory, {}).wecomDemo).toBeUndefined()
+  })
+
+  it('simulates a demo send without calling WeCom or recording a live send', async () => {
+    const saved = report()
+    const memory = store({ send: true })
+    const fetchImpl = vi.fn<typeof fetch>()
+    const demo = settings({
+      wecomDemo: true,
+      wecomDemoRecipients: [{ label: '演示成员甲', userId: 'demo-member-a' }, { label: '未配置', userId: '' }],
+    })
+    const options = forwardOptionsFor(saved, demo, memory, { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' })
+    expect(options.wecomDemo).toBe(true)
+    expect(options.wecomReady).toBe(true)
+    expect(options.wecom.map(item => item.label)).toEqual(['演示成员甲', '未配置'])
+    expect(options.wecom.find(item => item.userId === 'member-a')).toBeUndefined()
+    await expect(deliverWecomReport({
+      report: saved, userId: 'member-a', confirmRepeat: false, settings: demo, store: memory,
+      env: {}, history: new Map(), fetch: fetchImpl, now: 50,
+    })).rejects.toMatchObject({ reason: 'unknown-recipient' })
+    await expect(deliverWecomReport({
+      report: saved, userId: 'demo-member-a', confirmRepeat: false, settings: demo, store: memory,
+      env: {}, history: new Map(), fetch: fetchImpl, now: 50,
+    })).resolves.toEqual({ demo: true })
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(memory.send(`${reportId}\tmember-a`)?.sentAt).toBe(9)
+    expect(memory.send(`${reportId}\tdemo-member-a`)).toBeUndefined()
+    expect(forwardOptionsFor(saved, settings({ wecomDemoRecipients: [{ label: '演示成员甲', userId: 'demo-member-a' }] }), memory, {})
+      .wecom.some(item => item.userId === 'demo-member-a')).toBe(false)
   })
 })

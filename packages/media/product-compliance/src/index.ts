@@ -703,7 +703,7 @@ export class ProductCompliance extends TypertRemoteService {
    * A repeat send of the same report to the same UserID waits for `confirmRepeat`.
    * @param agent - receiving Agent.
    * @param request - owned report, configured UserID, and repeat confirmation.
-   * @returns after WeCom accepts all three messages.
+   * @returns after WeCom accepts all three messages, or after demo mode simulates that send.
    */
   @Remote('forwardWecom')
   async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult> {
@@ -714,13 +714,11 @@ export class ProductCompliance extends TypertRemoteService {
     this.wecomInflight.add(flight)
     try {
       const report = await this.ownedReport(agent, parsed.reportId)
-      await this.guardDelivery(async () => {
-        await deliverWecomReport({
-          report, userId, confirmRepeat: parsed.confirmRepeat === true, settings: this.settings,
-          store: await this.deliveryStore(), env: process.env, history: this.wecomHistory, fetch, now: Date.now(),
-        })
-      })
-      return { sent: true, userId }
+      const outcome = await this.guardDelivery(async () => deliverWecomReport({
+        report, userId, confirmRepeat: parsed.confirmRepeat === true, settings: this.settings,
+        store: await this.deliveryStore(), env: process.env, history: this.wecomHistory, fetch, now: Date.now(),
+      }))
+      return outcome?.demo === true ? { sent: true, userId, demo: true } : { sent: true, userId }
     } finally {
       this.wecomInflight.delete(flight)
     }

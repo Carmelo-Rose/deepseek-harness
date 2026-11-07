@@ -210,6 +210,8 @@ describe('compliance deployment configuration', () => {
     expect(config.wecomCorpIdEnv).toBe('PRODUCT_COMPLIANCE_WECOM_CORP_ID')
     expect(config.wecomSecretEnv).toBe('PRODUCT_COMPLIANCE_WECOM_SECRET')
     expect(config.wecomRecipients).toEqual([])
+    expect(config.wecomDemo).toBe(false)
+    expect(config.wecomDemoRecipients).toEqual([])
     expect(config.shareRecipients).toEqual([])
     config.wecomRecipients = [{ label: '何盈快', userId: '' }]
     expect(validateConfig(config)).toBe(config)
@@ -219,6 +221,20 @@ describe('compliance deployment configuration', () => {
     expect(() => validateConfig(config)).toThrow('unique')
     config.wecomRecipients = [{ label: '', userId: 'member-a' }]
     expect(() => validateConfig(config)).toThrow('label')
+    config.wecomRecipients = [{ label: '成员', userId: 'member-a' }]
+    config.wecomDemoRecipients = [{ label: '演示成员甲', userId: 'member-a' }]
+    expect(() => validateConfig(config)).toThrow('must not repeat a live recipient')
+    config.wecomDemoRecipients = [{ label: '演示成员甲', userId: 'demo-a' }, { label: '演示成员乙', userId: 'demo-a' }]
+    expect(() => validateConfig(config)).toThrow('unique')
+    config.wecomDemoRecipients = [{ label: 'demo-a', userId: 'demo-a' }]
+    expect(() => validateConfig(config)).toThrow('address-book UserID')
+    config.wecomDemoRecipients = [{ label: '演示成员', userId: 'bad id' }]
+    expect(() => validateConfig(config)).toThrow('address-book UserID')
+    config.wecomDemoRecipients = [{ label: '', userId: 'demo-a' }]
+    expect(() => validateConfig(config)).toThrow('label')
+    config.wecomDemoRecipients = [{ label: '演示未配置', userId: '' }]
+    expect(validateConfig(config)).toBe(config)
+    config.wecomDemoRecipients = []
     config.wecomRecipients = []
     config.wecomAgentId = 1.5
     expect(() => validateConfig(config)).toThrow('wecomAgentId')

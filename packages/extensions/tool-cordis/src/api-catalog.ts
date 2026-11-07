@@ -2785,7 +2785,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote(\'forwardWecom\') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>',
         description: 'Send the overview image, KPI text, and Excel file through the WeCom self-built app. A repeat send of the same report to the same UserID waits for `confirmRepeat`.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report, configured UserID, and repeat confirmation.' }],
-        returns: 'after WeCom accepts all three messages.',
+        returns: 'after WeCom accepts all three messages, or after demo mode simulates that send.',
       },
       {
         signature: '@Remote(\'shareReport\') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true }>',
@@ -6805,7 +6805,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceForwardOptions',
-    declaration: 'export interface ComplianceForwardOptions {\n    readonly wecomReady: boolean;\n    readonly wecom: readonly ComplianceWecomRecipientView[];\n    readonly share: readonly ComplianceShareRecipientView[];\n}',
+    declaration: 'export interface ComplianceForwardOptions {\n    readonly wecomReady: boolean;\n    readonly wecomDemo?: boolean;\n    readonly wecom: readonly ComplianceWecomRecipientView[];\n    readonly share: readonly ComplianceShareRecipientView[];\n}',
   },
   {
     name: 'ComplianceGrouping',
@@ -6905,7 +6905,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ComplianceWecomForwardResult',
-    declaration: 'export interface ComplianceWecomForwardResult {\n    readonly sent: true;\n    readonly userId: string;\n}',
+    declaration: 'export interface ComplianceWecomForwardResult {\n    readonly sent: true;\n    readonly userId: string;\n    readonly demo?: true;\n}',
   },
   {
     name: 'ComplianceWecomRecipientView',

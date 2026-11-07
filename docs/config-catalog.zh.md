@@ -3362,6 +3362,13 @@ export interface Config {
   wecomSecretEnv: string
   /** Members who may receive a report. An empty list still offers the default label with an empty UserID. */
   wecomRecipients: ComplianceWecomRecipient[]
+  /**
+   * When true, WeCom forwarding lists `wecomDemoRecipients` and simulates a send.
+   * It does not call WeCom and does not use the live recipient list. Default false.
+   */
+  wecomDemo: boolean
+  /** Demo-only members used while `wecomDemo` is true. Ignored when the switch is off. */
+  wecomDemoRecipients: ComplianceWecomRecipient[]
   /** Signed-in dsh accounts who may be granted a report. Empty until operations names them. */
   shareRecipients: ComplianceShareRecipient[]
 }

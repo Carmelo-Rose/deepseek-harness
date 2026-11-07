@@ -11,9 +11,6 @@ type Copy = PropsLocale<'productCompliance'>
 type Channel = 'wecom' | 'share'
 interface Notice { readonly text: string; readonly error: boolean }
 
-/** Search appears once a channel lists more people than the dialog can show at once. */
-const SEARCH_MIN = 4
-
 /**
  * Choose recipients on one channel and send only that channel's selection.
  * The dialog opens with nobody selected. Each channel keeps its own checks.
@@ -47,22 +44,22 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
   }, [api, reportId, sessionId, t])
 
   const query = queries[channel].trim().toLocaleLowerCase()
-  const wecomListed = options !== undefined && options.wecomReady ? options.wecom : []
+  const wecomOpen = options !== undefined && (options.wecomReady || options.wecomDemo === true)
+  const wecomListed = wecomOpen ? options.wecom : []
   const shareListed = options?.share ?? []
   const listed = channel === 'wecom' ? wecomListed : shareListed
   const visibleWecom = query === '' ? wecomListed : wecomListed.filter(person => person.label.toLocaleLowerCase().includes(query))
   const visibleShare = query === '' ? shareListed : shareListed.filter(person => person.label.toLocaleLowerCase().includes(query))
   const visibleCount = channel === 'wecom' ? visibleWecom.length : visibleShare.length
-  const showSearch = listed.length >= SEARCH_MIN
   const selectedIds = channel === 'wecom'
     ? wecomListed.filter(person => person.ready && wecomIds.has(person.userId)).map(person => person.userId)
     : shareListed.filter(person => shareIds.has(person.accountId)).map(person => person.accountId)
-  const empty = options === undefined ? undefined
-    : channel === 'wecom' && !options.wecomReady ? t('forward.wecomUnavailable')
+  const blocked = options === undefined ? undefined
+    : channel === 'wecom' && !wecomOpen ? t('forward.wecomUnavailable')
       : listed.length === 0 ? t('forward.noRecipients')
-        : visibleCount === 0 ? t('forward.noMatches')
-          : undefined
-  const sendDisabled = sending || options === undefined || empty !== undefined || selectedIds.length === 0
+        : undefined
+  const unmatched = options !== undefined && blocked === undefined && visibleCount === 0
+  const sendDisabled = sending || options === undefined || blocked !== undefined || selectedIds.length === 0
 
   const send = (): void => {
     /* v8 ignore next -- Send stays disabled until options load and a recipient is checked. */
@@ -75,12 +72,14 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
     void (async () => {
       let hard: string | undefined
       let repeatMessage: string | undefined
+      let simulated = false
       if (sentChannel === 'wecom') {
         for (const userId of ids) {
           try {
-            await api.forwardWecom(sessionId, repeats.has(userId)
+            const result = await api.forwardWecom(sessionId, repeats.has(userId)
               ? { reportId, userId, confirmRepeat: true }
               : { reportId, userId })
+            if (result.demo === true) simulated = true
             repeats.delete(userId)
           } catch (error: unknown) {
             if (error instanceof ComplianceForwardError && error.reason === 'already-sent') {
@@ -103,7 +102,7 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
       }
       const failure = hard ?? repeatMessage
       setNotice(failure === undefined
-        ? { text: t(sentChannel === 'wecom' ? 'forward.sent' : 'forward.shared'), error: false }
+        ? { text: t(simulated ? 'forward.demoSent' : sentChannel === 'wecom' ? 'forward.sent' : 'forward.shared'), error: false }
         : { text: failure, error: true })
     })().finally(() => { setSending(false) })
   }
@@ -111,14 +110,15 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
   return <Modal open title={t('forward.title')} closeLabel={t('forward.close')} onClose={onClose} className={css.forwardDialog}>
     <div className={css.forward}>
       <p className={css.forwardReportName} title={reportName}>{reportName}</p>
+      {options?.wecomDemo === true && <p className={css.forwardDemo} role="status">{t('forward.demoMode')}</p>}
       <SegmentedControl id="product-compliance-forward" label={t('forward.channel')} value={channel} disabled={sending}
         className={css.forwardChannels} onChange={setChannel} options={[
           { value: 'wecom', label: t('forward.wecom') },
           { value: 'share', label: t('forward.share') },
         ]} />
-      <div id={`product-compliance-forward-${channel}-panel`} role="tabpanel" aria-labelledby={`product-compliance-forward-${channel}`}>
+      <div id={`product-compliance-forward-${channel}-panel`} className={css.forwardPanel} role="tabpanel" aria-labelledby={`product-compliance-forward-${channel}`}>
         {options === undefined && notice === undefined && <p className={css.forwardEmpty} role="status">{t('loading')}</p>}
-        {showSearch && <div className={css.forwardSearch}>
+        {options !== undefined && <div className={css.forwardSearch}>
           <Input className={css.forwardSearchField} icon={<IconSearchOutlineRegular size={16} />} value={queries[channel]}
             placeholder={t('forward.search')} aria-label={t('forward.search')}
             onChange={(event) => {
@@ -130,8 +130,9 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
             <IconCloseOutlineRegular size={14} />
           </button>}
         </div>}
-        {empty !== undefined && <p className={css.forwardEmpty}>{empty}</p>}
-        {options !== undefined && empty === undefined && channel === 'wecom' && <ul className={css.forwardPeople}>
+        {blocked !== undefined && <p className={css.forwardEmpty}>{blocked}</p>}
+        {unmatched && <p className={css.forwardEmpty}>{t('forward.noMatches')}</p>}
+        {options !== undefined && blocked === undefined && !unmatched && channel === 'wecom' && <ul className={css.forwardPeople}>
           {visibleWecom.map(recipient => <li key={recipient.ready ? recipient.userId : `${recipient.label}:${recipient.userId}`}>
             {recipient.ready ? <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
               checked={wecomIds.has(recipient.userId)}
@@ -139,7 +140,7 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
               : <div className={css.forwardStatic}><span>{recipient.label}</span><span>{t('forward.unconfigured')}</span></div>}
           </li>)}
         </ul>}
-        {options !== undefined && empty === undefined && channel === 'share' && <ul className={css.forwardPeople}>
+        {options !== undefined && blocked === undefined && !unmatched && channel === 'share' && <ul className={css.forwardPeople}>
           {visibleShare.map(recipient => <li key={recipient.accountId}>
             <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
               checked={shareIds.has(recipient.accountId)}

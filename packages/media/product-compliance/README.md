@@ -61,6 +61,8 @@ Mount the service with its [Web overlay](../../../apps/cli/config/examples/produ
 | `wecomCorpIdEnv` | `PRODUCT_COMPLIANCE_WECOM_CORP_ID` | Name of the environment variable that holds the corp id. The value is read on the server at send time and is not stored in configuration. |
 | `wecomSecretEnv` | `PRODUCT_COMPLIANCE_WECOM_SECRET` | Name of the environment variable that holds the app secret. The value is read on the server at send time and is not stored in configuration. |
 | `wecomRecipients` | `[]` | Members who may receive a report. `label` is the display name. `userId` is the address-book UserID and may be empty. The phase-1 label 何盈快 is added when the list does not already contain it; its UserID is `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI` and stays empty until operations sets that variable. |
+| `wecomDemo` | `false` | Test-mode switch. When true, the WeCom channel lists only `wecomDemoRecipients`, the dialog says test mode, and Send simulates success without calling WeCom. The live recipient list and the live send ledger are not used. |
+| `wecomDemoRecipients` | `[]` | Demo members used only while `wecomDemo` is true. Use labels and ids that are not live address-book users. Ignored while the switch is off. |
 | `shareRecipients` | `[]` | dsh accounts who may open a shared report after signing in. `accountId` is the signed-in account id. |
 
 Forwarding a finished report sends an overview image, a short count, and the Excel file through the WeCom self-built app, or grants a configured dsh account permission to open the same overview and then the evidence. Excel stays a download. A UserID outside the app's visible department fails with WeCom's `invaliduser` or errcode 81013. Sending the same report to the same UserID again waits for confirmation. The corp id and app secret stay in the server environment named above.
@@ -140,6 +142,7 @@ Rule instructions stay stable within one recorded rule version. Product text, re
 - The initial engine uses direct vision rather than the service machine's OCR. Suspected spelling errors in images receive a separate cropped-image reading; unclear or conflicting readings require human review. Logo standards and authorization records must be supplied separately for definitive verification.
 - Browser profiles are tenant-private deployment data. Do not point multiple tenant Hosts at one profile or place profiles inside release directories.
 - WeCom forwarding needs the server environment variables named by `wecomCorpIdEnv` and `wecomSecretEnv`, and 何盈快's address-book UserID in `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`. Unit tests mock `message/send` and do not contact WeCom. A dsh share matches the account signed in on this Host; it is not a public link.
+- WeCom test mode stays off until operations set `PRODUCT_COMPLIANCE_WECOM_DEMO=1` and `PRODUCT_COMPLIANCE_WECOM_DEMO_RECIPIENTS` to a JSON array of demo `{label,userId}` objects, then restart the Host. The supplied overlay reads those variables into `wecomDemo` and `wecomDemoRecipients`. An example array is [wecom-demo-recipients.example.json](tests/fixtures/wecom-demo-recipients.example.json). Clearing the switch, or setting it to any value other than `1`, and restarting restores live WeCom forwarding. Changing the variables in a shell does not affect a Host that is already running.
 
 <a id="dev-note"></a>
 ### Dev Note

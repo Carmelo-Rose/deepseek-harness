@@ -494,7 +494,7 @@ Shared business service for direct Web interactions and model-facing tools.
  * A repeat send of the same report to the same UserID waits for `confirmRepeat`.
  * @param agent - receiving Agent.
  * @param request - owned report, configured UserID, and repeat confirmation.
- * @returns after WeCom accepts all three messages.
+ * @returns after WeCom accepts all three messages, or after demo mode simulates that send.
  */
 @Remote('forwardWecom') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>
 

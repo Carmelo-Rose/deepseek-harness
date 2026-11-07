@@ -9,7 +9,7 @@ import type {
   ComplianceForwardOptions, ComplianceReport, ComplianceReportId, ComplianceSharedListing,
 } from './types.ts'
 import {
-  WeComSendError, readWeComCredentials, repeatDecision, resolveWecomRecipients, sendWecomOverview, wecomOverviewText,
+  WECOM_USER_ID, WeComSendError, readWeComCredentials, repeatDecision, resolveWecomRecipients, sendWecomOverview, wecomOverviewText,
   type WeComRecipient,
 } from './wecom.ts'
 
@@ -53,6 +53,10 @@ export interface DeliverySettings {
   readonly wecomCorpIdEnv: string
   readonly wecomSecretEnv: string
   readonly wecomRecipients: readonly WeComRecipient[]
+  /** When true, WeCom uses only `wecomDemoRecipients` and never calls WeCom. */
+  readonly wecomDemo: boolean
+  /** Members shown and accepted only while `wecomDemo` is true. */
+  readonly wecomDemoRecipients: readonly WeComRecipient[]
   readonly shareRecipients: readonly { readonly accountId: string; readonly label: string }[]
 }
 
@@ -126,14 +130,28 @@ export function forwardOptionsFor(
     accountId: recipient.accountId, label: recipient.label,
     shared: store.share(shareKey(report.id, recipient.accountId)) !== undefined,
   }))
+  if (settings.wecomDemo) {
+    return {
+      wecomReady: true, wecomDemo: true, share,
+      wecom: settings.wecomDemoRecipients.map(recipient => demoView(recipient)),
+    }
+  }
   const credentials = readWeComCredentials({ corpIdEnv: settings.wecomCorpIdEnv, secretEnv: settings.wecomSecretEnv }, env)
   return { wecomReady: credentials !== undefined, wecom, share }
 }
 
+/** One demo member. The live ledger and the live recipient list are not consulted. */
+function demoView(recipient: WeComRecipient): ComplianceForwardOptions['wecom'][number] {
+  const userId = recipient.userId.trim()
+  const label = recipient.label.trim()
+  return { userId, label, ready: userId !== '' && userId !== label && WECOM_USER_ID.test(userId) }
+}
+
 /**
  * Send one report through the self-built app and record the send only after WeCom accepts all three messages.
+ * Demo mode returns without calling WeCom or writing the live send ledger.
  * @param input - owned report, selected UserID, and process collaborators.
- * @returns after the ledger records the send.
+ * @returns `{ demo: true }` when the send was simulated. Otherwise the ledger records the live send.
  */
 export async function deliverWecomReport(input: {
   readonly report: ComplianceReport
@@ -145,7 +163,14 @@ export async function deliverWecomReport(input: {
   readonly history: Map<string, number[]>
   readonly fetch: typeof fetch
   readonly now: number
-}): Promise<void> {
+}): Promise<{ readonly demo: true } | undefined> {
+  if (input.settings.wecomDemo) {
+    const recipient = input.settings.wecomDemoRecipients
+      .map(item => ({ userId: item.userId.trim(), label: item.label.trim() }))
+      .find(item => item.userId === input.userId.trim() && item.userId !== '' && item.userId !== item.label && WECOM_USER_ID.test(item.userId))
+    if (recipient === undefined) throw new ComplianceDeliveryError('unknown-recipient', 'WeCom UserID is not in the configured demo recipient list')
+    return { demo: true }
+  }
   const recipients = resolveWecomRecipients(input.settings.wecomRecipients, input.env)
   const recipient = recipients.find(item => item.userId === input.userId.trim())
   if (recipient === undefined) throw new ComplianceDeliveryError('unknown-recipient', 'WeCom UserID is not in the configured recipient list')
@@ -178,6 +203,7 @@ export async function deliverWecomReport(input: {
     throw error
   }
   await input.store.putSend(key, { reportId: input.report.id, userId: recipient.userId, sentAt: input.now })
+  return undefined
 }
 
 /**

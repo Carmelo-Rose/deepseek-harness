@@ -317,8 +317,13 @@ export interface ComplianceShareRecipientView {
 }
 /** Recipients available for one owned report. Secrets are not included. */
 export interface ComplianceForwardOptions {
-  /** Whether both WeCom credential environment variables are non-empty. */
+  /** Whether both WeCom credential environment variables are non-empty. Demo mode is ready without them. */
   readonly wecomReady: boolean
+  /**
+   * True only while the deployment demo switch is on.
+   * Absent on a live deployment. Demo mode lists only the configured demo members and does not call WeCom.
+   */
+  readonly wecomDemo?: boolean
   readonly wecom: readonly ComplianceWecomRecipientView[]
   readonly share: readonly ComplianceShareRecipientView[]
 }
@@ -329,8 +334,13 @@ export interface ComplianceWecomForwardRequest extends ComplianceReportRequest {
   /** Set after the operator confirms a repeat send of the same report to the same UserID. */
   readonly confirmRepeat?: boolean
 }
-/** Acknowledgement that WeCom accepted the overview image, the KPI text, and the Excel file. */
-export interface ComplianceWecomForwardResult { readonly sent: true; readonly userId: string }
+/** Acknowledgement that WeCom accepted the overview image, the KPI text, and the Excel file, or that demo mode only simulated that send. */
+export interface ComplianceWecomForwardResult {
+  readonly sent: true
+  readonly userId: string
+  /** Present only when the server simulated the send and did not call WeCom. */
+  readonly demo?: true
+}
 /** Grant this report to one configured dsh account. */
 export interface ComplianceShareRequest extends ComplianceReportRequest { readonly accountId: string }
 /** A report the signed-in account may open. */

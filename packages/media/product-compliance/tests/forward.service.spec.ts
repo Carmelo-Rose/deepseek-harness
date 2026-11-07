@@ -1,5 +1,5 @@
 /** Forwarding a saved report uses the Host account and records WeCom only after acceptance. */
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -176,8 +176,57 @@ describe('product compliance forward', () => {
     expect(reason(unconfigured)).toBe('not-configured')
     const afterSend = await ctx.productCompliance.forwardOptions(owner, { reportId })
     expect(afterSend.wecom.find(item => item.userId === 'member-a')?.sentAt).toEqual(expect.any(Number))
+    expect(afterSend.wecomDemo).toBeUndefined()
+  })
+
+  it('simulates a demo roster without credentials and without calling WeCom', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-wecom-demo-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_CORP_ID', '')
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_SECRET', '')
+    const recipients = JSON.parse(await readFile(new URL('./fixtures/wecom-demo-recipients.example.json', import.meta.url), 'utf8')) as Array<{
+      label: string
+      userId: string
+    }>
+    const fetchImpl = vi.fn(() => { throw new Error('WeCom must not be called') })
+    vi.stubGlobal('fetch', fetchImpl)
+    const ctx = await bootCompliance(root, {
+      wecomDemo: true,
+      wecomDemoRecipients: recipients,
+      wecomRecipients: [{ label: '成员', userId: 'member-a' }],
+    })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const owner = await agent(ctx, 'owner')
+    const reportId = randomUUID() as ComplianceReportId
+    const domain = await ctx.storageDomain.open(complianceDomain)
+    await domain.table('reports').put(reportId, {
+      version: 1, id: reportId, owner: owner.session.id, createdAt: 1, updatedAt: 2, rulesVersion: RULES_VERSION,
+      model: 'test', state: 'completed', products: [],
+    })
+    await domain.close()
+    const options = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(options.wecomDemo).toBe(true)
+    expect(options.wecomReady).toBe(true)
+    expect(options.wecom.map(item => item.userId)).toEqual(recipients.map(item => item.userId))
+    expect(options.wecom.some(item => item.label === WECOM_DEFAULT_LABEL || item.userId === 'member-a')).toBe(false)
+    await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'demo-member-a' })).resolves.toEqual({
+      sent: true, userId: 'demo-member-a', demo: true,
+    })
+    await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'demo-member-a' })).resolves.toEqual({
+      sent: true, userId: 'demo-member-a', demo: true,
+    })
+    const live = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
+      .then(() => undefined, (error: unknown) => error)
+    expect(reason(live)).toBe('unknown-recipient')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(callsToWecom(fetchImpl)).toBe(0)
   })
 })
+
+/** Count fetch calls whose URL would reach WeCom. The demo spy should stay at zero. */
+function callsToWecom(fetchImpl: ReturnType<typeof vi.fn>): number {
+  return fetchImpl.mock.calls.filter(call => JSON.stringify(call).includes('qyapi.weixin.qq.com')).length
+}
 
 async function agent(ctx: Context, name: string) {
   return (await ctx.agents.create({ sessionId: SessionId(name), agentOptions: { provider: 'compliance-test', model: 'fixture' } })).agent
