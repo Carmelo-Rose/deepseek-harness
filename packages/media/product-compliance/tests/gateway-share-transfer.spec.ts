@@ -798,7 +798,7 @@ describe('gateway share transfer', () => {
       for (const body of [chunkBody, reportText, '{}']) {
         const response = await rawPost(base, body, headers, false)
         expect(response.status).toBe(503)
-        expect(JSON.parse(response.body)).toEqual({ error: 'recipient_unavailable' })
+        expect(JSON.parse(response.body)).toEqual({ error: 'recipient_unavailable', reason: 'recipient_unavailable' })
       }
     })
     expect(accept).not.toHaveBeenCalled()
@@ -815,7 +815,7 @@ describe('gateway share transfer', () => {
     }), async (base) => {
       const response = await rawPost(base, reportText, headers, false)
       expect(response.status).toBe(503)
-      expect(JSON.parse(response.body)).toEqual({ error: 'recipient_unavailable' })
+      expect(JSON.parse(response.body)).toEqual({ error: 'recipient_unavailable', reason: 'recipient_unavailable' })
     })
     expect(accept).not.toHaveBeenCalled()
 
@@ -827,11 +827,11 @@ describe('gateway share transfer', () => {
     }), async (base) => {
       const chunked = await rawPost(base, chunkBody, headers, false)
       expect(chunked.status).toBe(503)
-      expect(JSON.parse(chunked.body)).toEqual({ error: 'recipient_unavailable' })
+      expect(JSON.parse(chunked.body)).toEqual({ error: 'recipient_unavailable', reason: 'recipient_unavailable' })
       open = true
       const delivered = await rawPost(base, reportText, headers, false)
       expect(delivered.status).toBe(503)
-      expect(JSON.parse(delivered.body)).toEqual({ error: 'recipient_unavailable' })
+      expect(JSON.parse(delivered.body)).toEqual({ error: 'recipient_unavailable', reason: 'recipient_unavailable' })
     })
     expect(await readdir(reportDir)).toEqual([])
 

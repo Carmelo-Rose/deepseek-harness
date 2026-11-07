@@ -350,7 +350,7 @@ export async function postGatewayReport(input: {
  * Accept or refuse `POST /__share/internal/deliveries`.
  * The route answers 404 when this Host has no share token, matching a disabled internal route.
  * The recipient is `DSH_GATEWAY_USER`. Request headers do not choose it.
- * While `draining` is true, the route answers 503 `{error:"recipient_unavailable"}` before it checks
+ * While `draining` is true, the route answers 503 `{error:"recipient_unavailable", reason:"recipient_unavailable"}` before it checks
  * the method, token, or body, and before it writes. The same answer is used for a chunk or report
  * that has not started writing. A write already started finishes or leaves no partial file.
  * A body of more than {@link SHARE_MAX_BODY_BYTES} answers 413 and closes the connection.
@@ -1157,7 +1157,7 @@ function sendCommit(res: ServerResponse, outcome: ShareCommitResult, log: (messa
 
 function refuseUnavailable(req: IncomingMessage, res: ServerResponse): void {
   req.resume()
-  sendJson(res, 503, { error: 'recipient_unavailable' })
+  sendJson(res, 503, { error: 'recipient_unavailable', reason: 'recipient_unavailable' })
 }
 
 function refuseDelivery(res: ServerResponse, log: (message: string) => void): void {
