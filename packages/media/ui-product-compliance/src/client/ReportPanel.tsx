@@ -148,7 +148,7 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
         {!active && <Button size="sm" disabled={pending} onClick={() => { setForwardOpen(true) }}>{t('forward')}</Button>}
       </div>
     </header>
-    {!active && <OverviewView report={report} onOpen={(action) => {
+    {!active && coordinates.shared === true && <OverviewView report={report} onOpen={(action) => {
       setFilterChoice({ navigation, value: 'all' })
       setProductChoice({ navigation, id: action.productId })
       setFindingChoice({ navigation, productId: action.productId, id: action.findingId })
