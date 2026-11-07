@@ -140,6 +140,7 @@ describe('gateway share protocol', () => {
     const deps = {
       env: env(),
       log: (message: string) => { logs.push(message) },
+      draining: () => false,
       acceptChunk: async () => 'stored' as const,
       accept: async (delivery: AcceptedShare) => {
         seen.push(delivery)

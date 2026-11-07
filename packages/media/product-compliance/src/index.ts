@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
@@ -259,7 +260,12 @@ export class ProductCompliance extends TypertRemoteService {
   private readonly controls = new Map<ComplianceReportId, Promise<void>>()
   private readonly reconciliations = new Map<ComplianceReportId, Promise<void>>()
   private shareStaging: ShareStaging | undefined
+  private shareDraining = false
   private readonly shareWrites = new Map<string, Promise<void>>()
+  /** Refuse new share writes. A chunk or report write that has already started still finishes. */
+  private readonly beginShareDrain = (): void => {
+    this.shareDraining = true
+  }
 
   /**
    * @param ctx - Host services supplying Agent ownership, jobs, storage, and attachments.
@@ -303,6 +309,16 @@ export class ProductCompliance extends TypertRemoteService {
       }
     }, 'product-compliance: owned tasks, browser, and report storage')
     this.registerShareRoute()
+    ctx.on('app-boot/before-shutdown', this.beginShareDrain, { global: true })
+    ctx.effect(() => {
+      process.on('SIGTERM', this.beginShareDrain)
+      process.on('SIGINT', this.beginShareDrain)
+      return () => {
+        this.beginShareDrain()
+        process.off('SIGTERM', this.beginShareDrain)
+        process.off('SIGINT', this.beginShareDrain)
+      }
+    }, 'product-compliance: share drain')
   }
 
   /**
@@ -1515,6 +1531,7 @@ export class ProductCompliance extends TypertRemoteService {
         handler: (req, res) => handleShareDelivery(req, res, {
           env: process.env,
           log: this.warnShare.bind(this),
+          draining: () => this.shareDraining,
           signal: this.lifetime.signal,
           acceptChunk: (chunk, signal) => this.acceptChunk(chunk, signal),
           accept: (delivery, signal) => this.acceptShare(delivery, signal),
@@ -1527,16 +1544,18 @@ export class ProductCompliance extends TypertRemoteService {
    * Keep one chunk until the report arrives. The recipient is this home.
    * @param chunk - parsed file part.
    * @param signal - caller cancellation. An aborted signal is not stored.
-   * @returns `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
+   * @returns `stored` when the chunk is kept, `unavailable` while this Host is draining and the write has not started, `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
    */
-  private acceptChunk(chunk: ShareChunk, signal: AbortSignal): Promise<'stored' | 'rejected' | 'too_large'> {
+  private acceptChunk(chunk: ShareChunk, signal: AbortSignal): Promise<'stored' | 'rejected' | 'too_large' | 'unavailable'> {
     void signal
     return this.staging().putChunk(chunk)
   }
 
   /** Staged chunks beside this home's attachment files. */
   private staging(): ShareStaging {
-    this.shareStaging ??= new ShareStaging(shareStagingDirectory(this.ctx.attachments))
+    this.shareStaging ??= new ShareStaging(
+      shareStagingDirectory(this.ctx.attachments), Date.now, () => !this.shareDraining,
+    )
     return this.shareStaging
   }
 
@@ -1559,7 +1578,7 @@ export class ProductCompliance extends TypertRemoteService {
     const reports = (await this.storage()).table('reports')
     const store = await this.deliveryStore()
     return commitGatewayShare({
-      delivery, signal, staging: this.staging(), now: () => Date.now(),
+      delivery, signal, draining: () => this.shareDraining, staging: this.staging(), now: () => Date.now(),
       saveFile: async (data, name) => this.ctx.attachments.saveFile({ data, name }),
       getReport: id => reports.get(id),
       getDelivery: id => store.delivery(id),

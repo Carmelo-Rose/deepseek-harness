@@ -108,6 +108,7 @@ function deps(over: Partial<Parameters<typeof handleShareDelivery>[2]> = {}): Pa
   return {
     env: { DSH_GATEWAY_USER: 'alice', DSH_GATEWAY_SHARE_TOKEN: token },
     log: () => undefined,
+    draining: () => false,
     acceptChunk: async () => 'stored',
     accept: async () => 'stored',
     ...over,
@@ -482,7 +483,7 @@ describe('gateway share transfer', () => {
       shareId, from: { name: 'alice', displayName: '爱丽丝' }, report, recipient: 'bob', manifest,
     })
     const ports = (input: Partial<ShareCommitPorts> & Pick<ShareCommitPorts, 'delivery' | 'staging'>): ShareCommitPorts => ({
-      signal: new AbortController().signal, now: () => 10,
+      signal: new AbortController().signal, draining: () => false, now: () => 10,
       saveFile: async (data, name) => fileRef(data, name),
       getReport: id => reports.get(id), getDelivery: id => deliveries.get(id),
       putReport: async (value) => { saved.push(value); reports.set(value.id, value) },
@@ -735,7 +736,7 @@ describe('gateway share transfer', () => {
     await serve(deps({
       acceptChunk: (chunk) => staging.putChunk(chunk),
       accept: (delivery, signal) => commitGatewayShare({
-        delivery, signal, staging, now: () => 1,
+        delivery, signal, draining: () => false, staging, now: () => 1,
         saveFile: async (data, name) => { saved = true; return fileRef(data, name) },
         getReport: () => undefined, getDelivery: () => undefined,
         putReport: async () => undefined, deleteReport: async () => undefined, putDelivery: async () => undefined,
@@ -773,5 +774,83 @@ describe('gateway share transfer', () => {
       expect(JSON.parse(response.body)).toEqual({ error: 'delivery failed', reason: 'internal' })
       expect(response.body).not.toContain('SECRET')
     })
+  })
+
+  it('writes no chunk or report file while draining', async () => {
+    const stageDir = await tempDir()
+    const reportDir = await tempDir()
+    const staging = new ShareStaging(stageDir, () => 1, () => false)
+    const accept = vi.fn(async () => {
+      await writeFile(join(reportDir, 'report.json'), '{}')
+      return 'stored' as const
+    })
+    const picture = chunk(png)
+    const headers = { authorization: `Bearer ${token}` }
+    const chunkBody = JSON.stringify({
+      kind: 'attachment-chunk', protocol: SHARE_PROTOCOL, shareId, from: picture.from, reportId,
+      attachmentId: picture.attachmentId, index: 0, total: 1, dataB64: png.toString('base64'),
+    })
+    const reportText = JSON.stringify({
+      kind: 'report', protocol: SHARE_PROTOCOL, shareId, from: picture.from,
+      report: { id: reportId, title: '帽子', payload: reportWith([]) }, manifest: [],
+    })
+    await serve(deps({ draining: () => true, acceptChunk: (item) => staging.putChunk(item), accept }), async (base) => {
+      for (const body of [chunkBody, reportText, '{}']) {
+        const response = await rawPost(base, body, headers, false)
+        expect(response.status).toBe(503)
+        expect(JSON.parse(response.body)).toEqual({ error: 'recipient_unavailable' })
+      }
+    })
+    expect(accept).not.toHaveBeenCalled()
+    expect(await readdir(stageDir)).toEqual([])
+    expect(await readdir(reportDir)).toEqual([])
+    await expect(staging.putChunk(picture)).resolves.toBe('unavailable')
+    expect(await readdir(stageDir)).toEqual([])
+
+    let reads = 0
+    await serve(deps({
+      draining: () => { reads += 1; return reads > 1 },
+      accept,
+      acceptChunk: async () => { throw new Error('must not store a chunk') },
+    }), async (base) => {
+      const response = await rawPost(base, reportText, headers, false)
+      expect(response.status).toBe(503)
+      expect(JSON.parse(response.body)).toEqual({ error: 'recipient_unavailable' })
+    })
+    expect(accept).not.toHaveBeenCalled()
+
+    let open = true
+    await serve(deps({
+      draining: () => !open,
+      acceptChunk: async () => { open = false; return 'unavailable' },
+      accept: async () => { open = false; return 'aborted' },
+    }), async (base) => {
+      const chunked = await rawPost(base, chunkBody, headers, false)
+      expect(chunked.status).toBe(503)
+      expect(JSON.parse(chunked.body)).toEqual({ error: 'recipient_unavailable' })
+      open = true
+      const delivered = await rawPost(base, reportText, headers, false)
+      expect(delivered.status).toBe(503)
+      expect(JSON.parse(delivered.body)).toEqual({ error: 'recipient_unavailable' })
+    })
+    expect(await readdir(reportDir)).toEqual([])
+
+    const kept = await tempDir()
+    const live = new ShareStaging(kept, () => 1)
+    await expect(live.putChunk(picture)).resolves.toBe('stored')
+    const names = await readdir(kept, { recursive: true })
+    expect(names.some(name => String(name).includes('.tmp'))).toBe(false)
+    expect(names.length).toBeGreaterThan(0)
+
+    const save = vi.fn()
+    await expect(commitGatewayShare({
+      delivery: {
+        shareId, from: picture.from, report: reportWith([]), recipient: 'bob', manifest: [],
+      },
+      signal: new AbortController().signal, draining: () => true, staging: live, now: () => 1,
+      saveFile: save, getReport: () => undefined, getDelivery: () => undefined,
+      putReport: async () => undefined, deleteReport: async () => undefined, putDelivery: async () => undefined,
+    })).resolves.toBe('aborted')
+    expect(save).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-app-boot'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { DeepSeekAccount, type AccountUserId } from '@deepseek-ai/dsh-deepseek-account'
@@ -13,6 +14,7 @@ import type { ComplianceAssetId, ComplianceReport, ComplianceReportId } from '..
 import { RULES_VERSION } from '../src/rules.ts'
 import { complianceDomain } from '../src/schema.ts'
 import { WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV } from '../src/wecom.ts'
+import { SHARE_PROTOCOL } from '../src/gateway-share.ts'
 import { bootCompliance } from './fixtures/composition.ts'
 
 const cleanup: Array<() => Promise<void>> = []
@@ -375,6 +377,49 @@ describe('product compliance forward', () => {
       .then(() => undefined, (error: unknown) => error)
     expect(reason(offline)).toBe('gateway-rejected')
     expect(JSON.stringify(offline)).not.toContain('SECRET')
+  })
+
+  it('refuses share deliveries once shutdown starts and writes no report or chunk', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-gateway-drain-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', 'share-token-value')
+    const ctx = await bootCompliance(root, {}, { web: true })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const port = ctx.webServer.port
+    if (port === undefined) throw new Error('expected the share route to listen')
+    const base = `http://127.0.0.1:${String(port)}/__share/internal/deliveries`
+    const owner = await agent(ctx, 'owner')
+    const reportId = randomUUID() as ComplianceReportId
+    const headers = { 'content-type': 'application/json', authorization: 'Bearer share-token-value' }
+    const picture = Buffer.from(PNG_BASE64, 'base64')
+    const shareId = randomUUID()
+    const chunkBody = JSON.stringify({
+      kind: 'attachment-chunk', protocol: SHARE_PROTOCOL, shareId,
+      from: { name: 'sender', displayName: '发送人' }, reportId,
+      attachmentId: `sha256:${createHash('sha256').update(picture).digest('hex')}`,
+      index: 0, total: 1, dataB64: picture.toString('base64'),
+    })
+    const reportBodyText = JSON.stringify({
+      from: { name: 'sender', displayName: '发送人' },
+      report: { id: reportId, title: '帽子', payload: reportBody(reportId, owner.session.id, '帽子') },
+    })
+    const beforeHome = await treeText(join(root, 'home'))
+    const beforeStorage = await treeText(join(root, 'storage'))
+    process.emit('SIGTERM')
+    const chunked = await fetch(base, { method: 'POST', headers, body: chunkBody })
+    process.emit('SIGINT')
+    await ctx.parallel('app-boot/before-shutdown')
+    const delivered = await fetch(base, { method: 'POST', headers, body: reportBodyText })
+    expect(chunked.status).toBe(503)
+    expect(await chunked.json()).toEqual({ error: 'recipient_unavailable' })
+    expect(delivered.status).toBe(503)
+    expect(await delivered.json()).toEqual({ error: 'recipient_unavailable' })
+    expect(await treeText(join(root, 'home'))).toBe(beforeHome)
+    expect(await treeText(join(root, 'storage'))).toBe(beforeStorage)
+    const stored = await ctx.productCompliance.sharedReport(await agent(ctx, 'reader'), { reportId })
+      .then(() => 'stored', () => 'absent')
+    expect(stored).toBe('absent')
   })
 
   it('stores a delivered report for the gateway login and refuses every other login', async () => {

@@ -6,10 +6,11 @@
  * Limits and `reason` values match the gateway share protocol.
  */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
 import { complianceReportSchema } from './schema.ts'
 import type { ComplianceReport, ComplianceReportId, ShareFailureReason } from './types.ts'
@@ -109,6 +110,8 @@ export interface ShareStage {
 export interface ShareCommitPorts {
   readonly delivery: AcceptedShare
   readonly signal: AbortSignal
+  /** When true, a commit that has not started writing publishes nothing. */
+  readonly draining: () => boolean
   readonly staging: ShareStage
   readonly now: () => number
   readonly saveFile: (data: Uint8Array, name: string) => Promise<FileAttachmentRef>
@@ -347,12 +350,15 @@ export async function postGatewayReport(input: {
  * Accept or refuse `POST /__share/internal/deliveries`.
  * The route answers 404 when this Host has no share token, matching a disabled internal route.
  * The recipient is `DSH_GATEWAY_USER`. Request headers do not choose it.
+ * While `draining` is true, the route answers 503 `{error:"recipient_unavailable"}` before it checks
+ * the method, token, or body, and before it writes. The same answer is used for a chunk or report
+ * that has not started writing. A write already started finishes or leaves no partial file.
  * A body of more than {@link SHARE_MAX_BODY_BYTES} answers 413 and closes the connection.
  * A recognized refusal includes a protocol `reason` and a fixed `error` code, not the thrown message.
  * After the body parses, an aborted signal does not call `accept` or `acceptChunk`.
  * @param req - the gateway's request.
  * @param res - response owned by this handler.
- * @param deps - process environment, a log line that must not include the token, and storage.
+ * @param deps - process environment, drain state, a log line that must not include the token, and storage.
  */
 export async function handleShareDelivery(
   req: IncomingMessage,
@@ -360,12 +366,17 @@ export async function handleShareDelivery(
   deps: {
     readonly env: NodeJS.ProcessEnv
     readonly log: (message: string) => void
-    readonly acceptChunk: (chunk: ShareChunk, signal: AbortSignal) => Promise<'stored' | 'rejected' | 'too_large'>
+    readonly draining: () => boolean
+    readonly acceptChunk: (chunk: ShareChunk, signal: AbortSignal) => Promise<'stored' | 'rejected' | 'too_large' | 'unavailable'>
     readonly accept: (delivery: AcceptedShare, signal: AbortSignal) => Promise<ShareCommitResult>
     readonly signal?: AbortSignal
     readonly maxBytes?: number
   },
 ): Promise<void> {
+  if (deps.draining()) {
+    refuseUnavailable(req, res)
+    return
+  }
   if (req.method !== 'POST') {
     res.writeHead(405, { allow: 'POST' })
     res.end()
@@ -384,6 +395,10 @@ export async function handleShareDelivery(
   const watched = bindShareAbort(req, deps.signal)
   try {
     const raw = await readBody(req, deps.maxBytes ?? SHARE_MAX_BODY_BYTES)
+    if (deps.draining()) {
+      refuseUnavailable(req, res)
+      return
+    }
     if (raw === null) {
       sendJson(res, 413, { error: 'payload too large' }, true)
       return
@@ -399,6 +414,10 @@ export async function handleShareDelivery(
     }
     if (inbound.kind === 'chunk') {
       const outcome = await deps.acceptChunk(inbound.chunk, watched.signal)
+      if (outcome === 'unavailable') {
+        refuseUnavailable(req, res)
+        return
+      }
       if (outcome !== 'stored') {
         sendRefusal(res, 400, 'invalid delivery', outcome)
         return
@@ -406,7 +425,12 @@ export async function handleShareDelivery(
       sendJson(res, 200, { ok: true })
       return
     }
-    sendCommit(res, await deps.accept(inbound.delivery, watched.signal), deps.log)
+    const outcome = await deps.accept(inbound.delivery, watched.signal)
+    if (outcome === 'aborted' && deps.draining()) {
+      refuseUnavailable(req, res)
+      return
+    }
+    sendCommit(res, outcome, deps.log)
   } catch (error) {
     // A storage failure must not return the token or the request body.
     void error
@@ -418,7 +442,7 @@ export async function handleShareDelivery(
 
 /**
  * Publish a parsed delivery into this home.
- * The signal is checked after the manifest matches the staged bytes and before any attachment or report write.
+ * `draining` and the signal are checked after the manifest matches the staged bytes and before any attachment or report write.
  * An abort between the report write and the delivery write deletes the report. A delivery-write failure does too.
  * @param input - parsed delivery, staging, and this home's report and attachment operations.
  * @returns the publish outcome. `stored` is the only outcome that leaves both rows in place.
@@ -443,7 +467,7 @@ export async function commitGatewayShare(input: ShareCommitPorts): Promise<Share
     ? new Map<string, Uint8Array>()
     : await input.staging.take(delivery.from.name, delivery.shareId, delivery.manifest)
   if (files === undefined) return 'incomplete'
-  if (input.signal.aborted) {
+  if (input.signal.aborted || input.draining()) {
     await input.staging.discard(delivery.from.name, delivery.shareId)
     return 'aborted'
   }
@@ -501,19 +525,21 @@ export class ShareStaging {
   /**
    * @param directory - absolute directory owned by this home.
    * @param now - clock used for the staging TTL. Production uses `Date.now`.
+   * @param accepting - when this returns false, a chunk write that has not started is refused. The default accepts.
    */
   constructor(
     private readonly directory: string,
     private readonly now: () => number = Date.now,
+    private readonly accepting: () => boolean = () => true,
   ) {}
 
   /**
    * Store one chunk. The same index and bytes may be repeated.
    * A different payload, a new file past the count, or a reserved size past the total deletes the share.
    * @param chunk - parsed chunk for one sender and share.
-   * @returns `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
+   * @returns `stored` when the chunk is kept, `unavailable` when a write has not started and this store is not accepting, `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
    */
-  putChunk(chunk: ShareChunk): Promise<'stored' | 'rejected' | 'too_large'> {
+  putChunk(chunk: ShareChunk): Promise<'stored' | 'rejected' | 'too_large' | 'unavailable'> {
     return this.queue(() => this.writeChunk(chunk))
   }
 
@@ -552,7 +578,8 @@ export class ShareStaging {
     })
   }
 
-  private async writeChunk(chunk: ShareChunk): Promise<'stored' | 'rejected' | 'too_large'> {
+  private async writeChunk(chunk: ShareChunk): Promise<'stored' | 'rejected' | 'too_large' | 'unavailable'> {
+    if (!this.accepting()) return 'unavailable'
     if (chunk.data.byteLength > SHARE_MAX_CHUNK_BYTES || chunk.total > MAX_CHUNKS) return 'too_large'
     if (chunk.index >= chunk.total) return 'rejected'
     const ledger = await this.loadLedger(chunk.from.name, chunk.shareId) ?? { savedAt: this.now(), attachments: {} }
@@ -581,8 +608,7 @@ export class ShareStaging {
       return 'stored'
     }
     const nextBytes = (current?.bytes ?? 0) + chunk.data.byteLength
-    await mkdir(dir, { recursive: true, mode: 0o700 })
-    await writeFile(file, chunk.data, { mode: 0o600 })
+    await writeFileAtomic(file, chunk.data, { mode: 0o600, dirMode: 0o700 })
     await this.writeLedger(chunk.from.name, chunk.shareId, {
       savedAt: this.now(),
       attachments: { ...ledger.attachments, [chunk.attachmentId]: { total: chunk.total, bytes: nextBytes } },
@@ -647,9 +673,9 @@ export class ShareStaging {
   }
 
   private async writeLedger(fromName: string, shareId: string, ledger: Ledger): Promise<void> {
-    const dir = this.shareDir(fromName, shareId)
-    await mkdir(dir, { recursive: true, mode: 0o700 })
-    await writeFile(join(dir, 'ledger.json'), JSON.stringify(ledger), { mode: 0o600 })
+    await writeFileAtomic(join(this.shareDir(fromName, shareId), 'ledger.json'), JSON.stringify(ledger), {
+      mode: 0o600, dirMode: 0o700,
+    })
   }
 
   private async remove(fromName: string, shareId: string): Promise<void> {
@@ -1127,6 +1153,11 @@ function sendCommit(res: ServerResponse, outcome: ShareCommitResult, log: (messa
     /* v8 ignore next -- sendCommit lists every outcome */
     default: return assertNever(outcome)
   }
+}
+
+function refuseUnavailable(req: IncomingMessage, res: ServerResponse): void {
+  req.resume()
+  sendJson(res, 503, { error: 'recipient_unavailable' })
 }
 
 function refuseDelivery(res: ServerResponse, log: (message: string) => void): void {
