@@ -247,6 +247,21 @@ export const Config: Schema<Config> = z.object({
 })
 
 /**
+ * Validate one WeCom recipient row and return the trimmed address-book UserID.
+ * @param recipient - configured live or demo recipient.
+ * @returns the trimmed UserID, or an empty string when operations has not filled it.
+ */
+function checkedWecomUserId(recipient: ComplianceWecomRecipient): string {
+  const userId = recipient.userId.trim()
+  const label = recipient.label.trim()
+  if (label === '' || label.length > 40) throw new Error('product-compliance: WeCom recipient label must be 1-40 characters')
+  if (userId !== '' && (userId === label || !/^[A-Za-z0-9_\-@.]{1,64}$/u.test(userId))) {
+    throw new Error('product-compliance: WeCom userId must be an address-book UserID, not a display name')
+  }
+  return userId
+}
+
+/**
  * Validate relationships that individual Loader fields cannot express.
  * @param config - Loader-resolved deployment settings.
  * @returns the same settings after cross-field validation.
@@ -344,23 +359,13 @@ export function validateConfig(config: Config): Config {
   }
   const wecomIds = new Set<string>()
   for (const recipient of config.wecomRecipients) {
-    const userId = recipient.userId.trim()
-    const label = recipient.label.trim()
-    if (label === '' || label.length > 40) throw new Error('product-compliance: WeCom recipient label must be 1-40 characters')
-    if (userId !== '' && (userId === label || !/^[A-Za-z0-9_\-@.]{1,64}$/u.test(userId))) {
-      throw new Error('product-compliance: WeCom userId must be an address-book UserID, not a display name')
-    }
+    const userId = checkedWecomUserId(recipient)
     if (userId !== '' && wecomIds.has(userId)) throw new Error('product-compliance: WeCom userIds must be unique')
     if (userId !== '') wecomIds.add(userId)
   }
   const demoIds = new Set<string>()
   for (const recipient of config.wecomDemoRecipients) {
-    const userId = recipient.userId.trim()
-    const label = recipient.label.trim()
-    if (label === '' || label.length > 40) throw new Error('product-compliance: WeCom recipient label must be 1-40 characters')
-    if (userId !== '' && (userId === label || !/^[A-Za-z0-9_\-@.]{1,64}$/u.test(userId))) {
-      throw new Error('product-compliance: WeCom userId must be an address-book UserID, not a display name')
-    }
+    const userId = checkedWecomUserId(recipient)
     if (userId !== '' && wecomIds.has(userId)) throw new Error('product-compliance: demo WeCom userIds must not repeat a live recipient')
     if (userId !== '' && demoIds.has(userId)) throw new Error('product-compliance: WeCom userIds must be unique')
     if (userId !== '') demoIds.add(userId)

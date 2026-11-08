@@ -17,7 +17,10 @@ function anchors(submenu: ReturnType<typeof useMenuSubmenu>, hidden: boolean): C
  * @param props - active entry, submenu operations, and shared row presentation options.
  * @returns a body portal that preserves child DOM identity across placement changes.
  */
-export function SubmenuPanel({ entry, submenu, compact, dense, contextual, backLabel, selectedId, selectedIds, selection, onSelect, onClose, afterSelection }: {
+export function SubmenuPanel({
+  entry, submenu, compact, dense, contextual, backLabel,
+  selectedId, selectedIds, selection, onSelect, onClose, afterSelection,
+}: {
   entry: NonNullable<ReturnType<typeof useMenuSubmenu>['entry']>
   submenu: ReturnType<typeof useMenuSubmenu>
   compact: boolean
@@ -49,7 +52,9 @@ export function SubmenuPanel({ entry, submenu, compact, dense, contextual, backL
       {entry.submenu.map(sub => 'type' in sub ? renderMenuDecoration(sub)
         : <MenuRow key={sub.id} icon={sub.icon} reserveIcon={columns.has(sub)} disabled={sub.disabled}
           danger={sub.danger} shortcut={sub.shortcut} tag={sub.tag}
-          selected={sub.id === selectedId || selectedIds?.includes(sub.id) === true} selection={selection} onClick={() => { onSelect?.(sub.id) }}>{sub.label}</MenuRow>)}
+          selected={sub.id === selectedId || selectedIds?.includes(sub.id) === true}
+          selection={selection}
+          onClick={() => { onSelect?.(sub.id) }}>{sub.label}</MenuRow>)}
     </div>
   </MenuSurface>, document.body)
 }

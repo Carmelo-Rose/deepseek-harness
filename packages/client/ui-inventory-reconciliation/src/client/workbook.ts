@@ -332,8 +332,10 @@ function emptyAmountColumns(): AmountColumns {
   return { baoluo: [], miniso: [], pierreCardin: [], it: [], markFairwhale: [] }
 }
 
-function transferAmounts(debts: Reconciliation['debts'], prices: PriceByBarcode | undefined):
-  (debtor: Project, creditor: Project) => MoneyCell {
+function transferAmounts(
+  debts: Reconciliation['debts'],
+  prices: PriceByBarcode | undefined,
+): (debtor: Project, creditor: Project) => MoneyCell {
   const blank = new Set<ProjectPair>()
   const cents = new Map<ProjectPair, bigint>()
   for (const debt of debts) {

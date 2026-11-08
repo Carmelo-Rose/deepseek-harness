@@ -281,7 +281,7 @@
   .spinner { animation: none; }
 }
 
-.overview { display: grid; gap: 16px; margin: 16px 0; padding: 16px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); }
+.overview { display: grid; gap: 16px; margin: 16px 0; padding: 16px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); }
 .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .kpi { display: grid; gap: 4px; min-width: 0; }
 .kpi b { font-size: 28px; line-height: 32px; font-weight: 500; }
