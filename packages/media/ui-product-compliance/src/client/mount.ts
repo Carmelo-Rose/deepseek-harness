@@ -233,11 +233,6 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
   }, ReportTitle))
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab', key: id, locale,
-    inject: () => ({
-      api, prefill,
-      onOpenShared: (sessionId: SessionId, reportId: ComplianceReportId) => {
-        ctx.sidebarRight.openResourceIn(sessionId, shareAddress(sessionId, reportId))
-      },
-    }),
+    inject: () => ({ api, prefill }),
   }, ReportPanel))
 }

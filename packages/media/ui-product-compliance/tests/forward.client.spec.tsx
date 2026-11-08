@@ -60,13 +60,12 @@ describe('report forward', () => {
     expect(forwardFailureText(t, { reason: 'other' })).toBe(t('operationFailed'))
   })
 
-  it('forwards from the owner report and sends only a configured UserID', async () => {
-    const openShared = vi.fn()
+  it('forwards the named report only to people checked on the current channel', async () => {
     const api = makeApi({
       forwardOptions: vi.fn(async () => ({
         wecomReady: true,
         wecom: [
-          { label: '何盈快', userId: '', ready: false },
+          { label: '何盈快', userId: 'member-hyk', ready: true },
           { label: '成员', userId: 'member-a', ready: true },
         ],
         share: [{ accountId: 'acct-1', label: '测试账号', shared: false }],
@@ -78,29 +77,41 @@ describe('report forward', () => {
       sharedReports: vi.fn(async () => [{ reportId: REPORT, ownerSessionId: SESSION, updatedAt: 2, fix: 1, confirm: 1, unchecked: 2 }]),
     })
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={api} prefill={vi.fn(() => 'filled' as const)}
-      useResource={useResource} onOpenShared={openShared} t={t} />)
+      useResource={useResource} t={t} />)
     expect(screen.queryByRole('region', { name: '各商品' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '转发' }))
-    expect(await screen.findByText(/还没有成员 UserID/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '发送' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '发送' }))
-    expect(await screen.findByRole('button', { name: '再次发送' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '再次发送' }))
-    expect(await screen.findByText('已通过企业微信发送')).toBeTruthy()
+    const dialog = await screen.findByRole('dialog', { name: '转发报告' })
+    expect(within(dialog).getByText('P1')).toBeTruthy()
+    expect(within(dialog).queryByText('收到的报告')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: '取消' })).toBeNull()
+    expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: '何盈快' }).checked).toBe(false)
+    const send = within(dialog).getByRole<HTMLButtonElement>('button', { name: '发送' })
+    expect(send.disabled).toBe(true)
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '成员' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '发送（1）' }))
+    expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', t('forward.alreadySent'))
+    expect(within(dialog).queryByRole('button', { name: '再次发送' })).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: '发送（1）' }))
+    expect(await within(dialog).findByText('已通过企业微信发送')).toBeTruthy()
     expect(api.forwardWecom).toHaveBeenLastCalledWith(SESSION, { reportId: REPORT, userId: 'member-a', confirmRepeat: true })
-    fireEvent.click(screen.getByRole('button', { name: '分享' }))
-    expect((await screen.findByRole('alert')).textContent).toContain('已分享')
-    fireEvent.click(screen.getByRole('button', { name: '打开概览' }))
-    expect(openShared).toHaveBeenCalledWith(SESSION, REPORT)
+    expect(api.shareReport).not.toHaveBeenCalled()
+    expect(api.sharedReports).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('tab', { name: '工作台内转发' }))
+    expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: '测试账号' }).checked).toBe(false)
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '测试账号' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '发送（1）' }))
+    expect(await within(dialog).findByText('已分享')).toBeTruthy()
+    expect(api.shareReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT, accountId: 'acct-1' })
+    expect(api.forwardWecom).toHaveBeenCalledTimes(2)
   })
 
-  it('reports a failed forward and an empty recipient list', async () => {
+  it('reports a failed forward without a second channel or received reports', async () => {
     let opens = 0
     const api = makeApi({
       forwardOptions: vi.fn(async () => {
         opens += 1
         if (opens === 1) throw new Error('offline')
-        if (opens === 2) return { wecomReady: false, wecom: [], share: [] }
+        if (opens === 2) return { wecomReady: false, wecom: [{ label: '何盈快', userId: 'member-hyk', ready: true }], share: [] }
         return {
           wecomReady: true,
           wecom: [{ label: '成员', userId: 'member-a', ready: true }],
@@ -110,11 +121,7 @@ describe('report forward', () => {
           ],
         }
       }),
-      sharedReports: vi.fn()
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValueOnce([])
-        .mockResolvedValue([{ reportId: REPORT, ownerSessionId: SESSION, updatedAt: 1, fix: 1, confirm: 0, unchecked: 2 }]),
-      forwardWecom: vi.fn(async () => { throw new Error('nope') }),
+      forwardWecom: vi.fn(async () => { throw new Error('secret backend dump') }),
       shareReport: vi.fn()
         .mockRejectedValueOnce(new Error('nope'))
         .mockRejectedValueOnce(new ComplianceForwardError(t('forward.unknownAccount'), 'unknown-account')),
@@ -124,23 +131,35 @@ describe('report forward', () => {
     const open = (): void => { fireEvent.click(screen.getByRole('button', { name: '转发' })) }
     const close = (): void => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' })) }
     open()
-    expect(await screen.findByText(t('operationFailed'))).toBeTruthy()
-    expect(await screen.findByText(t('forward.receivedEmpty'))).toBeTruthy()
+    const failed = await screen.findByRole('dialog', { name: '转发报告' })
+    expect(await within(failed).findByRole('alert')).toHaveProperty('textContent', t('operationFailed'))
+    expect(within(failed).queryByText('收到的报告')).toBeNull()
+    expect(within(failed).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
     close()
     open()
-    expect(await screen.findByText(t('forward.notConfigured'))).toBeTruthy()
-    expect(screen.getByText(t('forward.noneShare'))).toBeTruthy()
+    const blocked = await screen.findByRole('dialog', { name: '转发报告' })
+    expect(await within(blocked).findByText(t('forward.wecomUnavailable'))).toBeTruthy()
+    expect(within(blocked).queryByText('何盈快')).toBeNull()
+    expect(within(blocked).queryByText(/环境变量|UserID|Secret|企业ID|AgentId/)).toBeNull()
+    fireEvent.click(within(blocked).getByRole('tab', { name: '工作台内转发' }))
+    expect(within(blocked).getByText(t('forward.noRecipients'))).toBeTruthy()
+    expect(within(blocked).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
     close()
     open()
-    fireEvent.click(await screen.findByRole('button', { name: '发送' }))
-    expect(await screen.findByText(t('operationFailed'))).toBeTruthy()
-    const share = screen.getByRole('button', { name: '分享' })
-    fireEvent.click(share)
-    await waitFor(() => { expect((share as HTMLButtonElement).disabled).toBe(false) })
-    fireEvent.click(share)
-    expect(await screen.findByText(t('forward.unknownAccount'))).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '打开概览' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    const ready = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(await within(ready).findByRole('checkbox', { name: '成员' }))
+    fireEvent.click(within(ready).getByRole('button', { name: '发送（1）' }))
+    expect(await within(ready).findByRole('alert')).toHaveProperty('textContent', t('operationFailed'))
+    expect(within(ready).queryByText('secret backend dump')).toBeNull()
+    fireEvent.click(within(ready).getByRole('tab', { name: '工作台内转发' }))
+    const account = await within(ready).findByRole('checkbox', { name: '测试账号' })
+    fireEvent.click(account)
+    const send = within(ready).getByRole<HTMLButtonElement>('button', { name: '发送（1）' })
+    fireEvent.click(send)
+    await waitFor(() => { expect(send.disabled).toBe(false) })
+    fireEvent.click(send)
+    expect(await within(ready).findByText(t('forward.unknownAccount'))).toBeTruthy()
+    expect(within(ready).queryByRole('button', { name: '打开概览' })).toBeNull()
     view.unmount()
   })
 

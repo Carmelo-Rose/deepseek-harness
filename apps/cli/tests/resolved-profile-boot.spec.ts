@@ -9,7 +9,7 @@ import {
   boot, composeEntries, createRuntimeResolution,
   PluginPackages, type Profile,
 } from '@deepseek-ai/dsh-app-boot'
-import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
+import { installProxyFromEnvironment, rememberLaunchFetch } from '@deepseek-ai/dsh-http-proxy'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runProfile } from '../src/profile-boot.ts'
 
@@ -22,7 +22,10 @@ vi.mock('@deepseek-ai/dsh-app-boot', async (importOriginal) => {
     installFailLoud: vi.fn(),
   }
 })
-vi.mock('@deepseek-ai/dsh-http-proxy', () => ({ installProxyFromEnvironment: vi.fn() }))
+vi.mock('@deepseek-ai/dsh-http-proxy', () => ({
+  installProxyFromEnvironment: vi.fn(),
+  rememberLaunchFetch: vi.fn(),
+}))
 
 const homes: string[] = []
 afterEach(() => {
@@ -139,6 +142,10 @@ describe('runProfile with an application-owned profile', () => {
         environment, profile: 'desktop', resolvedProfile: runtime,
         patchFiles: [overlay], args: ['--port', '0', '--no-open'],
       })
+      expect(rememberLaunchFetch).toHaveBeenCalledWith(globalThis.fetch)
+      expect(vi.mocked(rememberLaunchFetch).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(installProxyFromEnvironment).mock.invocationCallOrder[0] ?? 0,
+      )
       expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function))
       const resolution = vi.mocked(createRuntimeResolution).mock.settledResults
         .find(result => result.type === 'fulfilled')?.value

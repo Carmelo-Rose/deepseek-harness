@@ -72,14 +72,14 @@ export function readWeComCredentials(
 }
 
 /**
- * Reject a blank id, a display name, or any value that is not an address-book UserID.
+ * Reject a blank id or any value that is not an address-book UserID.
+ * A member whose department record has no name uses the UserID as the label, so the two can match.
  * @param userId - candidate `touser`.
- * @param label - human-readable label stored beside it.
  */
-export function assertWecomUserId(userId: string, label: string): void {
+export function assertWecomUserId(userId: string): void {
   const id = userId.trim()
   if (id === '') throw new WeComSendError('missing-userid', 'WeCom UserID is not configured')
-  if (id === label.trim() || !WECOM_USER_ID.test(id)) throw new WeComSendError('display-name', 'WeCom touser must be the address-book UserID')
+  if (!WECOM_USER_ID.test(id)) throw new WeComSendError('display-name', 'WeCom touser must be the address-book UserID')
 }
 
 /**
@@ -149,7 +149,7 @@ export async function sendWecomOverview(input: {
   readonly fetch: typeof fetch
   readonly origin?: string
 }): Promise<{ messages: readonly WeComAppMessage[]; sentAt: readonly number[] }> {
-  assertWecomUserId(input.userId, input.label)
+  assertWecomUserId(input.userId)
   const recent = input.recentSends.filter(at => input.now - at < 60_000)
   if (recent.length + WECOM_MESSAGES_PER_FORWARD > WECOM_PER_USER_PER_MINUTE) {
     throw new WeComSendError('rate-limited', 'WeCom per-member application message limit reached')
@@ -237,8 +237,243 @@ export function explainWeComFailure(code: number | undefined, errmsg: string | u
     : code === 45009 ? '发送过于频繁，企业微信限制同一成员每分钟 30 次应用消息，请稍后再试'
       : code === 81013 || errmsg?.startsWith('invaliduser:') ? '该成员不在「Agent应用」的可见范围内，或 UserID 不是通讯录中的成员 ID'
         : code === 60011 ? '应用无权向该成员发消息，请确认可见范围包含该 UserID'
-          : code === 60020 ? '企业微信拒绝了服务器出口 IP。企业可信 IP 应保持空白；若已填写，需要包含这台服务器的出口 IP'
+          : code === 60020 ? '企业微信拒绝了服务器出口 IP。需要由管理员把该出口的公网 IPv4 加入企业可信 IP'
             : '企业微信没有接受这次发送'
   const suffix = code === undefined ? '' : `（${code}${errmsg === undefined || errmsg === '' ? '' : ` ${errmsg}`}）`
   return `${known}${suffix}`
+}
+
+/** How long a successful department read is reused. Opening the dialog does not call WeCom again inside this window. */
+export const WECOM_DIRECTORY_TTL_MS = 10 * 60 * 1000
+/** How long a failed department read is reused before another attempt. */
+export const WECOM_DIRECTORY_FAILURE_TTL_MS = 60 * 1000
+/** Department whose members the self-built app lists. Config may replace it. This is not a secret. */
+export const WECOM_DEFAULT_DEPARTMENT = '温州包罗'
+
+/** Why a live department read cannot be shown. The client localizes this. Errcode text is not included. */
+export type WecomDirectoryBlock = 'forbidden' | 'untrusted-ip' | 'network' | 'unavailable'
+
+/** Process-local token and member list. The token never leaves this object. */
+export interface WecomDirectoryCache {
+  token?: { value: string; until: number }
+  fresh?: { at: number; departmentName: string; members: readonly WeComRecipient[] }
+  blocked?: { at: number; departmentName: string; block: WecomDirectoryBlock }
+}
+
+const directoryPayload = z.object({
+  errcode: z.number().optional(),
+  errmsg: z.string().optional(),
+  access_token: z.string().optional(),
+  expires_in: z.number().optional(),
+  department: z.array(z.object({
+    id: z.number(),
+    name: z.string(),
+    parentid: z.number().optional(),
+  })).optional(),
+  userlist: z.array(z.object({
+    userid: z.string(),
+    name: z.string().optional(),
+  })).optional(),
+})
+
+type DirectoryPayload = z.infer<typeof directoryPayload>
+type DirectoryFailure = { ok: false; block: WecomDirectoryBlock; code?: number }
+type DirectoryBody = { ok: true; payload: DirectoryPayload } | DirectoryFailure
+
+/**
+ * Read name and userid for one department the app can already see.
+ * Demo mode must not call this. The result drops every other address-book field.
+ * @param input - app credentials, the department name, and the process cache.
+ * @returns members, or a block the dialog can show. The access token is not returned.
+ */
+export async function readWecomDirectory(input: {
+  readonly corpId: string
+  readonly secret: string
+  readonly departmentName: string
+  readonly fetch: typeof fetch
+  readonly now: number
+  readonly cache: WecomDirectoryCache
+  readonly origin?: string
+}): Promise<{ ok: true; members: readonly WeComRecipient[] } | { ok: false; block: WecomDirectoryBlock }> {
+  const departmentName = input.departmentName.trim()
+  const fresh = input.cache.fresh
+  if (fresh !== undefined && fresh.departmentName === departmentName && input.now - fresh.at < WECOM_DIRECTORY_TTL_MS) {
+    return { ok: true, members: fresh.members }
+  }
+  const blocked = input.cache.blocked
+  if (blocked !== undefined && blocked.departmentName === departmentName && input.now - blocked.at < WECOM_DIRECTORY_FAILURE_TTL_MS) {
+    return { ok: false, block: blocked.block }
+  }
+  if (departmentName === '') return rememberFailure(input.cache, departmentName, input.now, 'unavailable')
+  const origin = input.origin ?? WECOM_ORIGIN
+  return await loadDirectory(input, departmentName, origin, true)
+}
+
+async function loadDirectory(
+  input: {
+    readonly corpId: string
+    readonly secret: string
+    readonly fetch: typeof fetch
+    readonly now: number
+    readonly cache: WecomDirectoryCache
+  },
+  departmentName: string,
+  origin: string,
+  allowRetry: boolean,
+): Promise<{ ok: true; members: readonly WeComRecipient[] } | { ok: false; block: WecomDirectoryBlock }> {
+  const token = await directoryToken(input, origin)
+  if (!token.ok) return rememberFailure(input.cache, departmentName, input.now, token.block)
+  const listed = await directoryGet(input.fetch, departmentUrl(origin, token.token))
+  if (!listed.ok) return retryOrRemember(input, departmentName, origin, allowRetry, listed)
+  const ids = visibleDepartmentIds(listed.payload.department ?? [], departmentName)
+  if (ids === undefined) return rememberFailure(input.cache, departmentName, input.now, 'forbidden')
+  const members: WeComRecipient[] = []
+  const seen = new Set<string>()
+  for (const id of ids) {
+    const page = await directoryGet(input.fetch, memberUrl(origin, token.token, id))
+    if (!page.ok) return retryOrRemember(input, departmentName, origin, allowRetry, page)
+    for (const user of page.payload.userlist ?? []) {
+      const userId = user.userid.trim()
+      if (!WECOM_USER_ID.test(userId) || seen.has(userId)) continue
+      const name = user.name?.trim() ?? ''
+      seen.add(userId)
+      members.push({ userId, label: name === '' ? userId : name })
+    }
+  }
+  delete input.cache.blocked
+  input.cache.fresh = { at: input.now, departmentName, members }
+  return { ok: true, members }
+}
+
+async function retryOrRemember(
+  input: {
+    readonly corpId: string
+    readonly secret: string
+    readonly fetch: typeof fetch
+    readonly now: number
+    readonly cache: WecomDirectoryCache
+  },
+  departmentName: string,
+  origin: string,
+  allowRetry: boolean,
+  failure: DirectoryFailure,
+): Promise<{ ok: true; members: readonly WeComRecipient[] } | { ok: false; block: WecomDirectoryBlock }> {
+  if (allowRetry && failure.code === 42001) {
+    delete input.cache.token
+    return await loadDirectory(input, departmentName, origin, false)
+  }
+  return rememberFailure(input.cache, departmentName, input.now, failure.block)
+}
+
+function rememberFailure(
+  cache: WecomDirectoryCache, departmentName: string, now: number, block: WecomDirectoryBlock,
+): { ok: false; block: WecomDirectoryBlock } {
+  delete cache.fresh
+  cache.blocked = { at: now, departmentName, block }
+  return { ok: false, block }
+}
+
+/**
+ * Department ids the app returned that are the named department or sit under it.
+ * An id that was not in the response is never included. Two exact names fail closed.
+ * @param departments - departments from `department/list`.
+ * @param departmentName - trimmed target name.
+ * @returns ids in parent-then-child order, or undefined when the name is missing or repeated.
+ */
+function visibleDepartmentIds(
+  departments: readonly { id: number; name: string; parentid?: number | undefined }[],
+  departmentName: string,
+): number[] | undefined {
+  const visible = departments.filter(department => Number.isSafeInteger(department.id))
+  const named = visible.filter(department => department.name.trim() === departmentName)
+  if (named.length !== 1) return undefined
+  const root = named[0]
+  /* v8 ignore next -- length 1 makes this element present */
+  if (root === undefined) return undefined
+  const children = new Map<number, number[]>()
+  for (const department of visible) {
+    if (department.parentid === undefined || !Number.isSafeInteger(department.parentid)) continue
+    const list = children.get(department.parentid) ?? []
+    list.push(department.id)
+    children.set(department.parentid, list)
+  }
+  const ids: number[] = []
+  const seen = new Set<number>()
+  const visit = (id: number): void => {
+    if (seen.has(id)) return
+    seen.add(id)
+    ids.push(id)
+    for (const child of children.get(id) ?? []) visit(child)
+  }
+  visit(root.id)
+  return ids
+}
+
+async function directoryToken(
+  input: {
+    readonly corpId: string
+    readonly secret: string
+    readonly fetch: typeof fetch
+    readonly now: number
+    readonly cache: WecomDirectoryCache
+  },
+  origin: string,
+): Promise<{ ok: true; token: string } | DirectoryFailure> {
+  const cached = input.cache.token
+  if (cached !== undefined && cached.until > input.now) return { ok: true, token: cached.value }
+  const url = new URL('/cgi-bin/gettoken', origin)
+  url.searchParams.set('corpid', input.corpId)
+  url.searchParams.set('corpsecret', input.secret)
+  const body = await directoryGet(input.fetch, url)
+  if (!body.ok) return body
+  const token = body.payload.access_token
+  if (token === undefined || token === '') return { ok: false, block: 'unavailable', code: 0 }
+  const expires = body.payload.expires_in
+  const until = typeof expires === 'number' && expires > 120 ? input.now + (expires - 120) * 1000 : input.now
+  input.cache.token = { value: token, until }
+  return { ok: true, token }
+}
+
+function departmentUrl(origin: string, token: string): URL {
+  const url = new URL('/cgi-bin/department/list', origin)
+  url.searchParams.set('access_token', token)
+  return url
+}
+
+function memberUrl(origin: string, token: string, departmentId: number): URL {
+  const url = new URL('/cgi-bin/user/simplelist', origin)
+  url.searchParams.set('access_token', token)
+  url.searchParams.set('department_id', String(departmentId))
+  url.searchParams.set('fetch_child', '0')
+  return url
+}
+
+async function directoryGet(fetchImpl: typeof fetch, url: URL): Promise<DirectoryBody> {
+  let response: Response
+  try {
+    response = await fetchImpl(url)
+  } catch (error) {
+    // A thrown fetch is a network failure. The URL can carry the app secret, so it is not logged.
+    void error
+    return { ok: false, block: 'network' }
+  }
+  const text = await response.text()
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch (error) {
+    void error
+    return { ok: false, block: 'unavailable' }
+  }
+  const result = directoryPayload.safeParse(parsed)
+  if (!result.success) return { ok: false, block: 'unavailable' }
+  const code = result.data.errcode
+  if (code !== 0) return { ok: false, block: directoryBlock(code), ...(code === undefined ? {} : { code }) }
+  return { ok: true, payload: result.data }
+}
+
+function directoryBlock(code: number | undefined): WecomDirectoryBlock {
+  if (code === 60020) return 'untrusted-ip'
+  if (code === 60011 || code === 48002) return 'forbidden'
+  return 'unavailable'
 }

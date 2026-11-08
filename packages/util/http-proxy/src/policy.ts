@@ -341,3 +341,41 @@ export function proxyForUrl(policy: ProxyPolicy, url: URL): string | undefined {
   if (isLoopbackHost(url.hostname)) return undefined
   return bypassesProxy(policy.noProxy, url) ? undefined : proxy
 }
+
+/**
+ * Where one URL would be sent, without the proxy's user info or the proxy URL itself.
+ * The answer is {@link proxyForUrl}, so it matches the dispatcher. It does not open a connection.
+ */
+export type ProxyRouteDescription =
+  | { readonly kind: 'direct' }
+  | {
+    readonly kind: 'proxy'
+    /** `http` or `https` from the proxy URL. */
+    readonly protocol: 'http' | 'https'
+    /** Proxy hostname, without user info. */
+    readonly host: string
+    /** Explicit port, or 80/443 when the proxy URL omits one. */
+    readonly port: string
+    /** True when the proxy URL has a username or password. Those values are not included. */
+    readonly authenticated: boolean
+  }
+
+/**
+ * Describe the proxy hop for one URL.
+ * @param policy - the policy the dispatcher is routing with.
+ * @param url - the request URL. `https://qyapi.weixin.qq.com/` is the WeCom origin.
+ * @returns `direct`, or the proxy protocol, host, and port. Credentials are not copied.
+ */
+export function describeProxyRoute(policy: ProxyPolicy, url: URL): ProxyRouteDescription {
+  const proxy = proxyForUrl(policy, url)
+  if (proxy === undefined) return { kind: 'direct' }
+  const parsed = URL.parse(proxy)
+  if (parsed === null || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) return { kind: 'direct' }
+  return {
+    kind: 'proxy',
+    protocol: parsed.protocol === 'https:' ? 'https' : 'http',
+    host: parsed.hostname,
+    port: parsed.port !== '' ? parsed.port : parsed.protocol === 'https:' ? '443' : '80',
+    authenticated: parsed.username !== '' || parsed.password !== '',
+  }
+}

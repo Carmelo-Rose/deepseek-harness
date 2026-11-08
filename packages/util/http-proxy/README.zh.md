@@ -39,6 +39,9 @@ kind: "package-reference"
 | 接受自有代理 URL 的 SDK | `proxyRouteFor(url)`，把 `route.proxy` 传进去 |
 | 由你自己构造环境的 spawn | 把 `proxyEnvironmentForChild()` 应用到该 spawn（`undefined` 表示删除） |
 | 必须连到自带 fixture（测试前置数据）服务器的 harness | 把 `clearedProxyEnv()` 应用到该 spawn |
+| 某个 URL 的代理跳，不发起连接，也不带出凭据 | `describeProxyRoute(policy, url)`；已安装的策略用 `describeInstalledProxyRoute(url)` |
+| 本进程是否仍使用这里安装的 dispatcher | `installedDispatcherIsGlobal()` |
+| 安装前记下的 `fetch` | 启动器调用 `rememberLaunchFetch(fetch)` 之后，用 `launchFetch()` |
 
 `proxyRouteFor` 给出的不只是答案，还有该答案所假定的传输：走代理的那一支携带着此刻正按该策略路由的 dispatcher。若调用方先读策略、再自建传输，卸载就可能落在两次读取之间，把请求发往其分支从未放行的去处。
 
@@ -75,7 +78,7 @@ loopback 始终被绕过——`localhost`、整个 `127.0.0.0/8` 段、`::1`、`
 |---|---|
 | `src/policy.ts` | 解析与绕过匹配；诊断只点名变量，从不带出它的值。不引入任何传输实现，因此在没有 undici 的环境中仍可加载。 |
 | `src/install.ts` | 全局 dispatcher、生效策略记录、路由与子进程环境。动态引入 undici。 |
-| `src/index.ts` | 本包的对外接口：五个函数与两个类型。 |
+| `src/index.ts` | 本包的对外接口：十一个函数与三个类型。 |
 
 ### 绕过匹配
 

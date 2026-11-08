@@ -145,8 +145,20 @@ export interface Config {
   wecomCorpIdEnv: string
   /** Environment variable that holds the app secret. The value is never stored here. */
   wecomSecretEnv: string
-  /** Members who may receive a report. An empty list still offers the default label with an empty UserID. */
+  /**
+   * Members shown when WeCom credentials are absent.
+   * An empty list still offers the default label with an empty UserID.
+   */
   wecomRecipients: ComplianceWecomRecipient[]
+  /** Department name listed when credentials are set. Only departments the app can already see are read. */
+  wecomDepartmentName: string
+  /**
+   * When true, WeCom forwarding lists `wecomDemoRecipients` and simulates a send.
+   * It does not call WeCom and does not use the live recipient list. Default false.
+   */
+  wecomDemo: boolean
+  /** Demo-only members used while `wecomDemo` is true. Ignored when the switch is off. */
+  wecomDemoRecipients: ComplianceWecomRecipient[]
   /** Signed-in dsh accounts who may be granted a report. Empty until operations names them. */
   shareRecipients: ComplianceShareRecipient[]
 }
@@ -228,6 +240,9 @@ export const Config: Schema<Config> = z.object({
   wecomCorpIdEnv: z.string().default('PRODUCT_COMPLIANCE_WECOM_CORP_ID'),
   wecomSecretEnv: z.string().default('PRODUCT_COMPLIANCE_WECOM_SECRET'),
   wecomRecipients: z.array(z.object({ userId: z.string().default(''), label: z.string().required() })).default([]),
+  wecomDepartmentName: z.string().default('温州包罗'),
+  wecomDemo: z.boolean().default(false),
+  wecomDemoRecipients: z.array(z.object({ userId: z.string().default(''), label: z.string().required() })).default([]),
   shareRecipients: z.array(z.object({ accountId: z.string().required(), label: z.string().required() })).default([]),
 })
 
@@ -323,6 +338,10 @@ export function validateConfig(config: Config): Config {
   if (!/^[A-Z][A-Z0-9_]*$/u.test(config.wecomCorpIdEnv) || !/^[A-Z][A-Z0-9_]*$/u.test(config.wecomSecretEnv)) {
     throw new Error('product-compliance: WeCom credential settings must name environment variables')
   }
+  const departmentName = config.wecomDepartmentName.trim()
+  if (departmentName === '' || departmentName.length > 64 || /[\r\n]/u.test(departmentName)) {
+    throw new Error('product-compliance: wecomDepartmentName must be 1-64 characters')
+  }
   const wecomIds = new Set<string>()
   for (const recipient of config.wecomRecipients) {
     const userId = recipient.userId.trim()
@@ -333,6 +352,18 @@ export function validateConfig(config: Config): Config {
     }
     if (userId !== '' && wecomIds.has(userId)) throw new Error('product-compliance: WeCom userIds must be unique')
     if (userId !== '') wecomIds.add(userId)
+  }
+  const demoIds = new Set<string>()
+  for (const recipient of config.wecomDemoRecipients) {
+    const userId = recipient.userId.trim()
+    const label = recipient.label.trim()
+    if (label === '' || label.length > 40) throw new Error('product-compliance: WeCom recipient label must be 1-40 characters')
+    if (userId !== '' && (userId === label || !/^[A-Za-z0-9_\-@.]{1,64}$/u.test(userId))) {
+      throw new Error('product-compliance: WeCom userId must be an address-book UserID, not a display name')
+    }
+    if (userId !== '' && wecomIds.has(userId)) throw new Error('product-compliance: demo WeCom userIds must not repeat a live recipient')
+    if (userId !== '' && demoIds.has(userId)) throw new Error('product-compliance: WeCom userIds must be unique')
+    if (userId !== '') demoIds.add(userId)
   }
   const shareIds = new Set<string>()
   for (const recipient of config.shareRecipients) {

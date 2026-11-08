@@ -4,9 +4,12 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceReport, ComplianceReportId } from '../src/types.ts'
 import {
   ComplianceDeliveryError, decideReportAccess, deliverWecomReport, forwardOptionsFor, grantReportShare,
-  listGrantedReports, readGrantedReport, type DeliverySettings, type DeliveryStore,
+  listGrantedReports, loadForwardOptions, readGrantedReport, type DeliverySettings, type DeliveryStore,
 } from '../src/delivery.ts'
-import { WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV } from '../src/wecom.ts'
+import {
+  WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV, WECOM_DIRECTORY_FAILURE_TTL_MS, WECOM_DIRECTORY_TTL_MS,
+  type WecomDirectoryCache,
+} from '../src/wecom.ts'
 
 const reportId = '11111111-1111-4111-8111-111111111111' as ComplianceReportId
 
@@ -26,7 +29,9 @@ function report(): ComplianceReport {
 function settings(extra: Partial<DeliverySettings> = {}): DeliverySettings {
   return {
     wecomAgentId: 1000009, wecomCorpIdEnv: 'CORP_ENV', wecomSecretEnv: 'SECRET_ENV',
-    wecomRecipients: [{ label: '成员', userId: 'member-a' }], shareRecipients: [{ accountId: 'acct-1', label: '账号' }],
+    wecomRecipients: [{ label: '成员', userId: 'member-a' }], wecomDepartmentName: '温州包罗',
+    wecomDemo: false, wecomDemoRecipients: [],
+    shareRecipients: [{ accountId: 'acct-1', label: '账号' }],
     ...extra,
   }
 }
@@ -87,18 +92,34 @@ describe('WeCom delivery ledger', () => {
     const memory = store()
     const history = new Map<string, number[]>()
     const env = { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret', [WECOM_DEFAULT_USER_ENV]: '' }
-    const base = { report: saved, settings: settings(), store: memory, env, history, fetch: vi.fn<typeof fetch>(), now: 10 }
-    await expect(deliverWecomReport({ ...base, userId: 'missing', confirmRepeat: false })).rejects.toMatchObject({ reason: 'unknown-recipient' })
+    const directory: WecomDirectoryCache = {
+      fresh: { at: 10, departmentName: '温州包罗', members: [{ userId: 'member-a', label: '成员' }] },
+    }
+    const base = {
+      report: saved, settings: settings(), store: memory, env, history, fetch: vi.fn<typeof fetch>(), now: 10, directory,
+    }
+    await expect(deliverWecomReport({ ...base, userId: 'missing', confirmRepeat: false })).rejects.toMatchObject({
+      reason: 'unknown-recipient', message: 'WeCom UserID is not in the visible department',
+    })
+    await expect(deliverWecomReport({
+      ...base, userId: 'missing', confirmRepeat: false, env: {}, directory: {},
+    })).rejects.toMatchObject({
+      reason: 'unknown-recipient', message: 'WeCom UserID is not in the configured recipient list',
+    })
+    expect(base.fetch).not.toHaveBeenCalled()
     const displayName = deliverWecomReport({
       ...base, userId: WECOM_DEFAULT_LABEL, confirmRepeat: false, settings: settings({ wecomRecipients: [] }),
-      env: { ...env, [WECOM_DEFAULT_USER_ENV]: WECOM_DEFAULT_LABEL },
+      env: { ...env, [WECOM_DEFAULT_USER_ENV]: WECOM_DEFAULT_LABEL }, directory: {},
+      fetch: vi.fn<typeof fetch>(async () => Response.json({ errcode: 60011, errmsg: 'no privilege' })),
     })
-    await expect(displayName).rejects.toMatchObject({ reason: 'display-name' })
+    await expect(displayName).rejects.toMatchObject({ reason: 'wecom-rejected' })
     await grantReportShare({ report: saved, accountId: 'missing', settings: settings(), store: memory, now: 1 })
       .then(() => { throw new Error('missing account was accepted') }, (error: unknown) => {
         expect(error).toBeInstanceOf(ComplianceDeliveryError)
       })
-    await expect(deliverWecomReport({ ...base, userId: 'member-a', confirmRepeat: false, env: { CORP_ENV: '' } })).rejects.toMatchObject({ reason: 'not-configured' })
+    await expect(deliverWecomReport({
+      ...base, userId: 'member-a', confirmRepeat: false, env: { CORP_ENV: '' }, directory: {},
+    })).rejects.toMatchObject({ reason: 'not-configured' })
     await memory.putSend(`${reportId}\tmember-a`, { reportId, userId: 'member-a', sentAt: 4 })
     await expect(deliverWecomReport({ ...base, userId: 'member-a', confirmRepeat: false })).rejects.toMatchObject({ reason: 'already-sent' })
     const options = forwardOptionsFor(saved, settings(), memory, env)
@@ -118,11 +139,24 @@ describe('WeCom delivery ledger', () => {
       if (url.includes('message/send')) return Response.json({ errcode: 81013, errmsg: 'invaliduser' })
       return Response.json({ errcode: 1 })
     })
+    const known = { fresh: { at: 20, departmentName: '温州包罗', members: [{ userId: 'member-a', label: '成员' }] } }
     await expect(deliverWecomReport({
       report: saved, userId: 'member-a', confirmRepeat: false, settings: settings(), store: memory,
       env: { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }, history: new Map(), fetch: fetchImpl, now: 20,
-    })).rejects.toMatchObject({ reason: 'wecom-rejected', wecomCode: 81013 })
+      directory: known,
+    })).rejects.toMatchObject({ reason: 'wecom-rejected', wecomCode: 81013, wecomError: 'invaliduser' })
     expect(memory.send(`${reportId}\tmember-a`)).toBeUndefined()
+    fetchImpl.mockImplementation(async (input) => {
+      const url = requestUrl(input)
+      if (url.includes('gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture' })
+      if (url.includes('upload')) return Response.json({ errcode: 0, media_id: 'media' })
+      return new Response('nope')
+    })
+    await expect(deliverWecomReport({
+      report: saved, userId: 'member-a', confirmRepeat: false, settings: settings(), store: memory,
+      env: { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }, history: new Map(), fetch: fetchImpl, now: 20,
+      directory: known,
+    })).rejects.toMatchObject({ reason: 'wecom-rejected', wecomCode: undefined, wecomError: undefined })
     fetchImpl.mockImplementation(async (input) => {
       const url = requestUrl(input)
       if (url.includes('gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture' })
@@ -133,6 +167,7 @@ describe('WeCom delivery ledger', () => {
     await deliverWecomReport({
       report: saved, userId: ' member-a ', confirmRepeat: true, settings: settings(), store: memory,
       env: { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }, history, fetch: fetchImpl, now: 30,
+      directory: { fresh: { at: 30, departmentName: '温州包罗', members: [{ userId: 'member-a', label: '成员' }] } },
     })
     expect(memory.send(`${reportId}\tmember-a`)?.sentAt).toBe(30)
     expect(history.get('member-a')).toEqual([1, 20, 30, 30, 30])
@@ -140,10 +175,106 @@ describe('WeCom delivery ledger', () => {
     await expect(deliverWecomReport({
       report: saved, userId: 'member-a', confirmRepeat: true, settings: settings(), store: memory,
       env: { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }, history: new Map(), fetch: fetchImpl, now: 40,
+      directory: { fresh: { at: 40, departmentName: '温州包罗', members: [{ userId: 'member-a', label: '成员' }] } },
     })).rejects.toBeInstanceOf(TypeError)
+    await expect(deliverWecomReport({
+      report: saved, userId: 'member-a', confirmRepeat: true, settings: settings(), store: memory,
+      env: { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }, history: new Map(), fetch: fetchImpl, now: 40,
+      directory: {},
+    })).rejects.toMatchObject({ reason: 'wecom-rejected' })
+    expect(memory.send(`${reportId}\tmember-a`)?.sentAt).toBe(30)
     await grantReportShare({ report: saved, accountId: ' acct-1 ', settings: settings(), store: memory, now: 8 })
     await grantReportShare({ report: saved, accountId: 'acct-1', settings: settings(), store: memory, now: 9 })
     expect(memory.share(`${reportId}\tacct-1`)?.grantedAt).toBe(8)
     expect(forwardOptionsFor(saved, settings(), memory, {}).share).toEqual([{ accountId: 'acct-1', label: '账号', shared: true }])
+    expect(forwardOptionsFor(saved, settings(), memory, {}).wecomDemo).toBeUndefined()
+  })
+
+  it('simulates a demo send without calling WeCom or recording a live send', async () => {
+    const saved = report()
+    const memory = store({ send: true })
+    const fetchImpl = vi.fn<typeof fetch>()
+    const demo = settings({
+      wecomDemo: true,
+      wecomDemoRecipients: [{ label: '演示成员甲', userId: 'demo-member-a' }, { label: '未配置', userId: '' }],
+    })
+    const options = forwardOptionsFor(saved, demo, memory, { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' })
+    expect(options.wecomDemo).toBe(true)
+    expect(options.wecomReady).toBe(true)
+    expect(options.wecom.map(item => item.label)).toEqual(['演示成员甲', '未配置'])
+    expect(options.wecom.find(item => item.userId === 'member-a')).toBeUndefined()
+    await expect(deliverWecomReport({
+      report: saved, userId: 'member-a', confirmRepeat: false, settings: demo, store: memory,
+      env: {}, history: new Map(), fetch: fetchImpl, now: 50, directory: {},
+    })).rejects.toMatchObject({ reason: 'unknown-recipient' })
+    await expect(deliverWecomReport({
+      report: saved, userId: 'demo-member-a', confirmRepeat: false, settings: demo, store: memory,
+      env: {}, history: new Map(), fetch: fetchImpl, now: 50, directory: {},
+    })).resolves.toEqual({ demo: true })
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(memory.send(`${reportId}\tmember-a`)?.sentAt).toBe(9)
+    expect(memory.send(`${reportId}\tdemo-member-a`)).toBeUndefined()
+    expect(forwardOptionsFor(saved, settings({ wecomDemoRecipients: [{ label: '演示成员甲', userId: 'demo-member-a' }] }), memory, {})
+      .wecom.some(item => item.userId === 'demo-member-a')).toBe(false)
+  })
+
+  it('lists the visible department when credentials exist and keeps the static list without them', async () => {
+    const saved = report()
+    const memory = store({ send: true })
+    const calls: string[] = []
+    const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+      const url = new URL(requestUrl(input))
+      calls.push(url.pathname)
+      if (url.pathname.endsWith('/gettoken')) return Response.json({ errcode: 0, access_token: 'token-fixture', expires_in: 7200 })
+      if (url.pathname.endsWith('/department/list')) {
+        return Response.json({ errcode: 0, department: [{ id: 10, name: '温州包罗', parentid: 1 }] })
+      }
+      if (url.pathname.endsWith('/user/simplelist')) {
+        return Response.json({ errcode: 0, userlist: [{ userid: 'member-a', name: '成员甲', mobile: '13800000000' }] })
+      }
+      return Response.json({ errcode: 1 })
+    })
+    const directory: WecomDirectoryCache = {}
+    const env = { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }
+    const loaded = await loadForwardOptions({
+      report: saved, settings: settings(), store: memory, env, fetch: fetchImpl, now: 1_000, directory,
+    })
+    expect(loaded.wecom).toEqual([{ userId: 'member-a', label: '成员甲', ready: true, sentAt: 9 }])
+    const unsent = await loadForwardOptions({
+      report: saved, settings: settings(), store: store(), env, fetch: fetchImpl, now: 1_000, directory,
+    })
+    expect(unsent.wecom).toEqual([{ userId: 'member-a', label: '成员甲', ready: true }])
+    expect(loaded.wecomReady).toBe(true)
+    expect(loaded.wecomBlock).toBeUndefined()
+    expect(JSON.stringify(loaded)).not.toContain('13800000000')
+    await loadForwardOptions({
+      report: saved, settings: settings(), store: memory, env, fetch: fetchImpl, now: 1_000 + WECOM_DIRECTORY_TTL_MS - 1, directory,
+    })
+    expect(calls.filter(path => path.endsWith('/department/list'))).toHaveLength(1)
+    const blockedFetch = vi.fn<typeof fetch>(async () => Response.json({ errcode: 60020, errmsg: 'not allow to access from your ip' }))
+    const blockedCache: WecomDirectoryCache = {}
+    const blocked = await loadForwardOptions({
+      report: saved, settings: settings(), store: memory, env, fetch: blockedFetch, now: 5_000, directory: blockedCache,
+    })
+    expect(blocked).toMatchObject({ wecomReady: false, wecom: [], wecomBlock: 'untrusted-ip' })
+    expect(JSON.stringify(blocked)).not.toContain('not allow')
+    await loadForwardOptions({
+      report: saved, settings: settings(), store: memory, env, fetch: blockedFetch,
+      now: 5_000 + WECOM_DIRECTORY_FAILURE_TTL_MS - 1, directory: blockedCache,
+    })
+    expect(blockedFetch).toHaveBeenCalledTimes(1)
+    const demo = settings({ wecomDemo: true, wecomDemoRecipients: [{ label: '演示成员甲', userId: 'demo-member-a' }] })
+    const demoFetch = vi.fn<typeof fetch>()
+    const demoOptions = await loadForwardOptions({
+      report: saved, settings: demo, store: memory, env, fetch: demoFetch, now: 1, directory: {},
+    })
+    expect(demoOptions.wecom.map(item => item.userId)).toEqual(['demo-member-a'])
+    expect(demoFetch).not.toHaveBeenCalled()
+    const offline = await loadForwardOptions({
+      report: saved, settings: settings(), store: memory, env: {}, fetch: demoFetch, now: 1, directory: {},
+    })
+    expect(offline.wecomReady).toBe(false)
+    expect(offline.wecom.some(item => item.label === WECOM_DEFAULT_LABEL)).toBe(true)
+    expect(offline.wecomBlock).toBeUndefined()
   })
 })

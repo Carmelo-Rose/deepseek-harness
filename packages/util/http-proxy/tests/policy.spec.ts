@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { EnvLookup } from '../src/policy.ts'
 import {
   bypassesProxy,
+  describeProxyRoute,
   isLoopbackHost,
   proxyForUrl,
   resolveProxyPolicy,
   DIRECT_POLICY,
+  type ProxyPolicy,
 } from '../src/policy.ts'
 
 /** Windows folds environment names, so a case distinction cannot be expressed there at all. */
@@ -238,5 +240,43 @@ describe('proxyForUrl', () => {
 
   it('returns nothing under a direct policy', () => {
     expect(proxyForUrl(DIRECT_POLICY, new URL('https://example.com/'))).toBeUndefined()
+  })
+})
+
+describe('describeProxyRoute', () => {
+  const qyapi = new URL('https://qyapi.weixin.qq.com/cgi-bin/gettoken')
+
+  it('redacts an authenticated proxy and falls HTTPS back to the HTTP proxy', () => {
+    const { policy } = resolveProxyPolicy(env({ HTTP_PROXY: 'http://ops-user:s3cret-token@127.0.0.1:9' }))
+    const described = describeProxyRoute(policy, qyapi)
+    expect(described).toEqual({ kind: 'proxy', protocol: 'http', host: '127.0.0.1', port: '9', authenticated: true })
+    expect(JSON.stringify(described)).not.toContain('ops-user')
+    expect(JSON.stringify(described)).not.toContain('s3cret-token')
+  })
+
+  it('stays direct when the host is bypassed or the named HTTPS proxy was refused', () => {
+    const bypassed = resolveProxyPolicy(env({
+      HTTPS_PROXY: 'http://127.0.0.1:9', NO_PROXY: 'weixin.qq.com,qyapi.weixin.qq.com',
+    })).policy
+    expect(describeProxyRoute(bypassed, qyapi)).toEqual({ kind: 'direct' })
+    const refused = resolveProxyPolicy(env({
+      HTTPS_PROXY: 'socks5://127.0.0.1:1080', HTTP_PROXY: 'http://127.0.0.1:7897',
+    })).policy
+    expect(describeProxyRoute(refused, qyapi)).toEqual({ kind: 'direct' })
+    expect(describeProxyRoute(DIRECT_POLICY, qyapi)).toEqual({ kind: 'direct' })
+  })
+
+  it('fills the default port and treats an unusable proxy value as direct', () => {
+    const https: ProxyPolicy = { httpsProxy: 'https://proxy.test', noProxy: '', source: 'env' }
+    expect(describeProxyRoute(https, qyapi)).toEqual({
+      kind: 'proxy', protocol: 'https', host: 'proxy.test', port: '443', authenticated: false,
+    })
+    const http: ProxyPolicy = { httpProxy: 'http://proxy.test', noProxy: '', source: 'env' }
+    expect(describeProxyRoute(http, new URL('http://example.com/'))).toEqual({
+      kind: 'proxy', protocol: 'http', host: 'proxy.test', port: '80', authenticated: false,
+    })
+    const broken: ProxyPolicy = { httpProxy: 'not a url', httpsProxy: 'socks5://127.0.0.1:1080', noProxy: '', source: 'env' }
+    expect(describeProxyRoute(broken, new URL('http://example.com/'))).toEqual({ kind: 'direct' })
+    expect(describeProxyRoute(broken, qyapi)).toEqual({ kind: 'direct' })
   })
 })

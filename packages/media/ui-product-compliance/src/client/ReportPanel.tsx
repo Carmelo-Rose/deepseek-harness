@@ -20,7 +20,6 @@ import css from './compliance.module.css'
 export interface ReportPanelActions {
   readonly api: ComplianceApi
   readonly prefill: (sessionId: SessionId, text: string) => 'filled' | 'occupied'
-  readonly onOpenShared?: ((sessionId: SessionId, reportId: ComplianceReportId) => void) | undefined
 }
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'productCompliance'> & ReportPanelActions
 type ReportBodyProps = Pick<PanelProps, 'useResource' | 't'> & ReportPanelActions & {
@@ -54,12 +53,12 @@ export function ReportPanel(props: PanelProps) {
   return coordinates === undefined ? <p role="alert" className={css.notice}>{props.t('unavailable')}</p>
     : <ReportBody key={address} coordinates={coordinates} api={props.api} prefill={props.prefill}
       selectedProductId={selected?.product} selectedFindingId={selected?.finding}
-      navigationRevision={revision} useResource={props.useResource} onOpenShared={props.onOpenShared} t={props.t} />
+      navigationRevision={revision} useResource={props.useResource} t={props.t} />
 }
 
 /** Saved reports refresh through the shared resource provider, never a second local copy. */
 export function ReportBody({ coordinates, selectedProductId, selectedFindingId, navigationRevision,
-  api, prefill, useResource, onOpenShared, t }: ReportBodyProps) {
+  api, prefill, useResource, t }: ReportBodyProps) {
   const { sessionId, reportId } = coordinates
   const [pending, setPending] = useState(false)
   const mutation = useRef(false)
@@ -193,13 +192,18 @@ export function ReportBody({ coordinates, selectedProductId, selectedFindingId, 
       productId={masterProduct} api={api} t={t} onClose={() => { setMasterProduct(null) }}
       onSaved={() => { setMasterProduct(null); refresh() }} />}
     {forwardOpen && <ForwardDialog sessionId={sessionId} reportId={reportId} api={api} t={t}
-      onClose={() => { setForwardOpen(false) }}
-      onOpenShared={(id) => { onOpenShared?.(sessionId, id); setForwardOpen(false) }} />}
+      reportName={forwardReportName(report, t('reportTitle'))} onClose={() => { setForwardOpen(false) }} />}
     {loginOpen && <BrowserLogin sessionId={sessionId} api={api} t={t} onDone={(account) => {
       setLoginOpen(false)
       if (account?.state === 'logged-in') resume()
     }} />}
   </section></Thumbs.Provider>
+}
+
+/** Name the report from its saved product names so the forward dialog cannot invent one. */
+function forwardReportName(report: ComplianceReport, fallback: string): string {
+  const names = report.products.map(product => product.name.trim()).filter(name => name !== '')
+  return names.length === 0 ? fallback : names.join('、')
 }
 
 /** Project one product into the queue and the fixed inspection sheet. */

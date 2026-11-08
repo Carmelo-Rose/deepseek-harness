@@ -60,10 +60,13 @@ kind: "package-reference"
 | `wecomAgentId` | `1000009` | 企业微信自建应用的 AgentId。接收人在「Agent应用」会话中看到消息。 |
 | `wecomCorpIdEnv` | `PRODUCT_COMPLIANCE_WECOM_CORP_ID` | 存放企业 ID 的环境变量名。发送时由服务机读取，不写入配置。 |
 | `wecomSecretEnv` | `PRODUCT_COMPLIANCE_WECOM_SECRET` | 存放应用 Secret 的环境变量名。发送时由服务机读取，不写入配置。 |
-| `wecomRecipients` | `[]` | 可以接收报告的成员。`label` 是显示名，`userId` 是通讯录 UserID，可以留空。名单里没有「何盈快」时会补上这个显示名；其 UserID 来自 `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`，运维填写前保持空白。 |
+| `wecomRecipients` | `[]` | 没有企业微信凭据时显示的成员。`label` 是显示名，`userId` 是通讯录 UserID，可以留空。名单里没有「何盈快」时会补上这个显示名；其 UserID 来自 `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`，运维填写前保持空白。 |
+| `wecomDemo` | `false` | 测试模式开关。为 true 时，企业微信渠道只列出 `wecomDemoRecipients`，弹层标明测试模式，发送只模拟成功，不请求企业微信。不使用正式名单，也不写入正式发送记录。 |
+| `wecomDepartmentName` | `温州包罗` | 两项凭据都已设置且测试模式关闭时读取的部门名。只列出应用当前已经可见的部门。 |
+| `wecomDemoRecipients` | `[]` | 仅在 `wecomDemo` 为 true 时使用的演示成员。标签和标识都不要使用正式通讯录用户。开关关闭时忽略。 |
 | `shareRecipients` | `[]` | 登录后可以打开分享报告的 dsh 账号。`accountId` 是登录账号标识。 |
 
-转发已完成的报告时，企业微信自建应用会先发送概览图和简短计数，再发送 Excel 文件；也可以授权已配置的 dsh 账号登录后打开同一份概览，再查看证据。Excel 只作为下载。不在应用可见范围内的 UserID 会以企业微信的 `invaliduser` 或错误码 81013 失败。同一份报告发给同一个 UserID 时，再次发送需要确认。企业 ID 和应用 Secret 只放在上面命名的服务机环境变量中。
+转发已完成的报告时，企业微信自建应用会先发送概览图和简短计数，再发送 Excel 文件；也可以授权已配置的 dsh 账号登录后打开同一份概览，再查看证据。Excel 只作为下载。两项凭据都已设置且测试模式关闭时，弹层只列出 `wecomDepartmentName` 及其应用已经可见的子部门的名称和 UserID，发送也只接受这些成员。读取失败时显示一行说明并停用发送，不会自动勾选。成功名单缓存 10 分钟，失败结果缓存 60 秒。不在这份名单里的 UserID 会在请求企业微信发送之前被拒绝。名单内的成员若被企业微信拒绝，仍以 `invaliduser` 或错误码 81013 失败。同一份报告发给同一个 UserID 时，再次发送需要确认。企业 ID 和应用 Secret 只放在上面命名的服务机环境变量中。没有这些变量时，弹层保持原来的未开通说明，不会读取部门。
 
 全部字段见生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-product-compliance)。链接使用 `links` 来源，上传文件和文案使用 `materials` 来源。`report` 来源接受本会话拥有的 `reportId`，保留素材路径、部位和商品分组，重新读取已保存的原始素材并创建独立检测；链接商品重新采集。原报告保持不变。正在检测或等待登录的报告需先完成或取消，再重新检测。没有明确分组时，`grouping: 'single'` 将全部素材保留为一个商品。可选 `groups` 在展开 ZIP 前将每个原始上传路径分配给一个命名商品；各组可有自己的文案，同名商品仍保持独立。明确分组要求 `grouping: 'single'`，且不传顶层 `name`、`text`。全部分组共用商品数、文件数、字节和文字上限。直接 UI 将附件旁的网址当作文案，共享盘来源仍供其他 Host 客户端及工具使用。
 
@@ -139,7 +142,9 @@ Host 在创建报告或启动浏览器上下文前规范化每个 `links` 项。
 - 日文自动检查以可见平假名、片假名及半角片假名为依据；`日本製` 等纯汉字日文需要人工检查。
 - 首版直接使用视觉模型，不依赖服务机 OCR。图片疑似错别字会对原图局部重新识别；识别不清或结果不一致时需人工核对。Logo 标准和授权记录需要另行提供，才能作确定核验。
 - 浏览器资料属于租户私有部署数据；不能让多个租户 Host 共用，也不能放进发布目录。
-- 企业微信转发需要服务机设置 `wecomCorpIdEnv` 和 `wecomSecretEnv` 所命名的环境变量，并把何盈快的通讯录 UserID 写入 `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`。单元测试模拟 `message/send`，不会联系企业微信。dsh 分享只匹配这台 Host 上已登录的账号，不是公开链接。
+- 企业微信转发需要服务机设置 `wecomCorpIdEnv` 和 `wecomSecretEnv` 所命名的环境变量。两项都设置后，弹层读取可见部门，不再使用 `wecomRecipients`。修改任一变量后需要重启 Host。单元测试模拟部门读取和 `message/send`，不会联系企业微信。dsh 分享只匹配这台 Host 上已登录的账号，不是公开链接。`shareRecipients` 仍是手工配置的名单。
+- 企业微信测试模式默认关闭。运维把 `PRODUCT_COMPLIANCE_WECOM_DEMO` 设为 `1`，并把 `PRODUCT_COMPLIANCE_WECOM_DEMO_RECIPIENTS` 设为演示用的 `{label,userId}` JSON 数组，然后重启 Host。随附覆盖层把这两个变量读入 `wecomDemo` 和 `wecomDemoRecipients`。示例数组见 [wecom-demo-recipients.example.json](tests/fixtures/wecom-demo-recipients.example.json)。去掉该变量，或把它改成不是 `1` 的值，再重启，即恢复正式企业微信转发。已经在运行的 Host 不会看到事后修改的环境变量。
+- 将 `PRODUCT_COMPLIANCE_EGRESS_PROBE` 设为 `1` 并重启 Host 后，会向 `https://api4.ipify.org/` 记录一次公网 IPv4。只有企业微信使用的 `fetch` 仍是启动时记录的 `fetch`，且已安装的代理策略让 `qyapi.weixin.qq.com` 与 `api4.ipify.org` 走同一条路由时才会发出。已安装的直连记为 `route=direct`，不要求存在代理 dispatcher。代理路由还要求该 dispatcher 仍是全局 dispatcher。`fetch` 被替换记 `reason=fetch-replaced`，两条路由不同记 `reason=route-differs`，没有已安装策略或代理 dispatcher 已不再是全局 dispatcher 记 `reason=unconfirmed`，检查抛错记 `reason=exception`。这些情况都不发请求。没有已安装策略不算直连。该开关默认关闭，不接受目标地址，也不开放 HTTP 接口。它不请求企业微信。开关只从 Host 进程自己的环境读取：只写在某个 shell 会话或 `.env` 文件里不算。Windows 计划任务要把 `set PRODUCT_COMPLIANCE_EGRESS_PROBE=1` 写进任务执行的启动 cmd；删掉这一行再重启即关闭。每一行诊断都写到 stderr，以 `出口诊断` 开头，并带 ISO 时间和 pid。stderr 保留检查行、唯一一次请求前的行和结果行。结果行同时交给 `productCompliance` logger 的 info。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -3358,8 +3358,20 @@ export interface Config {
   wecomCorpIdEnv: string
   /** Environment variable that holds the app secret. The value is never stored here. */
   wecomSecretEnv: string
-  /** Members who may receive a report. An empty list still offers the default label with an empty UserID. */
+  /**
+   * Members shown when WeCom credentials are absent.
+   * An empty list still offers the default label with an empty UserID.
+   */
   wecomRecipients: ComplianceWecomRecipient[]
+  /** Department name listed when credentials are set. Only departments the app can already see are read. */
+  wecomDepartmentName: string
+  /**
+   * When true, WeCom forwarding lists `wecomDemoRecipients` and simulates a send.
+   * It does not call WeCom and does not use the live recipient list. Default false.
+   */
+  wecomDemo: boolean
+  /** Demo-only members used while `wecomDemo` is true. Ignored when the switch is off. */
+  wecomDemoRecipients: ComplianceWecomRecipient[]
   /** Signed-in dsh accounts who may be granted a report. Empty until operations names them. */
   shareRecipients: ComplianceShareRecipient[]
 }

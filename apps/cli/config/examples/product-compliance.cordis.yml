@@ -16,8 +16,14 @@
         wecomAgentId: 1000009
         wecomCorpIdEnv: PRODUCT_COMPLIANCE_WECOM_CORP_ID
         wecomSecretEnv: PRODUCT_COMPLIANCE_WECOM_SECRET
+        # Only departments this app can already see are read. This name is not a secret.
+        wecomDepartmentName: 温州包罗
         # The label is the display name. The UserID comes from the address book through the environment variable and stays empty until operations sets it.
         wecomRecipients: !!js "[{ label: '何盈快', userId: (process.env.PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI || '').trim() }]"
+        # Off unless PRODUCT_COMPLIANCE_WECOM_DEMO is exactly 1. Restart the Host after changing it.
+        # PRODUCT_COMPLIANCE_WECOM_DEMO_RECIPIENTS is a JSON array of demo {label,userId} objects, never live address-book ids.
+        wecomDemo: !!js "process.env.PRODUCT_COMPLIANCE_WECOM_DEMO === '1'"
+        wecomDemoRecipients: !!js "process.env.PRODUCT_COMPLIANCE_WECOM_DEMO_RECIPIENTS ? JSON.parse(process.env.PRODUCT_COMPLIANCE_WECOM_DEMO_RECIPIENTS) : []"
         shareRecipients: []
         # DeepSeek can spend the whole answer budget thinking and reply with empty content.
         visionDisableThinking: !!js (process.env.PRODUCT_COMPLIANCE_VISION_BASE_URL || process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://api.deepseek.com').includes('deepseek')
