@@ -355,10 +355,14 @@ export async function postGatewayReport(input: {
  * that has not started writing. A write already started finishes or leaves no partial file.
  * A body of more than {@link SHARE_MAX_BODY_BYTES} answers 413 and closes the connection.
  * A recognized refusal includes a protocol `reason` and a fixed `error` code, not the thrown message.
+ * A thrown accept or chunk handler answers 500 `{error:"delivery failed", reason:"internal"}`.
+ * The log line names the filesystem step (`mkdir`, `open`, `write`, `fsync`, `rename`, `cleanup`, or `other`)
+ * and includes `errno`, `code`, and `syscall` when those values are short filesystem tokens.
+ * It does not include the path, the request body, or the token.
  * After the body parses, an aborted signal does not call `accept` or `acceptChunk`.
  * @param req - the gateway's request.
  * @param res - response owned by this handler.
- * @param deps - process environment, drain state, a log line that must not include the token, and storage.
+ * @param deps - process environment, drain state, the diagnostic log line, and storage.
  */
 export async function handleShareDelivery(
   req: IncomingMessage,
@@ -432,9 +436,8 @@ export async function handleShareDelivery(
     }
     sendCommit(res, outcome, deps.log)
   } catch (error) {
-    // A storage failure must not return the token or the request body.
-    void error
-    refuseDelivery(res, deps.log)
+    // The response stays a fixed refusal. The log keeps the step and filesystem fields only.
+    refuseDelivery(res, deps.log, error)
   } finally {
     watched.stop()
   }
@@ -1160,8 +1163,72 @@ function refuseUnavailable(req: IncomingMessage, res: ServerResponse): void {
   sendJson(res, 503, { error: 'recipient_unavailable', reason: 'recipient_unavailable' })
 }
 
-function refuseDelivery(res: ServerResponse, log: (message: string) => void): void {
-  log('share delivery failed')
+/** Non-enumerable property storage-json sets on a failed filesystem call. */
+const FS_STEP = 'dshFsStep'
+
+const FS_STEPS: ReadonlySet<string> = new Set(['mkdir', 'open', 'write', 'fsync', 'rename', 'cleanup', 'other'])
+
+/**
+ * One diagnostic line for a failed delivery.
+ * The step is `other` when the error has no known stamp. `code` and `syscall`
+ * are included only as short tokens, and `errno` only as an integer.
+ * The message, stack, path, body, and token are omitted.
+ * @param error - The rejection from accept or chunk handling, if there is one.
+ * @returns The log line.
+ */
+function shareFailureLog(error: unknown): string {
+  const record = typeof error === 'object' && error !== null ? error : undefined
+  const parts = [`share delivery failed step=${readStep(record)}`]
+  const code = readToken(record, 'code', /^[A-Z][A-Z0-9_]*$/u)
+  const errno = readErrno(record)
+  const syscall = readToken(record, 'syscall', /^[a-z][a-z0-9_]*$/u)
+  if (code !== undefined) parts.push(`code=${code}`)
+  if (errno !== undefined) parts.push(`errno=${errno}`)
+  if (syscall !== undefined) parts.push(`syscall=${syscall}`)
+  return parts.join(' ')
+}
+
+/**
+ * Read a stamped filesystem step, or `other`.
+ * @param record - The error object, when the rejection is an object.
+ * @returns The step name.
+ */
+function readStep(record: object | undefined): string {
+  if (record === undefined || !(FS_STEP in record)) return 'other'
+  const step: unknown = Reflect.get(record, FS_STEP)
+  return typeof step === 'string' && FS_STEPS.has(step) ? step : 'other'
+}
+
+/**
+ * Read one short filesystem token.
+ * @param record - The error object, when the rejection is an object.
+ * @param key - `code` or `syscall`.
+ * @param pattern - The accepted token spelling.
+ * @returns The token, or `undefined` when the field is missing or unsafe.
+ */
+function readToken(
+  record: object | undefined,
+  key: 'code' | 'syscall',
+  pattern: RegExp,
+): string | undefined {
+  if (record === undefined || !(key in record)) return undefined
+  const value: unknown = Reflect.get(record, key)
+  return typeof value === 'string' && value.length <= 16 && pattern.test(value) ? value : undefined
+}
+
+/**
+ * Read `errno` when it is an integer.
+ * @param record - The error object, when the rejection is an object.
+ * @returns The decimal errno, or `undefined`.
+ */
+function readErrno(record: object | undefined): string | undefined {
+  if (record === undefined || !('errno' in record)) return undefined
+  const value: unknown = Reflect.get(record, 'errno')
+  return typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : undefined
+}
+
+function refuseDelivery(res: ServerResponse, log: (message: string) => void, error?: unknown): void {
+  log(shareFailureLog(error))
   sendRefusal(res, 500, 'delivery failed', 'internal')
 }
 

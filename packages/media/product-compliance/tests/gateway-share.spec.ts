@@ -210,7 +210,7 @@ describe('gateway share protocol', () => {
       expect(failed.status).toBe(500)
       expect(await failed.text()).not.toContain(token)
     })
-    expect(logs).toEqual(['share delivery failed'])
+    expect(logs).toEqual(['share delivery failed step=other'])
     expect(logs.join('')).not.toContain(token)
   })
 })

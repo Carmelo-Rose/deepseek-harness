@@ -644,7 +644,7 @@ describe('gateway share transfer', () => {
       expect(response.body).not.toContain(token)
     })
     expect(accepted).toBe(false)
-    expect(logs).toEqual(['share delivery failed'])
+    expect(logs).toEqual(['share delivery failed step=other'])
     const dir = await tempDir()
     const staging = new ShareStaging(dir)
     const picture = chunk(png)
