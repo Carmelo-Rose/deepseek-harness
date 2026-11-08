@@ -782,7 +782,10 @@ export class ProductCompliance extends TypertRemoteService {
    * @returns after the grant is stored, or one result per requested login. Gateway error text is omitted.
    */
   @Remote('shareReport')
-  async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }> {
+  async shareReport(
+    agent: Agent,
+    request: ComplianceShareRequest,
+  ): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }> {
     const parsed = shareRequest.parse(request)
     const report = await this.ownedReport(agent, parsed.reportId)
     if ('recipients' in parsed) return await this.shareThroughGateway(report, parsed.recipients)
@@ -1550,7 +1553,8 @@ export class ProductCompliance extends TypertRemoteService {
    * Keep one chunk until the report arrives. The recipient is this home.
    * @param chunk - parsed file part.
    * @param signal - caller cancellation. An aborted signal is not stored.
-   * @returns `stored` when the chunk is kept, `unavailable` while this Host is draining and the write has not started, `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
+   * @returns `stored` when the chunk is kept, `unavailable` while this Host is draining and the write has not
+   * started, `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
    */
   private acceptChunk(chunk: ShareChunk, signal: AbortSignal): Promise<'stored' | 'rejected' | 'too_large' | 'unavailable'> {
     void signal

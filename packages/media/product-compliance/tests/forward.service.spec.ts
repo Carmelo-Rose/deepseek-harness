@@ -24,6 +24,14 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close()
 })
 
+/** Parse the JSON text this client posts; every stubbed fetch body is a JSON string. */
+function postedBody(init: Parameters<typeof fetch>[1]): unknown {
+  const body: unknown = init?.body
+  if (typeof body !== 'string') throw new Error('expected a JSON string request body')
+  const parsed: unknown = JSON.parse(body)
+  return parsed
+}
+
 class FixtureAccount extends DeepSeekAccount {
   userId: string | undefined = 'acct-1'
   fail = false
@@ -319,7 +327,7 @@ describe('product compliance forward', () => {
     await saveReport(ctx, otherId, owner.session.id, '另一份')
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
     const fetchImpl = vi.fn<typeof fetch>(async (_input, init) => {
-      const body = JSON.parse(String(init?.body)) as { recipients: string[]; report: { id: string; payload: { id: string } } }
+      const body = postedBody(init) as { recipients: string[]; report: { id: string; payload: { id: string } } }
       expect(body.recipients).toEqual(['bob', 'cara'])
       expect(body.report.id).toBe(reportId)
       expect(body.report.payload.id).toBe(reportId)
@@ -488,7 +496,8 @@ describe('product compliance forward', () => {
     expect(reason(otherLogin)).toBe('not-shared')
     await expect(ctx.productCompliance.exportReport(reader, { reportId })).rejects.toThrow('unavailable in this Session')
     await expect(ctx.productCompliance.sharedReports(reader, {})).resolves.toEqual({ reports: [] })
-    const unforwarded = await ctx.productCompliance.sharedReport(reader, { reportId: otherId }).then(() => undefined, (error: unknown) => error)
+    const unforwarded = await ctx.productCompliance.sharedReport(reader, { reportId: otherId })
+      .then(() => undefined, (error: unknown) => error)
     expect(reason(unforwarded)).toBe('not-shared')
     vi.stubEnv('DSH_GATEWAY_USER', 'alice')
     await expect(ctx.productCompliance.sharedReport(reader, { reportId })).resolves.toMatchObject({ id: reportId })
@@ -542,9 +551,9 @@ describe('product compliance forward', () => {
     const realFetch = globalThis.fetch
     const posted: Array<Record<string, unknown>> = []
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input)
+      const url = requestUrl(input)
       if (!url.includes('/__gw/internal/report-shares')) return realFetch(input, init)
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown> & { recipients?: string[] }
+      const body = postedBody(init) as Record<string, unknown> & { recipients?: string[] }
       posted.push(body)
       return Response.json({ results: (body.recipients ?? []).map(name => ({ name, ok: true })) })
     })
@@ -634,8 +643,8 @@ async function saveReport(ctx: Context, id: ComplianceReportId, owner: Complianc
 }
 
 async function treeText(dir: string): Promise<string> {
-  const entries = await readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return []
+  const entries = await readdir(dir, { withFileTypes: true }).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
     throw error
   })
   const parts: Buffer[] = []

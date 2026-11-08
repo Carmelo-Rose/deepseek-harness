@@ -444,6 +444,16 @@ export async function handleShareDelivery(
 }
 
 /**
+ * Read the abort flag through a call.
+ * TypeScript keeps the first `signal.aborted` check narrowed to `false`, so a later direct check looks unreachable.
+ * @param signal - caller cancellation.
+ * @returns whether the signal is aborted now.
+ */
+function isAborted(signal: AbortSignal): boolean {
+  return signal.aborted
+}
+
+/**
  * Publish a parsed delivery into this home.
  * `draining` and the signal are checked after the manifest matches the staged bytes and before any attachment or report write.
  * An abort between the report write and the delivery write deletes the report. A delivery-write failure does too.
@@ -485,7 +495,7 @@ export async function commitGatewayShare(input: ShareCommitPorts): Promise<Share
     }
     saved.set(item.attachmentId, await input.saveFile(data, name))
   }
-  if (input.signal.aborted) {
+  if (isAborted(input.signal)) {
     await input.staging.discard(delivery.from.name, delivery.shareId)
     return 'aborted'
   }
@@ -496,7 +506,7 @@ export async function commitGatewayShare(input: ShareCommitPorts): Promise<Share
     await input.staging.discard(delivery.from.name, delivery.shareId)
     throw error
   }
-  if (input.signal.aborted) {
+  if (isAborted(input.signal)) {
     await input.deleteReport(id)
     await input.staging.discard(delivery.from.name, delivery.shareId)
     return 'aborted'
@@ -540,7 +550,8 @@ export class ShareStaging {
    * Store one chunk. The same index and bytes may be repeated.
    * A different payload, a new file past the count, or a reserved size past the total deletes the share.
    * @param chunk - parsed chunk for one sender and share.
-   * @returns `stored` when the chunk is kept, `unavailable` when a write has not started and this store is not accepting, `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
+   * @returns `stored` when the chunk is kept, `unavailable` when a write has not started and this store is not
+   * accepting, `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
    */
   putChunk(chunk: ShareChunk): Promise<'stored' | 'rejected' | 'too_large' | 'unavailable'> {
     return this.queue(() => this.writeChunk(chunk))
@@ -908,7 +919,7 @@ async function postShare(
   }
   const parsed = shareReply.safeParse(payload)
   if (!parsed.success) throw new GatewayShareError('refused')
-  return parsed.data.results.map(result => {
+  return parsed.data.results.map((result) => {
     if (result.ok) return { name: result.name, ok: true as const }
     if (result.reason === undefined) return { name: result.name, ok: false as const }
     return { name: result.name, ok: false as const, reason: normalizeShareReason(result.reason) }
@@ -1097,7 +1108,8 @@ function isLedger(value: unknown): value is Ledger {
   const { savedAt, attachments } = value
   if (typeof savedAt !== 'number' || !Number.isSafeInteger(savedAt)) return false
   if (typeof attachments !== 'object' || attachments === null) return false
-  return Object.values(attachments).every((entry) => {
+  const entries: unknown[] = Object.values(attachments)
+  return entries.every((entry) => {
     if (typeof entry !== 'object' || entry === null || !('total' in entry) || !('bytes' in entry)) return false
     return typeof entry.total === 'number' && typeof entry.bytes === 'number'
   })
@@ -1124,7 +1136,8 @@ async function readOptional(path: string): Promise<Buffer | undefined> {
 async function readBody(req: IncomingMessage, maxBytes: number): Promise<string | null> {
   const chunks: Buffer[] = []
   let size = 0
-  for await (const chunk of req) {
+  const stream: AsyncIterable<Buffer | string> = req
+  for await (const chunk of stream) {
     const buffer = Buffer.from(chunk)
     size += buffer.byteLength
     if (size > maxBytes) {

@@ -5,7 +5,8 @@ import type {
   ComplianceCapabilities, ComplianceControlRequest, ComplianceControlId, ComplianceProductId,
   CompliancePublished, ComplianceQueryRequest, ComplianceReport, ComplianceReportId, ComplianceReportRequest,
   ComplianceStartRequest, ComplianceStarted, ComplianceUpload, ComplianceResumeRequest,
-  ComplianceForwardOptions, ComplianceSharePersonResult, ComplianceSharedListing, ComplianceWecomForwardRequest, ComplianceWecomForwardResult,
+  ComplianceForwardOptions, ComplianceSharePersonResult, ComplianceSharedListing,
+  ComplianceWecomForwardRequest, ComplianceWecomForwardResult,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 

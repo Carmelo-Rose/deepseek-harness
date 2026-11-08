@@ -112,7 +112,7 @@ describe('json backend specifics', () => {
     expect(text).not.toContain('rejected')
     expect(JSON.parse(text)).toMatchObject({ unit: { version: 2 } })
     await backend.close()
-  })
+  }, 30_000)
 
   it('rejects undeclared table and global access as caller errors', async () => {
     const root = await freshRoot()

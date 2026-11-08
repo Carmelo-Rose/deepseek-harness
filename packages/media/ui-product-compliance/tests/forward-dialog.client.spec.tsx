@@ -17,6 +17,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Read the request URL from the stubbed fetch arguments. */
+function requestUrl(input: Parameters<typeof fetch>[0]): string {
+  return input instanceof URL ? input.href : typeof input === 'string' ? input : input.url
+}
+
 const ready: ComplianceForwardOptions = {
   wecomReady: true,
   wecom: [
@@ -271,7 +276,7 @@ describe('forward dialog', () => {
     const token = 'share-token-value'
     let release: (response: Response) => void = () => {}
     vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
-      expect(String(input)).toBe('__gw/directory')
+      expect(requestUrl(input)).toBe('__gw/directory')
       return new Promise<Response>((resolve) => { release = resolve })
     })
     const shareReport = vi.fn(async () => ({
@@ -471,7 +476,7 @@ describe('forward dialog', () => {
     expect(await within(view).findByText('正在读取')).toBeTruthy()
     cleanup()
     resolveFetch(Response.json({ users: [{ name: 'bob', displayName: '鲍勃' }] }))
-    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0) }) })
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0) }) })
   })
 
   it('ignores a directory response that arrives after the dialog closes', async () => {

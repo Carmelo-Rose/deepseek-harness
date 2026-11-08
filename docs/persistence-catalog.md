@@ -859,7 +859,7 @@ Source: [`packages/plan/plan-mode/src/index.ts:53`](../packages/plan/plan-mode/s
 'productCompliance/model-input': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly input: ComplianceModelInput }
 ```
 
-Source: [`packages/media/product-compliance/src/index.ts:72`](../packages/media/product-compliance/src/index.ts)
+Source: [`packages/media/product-compliance/src/index.ts:80`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancemodel-output--log-only"></a>
 
@@ -873,7 +873,7 @@ Source: [`packages/media/product-compliance/src/index.ts:72`](../packages/media/
 'productCompliance/model-output': { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId; readonly inputId: string; readonly raw: string }
 ```
 
-Source: [`packages/media/product-compliance/src/index.ts:77`](../packages/media/product-compliance/src/index.ts)
+Source: [`packages/media/product-compliance/src/index.ts:85`](../packages/media/product-compliance/src/index.ts)
 
 <a id="productcompliancereport-published--log-only"></a>
 
@@ -887,7 +887,7 @@ Source: [`packages/media/product-compliance/src/index.ts:77`](../packages/media/
 'productCompliance/report-published': CompliancePublished
 ```
 
-Source: [`packages/media/product-compliance/src/types.ts:393`](../packages/media/product-compliance/src/types.ts)
+Source: [`packages/media/product-compliance/src/types.ts:417`](../packages/media/product-compliance/src/types.ts)
 
 ### `productPipeline/*`
 
@@ -9279,7 +9279,7 @@ Sources: [`packages/core/session/src/types.ts:435`](../packages/core/session/src
 
 SHA-256: `0ef39596f3f869a0946d6c9002aefcac61cbd8cad57b379e8dc11cc1452e4334`
 
-Sources: [`packages/media/product-compliance/src/index.ts:72`](../packages/media/product-compliance/src/index.ts)
+Sources: [`packages/media/product-compliance/src/index.ts:80`](../packages/media/product-compliance/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9293,7 +9293,7 @@ Sources: [`packages/media/product-compliance/src/index.ts:72`](../packages/media
 
 SHA-256: `4fc5d0c0492eb943aa0ea0ad444a0a0d726104365453c7ba6f7ff14922b3466d`
 
-Sources: [`packages/media/product-compliance/src/index.ts:77`](../packages/media/product-compliance/src/index.ts)
+Sources: [`packages/media/product-compliance/src/index.ts:85`](../packages/media/product-compliance/src/index.ts)
 
 | Property | Presence | Type |
 |---|---|---|

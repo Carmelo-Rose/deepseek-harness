@@ -186,14 +186,14 @@
   en: b40e239fb6941823
   zh: b40e239fb6941823
 /session-persistence-event-catalog/events/productcompliance/productcompliance-model-input-log-only:
-  en: cabc1d1463246444
-  zh: 36c2fa01b1cf7886
+  en: 09a39ca8bbfaa1bf
+  zh: 07b7fd29507425fb
 /session-persistence-event-catalog/events/productcompliance/productcompliance-model-output-log-only:
-  en: ad760a4f566e6e2a
-  zh: 45f710450690d5d4
+  en: bb180a91482ae61d
+  zh: f075401c0f679336
 /session-persistence-event-catalog/events/productcompliance/productcompliance-report-published-log-only:
-  en: b79125b60488d76d
-  zh: ea07621fbae1f86a
+  en: 1947cab95499ce1c
+  zh: d1a888ef4955d5b1
 /session-persistence-event-catalog/events/productpipeline:
   en: 336a4a4d0ed9c524
   zh: 336a4a4d0ed9c524
@@ -2253,11 +2253,11 @@
   en: 06ea2b669f72f862
   zh: 26848727275082a4
 /session-persistence-event-catalog/resolved-persistence-types/input-productid-reportid:
-  en: 72927517944f4adb
-  zh: 76e540779d2fd98a
+  en: 1b13274856e14b51
+  zh: 4939e27bbfbdb22d
 /session-persistence-event-catalog/resolved-persistence-types/inputid-productid-raw-reportid:
-  en: 04b61c0f2447fc85
-  zh: 9ef2a79ed83d2a81
+  en: 3553e92768183def
+  zh: 97efbf6d80fd983e
 /session-persistence-event-catalog/resolved-persistence-types/inserted-outcome-removedcount-start:
   en: 1581132dd545f7c5
   zh: 779559774c4673c9

@@ -30,6 +30,14 @@ function digest(data: Uint8Array): string {
   return createHash('sha256').update(data).digest('hex')
 }
 
+/** Parse the JSON text this client posts; every stubbed fetch body is a JSON string. */
+function postedBody(init: Parameters<typeof fetch>[1]): unknown {
+  const body: unknown = init?.body
+  if (typeof body !== 'string') throw new Error('expected a JSON string request body')
+  const parsed: unknown = JSON.parse(body)
+  return parsed
+}
+
 function fileRef(data: Uint8Array, name: string): FileAttachmentRef {
   return { attachmentId: `sha256:${digest(data)}` as FileAttachmentRef['attachmentId'], name, bytes: data.byteLength }
 }
@@ -126,10 +134,14 @@ function rawPost(
       const parts: Buffer[] = []
       res.on('data', (part: Buffer) => { parts.push(part) })
       res.on('end', () => {
-        const connection = res.headers.connection
+        const header: unknown = res.headers.connection
+        const values: readonly unknown[] = Array.isArray(header) ? header : []
+        const connection = typeof header === 'string'
+          ? header
+          : values.find((value): value is string => typeof value === 'string')
         resolve({
           status: res.statusCode ?? 0, body: Buffer.concat(parts).toString('utf8'),
-          connection: Array.isArray(connection) ? connection[0] : connection,
+          connection,
         })
       })
     })
@@ -140,7 +152,7 @@ function rawPost(
 }
 
 describe('gateway share transfer', () => {
-  it('keeps the protocol limits and the reason set aligned', () => {
+  it('keeps the protocol limits and the reason set aligned', async () => {
     expect(SHARE_PROTOCOL).toBe(2)
     expect(SHARE_MAX_BODY_BYTES).toBe(2 * 1024 * 1024)
     expect(SHARE_MAX_BODY_BYTES).not.toBe(8 * 1024 * 1024)
@@ -170,7 +182,9 @@ describe('gateway share transfer', () => {
     const growth = Buffer.byteLength(JSON.stringify(wrapped)) - Buffer.byteLength(JSON.stringify(base))
     expect(growth).toBeGreaterThan(0)
     expect(growth).toBeLessThanOrEqual(SHARE_REENCODE_MARGIN_BYTES)
-    expect(shareStagingDirectory({ root: '/tmp/home/attachments/v1' })).toBe('/tmp/home/share-staging')
+    const home = await mkdtemp(join(tmpdir(), 'dsh-share-staging-'))
+    cleanup.push(() => rm(home, { recursive: true, force: true }))
+    expect(shareStagingDirectory({ root: join(home, 'attachments', 'v1') })).toBe(join(home, 'share-staging'))
     expect(() => shareStagingDirectory({})).toThrow('local attachment store')
     expect(() => shareStagingDirectory({ root: 1 })).toThrow('local attachment store')
     expect(() => shareStagingDirectory({ root: 'relative' })).toThrow('local attachment store')
@@ -179,7 +193,7 @@ describe('gateway share transfer', () => {
   it('sends referenced files in chunks and keeps every other failure local', async () => {
     const calls: Array<Record<string, unknown>> = []
     const fetchImpl: typeof fetch = async (_input, init) => {
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      const body = postedBody(init) as Record<string, unknown>
       calls.push(body)
       const recipients = body.recipients as string[]
       return Response.json({ results: recipients.map(name => ({ name, ok: true, reason: 'SECRET' })) })
@@ -219,7 +233,7 @@ describe('gateway share transfer', () => {
       report: reportWith([{ data: empty, name: 'empty.bin', mediaType: 'application/octet-stream' }]),
       recipients: ['bob'], target: target(),
       fetch: async (_input, init) => {
-        emptyCalls.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        emptyCalls.push(postedBody(init) as Record<string, unknown>)
         return Response.json({ results: [{ name: 'bob', ok: true }] })
       },
       readFile: async () => empty,
@@ -231,7 +245,7 @@ describe('gateway share transfer', () => {
     await postGatewayReport({
       report: reportWith([{ data: wide, name: 'wide.png' }]), recipients: ['bob', 'cara'], target: target(),
       fetch: async (_input, init) => {
-        const body = JSON.parse(String(init?.body)) as { kind: string; recipients: string[]; index?: number }
+        const body = postedBody(init) as { kind: string; recipients: string[]; index?: number }
         wideCalls.push(body.kind)
         if (body.kind === 'attachment-chunk' && body.index === 0) {
           return Response.json({ results: [{ name: 'bob', ok: true }, { name: 'cara', ok: false, reason: 'rejected' }] })
@@ -246,7 +260,7 @@ describe('gateway share transfer', () => {
     await expect(postGatewayReport({
       report: reportWith([{ data: wide, name: 'wide.png' }]), recipients: ['bob'], target: target(),
       fetch: async (_input, init) => {
-        stopped.push(JSON.parse(String(init?.body)).kind as string)
+        stopped.push((postedBody(init) as { kind: string }).kind)
         return Response.json({ results: [{ name: 'bob', ok: false, reason: 'rejected' }] })
       },
       readFile: async () => wide,
@@ -279,7 +293,7 @@ describe('gateway share transfer', () => {
       report: reportWith([{ data: png, name: 'hat.png' }]), recipients: ['bob'], target: target(), fetch: vi.fn(),
       readFile: async () => new Uint8Array(png.byteLength),
     })).rejects.toThrow('refused')
-    const badId = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), (product) => ({
+    const badId = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), product => ({
       ...product,
       assets: product.assets.map((asset, index) => (
         index === 1 && asset.file !== undefined
@@ -306,7 +320,7 @@ describe('gateway share transfer', () => {
     })).rejects.toMatchObject({ reason: 'too_large' })
     const heavy = mapProduct(reportWith([
       { data: new Uint8Array(1), name: 'a.bin' }, { data: new Uint8Array(1), name: 'b.bin' },
-    ]), (product) => ({
+    ]), product => ({
       ...product,
       assets: product.assets.map((asset) => {
         if (asset.file?.name === 'a.bin') return { ...asset, file: { ...asset.file, bytes: SHARE_MAX_ATTACHMENT_BYTES } }
@@ -319,11 +333,11 @@ describe('gateway share transfer', () => {
     await expect(postGatewayReport({
       report: heavy, recipients: ['bob'], target: target(), fetch: vi.fn(), readFile: vi.fn(),
     })).rejects.toMatchObject({ reason: 'too_large' })
-    const huge = mapProduct(reportWith([]), (product) => ({ ...product, name: 'n'.repeat(SHARE_MAX_BODY_BYTES) }))
+    const huge = mapProduct(reportWith([]), product => ({ ...product, name: 'n'.repeat(SHARE_MAX_BODY_BYTES) }))
     await expect(postGatewayReport({
       report: huge, recipients: ['bob'], target: target(), fetch: vi.fn(),
     })).rejects.toMatchObject({ reason: 'too_large' })
-    const bare = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), (product) => ({
+    const bare = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), product => ({
       ...product,
       assets: product.assets.map((asset, index) => index === 1 ? withoutMediaType(asset) : asset),
     }))
@@ -331,7 +345,7 @@ describe('gateway share transfer', () => {
     await postGatewayReport({
       report: bare, recipients: ['bob'], target: target(),
       fetch: async (_input, init) => {
-        bareCalls.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        bareCalls.push(postedBody(init) as Record<string, unknown>)
         return Response.json({ results: [{ name: 'bob', ok: true }] })
       },
       readFile: async () => png,
@@ -556,7 +570,7 @@ describe('gateway share transfer', () => {
     await expect(commitGatewayShare(ports({
       delivery: delivery(referenced, manifest), staging: { ...fresh, async take() { return undefined } },
     }))).resolves.toBe('incomplete')
-    const badRef = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), (product) => ({
+    const badRef = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), product => ({
       ...product,
       assets: product.assets.map((asset, index) => (
         index === 1 && asset.file !== undefined
@@ -569,7 +583,7 @@ describe('gateway share transfer', () => {
     deliveries.clear()
     const listed = manifest[0]
     if (listed === undefined) throw new Error('expected a manifest item')
-    const untyped = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), (product) => ({
+    const untyped = mapProduct(reportWith([{ data: png, name: 'hat.png' }]), product => ({
       ...product,
       assets: product.assets.map((asset, index) => index === 1 ? withoutMediaType(asset) : asset),
     }))
@@ -636,7 +650,7 @@ describe('gateway share transfer', () => {
     aborted.abort()
     let accepted = false
     await serve(deps({
-      signal: aborted.signal, log: message => { logs.push(message) },
+      signal: aborted.signal, log: (message) => { logs.push(message) },
       accept: async () => { accepted = true; return 'stored' },
     }), async (base) => {
       const response = await rawPost(base, envelope, headers, false)
@@ -671,7 +685,7 @@ describe('gateway share transfer', () => {
     await serve(deps({ accept: async () => 'incomplete' }), async (base) => {
       expect((await rawPost(base, envelope, headers, false)).status).toBe(400)
     })
-    await serve(deps({ accept: async () => 'aborted', log: message => { logs.push(message) } }), async (base) => {
+    await serve(deps({ accept: async () => 'aborted', log: (message) => { logs.push(message) } }), async (base) => {
       expect((await rawPost(base, envelope, headers, false)).status).toBe(500)
     })
     const near = reportWith([])
@@ -681,7 +695,7 @@ describe('gateway share transfer', () => {
         kind: 'report', protocol: SHARE_PROTOCOL, shareId, from: { name: 'sender', displayName: '发送人' },
         report: {
           id: reportId, title: '帽子',
-          payload: mapProduct(near, (product) => ({ ...product, name: 'a'.repeat(size) })),
+          payload: mapProduct(near, product => ({ ...product, name: 'a'.repeat(size) })),
         },
         manifest: [],
       })
@@ -734,7 +748,7 @@ describe('gateway share transfer', () => {
     const staging = new ShareStaging(await tempDir())
     let saved = false
     await serve(deps({
-      acceptChunk: (chunk) => staging.putChunk(chunk),
+      acceptChunk: chunk => staging.putChunk(chunk),
       accept: (delivery, signal) => commitGatewayShare({
         delivery, signal, draining: () => false, staging, now: () => 1,
         saveFile: async (data, name) => { saved = true; return fileRef(data, name) },
@@ -794,7 +808,7 @@ describe('gateway share transfer', () => {
       kind: 'report', protocol: SHARE_PROTOCOL, shareId, from: picture.from,
       report: { id: reportId, title: '帽子', payload: reportWith([]) }, manifest: [],
     })
-    await serve(deps({ draining: () => true, acceptChunk: (item) => staging.putChunk(item), accept }), async (base) => {
+    await serve(deps({ draining: () => true, acceptChunk: item => staging.putChunk(item), accept }), async (base) => {
       for (const body of [chunkBody, reportText, '{}']) {
         const response = await rawPost(base, body, headers, false)
         expect(response.status).toBe(503)
@@ -839,7 +853,7 @@ describe('gateway share transfer', () => {
     const live = new ShareStaging(kept, () => 1)
     await expect(live.putChunk(picture)).resolves.toBe('stored')
     const names = await readdir(kept, { recursive: true })
-    expect(names.some(name => String(name).includes('.tmp'))).toBe(false)
+    expect(names.some(name => name.includes('.tmp'))).toBe(false)
     expect(names.length).toBeGreaterThan(0)
 
     const save = vi.fn()

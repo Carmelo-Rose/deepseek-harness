@@ -11,6 +11,19 @@ import type { ComplianceProductId, ComplianceReport, ComplianceReportId } from '
 const reportId = '11111111-1111-4111-8111-111111111111' as ComplianceReportId
 const token = 'share-token-value'
 
+/** Read the request URL from the stubbed fetch arguments. */
+function requestUrl(input: Parameters<typeof fetch>[0]): string {
+  return input instanceof URL ? input.href : typeof input === 'string' ? input : input.url
+}
+
+/** Parse the JSON text this client posts; every stubbed fetch body is a JSON string. */
+function postedBody(init: Parameters<typeof fetch>[1]): unknown {
+  const body: unknown = init?.body
+  if (typeof body !== 'string') throw new Error('expected a JSON string request body')
+  const parsed: unknown = JSON.parse(body)
+  return parsed
+}
+
 function saved(name = '帽子'): ComplianceReport {
   return {
     version: 1, id: reportId, owner: 'owner-session' as SessionId, createdAt: 1, updatedAt: 2,
@@ -78,7 +91,7 @@ describe('gateway share protocol', () => {
   it('posts the token and one report, and drops the sender', async () => {
     const calls: Array<{ url: string; init: RequestInit | undefined }> = []
     const fetchImpl: typeof fetch = async (input, init) => {
-      calls.push({ url: String(input), init })
+      calls.push({ url: requestUrl(input), init })
       return Response.json({ results: [
         { name: 'bob', ok: true },
         { name: '张三', ok: false, reason: 'not-a-reason' },
@@ -94,7 +107,7 @@ describe('gateway share protocol', () => {
     expect(calls[0]?.init?.redirect).toBe('error')
     const headers = calls[0]?.init?.headers
     expect(headers).toMatchObject({ authorization: `Bearer ${token}` })
-    const body = JSON.parse(String(calls[0]?.init?.body)) as {
+    const body = postedBody(calls[0]?.init) as {
       kind: string
       protocol: number
       shareId: string

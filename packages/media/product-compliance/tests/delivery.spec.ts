@@ -39,7 +39,13 @@ function settings(extra: Partial<DeliverySettings> = {}): DeliverySettings {
 function store(seed?: { share?: boolean; send?: boolean; delivery?: { recipient: string; fromName?: string } }): DeliveryStore {
   const shares = new Map<string, { reportId: string; accountId: string; ownerSessionId: string; grantedAt: number }>()
   const sends = new Map<string, { reportId: string; userId: string; sentAt: number }>()
-  const deliveries = new Map<string, { reportId: string; recipient: string; fromName: string; fromDisplayName: string; receivedAt: number }>()
+  const deliveries = new Map<string, {
+    reportId: string
+    recipient: string
+    fromName: string
+    fromDisplayName: string
+    receivedAt: number
+  }>()
   if (seed?.share === true) shares.set(`${reportId}\tacct-1`, { reportId, accountId: 'acct-1', ownerSessionId: 'owner-session', grantedAt: 5 })
   if (seed?.send === true) sends.set(`${reportId}\tmember-a`, { reportId, userId: 'member-a', sentAt: 9 })
   if (seed?.delivery !== undefined) {

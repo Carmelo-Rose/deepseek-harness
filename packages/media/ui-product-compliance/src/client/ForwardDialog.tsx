@@ -256,8 +256,13 @@ async function loadDirectory(self: string, signal: AbortSignal): Promise<readonl
   return people
 }
 
+/** Whether a value is an array without widening its elements to `any`. */
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value)
+}
+
 function directoryPeople(body: unknown, self: string): SharePerson[] | undefined {
-  if (typeof body !== 'object' || body === null || !('users' in body) || !Array.isArray(body.users)) return undefined
+  if (typeof body !== 'object' || body === null || !('users' in body) || !isUnknownArray(body.users)) return undefined
   const people: SharePerson[] = []
   for (const entry of body.users) {
     if (typeof entry !== 'object' || entry === null || !('name' in entry) || typeof entry.name !== 'string') return undefined
