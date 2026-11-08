@@ -2,6 +2,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-app-boot'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { isImageAdmissionError } from '@deepseek-ai/dsh-attachment'
 import type { AdmittedPromptContentPart, AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
@@ -25,6 +27,7 @@ import { Config, validateConfig } from './config.ts'
 import { loadLogoStandards } from './logo-standards.ts'
 import { readMasterWorkbook, type MasterWorkbookSnapshot } from './master-workbook.ts'
 import { evaluateMasterProduct } from './master-evaluate.ts'
+import { notifyParentShareDraining } from './parent-ipc.ts'
 import { complianceDomain, complianceQuerySchema, complianceStartSchema } from './schema.ts'
 import { browseComplianceSource, containedDirectory, safeRelativePath, snapshotComplianceSource, ComplianceSourceError } from './sources.ts'
 import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from './materials.ts'
@@ -36,6 +39,11 @@ import {
   grantReportShare, listGrantedReports, readGrantedReport, type DeliveryStore,
 } from './delivery.ts'
 import { probeEgressAtStartup } from './egress-probe.ts'
+import {
+  SHARE_DELIVERIES_PATH, GatewayShareError, chainShareCommit, commitGatewayShare, gatewayLogin, gatewayShareTarget,
+  handleShareDelivery, postGatewayReport, readShareAttachment, releaseShareCommit, shareStagingDirectory, ShareStaging,
+  type AcceptedShare, type ShareChunk, type ShareCommitResult,
+} from './gateway-share.ts'
 import { type WecomDirectoryCache } from './wecom.ts'
 import { isPinduoduoMerchantUrl, normalizeInspectionUrl, PinduoduoCollectorError } from './pinduoduo-policy.ts'
 import { PinduoduoCollector } from './pinduoduo.ts'
@@ -47,7 +55,7 @@ import type {
   ComplianceProductId, CompliancePublished, CompliancePublishedFinding, ComplianceQueryRequest, ComplianceReport, ComplianceReportId,
   ComplianceReportRequest, ComplianceResumeRequest, ComplianceStarted, ComplianceStartRequest, ComplianceMaterialGroup,
   ComplianceSubmittedFolder, ComplianceForwardOptions, ComplianceSharedListing, ComplianceWecomForwardRequest,
-  ComplianceWecomForwardResult, ComplianceShareRequest,
+  ComplianceWecomForwardResult, ComplianceSharePersonResult, ComplianceShareRequest,
 } from './types.ts'
 
 export { Config } from './config.ts'
@@ -92,7 +100,10 @@ function stagedFileRef(staged: StagedAttachment, fallbackName: string): FileAtta
 
 const reportRequest = z.object({ reportId: z.uuid().transform(value => value as ComplianceReportId) }).strict()
 const wecomForwardRequest = reportRequest.extend({ userId: z.string(), confirmRepeat: z.boolean().optional() }).strict()
-const shareRequest = reportRequest.extend({ accountId: z.string() }).strict()
+const shareRequest = z.union([
+  reportRequest.extend({ accountId: z.string() }).strict(),
+  reportRequest.extend({ recipients: z.array(z.string().min(1)).min(1).max(100) }).strict(),
+])
 const resumeRequest = reportRequest.extend({
   productId: z.string().min(1).transform(value => value as ComplianceProductId).optional(),
 }).strict()
@@ -249,6 +260,18 @@ export class ProductCompliance extends TypertRemoteService {
   private readonly starts = new Map<string, Promise<ComplianceStarted>>()
   private readonly controls = new Map<ComplianceReportId, Promise<void>>()
   private readonly reconciliations = new Map<ComplianceReportId, Promise<void>>()
+  private shareStaging: ShareStaging | undefined
+  private shareDraining = false
+  private readonly shareWrites = new Map<string, Promise<void>>()
+  /**
+   * Refuse new share writes and notify the parent the first time drain starts.
+   * A chunk or report write that has already started still finishes.
+   */
+  private readonly beginShareDrain = (): void => {
+    if (this.shareDraining) return
+    this.shareDraining = true
+    notifyParentShareDraining()
+  }
 
   /**
    * @param ctx - Host services supplying Agent ownership, jobs, storage, and attachments.
@@ -291,6 +314,17 @@ export class ProductCompliance extends TypertRemoteService {
         }
       }
     }, 'product-compliance: owned tasks, browser, and report storage')
+    this.registerShareRoute()
+    ctx.on('app-boot/before-shutdown', this.beginShareDrain, { global: true })
+    ctx.effect(() => {
+      process.on('SIGTERM', this.beginShareDrain)
+      process.on('SIGINT', this.beginShareDrain)
+      return () => {
+        this.beginShareDrain()
+        process.off('SIGTERM', this.beginShareDrain)
+        process.off('SIGINT', this.beginShareDrain)
+      }
+    }, 'product-compliance: share drain')
   }
 
   /**
@@ -621,8 +655,10 @@ export class ProductCompliance extends TypertRemoteService {
   @Remote('list')
   async list(agent: Agent, _request: {}): Promise<readonly CompliancePublished[]> {
     this.assertAgent(agent)
+    const store = await this.deliveryStore()
     const reports = [...(await this.storage()).table('reports').entries()].map(([, report]) => report)
-      .filter(report => report.owner === agent.session.id).sort((a, b) => b.createdAt - a.createdAt)
+      .filter(report => report.owner === agent.session.id && store.delivery(report.id) === undefined)
+      .sort((a, b) => b.createdAt - a.createdAt)
     return await Promise.all(reports.map(async report => summarizeComplianceReport(await this.ownedReport(agent, report.id))))
   }
 
@@ -703,9 +739,11 @@ export class ProductCompliance extends TypertRemoteService {
   @Remote('forwardOptions')
   async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions> {
     const report = await this.ownedReport(agent, reportRequest.parse(request).reportId)
+    const gatewayUser = gatewayLogin(process.env)
     return loadForwardOptions({
       report, settings: this.settings, store: await this.deliveryStore(), env: process.env,
       fetch, now: Date.now(), directory: this.wecomDirectory,
+      ...(gatewayUser === undefined ? {} : { gatewayUser }),
     })
   }
 
@@ -737,15 +775,20 @@ export class ProductCompliance extends TypertRemoteService {
   }
 
   /**
-   * Grant a configured dsh account permission to open this report after signing in.
+   * Grant a configured dsh account, or ask the gateway to copy this one report to the named logins.
+   * The caller must already own the report. Gateway mode does not write an account grant.
    * @param agent - receiving Agent.
-   * @param request - owned report and configured account id.
-   * @returns after the grant is stored. A repeated grant is unchanged.
+   * @param request - owned report, and either a configured account id or gateway logins.
+   * @returns after the grant is stored, or one result per requested login. Gateway error text is omitted.
    */
   @Remote('shareReport')
-  async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true }> {
+  async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }> {
     const parsed = shareRequest.parse(request)
     const report = await this.ownedReport(agent, parsed.reportId)
+    if ('recipients' in parsed) return await this.shareThroughGateway(report, parsed.recipients)
+    if (gatewayLogin(process.env) !== undefined) {
+      throw forwardFailure(new ComplianceDeliveryError('gateway-rejected', 'Gateway share delivery was refused'))
+    }
     await this.guardDelivery(async () => {
       await grantReportShare({
         report, accountId: parsed.accountId, settings: this.settings, store: await this.deliveryStore(), now: Date.now(),
@@ -763,9 +806,11 @@ export class ProductCompliance extends TypertRemoteService {
   @Remote('sharedReports')
   async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }> {
     this.assertAgent(agent)
+    const gatewayUser = gatewayLogin(process.env)
     const reports = await listGrantedReports({
-      callerAccountId: await this.callerAccountId(), store: await this.deliveryStore(),
-      load: reportId => this.loadStored(reportId),
+      callerAccountId: await this.callerAccountId(),
+      ...(gatewayUser === undefined ? {} : { gatewayUser }),
+      store: await this.deliveryStore(), load: reportId => this.loadStored(reportId),
     })
     return { reports }
   }
@@ -781,9 +826,12 @@ export class ProductCompliance extends TypertRemoteService {
   async sharedReport(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceReport> {
     this.assertAgent(agent)
     const reportId = reportRequest.parse(request).reportId
+    const gatewayUser = gatewayLogin(process.env)
     return await this.guardDelivery(async () => readGrantedReport({
       report: await this.loadStored(reportId),
-      callerSessionId: agent.session.id, callerAccountId: await this.callerAccountId(), store: await this.deliveryStore(),
+      callerSessionId: agent.session.id, callerAccountId: await this.callerAccountId(),
+      ...(gatewayUser === undefined ? {} : { gatewayUser }),
+      store: await this.deliveryStore(),
     }))
   }
 
@@ -976,12 +1024,16 @@ export class ProductCompliance extends TypertRemoteService {
     const domain = await this.delivery()
     const shares = domain.table('shares')
     const sends = domain.table('wecom_sends')
+    const deliveries = domain.table('deliveries')
     return {
       share: key => shares.get(key),
       putShare: (key, value) => shares.put(key, value),
       shares: () => [...shares.entries()].map(([, value]) => value),
       send: key => sends.get(key),
       putSend: (key, value) => sends.put(key, value),
+      delivery: key => deliveries.get(key),
+      putDelivery: (key, value) => deliveries.put(key, value),
+      deliveries: () => [...deliveries.entries()].map(([, value]) => value),
     }
   }
 
@@ -993,6 +1045,20 @@ export class ProductCompliance extends TypertRemoteService {
   private async readableReport(agent: Agent, id: ComplianceReportId): Promise<ComplianceReport> {
     this.assertAgent(agent)
     const stored = await this.loadStored(id)
+    if (stored !== undefined) {
+      const delivered = (await this.deliveryStore()).delivery(stored.id)
+      if (delivered !== undefined) {
+        const gatewayUser = gatewayLogin(process.env)
+        const decision = decideReportAccess({
+          ownerSessionId: stored.owner, callerSessionId: agent.session.id,
+          callerAccountId: await this.callerAccountId(), grants: [],
+          deliveredTo: delivered.recipient,
+          ...(gatewayUser === undefined ? {} : { gatewayUser }),
+        })
+        if (!decision.ok) throw invalid('Report is unavailable in this Session')
+        return stored
+      }
+    }
     if (stored === undefined || stored.owner === agent.session.id) return await this.ownedReport(agent, id)
     const store = await this.deliveryStore()
     const decision = decideReportAccess({
@@ -1044,6 +1110,7 @@ export class ProductCompliance extends TypertRemoteService {
     const storage = await this.storage()
     const report = storage.table('reports').get(id)
     if (report === undefined || report.owner !== agent.session.id) throw invalid('Report is unavailable in this Session')
+    if ((await this.deliveryStore()).delivery(id) !== undefined) throw invalid('Report is unavailable in this Session')
     const current = {
       ...this.executionState(report),
       products: report.products.map(product => ({ ...product, retryable: retryableProduct(product) })),
@@ -1459,6 +1526,107 @@ export class ProductCompliance extends TypertRemoteService {
     this.lifetime.signal.throwIfAborted()
     session.append('productCompliance/report-published', summarizeComplianceReport(report))
     await this.ctx.sessions.flush(session)
+  }
+
+  /** Accept `POST /__share/internal/deliveries` when this composition has a web server. */
+  private registerShareRoute(): void {
+    this.ctx.inject(['webServer'], (scope) => {
+      scope.effect(() => scope.webServer.register({
+        kind: 'exact',
+        path: SHARE_DELIVERIES_PATH,
+        handler: (req, res) => handleShareDelivery(req, res, {
+          env: process.env,
+          log: this.warnShare.bind(this),
+          draining: () => this.shareDraining,
+          signal: this.lifetime.signal,
+          acceptChunk: (chunk, signal) => this.acceptChunk(chunk, signal),
+          accept: (delivery, signal) => this.acceptShare(delivery, signal),
+        }),
+      }), 'product-compliance: share deliveries')
+    })
+  }
+
+  /**
+   * Keep one chunk until the report arrives. The recipient is this home.
+   * @param chunk - parsed file part.
+   * @param signal - caller cancellation. An aborted signal is not stored.
+   * @returns `stored` when the chunk is kept, `unavailable` while this Host is draining and the write has not started, `too_large` when the chunk exceeds a protocol limit, otherwise `rejected`.
+   */
+  private acceptChunk(chunk: ShareChunk, signal: AbortSignal): Promise<'stored' | 'rejected' | 'too_large' | 'unavailable'> {
+    void signal
+    return this.staging().putChunk(chunk)
+  }
+
+  /** Staged chunks beside this home's attachment files. */
+  private staging(): ShareStaging {
+    this.shareStaging ??= new ShareStaging(
+      shareStagingDirectory(this.ctx.attachments), Date.now, () => !this.shareDraining,
+    )
+    return this.shareStaging
+  }
+
+  /**
+   * Copy one gateway report into this home for `DSH_GATEWAY_USER`.
+   * Commits for the same report id run one at a time. This does not append to a Session.
+   * @param delivery - parsed report and sender.
+   * @param signal - caller cancellation. It is checked after validation and before the writes.
+   * @returns whether the copy was stored, repeated, blocked, incomplete, or aborted.
+   */
+  private acceptShare(delivery: AcceptedShare, signal: AbortSignal): Promise<ShareCommitResult> {
+    const previous = this.shareWrites.get(delivery.report.id) ?? Promise.resolve()
+    const chained = chainShareCommit(previous, () => this.commitShare(delivery, signal))
+    this.shareWrites.set(delivery.report.id, chained.settled)
+    return chained.result.finally(() => { releaseShareCommit(this.shareWrites, delivery.report.id, chained.settled) })
+  }
+
+  /** Publish one parsed delivery into this home's attachment store and report tables. */
+  private async commitShare(delivery: AcceptedShare, signal: AbortSignal): Promise<ShareCommitResult> {
+    const reports = (await this.storage()).table('reports')
+    const store = await this.deliveryStore()
+    return commitGatewayShare({
+      delivery, signal, draining: () => this.shareDraining, staging: this.staging(), now: () => Date.now(),
+      saveFile: async (data, name) => this.ctx.attachments.saveFile({ data, name }),
+      getReport: id => reports.get(id),
+      getDelivery: id => store.delivery(id),
+      putReport: report => reports.put(report.id, report),
+      deleteReport: reports.delete.bind(reports),
+      putDelivery: record => store.putDelivery(record.reportId, record),
+    })
+  }
+
+  /**
+   * Ask the gateway to copy this one report. The share token stays in the request header.
+   * @param report - report the caller owns.
+   * @param recipients - selected gateway logins.
+   * @returns one result per requested login, without gateway error text.
+   */
+  private async shareThroughGateway(report: ComplianceReport, recipients: readonly string[]): Promise<{
+    shared: true
+    results: readonly ComplianceSharePersonResult[]
+  }> {
+    const target = gatewayShareTarget(process.env)
+    if (target === undefined) throw forwardFailure(new ComplianceDeliveryError('gateway-rejected', 'Gateway share delivery was refused'))
+    try {
+      const results = await postGatewayReport({
+        report, recipients, target, fetch,
+        readFile: ref => readShareAttachment(this.ctx.attachments, ref, this.lifetime.signal),
+      })
+      return { shared: true, results }
+    } catch (error) {
+      // The gateway response can repeat the request. Keep the token and that body out of the log.
+      void error
+      this.warnShare('Gateway share delivery was refused')
+      const tooLarge = error instanceof GatewayShareError && error.reason === 'too_large'
+      throw forwardFailure(new ComplianceDeliveryError(
+        tooLarge ? 'gateway-too-large' : 'gateway-rejected',
+        tooLarge ? 'The report or attachment is too large' : 'Gateway share delivery was refused',
+      ))
+    }
+  }
+
+  /** @param message - fixed diagnostic. It must not include the share token or a gateway body. */
+  private warnShare(message: string): void {
+    this.ctx.logger('productCompliance').warn(message)
   }
 
   private async releaseBrowser(id: ComplianceReportId): Promise<void> {

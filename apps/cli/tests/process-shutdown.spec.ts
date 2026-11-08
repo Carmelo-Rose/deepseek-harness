@@ -192,6 +192,56 @@ describe('process shutdown', () => {
     expect(exit).not.toHaveBeenCalled()
   })
 
+  it('drains on the first graceful stop and ignores a repeat', async () => {
+    const disposal = deferred()
+    const dispose = vi.fn(() => disposal.promise)
+    const exit = vi.fn()
+    const complete = vi.fn()
+    const shutdown = createProcessShutdown(dispose, exit, complete)
+
+    shutdown.gracefulStop(0)
+    await Promise.resolve()
+    expect(dispose).toHaveBeenCalledOnce()
+    shutdown.gracefulStop(130)
+    expect(exit).not.toHaveBeenCalled()
+
+    disposal.resolve()
+    await shutdown.shutdown(1)
+    expect(exit).toHaveBeenCalledOnce()
+    expect(exit).toHaveBeenCalledWith(0)
+    expect(complete).not.toHaveBeenCalled()
+  })
+
+  it('does not let a graceful stop escalate a signal that already started disposal', async () => {
+    const disposal = deferred()
+    const exit = vi.fn()
+    const shutdown = createProcessShutdown(() => disposal.promise, exit, vi.fn())
+
+    shutdown.interrupt(130)
+    shutdown.gracefulStop(0)
+    expect(exit).not.toHaveBeenCalled()
+
+    disposal.resolve()
+    await shutdown.shutdown(0)
+    expect(exit).toHaveBeenCalledOnce()
+    expect(exit).toHaveBeenCalledWith(130)
+  })
+
+  it('still lets a later signal force exit after a graceful stop', async () => {
+    const disposal = deferred()
+    const exit = vi.fn()
+    const shutdown = createProcessShutdown(() => disposal.promise, exit, vi.fn())
+
+    shutdown.gracefulStop(0)
+    shutdown.interrupt(130)
+    expect(exit).toHaveBeenCalledOnce()
+    expect(exit).toHaveBeenCalledWith(130)
+
+    disposal.resolve()
+    await shutdown.shutdown(0)
+    expect(exit).toHaveBeenCalledOnce()
+  })
+
   it('lets a signal force exit while natural completion drains remaining handles', async () => {
     const exit = vi.fn()
     const complete = vi.fn()

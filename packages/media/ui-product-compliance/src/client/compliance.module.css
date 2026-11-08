@@ -338,6 +338,16 @@
   cursor: pointer;
 }
 .forwardEmpty { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 22px; }
+.forwardResults {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 22px;
+}
 .forwardPeople {
   display: grid;
   gap: 4px;
