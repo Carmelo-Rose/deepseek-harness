@@ -103,7 +103,7 @@ describe('runProfile with an application-owned profile', () => {
     writeFileSync(join(localPackageDir, 'index.cjs'), 'module.exports = "profile"\n')
     vi.stubEnv('DSH_HOME', home)
     vi.stubEnv('DSH_TELEMETRY_DISABLED', '1')
-    vi.spyOn(process, 'on').mockReturnValue(process)
+    const on = vi.spyOn(process, 'on').mockReturnValue(process)
     const oldExitCode = process.exitCode
     const ctx = new Context()
     const plugin = vi.spyOn(ctx, 'plugin')
@@ -184,9 +184,69 @@ describe('runProfile with an application-owned profile', () => {
       }
       expect(dispose).toHaveBeenCalledOnce()
       expect(disposeProxy).toHaveBeenCalledOnce()
+      expect(on.mock.calls.map(call => call[0])).not.toContain('message')
+      expect(on.mock.calls.map(call => call[0])).not.toContain('disconnect')
     } finally {
       await ctx.fiber.dispose()
       process.exitCode = oldExitCode
+    }
+  })
+
+  it('registers parent IPC shutdown only while the switch and channel are both present', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-parent-ipc-'))
+    homes.push(home)
+    mkdirSync(join(home, 'runtime'))
+    writeFileSync(join(home, 'runtime/package.json'), '{"name":"test-runtime","version":"1.0.0"}')
+    writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
+    vi.stubEnv('DSH_HOME', home)
+    const on = vi.spyOn(process, 'on').mockReturnValue(process)
+    const off = vi.spyOn(process, 'off').mockReturnValue(process)
+    const sendDescriptor = Object.getOwnPropertyDescriptor(process, 'send')
+    Object.defineProperty(process, 'send', { configurable: true, writable: true, value: () => true })
+    const ctx = new Context()
+    ctx.provide('loader', { create: vi.fn() })
+    ctx.provide('hmr', {})
+    const failure = new Error('startup failed')
+    vi.mocked(installProxyFromEnvironment).mockResolvedValue(vi.fn().mockResolvedValue(undefined))
+    vi.mocked(boot).mockImplementation(async (_name, _root, _patches, setup) => {
+      await setup?.(ctx)
+      throw failure
+    })
+    const profile: Profile = {
+      skippedBundles: [], name: 'desktop', dir: home, patchPath: join(home, 'cordis.patch.yml'),
+      patches: [], layers: [],
+    }
+    const launch = () => runProfile({
+      environment: createLaunchEnvironmentSnapshot([]), profile: 'desktop', patchFiles: [], args: [],
+      resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
+    })
+    try {
+      vi.stubEnv('DSH_PARENT_IPC_SHUTDOWN', '1')
+      await expect(launch()).rejects.toBe(failure)
+      const messageListener = on.mock.calls.find(call => call[0] === 'message')?.[1]
+      const disconnectListener = on.mock.calls.find(call => call[0] === 'disconnect')?.[1]
+      expect(messageListener).toEqual(expect.any(Function))
+      expect(disconnectListener).toEqual(expect.any(Function))
+      expect(off).toHaveBeenCalledWith('message', messageListener)
+      expect(off).toHaveBeenCalledWith('disconnect', disconnectListener)
+
+      on.mockClear()
+      off.mockClear()
+      Reflect.deleteProperty(process, 'send')
+      await expect(launch()).rejects.toBe(failure)
+      expect(on.mock.calls.map(call => call[0])).not.toContain('message')
+      expect(off).not.toHaveBeenCalled()
+
+      on.mockClear()
+      Object.defineProperty(process, 'send', { configurable: true, writable: true, value: () => true })
+      vi.stubEnv('DSH_PARENT_IPC_SHUTDOWN', '')
+      await expect(launch()).rejects.toBe(failure)
+      expect(on.mock.calls.map(call => call[0])).not.toContain('message')
+      expect(on.mock.calls.map(call => call[0])).not.toContain('disconnect')
+    } finally {
+      if (sendDescriptor === undefined) Reflect.deleteProperty(process, 'send')
+      else Object.defineProperty(process, 'send', sendDescriptor)
+      await ctx.fiber.dispose()
     }
   })
 })

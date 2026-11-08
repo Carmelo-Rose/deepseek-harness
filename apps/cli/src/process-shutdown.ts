@@ -5,12 +5,18 @@ import { inspect } from 'node:util'
 /** Maximum grace allowed for the application tree to dispose before process exit. */
 export const PROCESS_SHUTDOWN_TIMEOUT_MS = 5_000
 
-/** Process-exit controller shared by normal completion and Unix signal handlers. */
+/** Process-exit controller shared by normal completion, Unix signals, and parent IPC. */
 export interface ProcessShutdown {
   /** Start or join graceful disposal before allowing natural completion with `code`. */
   shutdown(code: number): Promise<void>
   /** Start graceful disposal followed by exit, or force exit when shutdown is already running. */
   interrupt(code: number): void
+  /**
+   * Start the same disposal and exit as the first `interrupt(code)`.
+   * A call after disposal has started does not force exit.
+   * @param code - Exit code used when this call is the one that starts disposal.
+   */
+  gracefulStop(code: number): void
 }
 
 /**
@@ -20,7 +26,7 @@ export interface ProcessShutdown {
  * @param complete - Function that records the natural completion code, replaceable by tests.
  * @param timeoutMs - Grace before forced exit, replaceable by tests.
  * @param reportFailure - Synchronously reports a disposal failure before exit.
- * @returns A controller whose normal calls coalesce and whose repeated signal call escalates.
+ * @returns A controller whose normal calls coalesce, whose repeated signal call escalates, and whose graceful stop never escalates.
  */
 export function createProcessShutdown(
   dispose: () => Promise<void>,
@@ -85,6 +91,10 @@ export function createProcessShutdown(
         forceExitOnce(code)
         return
       }
+      void start(code, true)
+    },
+    gracefulStop(code) {
+      if (pending !== undefined) return
       void start(code, true)
     },
   }

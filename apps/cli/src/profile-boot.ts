@@ -37,6 +37,7 @@ import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { installProxyFromEnvironment, rememberLaunchFetch } from '@deepseek-ai/dsh-http-proxy'
 import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { provideCmdline, type AppReady } from '@deepseek-ai/dsh-cmdline'
+import { installParentIpcShutdown } from './parent-ipc-shutdown.ts'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
 
 const NAME = 'dsh'
@@ -283,7 +284,9 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
 
   const app: { current?: Context } = {}
   let disposal: Promise<void> | undefined
+  let releaseParentIpc: () => void = () => {}
   const dispose = (): Promise<void> => disposal ??= (async () => {
+    releaseParentIpc()
     const failures: unknown[] = []
     for (const release of [
       () => app.current === undefined ? undefined : prepareProfileShutdown(app.current),
@@ -306,13 +309,17 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       signalShutdown.abort()
       shutdown.interrupt(code)
     }
-    // Signals own teardown throughout the startup window, not only after boot()
-    // settles: an inserted provider can publish before sibling rows finish mounting.
-    // SIGTERM is a supervisor's ordinary stop request and exits 0 on every
-    // surface — the launcher does not know whether the app considered its work
-    // complete; SIGINT is a user interrupt and reports 130.
+    // Signals and parent IPC own teardown throughout the startup window, not
+    // only after boot() settles: an inserted provider can publish before
+    // sibling rows finish mounting. SIGTERM is a supervisor's ordinary stop
+    // and exits 0; a parent graceful stop uses that same disposal and does not
+    // escalate when repeated. SIGINT is a user interrupt and reports 130.
     process.on('SIGTERM', () => { interrupt(0) })
     process.on('SIGINT', () => { interrupt(130) })
+    releaseParentIpc = installParentIpcShutdown(() => {
+      signalShutdown.abort()
+      shutdown.gracefulStop(0)
+    })
     installFailLoud(NAME, process, async () => {
       await dispose()
     })

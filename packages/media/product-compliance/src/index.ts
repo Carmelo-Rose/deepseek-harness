@@ -27,6 +27,7 @@ import { Config, validateConfig } from './config.ts'
 import { loadLogoStandards } from './logo-standards.ts'
 import { readMasterWorkbook, type MasterWorkbookSnapshot } from './master-workbook.ts'
 import { evaluateMasterProduct } from './master-evaluate.ts'
+import { notifyParentShareDraining } from './parent-ipc.ts'
 import { complianceDomain, complianceQuerySchema, complianceStartSchema } from './schema.ts'
 import { browseComplianceSource, containedDirectory, safeRelativePath, snapshotComplianceSource, ComplianceSourceError } from './sources.ts'
 import { materialCoverage, prepareMaterials, type ComplianceMaterialIO } from './materials.ts'
@@ -262,9 +263,14 @@ export class ProductCompliance extends TypertRemoteService {
   private shareStaging: ShareStaging | undefined
   private shareDraining = false
   private readonly shareWrites = new Map<string, Promise<void>>()
-  /** Refuse new share writes. A chunk or report write that has already started still finishes. */
+  /**
+   * Refuse new share writes and notify the parent the first time drain starts.
+   * A chunk or report write that has already started still finishes.
+   */
   private readonly beginShareDrain = (): void => {
+    if (this.shareDraining) return
     this.shareDraining = true
+    notifyParentShareDraining()
   }
 
   /**
