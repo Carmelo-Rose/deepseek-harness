@@ -501,12 +501,13 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('forwardWecom') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>
 
 /**
- * Grant a configured dsh account permission to open this report after signing in.
+ * Grant a configured dsh account, or ask the gateway to copy this one report to the named logins.
+ * The caller must already own the report. Gateway mode does not write an account grant.
  * @param agent - receiving Agent.
- * @param request - owned report and configured account id.
- * @returns after the grant is stored. A repeated grant is unchanged.
+ * @param request - owned report, and either a configured account id or gateway logins.
+ * @returns after the grant is stored, or one result per requested login. Gateway error text is omitted.
  */
-@Remote('shareReport') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true }>
+@Remote('shareReport') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>
 
 /**
  * List reports granted to the account signed in on this Host.

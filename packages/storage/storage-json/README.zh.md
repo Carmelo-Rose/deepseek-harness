@@ -73,7 +73,7 @@ kind: "package-reference"
 
 - **`single` 以内存为权威状态。** 每次写入都会更改内存单元、序列化其完整状态，并以原子方式替换 `<unit>.json`。批量删除只发布一次。序列化失败会恢复所有受影响的内存值；I/O 结果不确定时必须重新打开，不能继续使用该快照。
 - **`per-record` 以目录为权威状态。** 每次 put 或 delete 都会更改一个 `<unit>/<table>/<key>.json` 文档，`loadAll()` 则重新读取目录树。每份文档都带有单元版本戳与一条记录值。批量删除先把整批文档改名移出可读集合，在 POSIX 上同步目录，然后删除暂存副本。暂存或同步失败时会恢复文档，并同步恢复后的目录；恢复或同步失败时该 unit 以 `unknown-state` 拒绝，之后除 `close()` 外对它的所有操作都会拒绝。
-- **每次调用都持久发布。** 写入过程使用临时文件、fsync、原子 `rename()` 替换，并在 POSIX 上 fsync 父目录。领域层写入链负责安排跨调用的顺序。
+- **每次调用都持久发布。** 写入过程使用临时文件、fsync、原子 `rename()` 替换，并在 POSIX 上 fsync 父目录。在 Windows 上，`rename` 因 `EACCES`、`EBUSY` 或 `EPERM` 失败时，会在大约一秒内重试同一个已经 fsync 的临时文件，然后抛出第一次的错误。失败后删除临时文件不能替换这个错误。其他平台只 `rename` 一次。领域层写入链负责安排跨调用的顺序。
 
 ### 文件格式
 
@@ -97,7 +97,7 @@ kind: "package-reference"
 | [`src/single-unit.ts`](src/single-unit.ts) | 一个 `single` 单元：权威内存、写入原语与发布回滚 |
 | [`src/per-record-unit.ts`](src/per-record-unit.ts) | 一个 `per-record` 单元：目录树读取、路径安全记录与单文档写入 |
 | [`src/format.ts`](src/format.ts) | 带版本校验的整单元与记录序列化 |
-| [`src/atomic.ts`](src/atomic.ts) | 原子文件替换：临时文件写入、fsync、rename、目录 fsync |
+| [`src/atomic.ts`](src/atomic.ts) | 原子文件替换：临时文件写入、fsync、带有界 Windows 重试的 rename、目录 fsync |
 
 </details>
 

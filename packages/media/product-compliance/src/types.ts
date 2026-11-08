@@ -331,6 +331,13 @@ export interface ComplianceForwardOptions {
   readonly wecomBlock?: 'forbidden' | 'untrusted-ip' | 'network' | 'unavailable'
   readonly wecom: readonly ComplianceWecomRecipientView[]
   readonly share: readonly ComplianceShareRecipientView[]
+  /**
+   * True when this Host was launched with `DSH_GATEWAY_USER`.
+   * The workbench list then comes from the gateway directory. The share token is not included.
+   */
+  readonly gateway?: true
+  /** Gateway login for this Host, including the operator. Absent outside a gateway launch. */
+  readonly gatewayUser?: string
 }
 /** Send one owned report to one configured WeCom UserID. */
 export interface ComplianceWecomForwardRequest extends ComplianceReportRequest {
@@ -346,8 +353,24 @@ export interface ComplianceWecomForwardResult {
   /** Present only when the server simulated the send and did not call WeCom. */
   readonly demo?: true
 }
-/** Grant this report to one configured dsh account. */
-export interface ComplianceShareRequest extends ComplianceReportRequest { readonly accountId: string }
+/** Grant this report to one configured dsh account, or ask the gateway to copy it to the named logins. */
+export type ComplianceShareRequest = ComplianceReportRequest & (
+  | { readonly accountId: string }
+  | { readonly recipients: readonly string[] }
+)
+/**
+ * Failure reason returned by the gateway for one login.
+ * Unknown values are stored as `internal` and are not the gateway's original text.
+ */
+export type ShareFailureReason =
+  | 'unknown_user' | 'self' | 'recipient_unavailable' | 'rejected' | 'too_large' | 'incomplete' | 'internal'
+/** One gateway login after a workbench send. Gateway error text is not included. */
+export interface ComplianceSharePersonResult {
+  readonly name: string
+  readonly ok: boolean
+  /** Present when `ok` is false. Absent when the login received the report. */
+  readonly reason?: ShareFailureReason
+}
 /** A report the signed-in account may open. */
 export interface ComplianceSharedListing {
   readonly reportId: ComplianceReportId
@@ -378,6 +401,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'product-compliance/forward': {
       readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
         | 'rate-limited' | 'wecom-rejected' | 'in-progress' | 'not-shared' | 'sign-in-required' | 'unknown-account'
+        | 'gateway-rejected' | 'gateway-too-large'
       readonly wecomCode?: number
       readonly wecomError?: string
     }

@@ -11,6 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from '@deepseek-ai/dsh-storage'
 import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '@deepseek-ai/dsh-storage'
+import { runFsStep } from './atomic.ts'
 import { openSingleUnit } from './single-unit.ts'
 import { openPerRecordUnit } from './per-record-unit.ts'
 
@@ -62,7 +63,7 @@ export class JsonStorageBackend implements StorageBackend {
   }
 
   private async openUnit(descriptor: KvUnitDescriptor): Promise<KvUnit> {
-    await mkdir(this.root, { recursive: true, mode: 0o700 })
+    await runFsStep('mkdir', () => mkdir(this.root, { recursive: true, mode: 0o700 }))
     // The two layouts differ in medium shape only; each opener owns its own
     // path convention under the shared root.
     const onClose = () => this.open.delete(descriptor.name)

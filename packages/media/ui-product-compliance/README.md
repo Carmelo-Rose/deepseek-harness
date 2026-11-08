@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Start product inspection from the composer with links, copy, screenshots, images, files, ZIPs, or a selected or dropped folder. **View results** shows what needs changing or confirmation; expand a finding for its evidence and suggested action, or retry unfinished checks. **Forward** lists product names and the report's WeCom or workbench recipients, with per-channel search and a scrolling list; it starts unchecked and sends only that channel's checked people; an unreadable visible department disables Send, and test mode is labeled and simulated. A shared or received report opens the same overview and evidence. Viewing, exporting, and forwarding never restart inspection.
+Inspect composer links, copy, screenshots, images, files, ZIPs, or a selected or dropped folder. **View results** shows changes or confirmation and expands evidence, suggested action, or unfinished retries. **Forward** lists product names and WeCom or workbench recipients in a per-channel scrolling search, starts unchecked, and sends only its checks. An unreadable department or failed gateway directory disables Send; test mode is labeled and simulated. A gateway login is omitted. Localized reasons include an oversized report or attachment and hide gateway error text. Shared, received, and gateway-login reports open the same overview and evidence. Viewing, exporting, and forwarding never restart inspection.
 
 ## Table of Contents
 
