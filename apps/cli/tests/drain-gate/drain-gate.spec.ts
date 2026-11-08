@@ -23,6 +23,9 @@ import { PROCESS_SHUTDOWN_TIMEOUT_MS } from '../../src/process-shutdown.ts'
 import {
   DRAIN_GATE_LISTENING_PREFIX, DRAIN_GATE_READY_LINE, DRAIN_GATE_RELEASE_LINE, DRAIN_GATE_SHUTDOWN_BUDGET_MS,
 } from './hold.ts'
+import {
+  acceptanceStop, deliverAcceptanceStop, refuseWindowsProcessStop, runDrainGateParent, WINDOWS_REFUSED_STOPS,
+} from './parent-driver.ts'
 
 const laneTimeout = coverageTestTimeoutOptions(process.env[COVERAGE_TEST_TIMEOUT_ENV]).testTimeout ?? 0
 const testTimeout = Math.max(120_000, laneTimeout)
@@ -60,6 +63,58 @@ it('keeps the drain gate out of the official launcher inputs', () => {
   expect(files.bin).toEqual({ dsh: 'lib/bin.js' })
 })
 
+it('uses parent IPC for an injected win32 stop and refuses process termination', () => {
+  const sent: unknown[] = []
+  deliverAcceptanceStop({
+    send(message) {
+      sent.push(message)
+      return true
+    },
+  }, 'win32')
+  expect(sent).toEqual([{ type: 'dsh-graceful-stop' }])
+  expect(acceptanceStop('win32')).toEqual({ kind: 'parent-ipc', message: { type: 'dsh-graceful-stop' } })
+  expect(acceptanceStop('linux')).toEqual(acceptanceStop('win32'))
+  for (const action of WINDOWS_REFUSED_STOPS) {
+    expect(() => {
+      refuseWindowsProcessStop('win32', action)
+    }).toThrow(/win32/)
+  }
+  expect(() => {
+    refuseWindowsProcessStop('linux', 'SIGTERM')
+  }).not.toThrow()
+  const driver = readFileSync(join(cliRoot, 'tests/drain-gate/parent-driver.ts'), 'utf8')
+  expect(driver).not.toContain("kill('SIGTERM'")
+  expect(driver).not.toContain("kill('SIGINT'")
+  expect(driver.match(/kill\('SIGKILL'\)/g)).toEqual(["kill('SIGKILL')"])
+})
+
+it('stops through parent IPC and stores none of the probe ids', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-drain-gate-ipc-'))
+  try {
+    const result = await runDrainGateParent({ root, token, user: 'alice', platform: 'win32', probeCount: 3 })
+    expect(result.ready).toEqual(result.listening)
+    expect(result.controlStatus).toBe(200)
+    expect(result.controlBody).toEqual({ ok: true })
+    expect(result.probes).toHaveLength(3)
+    expect(new Set(result.probeIds).size).toBe(3)
+    expect(result.probeIds).not.toContain(result.controlId)
+    for (const probe of result.probes) {
+      expect(probe.status).toBe(503)
+      expect(probe.body).toEqual({ error: 'recipient_unavailable', reason: 'recipient_unavailable' })
+      expect(result.reportKeys).not.toContain(probe.id)
+      expect(result.deliveryKeys).not.toContain(probe.id)
+    }
+    expect(result.reportKeys).toContain(result.controlId)
+    expect(result.deliveryKeys).toContain(result.controlId)
+    expect(result.exitCode).toBe(0)
+    expect(result.signal).toBeNull()
+    expect(result.residue).toEqual([])
+    expect(result.logs).not.toContain(token)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 it('refuses unique report shares while draining and stores none of them', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-drain-gate-'))
   const stdout: Buffer[] = []
@@ -85,6 +140,8 @@ it('refuses unique report shares while draining and stores none of them', async 
     expect(stored.status, JSON.stringify(stored.body)).toBe(200)
     expect(stored.body).toEqual({ ok: true })
     const stopped = waitForGate(hosted, stdout, DRAIN_GATE_READY_LINE, logs)
+    // POSIX-only coverage. Windows process.kill(pid, 'SIGTERM') terminates the process.
+    // The acceptance path is parent-driver.ts.
     const signaled = hosted.kill('SIGTERM')
     expect(signaled).toBe(true)
     const ready = await stopped

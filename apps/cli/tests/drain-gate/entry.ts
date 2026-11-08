@@ -34,7 +34,7 @@ try {
   if (port === undefined) throw new Error('share route did not listen')
   listening.port = port
   writeListening(port)
-  // The open port keeps this process up until one SIGTERM enters the hold.
+  // The open port keeps this process up until parent IPC graceful stop, or one POSIX SIGTERM, enters the hold.
   await new Promise<void>(() => {})
 } catch (error: unknown) {
   const detail = error instanceof Error ? error.stack ?? error.message : 'drain gate failed'
