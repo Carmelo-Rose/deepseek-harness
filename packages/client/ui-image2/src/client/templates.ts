@@ -40,37 +40,17 @@ export type Image2EdgeMode = Image2EdgeStyle
 /** Edge choices in the order the chip's edge menu presents them. */
 export const IMAGE2_EDGE_MODES: readonly Image2EdgeMode[] = IMAGE2_EDGE_STYLES
 
-/** Viral-hero tweak sizes the chip offers. There is no third size that changes the person or the place. */
-export const IMAGE2_VIRAL_DEGREES = ['tight', 'mid'] as const
-
-/** One viral-hero tweak size. `tight` is 偏紧; `mid` is 中间. */
-export type Image2ViralDegree = (typeof IMAGE2_VIRAL_DEGREES)[number]
-
-const VIRAL_HERO_KEEP = '上传的这张图是要裂变的源图。不管它是用户自己的图还是外面的图，都只按这一张处理。它可能是带人物和场景的爆款商品图，商品只是其中一部分，例如一个人在海边戴着墨镜，或一个人在咖啡厅戴着帽子喝咖啡。帽子可以是棒球帽，也可以是带毛球的针织帽，都还戴在头上，不要理解成必须是棒球帽。它也可能是没有人物和场景的白底或静物单品。白底单品只是源图的一种。必须保住：构图骨架；同一张脸，人还是这个人，不要换成另一个模特，也不要把人从画面里拿掉；同一场景，不把海边换成咖啡馆；产品关系，墨镜还戴在脸上，帽子还戴在头上，不要把产品扣成白底单品；氛围，生活场景不要收成目录棚拍，目录或白底也不要硬编成另一套生活故事。商品的品类、结构、颜色、材质、logo和关键识别点保持可识别。'
-
-const VIRAL_HERO_FAIL = '翻拍算不合格：和源图几乎一样，看不出有意变化，或像原图重绘、换滤镜、轻微裁切；白底帽子几乎原图重印属于翻拍。改掉爆款逻辑也算不合格：换人、拿掉人、换场；把生活场景收成只剩商品；把白底单品编成一套新的生活大片；换掉产品；改变产品和人的关系。白底或静物单品无论选方案1还是方案2，都只轻微改角度或光影，这一处角度或光影变化就够，不靠新编人物或生活场景来避免翻拍；没有人物和场景时，不要用改背景氛围去制造变化。一次发送若要求多张，每张都保住同一张脸、同一场景和同一件商品，并让所选方案允许的调整彼此不同，且都不是原图的翻版。不要输出拼图、对比图、说明文字或第二件商品。'
-
-const VIRAL_SCHEME1_STILL = '分支甲，源图没有人物、也没有场景：输出也必须仍是单品静物。这是硬性要求。唯一允许的变化是轻微改角度或光影。输出不得出现任何新增人物、身体部位、手势、背包或包袋，也不得出现户外或生活场景，包括蓝天、树、建筑、街道、海滩。不要用改背景氛围去制造变化。这一分支没有别的允许项。'
-
-const VIRAL_SCHEME1_PERSON = '分支乙，源图里已经能看见人物，并且已经有场景：才可以在同一张画面里改很小的细节，例如发型、表情、细小纹理。不把衣服颜色、小道具当成这一档的例行改动。仍是同一张脸、同一场景，帽子还戴在头上。'
-
-/** Scheme 2 still-life branch: angle or light only, with the beach staging named as a failure. */
-const VIRAL_SCHEME2_STILL = '若源图没有人物和场景，只轻微改角度或光影，不新编人物，也不新编生活场景；没有人物和场景时，不要用改背景氛围去制造变化。白底黑帽不要编成女子戴帽的海滩图，不要新增人物、墨镜、海滩、棕榈树或其它生活场景。'
-
-const VIRAL_SCHEME2_PERSON = '源图里已经有人物和场景时，先锁住取景：相机距离和画面裁切保持与源图一致。禁止靠裁近、放大或重新构图来制造差异，也禁止把改成 1:1 当成主要变化。默认内容变换是把衣服换成一个明显不同的色相，不是同一颜色的更浅或更深。发型、小道具、表情或小幅度姿态若已经真正改过，可以不改衣服颜色；若这四项都没有改，衣服色相必须改变。不指定具体色相，也不要求每张都改成同一种发型。光可以改方向或质感，例如侧光、逆光、偏暖或偏冷，那不是把整张图调亮或调暗，而且光单独变化不能满足这一条。仍是同一张脸、同一场景，咖啡厅不要换成海边或户外。帽子还戴在头上，产品留在原位置。姿态只能小改，不能换成另一套动作或另一套构图。不换模特，不换场。'
+const VIRAL_HERO_PROMPT = '上传的这张图是要裂变的爆款主图。不管它是用户自己的图还是外面的图，都只按这一张处理。它可能是带人物和场景的商品图，商品只是其中一部分，例如一个人在海边戴着墨镜，或一个人在咖啡厅戴着帽子。帽子可以是棒球帽，也可以是带毛球的针织帽，都还戴在头上，不要理解成必须是棒球帽。它也可能是没有人物的产品主图，包括白底、静物，或背景里带书本、玩具等道具。目标是看起来像这张主图的另一次拍摄，但不是原图。必须保住：商品的品类、结构、颜色、材质、logo和关键识别点；商品和人的关系，帽子还戴在头上，墨镜还戴在脸上，商品衣服还穿在对应位置；画面类型，有人的生活主图仍然是有人的生活主图，纯产品主图仍然是纯产品主图。取景可以接近原图，但不得靠重绘、换滤镜或裁切来交差。有人物时，随机换模特、发型、场景背景和衣服，一次至少换其中三项。换成另一个模特，是另一张脸。发型要明显不同。场景背景换成另一个地方。若商品不是衣服，衣服换成明显不同的一套。若商品就是这件衣服，这件商品衣服的版型、颜色、图案、材质和logo保持不变，只换不是这件商品的其他衣物，例如卖上衣时可以换裤子和鞋。姿态可以小改，不要换成另一套动作，也不要把人从画面里拿掉。没有人物时，不要新增人物、身体或手。换掉背景，并换掉画面里已经有的道具，例如书、玩具、摆件。没有道具的纯产品主图，只换背景和陈列表面，例如台面、底色或简单布景，仍然是产品主图，不要编成人物生活场景。一次发送若要求多张，每张各自随机组合上面允许的变化，彼此不要像同一张，也都不是原图的翻版。不要输出拼图、对比图、说明文字或第二件商品。翻拍算不合格：和源图几乎一样，看不出有意变化。改掉商品、拿掉人、给纯产品图加人，也不合格。'
 
 /**
- * Prompt for one viral-hero tweak size.
- * Keep rules come first. Each scheme then gives two exclusive branches, so still-life
- * wording and person-detail wording are not one allow list.
- * @param degree - `tight` is 方案1（偏紧）; `mid` is 方案2（中间）.
- * @returns the compiled single-image prompt.
+ * Prompt for one viral-hero fission.
+ * A person shot swaps model, hair, scene, and clothes, and leaves a product garment unchanged.
+ * A shot with no person swaps the background and the props already in frame.
+ * Every output slot receives this same prompt.
+ * @returns the compiled prompt.
  */
-export function viralHeroPrompt(degree: Image2ViralDegree): string {
-  const allow = degree === 'tight'
-    ? `当前选择是方案1（偏紧）。两条分支互斥，只执行源图实际符合的那一条，另一条的允许词全部作废。${VIRAL_SCHEME1_STILL}${VIRAL_SCHEME1_PERSON}`
-    : `当前选择是方案2（中间）。${VIRAL_SCHEME2_STILL}${VIRAL_SCHEME2_PERSON}`
-  return `${VIRAL_HERO_KEEP}${allow}${VIRAL_HERO_FAIL}`
+export function viralHeroPrompt(): string {
+  return VIRAL_HERO_PROMPT
 }
 
 /** Structured dual-slot mode compiled only in the UI. */
@@ -178,7 +158,8 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-viral-hero.title',
     descriptionKey: 'template.tpl-viral-hero.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-viral-hero'],
-    prompt: viralHeroPrompt('tight'),
+    prompt: viralHeroPrompt(),
+    aspectRatio: '1:1',
     minImages: 1,
   },
   {

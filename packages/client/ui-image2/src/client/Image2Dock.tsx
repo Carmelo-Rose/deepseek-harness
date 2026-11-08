@@ -16,7 +16,7 @@ import {
 import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
 import type { createImage2Store } from './stores.ts'
 import { image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
-import { applyImage2Template, viralHeroPrompt } from './templates.ts'
+import { applyImage2Template } from './templates.ts'
 import css from './Image2Dock.module.css'
 
 /** Injected Host/conversation verbs for the Image2 dock, template track, and history. */
@@ -78,7 +78,6 @@ export function Image2Dock({
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
   const active = useToolFocus(focused => focused === IMAGE2_TOOL_ID)
   const templateId = useStore(s => s.templateId)
-  const viralDegree = useStore(s => s.viralDegree)
   const historyOpen = useStore(s => s.historyOpen)
   const templatesOpen = useStore(s => s.templatesOpen)
   const generated = useStore(s => s.generated)
@@ -176,11 +175,9 @@ export function Image2Dock({
       setAspectRatio: actions.setAspectRatio,
       setModel: actions.setModel,
       setVariants: actions.setVariants,
-      setDraft: (prompt: string) => {
-        inputActions?.setDraft(card.id === 'tpl-viral-hero' ? viralHeroPrompt(viralDegree) : prompt)
-      },
+      setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
     })
-  }, [actions, inputActions, viralDegree])
+  }, [actions, inputActions])
 
   if (!active) return null
 
