@@ -575,7 +575,10 @@ describe('Image2Chip', () => {
     // Model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', 'GPT Image 2.6', 'Nano Banana 2.1', '同时出参考 · +5'])
+      .toEqual([
+        'GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', 'GPT Image 2.6',
+        'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'Nano Banana 2.1', '同时出参考 · +5',
+      ])
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))

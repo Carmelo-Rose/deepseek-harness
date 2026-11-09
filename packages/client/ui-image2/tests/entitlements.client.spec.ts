@@ -145,6 +145,20 @@ describe('clamping a stored selection', () => {
     expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, withoutOneK)).toBe(false)
   })
 
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'runs %s at the first size the account permits, since it offers 1K, 2K and 4K',
+    (model) => {
+      const onlyLarge = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': ['2K', '4K'] })
+      expect(image2FallbackSelection(onlyLarge)).toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, model, onlyLarge))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      const none = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': [] })
+      expect(image2FallbackSelection(none)).toBeUndefined()
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '1K' }, onlyLarge)).toBe(false)
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '4K' }, onlyLarge)).toBe(true)
+    },
+  )
+
   it('falls back to an HD route when the permitted model takes no standard one', () => {
     const entitlements = image2EntitlementsOf({
       'image2.model': ['gpt-image-2.5-sunburst'],

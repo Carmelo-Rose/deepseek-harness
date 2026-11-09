@@ -16,16 +16,21 @@ import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EF
  * Label for one quality tier. HD 1K is GPT Image 2.6's only size; the control
  * and history badge call that tier standard. The stored selection stays
  * `{ quality: 'hd', size: '1K' }`, which is what the vendor request sends.
- * HD 2K and 4K keep the high-definition label.
+ * HD 2K and 4K keep the high-definition label, and so does 1K on the GPT Image
+ * 2.6 Flare and Sunburst routes, where it is one HD size among three.
  * @param tier - `standard`, or an HD size.
  * @param t - the `image2` dictionary.
+ * @param model - the model the tier belongs to.
  * @returns the localized tier label.
  */
 export function image2QualityTierLabel(
   tier: 'standard' | Image2HdSize,
   t: TranslateNS<'image2'>,
+  model: Image2ModelChoice,
 ): string {
-  return tier === 'standard' || tier === '1K' ? t('quality.standard') : t('quality.hd', { size: tier })
+  return tier === 'standard' || (tier === '1K' && model === 'gpt-image-2.6')
+    ? t('quality.standard')
+    : t('quality.hd', { size: tier })
 }
 
 /**
@@ -37,7 +42,7 @@ export function image2QualityTierLabel(
  * @returns the localized label.
  */
 export function image2ModelLabel(selection: Image2ModelSelection, t: TranslateNS<'image2'>): string {
-  const quality = image2QualityTierLabel(selection.quality === 'standard' ? 'standard' : selection.size, t)
+  const quality = image2QualityTierLabel(selection.quality === 'standard' ? 'standard' : selection.size, t, selection.model)
   return t('tile.modelBadge', { model: t(`model.${selection.model}`), quality })
 }
 

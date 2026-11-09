@@ -397,7 +397,12 @@ export function Image2Chip({
           compact
           listClassName={css.modelMenu}
           selectedIds={[
-            ...(model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]),
+            ...(model.effort !== undefined
+              ? [model.model, `${model.model}:${model.effort}`]
+              // No stored effort is `auto` for a route whose flyout lists it.
+              : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
+                ? [model.model, `${model.model}:auto`]
+                : [model.model]),
             ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
             ...selectedReferences.map(choice => `${REFERENCE_MODEL_PREFIX}${choice}`),
           ]}
@@ -487,7 +492,7 @@ export function Image2Chip({
       <QuickMenu
         open={open === 'quality'}
         label={t('control.quality')}
-        value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t)}
+        value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
         icon={<IconFullscreenOutlineRegular />}
         selectedId={model.quality === 'standard' ? 'standard' : model.size}
         items={[
@@ -496,7 +501,7 @@ export function Image2Chip({
             : []),
           ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
             .filter(size => entitlements.hdSizes.includes(size))
-            .map(size => ({ id: size, label: image2QualityTierLabel(size, t) })),
+            .map(size => ({ id: size, label: image2QualityTierLabel(size, t, model.model) })),
         ]}
         onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
         onSelect={(id) => {

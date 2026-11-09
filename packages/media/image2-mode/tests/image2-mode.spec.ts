@@ -20,7 +20,9 @@ import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
-import { image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices } from '../src/types.ts'
+import {
+  IMAGE2_EFFORT_MODELS, IMAGE2_MODEL_EFFORT_TIERS, image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices,
+} from '../src/types.ts'
 import Image2ModeService, {
   image2OpenJobsProjection, image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
@@ -172,7 +174,7 @@ describe('Image2ModeService', () => {
       .toEqual(['nano-banana-2.1'])
   })
 
-  it('offers GPT Image 2.6 as a reference for every other primary and omits it for itself', () => {
+  it('offers GPT Image 2.6 as a reference for other model families and omits it for the GPT Image 2.6 family', () => {
     expect(image2ReferenceChoices('gpt-image-2')).toContain('gpt-image-2.6')
     expect(image2ReferenceChoices('gpt-image-2.5')).toContain('gpt-image-2.6')
     expect(image2ReferenceChoices('gpt-image-2.5-sunburst')).toContain('gpt-image-2.6')
@@ -181,8 +183,11 @@ describe('Image2ModeService', () => {
     expect(image2ReferenceChoices('gpt-image-2.6')).not.toContain('gpt-image-2.5-sunburst')
   })
 
-  it('keeps GPT Image 2.5 as a reference for a GPT Image 2.6 primary', () => {
+  it('keeps GPT Image 2.5 as a reference for the GPT Image 2.6 family and omits GPT Image 2.6', () => {
     expect(image2ReferenceChoices('gpt-image-2.6')).toContain('gpt-image-2.5')
+    for (const primary of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const) {
+      expect(image2ReferenceChoices(primary)).toEqual(image2ReferenceChoices('gpt-image-2.6'))
+    }
   })
 
   it('publishes the Gateway namespace and Remote method names', () => {
@@ -1262,6 +1267,12 @@ describe('Image2 model routing', () => {
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K', undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K', undefined],
     [{ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, 'gpt-image-2.6', '1K', undefined],
+    [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' }, 'gpt-image-2.6-flare', '1K', undefined],
+    [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' }, 'gpt-image-2.6-flare', '2K', undefined],
+    [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K' }, 'gpt-image-2.6-flare', '4K', undefined],
+    [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '1K' }, 'gpt-image-2.6-sunburst', '1K', undefined],
+    [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.6-sunburst', '2K', undefined],
+    [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.6-sunburst', '4K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '2K' }, 'nano-banana-2.1', '2K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '4K' }, 'nano-banana-2.1', '4K', undefined],
   ] as const
@@ -1283,6 +1294,10 @@ describe('Image2 model routing', () => {
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '2K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '4K' })).toBe(false)
+    for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst']) {
+      expect(isImage2ModelSelection({ model, quality: 'standard' })).toBe(false)
+      expect(isImage2ModelSelection({ model, quality: 'hd', size: '3K' })).toBe(false)
+    }
     expect(isImage2ModelSelection({ model: 'nano-banana-2.1', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'standard' })).toBe(false)
@@ -1306,6 +1321,79 @@ describe('Image2 model routing', () => {
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', background: 'transparent' })).toBe(true)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'standard', effort: 'ultra' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'standard', background: 'blur' })).toBe(false)
+  })
+
+  it('resolves effort on the GPT Image 2.6 Flare and Sunburst routes, where auto sends nothing', () => {
+    for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const) {
+      expect(resolveImage2Model({ model, quality: 'hd', size: '1K', effort: 'auto' }))
+        .toEqual({ model, imageSize: '1K' })
+      expect(resolveImage2Model({ model, quality: 'hd', size: '2K', effort: 'high' }))
+        .toEqual({ model, imageSize: '2K', quality: 'high' })
+      expect(IMAGE2_MODEL_EFFORT_TIERS[model]).toEqual(['auto', 'low', 'medium', 'high'])
+      expect(IMAGE2_EFFORT_MODELS).toContain(model)
+    }
+  })
+
+  it.each([
+    ['gpt-image-2.6-flare', '1K', '720x1280'],
+    ['gpt-image-2.6-flare', '2K', '1152x2048'],
+    ['gpt-image-2.6-sunburst', '1K', '720x1280'],
+    ['gpt-image-2.6-sunburst', '4K', '2160x3840'],
+  ] as const)('sends %s at %s as pixel dimensions and stores it in modelV5', async (model, size, pixels) => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId(`image2-${model}-${size}`))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      model: { model, quality: 'hd', size, effort: 'medium' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(bodies[0]).toMatchObject({ model, aspectRatio: pixels, quality: 'medium' })
+    expect(bodies[0]).not.toHaveProperty('imageSize')
+    expect(bodies[0]).not.toHaveProperty('outputFormat')
+    expect(result.value.snapshot).toMatchObject({ model, imageSize: size })
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type === 'image2/job-start' ? start.data.modelV5 : undefined)
+      .toEqual({ model, quality: 'hd', size, effort: 'medium' })
+    for (const field of ['model', 'modelV2', 'modelV3', 'modelV4'] as const) {
+      expect(start?.type === 'image2/job-start' ? start.data[field] : undefined).toBeUndefined()
+    }
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.model).toEqual({ model, quality: 'hd', size, effort: 'medium' })
+  })
+
+  it('round-trips a modelV5 selection at the job and slot level without touching older fields', () => {
+    const selection = { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K', effort: 'low' } as const
+    const retried = { model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' } as const
+    const data = image2JobEventDataOf({
+      jobId: '00000000-0000-4000-8000-0000000000a5' as Image2JobId,
+      prompt: 'v5',
+      aspectRatio: '1:1',
+      variants: 2,
+      model: selection,
+      snapshot: {
+        slots: [
+          { index: 0, status: 'succeeded', attempt: 1 },
+          { index: 1, status: 'succeeded', attempt: 2, model: retried },
+        ],
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.6-sunburst', imageSize: '2K',
+      },
+    })
+    expect(data.modelV5).toEqual(selection)
+    expect(data.model).toBeUndefined()
+    expect(data.snapshot.slots[1]?.modelV5).toEqual(retried)
+    expect(data.snapshot.slots[0]?.modelV5).toBeUndefined()
+    const value = image2JobEventValueOf(data)
+    expect(value.model).toEqual(selection)
+    expect(value.snapshot.slots[1]?.model).toEqual(retried)
   })
 
   it('records a 2K HD run on the snapshot and encodes it as pixel dimensions on the body', async () => {
