@@ -2,8 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ComplianceOverview } from '../src/overview.ts'
 import {
-  WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV, WECOM_DIRECTORY_FAILURE_TTL_MS, WECOM_DIRECTORY_TTL_MS,
-  explainWeComFailure, readWeComCredentials, readWecomDirectory, repeatDecision, resolveWecomRecipients,
+  WECOM_DIRECTORY_FAILURE_TTL_MS, WECOM_DIRECTORY_TTL_MS,
+  explainWeComFailure, readWeComCredentials, readWecomDirectory, repeatDecision,
   sendWecomOverview, wecomOverviewText, WeComSendError, type WecomDirectoryCache,
 } from '../src/wecom.ts'
 
@@ -28,12 +28,10 @@ function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
 
+const displayName = '何盈快'
+
 describe('WeCom recipient configuration', () => {
-  it('keeps 何盈快 as a label and reads the UserID only from the environment', () => {
-    expect(resolveWecomRecipients([], { [WECOM_DEFAULT_USER_ENV]: '  member-a  ' })).toEqual([{ label: WECOM_DEFAULT_LABEL, userId: 'member-a' }])
-    expect(resolveWecomRecipients([{ label: WECOM_DEFAULT_LABEL, userId: '' }], { [WECOM_DEFAULT_USER_ENV]: 'member-a' }))
-      .toEqual([{ label: WECOM_DEFAULT_LABEL, userId: '' }])
-    expect(resolveWecomRecipients([], {})).toEqual([{ label: WECOM_DEFAULT_LABEL, userId: '' }])
+  it('reads credentials without treating a display name as a UserID', () => {
     expect(readWeComCredentials(names, { CORP_ENV: ` ${corp} `, SECRET_ENV: secret })).toEqual({ corpId: corp, secret })
     expect(readWeComCredentials(names, { CORP_ENV: corp })).toBeUndefined()
     expect(readWeComCredentials(names, { SECRET_ENV: '  ' })).toBeUndefined()
@@ -44,10 +42,10 @@ describe('WeCom recipient configuration', () => {
 
   it('rejects a blank id and a display name before any request', async () => {
     const fetchImpl = vi.fn<typeof fetch>()
-    const input = { agentId: 1000009, corpId: corp, secret, label: WECOM_DEFAULT_LABEL, png: new Uint8Array([1]),
+    const input = { agentId: 1000009, corpId: corp, secret, label: displayName, png: new Uint8Array([1]),
       excel: new Uint8Array([2]), excelName: 'report.xlsx', text: '概览', recentSends: [], now: 1_000, fetch: fetchImpl }
     await expect(sendWecomOverview({ ...input, userId: '  ' })).rejects.toMatchObject({ reason: 'missing-userid' })
-    await expect(sendWecomOverview({ ...input, userId: WECOM_DEFAULT_LABEL })).rejects.toMatchObject({ reason: 'display-name' })
+    await expect(sendWecomOverview({ ...input, userId: displayName })).rejects.toMatchObject({ reason: 'display-name' })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
@@ -75,7 +73,7 @@ describe('WeCom message send', () => {
       return json({ errcode: 0, errmsg: 'ok', invaliduser: '' })
     }
     const sent = await sendWecomOverview({
-      agentId: 1000009, corpId: corp, secret, userId: 'member-a', label: WECOM_DEFAULT_LABEL, png: new Uint8Array([1, 2]),
+      agentId: 1000009, corpId: corp, secret, userId: 'member-a', label: displayName, png: new Uint8Array([1, 2]),
       excel: new Uint8Array([3]), excelName: '商品违禁检测.xlsx', text: wecomOverviewText(overview()), recentSends: [1], now: 70_000, fetch: fetchImpl,
     })
     expect(sent.messages.map(message => message.msgtype)).toEqual(['image', 'text', 'file'])
@@ -84,7 +82,7 @@ describe('WeCom message send', () => {
     const payloads = calls.flatMap(call => call.body ?? [])
     expect(payloads.join('\n')).not.toContain(corp)
     expect(payloads.join('\n')).not.toContain(secret)
-    expect(payloads.join('\n')).not.toContain(WECOM_DEFAULT_LABEL)
+    expect(payloads.join('\n')).not.toContain(displayName)
     expect(calls.map(call => call.url).some(url => url.includes('type=image'))).toBe(true)
     expect(calls.map(call => call.url).some(url => url.includes('type=file'))).toBe(true)
     expect(calls[0]?.url).toContain('/cgi-bin/gettoken')
@@ -177,6 +175,8 @@ describe('WeCom visible department', () => {
           errcode: 0,
           userlist: [
             { userid: 'member-a', name: '成员甲', mobile: '13800000000', email: 'a@example.test', avatar: 'http://avatar.test/a' },
+            { userid: 'zhang-san', name: '张三' },
+            { userid: 'user-01', name: '用户？01' },
             { userid: '何盈快', name: '何盈快' },
             { userid: 'member-a', name: '重复' },
             { userid: 'member-b', name: '  ' },
@@ -198,6 +198,8 @@ describe('WeCom visible department', () => {
       ok: true,
       members: [
         { userId: 'member-a', label: '成员甲' },
+        { userId: 'zhang-san', label: '张三' },
+        { userId: 'user-01', label: '用户？01' },
         { userId: 'member-b', label: 'member-b' },
         { userId: 'member-c', label: 'member-c' },
       ],

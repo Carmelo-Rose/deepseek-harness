@@ -18,6 +18,7 @@
         wecomSecretEnv: PRODUCT_COMPLIANCE_WECOM_SECRET
         # Only departments this app can already see are read. This name is not a secret.
         wecomDepartmentName: 温州包罗
+        # Explicit row. An empty wecomRecipients list stays empty; the service does not add a person.
         # The label is the display name. The UserID comes from the address book through the environment variable and stays empty until operations sets it.
         wecomRecipients: !!js "[{ label: '何盈快', userId: (process.env.PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI || '').trim() }]"
         # Off unless PRODUCT_COMPLIANCE_WECOM_DEMO is exactly 1. Restart the Host after changing it.

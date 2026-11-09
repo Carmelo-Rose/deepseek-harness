@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComplianceForwardOptions, ComplianceReportRequest } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceForwardOptions, ComplianceReportRequest, ComplianceSharePersonResult } from '@deepseek-ai/dsh-product-compliance/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComplianceForwardError } from '../src/client/api.ts'
 import css from '../src/client/compliance.module.css'
@@ -105,6 +105,7 @@ describe('forward dialog', () => {
     dialog(api, 'P1')
     const view = await screen.findByRole('dialog', { name: '转发报告' })
     expect(await within(view).findByText('企业微信转发暂未开通')).toBeTruthy()
+    expect(within(view).queryByText('测试模式：不会发送到企业微信')).toBeNull()
     expect(within(view).queryByRole('checkbox')).toBeNull()
     expect(within(view).queryByText(/环境变量|UserID|Secret|企业ID|AgentId/)).toBeNull()
     const blockedSend = within(view).getByRole<HTMLButtonElement>('button', { name: '发送' })
@@ -113,6 +114,7 @@ describe('forward dialog', () => {
     expect(api.forwardWecom).not.toHaveBeenCalled()
     expect(within(view).getByRole('textbox', { name: '搜索接收人' })).toBeTruthy()
     fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(within(view).queryByText('测试模式：不会发送到企业微信')).toBeNull()
     expect(within(view).getByText('暂无可选接收人')).toBeTruthy()
     expect(within(view).getByRole('textbox', { name: '搜索接收人' })).toBeTruthy()
   })
@@ -129,6 +131,8 @@ describe('forward dialog', () => {
     dialog(api)
     const view = await screen.findByRole('dialog', { name: '转发报告' })
     expect(await within(view).findByText(line)).toBeTruthy()
+    expect(within(view).queryByText('测试模式：不会发送到企业微信')).toBeNull()
+    expect(within(view).queryByText('何盈快')).toBeNull()
     expect(within(view).queryByRole('checkbox')).toBeNull()
     expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
     expect(view.textContent ?? '').not.toMatch(/Secret|企业ID|token|UserID|AgentId|环境变量|60020/)
@@ -477,6 +481,96 @@ describe('forward dialog', () => {
     cleanup()
     resolveFetch(Response.json({ users: [{ name: 'bob', displayName: '鲍勃' }] }))
     await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0) }) })
+  })
+
+  it('shows the WeCom test line only on the WeCom channel and still delivers the workbench share', async () => {
+    const shareReport = vi.fn(async () => ({ shared: true as const }))
+    const forwardWecom = vi.fn(async () => ({ sent: true as const, userId: 'demo-member-a', demo: true as const }))
+    dialog(makeApi({
+      forwardOptions: vi.fn(async () => ({
+        wecomReady: true, wecomDemo: true,
+        wecom: [{ label: '演示成员甲', userId: 'demo-member-a', ready: true }],
+        share: [{ accountId: 'acct-4', label: '李四', shared: false }],
+      })),
+      shareReport, forwardWecom,
+    }))
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    expect(within(view).getByText('测试模式：不会发送到企业微信')).toBeTruthy()
+    expect(within(view).getByRole('checkbox', { name: '演示成员甲' })).toBeTruthy()
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(within(view).queryByText('测试模式：不会发送到企业微信')).toBeNull()
+    expect(within(view).queryByText('测试模式：已模拟发送，未请求企业微信')).toBeNull()
+    expect(within(view).getByText('李四').textContent).toBe('李四')
+    fireEvent.click(within(view).getByRole('checkbox', { name: '李四' }))
+    fireEvent.click(within(view).getByRole('button', { name: '发送（1）' }))
+    expect(await within(view).findByText('已分享')).toBeTruthy()
+    expect(within(view).queryByText('测试模式：已模拟发送，未请求企业微信')).toBeNull()
+    expect(shareReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT, accountId: 'acct-4' })
+    expect(forwardWecom).not.toHaveBeenCalled()
+    fireEvent.click(within(view).getByRole('tab', { name: '企业微信' }))
+    expect(within(view).getByText('测试模式：不会发送到企业微信')).toBeTruthy()
+  })
+
+  it('keeps UTF-8 directory names while WeCom test mode is on and does not turn the workbench send into a demo receipt', async () => {
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      expect(requestUrl(input)).toBe('__gw/directory')
+      return Response.json({ users: [
+        { name: 'alice', displayName: '自己' },
+        { name: 'zhangsan', displayName: '张三' },
+        { name: 'user01', displayName: '用户？01' },
+      ] })
+    })
+    const results: readonly ComplianceSharePersonResult[] = [
+      { name: 'zhangsan', ok: true },
+      { name: 'user01', ok: false, reason: 'unknown_user' },
+    ]
+    const shareReport = vi.fn(async () => ({ shared: true as const, results }))
+    dialog(makeApi({
+      forwardOptions: vi.fn(async () => ({
+        wecomReady: true, wecomDemo: true, gateway: true as const, gatewayUser: 'alice',
+        wecom: [{ label: '演示成员甲', userId: 'demo-member-a', ready: true }],
+        share: [{ accountId: 'configured', label: '配置账号', shared: false }],
+      })),
+      shareReport,
+    }))
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(within(view).queryByText('测试模式：不会发送到企业微信')).toBeNull()
+    const zhang = await within(view).findByRole('checkbox', { name: '张三' })
+    expect(within(view).getByText('张三').textContent).toBe('张三')
+    expect(within(view).getByText('用户？01').textContent).toBe('用户？01')
+    expect(within(view).getByText('张三').textContent?.codePointAt(0)).toBe('张'.codePointAt(0))
+    expect(within(view).queryByRole('checkbox', { name: '配置账号' })).toBeNull()
+    expect(within(view).queryByRole('checkbox', { name: '自己' })).toBeNull()
+    fireEvent.click(zhang)
+    fireEvent.click(within(view).getByRole('checkbox', { name: '用户？01' }))
+    fireEvent.click(within(view).getByRole('button', { name: '发送（2）' }))
+    expect(await within(view).findByText('zhangsan 已收到这份报告')).toBeTruthy()
+    expect(within(view).getByText('user01 不是工作台账号，未发送')).toBeTruthy()
+    expect(within(view).queryByText('测试模式：已模拟发送，未请求企业微信')).toBeNull()
+    expect(shareReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT, recipients: ['zhangsan', 'user01'] })
+  })
+
+  it('disables send when the gateway directory fails and does not show a sample person', async () => {
+    vi.stubGlobal('fetch', async () => new Response('nope', { status: 503, headers: { 'content-type': 'text/plain' } }))
+    const shareReport = vi.fn(async () => ({ shared: true as const }))
+    dialog(makeApi({
+      forwardOptions: vi.fn(async () => ({
+        wecomReady: true, wecomDemo: true, gateway: true as const, gatewayUser: 'alice',
+        wecom: [{ label: '演示成员甲', userId: 'demo-member-a', ready: true }],
+        share: [{ accountId: 'configured', label: '配置账号', shared: false }],
+      })),
+      shareReport,
+    }))
+    const view = await screen.findByRole('dialog', { name: '转发报告' })
+    fireEvent.click(within(view).getByRole('tab', { name: '工作台内转发' }))
+    expect(await within(view).findByText('成员名单暂时无法读取，暂时不能发送')).toBeTruthy()
+    expect(within(view).queryByRole('checkbox')).toBeNull()
+    expect(within(view).queryByText('配置账号')).toBeNull()
+    expect(within(view).queryByText('测试模式：不会发送到企业微信')).toBeNull()
+    expect(within(view).getByRole<HTMLButtonElement>('button', { name: '发送' }).disabled).toBe(true)
+    fireEvent.click(within(view).getByRole('button', { name: '发送' }))
+    expect(shareReport).not.toHaveBeenCalled()
   })
 
   it('ignores a directory response that arrives after the dialog closes', async () => {

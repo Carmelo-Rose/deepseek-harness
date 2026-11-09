@@ -163,13 +163,13 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
   return <Modal open title={t('forward.title')} closeLabel={t('forward.close')} onClose={onClose} className={css.forwardDialog}>
     <div className={css.forward}>
       <p className={css.forwardReportName} title={reportName}>{reportName}</p>
-      {options?.wecomDemo === true && <p className={css.forwardDemo} role="status">{t('forward.demoMode')}</p>}
       <SegmentedControl id="product-compliance-forward" label={t('forward.channel')} value={channel} disabled={sending}
         className={css.forwardChannels} onChange={setChannel} options={[
           { value: 'wecom', label: t('forward.wecom') },
           { value: 'share', label: t('forward.share') },
         ]} />
       <div id={`product-compliance-forward-${channel}-panel`} className={css.forwardPanel} role="tabpanel" aria-labelledby={`product-compliance-forward-${channel}`}>
+        {channel === 'wecom' && options?.wecomDemo === true && <p className={css.forwardDemo} role="status">{t('forward.demoMode')}</p>}
         {options === undefined && notice === undefined && <p className={css.forwardEmpty} role="status">{t('loading')}</p>}
         {shareDirectoryLoading && <p className={css.forwardEmpty} role="status">{t('loading')}</p>}
         {options !== undefined && <div className={css.forwardSearch}>
