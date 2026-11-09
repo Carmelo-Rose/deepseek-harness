@@ -15,9 +15,9 @@ description: 把 DeepSeek_Harness 的某个提交发布到 AILAB 服务机的正
 | 段 | 做什么 | 谁动手 |
 |---|---|---|
 | P0 开场授权 | 一次问清：发哪个提交、一条龙还是分步、更新日志怎么处理 | 用户回答一次 |
-| P1 前置核对（只读） | 线上现状、漏掉的热修、更新日志检查、探针四问、registry 是否存在 | Agent |
+| P1 前置核对（只读） | 线上现状、漏掉的热修、更新日志检查、探针四问、registry 是否存在、**BC 项目对齐** | Agent |
 | P2 构建·安装·封印 | `dev-apply` → `cand-build` → `cand-install` → `cand-verify` → 封印 | Agent（需要放行） |
-| P3 切换 | 备份 → 改 `repoRoot` → 停/启网关 → 重启 `BC Model Control`（如需） | Agent（一条龙）/ 用户点 Console（分步） |
+| P3 切换 | 备份 → 改 `repoRoot` → 停/启网关 → 重启 `BC Model Control`（如需）→ **BC 跟进**（依赖新 runtime 的 BC 改动在 runtime 核对通过后再上） | Agent（一条龙）/ 用户点 Console（分步） |
 | P4 核对 | 见 B 节，全部在主会话顺序执行 | Agent |
 | P5 记录与收尾 | 在 `RELEASE-LOG.md` 追加记录，必要时写台账，更新本文件的坑 | Agent |
 
@@ -53,11 +53,12 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 ## P0 开场授权（一次问完）
 
-用 `AskUserQuestion` 最多问三件事：
+用 `AskUserQuestion` 最多问四件事（第 4 件仅当 P1.7 的 BC 跟进清单非空）：
 
 1. **发哪个提交**（默认当前 HEAD）。
 2. **执行方式**：「一条龙」（授权我从构建到核对全部执行，仅到放行时需要你在笔记本终端动一次手）/「分步确认」（每个写操作前问你）。
 3. **更新日志**：新增条目 / 并入已有未发布条目 / 延后（临时发版选这个，见「更新日志」）。
+4. **BC 跟进**：P1.7 查出的 BC 改动要不要在 DSH 上线并核对通过后一起上（给推荐：依赖新 runtime 的跟在 DSH 之后上）。
 
 「一条龙」的授权范围：构建、安装、封印、改 overlay 和配置（先备份）、切 `repoRoot`、停/启网关、重启 `BC Model Control`、重启后全部核对（含付费生图探针）、写发布记录。**不含**：回滚、改任何不属于本次发布的配置、读或打印密钥。
 
@@ -87,9 +88,11 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 ### 写法标准：短、人话
 
-- 每版 **≤ 4 条**；每条**一句话、≤ 30 字**；不用分号、顿号串多个点；格式「模块：变化」。
-- 只写用户在界面上看得到的变化（「你现在可以……」「……不再……」），用界面上出现的词（主图、SKU、违禁检测），不写实现词（重试、合并、迁移、兜底、拿不准），不写 PR 号，不写防御性补充（「原有目录不会被改动」）。
+- 每版 **≤ 4 条**（用户明确要求补写上游直观改动时可到 5 条）；每条**一句话、尽量 ≤ 20 字、最多 30 字**；**不加句号**，不用分号、顿号串多个点；格式「模块：变化」。
+- **越短越好，只写「新增了什么」**：能删的修饰、条件、范围、数量（「一次最多 10 张」「成员可用」）都删。用户 2026-11-09 手改的示范：「图片生成：新增 GPT Image 2.6」「图片生成：新增「爆款主图」灵感模板」，不写档位、不写「换模特和场景」。
+- 只写用户在界面上看得到的变化，用界面上出现的词（主图、SKU、违禁检测、继续生成），不写实现词（重试、合并、迁移、兜底、拿不准），不写 PR 号，不写防御性补充（「原有目录不会被改动」）。拿不准是否已对用户生效的功能（比如是否对成员开放）不写，先核实。
 - 修复只写症状，一条只讲一件事。
+- 上游同步（`merge(upstream)`）带来的变化：只挑普通用户一眼看得懂、界面上点得到的（如「请求失败后可点「继续生成」」），开发者、桌面端专属、内部行为的一律不写。
 - 写完自检：每条能不能念给不懂技术的同事听、一遍听懂。
 - 对照（来自 11-05 条目，**已发布，不改**，只作示例）：
   - 坏：商品套图按 logo 颜色和图案区分 SKU，同款不同角度会合并；款式拿不准时明确提示失败，原有目录不会被改动。
@@ -130,6 +133,15 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
    4. **新增了模型、档位等取值？** → 对比 Console 角色 overlay 与 runtime 的词表（image2 看 `IMAGE2_*`）。Console 目录必须**与 runtime 同批或之后**发布，否则 image2 全部能力静默为空，而 `release-check` / `smoke-page` 全绿（2026-11-06：成员报「1 images per run is not available」）。
    改探针的改动尽量和功能放同一个提交，并同步到服务机。探针**失败**的那类（入口被删、上游被换）会直接报错，到时改清单即可。确实无法安全、稳定自动检查的部分，记原因、替代方法和未覆盖范围，不得视为 PASS；涉及付费或外部提交的检查按已有授权范围执行。
 6. 核对 `config\model-control.env` 的 `DSH_MODEL_DEFAULT_RELEASE`：「发布到全部」用它，值过期会把全部租户指向旧 release。若它不是新的正式 release，在 P0 一并问用户要不要同时改。
+7. **BC 项目对齐（只读，每次发布都过一遍）**：DSH 的发布和 BC（`D:\workspace\baoluo-console`，GitHub `Carmelo-Rose/baoluo-console`，服务机检出 `D:\hyk_sort\apps\baoluo-console`）有依赖，不能只看 DSH 一侧。逐项查并写进发布记录（「无」也要写）：
+   1. **BC 有没有领先 main 的分支或 PR**：`git -C D:\workspace\baoluo-console fetch origin; git log --oneline origin/main..origin/<分支>`，`gh pr list -R Carmelo-Rose/baoluo-console`。提交信息里有 `DSH must be released before` 之类的依赖说明，就是「要等新 runtime」的那类（2026-11-09 的 `feat/qianwen-plan-provider` 就是，和 DSH `d0f269a` 成对）。
+   2. **本次 DSH 提交有没有对应的 BC 一侧**：新模型/档位（`IMAGE2_*` 词表、`docs/entitlement-catalog.json`）、新 provider 或 env（如 `DSH_QIANWEN_PLAN_KEY_FILE`）、新功能声明（`features.yaml`）、新 overlay 项。DSH 单独上线不会报错，而是在 BC 配置跟上之前静默不生效或发布后才报错。
+   3. **服务机 BC 检出的漂移**：`git status` / `git log` 对比 `origin/main`。别人的未提交改动（`agent/procman.py`、`gateway/bundle/*.cordis.yml`、`run-gateway.cmd` 等）不要 reset / clean；有意撤回的文件（如 `gateway/roles/admin.cordis.patch.yml`）记进「BC 跟进」清单。
+   4. **产出一份「BC 跟进清单」**，P0 问用户：「BC 要不要一起上」。顺序规则：
+      - **依赖新 runtime 的 BC 改动（新 provider、新模型取值、新 overlay 项）一律在 DSH 上线并核对通过之后再上**，同一个发布窗口里做，但在 DSH 之后；否则旧 runtime 拒绝新值或把轴清空。
+      - **不依赖新 runtime 的 BC 改动**可以先上，也可以一起上，由 P0 决定。
+      - BC 里需要用户手动录入的密钥（如 Token Plan key）不由 Agent 代填，只提示用户去 Console 对应页面填。
+      - 没有明确指令不切任何租户的路由到新 provider：先让能力在目录里可选，默认行为不变。
 
 **P2 构建·安装·封印（从这里开始需要放行；都在 `C:\Users\AILAB\dsh-tmp\`）**
 
@@ -147,7 +159,8 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 1. **备份**到 `D:\hyk_sort\backups\dsh-release-<日期>-<sha8>`：`gateway.config.yaml`、`model-control.env`、违禁检测报告存储（有 registry 时再加 `tenant-deployments.json`）。
 2. **无 registry（现状）**：`switch-repo-root.ps1 -To <新 release>`（校验封印 → 改 `repoRoot` → 再校验），然后**停启网关**：取 9090 监听 PID → 它的父进程（cmd 包装）→ 核对命令行确实是 `dsh-gateway` 的启动脚本 → `taskkill /T /PID <父 PID>`。ConsoleAgent（`restart: on-failure`）约 6 秒自动拉起；杀前、杀后都核对身份，不要碰 `BC Model Control`、灰度租户或别的 node 进程。如果端口 PID 和启动时间都不变，先查是不是由独立计划任务持有，别把「没停」当成「停了又自动重启」。需要改 `DSH_MODEL_DEFAULT_RELEASE` 时再跑 `restart-model-control.ps1`。
 3. **有 registry**：只切 `repoRoot` 会让所有租户启动失败（`legacy CLI mapping requires sourceCli`）。复制 `examples/prepare-registry.example.mjs` 改名生成候选分配表和切换计划（正式 release 不带 `sourceCli`，灰度保留原目标只改 `sourceCli`，已有 id 不改、新建 id；显式正式租户也要改指新 release）；**必须在网关停止、持发布锁时**用 `examples/switch-registry.example.mjs` 原子替换分配表、`repoRoot` 和 `model-control.env`，再 `restart-model-control.ps1`。因为 ConsoleAgent 会在几秒内把网关拉回去，来不及切分配表，所以这种情况**退回分步**：用户在 Console 停、切完后在 Console 启（这一条是按机制推断，未实测）。
-4. 切完等网关起来，进入 P4。**回滚命令随时备好**：`switch-repo-root.ps1 -To <上一个 runtime>` 后按 P3.2 重启；有 registry 时还要从备份目录恢复分配表、`gateway.config.yaml`、`model-control.env` 和违禁检测报告，重启 `BC Model Control`。如果这次重启同时带上了别的会话切好的网关目录，要连网关一起退，并把 Console 里 `dsh-gateway` 的 `cwd` 改回上一个网关目录；具体目录名以 `release-check.ps1` 当时输出和发布记录为准。
+4. **BC 跟进（仅当 P1.7 清单非空且用户在 P0 选了一起上）**：在 P4 的 `release-check` / `smoke-page` 通过之后做，不和 runtime 切换搅在一起。做法参照 2026-11-09 的 BC 发布：服务机 BC 检出拉到目标提交（保留别人的未提交改动）→ `gateway` 下 `npm run build` → 杀 `run-gateway.cmd` 进程树（**必须 `taskkill /F /T`**，不带 `/F` 整体被拒、什么都没杀）→ ConsoleAgent 约 10 秒拉起 → 再跑 `smoke-page` / `scan-tenants`；`console/`（:8090）目录有改动才重启 Console，没改动不动。**撤回的文件在此时还原并重新封印**（如 `git checkout -- gateway/roles/admin.cordis.patch.yml`，因为新 runtime 已声明对应取值）。备份先做，回滚用备份目录。
+5. 切完等网关起来，进入 P4。**回滚命令随时备好**：`switch-repo-root.ps1 -To <上一个 runtime>` 后按 P3.2 重启；有 registry 时还要从备份目录恢复分配表、`gateway.config.yaml`、`model-control.env` 和违禁检测报告，重启 `BC Model Control`。如果这次重启同时带上了别的会话切好的网关目录，要连网关一起退，并把 Console 里 `dsh-gateway` 的 `cwd` 改回上一个网关目录；具体目录名以 `release-check.ps1` 当时输出和发布记录为准。
 
 ### 常规发布的坑
 
