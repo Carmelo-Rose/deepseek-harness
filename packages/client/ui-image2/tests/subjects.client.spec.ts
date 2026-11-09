@@ -86,6 +86,32 @@ describe('model selection rules', () => {
     expect(image2ModelLabel({ model: 'gpt-image-2.5', quality: 'standard' }, t)).toBe('GPT Image 2.5 · 标准')
   })
 
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'lands %s on HD 2K, keeps 1K off that model, and carries a legal size and effort',
+    (model) => {
+      expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, model))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectModel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, model))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' }, model))
+        .toEqual({ model, quality: 'hd', size: '4K', effort: 'high' })
+      // 2.5 Sunburst's `xhigh` / `max` are not tiers of these routes, so they do not carry.
+      expect(image2SelectModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'max' }, model))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectQuality({ model, quality: 'hd', size: '2K' }, '1K'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectQuality({ model, quality: 'hd', size: '4K' }, '2K'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectQuality({ model, quality: 'hd', size: '2K' }, 'standard'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectEffort({ model, quality: 'hd', size: '2K' }, 'xhigh'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectEffort({ model, quality: 'hd', size: '2K', effort: 'low' }, 'auto'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2ModelLabel({ model, quality: 'hd', size: '2K' }, t)).toContain('高清 2K')
+    },
+  )
+
   it('defaults Nano Banana 2.1 to 2K and retains an available 4K selection', () => {
     expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1'))
       .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })

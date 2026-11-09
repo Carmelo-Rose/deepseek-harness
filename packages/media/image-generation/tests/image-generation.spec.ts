@@ -1132,6 +1132,28 @@ describe('imageGeneration high-definition sizing', () => {
     expect(snapshot.imageSize).toBe('4K')
   })
 
+  it.each([
+    ['gpt-image-2.6-flare', '1K', '864x1152'],
+    ['gpt-image-2.6-flare', '2K', '1728x2304'],
+    ['gpt-image-2.6-sunburst', '1K', '864x1152'],
+    ['gpt-image-2.6-sunburst', '4K', '2448x3264'],
+  ] as const)('encodes %s at %s as pixel dimensions in aspectRatio with no imageSize field', async (model, imageSize, pixels) => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      aspectRatio: '3:4',
+      model,
+      imageSize,
+    }).result
+    const body = requestBody(fetchMock)
+    expect(body).toMatchObject({ model, aspectRatio: pixels })
+    expect(body).not.toHaveProperty('imageSize')
+    expect(snapshot.model).toBe(model)
+    expect(snapshot.imageSize).toBe(imageSize)
+  })
+
   it('rejects gpt-image-2-vip without an imageSize before any fetch', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)

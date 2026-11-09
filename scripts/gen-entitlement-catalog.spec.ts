@@ -116,6 +116,8 @@ describe('the committed artifact', () => {
     expect(models?.values).toContain('gpt-image-2.5')
     expect(models?.values).toContain('gpt-image-2.5-sunburst')
     expect(models?.values).toContain('gpt-image-2.6')
+    expect(models?.values).toContain('gpt-image-2.6-flare')
+    expect(models?.values).toContain('gpt-image-2.6-sunburst')
     const sizes = buildEntitlementCatalog().find(row => row.key === 'image2.hdSize')
     expect(sizes?.values).toEqual(['1K', '2K', '4K'])
     expect(models?.values).not.toContain('doubao-seedream-5.0-lite')

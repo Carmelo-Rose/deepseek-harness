@@ -575,7 +575,10 @@ describe('Image2Chip', () => {
     // Model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', 'GPT Image 2.6', 'Nano Banana 2.1', '同时出参考 · +5'])
+      .toEqual([
+        'GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', 'GPT Image 2.6',
+        'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'Nano Banana 2.1', '同时出参考 · +5',
+      ])
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
@@ -623,6 +626,17 @@ describe('Image2Chip', () => {
     expect(screen.getByRole('button', { name: '清晰度' }).textContent).toContain('标准')
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
     expect(screen.queryByRole('menuitem', { name: '高清 1K' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6 Flare' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
+    expect(screen.queryByRole('menuitem', { name: '高清 1K' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6 Sunburst' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
@@ -1348,6 +1362,33 @@ describe('Image2Chip intercept branches', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getByRole('menuitem', { name: '同时出参考 · +1' })).toBeTruthy()
     expect(store.getState().includeReferenceModels).toBe(false)
+  })
+
+  it('rewrites a stored Flare 1K selection to 2K and leaves the model when only 1K is entitled', async () => {
+    const kept = makeStore('flare-stored-1k')
+    kept.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' })
+    const keptView = render(<Image2Chip {...chipProps({
+      ...kept, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+    })} />)
+    await waitFor(() => {
+      expect(kept.getState().model).toEqual({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' })
+    })
+    keptView.unmount()
+
+    const dropped = makeStore('flare-only-1k-entitlement')
+    dropped.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' })
+    render(<Image2Chip {...chipProps({
+      ...dropped, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({
+        'image2.model': ['gpt-image-2.5', 'gpt-image-2.6-flare'],
+        'image2.hdSize': ['1K'],
+      }),
+    })} />)
+    await waitFor(() => {
+      expect(dropped.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    })
   })
 
   it('selects a permitted Nano Banana 2.1 size for a 4K-only account', async () => {

@@ -166,6 +166,68 @@ describe('generate admission', () => {
     expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.6', imageSize: '1K' })
   })
 
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'refuses 1K for %s even when that size is entitled, and admits 2K only with the model',
+    async (model) => {
+      const oneK = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] } })
+      const oneKSession = oneK.sessions.create(SessionId(`e-${model}-1k`))
+      await expect(oneK.image2.generate({
+        sessionId: oneKSession.id,
+        prompt: '一只猫',
+        aspectRatio: '1:1',
+        variants: 1,
+        model: { model, quality: 'hd', size: '1K' },
+      })).rejects.toThrow(/supported model\/quality pair/)
+      const denied = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['4K'] } })
+      const deniedSession = denied.sessions.create(SessionId(`e-${model}-size`))
+      await expect(denied.image2.generate({
+        sessionId: deniedSession.id,
+        prompt: '一只猫',
+        aspectRatio: '1:1',
+        variants: 1,
+        model: { model, quality: 'hd', size: '2K' },
+      })).rejects.toThrow(/image2\.hdSize/)
+      const noModel = await mount({ allow: { 'image2.model': ['gpt-image-2.5'], 'image2.hdSize': ['2K'] } })
+      const noModelSession = noModel.sessions.create(SessionId(`e-${model}-model`))
+      await expect(noModel.image2.generate({
+        sessionId: noModelSession.id,
+        prompt: '一只猫',
+        aspectRatio: '1:1',
+        variants: 1,
+        model: { model, quality: 'hd', size: '2K' },
+      })).rejects.toThrow(/image2\.model/)
+      const ctx = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K'] } })
+      const session = ctx.sessions.create(SessionId(`e-${model}-ok`))
+      const result = await ctx.image2.generate({
+        sessionId: session.id,
+        prompt: '一只猫',
+        aspectRatio: '1:1',
+        variants: 1,
+        model: { model, quality: 'hd', size: '2K' },
+      })
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.value.snapshot).toMatchObject({ model, imageSize: '2K' })
+    },
+  )
+
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'defaults an omitted selection to %s at 2K when that is the only runnable model',
+    async (model) => {
+      const ctx = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] } })
+      const session = ctx.sessions.create(SessionId(`e-${model}-default`))
+      const result = await ctx.image2.generate({
+        sessionId: session.id,
+        prompt: '一只猫',
+        aspectRatio: '1:1',
+        variants: 1,
+      })
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.value.snapshot).toMatchObject({ model, imageSize: '2K' })
+    },
+  )
+
   it('refuses a high-definition tier this account may not run', async () => {
     const ctx = await mount({ allow: { 'image2.hdSize': ['2K'] } })
     const session = ctx.sessions.create(SessionId('e-hd'))
