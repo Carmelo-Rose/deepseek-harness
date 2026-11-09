@@ -13,8 +13,7 @@ import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceAssetId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
 import { RULES_VERSION } from '../src/rules.ts'
 import { complianceDomain } from '../src/schema.ts'
-import { WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV } from '../src/wecom.ts'
-import { SHARE_PROTOCOL } from '../src/gateway-share.ts'
+import { REPORT_SHARES_PATH, SHARE_PROTOCOL } from '../src/gateway-share.ts'
 import { bootCompliance } from './fixtures/composition.ts'
 
 const cleanup: Array<() => Promise<void>> = []
@@ -125,7 +124,7 @@ describe('product compliance forward', () => {
       { userId: 'member-b', label: 'member-b', ready: true },
     ])
     expect(JSON.stringify(options)).not.toContain('13800000000')
-    expect(options.wecom.some(item => item.label === WECOM_DEFAULT_LABEL || item.userId === 'outside-range')).toBe(false)
+    expect(options.wecom.some(item => item.label === '何盈快' || item.userId === 'outside-range')).toBe(false)
     await ctx.productCompliance.forwardOptions(owner, { reportId })
     expect(calls.filter(call => call.url.includes('/department/list'))).toHaveLength(1)
     expect(options.share).toEqual([{ accountId: 'acct-1', label: '测试账号', shared: false }])
@@ -174,11 +173,11 @@ describe('product compliance forward', () => {
     const unknownRecipient = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'nope' })
       .then(() => undefined, (error: unknown) => error)
     expect(reason(unknownRecipient)).toBe('unknown-recipient')
-    vi.stubEnv(WECOM_DEFAULT_USER_ENV, WECOM_DEFAULT_LABEL)
-    const displayName = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: WECOM_DEFAULT_LABEL })
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI', '何盈快')
+    const displayName = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: '何盈快' })
       .then(() => undefined, (error: unknown) => error)
     expect(reason(displayName)).toBe('unknown-recipient')
-    vi.stubEnv(WECOM_DEFAULT_USER_ENV, '')
+    vi.stubEnv('PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI', '')
     const first = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
     const overlapped = ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
     const overlap = await overlapped.then(() => undefined, (error: unknown) => error)
@@ -191,7 +190,7 @@ describe('product compliance forward', () => {
       { touser: 'member-a', msgtype: 'file', agentid: 1000009, file: { media_id: 'media-file' } },
     ])
     const bodies = sent.map(call => call.body ?? '')
-    expect(bodies.every(body => !body.includes(corp) && !body.includes(secret) && !body.includes(WECOM_DEFAULT_LABEL))).toBe(true)
+    expect(bodies.every(body => !body.includes(corp) && !body.includes(secret) && !body.includes('何盈快'))).toBe(true)
     const repeated = await ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'member-a' })
       .then(() => undefined, (error: unknown) => error)
     expect(reason(repeated)).toBe('already-sent')
@@ -213,7 +212,8 @@ describe('product compliance forward', () => {
     const afterSend = await ctx.productCompliance.forwardOptions(owner, { reportId })
     expect(afterSend.wecomReady).toBe(false)
     expect(afterSend.wecomBlock).toBeUndefined()
-    expect(afterSend.wecom.find(item => item.label === WECOM_DEFAULT_LABEL)).toMatchObject({ userId: '', ready: false })
+    expect(afterSend.wecom.map(item => item.label)).toEqual(['成员', '范围外'])
+    expect(afterSend.wecom.some(item => item.label === '何盈快')).toBe(false)
     expect(afterSend.wecom.find(item => item.userId === 'member-a')?.sentAt).toEqual(expect.any(Number))
     expect(afterSend.wecomDemo).toBeUndefined()
     expect(calls.filter(call => call.url.includes('/department/list'))).toHaveLength(1)
@@ -266,6 +266,7 @@ describe('product compliance forward', () => {
       wecomDemo: true,
       wecomDemoRecipients: recipients,
       wecomRecipients: [{ label: '成员', userId: 'member-a' }],
+      shareRecipients: [{ accountId: 'acct-1', label: '李四' }],
     })
     cleanup.push(async () => { await ctx.fiber.dispose() })
     const owner = await agent(ctx, 'owner')
@@ -280,7 +281,7 @@ describe('product compliance forward', () => {
     expect(options.wecomDemo).toBe(true)
     expect(options.wecomReady).toBe(true)
     expect(options.wecom.map(item => item.userId)).toEqual(recipients.map(item => item.userId))
-    expect(options.wecom.some(item => item.label === WECOM_DEFAULT_LABEL || item.userId === 'member-a')).toBe(false)
+    expect(options.wecom.some(item => item.label === '何盈快' || item.userId === 'member-a')).toBe(false)
     await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'demo-member-a' })).resolves.toEqual({
       sent: true, userId: 'demo-member-a', demo: true,
     })
@@ -291,6 +292,51 @@ describe('product compliance forward', () => {
       .then(() => undefined, (error: unknown) => error)
     expect(reason(live)).toBe('unknown-recipient')
     expect(fetchImpl).not.toHaveBeenCalled()
+    expect(callsToWecom(fetchImpl)).toBe(0)
+    await expect(ctx.productCompliance.shareReport(owner, { reportId, accountId: 'acct-1' })).resolves.toEqual({ shared: true })
+    const granted = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(granted.wecomDemo).toBe(true)
+    expect(granted.share).toEqual([{ accountId: 'acct-1', label: '李四', shared: true }])
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('delivers a gateway share while WeCom demo mode is on', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-compliance-demo-gateway-'))
+    cleanup.push(async () => { await rm(root, { recursive: true, force: true }) })
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', 'share-token-value')
+    vi.stubEnv('DSH_GATEWAY_INTERNAL_URL', 'http://127.0.0.1:9')
+    const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+      const url = requestUrl(input)
+      expect(url).toBe(`http://127.0.0.1:9${REPORT_SHARES_PATH}`)
+      expect(url).not.toContain('qyapi.weixin.qq.com')
+      const body = postedBody(init) as { recipients: readonly string[] }
+      expect(body.recipients).toEqual(['zhangsan'])
+      return Response.json({ results: [{ name: 'zhangsan', ok: true }] })
+    })
+    vi.stubGlobal('fetch', fetchImpl)
+    const ctx = await bootCompliance(root, {
+      wecomDemo: true,
+      wecomDemoRecipients: [{ label: '演示成员甲', userId: 'demo-member-a' }],
+      shareRecipients: [{ accountId: 'acct-1', label: '李四' }],
+    })
+    cleanup.push(async () => { await ctx.fiber.dispose() })
+    const owner = await agent(ctx, 'owner')
+    const reportId = randomUUID() as ComplianceReportId
+    await saveReport(ctx, reportId, owner.session.id)
+    const options = await ctx.productCompliance.forwardOptions(owner, { reportId })
+    expect(options.wecomDemo).toBe(true)
+    expect(options.wecom.map(item => item.label)).toEqual(['演示成员甲'])
+    expect(options.gateway).toBe(true)
+    expect(options.share).toEqual([])
+    const shared = await ctx.productCompliance.shareReport(owner, { reportId, recipients: ['zhangsan'] })
+    expect(shared).toEqual({ shared: true, results: [{ name: 'zhangsan', ok: true }] })
+    expect(shared).not.toMatchObject({ demo: true })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    await expect(ctx.productCompliance.forwardWecom(owner, { reportId, userId: 'demo-member-a' })).resolves.toEqual({
+      sent: true, userId: 'demo-member-a', demo: true,
+    })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
     expect(callsToWecom(fetchImpl)).toBe(0)
   })
 

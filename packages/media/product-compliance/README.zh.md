@@ -60,8 +60,8 @@ kind: "package-reference"
 | `wecomAgentId` | `1000009` | 企业微信自建应用的 AgentId。接收人在「Agent应用」会话中看到消息。 |
 | `wecomCorpIdEnv` | `PRODUCT_COMPLIANCE_WECOM_CORP_ID` | 存放企业 ID 的环境变量名。发送时由服务机读取，不写入配置。 |
 | `wecomSecretEnv` | `PRODUCT_COMPLIANCE_WECOM_SECRET` | 存放应用 Secret 的环境变量名。发送时由服务机读取，不写入配置。 |
-| `wecomRecipients` | `[]` | 没有企业微信凭据时显示的成员。`label` 是显示名，`userId` 是通讯录 UserID，可以留空。名单里没有「何盈快」时会补上这个显示名；其 UserID 来自 `PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI`，运维填写前保持空白。 |
-| `wecomDemo` | `false` | 测试模式开关。为 true 时，企业微信渠道只列出 `wecomDemoRecipients`，弹层标明测试模式，发送只模拟成功，不请求企业微信。不使用正式名单，也不写入正式发送记录。 |
+| `wecomRecipients` | `[]` | 没有企业微信凭据时显示的成员。`label` 是显示名，`userId` 是通讯录 UserID，可以留空。空名单保持为空。 |
+| `wecomDemo` | `false` | 测试模式开关。为 true 时，企业微信渠道只列出 `wecomDemoRecipients`，该渠道标明测试模式，该渠道的发送只模拟成功，不请求企业微信。工作台名单和发送仍走各自的路径。不使用正式企业微信名单，也不写入正式发送记录。 |
 | `wecomDepartmentName` | `温州包罗` | 两项凭据都已设置且测试模式关闭时读取的部门名。只列出应用当前已经可见的部门。 |
 | `wecomDemoRecipients` | `[]` | 仅在 `wecomDemo` 为 true 时使用的演示成员。标签和标识都不要使用正式通讯录用户。开关关闭时忽略。 |
 | `shareRecipients` | `[]` | 登录后可以打开分享报告的 dsh 账号。`accountId` 是登录账号标识。设置了 `DSH_GATEWAY_USER` 时，工作台名单改读网关目录，不再使用这个字段。 |

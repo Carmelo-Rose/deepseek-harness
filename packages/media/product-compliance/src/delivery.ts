@@ -9,7 +9,7 @@ import type {
   ComplianceForwardOptions, ComplianceReport, ComplianceReportId, ComplianceSharedListing,
 } from './types.ts'
 import {
-  WECOM_USER_ID, WeComSendError, readWeComCredentials, readWecomDirectory, repeatDecision, resolveWecomRecipients,
+  WECOM_USER_ID, WeComSendError, readWeComCredentials, readWecomDirectory, repeatDecision,
   sendWecomOverview, wecomOverviewText,
   type WeComRecipient, type WecomDirectoryCache,
 } from './wecom.ts'
@@ -149,7 +149,7 @@ export function forwardOptionsFor(
   report: ComplianceReport, settings: DeliverySettings, store: DeliveryStore, env: NodeJS.ProcessEnv,
   gatewayUser?: string,
 ): ComplianceForwardOptions {
-  const wecom = resolveWecomRecipients(settings.wecomRecipients, env).map((recipient) => {
+  const wecom = configuredWecomRecipients(settings.wecomRecipients).map((recipient) => {
     const sent = store.send(sendKey(report.id, recipient.userId))
     return {
       userId: recipient.userId, label: recipient.label,
@@ -212,6 +212,15 @@ export async function loadForwardOptions(input: {
   }
 }
 
+/**
+ * Trim a deployment WeCom list. An empty list stays empty.
+ * @param configured - recipients from deployment configuration.
+ * @returns the same people, with surrounding whitespace removed from each field.
+ */
+function configuredWecomRecipients(configured: readonly WeComRecipient[]): WeComRecipient[] {
+  return configured.map(recipient => ({ userId: recipient.userId.trim(), label: recipient.label.trim() }))
+}
+
 /** One demo member. The live ledger and the live recipient list are not consulted. */
 function demoView(recipient: WeComRecipient): ComplianceForwardOptions['wecom'][number] {
   const userId = recipient.userId.trim()
@@ -248,7 +257,7 @@ export async function deliverWecomReport(input: {
     { corpIdEnv: input.settings.wecomCorpIdEnv, secretEnv: input.settings.wecomSecretEnv }, input.env,
   )
   const recipient = credentials === undefined
-    ? resolveWecomRecipients(input.settings.wecomRecipients, input.env).find(item => item.userId === input.userId.trim())
+    ? configuredWecomRecipients(input.settings.wecomRecipients).find(item => item.userId === input.userId.trim())
     : (await readWecomDirectory({
       ...credentials, departmentName: input.settings.wecomDepartmentName, fetch: input.fetch, now: input.now,
       cache: input.directory,

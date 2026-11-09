@@ -3360,7 +3360,7 @@ export interface Config {
   wecomSecretEnv: string
   /**
    * Members shown when WeCom credentials are absent.
-   * An empty list still offers the default label with an empty UserID.
+   * An empty list stays empty. The service does not add a recipient.
    */
   wecomRecipients: ComplianceWecomRecipient[]
   /** Department name listed when credentials are set. Only departments the app can already see are read. */

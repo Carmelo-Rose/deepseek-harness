@@ -7,7 +7,7 @@ import {
   listGrantedReports, loadForwardOptions, readGrantedReport, type DeliverySettings, type DeliveryStore,
 } from '../src/delivery.ts'
 import {
-  WECOM_DEFAULT_LABEL, WECOM_DEFAULT_USER_ENV, WECOM_DIRECTORY_FAILURE_TTL_MS, WECOM_DIRECTORY_TTL_MS,
+  WECOM_DIRECTORY_FAILURE_TTL_MS, WECOM_DIRECTORY_TTL_MS,
   type WecomDirectoryCache,
 } from '../src/wecom.ts'
 
@@ -141,7 +141,7 @@ describe('WeCom delivery ledger', () => {
     const saved = report()
     const memory = store()
     const history = new Map<string, number[]>()
-    const env = { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret', [WECOM_DEFAULT_USER_ENV]: '' }
+    const env = { CORP_ENV: 'fixture-corp', SECRET_ENV: 'fixture-secret' }
     const directory: WecomDirectoryCache = {
       fresh: { at: 10, departmentName: '温州包罗', members: [{ userId: 'member-a', label: '成员' }] },
     }
@@ -157,12 +157,11 @@ describe('WeCom delivery ledger', () => {
       reason: 'unknown-recipient', message: 'WeCom UserID is not in the configured recipient list',
     })
     expect(base.fetch).not.toHaveBeenCalled()
-    const displayName = deliverWecomReport({
-      ...base, userId: WECOM_DEFAULT_LABEL, confirmRepeat: false, settings: settings({ wecomRecipients: [] }),
-      env: { ...env, [WECOM_DEFAULT_USER_ENV]: WECOM_DEFAULT_LABEL }, directory: {},
+    await expect(deliverWecomReport({
+      ...base, userId: 'member-a', confirmRepeat: false, settings: settings({ wecomRecipients: [] }),
+      directory: {},
       fetch: vi.fn<typeof fetch>(async () => Response.json({ errcode: 60011, errmsg: 'no privilege' })),
-    })
-    await expect(displayName).rejects.toMatchObject({ reason: 'wecom-rejected' })
+    })).rejects.toMatchObject({ reason: 'wecom-rejected' })
     await grantReportShare({ report: saved, accountId: 'missing', settings: settings(), store: memory, now: 1 })
       .then(() => { throw new Error('missing account was accepted') }, (error: unknown) => {
         expect(error).toBeInstanceOf(ComplianceDeliveryError)
@@ -174,7 +173,7 @@ describe('WeCom delivery ledger', () => {
     await expect(deliverWecomReport({ ...base, userId: 'member-a', confirmRepeat: false })).rejects.toMatchObject({ reason: 'already-sent' })
     const options = forwardOptionsFor(saved, settings(), memory, env)
     expect(options.wecomReady).toBe(true)
-    expect(options.wecom.find(item => item.label === WECOM_DEFAULT_LABEL)?.ready).toBe(false)
+    expect(options.wecom.map(item => item.label)).toEqual(['成员'])
     expect(options.wecom.find(item => item.userId === 'member-a')?.sentAt).toBe(4)
     expect(forwardOptionsFor(saved, settings(), store(), {}).wecomReady).toBe(false)
   })
@@ -335,7 +334,14 @@ describe('WeCom delivery ledger', () => {
       report: saved, settings: settings(), store: memory, env: {}, fetch: demoFetch, now: 1, directory: {},
     })
     expect(offline.wecomReady).toBe(false)
-    expect(offline.wecom.some(item => item.label === WECOM_DEFAULT_LABEL)).toBe(true)
+    expect(offline.wecom.map(item => item.label)).toEqual(['成员'])
     expect(offline.wecomBlock).toBeUndefined()
+    const empty = await loadForwardOptions({
+      report: saved, settings: settings({ wecomRecipients: [] }), store: memory,
+      env: { PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI: 'member-hyk' }, fetch: demoFetch, now: 2, directory: {},
+    })
+    expect(empty.wecomReady).toBe(false)
+    expect(empty.wecom).toEqual([])
+    expect(empty.share.map(item => item.label)).toEqual(['账号'])
   })
 })

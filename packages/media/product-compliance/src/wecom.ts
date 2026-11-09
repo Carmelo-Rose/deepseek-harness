@@ -6,10 +6,6 @@ import type { ComplianceOverview } from './overview.ts'
 export const WECOM_PER_USER_PER_MINUTE = 30
 /** Image, KPI text, and Excel file. Each counts toward the per-member limit. */
 export const WECOM_MESSAGES_PER_FORWARD = 3
-/** Phase-1 recipient label. The address-book UserID is not this name. */
-export const WECOM_DEFAULT_LABEL = '何盈快'
-/** Environment variable operations set to 何盈快's UserID. The value is never committed. */
-export const WECOM_DEFAULT_USER_ENV = 'PRODUCT_COMPLIANCE_WECOM_USER_HE_YINGKUAI'
 /** Address-book UserIDs. Display names, including CJK, do not match. */
 export const WECOM_USER_ID = /^[A-Za-z0-9_\-@.]{1,64}$/u
 const WECOM_ORIGIN = 'https://qyapi.weixin.qq.com'
@@ -40,21 +36,6 @@ export class WeComSendError extends Error {
 
 /** One configured member. */
 export interface WeComRecipient { readonly userId: string; readonly label: string }
-
-/**
- * Add the phase-1 label when the deployment list does not already name it.
- * An empty `userId` stays empty so a real send cannot guess an id.
- * @param configured - recipients from deployment configuration.
- * @param env - process environment. Only `WECOM_DEFAULT_USER_ENV` is read.
- * @returns the configured list plus the default label when it was absent.
- */
-export function resolveWecomRecipients(configured: readonly WeComRecipient[], env: NodeJS.ProcessEnv): WeComRecipient[] {
-  const list = configured.map(item => ({ userId: item.userId.trim(), label: item.label.trim() }))
-  if (!list.some(item => item.label === WECOM_DEFAULT_LABEL)) {
-    list.push({ label: WECOM_DEFAULT_LABEL, userId: (env[WECOM_DEFAULT_USER_ENV] ?? '').trim() })
-  }
-  return list
-}
 
 /**
  * Read credential environment variables without logging their values.
