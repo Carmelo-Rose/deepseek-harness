@@ -18,7 +18,7 @@ A GPT Image 2.6 selection is stored in optional `modelV4`. `model`, `modelV2`, a
 
 `image/gif` remains a result media type the kernel already accepts for every model. Image2 does not send `output_format`, `frame_count`, or `frame_duration_ms`.
 
-Reference calls for this primary match GPT Image 2.5 and Sunburst: GPT Image 2 plus Nano Banana Fast, Nano Banana 2 Lite, and Nano Banana 2.1.
+Reference calls for this primary keep GPT Image 2, GPT Image 2.5, Nano Banana Fast, Nano Banana 2 Lite, and Nano Banana 2.1; only the primary itself is omitted.
 
 ## Alternatives considered
 

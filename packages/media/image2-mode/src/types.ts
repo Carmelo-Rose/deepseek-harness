@@ -52,26 +52,19 @@ export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)
 
 /**
  * Active reference models one primary comparison calls, in result order.
- * GPT Image 2 keeps GPT Image 2.5. GPT Image 2.5, Sunburst, and GPT Image 2.6
- * keep GPT Image 2 and omit GPT Image 2.5. Every primary except GPT Image 2.6
- * also calls GPT Image 2.6; that primary omits itself. All of those also call
+ * Every primary omits itself. GPT Image 2 additionally keeps GPT Image 2.5;
+ * GPT Image 2.5 and GPT Image 2.6 keep each other. Sunburst shares the GPT
+ * Image 2.5 route, so it omits that id instead of itself. All of them also call
  * Nano Banana Fast, Nano Banana 2 Lite, and Nano Banana 2.1, except a Nano
- * Banana 2.1 primary, which omits itself and calls both GPT Image 2 and GPT
- * Image 2.5. Sunburst is not a reference id. The retired Nano Banana 2 id
- * remains accepted for historical results but is not called.
+ * Banana 2.1 primary, which omits itself. Sunburst is not a reference id. The
+ * retired Nano Banana 2 id remains accepted for historical results but is not
+ * called.
  * @param primary - the job's primary model.
  * @returns the reference models this run calls.
  */
 export function image2ReferenceChoices(primary: Image2ModelChoice): readonly Image2ReferenceModelChoice[] {
-  const excluded = new Set<Image2ReferenceModelChoice>(
-    primary === 'nano-banana-2.1'
-      ? ['nano-banana-2.1']
-      : primary === 'gpt-image-2'
-        ? ['gpt-image-2']
-        : ['gpt-image-2.5'],
-  )
-  if (primary === 'gpt-image-2.6') excluded.add('gpt-image-2.6')
-  return IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'nano-banana-2' && !excluded.has(model))
+  const excluded = primary === 'gpt-image-2.5-sunburst' ? 'gpt-image-2.5' : primary
+  return IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'nano-banana-2' && model !== excluded)
 }
 
 /**

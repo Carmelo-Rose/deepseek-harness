@@ -618,7 +618,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getByRole('button', { name: '清晰度' }).textContent).toContain('标准')
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
@@ -1326,6 +1326,7 @@ describe('Image2Chip intercept branches', () => {
     hoverMenuRow(for26)
     const ownNames = within(screen.getAllByRole('menu').at(-1) as HTMLElement).getAllByRole('menuitem').map(item => item.textContent)
     expect(ownNames).not.toContain('GPT Image 2.6')
+    expect(ownNames).toContain('GPT Image 2.5')
   })
 
   it('recomputes reference availability when the primary model changes', () => {

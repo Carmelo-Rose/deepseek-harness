@@ -127,7 +127,7 @@ describe('Image2ModeService', () => {
       'gpt-image-2', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('gpt-image-2.6')).toEqual([
-      'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('nano-banana-2.1')).toEqual([
       'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite',
@@ -179,6 +179,10 @@ describe('Image2ModeService', () => {
     expect(image2ReferenceChoices('nano-banana-2.1')).toContain('gpt-image-2.6')
     expect(image2ReferenceChoices('gpt-image-2.6')).not.toContain('gpt-image-2.6')
     expect(image2ReferenceChoices('gpt-image-2.6')).not.toContain('gpt-image-2.5-sunburst')
+  })
+
+  it('keeps GPT Image 2.5 as a reference for a GPT Image 2.6 primary', () => {
+    expect(image2ReferenceChoices('gpt-image-2.6')).toContain('gpt-image-2.5')
   })
 
   it('publishes the Gateway namespace and Remote method names', () => {

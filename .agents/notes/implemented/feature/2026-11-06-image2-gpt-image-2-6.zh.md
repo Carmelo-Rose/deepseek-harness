@@ -18,7 +18,7 @@ GPT Image 2.6 的选择写入可选的 `modelV4`。`model`、`modelV2` 和 `mode
 
 `image/gif` 仍是内核已经为每个模型接受的结果媒体类型。Image2 不发送 `output_format`、`frame_count` 或 `frame_duration_ms`。
 
-该主模型的参考调用与 GPT Image 2.5 和 Sunburst 相同：GPT Image 2，加上 Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1。
+该主模型的参考调用保留 GPT Image 2、GPT Image 2.5、Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1，只排除主模型自身。
 
 ## 考虑过的替代方案
 
