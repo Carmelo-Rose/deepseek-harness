@@ -538,7 +538,7 @@
 
 .root[data-phase='active'] .composerSeat,
 .embeddedBody[data-content-phase='active'] .composerSeat,
-.body[data-content-phase='hero'] > :where(.scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) > .composerSeat {
+.body[data-content-phase='hero'] :where(.scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) > .composerSeat {
   position: sticky;
   bottom: 0;
   /* Takes the scroll body's free space whenever the transcript is shorter than
@@ -657,12 +657,14 @@
   display: none;
 }
 
-/* The same composer stays mounted when a local activity fills a blank Session. */
-.body[data-content-phase='hero'] > .scrollBody:not(:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) {
+/* The same composer stays mounted when a local activity fills a blank Session.
+   Descendant, not a child combinator: `conversation.hero.frame` layers wrap the
+   scroll body in a `display: contents` element, which `>` does not cross. */
+.body[data-content-phase='hero'] .scrollBody:not(:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) {
   justify-content: center;
 }
 
-.body[data-content-phase='hero'] > .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden])) {
+.body[data-content-phase='hero'] .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden])) {
   > .composerSeat {
     margin-block-start: auto;
   }
