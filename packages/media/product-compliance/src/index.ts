@@ -13,7 +13,19 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
 import type { JobHandle, JobOutcome } from '@deepseek-ai/dsh-jobs'
 import { createUserMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
-import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { managedBaseUrl, readManagedKey, readManagedModelRoute, type ManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+
+/** Report-recorded model label for a managed route; the provider prefix keeps a switch of source from resuming old reports. */
+function managedReportModel(route: ManagedModelRoute): string {
+  return route.provider === 'qianwen-plan' ? `qianwen-plan/${route.model}` : `qianwen/${route.model}`
+}
+
+/** Inverse of {@link managedReportModel}; undefined for a report that used the configured (unmanaged) model. */
+function managedRouteOfReport(model: string): ManagedModelRoute | undefined {
+  if (model.startsWith('qianwen-plan/')) return { provider: 'qianwen-plan', model: model.slice('qianwen-plan/'.length) }
+  if (model.startsWith('qianwen/')) return { provider: 'qianwen', model: model.slice('qianwen/'.length) }
+  return undefined
+}
 import type { Session } from '@deepseek-ai/dsh-session'
 import { SessionTitleProviderId } from '@deepseek-ai/dsh-session-title'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
@@ -514,7 +526,7 @@ export class ProductCompliance extends TypertRemoteService {
         if (this.browserOwner !== undefined) throw unavailable('Another batch is using the Taobao browser; finish or cancel it first', 'browser-busy')
         this.browser()
       }
-      await this.modelKey(managed !== undefined)
+      await this.modelKey(managed)
       signal.throwIfAborted()
       let message: UserMessage | undefined
       if (parsed.userText !== undefined) {
@@ -528,7 +540,7 @@ export class ProductCompliance extends TypertRemoteService {
       const now = Date.now()
       const report: ComplianceReport = {
         version: 1, id: randomUUID() as ComplianceReportId, owner: agent.session.id,
-        createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: managed ? `qianwen/${managed.model}` : this.settings.visionModel,
+        createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: managed ? managedReportModel(managed) : this.settings.visionModel,
         state: 'running', products,
       }
       return await this.control(report.id, async () => await this.launch(agent, report, signal, message))
@@ -701,7 +713,7 @@ export class ProductCompliance extends TypertRemoteService {
       if (execution !== undefined) return { reportId: report.id, jobId: execution.jobId }
       if (report.rulesVersion !== RULES_VERSION) throw unavailable('Inspection rules changed; start a new report using the current rules', 'report-configuration')
       const managed = readManagedModelRoute('complianceVision')
-      if (report.model !== (managed ? `qianwen/${managed.model}` : this.settings.visionModel)) throw unavailable('Inspection model changed; start a new report using the current model', 'report-configuration')
+      if (report.model !== (managed ? managedReportModel(managed) : this.settings.visionModel)) throw unavailable('Inspection model changed; start a new report using the current model', 'report-configuration')
       if (productId !== undefined && !report.products.some(product => product.id === productId)) throw invalid('Product is unavailable in this report')
       const eligible = report.products.filter(product => (productId === undefined || product.id === productId) && retryableProduct(product))
       if (eligible.length === 0) throw invalid('This selection has no recoverable inspection work; upload missing or unsupported material in a new report')
@@ -709,7 +721,7 @@ export class ProductCompliance extends TypertRemoteService {
         if (this.browserOwner !== undefined && this.browserOwner !== report.id) throw unavailable('Another batch is using the Taobao browser', 'browser-busy')
         this.browser()
       }
-      await this.modelKey(managed !== undefined)
+      await this.modelKey(managed)
       this.assertAgent(agent)
       return await this.launch(agent, { ...report, state: 'running', updatedAt: Date.now() }, this.lifetime.signal, undefined, new Set(eligible.map(product => product.id)))
     })
@@ -1263,8 +1275,8 @@ export class ProductCompliance extends TypertRemoteService {
     return this.pddCollector
   }
 
-  private async modelKey(managed = false): Promise<string> {
-    if (managed) return readManagedQianwenKey()
+  private async modelKey(managed?: ManagedModelRoute): Promise<string> {
+    if (managed !== undefined) return readManagedKey(managed)
     const credentials = this.ctx.get('credentials')
     const value = credentials === undefined ? process.env[this.settings.visionApiKeyEnv]
       : (await credentials.resolve(credentialRef(this.settings.visionApiKeyEnv)))?.value
@@ -1368,7 +1380,7 @@ export class ProductCompliance extends TypertRemoteService {
       await persist(async () => { report = await this.updateProduct(agent.session, report, index, product) })
     }
     try {
-      const managed = report.model.startsWith('qianwen/')
+      const managed = managedRouteOfReport(report.model)
       const apiKey = await this.modelKey(managed)
       let master: MasterWorkbookSnapshot | undefined
       try { master = await this.masterWorkbook(signal) }
@@ -1398,11 +1410,11 @@ export class ProductCompliance extends TypertRemoteService {
             sizeToleranceRatio: this.settings.logoSizeToleranceRatio, claimPaddingPixels: this.settings.logoClaimPaddingPixels,
             placements: this.settings.logoPlacements, placementTolerancePixels: this.settings.logoPlacementTolerancePixels },
           imageConcurrency: this.settings.imageConcurrency, runRecognition, recognitionFlights,
-          model: { baseUrl: managed ? QIANWEN_BASE_URL : this.settings.visionBaseUrl, apiKey,
-            model: managed ? report.model.slice('qianwen/'.length) : this.settings.visionModel,
+          model: { baseUrl: managed ? managedBaseUrl(managed) : this.settings.visionBaseUrl, apiKey,
+            model: managed ? managed.model : this.settings.visionModel,
             timeoutMs: this.settings.visionTimeoutMs, retries: this.settings.visionRetries, maxTokens: this.settings.visionMaxTokens,
             temperature: this.settings.visionTemperature,
-            ...(managed || this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
+            ...(managed !== undefined || this.settings.visionDisableThinking ? { disableThinking: true } : {}) },
           beforeModel: async (input) => {
             signal.throwIfAborted()
             agent.session.append('productCompliance/model-input', { reportId: id, productId, input })

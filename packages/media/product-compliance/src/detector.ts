@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { compareLogo, type LogoDifference, type LogoMatchSettings, type LogoReference, type LogoComparisonResult } from './logo-compare.ts'
 import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
-import { QIANWEN_BASE_URL } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { isManagedQianwenBaseUrl } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { ComplianceLogoPlacement } from './config.ts'
 import type { ComplianceMaterialIO } from './materials.ts'
 import {
@@ -243,7 +243,7 @@ class ModelRequestError extends Error {
  */
 export function complianceThinkingFields(input: ComplianceModelInput): { thinking?: { type: 'disabled' }; enable_thinking?: false } {
   if (input.thinking !== undefined) return { thinking: input.thinking }
-  if (input.model.disableThinking === true && input.model.baseUrl.replace(/\/+$/u, '') === QIANWEN_BASE_URL) {
+  if (input.model.disableThinking === true && isManagedQianwenBaseUrl(input.model.baseUrl)) {
     return { enable_thinking: false }
   }
   return {}
@@ -367,7 +367,7 @@ async function completionAttempt(
 ): Promise<unknown> {
   options.signal.throwIfAborted()
   const { baseUrl, model, timeoutMs, maxTokens, disableThinking, temperature } = options.model
-  const thinking = disableThinking === true && baseUrl.replace(/\/+$/u, '') !== QIANWEN_BASE_URL ? { type: 'disabled' as const } : undefined
+  const thinking = disableThinking === true && !isManagedQianwenBaseUrl(baseUrl) ?{ type: 'disabled' as const } : undefined
   const input = {
     id: randomUUID(), phase, rulesVersion: RULES_VERSION,
     model: { baseUrl, model, timeoutMs, maxTokens, ...(disableThinking === true ? { disableThinking } : {}),

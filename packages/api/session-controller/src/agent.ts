@@ -20,8 +20,8 @@ import { isSessionListActivity } from './activity.ts'
 function installManagedModelSelection(ctx: Context): void {
   ctx.on('agent/turn-starting', ({ agent }) => {
     const route = readManagedModelRoute('conversation')
-    if (route !== undefined) agent.model.select({ provider: 'baoluo-qianwen', model: route.model })
-    else if (agent.model.current()?.provider === 'baoluo-qianwen') agent.model.select(ctx.agentDefaultModel.currentSelection())
+    if (route !== undefined) agent.model.select({ provider: route.provider === 'qianwen-plan' ? 'baoluo-qianwen-plan' : 'baoluo-qianwen', model: route.model })
+    else if (agent.model.current()?.provider === 'baoluo-qianwen' || agent.model.current()?.provider === 'baoluo-qianwen-plan') agent.model.select(ctx.agentDefaultModel.currentSelection())
   })
 }
 

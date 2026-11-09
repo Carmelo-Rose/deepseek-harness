@@ -64,7 +64,7 @@ import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@dee
 import type { AdapterRegistrationHandle, DirectoryRegistrationHandle, LlmConfigurableProvider } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-fs'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
-import { readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { readManagedQianwenKey, readManagedQianwenPlanKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import { PiAiAdapter } from './adapter.ts'
 import { authContextFrom, credentialStoreFrom } from './auth.ts'
 import { catalogProvider, catalogProviderIds } from './catalog.ts'
@@ -222,6 +222,9 @@ export function apply(ctx: Context, config: Config): void {
     if (ref === undefined) return undefined
     if (provider === 'baoluo-qianwen' && ref === 'DSH_QIANWEN_MANAGED_KEY') {
       return assertUsableApiKey(readManagedQianwenKey(), 'llm-pi-ai', ref)
+    }
+    if (provider === 'baoluo-qianwen-plan' && ref === 'DSH_QIANWEN_PLAN_MANAGED_KEY') {
+      return assertUsableApiKey(readManagedQianwenPlanKey(), 'llm-pi-ai', ref)
     }
     const credentials = ctx.get('credentials')
     const hit = credentials !== undefined

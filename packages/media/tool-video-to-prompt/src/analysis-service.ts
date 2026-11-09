@@ -1,7 +1,7 @@
 /** Shared configured omni analysis for reverse prompting and reference remakes. */
 import { Context, Service } from '@deepseek-ai/cordis'
 import { requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
-import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { isManagedQianwenBaseUrl, managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import { instruction } from './prompt.ts'
 
 /** Provider settings resolved by the owning video-to-prompt plugin. */
@@ -36,7 +36,7 @@ export class VideoPromptAnalysisService extends Service {
    */
   analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string> {
     const route = readManagedModelRoute('videoToPrompt')
-    const config = route ? { ...this.config, baseUrl: QIANWEN_BASE_URL, model: route.model, apiKey: readManagedQianwenKey(), supportsAudio: route.model === 'qwen3.8-omni-flash' } : this.config
+    const config = route ? { ...this.config, baseUrl: managedBaseUrl(route), model: route.model, apiKey: readManagedKey(route), supportsAudio: route.provider === 'qianwen' && route.model === 'qwen3.8-omni-flash' } : this.config
     const prompt = instruction(focus) + (config.supportsAudio ? ''
       : '\n当前模型不能理解音轨。所有音频、BGM、台词和声音字段必须标记“未分析”；不要根据口型或画面猜测声音。')
     return this.request(prompt, videoUrl, url => [{ type: 'video_url', video_url: { url } }], signal, config)
@@ -68,7 +68,7 @@ export class VideoPromptAnalysisService extends Service {
     signal: AbortSignal, config: AnalysisConfig = this.config,
   ): Promise<string> {
     return requestReversePrompt({ ...config,
-      ...(config.baseUrl === QIANWEN_BASE_URL ? { disableThinking: true } : {}),
+      ...(isManagedQianwenBaseUrl(config.baseUrl) ? { disableThinking: true } : {}),
       apiKey: resolveReversePromptApiKey(config, 'video_to_prompt', 'video-analysis'),
       toolName: 'video_to_prompt', vendorLabel: 'video', instruction: system, mediaUrl, userContent,
       signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),
