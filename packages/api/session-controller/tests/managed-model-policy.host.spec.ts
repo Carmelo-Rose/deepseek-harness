@@ -30,6 +30,54 @@ class RecordingAdapter extends LlmAdapter {
   }
 }
 
+it('routes a conversation to the Token Plan provider and restores the default when the route is cleared', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'session-managed-plan-'))
+  const policy = join(directory, 'policy.json')
+  const previous = process.env.DSH_MODEL_ROUTING_FILE
+  process.env.DSH_MODEL_ROUTING_FILE = policy
+  const write = (route: { provider: string; model: string } | null): void => {
+    writeFileSync(policy, JSON.stringify({ version: 1, routes: { conversation: route } }))
+  }
+  const ctx = new Context()
+  try {
+    await mountAgentLoopTestDependencies(ctx)
+    await mountAgentLoopTestHarness(ctx)
+    const adapter = new RecordingAdapter(false)
+    ctx.llm.registerAdapter(['old', 'baoluo-qianwen', 'baoluo-qianwen-plan'], adapter)
+    ctx.provide('agentDefaultModel', {
+      currentSelection: () => ({ provider: 'old', model: 'old-model' }),
+      saveSelection: () => Promise.resolve(),
+    } as never)
+    const composition = await new ApiSessionAgentController(ctx, () => false).composeAgent(undefined)
+    const { agent } = await ctx.agents.create({ sessionId: SessionId('plan-session'),
+      agentOptions: { provider: 'old', model: 'old-model' }, setup: composition.setup })
+    agent.model.select({ provider: 'old', model: 'old-model' })
+    const turn = async (text: string): Promise<void> => {
+      agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
+      await agent.whenIdle()
+    }
+    write({ provider: 'qianwen-plan', model: 'qwen3.8-flash' })
+    await turn('plan turn')
+    write({ provider: 'qianwen', model: 'qwen3.8-max' })
+    await turn('platform turn')
+    write({ provider: 'qianwen-plan', model: 'glm-5.3' })
+    await turn('plan again')
+    write(null)
+    await turn('restore')
+    expect(adapter.requests.map(request => [request.provider, request.model])).toEqual([
+      ['baoluo-qianwen-plan', 'qwen3.8-flash'],
+      ['baoluo-qianwen', 'qwen3.8-max'],
+      ['baoluo-qianwen-plan', 'glm-5.3'],
+      ['old', 'old-model'],
+    ])
+  } finally {
+    await ctx.fiber.dispose()
+    if (previous === undefined) delete process.env.DSH_MODEL_ROUTING_FILE
+    else process.env.DSH_MODEL_ROUTING_FILE = previous
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 it('applies shared policy at turn boundaries to two existing tenant sessions and records switches', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'session-managed-model-'))
   const policy = join(directory, 'policy.json')

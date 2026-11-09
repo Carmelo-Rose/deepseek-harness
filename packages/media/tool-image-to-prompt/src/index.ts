@@ -15,7 +15,7 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { instructionWithFocus, requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
-import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { isManagedQianwenBaseUrl, managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 
 /** Cordis plugin name. */
 export const name = 'tool-image-to-prompt'
@@ -178,7 +178,7 @@ async function callVisionApi(
     apiKey,
     model: config.model,
     maxTokens: config.maxTokens,
-    ...(config.baseUrl === QIANWEN_BASE_URL ? { disableThinking: true } : {}),
+    ...(isManagedQianwenBaseUrl(config.baseUrl) ? { disableThinking: true } : {}),
     toolName: 'image_to_prompt',
     vendorLabel: 'vision',
     instruction: instructionWithFocus(VISION_INSTRUCTION, args.focus),
@@ -254,9 +254,9 @@ export function apply(ctx: Context, config: Config): void {
     },
     async execute(args, exec) {
       const route = readManagedModelRoute('imageToPrompt')
-      const apiKey = route ? readManagedQianwenKey() : resolveReversePromptApiKey(resolved, 'image_to_prompt', 'vision')
+      const apiKey = route ? readManagedKey(route) : resolveReversePromptApiKey(resolved, 'image_to_prompt', 'vision')
       const imageUrl = await resolveVisionImageUrl(ctx, args, exec)
-      const visionConfig = route ? { ...resolved, baseUrl: QIANWEN_BASE_URL, model: route.model } : resolved
+      const visionConfig = route ? { ...resolved, baseUrl: managedBaseUrl(route), model: route.model } : resolved
       const value = await callVisionApi(visionConfig, apiKey, { ...args, imageUrl }, exec.signal)
       exec.concludeTurn()
       return { imageUrl: compactImageRef(args.imageUrl), prompt: value.prompt }

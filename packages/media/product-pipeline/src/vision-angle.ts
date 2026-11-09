@@ -5,7 +5,7 @@
 
 import sharp from 'sharp'
 import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
-import { QIANWEN_BASE_URL, readManagedModelRoute, readManagedQianwenKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { ResolvedProductAngle } from './angle-resolve.ts'
 
 /** OpenAI-compatible DeepSeek endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
@@ -42,8 +42,8 @@ export interface AngleVisionConfig {
  */
 export function resolveManagedAngleVision(config: AngleVisionConfig): AngleVisionConfig {
   const route = readManagedModelRoute('productAngle')
-  return route ? { ...config, baseUrl: QIANWEN_BASE_URL, model: route.model,
-    apiKey: readManagedQianwenKey(), qianwen: true } : config
+  return route ? { ...config, baseUrl: managedBaseUrl(route), model: route.model,
+    apiKey: readManagedKey(route), qianwen: true } : config
 }
 
 const SLOT_LABELS: Readonly<Record<number, string>> = {
