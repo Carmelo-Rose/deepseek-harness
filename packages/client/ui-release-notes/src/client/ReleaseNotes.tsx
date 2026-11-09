@@ -86,7 +86,7 @@ function changeSummary(note: ReleaseNote, t: OverlayProps['t']): string | undefi
 }
 
 /**
- * Render one version's headline, when present, and one tagged sentence per item.
+ * Render one version's headline, when present, and one tag per non-empty group with its sentences below.
  * @param props.note - version to render.
  * @param props.language - notes language.
  * @param props.t - localized chrome.
@@ -100,12 +100,16 @@ function NoteItems({ note, language, t }: {
   return (
     <div className={css.items}>
       {note.headline !== undefined && <h3 className={css.headline}>{noteText(note.headline, language)}</h3>}
-      {GROUPS.map(group => note[group].map((item, index) => (
-        <div key={`${group}-${index}`} className={css.item}>
-          <Tag tone={groupTone(group)}>{t(`group.${group}`)}</Tag>
-          <p className={css.sentence}>{noteText(item, language)}</p>
-        </div>
-      )))}
+      {GROUPS.map(group => note[group].length === 0
+        ? null
+        : (
+            <div key={group} className={css.item}>
+              <Tag tone={groupTone(group)}>{t(`group.${group}`)}</Tag>
+              {note[group].map((item, index) => (
+                <p key={index} className={css.sentence}>{noteText(item, language)}</p>
+              ))}
+            </div>
+          ))}
     </div>
   )
 }

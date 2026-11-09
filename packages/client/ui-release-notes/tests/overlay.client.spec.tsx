@@ -211,7 +211,7 @@ it('shows only the latest confirmed note, then lists every confirmed note from s
   expect(screen.getByText('中间功能一')).toBeTruthy()
   expect(screen.getByText('中间功能二')).toBeTruthy()
   expect(screen.getByText('中间改进')).toBeTruthy()
-  expectGroupTone('新功能', 'success', 3)
+  expectGroupTone('新功能', 'success', 2)
   expectGroupTone('改进', 'neutral', 2)
   expect(screen.queryByText('更早的功能')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /2026 年 10 月 7 日/ }))
