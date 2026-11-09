@@ -507,7 +507,7 @@ Shared business service for direct Web interactions and model-facing tools.
  * @param request - owned report, and either a configured account id or gateway logins.
  * @returns after the grant is stored, or one result per requested login. Gateway error text is omitted.
  */
-@Remote('shareReport') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>
+@Remote('shareReport') async shareReport( agent: Agent, request: ComplianceShareRequest, ): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>
 
 /**
  * List reports granted to the account signed in on this Host.

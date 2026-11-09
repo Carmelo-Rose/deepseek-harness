@@ -2788,7 +2788,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'after WeCom accepts all three messages, or after demo mode simulates that send.',
       },
       {
-        signature: '@Remote(\'shareReport\') async shareReport(agent: Agent, request: ComplianceShareRequest): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>',
+        signature: '@Remote(\'shareReport\') async shareReport( agent: Agent, request: ComplianceShareRequest, ): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>',
         description: 'Grant a configured dsh account, or ask the gateway to copy this one report to the named logins. The caller must already own the report. Gateway mode does not write an account grant.',
         parameters: [{ name: 'agent', description: 'receiving Agent.' }, { name: 'request', description: 'owned report, and either a configured account id or gateway logins.' }],
         returns: 'after the grant is stored, or one result per requested login. Gateway error text is omitted.',

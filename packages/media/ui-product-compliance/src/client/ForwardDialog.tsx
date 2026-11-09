@@ -17,7 +17,7 @@ type DirectoryState =
   | { readonly status: 'ready'; readonly people: readonly SharePerson[] }
 
 /** Document-relative directory, same as `__gw/whoami`. The gateway authenticates the cookie. */
-const DIRECTORY_PATH = '__gw/directory'
+const DIRECTORY_ROUTE = '__gw/directory'
 const LOGIN_NAME = /^[^\s\p{C}]{1,128}$/u
 
 /**
@@ -246,7 +246,7 @@ function matchesShare(person: SharePerson, query: string, gateway: boolean): boo
  * @returns login names and display labels. Extra directory fields are ignored.
  */
 async function loadDirectory(self: string, signal: AbortSignal): Promise<readonly SharePerson[]> {
-  const response = await fetch(DIRECTORY_PATH, { credentials: 'same-origin', cache: 'no-store', signal })
+  const response = await fetch(DIRECTORY_ROUTE, { credentials: 'same-origin', cache: 'no-store', signal })
   if (!response.ok || !(response.headers.get('content-type') ?? '').includes('application/json')) {
     throw new Error('directory unavailable')
   }

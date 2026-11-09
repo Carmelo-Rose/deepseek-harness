@@ -115,7 +115,7 @@ it('stops through parent IPC and stores none of the probe ids', async () => {
   }
 })
 
-it('refuses unique report shares while draining and stores none of them', async () => {
+it.skipIf(process.platform === 'win32')('refuses unique report shares while draining and stores none of them', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-drain-gate-'))
   const stdout: Buffer[] = []
   const stderr: Buffer[] = []

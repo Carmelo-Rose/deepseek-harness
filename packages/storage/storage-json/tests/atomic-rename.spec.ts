@@ -7,18 +7,32 @@ import type { KvUnit, KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
 import { JsonStorageBackend } from '../src/index.ts'
 import { writeAtomic } from '../src/atomic.ts'
 
-const state = vi.hoisted(() => ({
+interface RenameHarness {
+  opens: number
+  writes: number
+  syncs: number
+  renameAttempts: number
+  renameFrom: string[]
+  renameFailures: unknown[]
+  openFailure: unknown
+  writeFailure: unknown
+  syncFailure: unknown
+  rmFailure: unknown
+  mkdirFailure: unknown
+}
+
+const state = vi.hoisted((): RenameHarness => ({
   opens: 0,
   writes: 0,
   syncs: 0,
   renameAttempts: 0,
-  renameFrom: [] as string[],
-  renameFailures: [] as unknown[],
-  openFailure: undefined as unknown,
-  writeFailure: undefined as unknown,
-  syncFailure: undefined as unknown,
-  rmFailure: undefined as unknown,
-  mkdirFailure: undefined as unknown,
+  renameFrom: [],
+  renameFailures: [],
+  openFailure: undefined,
+  writeFailure: undefined,
+  syncFailure: undefined,
+  rmFailure: undefined,
+  mkdirFailure: undefined,
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
