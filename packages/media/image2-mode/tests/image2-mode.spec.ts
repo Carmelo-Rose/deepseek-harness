@@ -21,7 +21,8 @@ import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
 import {
-  IMAGE2_EFFORT_MODELS, IMAGE2_MODEL_EFFORT_TIERS, image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices,
+  IMAGE2_EFFORT_MODELS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_EFFORT_TIERS,
+  image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices,
 } from '../src/types.ts'
 import Image2ModeService, {
   image2OpenJobsProjection, image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
@@ -1267,10 +1268,8 @@ describe('Image2 model routing', () => {
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K', undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K', undefined],
     [{ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, 'gpt-image-2.6', '1K', undefined],
-    [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' }, 'gpt-image-2.6-flare', '1K', undefined],
     [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' }, 'gpt-image-2.6-flare', '2K', undefined],
     [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K' }, 'gpt-image-2.6-flare', '4K', undefined],
-    [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '1K' }, 'gpt-image-2.6-sunburst', '1K', undefined],
     [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.6-sunburst', '2K', undefined],
     [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.6-sunburst', '4K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '2K' }, 'nano-banana-2.1', '2K', undefined],
@@ -1294,8 +1293,12 @@ describe('Image2 model routing', () => {
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '2K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '4K' })).toBe(false)
-    for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst']) {
+    expect(IMAGE2_HD_SIZES).toEqual(['1K', '2K', '4K'])
+    expect(IMAGE2_MODEL_CAPABILITIES['gpt-image-2.6'].hdSizes).toEqual(['1K'])
+    for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const) {
+      expect(IMAGE2_MODEL_CAPABILITIES[model].hdSizes).toEqual(['2K', '4K'])
       expect(isImage2ModelSelection({ model, quality: 'standard' })).toBe(false)
+      expect(isImage2ModelSelection({ model, quality: 'hd', size: '1K' })).toBe(false)
       expect(isImage2ModelSelection({ model, quality: 'hd', size: '3K' })).toBe(false)
     }
     expect(isImage2ModelSelection({ model: 'nano-banana-2.1', quality: 'standard' })).toBe(false)
@@ -1325,8 +1328,8 @@ describe('Image2 model routing', () => {
 
   it('resolves effort on the GPT Image 2.6 Flare and Sunburst routes, where auto sends nothing', () => {
     for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const) {
-      expect(resolveImage2Model({ model, quality: 'hd', size: '1K', effort: 'auto' }))
-        .toEqual({ model, imageSize: '1K' })
+      expect(resolveImage2Model({ model, quality: 'hd', size: '2K', effort: 'auto' }))
+        .toEqual({ model, imageSize: '2K' })
       expect(resolveImage2Model({ model, quality: 'hd', size: '2K', effort: 'high' }))
         .toEqual({ model, imageSize: '2K', quality: 'high' })
       expect(IMAGE2_MODEL_EFFORT_TIERS[model]).toEqual(['auto', 'low', 'medium', 'high'])
@@ -1334,10 +1337,25 @@ describe('Image2 model routing', () => {
     }
   })
 
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'refuses %s at 1K before any vendor request',
+    async (model) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      const session = ctx.sessions.create(SessionId(`image2-${model}-1k-refused`))
+      await expect(ctx.image2.generate({
+        sessionId: session.id,
+        prompt: '一只猫',
+        model: { model, quality: 'hd', size: '1K' },
+        aspectRatio: '9:16',
+        variants: 1,
+      })).rejects.toThrow(/supported model\/quality pair/u)
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
   it.each([
-    ['gpt-image-2.6-flare', '1K', '720x1280'],
     ['gpt-image-2.6-flare', '2K', '1152x2048'],
-    ['gpt-image-2.6-sunburst', '1K', '720x1280'],
     ['gpt-image-2.6-sunburst', '4K', '2160x3840'],
   ] as const)('sends %s at %s as pixel dimensions and stores it in modelV5', async (model, size, pixels) => {
     const bodies: Record<string, unknown>[] = []
@@ -1372,7 +1390,7 @@ describe('Image2 model routing', () => {
 
   it('round-trips a modelV5 selection at the job and slot level without touching older fields', () => {
     const selection = { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K', effort: 'low' } as const
-    const retried = { model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' } as const
+    const retried = { model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K' } as const
     const data = image2JobEventDataOf({
       jobId: '00000000-0000-4000-8000-0000000000a5' as Image2JobId,
       prompt: 'v5',

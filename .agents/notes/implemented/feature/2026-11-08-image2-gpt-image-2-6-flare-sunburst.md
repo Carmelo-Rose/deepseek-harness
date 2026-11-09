@@ -10,7 +10,7 @@ The MONO_IMAGE vendor added two models, `gpt-image-2.6-flare` and `gpt-image-2.6
 
 ## Decision
 
-Both ids are Image2 models after GPT Image 2.6, HD-only, with sizes `1K`, `2K` and `4K`. `resolveImage2Model` sends the vendor id of the same name with the chosen `imageSize`. The kernel treats both as pixel-dimension models, so it turns the ratio tag plus size into a `WIDTHxHEIGHT` string and sends no `imageSize`, as it already does for Sunburst.
+Both ids are Image2 models after GPT Image 2.6, HD-only, with sizes `2K` and `4K`. Choosing either model starts at `2K`, the first size in its capability list. A request that names `1K` fails `isImage2ModelSelection` and `generate` throws `image2: model must be a supported model/quality pair`, the same refusal Sunburst gives for `1K`. `resolveImage2Model` sends the vendor id of the same name with the chosen `imageSize`. The kernel treats both as pixel-dimension models, so it turns the ratio tag plus size into a `WIDTHxHEIGHT` string and sends no `imageSize`, as it already does for Sunburst. The kernel pixel table still contains a `1K` row for these ids; Image2 does not send it.
 
 Both appear in `IMAGE2_EFFORT_MODELS`. Their tier list is `auto`, `low`, `medium`, `high`. `auto` is legal here, so neither model gets a product default tier. They are not in the transparent-background vendor set: the vendor document names no model list for `background`.
 
@@ -18,7 +18,7 @@ Selections of these two ids are written to a new optional field, `modelV5`, on t
 
 The reference models for these two primaries are the same as for GPT Image 2.6: each omits `gpt-image-2.6` (its family's reference id) and keeps `gpt-image-2.5`. Neither is a reference id.
 
-The model menu shows 1K on these two models with the HD label. GPT Image 2.6 keeps calling its single 1K tier standard, so the label function now takes the model.
+The quality menu for these two models lists HD 2K and 4K. GPT Image 2.6 keeps calling its single 1K tier standard, so the label function still takes the model.
 
 ## Alternatives considered
 
@@ -28,11 +28,11 @@ The model menu shows 1K on these two models with the HD label. GPT Image 2.6 kee
 
 **Have the Host reject `xhigh` and `max` for these models.** Rejected. The wire stays permissive on optional axes and the menu is what limits tiers, as it does for Sunburst.
 
-**Add `1K` to the standard tier label for every HD-only model.** Rejected. 1K is the only size of GPT Image 2.6 and reads as its standard tier. On a model with three HD sizes the same label would hide that it is the smallest HD size.
+**Add `1K` to the standard tier label for every HD-only model.** Rejected. 1K is the only size of GPT Image 2.6 and reads as its standard tier. These two models do not list 1K.
 
 ## Consequences
 
-`image2.model` gains two values. An account whose policy lists `image2.model` or `image2.hdSize` sees neither new model until the operator adds the model and a size, and `1K` on an account that lists only `2K` and `4K` stays refused. The Console catalog must carry the same ordered values and must ship with or after a runtime that has them: a role overlay that names a value the live runtime lacks stops the Image2 entitlements from loading.
+`image2.model` gains two values. An account whose policy lists `image2.model` or `image2.hdSize` sees neither new model until the operator adds the model and a size these models can take (`2K` or `4K`). An account that lists only `1K` cannot run them. GPT Image 2.6 still requires `1K`. The shared `image2.hdSize` catalog stays `1K`, `2K`, `4K`. The Console catalog must carry the same ordered values and must ship with or after a runtime that has them: a role overlay that names a value the live runtime lacks stops the Image2 entitlements from loading.
 
 Older readers ignore `modelV5`; a job on one of these models then shows no model label there but keeps its prompt and results. Rolling back to an older build moves history rows that name the new models aside.
 
@@ -40,7 +40,7 @@ The two ids reach the kernel list on the vendor document's word, not a live prob
 
 ## Testing
 
-`packages/media/image-generation/tests/image-generation.spec.ts` checks pixel dimensions at 1K, 2K and 4K for both ids. `packages/media/image2-mode/tests/image2-mode.spec.ts` maps every route, rejects standard and `3K`, resolves effort including `auto`, runs both models and checks the body, the snapshot, history and `modelV5`, and round-trips `modelV5` at the job and slot level. `packages/media/image2-mode/tests/entitlements.spec.ts` admits a model only when the model and the size are both permitted. The ui-image2 specs cover the menu list, effort and size carrying, the 1K label and the permitted fallback. `scripts/gen-entitlement-catalog.spec.ts` checks the published values.
+`packages/media/image-generation/tests/image-generation.spec.ts` checks the kernel pixel rows, which still include 1K. `packages/media/image2-mode/tests/image2-mode.spec.ts` maps the 2K and 4K routes, refuses 1K before a vendor request, refuses standard quality and `3K`, and keeps GPT Image 2.6 on 1K. `packages/media/image2-mode/tests/entitlements.spec.ts` refuses 1K even when that size is entitled and defaults an omitted selection to 2K. The ui-image2 specs cover the 2K default, the quality menu without 1K, and GPT Image 2.6 still offering 1K.
 
 ## Related
 

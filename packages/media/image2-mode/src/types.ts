@@ -89,9 +89,10 @@ export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
  * The quality tiers one model can take. `gpt-image-2` takes standard or 4K,
  * `gpt-image-2.5` is standard-only, `gpt-image-2.5-sunburst` is HD-only
  * (2K/4K), `gpt-image-2.6` is HD-only at 1K, `gpt-image-2.6-flare` and
- * `gpt-image-2.6-sunburst` are HD-only at 1K/2K/4K (pixel-dimension routes,
- * like Sunburst), and `nano-banana-2.1` offers HD 2K/4K. Durable readers
- * separately accept older Nano Banana 2.1 standard selections.
+ * `gpt-image-2.6-sunburst` are HD-only at 2K/4K (pixel-dimension routes, like
+ * Sunburst; 1K is not a legal size for them), and `nano-banana-2.1` offers HD
+ * 2K/4K. Durable readers separately accept older Nano Banana 2.1 standard
+ * selections.
  */
 export interface Image2ModelCapability {
   /** True when standard quality is legal for this model. */
@@ -106,8 +107,8 @@ export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image
   'gpt-image-2.5': { supportsStandard: true, hdSizes: [] },
   'gpt-image-2.5-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'gpt-image-2.6': { supportsStandard: false, hdSizes: ['1K'] },
-  'gpt-image-2.6-flare': { supportsStandard: false, hdSizes: ['1K', '2K', '4K'] },
-  'gpt-image-2.6-sunburst': { supportsStandard: false, hdSizes: ['1K', '2K', '4K'] },
+  'gpt-image-2.6-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
+  'gpt-image-2.6-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'nano-banana-2.1': { supportsStandard: false, hdSizes: ['2K', '4K'] },
 }
 

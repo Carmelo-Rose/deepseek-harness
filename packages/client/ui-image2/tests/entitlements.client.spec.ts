@@ -146,11 +146,19 @@ describe('clamping a stored selection', () => {
   })
 
   it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
-    'runs %s at the first size the account permits, since it offers 1K, 2K and 4K',
+    'defaults %s to 2K and does not treat 1K as runnable, while GPT Image 2.6 still is',
     (model) => {
+      const withOneK = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] })
+      expect(image2FallbackSelection(withOneK)).toEqual({ model, quality: 'hd', size: '2K' })
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '1K' }, withOneK)).toBe(false)
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '2K' }, withOneK)).toBe(true)
+      const gpt26 = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.6', model], 'image2.hdSize': ['1K', '2K', '4K'] })
+      expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, gpt26)).toBe(true)
       const onlyLarge = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': ['2K', '4K'] })
       expect(image2FallbackSelection(onlyLarge)).toEqual({ model, quality: 'hd', size: '2K' })
       expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, model, onlyLarge))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectPermittedModel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, model, onlyLarge))
         .toEqual({ model, quality: 'hd', size: '2K' })
       const none = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': [] })
       expect(image2FallbackSelection(none)).toBeUndefined()

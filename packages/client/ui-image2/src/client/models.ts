@@ -16,8 +16,8 @@ import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EF
  * Label for one quality tier. HD 1K is GPT Image 2.6's only size; the control
  * and history badge call that tier standard. The stored selection stays
  * `{ quality: 'hd', size: '1K' }`, which is what the vendor request sends.
- * HD 2K and 4K keep the high-definition label, and so does 1K on the GPT Image
- * 2.6 Flare and Sunburst routes, where it is one HD size among three.
+ * HD 2K and 4K keep the high-definition label. GPT Image 2.6 Flare and
+ * Sunburst do not list 1K, so that label is not offered there.
  * @param tier - `standard`, or an HD size.
  * @param t - the `image2` dictionary.
  * @param model - the model the tier belongs to.

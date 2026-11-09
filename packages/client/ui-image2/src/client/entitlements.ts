@@ -94,7 +94,7 @@ export function image2PermittedReferenceChoices(
  * Whether one stored selection is still runnable under these entitlements.
  * @param selection - the selection the store holds.
  * @param entitlements - the permitted vocabularies.
- * @returns true when both the model and, for an HD route, its size are permitted.
+ * @returns true when the model is permitted and, for an HD route, both the model and the account accept that size.
  */
 export function isImage2SelectionPermitted(
   selection: Image2ModelSelection,
@@ -102,7 +102,9 @@ export function isImage2SelectionPermitted(
 ): boolean {
   if (!entitlements.models.includes(selection.model)) return false
   if (selection.model === 'nano-banana-2.1' && selection.quality === 'standard') return false
-  return selection.quality !== 'hd' || entitlements.hdSizes.includes(selection.size)
+  if (selection.quality !== 'hd') return true
+  return IMAGE2_MODEL_CAPABILITIES[selection.model].hdSizes.includes(selection.size)
+    && entitlements.hdSizes.includes(selection.size)
 }
 
 /**

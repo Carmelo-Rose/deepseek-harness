@@ -157,15 +157,19 @@ export function Image2Chip({
     }
   }, [storedIncludeReferenceModels, storedReferenceModels, availableReferences.length, entitlements, actions])
   // A stored selection can outlive the entitlement that allowed it — a
-  // downgraded account still has last week's model in local storage — so the
-  // store is clamped rather than trusted. Clamping here and not in the store
-  // is deliberate: the permitted set is per-account session state the store
-  // cannot see, and bumping the persist key would reset every account's
-  // preference to fix a few.
+  // downgraded account still has last week's model in local storage — or name
+  // a size the model no longer lists. Rewrite that size to the model's own
+  // default before falling back to another model. Clamping here and not in
+  // the store is deliberate: the permitted set is per-account session state
+  // the store cannot see, and bumping the persist key would reset every
+  // account's preference to fix a few.
   useEffect(() => {
-    if (model !== storedModel && isImage2SelectionPermitted(model, entitlements)) {
-      actions.setModel(model)
-    } else if (!isImage2SelectionPermitted(model, entitlements)) {
+    const offered = model.quality !== 'hd'
+      || IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes.includes(model.size)
+    const candidate = offered ? model : image2SelectQuality(model, model.size)
+    if (candidate !== storedModel && isImage2SelectionPermitted(candidate, entitlements)) {
+      actions.setModel(candidate)
+    } else if (!isImage2SelectionPermitted(candidate, entitlements)) {
       const fallback = image2FallbackSelection(entitlements)
       if (fallback !== undefined) actions.setModel(fallback)
     }

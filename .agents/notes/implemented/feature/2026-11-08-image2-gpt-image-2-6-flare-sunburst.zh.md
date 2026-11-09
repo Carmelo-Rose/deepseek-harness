@@ -10,7 +10,7 @@ MONO_IMAGE 厂商新增了 `gpt-image-2.6-flare` 和 `gpt-image-2.6-sunburst` �
 
 ## 决策
 
-这两个 id 是排在 GPT Image 2.6 之后的 Image2 模型，只有高清档，尺寸为 `1K`、`2K`、`4K`。`resolveImage2Model` 发送同名厂商 id，并带所选 `imageSize`。内核把它们当作像素尺寸模型：把比例标签加尺寸换算成 `宽x高` 字符串，不再发送 `imageSize`，和 Sunburst 一样。
+这两个 id 是排在 GPT Image 2.6 之后的 Image2 模型，只有高清档，尺寸为 `2K`、`4K`。选中任一模型时从能力表第一项 `2K` 开始。请求写了 `1K` 时过不了 `isImage2ModelSelection`，`generate` 抛出 `image2: model must be a supported model/quality pair`，和 Sunburst 收到 `1K` 一样。`resolveImage2Model` 发送同名厂商 id，并带所选 `imageSize`。内核把它们当作像素尺寸模型：把比例标签加尺寸换算成 `宽x高` 字符串，不再发送 `imageSize`，和 Sunburst 一样。内核像素表仍有这两个 id 的 `1K` 行；Image2 不会发送它。
 
 两者都进入 `IMAGE2_EFFORT_MODELS`，档位列表是 `auto`、`low`、`medium`、`high`。这里 `auto` 是合法值，所以两个模型都不设产品默认档。它们不在透明背景厂商集合里：厂商文档没有给出 `background` 的模型清单。
 
@@ -18,7 +18,7 @@ MONO_IMAGE 厂商新增了 `gpt-image-2.6-flare` 和 `gpt-image-2.6-sunburst` �
 
 这两个主模型的参考模型与 GPT Image 2.6 相同：各自排除 `gpt-image-2.6`（本家族的参考 id），保留 `gpt-image-2.5`。它们自己都不是参考 id。
 
-模型菜单在这两个模型上把 1K 标成高清。GPT Image 2.6 仍把它唯一的 1K 档叫标准，所以标签函数现在要接收模型参数。
+这两个模型的清晰度菜单只有高清 2K 和 4K。GPT Image 2.6 仍把它唯一的 1K 档叫标准，所以标签函数仍然接收模型参数。
 
 ## 考虑过的替代方案
 
@@ -28,11 +28,11 @@ MONO_IMAGE 厂商新增了 `gpt-image-2.6-flare` 和 `gpt-image-2.6-sunburst` �
 
 **让 Host 对这两个模型拒绝 `xhigh` 和 `max`。** 未采用。可选轴在 wire 上一贯宽松，档位由菜单限制，Sunburst 也是这样。
 
-**给所有只有高清档的模型都把 `1K` 标成标准。** 未采用。1K 是 GPT Image 2.6 唯一的尺寸，读作它的标准档。在有三个高清尺寸的模型上沿用这个标签，会掩盖它其实是最小的高清尺寸。
+**给所有只有高清档的模型都把 `1K` 标成标准。** 未采用。1K 是 GPT Image 2.6 唯一的尺寸，读作它的标准档。这两个模型不提供 1K。
 
 ## 后果
 
-`image2.model` 多两个取值。策略里列了 `image2.model` 或 `image2.hdSize` 的账号，要等运营方加入模型和尺寸后才看得到新模型；只列了 `2K` 和 `4K` 的账号仍不能用 `1K`。管理台目录必须带着同样顺序的取值，并且必须和有这两个取值的 runtime 一起或在它之后上线：角色覆盖里写了线上 runtime 不认识的值，会让 Image2 权益加载失败。
+`image2.model` 多两个取值。策略里列了 `image2.model` 或 `image2.hdSize` 的账号，要等运营方加入模型以及这两个模型能用的尺寸（`2K` 或 `4K`）后才看得到它们。只列了 `1K` 的账号用不了这两个模型。GPT Image 2.6 仍然只要 `1K`。共用的 `image2.hdSize` 目录仍是 `1K`、`2K`、`4K`。管理台目录必须带着同样顺序的取值，并且必须和有这两个取值的 runtime 一起或在它之后上线：角色覆盖里写了线上 runtime 不认识的值，会让 Image2 权益加载失败。
 
 旧读取方忽略 `modelV5`；用了这两个模型的任务在旧读取方里不显示模型标签，但提示词和结果仍保留。回滚到旧构建时，写有新模型的历史行会被挪到一旁。
 
@@ -40,7 +40,7 @@ MONO_IMAGE 厂商新增了 `gpt-image-2.6-flare` 和 `gpt-image-2.6-sunburst` �
 
 ## 测试
 
-`packages/media/image-generation/tests/image-generation.spec.ts` 检查两个 id 在 1K、2K、4K 下的像素尺寸。`packages/media/image2-mode/tests/image2-mode.spec.ts` 映射每条路由，拒绝标准档和 `3K`，解析含 `auto` 的精细度，运行两个模型并检查请求体、快照、历史和 `modelV5`，并在任务和槽位两级往返 `modelV5`。`packages/media/image2-mode/tests/entitlements.spec.ts` 仅在模型和尺寸都获准时放行。ui-image2 的 spec 覆盖菜单列表、精细度与尺寸的携带、1K 标签以及按权限回退。`scripts/gen-entitlement-catalog.spec.ts` 检查已发布的取值。
+`packages/media/image-generation/tests/image-generation.spec.ts` 检查内核像素行，其中仍包含 1K。`packages/media/image2-mode/tests/image2-mode.spec.ts` 映射 2K 与 4K 路由，在厂商请求之前拒绝 1K，拒绝标准档和 `3K`，并保持 GPT Image 2.6 使用 1K。`packages/media/image2-mode/tests/entitlements.spec.ts` 即使账号有 1K 权限也拒绝 1K，并把省略的选择默认到 2K。ui-image2 的 spec 覆盖 2K 默认值、没有 1K 的清晰度菜单，以及 GPT Image 2.6 仍然提供 1K。
 
 ## 相关
 
