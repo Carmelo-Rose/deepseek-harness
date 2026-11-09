@@ -540,7 +540,8 @@ export class ProductCompliance extends TypertRemoteService {
       const now = Date.now()
       const report: ComplianceReport = {
         version: 1, id: randomUUID() as ComplianceReportId, owner: agent.session.id,
-        createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION, model: managed ? managedReportModel(managed) : this.settings.visionModel,
+        createdAt: now, updatedAt: now, rulesVersion: RULES_VERSION,
+        model: managed ? managedReportModel(managed) : this.settings.visionModel,
         state: 'running', products,
       }
       return await this.control(report.id, async () => await this.launch(agent, report, signal, message))

@@ -2227,7 +2227,7 @@ export interface TlsConfig {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:138`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:142`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */

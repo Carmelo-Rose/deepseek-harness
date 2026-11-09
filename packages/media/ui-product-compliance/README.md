@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Inspect composer links, copy, screenshots, images, files, ZIPs, or a selected or dropped folder. **View results** shows changes or confirmation and expands evidence, suggested action, or unfinished retries. **Forward** lists product names and WeCom or workbench recipients in a per-channel scrolling search, starts unchecked, and sends only its checks. An unreadable department or failed gateway directory disables Send. Test mode is labeled on the WeCom channel, and only that channel's Send is simulated. A gateway login is omitted. Localized reasons include an oversized report or attachment and hide gateway error text. Shared, received, and gateway-login reports open the same overview and evidence. Viewing, exporting, and forwarding never restart inspection.
+Inspect composer links, copy, screenshots, images, files, ZIPs, or a selected or dropped folder. **View results** shows changes or confirmation and expands evidence, suggested action, or unfinished retries. **Forward** lists product names and WeCom or workbench recipients per channel, starts unchecked, and sends only its checks. An unreadable department or gateway directory disables Send. Test mode is labeled on WeCom, and only its Send is simulated; a gateway login is omitted. Localized reasons cover oversized reports or attachments and hide gateway error text. Shared, received, and gateway-login reports share one overview and evidence. Viewing, exporting, and forwarding never restart inspection.
 
 ## Table of Contents
 
