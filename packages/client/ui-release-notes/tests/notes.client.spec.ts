@@ -23,8 +23,21 @@ function notes(versions: unknown[]): Record<string, unknown> {
 }
 
 it('ships the confirmed release notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-11-05')
+  expect(bundledLatestConfirmedId).toBe('2026-11-09')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-11-09',
+    confirmed: true,
+    features: [
+      item('图片生成：新增 GPT Image 2.6'),
+      item('图片生成：新增「爆款主图」灵感模板'),
+    ],
+    improvements: [
+      item('库存往来核对：新增金额表'),
+      item('商品违禁检测：能识别面料页系列名和 AI 标识'),
+      item('对话：请求失败后可点「继续生成」'),
+    ],
+    fixes: [],
+  }, {
     id: '2026-11-05',
     confirmed: true,
     features: [item('商品违禁检测可以直接选择整个文件夹，只加入其中的图片，并保留每张图所属的文件夹。')],
