@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.1/video-to-prompt-answer-shape/guide.md
+/:
+  en: 233185671aeeb709
+  zh: 6baf3ea92f9be29a
+/video-to-prompt-answers-in-chinese-only-video-omni-prompt-is-gone:
+  en: 96996f28aa772f89
+  zh: f3af3c174711ce92
+/video-to-prompt-answers-in-chinese-only-video-omni-prompt-is-gone/change:
+  en: 9ad17209f2f297e3
+  zh: 1209bd9f24d9ab43
+/video-to-prompt-answers-in-chinese-only-video-omni-prompt-is-gone/migration:
+  en: 5ecdfb7b67793507
+  zh: 7e6d3f94955a8ebc

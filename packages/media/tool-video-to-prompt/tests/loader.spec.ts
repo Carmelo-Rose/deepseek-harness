@@ -29,6 +29,8 @@ const repoTsconfig = fileURLToPath(new URL('../../../../tsconfig.json', import.m
 
 interface VideoToPromptLoaderReport {
   schemaHasFocus: boolean
+  schemaHasView: boolean
+  schemaHasBilingual: boolean
   schemaRequired: string[]
   toolInAssembly: boolean
   isError: boolean
@@ -39,10 +41,17 @@ interface VideoToPromptLoaderReport {
   shotCount: number
   firstShotVisual: string
   reusablePrompt: string
+  script: string
+  aspect: string
+  groupCount: number
+  firstGroupSeconds: number
+  firstGroupFrom: string
+  firstGroupTo: string
+  summaryExcludesAppended: boolean
 }
 
 describe('tool-video-to-prompt through a real Loader composition', () => {
-  it('registers the video_to_prompt surface and renders a real bilingual shot breakdown', async () => {
+  it('registers the video_to_prompt surface and renders a real shot breakdown with a derived plan', async () => {
     let report: VideoToPromptLoaderReport | undefined
     const { stderr } = await runLoaderSmoke({
       label: 'tool-video-to-prompt loader smoke',
@@ -61,6 +70,8 @@ describe('tool-video-to-prompt through a real Loader composition', () => {
     expect(report).toBeDefined()
     expect(report).toMatchObject({
       schemaHasFocus: true,
+      schemaHasView: true,
+      schemaHasBilingual: true,
       schemaRequired: [],
       toolInAssembly: true,
       isError: false,
@@ -72,7 +83,18 @@ describe('tool-video-to-prompt through a real Loader composition', () => {
     expect(report?.shotCount).toBe(2)
     expect(report?.firstShotVisual).toBe('女孩转头，暖光打在侧脸')
     expect(report?.reusablePrompt).toBe(
-      '一位短发女孩在黄昏街头转头，暖光勾勒侧脸，镜头由特写缓慢推进到中景。',
+      '一位短发 <人物> 在黄昏街头转头，暖光勾勒侧脸，镜头由特写缓慢推进到中景，暖色调柔和自然光。',
     )
+    expect(report?.script).toBe('无口播')
+    // The appended sections and the trailing spec block ride the same answer,
+    // so the composition pins the whole protocol rather than the table alone.
+    expect(report?.aspect).toBe('portrait')
+    expect(report?.summaryExcludesAppended).toBe(true)
+    // 2.5s + 3.0s fits one generation, rounded up to the whole seconds the
+    // generator's duration argument takes.
+    expect(report?.groupCount).toBe(1)
+    expect(report?.firstGroupFrom).toBe('1')
+    expect(report?.firstGroupTo).toBe('2')
+    expect(report?.firstGroupSeconds).toBe(6)
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
 })

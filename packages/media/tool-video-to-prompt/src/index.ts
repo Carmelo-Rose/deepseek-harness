@@ -1,8 +1,9 @@
 /**
  * Model-facing `video_to_prompt` tool: reverse-engineers a video into a
- * bilingual shot-by-shot breakdown, a style summary, and one reusable
- * video-generation prompt, by calling a configurable OpenAI-compatible omni
- * `chat/completions` endpoint with a `video_url` content block.
+ * shot-by-shot breakdown, a style summary, one reusable video-generation
+ * prompt, a speech transcript and a feasibility read, by calling a configurable
+ * OpenAI-compatible omni `chat/completions` endpoint with a `video_url`
+ * content block.
  *
  * Stateless — nothing is appended to the session log beyond the tool-call
  * event the registry owns. Named exports preserve loader injection metadata.
@@ -18,12 +19,14 @@ import type {} from '@deepseek-ai/dsh-video-resolve'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { BASE64_OVERHEAD_RATIO, VideoPromptAnalysisService } from './analysis-service.ts'
 import { parseVideoPrompt, type VideoPromptMeta } from './parse.ts'
+import { VIDEO_VIEWS, type VideoView } from './prompt.ts'
 
-export { BASE64_OVERHEAD_RATIO, VideoPromptAnalysisService } from './analysis-service.ts'
-export { VIDEO_OMNI_PROMPT, instruction } from './prompt.ts'
+export { BASE64_OVERHEAD_RATIO, VideoPromptAnalysisService, type AnalyzeOptions } from './analysis-service.ts'
+export { VIDEO_VIEWS, instruction, type InstructionOptions, type VideoView } from './prompt.ts'
 export {
-  MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, parseVideoPrompt,
-  type VideoPromptMeta, type VideoShot,
+  MAX_CELL_CHARS, MAX_GROUP_PROMPT_CHARS, MAX_GROUPS, MAX_GROUP_SECONDS, MAX_SECTION_CHARS,
+  MAX_SHOT_PROMPT_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, parseVideoPrompt,
+  type VideoGroup, type VideoPromptMeta, type VideoShot,
 } from './parse.ts'
 
 /** Cordis plugin name. */
@@ -108,7 +111,7 @@ export const Config: Schema<Config> = z.object({
   maxInlineBase64Bytes: z.number().default(DEFAULT_MAX_INLINE_BASE64_BYTES).description('Request-body ceiling (bytes) for an inlined base64 video.'),
   maxLocalBytes: z.number().default(100 * 1024 * 1024).description('Cap (bytes) on a videoPath read.'),
   maxUploadBytes: z.number().default(100 * 1024 * 1024).description('Cap (bytes) on a video handed to the mediaUpload seam.'),
-  maxTokens: z.number().default(4096).description('Completion cap (tokens) for the bilingual answer.'),
+  maxTokens: z.number().default(4096).description('Completion cap (tokens) for the answer.'),
   timeoutMs: z.number().default(180_000).description('Whole-call budget in milliseconds.'),
   supportsAudio: z.boolean().default(true).description('Whether the configured model can understand the video audio track.'),
 })
@@ -136,6 +139,10 @@ export interface VideoToPromptArgs {
   videoPath?: string
   /** Optional aspect to emphasize (e.g. 转场、音乐节奏、人物动作). */
   focus?: string
+  /** Optional viewpoint whose emphasis is appended to the instruction. */
+  view?: VideoView
+  /** Also emit the English half; the Chinese sections are always emitted. */
+  bilingual?: boolean
 }
 
 /** Reverse-engineered output of one `video_to_prompt` call. */
@@ -145,7 +152,7 @@ export interface VideoToPromptResult {
    * URL, `本地视频`, or `data URL`. Never a `data:` payload.
    */
   video: string
-  /** The complete bilingual answer, verbatim. */
+  /** The complete answer, verbatim. */
   analysis: string
 }
 
@@ -390,7 +397,7 @@ export function apply(ctx: Context, config: Config): void {
   const analysis = new VideoPromptAnalysisService(ctx, resolved)
   ctx.tools.register(defineTool({
     name: 'video_to_prompt',
-    description: '把视频反推成逐镜头拉片表、风格总结和可复用的 AI 视频生成提示词（中英双语）。'
+    description: '把视频反推成逐镜头拉片表、风格总结、可复用的 AI 视频生成提示词、口播文案和复刻可行性。'
       + '用户给了 http(s) 视频链接（包括抖音等平台的分享链接）时传 videoUrl；'
       + '用户给了本地视频文件路径时传 videoPath；两者恰好二选一。'
       + '不要向用户索取 URL，不要编造 URL，不要改用 bash 抽帧或转码，也不要自己编造拉片内容。'
@@ -408,6 +415,17 @@ export function apply(ctx: Context, config: Config): void {
       focus: {
         type: 'string',
         description: 'Optional aspect to emphasize (e.g. 转场、音乐节奏、人物动作).',
+      },
+      view: {
+        type: 'string',
+        enum: [...VIDEO_VIEWS],
+        description: 'Optional viewpoint shifting which sections carry the weight: commerce 带货口播, '
+          + 'showcase 纯展示, narrative 剧情叙事, tutorial 教程演示. Omit for a general analysis.',
+      },
+      bilingual: {
+        type: 'boolean',
+        description: 'Also emit the English half. Pass true only when the user needs to paste the result '
+          + 'into an English-only video tool; the Chinese sections are always emitted.',
       },
     },
     output: {
@@ -427,6 +445,10 @@ export function apply(ctx: Context, config: Config): void {
           storyboard: meta.storyboard,
           summary: meta.summary,
           reusablePrompt: meta.reusablePrompt,
+          script: meta.script,
+          feasibility: meta.feasibility,
+          aspect: meta.aspect,
+          groups: meta.groups,
         }
       },
     },
@@ -453,7 +475,9 @@ export function apply(ctx: Context, config: Config): void {
     },
     async execute(args, exec) {
       const videoUrl = await resolveVideoUrl(ctx, resolved, args, exec.signal)
-      const text = await analysis.analyze(videoUrl, args.focus, exec.signal)
+      const text = await analysis.analyze(videoUrl, {
+        focus: args.focus, view: args.view, bilingual: args.bilingual === true,
+      }, exec.signal)
       exec.concludeTurn()
       return { video: compactVideoRef(args), analysis: text }
     },

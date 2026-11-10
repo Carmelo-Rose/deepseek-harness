@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-09-video-to-prompt-production-template.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-09-video-to-prompt-production-template.md
+/agent-note-video-reverse-prompt-answer-reshaped-for-production-use:
+  en: 0875bf8572545afe
+  zh: cca082e3b3b325a0
+/agent-note-video-reverse-prompt-answer-reshaped-for-production-use/problem:
+  en: 3ff61134f5c9fc63
+  zh: 7bce59cf1d8cc9f5
+/agent-note-video-reverse-prompt-answer-reshaped-for-production-use/decision:
+  en: 6df0a68465f0588f
+  zh: 95482fb20b3a21f4
+/agent-note-video-reverse-prompt-answer-reshaped-for-production-use/alternatives-considered:
+  en: 6ba5d8f42705a531
+  zh: 0498cbc809773675
+/agent-note-video-reverse-prompt-answer-reshaped-for-production-use/consequences:
+  en: cdbbb829f235f0bd
+  zh: 2e64f94efd5fc168
+/agent-note-video-reverse-prompt-answer-reshaped-for-production-use/verification:
+  en: f80d130dccb18174
+  zh: 2785075f61da3eda

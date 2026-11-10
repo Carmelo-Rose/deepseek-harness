@@ -6,8 +6,9 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import {
-  MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, UPLOAD_URL_GRACE_SECONDS,
-  parseVideoPrompt,
+  MAX_CELL_CHARS, MAX_GROUP_PROMPT_CHARS, MAX_GROUP_SECONDS, MAX_GROUPS, MAX_SECTION_CHARS,
+  MAX_SHOT_PROMPT_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, UPLOAD_URL_GRACE_SECONDS, VIDEO_VIEWS,
+  instruction, parseVideoPrompt,
 } from '@deepseek-ai/dsh-tool-video-to-prompt'
 
 const testToolSignal = new AbortController().signal
@@ -32,9 +33,8 @@ function text(out: Awaited<ReturnType<typeof executeToolFixture>>): string {
   return out.content.map(block => (block.type === 'text' ? block.text : '')).join('')
 }
 
-/** A complete bilingual answer in the shape the instruction asks for. */
-const ANSWER = `[CN]
-## 逐镜头拉片
+/** A complete answer in the shape the instruction asks for. */
+const ANSWER = `## 逐镜头拉片
 
 | 镜号 | 景别/角度 | 运动 | 画面内容 | 音频 | 时长(秒) |
 | --- | --- | --- | --- | --- | --- |
@@ -49,18 +49,19 @@ const ANSWER = `[CN]
 ## 可复用视频生成提示词
 一位短发女孩在黄昏街头转头，暖光勾勒侧脸，镜头由特写缓慢推进到中景，霓虹反射，轻钢琴转电子鼓。
 
-[EN]
-## Shot Breakdown
+## 口播文案
+无口播
 
-| Shot | Framing/Angle | Movement | Visual Content | Audio | Duration(s) |
-| --- | --- | --- | --- | --- | --- |
-| 1 | close-up/front | static | girl turns her head | piano intro | 2.5 |
+## 复刻可行性
+整体可行性：高。两个镜头都是常规运镜，没有真人特写口型。
 
-## Summary
-**Visual Style:** Warm tone.
+## 逐镜头生成提示词
+S1：<人物> 转头，暖光打在侧脸，特写正面固定机位。
+S2：霓虹招牌入画，中景仰视缓慢推进。
 
-## Reusable Video Generation Prompt
-A short-haired girl turns her head at dusk.`
+\`\`\`video-spec
+{"aspect":"portrait"}
+\`\`\``
 
 /** A minimal 1-byte mp4 stand-in the filesystem stub hands back. */
 const SMALL_VIDEO = new Uint8Array([0, 1, 2, 3])
@@ -102,12 +103,13 @@ const requestBody = (fetchMock: ReturnType<typeof vi.fn>): {
 } => JSON.parse((fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined)?.body as string) as never
 
 describe('video_to_prompt schema', () => {
-  it('registers videoUrl, videoPath and focus as optional', () => {
+  it('registers every argument as optional, including the view and bilingual extensions', () => {
     const schema = ctx.tools.schemas().find(s => s.name === 'video_to_prompt')
     expect(schema).toBeDefined()
     const parameters = schema!.parameters as { properties: Record<string, unknown>; required?: string[] }
     expect(parameters.required ?? []).toEqual([])
-    expect(Object.keys(parameters.properties).sort()).toEqual(['focus', 'videoPath', 'videoUrl'])
+    expect(Object.keys(parameters.properties).sort())
+      .toEqual(['bilingual', 'focus', 'videoPath', 'videoUrl', 'view'])
     expect(schema!.description).toContain('失败时把错误原文转述给用户并停下')
     expect(schema!.description).toContain('当前轮次自动结束，无需再整理回复')
   })
@@ -182,6 +184,32 @@ describe('video_to_prompt source arguments', () => {
     const system = requestBody(fetchMock).messages[0]?.content as string
     expect(system).toContain('你是一名专业短视频拉片与 AI 视频复刻专家')
     expect(system.endsWith('\n特别侧重：转场')).toBe(true)
+  })
+
+  it('omits the viewpoint emphasis and the English half by default', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await call('video_to_prompt', { videoUrl: 'https://cdn.example/clip.mp4' })
+
+    const system = requestBody(fetchMock).messages[0]?.content as string
+    expect(system).not.toContain('[EN]')
+    expect(system).not.toContain('带货口播')
+    expect(system).toContain('video-spec')
+  })
+
+  it('sends the viewpoint emphasis and both halves when asked', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(completion(ANSWER)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await call('video_to_prompt', {
+      videoUrl: 'https://cdn.example/clip.mp4', view: 'commerce', bilingual: true, focus: '光线',
+    })
+
+    const system = requestBody(fetchMock).messages[0]?.content as string
+    expect(system).toContain('带货口播')
+    expect(system).toContain('[EN]\n## Shot Breakdown')
+    expect(system.endsWith('\n特别侧重：光线')).toBe(true)
   })
 
   it('prefers a non-empty config apiKey over the environment variable', async () => {
@@ -687,6 +715,10 @@ describe('video_to_prompt result projection', () => {
       storyboard: string
       summary: string
       reusablePrompt: string
+      script: string
+      feasibility: string
+      aspect: string
+      groups: Array<{ from: string; to: string; seconds: number; prompt: string }>
     }
     expect(meta.shots).toEqual([
       {
@@ -714,10 +746,27 @@ describe('video_to_prompt result projection', () => {
     expect(meta.summary.startsWith('## 总结')).toBe(true)
     expect(meta.summary).toContain('暖色调，柔和自然光')
     expect(meta.summary).toContain('## 可复用视频生成提示词')
-    expect(meta.summary).not.toContain('Shot Breakdown')
     expect(meta.reusablePrompt).toBe(
       '一位短发女孩在黄昏街头转头，暖光勾勒侧脸，镜头由特写缓慢推进到中景，霓虹反射，轻钢琴转电子鼓。',
     )
+    // The appended sections get their own fields and stay out of the summary
+    // block, so the summary module's copy action keeps its original currency.
+    expect(meta.summary).not.toContain('## 口播文案')
+    expect(meta.script).toBe('无口播')
+    expect(meta.feasibility).toContain('整体可行性：高')
+    expect(meta.aspect).toBe('portrait')
+    // 2.5s + 3.0s fits one generation, rounded up to the whole seconds the
+    // generator's duration argument takes.
+    expect(meta.groups).toHaveLength(1)
+    expect(meta.groups[0]).toMatchObject({ from: '1', to: '2', seconds: 6 })
+    expect(meta.groups[0]?.prompt).toContain('<人物> 转头，暖光打在侧脸，特写正面固定机位。')
+    expect(meta.groups[0]?.prompt).toContain('霓虹招牌入画，中景仰视缓慢推进。')
+    expect(meta.groups[0]?.prompt).toContain('无任何转场特效')
+    // The machine-readable block is lifted out before any section is read, so
+    // its JSON never reaches a copy button.
+    expect(meta.reusablePrompt).not.toContain('video-spec')
+    expect(meta.summary).not.toContain('video-spec')
+    expect(meta.storyboard).not.toContain('video-spec')
   })
 
   it('joins text parts and ignores non-text parts when the vendor returns array content', async () => {
@@ -746,7 +795,10 @@ describe('video_to_prompt result projection', () => {
     expect(text(out)).toBe(drifted)
     // No summary heading to split on, so the whole answer stays the breakdown
     // half and the card renders one filled module rather than two empty ones.
-    expect(out.meta).toEqual({ shots: [], storyboard: drifted, summary: '', reusablePrompt: '' })
+    expect(out.meta).toEqual({
+      shots: [], storyboard: drifted, summary: '', reusablePrompt: '',
+      script: '', feasibility: '', aspect: '', groups: [],
+    })
   })
 })
 
@@ -863,5 +915,250 @@ describe('parseVideoPrompt bounds', () => {
     expect(meta.storyboard).toContain('## 逐镜头拉片')
     expect(meta.summary.startsWith('## 可复用视频生成提示词')).toBe(true)
     expect(meta.reusablePrompt).toBe('一段提示词。')
+  })
+
+  it('still reads an already-persisted bilingual answer', () => {
+    const meta = parseVideoPrompt(
+      '[CN]\n## 总结\n暖调。\n\n## 可复用视频生成提示词\n一段提示词。\n\n[EN]\n## Summary\nWarm tone.\n',
+    )
+    expect(meta.summary).toContain('暖调。')
+    expect(meta.summary).not.toContain('Warm tone')
+    expect(meta.reusablePrompt).toBe('一段提示词。')
+  })
+})
+
+describe('parseVideoPrompt machine-readable block', () => {
+  const SUMMARY = '## 总结\n暖调。\n'
+
+  it('lifts the reported aspect and strips the fence from the blocks', () => {
+    const meta = parseVideoPrompt(`${SUMMARY}\n\`\`\`video-spec\n{"aspect":"landscape"}\n\`\`\``)
+    expect(meta.aspect).toBe('landscape')
+    expect(meta.summary).toBe('## 总结\n暖调。')
+  })
+
+  it('keeps every other field when the fence is absent', () => {
+    const meta = parseVideoPrompt(SUMMARY)
+    expect(meta.aspect).toBe('')
+    expect(meta.summary).toBe('## 总结\n暖调。')
+  })
+
+  it('keeps every other field when the fence holds malformed JSON', () => {
+    const meta = parseVideoPrompt(`${SUMMARY}\n\`\`\`video-spec\n{aspect: portrait\n\`\`\``)
+    expect(meta.aspect).toBe('')
+    expect(meta.summary).toBe('## 总结\n暖调。')
+  })
+
+  it('keeps every other field when the aspect is outside the enum', () => {
+    expect(parseVideoPrompt(`${SUMMARY}\n\`\`\`video-spec\n{"aspect":"square"}\n\`\`\``).aspect).toBe('')
+  })
+
+  it('keeps every other field when the aspect key is missing', () => {
+    expect(parseVideoPrompt(`${SUMMARY}\n\`\`\`video-spec\n{}\n\`\`\``).aspect).toBe('')
+  })
+
+  it('reports the last fence when the answer echoed the request wording', () => {
+    const text = `${SUMMARY}\n\`\`\`video-spec\n{"aspect":"landscape"}\n\`\`\`\n\n\`\`\`video-spec\n{"aspect":"portrait"}\n\`\`\``
+    expect(parseVideoPrompt(text).aspect).toBe('portrait')
+  })
+
+  it('strips an unknown key rather than rejecting the block', () => {
+    const meta = parseVideoPrompt(`${SUMMARY}\n\`\`\`video-spec\n{"aspect":"portrait","extra":1}\n\`\`\``)
+    expect(meta.aspect).toBe('portrait')
+  })
+})
+
+describe('parseVideoPrompt appended sections', () => {
+  it('reads the transcript and the feasibility note into their own fields', () => {
+    const meta = parseVideoPrompt(
+      '## 总结\n暖调。\n\n## 口播文案\nS1：这个真的绝了。\n\n## 复刻可行性\n整体可行性：中。\n',
+    )
+    expect(meta.script).toBe('S1：这个真的绝了。')
+    expect(meta.feasibility).toBe('整体可行性：中。')
+    // The summary block stays the pair the card copies, so the appended
+    // per-shot sections must not join it.
+    expect(meta.summary).toBe('## 总结\n暖调。')
+  })
+
+  it('leaves both empty when the answer omitted them', () => {
+    const meta = parseVideoPrompt('## 总结\n暖调。\n')
+    expect(meta.script).toBe('')
+    expect(meta.feasibility).toBe('')
+  })
+
+  it('caps an oversized transcript at MAX_SECTION_CHARS', () => {
+    const long = '字'.repeat(MAX_SECTION_CHARS + 10)
+    const meta = parseVideoPrompt(`## 口播文案\n${long}\n`)
+    expect(meta.script).toHaveLength(MAX_SECTION_CHARS)
+    expect(meta.script.endsWith('…')).toBe(true)
+  })
+})
+
+/** A shot table whose rows all read `特写/固定` and differ only by duration. */
+function durationTable(durations: readonly string[]): string {
+  const rows = durations.map((duration, index) =>
+    `| ${index + 1} | 特写 | 固定 | 画面${index + 1} | 音频 | ${duration} |`)
+  return '## 逐镜头拉片\n| 镜号 | 景别/角度 | 运动 | 画面内容 | 音频 | 时长(秒) |\n'
+    + '|---|---|---|---|---|---|\n' + rows.join('\n')
+}
+
+describe('parseVideoPrompt segmented plan', () => {
+  it('packs adjacent shots while they fit the generator ceiling', () => {
+    const meta = parseVideoPrompt(durationTable(['3', '4', '5', '6', '2']))
+    expect(meta.groups.map(group => [group.from, group.to, group.seconds]))
+      .toEqual([['1', '3', 12], ['4', '5', 8]])
+  })
+
+  it('keeps one group whose total lands exactly on the ceiling', () => {
+    const meta = parseVideoPrompt(durationTable(['8', '7']))
+    expect(meta.groups).toHaveLength(1)
+    expect(meta.groups[0]?.seconds).toBe(MAX_GROUP_SECONDS)
+  })
+
+  it('starts a new group one tenth of a second over the ceiling', () => {
+    expect(parseVideoPrompt(durationTable(['8', '7.1'])).groups.map(group => group.seconds))
+      .toEqual([8, 8])
+  })
+
+  it('clamps a single shot longer than the ceiling into its own group', () => {
+    const meta = parseVideoPrompt(durationTable(['20']))
+    expect(meta.groups).toHaveLength(1)
+    expect(meta.groups[0]?.seconds).toBe(MAX_GROUP_SECONDS)
+  })
+
+  it('rounds a fractional group total up to at least one whole second', () => {
+    expect(parseVideoPrompt(durationTable(['0.4'])).groups[0]?.seconds).toBe(1)
+  })
+
+  it('derives no group when a duration cell carries no number', () => {
+    expect(parseVideoPrompt(durationTable(['3', '约几秒'])).groups).toEqual([])
+  })
+
+  it('derives no group when a duration cell is zero', () => {
+    expect(parseVideoPrompt(durationTable(['0'])).groups).toEqual([])
+  })
+
+  it('derives no group when a duration cell overflows to infinity', () => {
+    expect(parseVideoPrompt(durationTable(['9'.repeat(400)])).groups).toEqual([])
+  })
+
+  it('derives no group when the answer carried no table', () => {
+    expect(parseVideoPrompt('## 总结\n暖调。\n').groups).toEqual([])
+  })
+
+  it('caps the group count at MAX_GROUPS', () => {
+    const meta = parseVideoPrompt(
+      durationTable(Array.from({ length: MAX_GROUPS + 5 }, () => String(MAX_GROUP_SECONDS))),
+    )
+    expect(meta.groups).toHaveLength(MAX_GROUPS)
+  })
+
+  it('states the shot count, duration and hard-cut contract in every group prompt', () => {
+    const prompt = parseVideoPrompt(durationTable(['3', '4'])).groups[0]?.prompt ?? ''
+    expect(prompt.startsWith('以下 2 个镜头为一段连续生成，镜头之间硬切，总时长 7 秒。')).toBe(true)
+    expect(prompt.endsWith('真实手机拍摄质感。画面中无文字、无字幕、无水印；镜头之间硬切，无任何转场特效。')).toBe(true)
+  })
+
+  it('uses the per-shot prompt line when the answer carried one', () => {
+    const meta = parseVideoPrompt(`${durationTable(['3'])}\n\n## 逐镜头生成提示词\nS1：主体特写，固定机位。\n`)
+    expect(meta.groups[0]?.prompt).toContain('主体特写，固定机位。')
+  })
+
+  it('falls back to the shot visual cell when no prompt section was emitted', () => {
+    expect(parseVideoPrompt(durationTable(['3'])).groups[0]?.prompt).toContain('画面1')
+  })
+
+  it('falls back to the shot visual cell when the prompt line names another shot', () => {
+    const meta = parseVideoPrompt(`${durationTable(['3'])}\n\n## 逐镜头生成提示词\nS7：别的镜头。\n`)
+    expect(meta.groups[0]?.prompt).toContain('画面1')
+    expect(meta.groups[0]?.prompt).not.toContain('别的镜头')
+  })
+
+  it('matches a decorated shot label to its prompt line by number', () => {
+    const text = '## 逐镜头拉片\n| 镜号 | 景别/角度 | 运动 | 画面内容 | 音频 | 时长(秒) |\n|---|---|---|---|---|---|\n'
+      + '| 镜 1 | 特写 | 固定 | 画面 | 音频 | 3 |\n\n## 逐镜头生成提示词\nS1：主体特写。\n'
+    expect(parseVideoPrompt(text).groups[0]?.prompt).toContain('主体特写。')
+  })
+
+  it('falls back to the visual cell when the shot label carries no number', () => {
+    const text = '## 逐镜头拉片\n| 镜号 | 景别/角度 | 运动 | 画面内容 | 音频 | 时长(秒) |\n|---|---|---|---|---|---|\n'
+      + '| 甲 | 特写 | 固定 | 画面甲 | 音频 | 3 |\n\n## 逐镜头生成提示词\nS1：主体特写。\n'
+    expect(parseVideoPrompt(text).groups[0]?.prompt).toContain('画面甲')
+  })
+
+  it('ignores a line that is not a shot prompt at all', () => {
+    const meta = parseVideoPrompt(
+      `${durationTable(['3'])}\n\n## 逐镜头生成提示词\n本节按镜头给出提示词。\nS1：主体特写。\n`,
+    )
+    expect(meta.groups[0]?.prompt).toContain('主体特写。')
+    expect(meta.groups[0]?.prompt).not.toContain('本节按镜头给出提示词')
+  })
+
+  it('reads a bullet-prefixed prompt line', () => {
+    const meta = parseVideoPrompt(`${durationTable(['3'])}\n\n## 逐镜头生成提示词\n- S1：主体特写。\n`)
+    expect(meta.groups[0]?.prompt).toContain('主体特写。')
+  })
+
+  it('caps one prompt line at MAX_SHOT_PROMPT_CHARS', () => {
+    const long = '字'.repeat(MAX_SHOT_PROMPT_CHARS + 10)
+    const meta = parseVideoPrompt(`${durationTable(['3'])}\n\n## 逐镜头生成提示词\nS1：${long}\n`)
+    expect(meta.groups[0]?.prompt).toContain('…')
+    expect(meta.groups[0]?.prompt).not.toContain(long)
+  })
+
+  it('caps an assembled group prompt at MAX_GROUP_PROMPT_CHARS', () => {
+    const long = '字'.repeat(MAX_SHOT_PROMPT_CHARS)
+    const meta = parseVideoPrompt(
+      `${durationTable(Array.from({ length: MAX_GROUP_SECONDS }, () => '1'))}\n\n## 逐镜头生成提示词\n${
+        Array.from({ length: MAX_GROUP_SECONDS }, (_, index) => `S${index + 1}：${long}`).join('\n')}\n`,
+    )
+    expect(meta.groups).toHaveLength(1)
+    expect(meta.groups[0]?.prompt).toHaveLength(MAX_GROUP_PROMPT_CHARS)
+    expect(meta.groups[0]?.prompt?.endsWith('…')).toBe(true)
+  })
+})
+
+describe('instruction assembly', () => {
+  it('pins the first line the wire fixture asserts on', () => {
+    expect(instruction().startsWith('你是一名专业短视频拉片')).toBe(true)
+  })
+
+  it('omits the language markers unless the English half is requested', () => {
+    const text = instruction()
+    expect(text).not.toContain('[CN]')
+    expect(text).not.toContain('[EN]')
+    expect(text).toContain('## 逐镜头拉片')
+  })
+
+  it('restores both halves under their markers when bilingual is requested', () => {
+    const text = instruction(undefined, { bilingual: true })
+    expect(text).toContain('[CN]\n## 逐镜头拉片')
+    expect(text).toContain('[EN]\n## Shot Breakdown')
+  })
+
+  it('appends a non-empty focus line last and drops an empty one', () => {
+    expect(instruction('转场').endsWith('特别侧重：转场')).toBe(true)
+    expect(instruction('')).toBe(instruction())
+    expect(instruction()).toBe(instruction(undefined))
+  })
+
+  it('appends every viewpoint emphasis without branching the base', () => {
+    const base = instruction()
+    for (const view of VIDEO_VIEWS) {
+      const text = instruction(undefined, { view })
+      expect(text.startsWith('你是一名专业短视频拉片')).toBe(true)
+      expect(text).toContain('## 逐镜头拉片')
+      expect(text.length).toBeGreaterThan(base.length)
+    }
+  })
+
+  it('composes a viewpoint with the focus line', () => {
+    const text = instruction('光线', { view: 'commerce' })
+    expect(text).toContain('带货口播')
+    expect(text.endsWith('特别侧重：光线')).toBe(true)
+  })
+
+  it('asks for the machine-readable block in both language modes', () => {
+    expect(instruction()).toContain('video-spec')
+    expect(instruction(undefined, { bilingual: true })).toContain('video-spec')
   })
 })

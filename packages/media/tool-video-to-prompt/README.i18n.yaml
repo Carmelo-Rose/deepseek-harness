@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/tool-video-to-prompt/README.md
 /:
-  en: c43a2adce27666e1
-  zh: a0bee621f66fc94b
+  en: d31d592165f8b98e
+  zh: cbe16ef8d60c6b58
 /deepseek-ai-dsh-tool-video-to-prompt:
-  en: 51f541d35bc0cdcf
-  zh: 3d4505b1d6ad6ccf
+  en: 5015c539481af08b
+  zh: c2a4a706b44a3d04
 /deepseek-ai-dsh-tool-video-to-prompt/summary:
-  en: 0db96dd019228c68
-  zh: f29a19869eb5dea0
+  en: ddcd492a0829bc35
+  zh: 40fbd71d98ae80c9
 /deepseek-ai-dsh-tool-video-to-prompt/table-of-contents:
   en: 77af66f313e7b4c2
   zh: 83202b29dee020ed
 /deepseek-ai-dsh-tool-video-to-prompt/tool:
-  en: 1c4c63c4c0a40974
-  zh: 154bc2403d621f25
+  en: 34d39a526f43027c
+  zh: 23b110ff8895a767
 /deepseek-ai-dsh-tool-video-to-prompt/tool/share-pages:
   en: 5df5f085cdf760da
   zh: 94f11214b0cae0b9
@@ -24,8 +24,8 @@
   en: 7346a0fdcf9a801f
   zh: 4f15e307a61983b6
 /deepseek-ai-dsh-tool-video-to-prompt/config:
-  en: c9d31f488c502dd4
-  zh: 988473108d80e258
+  en: f1a42f3cf907bf1e
+  zh: 5841186c3734749e
 /deepseek-ai-dsh-tool-video-to-prompt/config/shared-analysis:
   en: 41d68e4583afa7cf
   zh: 7a001202e76f3bf7
@@ -48,17 +48,17 @@
   en: f8ffc2b983f05ffc
   zh: 8573891441963be4
 /deepseek-ai-dsh-tool-video-to-prompt/model-experience/tool-result/what-the-model-sees:
-  en: 3ec34796fd56a5c4
-  zh: 9c883222189c438c
+  en: 54ddf32fe83abb17
+  zh: 2d2148d9d605f832
 /deepseek-ai-dsh-tool-video-to-prompt/model-experience/tool-result/token-effect:
-  en: 66ece0343544ea5f
-  zh: b8e292f62271d99b
+  en: 3988480214d002eb
+  zh: afc6372b028ed85d
 /deepseek-ai-dsh-tool-video-to-prompt/model-experience/tool-result/kv-cache-effect:
   en: 8484cd2f59d7eb46
   zh: 505ed58912fb6f34
 /deepseek-ai-dsh-tool-video-to-prompt/known-limitations-and-deferred-work:
-  en: e24fe5a4a887cac8
-  zh: 9dab846682edb2a8
+  en: 6066ff27422c0b79
+  zh: 5906e659765dd9d9
 /deepseek-ai-dsh-tool-video-to-prompt/known-limitations-and-deferred-work/dev-note:
-  en: b38f83ea6dce2883
-  zh: b4301dafc2bd0f82
+  en: bf23cf3ad80a1720
+  zh: 4104af4f44941a9a

@@ -1,7 +1,7 @@
 /**
  * Deterministic loopback HTTP fixture for the tool-video-to-prompt scenarios:
  * a minimal OpenAI-compatible `/chat/completions` endpoint on a fixed port
- * returning a fixed bilingual shot breakdown, so the composition drives the
+ * returning a fixed shot breakdown, so the composition drives the
  * REAL `fetch` without external network. The port is fixed because the
  * configured `baseUrl` is part of the recorded transcript.
  *
@@ -14,9 +14,8 @@ import { createServer } from 'node:http'
 /** Fixed loopback port the composition points the omni `baseUrl` at. */
 const PORT = 43124
 
-/** Fixed bilingual answer in the shape the pinned instruction asks for. */
-const ANSWER = `[CN]
-## 逐镜头拉片
+/** Fixed answer in the shape the pinned instruction asks for. */
+const ANSWER = `## 逐镜头拉片
 
 | 镜号 | 景别/角度 | 运动 | 画面内容 | 音频 | 时长(秒) |
 | --- | --- | --- | --- | --- | --- |
@@ -29,20 +28,21 @@ const ANSWER = `[CN]
 **人物与场景锚点：** 短发女孩，米色风衣。
 
 ## 可复用视频生成提示词
-一位短发女孩在黄昏街头转头，暖光勾勒侧脸，镜头由特写缓慢推进到中景。
+一位短发 <人物> 在黄昏街头转头，暖光勾勒侧脸，镜头由特写缓慢推进到中景，暖色调柔和自然光。
 
-[EN]
-## Shot Breakdown
+## 口播文案
+无口播
 
-| Shot | Framing/Angle | Movement | Visual Content | Audio | Duration(s) |
-| --- | --- | --- | --- | --- | --- |
-| 1 | close-up/front | static | girl turns her head | piano intro | 2.5 |
+## 复刻可行性
+整体可行性：高。两个镜头都是常规运镜，没有真人特写口型。
 
-## Summary
-**Visual Style:** Warm tone.
+## 逐镜头生成提示词
+S1：<人物> 转头，暖光打在侧脸，特写正面固定机位。
+S2：霓虹招牌入画，中景仰视缓慢推进。
 
-## Reusable Video Generation Prompt
-A short-haired girl turns her head at dusk.`
+\`\`\`video-spec
+{"aspect":"portrait"}
+\`\`\``
 
 /** Cordis plugin name. */
 export const name = 'omni-fixture-server'

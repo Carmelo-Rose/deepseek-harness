@@ -33,9 +33,19 @@ try {
     arguments: { videoUrl: 'https://cdn.example/loader-clip.mp4', focus: '转场' },
   })
 
-  const meta = result.meta as { shots?: unknown[]; summary?: string; reusablePrompt?: string } | undefined
+  const meta = result.meta as {
+    shots?: unknown[]
+    summary?: string
+    reusablePrompt?: string
+    script?: string
+    aspect?: string
+    groups?: unknown[]
+  } | undefined
+  const groups = Array.isArray(meta?.groups) ? meta.groups : []
   await writeFile('./video-to-prompt-loader-report.json', JSON.stringify({
     schemaHasFocus: Object.hasOwn(schema.parameters.properties as object, 'focus'),
+    schemaHasView: Object.hasOwn(schema.parameters.properties as object, 'view'),
+    schemaHasBilingual: Object.hasOwn(schema.parameters.properties as object, 'bilingual'),
     schemaRequired: (schema.parameters as { required?: string[] }).required ?? [],
     toolInAssembly: assembly.tools.some(tool => tool.name === 'video_to_prompt'),
     isError: result.isError,
@@ -46,6 +56,13 @@ try {
     shotCount: Array.isArray(meta?.shots) ? meta.shots.length : -1,
     firstShotVisual: Array.isArray(meta?.shots) ? (meta.shots[0] as { visual?: string } | undefined)?.visual ?? '' : '',
     reusablePrompt: meta?.reusablePrompt ?? '',
+    script: meta?.script ?? '',
+    aspect: meta?.aspect ?? '',
+    groupCount: groups.length,
+    firstGroupSeconds: (groups[0] as { seconds?: number } | undefined)?.seconds ?? -1,
+    firstGroupFrom: (groups[0] as { from?: string } | undefined)?.from ?? '',
+    firstGroupTo: (groups[0] as { to?: string } | undefined)?.to ?? '',
+    summaryExcludesAppended: !(meta?.summary ?? '').includes('口播文案'),
   }))
 } finally {
   await ctx.fiber.dispose()

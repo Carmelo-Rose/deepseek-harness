@@ -2,7 +2,7 @@
 import { Context, Service } from '@deepseek-ai/cordis'
 import { requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
 import { isManagedQianwenBaseUrl, managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
-import { instruction } from './prompt.ts'
+import { instruction, type InstructionOptions } from './prompt.ts'
 
 /** Provider settings resolved by the owning video-to-prompt plugin. */
 export interface AnalysisConfig {
@@ -15,6 +15,12 @@ export interface AnalysisConfig {
   maxTokens: number
   timeoutMs: number
   supportsAudio: boolean
+}
+
+/** Per-call instruction extensions; the tool reads all of them off its arguments. */
+export interface AnalyzeOptions extends InstructionOptions {
+  /** Free-text aspect to emphasize. */
+  focus?: string | undefined
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -30,14 +36,14 @@ export class VideoPromptAnalysisService extends Service {
   /**
    * Analyze a video using the reverse-prompt tool's instruction and timeout.
    * @param videoUrl - request-local public or inline video URL.
-   * @param focus - optional user emphasis.
+   * @param options - per-call instruction extensions; every field is optional.
    * @param signal - caller cancellation.
-   * @returns the vendor's trimmed bilingual analysis, or a provider rejection.
+   * @returns the vendor's trimmed analysis, or a provider rejection.
    */
-  analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string> {
+  analyze(videoUrl: string, options: AnalyzeOptions, signal: AbortSignal): Promise<string> {
     const route = readManagedModelRoute('videoToPrompt')
     const config = route ? { ...this.config, baseUrl: managedBaseUrl(route), model: route.model, apiKey: readManagedKey(route), supportsAudio: route.provider === 'qianwen' && route.model === 'qwen3.8-omni-flash' } : this.config
-    const prompt = instruction(focus) + (config.supportsAudio ? ''
+    const prompt = instruction(options.focus, options) + (config.supportsAudio ? ''
       : '\n当前模型不能理解音轨。所有音频、BGM、台词和声音字段必须标记“未分析”；不要根据口型或画面猜测声音。')
     return this.request(prompt, videoUrl, url => [{ type: 'video_url', video_url: { url } }], signal, config)
   }

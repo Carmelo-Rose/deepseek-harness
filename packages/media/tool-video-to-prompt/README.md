@@ -1,5 +1,5 @@
 ---
-description: "The model-facing `video_to_prompt` tool: reverse-engineers a video into a shot-by-shot breakdown, style summary, and reusable video-generation prompt through a configurable OpenAI-compatible omni endpoint, for users and maintainers choosing or configuring video analysis."
+description: "The model-facing `video_to_prompt` tool: reverse-engineers a video into a shot-by-shot breakdown, style summary, reusable video-generation prompt, speech transcript, and feasibility read through a configurable OpenAI-compatible omni endpoint, for users and maintainers choosing or configuring video analysis."
 kind: "package-reference"
 ---
 
@@ -7,12 +7,12 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-Use `video_to_prompt` to turn a video into a bilingual shot breakdown, visual/audio style summary, and reusable generation prompt. Without a managed route, this tool and the hat-reference workflow share the configured `videoPromptAnalysis` settings. A managed video reverse route does not change the hat-reference workflow.
+Use `video_to_prompt` to turn a video into a shot breakdown, visual/audio style summary, reusable generation prompt, speech transcript, and feasibility read; the answer is Chinese by default with the English half available on request. Without a managed route, this tool and the hat-reference workflow share the configured `videoPromptAnalysis` settings. A managed video reverse route does not change the hat-reference workflow.
 
 ## Summary
 
 
-Give the model the `video_to_prompt` tool: one call turns a video — a public link or a local file — into a shot-by-shot breakdown, a style summary covering picture and sound, and one reusable video-generation prompt, in Chinese and English. The default is an omni model, because the instruction asks about BGM, voiceover, and sound effects, which a picture-only model cannot answer. A local `videoPath` is read through `ctx.fs` and inlined as base64; a video too large to inline fails loud with the numbers and the workaround. A structured `presentationMeta` drives the Web client's output modules.
+Give the model the `video_to_prompt` tool: one call turns a video into a shot-by-shot breakdown, a picture-and-sound style summary, a reusable generation prompt, a speech transcript, a feasibility read, and a generation plan segmented to the generator's ceiling. The answer is Chinese unless `bilingual` asks for the English half. The default is an omni model, because the instruction asks about BGM, voiceover, and sound effects, which a picture-only model cannot answer. A local `videoPath` is read through `ctx.fs` and inlined as base64; an over-ceiling video fails loud with the numbers and workaround. A structured `presentationMeta` drives the Web client's modules.
 
 ## Table of Contents
 
@@ -30,9 +30,9 @@ Give the model the `video_to_prompt` tool: one call turns a video — a public l
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `video_to_prompt` | `videoUrl` (http(s) or data URL), `videoPath` (local file), `focus` (optional string — e.g. 转场、音乐节奏、人物动作) | Sends the video to the configured omni model as a `video_url` content block and returns the complete bilingual analysis. Exactly one of `videoUrl` and `videoPath` is accepted: zero and two both fail before any vendor request. A `videoUrl` is passed to the vendor verbatim; a `videoPath` is resolved and read through `ctx.fs` and inlined as a base64 data URL. The `focus` aspect, when given, appends a "特别侧重" line to the instruction. |
+| `video_to_prompt` | `videoUrl` (http(s) or data URL), `videoPath` (local file), `focus` (optional string — e.g. 转场、音乐节奏、人物动作), `view` (optional enum — `commerce` 带货口播, `showcase` 纯展示, `narrative` 剧情叙事, `tutorial` 教程演示), `bilingual` (optional boolean) | Sends the video to the configured omni model as a `video_url` content block and returns the complete analysis. Exactly one of `videoUrl` and `videoPath` is accepted: zero and two both fail before any vendor request. A `videoUrl` is passed to the vendor verbatim; a `videoPath` is resolved and read through `ctx.fs` and inlined as a base64 data URL. The `focus` aspect, when given, appends a "特别侧重" line to the instruction; a `view`, when given, appends that viewpoint's emphasis after the preamble, and the two compose. `bilingual` adds the English half. |
 
-The instruction is fixed and bilingual, migrated verbatim from the Mono Chrome extension's `VIDEO_OMNI_PROMPT`, where it was validated against real short-form video. It asks for exactly three sections under `[CN]` and `[EN]` markers: `逐镜头拉片` (a six-column Markdown table — shot number, framing/angle, movement, visual content, audio, duration), `总结`, and `可复用视频生成提示词`.
+The opening paragraphs, the `逐镜头拉片`, `总结`, and `可复用视频生成提示词` sections, and the whole English half are migrated verbatim from the Mono Chrome extension's `VIDEO_OMNI_PROMPT`, where they were validated against real short-form video; do not paraphrase them. Four sections are appended after that pinned core: `口播文案` (a verbatim per-shot transcript of speech), `复刻可行性` (a whole-video verdict plus per-shot risk), `逐镜头生成提示词` (one line per shot, visible things only, with `<商品>` and `<人物>` placeholders for replaceable subjects), and a trailing fenced block whose info-string is `video-spec`, reporting the aspect alone.
 
 ### Share pages
 
@@ -58,7 +58,7 @@ Base64 inflates a payload by roughly `1.37×` (a module constant, `BASE64_OVERHE
 | `model` | `qwen3.5-omni-plus` | Omni model name sent with the reverse-prompt inference request. |
 | `maxInlineBase64Bytes` | `10000000` (10 MB) | Request-body ceiling for an inlined base64 video; a larger encoded payload fails loud. The default is DashScope's own cap on a base64 video, which is why it is decimal megabytes rather than mebibytes; raising it does not buy a bigger video, it only moves the rejection to the vendor. The same models accept 2GB behind a public URL. |
 | `maxLocalBytes` | `104857600` (100 MiB) | Cap on a `videoPath` read, passed to `FileSystem.readBytes`. |
-| `maxTokens` | `4096` | Completion cap (tokens); the bilingual three-section answer is much longer than an image prompt. |
+| `maxTokens` | `4096` | Completion cap (tokens); an answer carrying the shot table is much longer than an image prompt, and `bilingual` roughly doubles it again. |
 | `timeoutMs` | `180000` | Cooperative tool-call budget (ms), attached as `ToolDefinition.timeoutMs`. |
 
 ```yaml
@@ -100,11 +100,11 @@ Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes o
 
 #### What the model sees
 
-A successful call returns the complete bilingual analysis as plain text (the `render` projection), exactly as the vendor produced it, and concludes the turn without another chat-model request. The Web card directly presents the breakdown, summary, and copy controls. On failure the description asks it to relay the error and stop rather than reaching for `web_fetch` or a shell to fetch the page itself. Persisted `tool/result.meta` carries the structured projection (`shots`, `storyboard`, `summary`, `reusablePrompt`) and the compact source label only — never the megabyte-scale `data:` URL used to inline a local file, which would leave the tool card loading behind the WebSocket mux. A missing API key, an argument pair that is not exactly one source, an unsupported container, an over-ceiling payload, a missing filesystem service, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion each returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
+A successful call returns the complete analysis as plain text (the `render` projection), exactly as the vendor produced it, and concludes the turn without another chat-model request. The Web card directly presents the breakdown, summary, and copy controls. On failure the description asks it to relay the error and stop rather than reaching for `web_fetch` or a shell to fetch the page itself. Persisted `tool/result.meta` carries the structured projection (`shots`, `storyboard`, `summary`, `reusablePrompt`, `script`, `feasibility`, `aspect`, `groups`) and the compact source label only — never the megabyte-scale `data:` URL used to inline a local file, which would leave the tool card loading behind the WebSocket mux. A missing API key, an argument pair that is not exactly one source, an unsupported container, an over-ceiling payload, a missing filesystem service, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion each returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
 
 #### Token effect
 
-Only the retained result or error adds tokens; resent until compaction. A full bilingual breakdown is substantially larger than an image prompt — budget for `maxTokens` worth of result text per call.
+Only the retained result or error adds tokens; resent until compaction. A full breakdown is substantially larger than an image prompt, and `bilingual` roughly doubles it — budget for `maxTokens` worth of result text per call.
 
 #### KV Cache effect
 
@@ -119,7 +119,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 - **Share-link resolution is Douyin-only and optional**: it requires the `ctx.videoResolve` seam plus a provider. [`dsh-video-resolve-douyin`](../video-resolve-douyin/README.md) ships one; Xiaohongshu and Bilibili have none, and their links reach the vendor unresolved.
 - **A composer-attached video still pays the inline ceiling**: an attached video uploads and reaches the model as an execution-world path, which arrives here as `videoPath` — so the `maxInlineBase64Bytes` limit applies exactly as it does to any other local file.
 - **No segmented analysis for long video**: a video past the model's duration ceiling is not split and merged; the vendor's own limit is the limit.
-- **Tolerant parsing, not guaranteed structure**: `presentationMeta` is parsed out of free-form vendor text. Drifting formatting degrades to `shots: []` rather than failing the call, because the complete answer is already the model-visible result.
+- **Tolerant parsing, not guaranteed structure**: `presentationMeta` is parsed out of free-form vendor text. Drifting formatting degrades to `shots: []`, a drifted trailing `video-spec` block degrades to `aspect: ''`, and a duration cell without a number degrades the segmented plan to `groups: []` — none of them fails the call, because the complete answer is already the model-visible result.
 - **Configured credential required**: `apiKey` or the configured `$apiKeyEnv` must be non-empty. The tool fails before contacting the endpoint when neither is available.
 
 <a id="dev-note"></a>
@@ -130,7 +130,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 
 The shared `videoPromptAnalysis` service owns the endpoint and request settings used by reverse prompting and hat planning. It delegates transport to `dsh-prompt-reverse` and supplies the `video_url` block directly because the OpenAI-compatible SDK message model does not include that block.
 
-`VIDEO_OMNI_PROMPT` in `src/prompt.ts` is pinned model-facing text migrated verbatim from Mono. Do not paraphrase it; its wording is what produced usable breakdowns in production use. `src/parse.ts` owns every bound applied to the parsed meta (`MAX_SHOTS`, `MAX_CELL_CHARS`, `MAX_SECTION_CHARS`, `MAX_STORYBOARD_CHARS`) because that value is persisted into the session log and crosses the WebSocket mux. Where it splits the answer into `storyboard` and `summary` is migrated from Mono's `splitVideoBlock` (`src/popup/workflow-video.js`) — the first summary heading, so the reusable prompt travels with the summary the way that UI presents it.
+The pinned model-facing text in `src/prompt.ts` — the opening paragraphs, `逐镜头拉片`, `总结`, `可复用视频生成提示词`, and the whole English half — is migrated verbatim from Mono. Do not paraphrase it; its wording is what produced usable breakdowns in production use. The four appended sections and the four viewpoint suffixes are this repository's own wording. `src/parse.ts` owns every bound applied to the parsed meta (`MAX_SHOTS`, `MAX_CELL_CHARS`, `MAX_SECTION_CHARS`, `MAX_STORYBOARD_CHARS`, `MAX_SHOT_PROMPT_CHARS`, `MAX_GROUPS`, `MAX_GROUP_PROMPT_CHARS`) because that value is persisted into the session log and crosses the WebSocket mux. Where it splits the answer into `storyboard` and `summary` is migrated from Mono's `splitVideoBlock` (`src/popup/workflow-video.js`) — the first summary heading, so the reusable prompt travels with the summary; `SUMMARY_ENDINGS` then closes that block at the appended sections, so the summary stays the pair of blocks the card's copy action hands out. The segmented generation plan lives in `parse.ts` too: grouping is a pure function of the shot table's durations against the generator's single-call ceiling (`MAX_GROUP_SECONDS`, mirrored rather than tuned), and asking the model for it would create a second source of truth.
 
 No runtime invariant companion is published; the package registers one stateless tool with no independent event sequence or mutable data relation beyond the tool registry's own contracts.
 

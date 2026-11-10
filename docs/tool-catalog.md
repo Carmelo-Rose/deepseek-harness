@@ -3055,7 +3055,7 @@ Source: [`packages/media/tool-image-to-prompt/src/index.ts`](../packages/media/t
 
 ### `video_to_prompt`
 
-把视频反推成逐镜头拉片表、风格总结和可复用的 AI 视频生成提示词（中英双语）。用户给了 http(s) 视频链接（包括抖音等平台的分享链接）时传 videoUrl；用户给了本地视频文件路径时传 videoPath；两者恰好二选一。不要向用户索取 URL，不要编造 URL，不要改用 bash 抽帧或转码，也不要自己编造拉片内容。成功后拉片表、总结和提示词已直接展示并可复制，当前轮次自动结束，无需再整理回复。失败时把错误原文转述给用户并停下，不要改用 web_fetch、curl 或 pwsh 自己去抓页面。
+把视频反推成逐镜头拉片表、风格总结、可复用的 AI 视频生成提示词、口播文案和复刻可行性。用户给了 http(s) 视频链接（包括抖音等平台的分享链接）时传 videoUrl；用户给了本地视频文件路径时传 videoPath；两者恰好二选一。不要向用户索取 URL，不要编造 URL，不要改用 bash 抽帧或转码，也不要自己编造拉片内容。成功后拉片表、总结和提示词已直接展示并可复制，当前轮次自动结束，无需再整理回复。失败时把错误原文转述给用户并停下，不要改用 web_fetch、curl 或 pwsh 自己去抓页面。
 
 ```json
 {
@@ -3072,6 +3072,20 @@ Source: [`packages/media/tool-image-to-prompt/src/index.ts`](../packages/media/t
     "focus": {
       "type": "string",
       "description": "Optional aspect to emphasize (e.g. 转场、音乐节奏、人物动作)."
+    },
+    "view": {
+      "type": "string",
+      "description": "Optional viewpoint shifting which sections carry the weight: commerce 带货口播, showcase 纯展示, narrative 剧情叙事, tutorial 教程演示. Omit for a general analysis.",
+      "enum": [
+        "commerce",
+        "showcase",
+        "narrative",
+        "tutorial"
+      ]
+    },
+    "bilingual": {
+      "type": "boolean",
+      "description": "Also emit the English half. Pass true only when the user needs to paste the result into an English-only video tool; the Chinese sections are always emitted."
     }
   }
 }

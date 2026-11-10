@@ -10,7 +10,7 @@ dsh 完全没有视频能力——全仓库 grep 不到 `ffmpeg`、`video_url`�
 
 真正值得迁移的从来不是代码，而是三件事：
 
-1. **`VIDEO_OMNI_PROMPT`**（Mono `src/popup/config.js`）—— 一份在真实短视频上验证过措辞的中英双语三段式指令。
+1. **`VIDEO_OMNI_PROMPT`**（Mono `src/popup/config.js`）—— 一份在真实短视频上验证过措辞的中英双语三段式指令。那份措辞至今仍被钉住；答复当前的小节集合与默认语言见[面向生产使用的重塑](2026-11-09-video-to-prompt-production-template.zh.md)。
 2. **分级传输的判断** —— base64 会把负载放大 `1.37×`；不超过网关上限就内嵌为 data URI，超过则需要对象存储。公网直链原样透传。
 3. **`video_url` 内容块协议** —— OpenAI 兼容的 `chat/completions`，消息内容里放 `{ type: 'video_url', video_url: { url } }`。
 
@@ -18,7 +18,7 @@ dsh 完全没有视频能力——全仓库 grep 不到 `ffmpeg`、`video_url`�
 
 三个包，以 `tool-image-to-prompt` / `ui-image-to-prompt` / keyed `image-prompt-row` toolview 为模板——那正是同一形态、且已经过 gate 的现成范例。
 
-- **`@deepseek-ai/dsh-tool-video-to-prompt`** 注册 `video_to_prompt`。参数是 `videoUrl` **异或** `videoPath`，外加可选的 `focus`；来源为零个或两个都在任何厂商请求之前失败。`VIDEO_OMNI_PROMPT` 逐字迁移进 `src/prompt.ts`，作为被钉住的模型可见文本。`videoPath` 经可选的 `ctx.fs` 服务读取（按 `packages/AGENTS.md` 用 `ctx.get('fs')`，而不是声明 inject），因此继承 sandbox 策略，以及 `readBytes` 在 `maxLocalBytes` 上强制的 `FS_TOO_LARGE` 上限。厂商调用用裸 `fetch`，因为 `@ai-sdk/openai-compatible` 的消息模型里没有 `video_url` 块。`src/parse.ts` 从 `[CN]` 半区里抽出 `{ shots, summary, reusablePrompt }` 作为 `presentationMeta`，并施加显式上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`）——因为该值会被持久化并穿过 WebSocket mux。
+- **`@deepseek-ai/dsh-tool-video-to-prompt`** 注册 `video_to_prompt`。参数是 `videoUrl` **异或** `videoPath`，外加可选的 `focus`、`view` 与 `bilingual`；来源为零个或两个都在任何厂商请求之前失败。迁移来的措辞是 `src/prompt.ts` 里被钉住的模型可见文本，分置于 `PREAMBLE`、`CN_SECTIONS` 与 `EN_SECTIONS`，由 `instruction()` 组装。`videoPath` 经可选的 `ctx.fs` 服务读取（按 `packages/AGENTS.md` 用 `ctx.get('fs')`，而不是声明 inject），因此继承 sandbox 策略，以及 `readBytes` 在 `maxLocalBytes` 上强制的 `FS_TOO_LARGE` 上限。厂商调用用裸 `fetch`，因为 `@ai-sdk/openai-compatible` 的消息模型里没有 `video_url` 块。`src/parse.ts` 从中文半区里抽出结构化投影作为 `presentationMeta`，并施加显式上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`）——因为该值会被持久化并穿过 WebSocket mux；它抽出的字段与读取的半区已由[面向生产使用的重塑](2026-11-09-video-to-prompt-production-template.zh.md)扩展。
 - **`@deepseek-ai/dsh-ui-video-to-prompt`** 贡献 composer chip，与图片版一致：起草请求、取走工具焦点，并在点击手势内调用 `pickAttachments()`。
 - **`@deepseek-ai/dsh-video-resolve`** 定义 `ctx.videoResolve`——一个可选 seam，持有把分享页 URL 变成视频字节的平台 provider。选择依据是 `canResolve` 认领的 URL 而不是配置，因此多个平台可以并排注册而不产生顺序问题。它返回的是**字节而不是链接**：平台 CDN 直链只有带上平台自己的 `Referer` 才能访问且很快过期，把解析出的链接交给厂商得到的是一次抓取失败，而不是一段视频。
 - **`@deepseek-ai/dsh-video-resolve-douyin`** 为抖音实现它，移植自 Mono 部署的 veFaaS `video/resolve` 函数：跟随短链、合并网页版详情接口与 `iesdouyin.com` 移动端分享页及页面 HTML、抽取三种内嵌 JSON 形状、给候选打分排序（`play_addr` +90、`playwm`/`watermark` −60——正是这套排序选出了无水印源），再带魔数嗅探下载。`src/parse.ts` 是纯函数，因此页面形状契约可用 fixture 测试；`src/provider.ts` 拥有全部 fetch。
@@ -45,6 +45,6 @@ dsh 完全没有视频能力——全仓库 grep 不到 `ffmpeg`、`video_url`�
 
 ## 影响
 
-`video_to_prompt` 已按 `DASHSCOPE_API_KEY` 注册进默认 web-app 名单；没有该变量的部署会在厂商请求之前失败，而不是在请求时失败。composer 无需改动：视频本来就走通用的非图片草稿路径。`ToolRow` 新增一个可选的 `videoShots` prop，刻意排除在互斥的 `card` 链之外，因此表格渲染在答复文本**之上**而不是替换它——其他行不受影响。`conversation` 字典新增 `videoPrompt.*` 键，用于表头与收起态摘要；`copy`/`copied` 仍来自共享的 client locale。分享页现在会在厂商请求之前被解析：`https://v.douyin.com/xxx` 变成内嵌字节，而不是那份模型本会当成视频来描述的 HTML。解析器的字节上限通过 `maxInlineSourceBytes()` 从 `maxInlineBase64Bytes` 推导——该函数把浮点商向上顶到真实边界，因此 seam 路径与 `inlineLocalVideo` 在完全相同的体积处拒绝。没有挂载 provider 时，分享 URL 原样透传——厂商自己的失败仍是诚实的结果。`tool.call.videoPrompt.actions` 已声明但目前无人填充，留给对标 Image2 图片行入口的「用它生视频」交接。
+`video_to_prompt` 已按 `DASHSCOPE_API_KEY` 注册进默认 web-app 名单；没有该变量的部署会在厂商请求之前失败，而不是在请求时失败。composer 无需改动：视频本来就走通用的非图片草稿路径。`ToolRow` 新增一个可选的 `videoShots` prop，刻意排除在互斥的 `card` 链之外，因此表格渲染在答复文本**之上**而不是替换它——其他行不受影响。`conversation` 字典新增 `videoPrompt.*` 键，用于表头与收起态摘要；`copy`/`copied` 仍来自共享的 client locale。分享页现在会在厂商请求之前被解析：`https://v.douyin.com/xxx` 变成内嵌字节，而不是那份模型本会当成视频来描述的 HTML。解析器的字节上限通过 `maxInlineSourceBytes()` 从 `maxInlineBase64Bytes` 推导——该函数把浮点商向上顶到真实边界，因此 seam 路径与 `inlineLocalVideo` 在完全相同的体积处拒绝。没有挂载 provider 时，分享 URL 原样透传——厂商自己的失败仍是诚实的结果。`tool.call.videoPrompt.actions` 已声明，并由 `ui-generate-video` 的 `VideoUsePrompt` 填充，也就是对标 Image2 图片行入口的「用它生视频」交接。
 
 覆盖：`tool-video-to-prompt.spec.ts` 钉住 schema 形状、异或参数规则、内嵌阈值两侧、URL 透传不读文件系统、缺服务与 `FS_TOO_LARGE` 两种失败、四类厂商失败、abort 原样抛出、带上界的表格解析、漂移降级，以及 HMR 释放。`loader.spec.ts` 经真实 app/boot 路径启动组合，打向一个回环 fixture——该 fixture 在请求没有携带被钉住指令下的 `video_url` 块时回 400，因此报告通过本身就是协议断言。`video-prompt-row.client.spec.tsx` 与 `video-to-prompt.client.spec.tsx` 覆盖工具行与 chip，包括 chip 激活时会打开选择器、且只在点击手势内触碰 composer。

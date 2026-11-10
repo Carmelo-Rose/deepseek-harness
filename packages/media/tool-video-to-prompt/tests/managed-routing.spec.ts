@@ -31,7 +31,7 @@ it('changes reverse-video analysis without changing the video-generation plannin
     maxInlineBase64Bytes: 1000, maxTokens: 100, timeoutMs: 3000, supportsAudio: true,
   })
   try {
-    await service.analyze('https://example.test/video.mp4', undefined, new AbortController().signal)
+    await service.analyze('https://example.test/video.mp4', {}, new AbortController().signal)
     expect(mock.mock.calls[0]?.[0]).toBe('https://maas.qianwenaiapi.com/compatible-mode/v1/chat/completions')
     const body = requestBody(mock)
     expect(body.model).toBe('qwen3.8-flash')
