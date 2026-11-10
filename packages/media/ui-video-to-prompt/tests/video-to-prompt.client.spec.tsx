@@ -290,7 +290,7 @@ describe('VideoToPromptChip', () => {
   })
 })
 
-describe('VideoToPromptChip exit', () => {
+describe('VideoToPromptChip drafted request', () => {
   const SHARE_URL = 'https://v.douyin.com/bNVnPiXfrJg/'
 
   /**
@@ -472,6 +472,158 @@ describe('VideoToPromptChip exit', () => {
 
     expect(writes).toEqual([])
     expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft.file'])
+  })
+
+  it('commits a pasted link on Enter and ignores every other key', () => {
+    const { writes } = renderWithDraft()
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('粘贴分享链接'))
+    const field = screen.getByLabelText('视频分享链接')
+    fireEvent.change(field, { target: { value: '还没贴呢' } })
+
+    fireEvent.keyDown(field, { key: 'a' })
+    expect(writes).toEqual([])
+    // Enter is the only path that reaches the commit with no URL in the field:
+    // the confirm row is disabled while there is none.
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(writes).toEqual([])
+
+    fireEvent.change(field, { target: { value: SHARE_URL } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+
+    expect(writes).toEqual([t('chip.draft.link', { url: SHARE_URL })])
+  })
+
+  describe('viewpoint', () => {
+    /** Open the viewpoint menu off the focused chip's own segment. */
+    function openViews(): void {
+      fireEvent.click(screen.getByRole('button', { name: '选择反推视角' }))
+    }
+
+    /** Open the source menu, which the viewpoint menu closes on the way in. */
+    function openSources(): void {
+      fireEvent.click(screen.getByRole('button', { name: '选择视频来源' }))
+    }
+
+    it('appends the chosen viewpoint sentence to the drafted request', () => {
+      const { writes } = renderWithDraft()
+      chooseFile()
+      openViews()
+
+      fireEvent.click(screen.getByText('带货口播'))
+
+      const composed = `${zh['chip.draft.file']}\n${zh['view.sentence.commerce']}`
+      expect(writes).toEqual([zh['chip.draft.file'], composed])
+      expect(screen.getByTestId('draft').textContent).toBe(composed)
+      // The segment now reads the choice rather than the generic label.
+      expect(screen.getByRole('button', { name: '选择反推视角' }).textContent).toContain('带货口播')
+    })
+
+    it('recomposes instead of appending twice when the viewpoint changes', () => {
+      const { writes } = renderWithDraft()
+      chooseFile()
+      openViews()
+      fireEvent.click(screen.getByText('纯展示'))
+      openViews()
+
+      fireEvent.click(screen.getByText('教程演示'))
+
+      expect(writes).toHaveLength(3)
+      expect(writes.at(-1)).toBe(`${zh['chip.draft.file']}\n${zh['view.sentence.tutorial']}`)
+    })
+
+    it('drops the sentence when the general row is chosen again', () => {
+      const { writes } = renderWithDraft()
+      chooseFile()
+      openViews()
+      fireEvent.click(screen.getByText('剧情叙事'))
+      openViews()
+
+      fireEvent.click(screen.getByText('通用'))
+
+      expect(writes.at(-1)).toBe(zh['chip.draft.file'])
+      expect(screen.getByRole('button', { name: '选择反推视角' }).textContent).toContain('反推视角')
+    })
+
+    it('carries a viewpoint chosen before any source into the first draft', () => {
+      const { writes } = renderWithDraft()
+      fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+      openViews()
+      fireEvent.click(screen.getByText('带货口播'))
+      // No source is chosen yet, so there is no request to recompose and the
+      // choice is kept for the source pick that follows.
+      expect(writes).toEqual([])
+      openSources()
+
+      fireEvent.click(screen.getByText('选择本地文件'))
+
+      expect(writes).toEqual([`${zh['chip.draft.file']}\n${zh['view.sentence.commerce']}`])
+    })
+
+    it('leaves a request the user edited alone', () => {
+      const { writes, typeDraft } = renderWithDraft()
+      chooseFile()
+      typeDraft('我自己写的请求')
+      openViews()
+
+      fireEvent.click(screen.getByText('带货口播'))
+
+      // Recomposing would discard the user's words, so the draft is untouched
+      // and only the chip's own label records the choice.
+      expect(writes).toEqual([zh['chip.draft.file']])
+      expect(screen.getByTestId('draft').textContent).toBe('我自己写的请求')
+    })
+
+    it('closes the viewpoint menu on Escape without choosing anything', () => {
+      const { writes } = renderWithDraft()
+      chooseFile()
+      openViews()
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+
+      expect(screen.queryByText('带货口播')).toBeNull()
+      expect(writes).toEqual([zh['chip.draft.file']])
+      expect(screen.getByRole('button', { name: '选择反推视角' }).textContent).toContain('反推视角')
+    })
+
+    it('closes each menu from its own segment', () => {
+      renderWithDraft()
+      // Activation opens the source menu, so its own segment closes it again.
+      fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+      expect(screen.getByText('粘贴分享链接')).toBeTruthy()
+
+      openSources()
+      expect(screen.queryByText('粘贴分享链接')).toBeNull()
+
+      openViews()
+      expect(screen.getByText('带货口播')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '选择反推视角' }))
+      expect(screen.queryByText('带货口播')).toBeNull()
+    })
+
+    it('keeps only one of the two menus open', () => {
+      renderWithDraft()
+      fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+      openViews()
+      expect(screen.getByText('带货口播')).toBeTruthy()
+
+      openSources()
+
+      expect(screen.queryByText('带货口播')).toBeNull()
+      expect(screen.getByText('粘贴分享链接')).toBeTruthy()
+    })
+
+    it('forgets the viewpoint on exit so the next visit starts general', () => {
+      const { writes } = renderWithDraft()
+      chooseFile()
+      openViews()
+      fireEvent.click(screen.getByText('带货口播'))
+
+      fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+      chooseFile()
+
+      expect(writes.at(-1)).toBe(zh['chip.draft.file'])
+    })
   })
 })
 

@@ -6,6 +6,7 @@ import {
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
+import type { VideoToPromptKey } from './locales.ts'
 import { extractShareUrl } from './share-link.ts'
 import css from './VideoToPromptChip.module.css'
 
@@ -23,14 +24,46 @@ const SOURCE_LINK = 'link'
 const SOURCE_FILE = 'file'
 
 /**
+ * The reverse-engineering viewpoints the tool's `view` argument accepts, in menu
+ * order. The ids are the tool's own English enum values, so matching stays on
+ * them and never on localized text.
+ */
+const VIEWS = ['commerce', 'showcase', 'narrative', 'tutorial'] as const
+
+/** One viewpoint the user can ask for. */
+type ViewChoice = typeof VIEWS[number]
+
+/** Menu row id of the "no viewpoint" row, which is not a `view` value. */
+const VIEW_GENERAL = 'general'
+
+/** Literal label key per viewpoint, so no locale key is composed at runtime. */
+const VIEW_LABEL_KEYS = {
+  commerce: 'view.commerce',
+  showcase: 'view.showcase',
+  narrative: 'view.narrative',
+  tutorial: 'view.tutorial',
+} satisfies Record<ViewChoice, VideoToPromptKey>
+
+/** Literal request-sentence key per viewpoint. */
+const VIEW_SENTENCE_KEYS = {
+  commerce: 'view.sentence.commerce',
+  showcase: 'view.sentence.showcase',
+  narrative: 'view.sentence.narrative',
+  tutorial: 'view.sentence.tutorial',
+} satisfies Record<ViewChoice, VideoToPromptKey>
+
+/**
  * Prepare one video-reverse request. The tool reads either a public link or an
  * attached file, and which one the user has is known only to them — so taking
  * the chip opens a two-row source menu instead of guessing. Picking the file
  * row opens the composer's own picker inside that click (the gesture the
  * dialog needs); picking the link row swaps the menu for a paste field, which
  * is what keeps a share link from being interrupted by a file dialog nobody
- * asked for. Exiting takes back the request the chip drafted, unless the
- * user has changed it, and the video(s) this chip's own pick attached.
+ * asked for. A second menu names the kind of video, whose sentence is appended
+ * to the drafted request so the model can pass the tool's `view` argument; the
+ * draft is the chip's only channel to the model, so no structured side path
+ * carries the choice. Exiting takes back the request the chip drafted, unless
+ * the user has changed it, and the video(s) this chip's own pick attached.
  */
 export function VideoToPromptChip({
   inputActions, useInput, pickAttachments, useToolFocus, setFocus, registerActivation, t,
@@ -41,6 +74,11 @@ export function VideoToPromptChip({
   // Non-null while the link field has replaced the two source rows.
   const [linkDraft, setLinkDraft] = useState<string | null>(null)
   const [source, setSource] = useState<VideoSource | null>(null)
+  const [viewOpen, setViewOpen] = useState(false)
+  const [view, setView] = useState<ViewChoice | null>(null)
+  // The source-derived request text without any viewpoint sentence, so picking
+  // a viewpoint recomposes the draft instead of appending to it a second time.
+  const [sourceDraft, setSourceDraft] = useState<string | null>(null)
   // The exact request this chip last wrote (file or link copy, the link one
   // carrying its URL), so exit can tell it apart from text the user typed.
   const [prefill, setPrefill] = useState<string | null>(null)
@@ -61,12 +99,24 @@ export function VideoToPromptChip({
     inputActions.setDraft(text)
   }
 
+  /**
+   * Write the request the chip means now: the chosen source's text plus the
+   * chosen viewpoint's sentence.
+   * @param text - the source-derived request text.
+   * @param chosen - the viewpoint to append, or null for the general analysis.
+   */
+  const writeRequest = (text: string, chosen: ViewChoice | null): void => {
+    writeDraft(chosen === null ? text : `${text}\n${t(VIEW_SENTENCE_KEYS[chosen])}`)
+  }
+
   const chooseFile = (): void => {
     // A picked video is a non-image draft: the composer uploads it on pick and
     // the LLM layer resolves the durable ref to an execution-world path, which
     // is what the model passes as `videoPath`.
     setSource(SOURCE_FILE)
-    writeDraft(t('chip.draft.file'))
+    const text = t('chip.draft.file')
+    setSourceDraft(text)
+    writeRequest(text, view)
     close()
     pickAttachments((batch) => { picked.current.push(batch) })
   }
@@ -75,8 +125,21 @@ export function VideoToPromptChip({
     const url = extractShareUrl(linkDraft ?? '')
     if (url === '') return
     setSource(SOURCE_LINK)
-    writeDraft(t('chip.draft.link', { url }))
+    const text = t('chip.draft.link', { url })
+    setSourceDraft(text)
+    writeRequest(text, view)
     close()
+  }
+
+  const chooseView = (id: string): void => {
+    const chosen = VIEWS.find(candidate => candidate === id) ?? null
+    setView(chosen)
+    setViewOpen(false)
+    // With no source chosen there is no request to recompose yet, and the
+    // source pick that follows composes from this choice. An edited draft is
+    // the user's, so recomposing it would throw their words away; the choice
+    // then waits for the next source pick all the same.
+    if (sourceDraft !== null && draftIsPrefill) writeRequest(sourceDraft, chosen)
   }
 
   const activate = useCallback((): void => {
@@ -124,6 +187,12 @@ export function VideoToPromptChip({
     ? t('source.chosen.link')
     : source === SOURCE_FILE ? t('source.chosen.file') : t('source.label')
 
+  const viewRows: MenuEntry[] = [
+    { id: VIEW_GENERAL, label: t('view.general') },
+    ...VIEWS.map(id => ({ id, label: t(VIEW_LABEL_KEYS[id]) })),
+  ]
+  const viewLabel = view === null ? t('view.label') : t(VIEW_LABEL_KEYS[view])
+
   return (
     <ModeChip focused>
       <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconVideoPromptOutlineRegular size={14} />}>
@@ -168,10 +237,41 @@ export function VideoToPromptChip({
             expanded={open}
             onClick={() => {
               if (open) close()
-              else setOpen(true)
+              else {
+                // One menu at a time: both anchor to the same chip and both
+                // portal above it, so opening one hides the other.
+                setViewOpen(false)
+                setOpen(true)
+              }
             }}
           >
             {sourceLabel}
+          </ModeChip.Segment>
+        )}
+      />
+      <Menu
+        open={viewOpen}
+        portal
+        side="top"
+        compact
+        items={viewRows}
+        selectedId={view ?? VIEW_GENERAL}
+        onSelect={chooseView}
+        onClose={() => { setViewOpen(false) }}
+        anchor={(
+          <ModeChip.Segment
+            kind="target"
+            label={t('view.aria')}
+            expanded={viewOpen}
+            onClick={() => {
+              if (viewOpen) setViewOpen(false)
+              else {
+                close()
+                setViewOpen(true)
+              }
+            }}
+          >
+            {viewLabel}
           </ModeChip.Segment>
         )}
       />
@@ -189,6 +289,9 @@ export function VideoToPromptChip({
           close()
           setSource(null)
           setPrefill(null)
+          setViewOpen(false)
+          setView(null)
+          setSourceDraft(null)
           setFocus(null)
         }}
       />

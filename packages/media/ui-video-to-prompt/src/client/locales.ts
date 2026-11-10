@@ -17,6 +17,17 @@ export const zh = {
   'source.link.confirm': '用这个链接',
   'source.chosen.link': '链接',
   'source.chosen.file': '文件',
+  'view.label': '反推视角',
+  'view.aria': '选择反推视角',
+  'view.general': '通用',
+  'view.commerce': '带货口播',
+  'view.showcase': '纯展示',
+  'view.narrative': '剧情叙事',
+  'view.tutorial': '教程演示',
+  'view.sentence.commerce': '这条视频以带货口播为主，请以带货口播视角反推。',
+  'view.sentence.showcase': '这条视频以纯展示为主，请以纯展示视角反推。',
+  'view.sentence.narrative': '这条视频以剧情叙事为主，请以剧情叙事视角反推。',
+  'view.sentence.tutorial': '这条视频以教程演示为主，请以教程演示视角反推。',
 } satisfies Record<string, string>
 
 /** The video-to-prompt namespace key union. */
@@ -46,6 +57,17 @@ export const en = {
   'source.link.confirm': 'Use this link',
   'source.chosen.link': 'Link',
   'source.chosen.file': 'File',
+  'view.label': 'Viewpoint',
+  'view.aria': 'Choose the reverse-engineering viewpoint',
+  'view.general': 'General',
+  'view.commerce': 'Commerce voiceover',
+  'view.showcase': 'Product showcase',
+  'view.narrative': 'Narrative',
+  'view.tutorial': 'Tutorial',
+  'view.sentence.commerce': 'This is mainly a commerce voiceover video; reverse-engineer it from that viewpoint.',
+  'view.sentence.showcase': 'This is mainly a product showcase video; reverse-engineer it from that viewpoint.',
+  'view.sentence.narrative': 'This is mainly a narrative video; reverse-engineer it from that viewpoint.',
+  'view.sentence.tutorial': 'This is mainly a tutorial video; reverse-engineer it from that viewpoint.',
 } satisfies Record<VideoToPromptKey, string>
 
 /** English fallback for Japanese until a translation lands. */
