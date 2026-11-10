@@ -130,7 +130,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 
 共享的 `videoPromptAnalysis` 服务负责视频反推和帽子规划共用的端点与请求设置。它委托 `dsh-prompt-reverse` 传输请求，并直接提供 `video_url` 内容块，因为 OpenAI 兼容 SDK 的消息模型不包含这种内容块。
 
-`src/prompt.ts` 里被钉住的模型可见文本——开头两段、`逐镜头拉片`、`总结`、`可复用视频生成提示词` 与整个英文半区——逐字迁移自 Mono，不要改写；正是这份措辞在生产使用中产出了可用的拉片结果。追加的四节与四段视角侧重文本是本仓自己的措辞。`src/parse.ts` 拥有施加在解析结果上的全部上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`、`MAX_STORYBOARD_CHARS`、`MAX_SHOT_PROMPT_CHARS`、`MAX_GROUPS`、`MAX_GROUP_PROMPT_CHARS`），因为该值会被持久化进 session log 并穿过 WebSocket mux。它把答复切成 `storyboard` 与 `summary` 的位置迁移自 Mono 的 `splitVideoBlock`（`src/popup/workflow-video.js`）——切在第一个总结类小标题上，因此可复用提示词跟着总结走；追加各节由 `SUMMARY_ENDINGS` 结束该块，使总结保持卡片复制按钮交出的那一段。分段生成计划同样归 `parse.ts`：分组是拉片表时长对生成器单次时长上限（`MAX_GROUP_SECONDS`，镜像而非调参）的纯函数，交给模型计算等于制造第二个真相源。
+`src/prompt.ts` 里被钉住的模型可见文本——开头两段、`逐镜头拉片`、`总结`、`可复用视频生成提示词` 与整个英文半区——逐字迁移自 Mono，不要改写；正是这份措辞在生产使用中产出了可用的拉片结果。追加的四节与四段视角侧重文本是本仓自己的措辞。`src/parse.ts` 拥有施加在解析结果上的全部上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`、`MAX_STORYBOARD_CHARS`、`MAX_SHOT_PROMPT_CHARS`、`MAX_GROUPS`、`MAX_GROUP_PROMPT_CHARS`），因为该值会被持久化进 session log 并穿过 WebSocket mux。它把答复切成 `storyboard` 与 `summary` 的位置迁移自 Mono 的 `splitVideoBlock`（`src/popup/workflow-video.js`）——切在第一个总结类小标题上，因此可复用提示词跟着总结走；追加各节由 `SUMMARY_ENDINGS` 结束该块，使总结保持卡片复制按钮交出的那一段。分段生成计划同样归 `parse.ts`：分组是拉片表时长对生成器单次时长上限（`MAX_GROUP_SECONDS`，镜像而非调参）的纯函数，交给模型计算等于制造第二个真相源。末尾的 spec 块先按它的 `video-spec` info-string 认领、再按内容认领，因为一次真实 omni 调用用普通 `json` 围栏作答；只有能校验通过的块才会被摘除，所以无关的代码块留在答复里。
 
 不发布运行时不变式伴生入口；该包只注册一个无状态工具，除工具 registry 自身的契约外没有独立的事件序列或可变数据关系。
 

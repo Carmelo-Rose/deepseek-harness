@@ -159,8 +159,11 @@ const SHOT_LINE = /^S\s*(\d+)\s*[:：]\s*(.+)$/
 /** Shot number inside a table's `镜号` cell, which may carry decoration. */
 const SHOT_DIGITS = /\d+/
 
-/** The trailing machine-readable block, matched with its info-string. */
-const SPEC_FENCE = /```video-spec[ \t]*\r?\n([\s\S]*?)```/g
+/** A fenced code block: its info-string and body. `g` — callers reset `lastIndex`. */
+const CODE_FENCE = /```([^\n`]*)\r?\n([\s\S]*?)```/g
+
+/** The info-string the instruction asks the spec block to carry. */
+const SPEC_INFO = 'video-spec'
 
 /** The trailing machine-readable block's fields; unknown keys are stripped. */
 const specSchema = z.object({ aspect: z.union(['portrait', 'landscape']).required() })
@@ -345,23 +348,35 @@ function parseAspect(json: string): string {
   }
 }
 
+/** One located spec block: where its fence starts, how far it spans, and its aspect. */
+type SpecBlock = { at: number; span: number; aspect: string }
+
 /**
  * Lift the trailing machine-readable block out of one completion.
  *
  * The fence is removed from the returned body before any section is read, so
- * its JSON never reaches the summary block or a copy button. The last match
- * wins, which keeps a completion that echoed the instruction's own wording
- * reporting the block it actually ended with.
+ * its JSON never reaches the summary block or a copy button. The `video-spec`
+ * info-string wins; a vendor that answers with a plain `json` fence still
+ * reports its aspect, because an unnamed fence is accepted on content alone.
+ * Only a block that validates is stripped, so an unrelated code block in the
+ * answer survives, and the last candidate of each kind wins because the
+ * instruction puts this block at the very end.
  * @param text - the complete completion text.
- * @returns the text without the fence, and the reported aspect or empty.
+ * @returns the text without the spec fence, and the reported aspect or empty.
  */
 function extractSpec(text: string): { body: string; aspect: string } {
-  SPEC_FENCE.lastIndex = 0
-  let last: RegExpExecArray | null = null
-  for (let match = SPEC_FENCE.exec(text); match !== null; match = SPEC_FENCE.exec(text)) last = match
-  if (last === null) return { body: text, aspect: '' }
-  const body = `${text.slice(0, last.index)}${text.slice(last.index + last[0].length)}`.trimEnd()
-  return { body, aspect: parseAspect(last[1] as string) }
+  CODE_FENCE.lastIndex = 0
+  let named: SpecBlock | null = null
+  let unnamed: SpecBlock | null = null
+  for (let match = CODE_FENCE.exec(text); match !== null; match = CODE_FENCE.exec(text)) {
+    const block: SpecBlock = { at: match.index, span: match[0].length, aspect: parseAspect(match[2] as string) }
+    if ((match[1] as string).trim() === SPEC_INFO) named = block
+    else if (block.aspect !== '') unnamed = block
+  }
+  const spec = named ?? unnamed
+  if (spec === null) return { body: text, aspect: '' }
+  const body = `${text.slice(0, spec.at)}${text.slice(spec.at + spec.span)}`.trimEnd()
+  return { body, aspect: spec.aspect }
 }
 
 /**

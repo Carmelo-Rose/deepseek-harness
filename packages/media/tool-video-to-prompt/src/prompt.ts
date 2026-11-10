@@ -106,14 +106,15 @@ One row per shot in chronological order, covering the full video without omittin
 One complete English prompt ready to paste into Sora, Kling, or similar AI video tools. Must include: subject description (appearance/action), scene (space/background/lighting), camera language (framing/movement/editing rhythm), color style, audio style. Write as a flowing natural-language paragraph, not a list.`
 
 /**
- * The trailing machine-readable block request. It names the fence's info-string
- * instead of opening a fence, so this instruction cannot be mistaken for the
- * block itself. Aspect is the only fact the model reports here: the shot table
- * already carries every duration, and the grouping is a pure function of those
- * durations, so asking for either would create a second source of truth that
- * can only drift.
+ * The trailing machine-readable block request, with the fence spelled out as an
+ * example. Naming the info-string alone was not enough: a live omni call
+ * answered with a plain `json` fence, which the parser accepts on content but
+ * which the example makes less likely. Aspect is the only fact the model
+ * reports here — the shot table already carries every duration, and the
+ * grouping is a pure function of those durations, so asking for either would
+ * create a second source of truth that can only drift.
  */
-const SPEC_INSTRUCTION = '最后，在整份回答的最末尾输出一个 info-string 为 video-spec 的代码块，内容是一个 JSON 对象，只有一个字段 aspect，取值 "portrait"（竖屏，画面高大于宽）或 "landscape"（横屏，画面宽不小于高）。这个代码块之后不要再输出任何内容。'
+const SPEC_INSTRUCTION = '最后，在整份回答的最末尾输出一个代码块，形如：\n```video-spec\n{"aspect":"portrait"}\n```\n围栏语言必须写成 video-spec，不要写成 json。块内是一个 JSON 对象，只有一个字段 aspect，取值 "portrait"（竖屏，画面高大于宽）或 "landscape"（横屏，画面宽不小于高）。这个代码块之后不要再输出任何内容。'
 
 /** The reverse-engineering viewpoint ids, in the order the tool offers them. */
 export const VIDEO_VIEWS = ['commerce', 'showcase', 'narrative', 'tutorial'] as const

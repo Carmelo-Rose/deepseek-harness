@@ -965,6 +965,25 @@ describe('parseVideoPrompt machine-readable block', () => {
     const meta = parseVideoPrompt(`${SUMMARY}\n\`\`\`video-spec\n{"aspect":"portrait","extra":1}\n\`\`\``)
     expect(meta.aspect).toBe('portrait')
   })
+
+  it('accepts a plain json fence on content when no named fence is present', () => {
+    // A live omni call answered this way: the aspect was right and only the
+    // fence's info-string had drifted.
+    const meta = parseVideoPrompt(`${SUMMARY}\n\`\`\`json\n{\n  "aspect": "portrait"\n}\n\`\`\``)
+    expect(meta.aspect).toBe('portrait')
+    expect(meta.summary).toBe('## 总结\n暖调。')
+  })
+
+  it('leaves an unrelated code block in the answer alone', () => {
+    const meta = parseVideoPrompt(`${SUMMARY}\n\`\`\`json\n{"not":"a spec"}\n\`\`\``)
+    expect(meta.aspect).toBe('')
+    expect(meta.summary).toContain('"not":"a spec"')
+  })
+
+  it('prefers the named fence over an unnamed one that also validates', () => {
+    const text = `${SUMMARY}\n\`\`\`json\n{"aspect":"landscape"}\n\`\`\`\n\n\`\`\`video-spec\n{"aspect":"portrait"}\n\`\`\``
+    expect(parseVideoPrompt(text).aspect).toBe('portrait')
+  })
 })
 
 describe('parseVideoPrompt appended sections', () => {
