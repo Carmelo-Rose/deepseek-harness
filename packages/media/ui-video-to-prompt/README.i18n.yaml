@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/ui-video-to-prompt/README.md
 /:
-  en: f86107c8faba16a9
-  zh: ad204257ce3e4ddc
+  en: dc721e10ed771b8e
+  zh: 47a477cf719da1d3
 /deepseek-ai-dsh-ui-video-to-prompt:
   en: a51d069b3013624c
   zh: 77d46f5773c2bb75
 /deepseek-ai-dsh-ui-video-to-prompt/summary:
-  en: 9ebf924f99a9e909
-  zh: 6938c929b9588b9b
+  en: d9f0bb81dd6ce344
+  zh: 4c4bbdffc722f5b0
 /deepseek-ai-dsh-ui-video-to-prompt/table-of-contents:
   en: d152484eb41ac6b4
   zh: fcb8aebace5f460f
@@ -21,8 +21,8 @@
   en: 3796db54b6b7d84f
   zh: 30becbb8e393c0a0
 /deepseek-ai-dsh-ui-video-to-prompt/understand-the-implementation:
-  en: b75bbcd618076ce5
-  zh: ee63c4f084e74072
+  en: a05397492eb3c355
+  zh: 9b332ff686401df0
 /deepseek-ai-dsh-ui-video-to-prompt/further-exploration:
   en: 4771635d8bc0ed07
   zh: c5fb31cd0655caf2
