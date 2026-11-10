@@ -498,6 +498,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   Image2CancelRequest: 'media.md',
   DirectVideoRequest: 'media.md',
   DirectHatRemakeRequest: 'media.md',
+  AnalyzeOptions: 'media.md',
   DirectVideoResult: 'media.md',
   CancelVideoRequest: 'media.md',
   CancelVideoResult: 'media.md',

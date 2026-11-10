@@ -903,11 +903,11 @@ Two consumers share the deployment's configured video-analysis endpoint.
 /**
  * Analyze a video using the reverse-prompt tool's instruction and timeout.
  * @param videoUrl - request-local public or inline video URL.
- * @param focus - optional user emphasis.
+ * @param options - per-call instruction extensions; every field is optional.
  * @param signal - caller cancellation.
- * @returns the vendor's trimmed bilingual analysis, or a provider rejection.
+ * @returns the vendor's trimmed analysis, or a provider rejection.
  */
-analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string>
+analyze(videoUrl: string, options: AnalyzeOptions, signal: AbortSignal): Promise<string>
 
 /**
  * Return a JSON plan grounded in the source clip and authoritative product photo.

@@ -27,8 +27,7 @@ const IMAGE_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC
 const VIDEO_URL = 'data:video/mp4;base64,AAAAFGZ0eXBpc29tAAAAAGlzb20='
 const IMAGE_PROMPT = '一只坐在窗台上的橘猫，逆光轮廓，柔和光线，浅景深。'
 const VIDEO_PROMPT = '一只橘猫在窗台上缓慢转头，固定特写，柔和自然光。'
-const VIDEO_ANALYSIS = `[CN]
-## 逐镜头拉片
+const VIDEO_ANALYSIS = `## 逐镜头拉片
 
 | 镜号 | 景别/角度 | 运动 | 画面内容 | 音频 | 时长(秒) |
 | --- | --- | --- | --- | --- | --- |
@@ -42,18 +41,18 @@ const VIDEO_ANALYSIS = `[CN]
 ## 可复用视频生成提示词
 ${VIDEO_PROMPT}
 
-[EN]
-## Shot Breakdown
+## 口播文案
+无口播
 
-| Shot | Framing/Angle | Movement | Visual Content | Audio | Duration(s) |
-| --- | --- | --- | --- | --- | --- |
-| 1 | close-up/front | static | ginger cat turns its head on a windowsill | soft music | 3 |
+## 复刻可行性
+整体可行性：高。单个固定特写镜头，没有真人特写口型。
 
-## Summary
-**Visual Style:** Soft natural light.
+## 逐镜头生成提示词
+S1：橘猫在窗台上缓慢转头，特写正面固定机位，柔和自然光。
 
-## Reusable Video Generation Prompt
-A ginger cat slowly turns its head on a windowsill, static close-up, soft natural light.`
+\`\`\`video-spec
+{"aspect":"landscape"}
+\`\`\``
 
 interface ScenarioPrompt {
   readonly text: string
@@ -286,7 +285,13 @@ it.skipIf(MODE === 'record')('isolates media tools for each recorded Web prompt 
   const results = events.filter(event => event.type === 'tool/result')
   expect(results.every(event => event.data.message.isError !== true)).toBe(true)
   expect(results[0]?.data.meta).toEqual({ prompt: IMAGE_PROMPT })
-  expect(results[1]?.data.meta).toMatchObject({ shots: [expect.objectContaining({ shot: '1', duration: '3' })], reusablePrompt: VIDEO_PROMPT })
+  expect(results[1]?.data.meta).toMatchObject({
+    shots: [expect.objectContaining({ shot: '1', duration: '3' })],
+    reusablePrompt: VIDEO_PROMPT,
+    script: '无口播',
+    aspect: 'landscape',
+    groups: [expect.objectContaining({ from: '1', to: '1', seconds: 3 })],
+  })
   expect(events.flatMap((event) => {
     if (event.type !== 'user/message' || event.data.source.kind !== 'user') return []
     const source = event.data.source

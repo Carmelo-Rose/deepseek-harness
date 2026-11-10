@@ -4956,10 +4956,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Two consumers share the deployment\'s configured video-analysis endpoint.',
     methods: [
       {
-        signature: 'analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string>',
+        signature: 'analyze(videoUrl: string, options: AnalyzeOptions, signal: AbortSignal): Promise<string>',
         description: 'Analyze a video using the reverse-prompt tool\'s instruction and timeout.',
-        parameters: [{ name: 'videoUrl', description: 'request-local public or inline video URL.' }, { name: 'focus', description: 'optional user emphasis.' }, { name: 'signal', description: 'caller cancellation.' }],
-        returns: 'the vendor\'s trimmed bilingual analysis, or a provider rejection.',
+        parameters: [{ name: 'videoUrl', description: 'request-local public or inline video URL.' }, { name: 'options', description: 'per-call instruction extensions; every field is optional.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'the vendor\'s trimmed analysis, or a provider rejection.',
       },
       {
         signature: 'planHat(video: Uint8Array, productUrl: string, notes: string, signal: AbortSignal): Promise<string>',
@@ -6366,6 +6366,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AnalyticsPreset',
     declaration: 'export type AnalyticsPreset = \'creator\' | \'ptc\' | \'minimal\' | \'standard\';',
+  },
+  {
+    name: 'AnalyzeOptions',
+    declaration: 'export interface AnalyzeOptions extends InstructionOptions {\n    focus?: string | undefined;\n}',
   },
   {
     name: 'AngleSource',
@@ -8122,6 +8126,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InstallSpecKind',
     declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\';',
+  },
+  {
+    name: 'InstructionOptions',
+    declaration: 'export interface InstructionOptions {\n    view?: VideoView | undefined;\n    bilingual?: boolean | undefined;\n}',
   },
   {
     name: 'InvocationDescriptor',
@@ -11662,6 +11670,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VideoResolveRequest',
     declaration: 'export interface VideoResolveRequest {\n    readonly url: string;\n    readonly maxBytes: number;\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'VideoView',
+    declaration: 'export type VideoView = typeof VIDEO_VIEWS[number];',
   },
   {
     name: 'ViewerPluginAccess',
