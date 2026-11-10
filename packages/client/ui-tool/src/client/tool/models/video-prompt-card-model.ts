@@ -28,8 +28,26 @@ export interface VideoShotRow {
 }
 
 /**
+ * One generation-sized segment the host derived from the shot table's
+ * durations, verbatim from `tool/result.meta`.
+ */
+export interface VideoGroupRow {
+  /** Shot label of the segment's first row. */
+  from: string
+  /** Shot label of the segment's last row. */
+  to: string
+  /** Generation duration in whole seconds. */
+  seconds: number
+  /** Assembled prompt for one continuous generation. */
+  prompt: string
+}
+
+/**
  * Labeled fields the summary module paints. Copying still uses the verbatim
  * {@link VideoPromptCardModel.summary} block — these fields are display-only.
+ * `visualStyle`, `audioStyle`, and `anchors` are extracted from that block;
+ * `reusablePrompt` and `feasibility` arrive as their own meta fields, because
+ * the host closes the summary block before the sections that carry them.
  */
 export interface VideoSummaryDisplay {
   /** Body after `画面风格` / `Visual Style`; empty when absent. */
@@ -40,6 +58,8 @@ export interface VideoSummaryDisplay {
   anchors: string
   /** Reusable generation prompt shown under its own label; empty when absent. */
   reusablePrompt: string
+  /** Recreation-feasibility verdict and per-shot risks; empty when absent. */
+  feasibility: string
   /** True when at least one labeled field is non-empty. */
   hasLabeledFields: boolean
 }
@@ -54,8 +74,14 @@ export interface VideoPromptCardModel {
   summary: string
   /** The reusable video-generation prompt alone, handed to the video handoff slot; empty when absent. */
   reusablePrompt: string
+  /** The per-shot speech transcript alone, for the transcript module's copy action; empty when absent. */
+  script: string
   /** Display projection of the summary: labeled fields when parseable, else empty. */
   summaryDisplay: VideoSummaryDisplay
+  /** Orientation the answer reported, or null when it reported none. */
+  aspectRatio: 'landscape' | 'portrait' | null
+  /** Generation-sized segments in table order; empty when none was derived. */
+  groups: readonly VideoGroupRow[]
   /** Sum of the numeric duration cells, or null when none parsed as a number. */
   totalSeconds: number | null
 }
@@ -135,9 +161,10 @@ function extractPromptSection(text: string, markers: readonly string[]): string 
  * parsed `reusablePrompt`; fall back to the heading section inside `summary`.
  * @param summary - verbatim summary block used for copy.
  * @param reusablePrompt - prompt already extracted by the host parser.
+ * @param feasibility - feasibility verdict already extracted by the host parser.
  * @returns display fields; `hasLabeledFields` is false when nothing labeled.
  */
-export function summaryDisplay(summary: string, reusablePrompt: string): VideoSummaryDisplay {
+export function summaryDisplay(summary: string, reusablePrompt: string, feasibility: string): VideoSummaryDisplay {
   const visualStyle = extractLabeledField(summary, VISUAL_MARKERS)
   const audioStyle = extractLabeledField(summary, AUDIO_MARKERS)
   const anchors = extractLabeledField(summary, ANCHOR_MARKERS)
@@ -149,11 +176,13 @@ export function summaryDisplay(summary: string, reusablePrompt: string): VideoSu
     audioStyle,
     anchors,
     reusablePrompt: prompt,
+    feasibility: feasibility.trim(),
     hasLabeledFields:
       visualStyle.length > 0
       || audioStyle.length > 0
       || anchors.length > 0
-      || prompt.length > 0,
+      || prompt.length > 0
+      || feasibility.trim().length > 0,
   }
 }
 
@@ -200,6 +229,25 @@ function totalSeconds(shots: readonly VideoShotRow[]): number | null {
 }
 
 /**
+ * Longest segment the configured video generator accepts in one call. The
+ * value feeds a control that submits a paid generation, so a meta written by a
+ * host with a different ceiling is dropped rather than handed to the composer.
+ */
+const MAX_GROUP_SECONDS = 15
+
+/** Narrow one meta entry into a group row; non-objects and bad durations drop. */
+function groupRow(entry: unknown): VideoGroupRow | null {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return null
+  const record = entry as Record<string, unknown>
+  const seconds = record.seconds
+  if (typeof seconds !== 'number' || !Number.isInteger(seconds)
+    || seconds < 1 || seconds > MAX_GROUP_SECONDS) return null
+  const prompt = str(record, 'prompt')
+  if (prompt.length === 0) return null
+  return { from: str(record, 'from'), to: str(record, 'to'), seconds, prompt }
+}
+
+/**
  * Derive the video-prompt card from a frozen call slice.
  * @param block - RunningToolCall or ToolResultNode off the snapshot caches.
  * @returns the card model, or null while running, on failure, or without meta.
@@ -215,12 +263,20 @@ export function videoPromptCardModel(block: ToolCallBlock): VideoPromptCardModel
   const shots = raw.map(shotRow).filter((row): row is VideoShotRow => row !== null)
   const summary = str(record, 'summary')
   const reusablePrompt = str(record, 'reusablePrompt')
+  const feasibility = str(record, 'feasibility')
+  const aspect = str(record, 'aspect')
+  const rawGroups = record.groups
   return {
     shots,
     storyboard: str(record, 'storyboard'),
     summary,
     reusablePrompt,
-    summaryDisplay: summaryDisplay(summary, reusablePrompt),
+    script: str(record, 'script'),
+    summaryDisplay: summaryDisplay(summary, reusablePrompt, feasibility),
+    aspectRatio: aspect === 'landscape' || aspect === 'portrait' ? aspect : null,
+    groups: Array.isArray(rawGroups)
+      ? rawGroups.map(groupRow).filter((row): row is VideoGroupRow => row !== null)
+      : [],
     totalSeconds: totalSeconds(shots),
   }
 }

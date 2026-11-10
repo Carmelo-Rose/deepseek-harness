@@ -52,7 +52,7 @@ The block is identified by its info-string first and by its content second. A li
 
 ## Consequences
 
-The default answer is roughly half its former length and the producer gets four things the old one did not: a transcript that can be lifted out and rewritten, a feasibility read that says which shots to spend on, per-shot prompt lines with the replaceable subject already isolated behind a placeholder, and a segmented plan whose durations fit the generator. The card can now prefill the composer's orientation and a group's duration instead of leaving them at defaults.
+The default answer is roughly half its former length and the producer gets four things the old one did not: a transcript that can be lifted out and rewritten, a feasibility read that says which shots to spend on, per-shot prompt lines with the replaceable subject already isolated behind a placeholder, and a segmented plan whose durations fit the generator. The card can now prefill the composer's orientation and a group's duration instead of leaving them at defaults, which is [the handoff's own decision](2026-11-09-video-prompt-group-handoff.md).
 
 The cost is a second kind of text in `src/prompt.ts`. The file now holds migrated wording that must not be paraphrased alongside wording this repository owns, and the module JSDoc is the only thing saying which is which. The appended sections are also a standing obligation: a producer-facing change to the answer's structure has to keep the parser, its bounds, the two fixtures, and the recorded snapshot in step.
 

@@ -1,21 +1,27 @@
 // video_to_prompt toolview: the generic ToolRow chrome carries the call line,
-// and the two product blocks the answer splits into — 音画总结 and 逐镜分析 —
-// are pinned under it as their own modules, each with its own copy action.
+// and the product blocks the answer splits into are pinned under it as their
+// own modules — 音画总结, 分组生成, 口播文案, and 逐镜分析, each rendered only
+// when the answer carried it.
 //
-// Both modules sit outside the collapsible body on purpose. They are the
-// output the user acts on next, and the migrated Mono workflow
-// (`src/popup/workflow-video.js`) presents exactly this pair; requiring a
-// disclosure click to reach either would hide the product behind the chrome.
-// What keeps a twenty-shot table from burying the conversation is the module
-// body's own max-height and scroll, not a collapsed row.
+// The modules sit outside the collapsible body on purpose. They are the output
+// the user acts on next, and the migrated Mono workflow
+// (`src/popup/workflow-video.js`) presents the summary/breakdown pair this way;
+// requiring a disclosure click to reach them would hide the product behind the
+// chrome. What keeps a twenty-shot table from burying the conversation is the
+// module body's own max-height and scroll, not a collapsed row.
 //
 // The summary module paints labeled fields (画面风格 / 音频风格 / 人物与场景 /
-// 可复用提示词) when those parse; copy still writes the verbatim summary
-// block. When the modules are present the ToolRow expanded output is omitted
-// so the bilingual vendor dump does not appear beside them.
+// 复刻可行性 / 可复用提示词) when those parse; copy still writes the verbatim
+// summary block, which the host closes before the appended sections. When the
+// modules are present the ToolRow expanded output is omitted so the vendor
+// dump does not appear beside them.
 //
-// The video handoff slot rides the summary module alone: its currency is the
-// reusable generation prompt, and that prompt lives in the summary half.
+// The video handoff slot renders in two places because the two carry different
+// currency. On the summary module it hands over the whole video's reusable
+// prompt plus the reported orientation — never a duration, since no single
+// generation covers a whole video and a prefilled number would claim otherwise.
+// On each row of the groups module it hands over one generation-sized segment
+// with both the orientation and that segment's duration.
 
 import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
@@ -26,7 +32,7 @@ import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-s
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
-import { videoPromptCardModel } from '../models/video-prompt-card-model.ts'
+import { videoPromptCardModel, type VideoGroupRow as VideoGroupRowModel } from '../models/video-prompt-card-model.ts'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { VideoShotTable } from '../components/VideoShotTable.tsx'
 import { VideoSummaryBody } from '../components/VideoSummaryBody.tsx'
@@ -58,11 +64,10 @@ function PromptCopyButton({ text, label, t }: {
 }
 
 /** One pinned output module: a titled header with its actions over a scrolling body. */
-function VideoPromptModule({ title, copyText, copyLabel, actions, t, children }: {
+function VideoPromptModule({ title, copy, actions, t, children }: {
   title: string
-  /** Text this module's copy button writes to the clipboard. */
-  copyText: string
-  copyLabel: string
+  /** Verbatim text this module's copy button writes, and its label; omit for no copy action. */
+  copy?: { text: string; label: string }
   /** Extra actions rendered after the copy button (the video handoff slot). */
   actions?: ReactNode
   t: VideoPromptRowProps['t']
@@ -73,12 +78,47 @@ function VideoPromptModule({ title, copyText, copyLabel, actions, t, children }:
       <header className={css.moduleHead}>
         <span className={css.moduleTitle}>{title}</span>
         <span className={css.moduleActions}>
-          <PromptCopyButton text={copyText} label={copyLabel} t={t} />
+          {copy !== undefined && <PromptCopyButton text={copy.text} label={copy.label} t={t} />}
           {actions}
         </span>
       </header>
       <div className={css.moduleBody}>{children}</div>
     </section>
+  )
+}
+
+/**
+ * One generation-sized segment: its shot range and duration, the handoff the
+ * video composer fills, and the assembled prompt that handoff carries.
+ * @param props - the group row, its 1-based position, the reported orientation, and the slot and locale seats.
+ * @returns the segment row.
+ */
+function VideoGroupRow({ group, index, aspectRatio, renderSlot, t }: {
+  group: VideoGroupRowModel
+  index: number
+  /** Orientation to prefill, or null when the answer reported none. */
+  aspectRatio: 'landscape' | 'portrait' | null
+  renderSlot: VideoPromptRowProps['renderSlot']
+  t: VideoPromptRowProps['t']
+}) {
+  return (
+    <div className={css.group}>
+      <div className={css.groupHead}>
+        <span className={css.groupTitle}>
+          {t('videoPrompt.group.heading', {
+            index, from: group.from, to: group.to, seconds: group.seconds,
+          })}
+        </span>
+        <span className={css.moduleActions}>
+          {renderSlot('tool.call.videoPrompt.actions', {
+            prompt: group.prompt,
+            durationSeconds: group.seconds,
+            ...(aspectRatio === null ? {} : { aspectRatio }),
+          })}
+        </span>
+      </div>
+      <p className={css.prose}>{group.prompt}</p>
+    </div>
   )
 }
 
@@ -137,10 +177,10 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
         <div className={css.modules}>
           <VideoPromptModule
             title={t('videoPrompt.module.summary')}
-            copyText={summary}
-            copyLabel={t('videoPrompt.copy.summary')}
+            copy={{ text: summary, label: t('videoPrompt.copy.summary') }}
             actions={renderSlot('tool.call.videoPrompt.actions', {
               prompt: card.reusablePrompt.length > 0 ? card.reusablePrompt : summary,
+              ...(card.aspectRatio === null ? {} : { aspectRatio: card.aspectRatio }),
             })}
             t={t}
           >
@@ -150,10 +190,35 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
               t={t}
             />
           </VideoPromptModule>
+          {card.groups.length > 0 && (
+            <VideoPromptModule title={t('videoPrompt.module.groups')} t={t}>
+              {card.groups.map((group, index) => (
+                <VideoGroupRow
+                  key={`${group.from}-${group.to}`}
+                  group={group}
+                  index={index + 1}
+                  aspectRatio={card.aspectRatio}
+                  renderSlot={renderSlot}
+                  t={t}
+                />
+              ))}
+            </VideoPromptModule>
+          )}
+          {card.script.length > 0 && (
+            <VideoPromptModule
+              title={t('videoPrompt.module.script')}
+              copy={{ text: card.script, label: t('videoPrompt.copy.script') }}
+              t={t}
+            >
+              <p className={css.prose}>{card.script}</p>
+            </VideoPromptModule>
+          )}
           <VideoPromptModule
             title={t('videoPrompt.module.storyboard')}
-            copyText={storyboard.length > 0 ? storyboard : (output ?? '')}
-            copyLabel={t('videoPrompt.copy.storyboard')}
+            copy={{
+              text: storyboard.length > 0 ? storyboard : (output ?? ''),
+              label: t('videoPrompt.copy.storyboard'),
+            }}
             t={t}
           >
             {card.shots.length > 0
@@ -164,8 +229,8 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
       )}
       {fallbackText !== null && fallbackText.length > 0 && (
         <div className={css.modules}>
-          <VideoPromptModule title={t('videoPrompt.module.summary')} copyText={fallbackText}
-            copyLabel={t('copy')} t={t}
+          <VideoPromptModule title={t('videoPrompt.module.summary')}
+            copy={{ text: fallbackText, label: t('copy') }} t={t}
             actions={renderSlot('tool.call.videoPrompt.actions', { prompt: fallbackText })}>
             <p className={css.prose}>{fallbackText}</p>
           </VideoPromptModule>

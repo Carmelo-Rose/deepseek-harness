@@ -27,7 +27,7 @@ No third module, no English section titles in the zh dictionary, and no host / `
 
 ## Consequences
 
-`@deepseek-ai/dsh-client-ui-tool` changes only the `video_to_prompt` row chrome. Clipboard text, module count, table columns, and locale keys are unchanged. Other copy controls keep the 1000ms primitive. A live `dsh --profile web` review still needs a rebuilt `ui-tool` client bundle.
+`@deepseek-ai/dsh-client-ui-tool` changes only the `video_to_prompt` row chrome. Clipboard text, table columns, and the locale keys this note adds are unchanged by it; the row has since grown past two modules and gained more keys under [the segmented handoff](2026-11-09-video-prompt-group-handoff.md). Other copy controls keep the 1000ms primitive. A live `dsh --profile web` review still needs a rebuilt `ui-tool` client bundle.
 
 ## Testing
 

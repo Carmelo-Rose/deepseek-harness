@@ -272,10 +272,38 @@ describe('video composer', () => {
     expect(screen.getByRole('alert').textContent).toBe(zh['submit.audioInvalid'])
     const activate = vi.fn()
     const setDraft = vi.fn()
-    render(<VideoUsePrompt {...standard} inputActions={{ ...inputActions, setDraft }} prompt="一镜到底的商品展示" activate={activate} t={t} />)
+    render(<VideoUsePrompt {...standard} inputActions={{ ...inputActions, setDraft }} actions={h.seats.actions} prompt="一镜到底的商品展示" activate={activate} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: zh.handoff }))
     expect(setDraft).toHaveBeenCalledWith('一镜到底的商品展示')
     expect(activate).toHaveBeenCalledOnce()
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('prefills the composer from a segment but never a whole-video duration', () => {
+    const h = harness()
+    const activate = vi.fn()
+    const setDraft = vi.fn()
+    const inputs = { ...inputActions, setDraft }
+
+    // A whole-video prompt reports an orientation and deliberately no duration:
+    // no single generation covers a whole video, so a number would claim one.
+    const whole = render(<VideoUsePrompt {...standard} inputActions={inputs} actions={h.seats.actions}
+      prompt="整片提示词" aspectRatio="portrait" activate={activate} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: zh.handoff }))
+    expect(h.store.getSnapshot()).toMatchObject({ aspectRatio: 'portrait', duration: 5 })
+    whole.unmount()
+
+    // A generation-sized segment carries both, and restoring drops the earlier
+    // draft's resolution rather than pairing 12 seconds with a 10-second cap.
+    h.seats.actions.setResolution('1080p')
+    expect(h.store.getSnapshot().resolution).toBe('1080p')
+    render(<VideoUsePrompt {...standard} inputActions={inputs} actions={h.seats.actions}
+      prompt="第一组提示词" aspectRatio="landscape" durationSeconds={12} activate={activate} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: zh.handoff }))
+    expect(h.store.getSnapshot())
+      .toMatchObject({ aspectRatio: 'landscape', resolution: '768p', duration: 12, template: 'standard' })
+    expect(setDraft).toHaveBeenLastCalledWith('第一组提示词')
+    expect(activate).toHaveBeenCalledTimes(2)
     expect(h.send).not.toHaveBeenCalled()
   })
 

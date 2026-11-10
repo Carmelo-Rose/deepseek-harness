@@ -75,6 +75,18 @@ export interface ImagePromptActionsOwnerProps {
 export interface VideoPromptActionsOwnerProps {
   /** The reusable video-generation prompt parsed from the answer. */
   prompt: string
+  /**
+   * Orientation the answer reported for the source video. Absent means the
+   * report drifted or the answer predates the field, and the composer keeps
+   * whatever orientation it already had.
+   */
+  aspectRatio?: 'landscape' | 'portrait'
+  /**
+   * Whole seconds `prompt` covers, when it describes one generation-sized
+   * segment. Absent means `prompt` describes the whole video, which no single
+   * generation can cover, so the composer must not be told a duration.
+   */
+  durationSeconds?: number
 }
 
 /** Owner currency of the Tool image gallery slot: references plus the loader. */

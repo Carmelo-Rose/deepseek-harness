@@ -7,6 +7,8 @@ export const VIDEO_TOOL_ID = 'generate-video'
 export const ASPECT_RATIOS = ['landscape', 'portrait'] as const
 /** Resolutions supported by the configured MiniMax H3 tool. */
 export const RESOLUTIONS = ['480p', '768p', '1080p'] as const
+/** Resolution a fresh draft starts at, and one a prompt handoff restores. */
+export const DEFAULT_RESOLUTION = '768p'
 /** Composer template ids. */
 export const PROMPT_TEMPLATE_IDS = ['product', 'lifestyle', 'cinematic'] as const
 /** Composer template ids. */
@@ -42,7 +44,7 @@ type VideoActions = {
 export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoActions> {
   return defineStore({
     init: (): VideoSettings => ({
-      template: 'standard', aspectRatio: 'landscape', resolution: '768p', duration: 5, useImages: true, audioUrls: '',
+      template: 'standard', aspectRatio: 'landscape', resolution: DEFAULT_RESOLUTION, duration: 5, useImages: true, audioUrls: '',
     }),
     actions: {
       setTemplate: (draft, value) => {
@@ -105,7 +107,7 @@ export function videoDraftOf(argsRaw: string): ({ prompt: string } & Pick<VideoS
   if (typeof value !== 'object' || value === null || !('prompt' in value)
     || typeof value.prompt !== 'string' || value.prompt.trim() === '') return null
   const aspectRatio = 'aspectRatio' in value ? value.aspectRatio : 'landscape'
-  const resolution = 'resolution' in value ? value.resolution : '768p'
+  const resolution = 'resolution' in value ? value.resolution : DEFAULT_RESOLUTION
   const duration = 'duration' in value ? value.duration : 5
   if (aspectRatio !== 'landscape' && aspectRatio !== 'portrait') return null
   if (resolution !== '480p' && resolution !== '768p' && resolution !== '1080p') return null

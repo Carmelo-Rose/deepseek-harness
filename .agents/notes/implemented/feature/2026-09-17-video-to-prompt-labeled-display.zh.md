@@ -14,12 +14,12 @@ Status: implemented
 
 继续用钉住的两块卡片，复制文本仍是 `presentationMeta` 里的整段 `summary` / `storyboard`。
 
-- 总结模块在能解析时按字段展示：画面风格、音频风格、人物与场景、可复用提示词（后者优先用 `reusablePrompt`，否则回退到对应小标题正文）；解析失败则仍显示原文散文。
+- 总结模块在能解析时按字段展示：画面风格、音频风格、人物与场景、可复用提示词（后者优先用 `reusablePrompt`，否则回退到对应小标题正文），外加从自己 meta 字段来的复刻可行性；解析失败则仍显示原文散文。
 - 逐镜表头文案缩短为 画面 / 声音 / 时长(s)（英文为 Visual / Sound / Duration(s)）。
 - 只要产品模块在场，`ToolRow` 传入 `output={null}`，展开体不再堆双语原文。
-- 剪贴板动作与视频交接 slot 的载荷与改前一致。
+- 剪贴板动作的载荷与改前一致。视频交接 slot 的载荷[此后已被拓宽](2026-11-09-video-prompt-group-handoff.zh.md)。
 
-展示投影只在客户端 `video-prompt-card-model.ts`（`summaryDisplay`）；宿主 `VIDEO_OMNI_PROMPT` 与 `presentationMeta` 线格式不变。
+展示投影只在客户端 `video-prompt-card-model.ts`（`summaryDisplay`）。宿主被钉住的指令措辞在本次改动里不变；它[此后的重塑](2026-11-09-video-to-prompt-production-template.zh.md)新增了本投影现在也会窄化的 meta 字段。
 
 ## 被否决的方案
 

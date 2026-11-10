@@ -14,12 +14,12 @@ Users asked to keep the two-module structure and the existing copy payloads, mak
 
 Keep the pinned two-module card and the verbatim copy texts (`summary` / `storyboard` blocks from `presentationMeta`).
 
-- The summary module paints labeled fields when the Chinese summary parses: 画面风格, 音频风格, 人物与场景, and 可复用提示词 (the last from `reusablePrompt`, with a heading fallback). Unparseable summaries still fall back to the prose block.
+- The summary module paints labeled fields when the Chinese summary parses: 画面风格, 音频风格, 人物与场景, and 可复用提示词 (the last from `reusablePrompt`, with a heading fallback), plus 复刻可行性 from its own meta field. Unparseable summaries still fall back to the prose block.
 - Shot-table column locale strings shorten to 画面 / 声音 / 时长(s) (and the English equivalents Visual / Sound / Duration(s)).
 - When either product module is present, `ToolRow` receives `output={null}` so the expanded bilingual dump does not appear beside the modules.
-- Clipboard actions and the video handoff slot stay on the same payloads as before.
+- Clipboard actions stay on the same payloads as before. The video handoff slot's payload is [widened since](2026-11-09-video-prompt-group-handoff.md).
 
-Client-only display projection lives in `video-prompt-card-model.ts` (`summaryDisplay`); the host `VIDEO_OMNI_PROMPT` and `presentationMeta` wire format are unchanged.
+Client-only display projection lives in `video-prompt-card-model.ts` (`summaryDisplay`). The host's pinned instruction wording is unchanged here; its [later reshaping](2026-11-09-video-to-prompt-production-template.md) added the meta fields this projection now also narrows.
 
 ## Alternatives considered
 

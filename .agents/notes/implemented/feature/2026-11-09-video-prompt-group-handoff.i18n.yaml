@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-09-video-prompt-group-handoff.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-09-video-prompt-group-handoff.md
+/agent-note-segmented-handoff-from-the-video-reverse-prompt-card:
+  en: 3976ba2bdbb300a5
+  zh: b5474cf094e439ba
+/agent-note-segmented-handoff-from-the-video-reverse-prompt-card/problem:
+  en: f47036ba9b6fb097
+  zh: 5276deb9414110de
+/agent-note-segmented-handoff-from-the-video-reverse-prompt-card/decision:
+  en: ee92e435d512a748
+  zh: 3525dda60d96d006
+/agent-note-segmented-handoff-from-the-video-reverse-prompt-card/alternatives-considered:
+  en: 46ffbc073b5f38f8
+  zh: f0372beddd65d5e4
+/agent-note-segmented-handoff-from-the-video-reverse-prompt-card/consequences:
+  en: 43223dbb5534f60f
+  zh: d84d02f6fb4967f3
+/agent-note-segmented-handoff-from-the-video-reverse-prompt-card/verification:
+  en: 320f91834fc289cf
+  zh: 88f0eeae5452050f

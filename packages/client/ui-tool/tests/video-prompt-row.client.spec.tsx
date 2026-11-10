@@ -53,6 +53,16 @@ const META = {
   reusablePrompt: REUSABLE,
 }
 
+const SCRIPT = 'S1：（无人声）\nS2：这个真的绝了，姐妹们冲。'
+const FEASIBILITY = '整体可行性：中。真人特写口型是主要风险。\nS2：真人正面说话 → 改用原素材'
+const GROUPS = [
+  { from: '1', to: '2', seconds: 6, prompt: '以下 2 个镜头为一段连续生成，总时长 6 秒。\n<人物> 转头。' },
+  { from: '3', to: '3', seconds: 4, prompt: '以下 1 个镜头为一段连续生成，总时长 4 秒。\n全景走向窗边。' },
+]
+
+/** A complete answer: every appended field the host lifts into meta. */
+const SEGMENTED = { ...META, script: SCRIPT, feasibility: FEASIBILITY, aspect: 'portrait', groups: GROUPS }
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -229,6 +239,104 @@ describe('VideoPromptRow output modules', () => {
     expect(view.container.textContent).toContain('女孩转头')
     fireEvent.click(view.getByRole('button', { name: '复制逐镜' }))
     expect(writeText).toHaveBeenCalledWith(STORYBOARD)
+  })
+})
+
+describe('VideoPromptRow segmented answer', () => {
+  const FIRST_PROMPT = GROUPS[0]?.prompt ?? ''
+  const SECOND_PROMPT = GROUPS[1]?.prompt ?? ''
+
+  /** A handoff-slot mock whose owner props stay typed for assertion. */
+  const handoffSlot = () => vi.fn((_key: string, _owner: object) => <button type="button">用它生视频</button>)
+
+  it('renders one handoff per segment, carrying orientation and duration', () => {
+    const renderSlot = handoffSlot()
+    const view = render(<VideoPromptRow {...props(result({ meta: SEGMENTED }))} renderSlot={renderSlot} />)
+
+    expect(view.getByText('分组生成')).toBeTruthy()
+    expect(view.getByText('第 1 组 · 镜 1–2 · 6 秒')).toBeTruthy()
+    expect(view.getByText('第 2 组 · 镜 3–3 · 4 秒')).toBeTruthy()
+    // The assembled prompt is visible, so the producer reads what the button stages.
+    expect(view.container.textContent).toContain(FIRST_PROMPT)
+    expect(view.container.textContent).toContain(SECOND_PROMPT)
+    // One per segment plus the whole-video handoff on the summary module.
+    expect(view.getAllByRole('button', { name: '用它生视频' })).toHaveLength(3)
+    expect(renderSlot.mock.calls.map(call => call[1])).toEqual([
+      { prompt: REUSABLE, aspectRatio: 'portrait' },
+      { prompt: FIRST_PROMPT, durationSeconds: 6, aspectRatio: 'portrait' },
+      { prompt: SECOND_PROMPT, durationSeconds: 4, aspectRatio: 'portrait' },
+    ])
+  })
+
+  it('gives the transcript its own module and copy action', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const view = render(<VideoPromptRow {...props(result({ meta: SEGMENTED }))} renderSlot={() => null} />)
+
+    expect(view.getByText('口播文案')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: '复制文案' }))
+    expect(writeText).toHaveBeenCalledWith(SCRIPT)
+  })
+
+  it('paints the feasibility verdict as a labeled summary field', () => {
+    const view = render(<VideoPromptRow {...props(result({ meta: SEGMENTED }))} renderSlot={() => null} />)
+
+    expect(view.getByText('复刻可行性')).toBeTruthy()
+    expect(view.container.textContent).toContain(FEASIBILITY)
+  })
+
+  it('treats an unreported orientation as no prefill at all', () => {
+    const renderSlot = handoffSlot()
+    render(<VideoPromptRow {...props(result({ meta: { ...SEGMENTED, aspect: '' } }))} renderSlot={renderSlot} />)
+
+    expect(renderSlot.mock.calls.map(call => call[1])).toEqual([
+      { prompt: REUSABLE },
+      { prompt: FIRST_PROMPT, durationSeconds: 6 },
+      { prompt: SECOND_PROMPT, durationSeconds: 4 },
+    ])
+  })
+
+  it('omits the segment and transcript modules when the answer carried neither', () => {
+    const renderSlot = vi.fn(() => null)
+    const view = render(<VideoPromptRow {...props(result())} renderSlot={renderSlot} />)
+
+    expect(view.queryByText('分组生成')).toBeNull()
+    expect(view.queryByText('口播文案')).toBeNull()
+    expect(view.queryByText('复刻可行性')).toBeNull()
+    expect(renderSlot).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a segment whose duration the generator cannot accept', () => {
+    const meta = {
+      ...SEGMENTED,
+      groups: [
+        { from: '1', to: '9', seconds: 16, prompt: '太长的一段。' },
+        { from: '1', to: '2', seconds: 6, prompt: '正常的一段。' },
+      ],
+    }
+    const view = render(<VideoPromptRow {...props(result({ meta }))} renderSlot={() => null} />)
+
+    expect(view.queryByText('太长的一段。')).toBeNull()
+    expect(view.getByText('正常的一段。')).toBeTruthy()
+  })
+
+  it('drops group entries that are not usable rows', () => {
+    const meta = {
+      ...SEGMENTED,
+      groups: ['x', null, [], { from: '1', to: '2', seconds: 6 }, { from: '1', to: '2', seconds: 0, prompt: '零秒。' }],
+    }
+    const view = render(<VideoPromptRow {...props(result({ meta }))} renderSlot={() => null} />)
+
+    expect(view.queryByText('分组生成')).toBeNull()
+  })
+
+  it('ignores a groups field that is not an array', () => {
+    const view = render(
+      <VideoPromptRow {...props(result({ meta: { ...SEGMENTED, groups: 'nope' } }))} renderSlot={() => null} />,
+    )
+
+    expect(view.queryByText('分组生成')).toBeNull()
+    expect(view.getByText('口播文案')).toBeTruthy()
   })
 })
 

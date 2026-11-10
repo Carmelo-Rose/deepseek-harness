@@ -27,7 +27,7 @@ Status: implemented
 
 ## 影响
 
-`@deepseek-ai/dsh-client-ui-tool` 只改 `video_to_prompt` 行的控件外观。剪贴板文本、模块数量、表格列和 locale 键不变。其它复制控件仍用 1000ms 原语。实机 `dsh --profile web` 审查前仍需重建 `ui-tool` 客户端包。
+`@deepseek-ai/dsh-client-ui-tool` 只改 `video_to_prompt` 行的控件外观。剪贴板文本、表格列，以及本 note 新增的 locale 键，都不因它而变；该行此后已长出超过两块模块并新增了键，见[分段交接](2026-11-09-video-prompt-group-handoff.zh.md)。其它复制控件仍用 1000ms 原语。实机 `dsh --profile web` 审查前仍需重建 `ui-tool` 客户端包。
 
 ## 测试
 
