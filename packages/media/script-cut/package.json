@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-script-cut",
   "description": "Local script-based action selection, persistent cut versions and review media",
-  "version": "0.2.2-rc.1",
+  "version": "0.2.2-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -34,7 +34,10 @@
     "skill/references/*.md",
     "skill/scripts/*.py",
     "lib/types/**/*.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dependencies": {

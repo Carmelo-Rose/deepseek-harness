@@ -41,6 +41,11 @@ export class GhOutputLimitError extends Error {
   override name = 'GhOutputLimitError'
 }
 
+/** Keep a GraphQL document in one process argument for Windows command shims. */
+function singleLineGraphQLArgument(arg: string): string {
+  return arg.startsWith('query=') ? `query=${arg.slice('query='.length).replace(/s+/gu, ' ').trim()}` : arg
+}
+
 /**
  * Build a runner for `gh` on the host. The child inherits the scrubbed parent
  * environment, so variables whose names contain KEY, PASSWORD, SECRET, or
@@ -51,7 +56,7 @@ export class GhOutputLimitError extends Error {
  */
 export function ghRunner(config: GhConfig): GhRunner {
   return async (args, signal, input) => {
-    const result = await execa(config.ghCommand, args, {
+    const result = await execa(config.ghCommand, args.map(singleLineGraphQLArgument), {
       env: { ...scrubbedParentEnv(), GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', GH_PAGER: '', NO_COLOR: '1', CLICOLOR: '0' },
       extendEnv: false,
       ...input === undefined ? { stdin: 'ignore' as const } : { input },

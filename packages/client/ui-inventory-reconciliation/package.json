@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-inventory-reconciliation",
   "description": "Browser-only project inventory reconciliation from an XLSX workbook",
-  "version": "0.2.2-rc.1",
+  "version": "0.2.2-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -80,7 +80,10 @@
     "lib/index.js",
     "lib/client.js",
     "lib/client.*.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "dependencies": {
     "@deepseek-ai/schemastery": "workspace:~"

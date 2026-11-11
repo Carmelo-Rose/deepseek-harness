@@ -21,11 +21,14 @@
   en: 6704447e52ec295b
   zh: 9ed812d9e29d5533
 /deepseek-ai-dsh-sandbox-policy/use-this-package/minimal-configuration:
-  en: 1f85a61a098e4184
-  zh: c935ee6e86cb8e5c
+  en: c4dc009ea8da857d
+  zh: 7c0d443fede70c04
 /deepseek-ai-dsh-sandbox-policy/use-this-package/capping-escalation:
   en: da888d12b0e7fa85
   zh: 0b7b45593fd3a120
+/deepseek-ai-dsh-sandbox-policy/use-this-package/registering-a-session-s-writable-directory:
+  en: 841ea47ef1ed7ee6
+  zh: cd573e67a67742e2
 /deepseek-ai-dsh-sandbox-policy/use-this-package/switching-a-session-s-mode:
   en: 957d72691e470e5c
   zh: c22a3a750af0e4a3
@@ -81,8 +84,8 @@
   en: a16a657e0e5145fb
   zh: 4b19263a728990dc
 /deepseek-ai-dsh-sandbox-policy/known-limitations-and-deferred-work:
-  en: 049bcc7a8b844c5c
-  zh: 5e76d8b5b2e2f04b
+  en: de0b703d52b3ac7e
+  zh: ab4b757f62f48e81
 /deepseek-ai-dsh-sandbox-policy/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -42,8 +42,6 @@ class FixtureAccount extends DeepSeekAccount {
   override async getState(): Promise<never> { throw new Error('unused') }
   override async getProfile(): Promise<never> { throw new Error('unused') }
   override async getBalance(): Promise<never> { throw new Error('unused') }
-  override async getUnnotifiedBonuses(): Promise<never> { throw new Error('unused') }
-  override async ackBonusNotified(): Promise<never> { throw new Error('unused') }
   override async startSignIn(): Promise<never> { throw new Error('unused') }
   override async cancelSignIn(): Promise<never> { throw new Error('unused') }
   override async signOut(): Promise<never> { throw new Error('unused') }

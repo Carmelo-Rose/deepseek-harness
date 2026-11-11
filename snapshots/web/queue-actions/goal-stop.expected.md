@@ -46,9 +46,9 @@
 - button "Bad response"
 - button "Branch into a new conversation"
 - text: {{clock}} Inactive Goal Keep working after Stop
-- button "Resume goal"
 - button "Edit goal"
 - button "Clear goal"
+- button "Resume goal"
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add"
 - button "Turn on generate-image mode": Generate image

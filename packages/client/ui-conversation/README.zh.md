@@ -61,7 +61,7 @@ Queue 预览启用空白折叠和文档边缘 trim，保留 emoji，并使用 CS
 
 [Message quotes](../../session/message-quotes/README.zh.md) 通过相同的 UserText 扩展点注册引用匹配与渲染。 每个用户文本容器和草稿编辑器各自拥有独立的悬停卡片分组，其中的 quote 原文弹层会立即互相替换。
 
-现有语义 `DraftSnapshot` 在 references 旁保留 quote 文本及 clipboard 坐标范围。存储接受较早的字符串和仅含 reference 的草稿；Session 切换和 Workspace 转移通过现有编辑器 runtime 保留原子 quote，发送失败时它们留在编辑器中。`inputActions.insertQuote(text)` 仅在输入框处于 plain 模式时插入非空选区。提交产出普通 Markdown 文本；待发送回显、队列行、steering 行和持久消息使用同一文本匹配器。
+现有语义 `DraftSnapshot` 在 references 旁保留 quote 文本及 clipboard 坐标范围。存储接受较早的字符串和仅含 reference 的草稿；Session 切换和 Workspace 转移通过现有编辑器 runtime 保留原子 quote，发送失败时它们留在编辑器中。`inputActions.insertQuote(text, summary?)` 仅在输入框处于 plain 模式时插入非空选区；可选的 `QuoteSummary` 在输入框中替代文本显示并随草稿保存，发送的消息仍携带该文本。提交产出普通 Markdown 文本；待发送回显、队列行、steering 行和持久消息使用同一文本匹配器。
 
 `UiConversation.interactions` 拥有插件对文本选择和右键手势的注册。每个注册项提供同步处理函数，其 ID 选择对应的 keyed Slot 组件；插件通过 Slot injection 机制渲染。处理函数调用 `open()` 展示，需要替代浏览器默认行为时单独调用 `preventDefault()`。Chat 提供 DOM 选区和区域内布局；机制不从 DOM 位置推断原始来源数据或 Markdown 偏移。
 
@@ -151,6 +151,8 @@ Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输�
 观察到 echo 退休后，图片预览会立即使用持久缓存；取回已接收附件后切换到规范 URL，最后一次使用结束时撤销每个 URL，并释放文件卡片。已接受的提示若 echo 未被观察到便退休，会释放其附件；Session 作用域释放时也会释放 Host 尚未接受的消息附件。普通 Session 草稿中的通用文件和图片在加入时就进入 FIFO 后台上传队列，Send 会等待每个凭证。`maxConcurrentFileUploads` 默认允许两个 Worker transport 同时活动；导航到其他 Session 时，Conversation 服务会保留排队与活动操作及字节进度；移除草稿会跳过排队传输或中止活动传输。Desktop 浏览器 shell 暴露 `__DSH_HOST_PATHS__` 时，拖入或粘贴的目录，以及带真实路径的非图片文件会成为 `@path` chip；图片仍会上传。拖放和粘贴通过浏览器 entry API 识别目录；API 不存在或未返回 entry 时，粘贴内容按普通文件处理。文件选择器不能选择目录。引用要求启用 `ui-reference` 插件，且原路径仍可供模型文件工具读取；工作区内路径使用相对路径，其他路径保留绝对路径。插入前会验证整个批次，保留来源顺序与所选文本，并使用以空格分隔、闭合引号的引用。没有 bridge 的浏览器会拒绝拖入或粘贴目录；Desktop 未报告路径的目录也会单独拒绝。可继续的 subagent 接受符合相同投影限制的 PNG、JPEG、WebP 和 GIF 粘贴与拖放图片，并以内联方式发送，因为 Host 只为普通 Session 暂存上传；含通用文件、不支持格式图片或目录的批次会在接收前拒绝。此类发送注册相同的本地 echo，续接请求携带 echo 的 `requestId`，Host 会将其记为 child 消息的 `rpcId`。
 
 Composer 模式可通过 `createDrafts(sessionId, files, { upload: 'manual', kind: 'file' })` 创建手动上传的原文件草稿。它们保留在本地、不创建图片预览，正文为空时仍可提交。`serializeDraftAttachments(ids, signal)` 按共享并发上限开始上传原文件，通过共享上传状态报告进度，并在重试时复用已完成的凭证。取消保留草稿和已完成的凭证。草稿含有任意手动上传的原文件时，工作区导航会将整份草稿（包括文字和其他附件）保留在来源 Session。显式重新绑定保留手动上传策略，接收 Session 改变时使旧凭证失效。
+
+每个已挂载的 composer（包括在右侧栏打开的子代理对话）都加入同一条文档级粘贴路由。焦点不在任何输入框、文本区域或可编辑元素内时，剪贴板带有文件的粘贴会进入最近一次获得焦点的 composer；在其他 composer 获得焦点之前，或最近聚焦的 composer 当前无法接收文件时，则进入主 Conversation 的 composer。已聚焦编辑器内的粘贴仍由该编辑器处理，不含文件的剪贴板文字不会经此插入。位于隐藏或 inert 子树中的 composer（例如折叠的侧栏或未选中的标签页）不会成为目标；打开模态对话框或菜单时，只有其中的 composer 可以成为目标。没有可作为目标的 composer 能接收文件时，粘贴保留浏览器的默认处理。
 
 排队提交的本地回显在禁用的编辑、删除、插话按钮旁显示“发送中…”；折叠后的队列在标题栏保留发送状态。匹配的 Host 队列行替换回显后，各操作按原有的纯文本内容和运行状态要求启用。仅收到提示词确认不会启用队列操作。被拒绝或失败的提交不会公开回显，草稿留在 composer 中并显示错误提示。Agent 接纳阶段的拒绝（`session/prompt-rejected`）显示它自带的文字；若 `presented` 表明拒绝它的插件会在自己的界面里说明，composer 不再提示。
 
@@ -243,6 +245,7 @@ selector 必须是 owner currency 的纯函数。非 null 返回值作为 `match
 - **Factory occurrence 继承渲染位置的 Session**——`conversation.content` 不接受独立寻址的 Session；该能力需要单独的 Session provider。
 - **手动继续使用固定产品白名单**——支持的失败码独立于提供方可配置的 `retryableCodes`；修改自动重试策略不会扩展或缩小此操作的范围。即使默认策略不重试 `STREAM_CLOSED`，用户仍可明确发起新轮次。该错误码也可能表示协议违规，因此再次请求不保证能够恢复。
 - **composer 内的毛玻璃只在 Chromium 中验证过**——docked composer 设置 `will-change: transform` 后，Chromium 中后代的 `backdrop-filter` 仍会采样背后的 transcript；WebKit 中的表现尚未验证。
+- **文档级文件拖放未经路由**——每个已挂载的附件视图都会处理文档级文件拖放，因此在右侧栏打开可继续的子代理对话时，一次拖放会把文件同时加入两个 composer；只有窗口级粘贴经过单一的粘贴路由。
 - **出错的 Definition 让每次发布都完整回放**——增量 flush 失败后，assembler 回放已加载的完整窗口，以保持视图正确。若某个 Definition 在每次更新中都失败，在其 owner 修复前，每次发布都会回放整个窗口（[Window 更新路径](../../../docs/subsystems/conversation.zh.md#window-update-paths)）。
 
 

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-media-upload-tos",
   "description": "Volcengine TOS provider for the media-upload seam: signed PUT plus a short-lived presigned URL",
-  "version": "0.2.2-rc.1",
+  "version": "0.2.2-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -25,7 +25,10 @@
   "files": [
     "locale/*.json",
     "lib/index.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dependencies": {
