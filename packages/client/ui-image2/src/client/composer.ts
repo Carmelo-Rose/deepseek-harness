@@ -667,8 +667,8 @@ export function apply(ctx: Context): void {
       attachImages: (refs: readonly ImageAttachmentRef[]) => attachImages(sessionId, refs),
       listReferences: () => attachmentsOf(sessionId),
       listSubjectHistory: () => sessionHistory(sessionId),
-      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant, itemSessionId?: SessionId) =>
-        ctx.conversation.resolveImage(itemSessionId ?? sessionId, ref, variant),
+      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, ref, variant),
       createSubject: (name: string, pick: Image2SubjectPick) => { createSubject(sessionId, name, pick) },
       closeSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(false) },
     }),
