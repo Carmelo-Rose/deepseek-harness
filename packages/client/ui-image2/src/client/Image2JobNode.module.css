@@ -23,10 +23,12 @@
   cursor: pointer;
 }
 
-.action:hover:not(:disabled) {
-  border-color: var(--dsw-alias-border-l3);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .action:hover:not(:disabled) {
+    border-color: var(--dsw-alias-border-l3);
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .action:disabled {
@@ -41,4 +43,11 @@
 
 .job[data-single] {
   max-width: 560px;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 1.6;
 }

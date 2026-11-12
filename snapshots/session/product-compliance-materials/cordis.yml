@@ -1,0 +1,101 @@
+# The shipped headless profile inspects retained materials through a private vision fixture.
+- id: llm-deepseek
+  name: '@deepseek-ai/dsh-llm-deepseek'
+  config:
+    thinking: enabled
+    reasoningEffort: max
+    models:
+      - id: deepseek-v4-flash
+      - id: deepseek-v4-pro
+
+- id: sandbox-policy
+  name: '@deepseek-ai/dsh-sandbox-policy'
+  config:
+    mode: !!js "process.env.DSH_PERMISSION_MODE ?? (process.env.DSH_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')"
+    workspaceRoot: !!js process.cwd()
+
+- id: approval
+  name: '@deepseek-ai/dsh-user-approval'
+  config:
+    policy: !!js "(process.env.DSH_PERMISSION_MODE ?? (process.env.DSH_SNAPSHOT === undefined ? 'workspace-write' : 'danger-full-access')) === 'danger-full-access' ? 'never' : 'ask'"
+
+- id: session-persistence-jsonl
+  name: '@deepseek-ai/dsh-session-persistence-jsonl'
+  config:
+    root: !!js dshHomePath('sessions')
+    compression: none
+
+- id: session-title-llm
+  disabled: true
+
+- id: system-prompt
+  name: '@deepseek-ai/dsh-system-prompt'
+  config:
+    personaPrefix: |
+      You are a coding assistant powered by the {{model}} model. Your working directory is {{cwd}}. Your bash tool runs under a file sandbox — a `[sandbox: file access denied …]` result is policy, not a command bug.
+
+      Verify your work by running the code or tests. Keep answers brief and factual.
+
+- id: agent-instructions
+  name: '@deepseek-ai/dsh-agent-instructions'
+  config:
+    maxBytes: 65536
+
+- id: tool-subagent
+  name: '@deepseek-ai/dsh-tool-subagent'
+  config:
+    provider: spawn
+    toolName: subagent
+    backgroundMode: continuable
+    maxDepth: 1
+
+- id: tool-subagent-fork
+  name: '@deepseek-ai/dsh-tool-subagent'
+  config:
+    provider: fork
+    toolName: subagent_fork
+    backgroundMode: one-shot
+    enableRunInBackground: false
+    maxDepth: 1
+
+- id: fs-sandbox
+  name: '@deepseek-ai/dsh-fs-sandbox'
+  config:
+    cwd: !!js process.cwd()
+
+- id: session-log-deepseek
+  config:
+    enabled: false
+
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: deepseek-official
+    model: deepseek-v4-pro
+
+- id: tool-jobs
+  config:
+    completionDelivery: quiet
+
+- insert:
+    - id: compliance-vision-fixture
+      name: '../../../packages/test-support/session-snapshot/tests/fixtures/media/product-compliance/vendor-fixture.mjs'
+    - id: product-compliance
+      name: '@deepseek-ai/dsh-product-compliance'
+      config:
+        masterWorkbookPath: !!js process.cwd() + '/reference.xlsx'
+        logoReferences:
+          - id: fixture-shopping-bag
+            path: !!js process.cwd() + '/logo-reference.png'
+        imageConcurrency: 1
+        productConcurrency: 1
+        visionBaseUrl: https://product-compliance.snapshot.invalid/v1
+        visionModel: compliance-fixture
+        visionApiKeyEnv: COMPLIANCE_SNAPSHOT_VISION_KEY
+        visionDisableThinking: true
+        roots:
+          - id: fixture-source
+            label: Fixture materials
+            path: !!js process.cwd() + '/source'
+    - id: tool-product-compliance
+      name: '@deepseek-ai/dsh-tool-product-compliance'

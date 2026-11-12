@@ -1,6 +1,43 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/ui-tool-luopan/README.md
-README.md: dcc9c54aa85263ee610d7de5ed54bb0d700ce04b
-README.zh.md: 8f60fb6814c446461811918c868f2aa0c6c6d2dc
+/:
+  en: d9f9c35319917c1a
+  zh: f32709acb81d6078
+/deepseek-ai-dsh-experimental-ui-tool-luopan:
+  en: 20e1069bbe41cd07
+  zh: 0528d3dbc837636a
+/deepseek-ai-dsh-experimental-ui-tool-luopan/summary:
+  en: ce89fa6b9d96efc1
+  zh: 0ffac2f7faa8ce12
+/deepseek-ai-dsh-experimental-ui-tool-luopan/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-experimental-ui-tool-luopan/use-this-package:
+  en: 3cebb681b6f55e9a
+  zh: 603f3a0bc7e98c3a
+/deepseek-ai-dsh-experimental-ui-tool-luopan/use-this-package/when-to-choose-it:
+  en: 96fe6211519460d4
+  zh: c4033044a1aeef75
+/deepseek-ai-dsh-experimental-ui-tool-luopan/use-this-package/minimal-configuration:
+  en: 1291348a19df2875
+  zh: 6947d418ba3dcbd2
+/deepseek-ai-dsh-experimental-ui-tool-luopan/understand-the-implementation:
+  en: 5c054e68c3b6e284
+  zh: 20d2f26190466a99
+/deepseek-ai-dsh-experimental-ui-tool-luopan/further-exploration:
+  en: 86d9f5a3bf91330b
+  zh: 13f0609c887f5bc4
+/deepseek-ai-dsh-experimental-ui-tool-luopan/model-experience:
+  en: ab214cf9590112ba
+  zh: 57eb01fbecc8857e
+/deepseek-ai-dsh-experimental-ui-tool-luopan/model-experience/kv-cache-effect:
+  en: 54c0b9d80882b7fd
+  zh: d231f65f0aef7a65
+/deepseek-ai-dsh-experimental-ui-tool-luopan/known-limitations-and-deferred-work:
+  en: a3e5d2f7b76a3858
+  zh: 18d855868f75f09f
+/deepseek-ai-dsh-experimental-ui-tool-luopan/known-limitations-and-deferred-work/dev-note:
+  en: 9c38cb18bfbc1986
+  zh: 1ad753de935ced98

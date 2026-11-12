@@ -1,0 +1,24 @@
+- dialog "Product-set settings":
+  - strong: Product set
+  - button "Close the settings panel"
+  - button "Go up one folder"
+  - searchbox "Filter folders or product codes"
+  - button "Refresh the product-code list"
+  - radiogroup "Product code to generate":
+    - radio "sku-1 Pending" [checked]
+    - text: sku-1 Pending
+    - radio "sku-2 Pending"
+    - text: sku-2 Pending
+  - tablist "Product-set settings views":
+    - tab "Generation settings"
+    - tab "Product parameters (optional)" [selected]
+  - tabpanel "Product parameters (optional)":
+    - region "Product parameters":
+      - text: Copy from history
+      - button "Back to parameter editor"
+      - paragraph: "History folder: Brand A"
+      - searchbox "Search past products"
+      - button "Stock/sku-2"
+  - status: sku-1 · Detail pages · Young Adults 25–40 Includes parameter page
+  - button "Cancel"
+  - button "Fill the composer"

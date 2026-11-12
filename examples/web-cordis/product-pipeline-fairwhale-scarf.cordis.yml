@@ -1,0 +1,30 @@
+# Private candidate entry: use absolute, isolated PRODUCT_REVIEW_* directories.
+# The template root is examples/product-template-review/templates in this checkout.
+# The budget includes 27 earlier direct ImageGen calls and 16 authorized samples.
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+  disabled: false
+
+- insert:
+    - id: product-pipeline
+      name: '@deepseek-ai/dsh-product-pipeline'
+      config:
+        sourceRoot: !!js process.env.PRODUCT_REVIEW_SOURCE_ROOT
+        detailRoot: !!js process.env.PRODUCT_REVIEW_DETAIL_ROOT
+        templatesDir: !!js process.env.PRODUCT_REVIEW_TEMPLATES_DIR
+        comfyUrl: !!js process.env.COMFYUI_URL
+        gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL
+        gatewayTokenEnv: TOOLBOX_TOKEN
+        activeFolders: 1
+        timeoutMs: 7200000
+        angleVisionEnabled: false
+        anglePrototypeEnabled: false
+        templateReview:
+          workflowId: scarf-fairwhale-v1
+          campaignId: fairwhale-scarf-2026-10-18
+          paidLimit: 43
+          priorPaidSubmissions: 27
+    - id: tool-product-pipeline
+      name: '@deepseek-ai/dsh-tool-product-pipeline'
+    - id: ui-product-pipeline
+      name: '@deepseek-ai/dsh-ui-product-pipeline'

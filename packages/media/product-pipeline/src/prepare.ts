@@ -18,6 +18,8 @@ import { timeStage } from './timing.ts'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
 const DETAIL_SHOT_PATTERN = /^x_(\d+)$/iu
+/** Per-frame tries (cutout + compose) before the frame is skipped. */
+const FRAME_ATTEMPTS = 2
 
 /** One readable file under `原图/`. */
 export interface SourceImage {
@@ -44,6 +46,8 @@ export interface PrepareResult {
   readonly namedDetails: SourceImage[]
   readonly prepared: PreparedArticleSource[]
   readonly classification: SourceClassification
+  /** Frames skipped after retries; the rest of the set still ran. */
+  readonly warnings: readonly string[]
 }
 
 /**
@@ -152,7 +156,13 @@ async function prepareArticleSource(
       () => requestCutoutBytes(cutout, bytes, source.name, folderKey, signal),
       signal,
     )
-    const rawForeground = await composeWhiteMaster(source.path, mask, output)
+    try {
+      await sharp(mask).metadata()
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new Error(`product-pipeline: product_cutout returned an unreadable image for ${source.name} (${mask.length} bytes): ${reason}`)
+    }
+    const rawForeground = await composeWhiteMaster(bytes, mask, output)
     const [foreground, skuForeground, metric] = await Promise.all([
       refineProductForeground(rawForeground),
       refineSkuForeground(rawForeground),
@@ -190,22 +200,40 @@ export async function prepareFolder(
     }
     await mkdir(mastersDir, { recursive: true })
     const prepared: Array<PreparedArticleSource | undefined> = Array.from({ length: article.length })
+    const skipped: Array<{ source: SourceImage; error: Error }> = []
     await runWithConcurrency(article, perFolderCutouts, async (source, index) => {
-      prepared[index] = await prepareArticleSource(
-        source,
-        path.join(mastersDir, `${source.stem}.jpg`),
-        folderKey,
-        cutout,
-        signal,
-        scheduler,
-      )
+      // One bad frame must not take the SKU and detail-page branches down with it: retry once, then skip it.
+      let lastError: Error | undefined
+      for (let attempt = 1; attempt <= FRAME_ATTEMPTS; attempt += 1) {
+        try {
+          prepared[index] = await prepareArticleSource(
+            source,
+            path.join(mastersDir, `${source.stem}.jpg`),
+            folderKey,
+            cutout,
+            signal,
+            scheduler,
+          )
+          return
+        } catch (error: unknown) {
+          signal.throwIfAborted()
+          lastError = error instanceof Error ? error : new Error(String(error))
+        }
+      }
+      skipped.push({ source, error: lastError ?? new Error('product-pipeline: frame preparation failed') })
     })
     const ready = prepared.filter((item): item is PreparedArticleSource => item !== undefined)
+    if (ready.length === 0) {
+      throw skipped[0]?.error ?? new Error('product-pipeline: no article frame could be prepared')
+    }
     const classification = classifySources(
       ready.map(item => ({ path: item.master, metric: item.metric })),
       { hasNamedDetailShots: details.length > 0 },
     )
-    return { article, namedDetails: details, prepared: ready, classification }
+    const warnings = skipped
+      .sort((first, second) => first.source.name.localeCompare(second.source.name, 'en', { numeric: true }))
+      .map(item => `原图 ${item.source.name} 前处理失败（已重试 ${FRAME_ATTEMPTS - 1} 次），本次已跳过：${item.error.message}`)
+    return { article, namedDetails: details, prepared: ready, classification, warnings }
   })
 }
 

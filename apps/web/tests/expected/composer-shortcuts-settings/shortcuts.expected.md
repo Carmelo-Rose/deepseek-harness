@@ -1,0 +1,28 @@
+- dialog "Settings":
+  - text: Settings
+  - navigation:
+    - button "General"
+    - button "Preferences"
+  - button "Close"
+  - heading "Preferences" [level=2]
+  - text: Answer style Concise leads with the conclusion and shortens the answer
+  - button "Answer style": Default
+  - heading "Shortcuts" [level=3]
+  - paragraph: Choose which available tools stay in the composer
+  - list:
+    - listitem:
+      - text: Generate image
+      - switch "Remove Generate image from the composer" [checked]
+    - listitem:
+      - text: Generate video
+      - switch "Pin Generate video to the composer"
+    - listitem:
+      - text: Reverse prompt
+      - switch "Remove Reverse prompt from the composer" [checked]
+    - listitem:
+      - text: Reverse video
+      - switch "Remove Reverse video from the composer" [checked]
+    - listitem:
+      - text: Trim spoken pauses
+      - switch "Pin Trim spoken pauses to the composer"
+  - button "Restore defaults"

@@ -1,0 +1,9 @@
+version: 1
+scenario: media-tool-isolation
+profile: web
+composition: web-media-tool-isolation
+recording: authored
+header:
+  class: web-media-tool-isolation
+  pin: true
+  changes: 4

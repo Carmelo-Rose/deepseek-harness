@@ -10,16 +10,18 @@
  * @module @deepseek-ai/dsh-jobs-local
  */
 
+import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ScopedLayers, scopeOf } from '@deepseek-ai/dsh-scope'
+import { ScopedLayers, scopeChainOf, scopeOf } from '@deepseek-ai/dsh-scope'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { deadline, timeoutOf } from '@deepseek-ai/dsh-timeout'
-import { JobRegistry, JobId } from '@deepseek-ai/dsh-jobs'
+import { JobError, JobRegistry, JobId } from '@deepseek-ai/dsh-jobs'
 import type {
-  JobAppendOptions, JobEvent, JobEvents, JobHandle, JobKind, JobOutcome, JobOutputRead, JobOutputSource,
-  JobRead, JobSettleCause, JobSpec, JobStatus, JobView,
+  ExternalJobProvider, JobAppendOptions, JobEvent, JobEvents, JobHandle, JobKillOutcome, JobKind, JobOutcome,
+  JobOutputRead, JobOutputSource, JobRead, JobRegisteredData, JobSettleCause, JobSettledData, JobSpec, JobStatus,
+  JobToolCall, JobView,
 } from '@deepseek-ai/dsh-jobs'
 import { JobEventHub, JobLayer } from './events.ts'
 import { startPump } from './pump.ts'
@@ -75,8 +77,11 @@ interface ProducerState {
 /** The registry's mutable per-job record (never handed out — see {@link LocalJobRegistry.view}). */
 interface TrackedJob {
   id: JobId
+  toolCall: JobToolCall | undefined
   kind: JobKind
   label: string
+  notifyOnCompletion: boolean | undefined
+  inlineCompletionOutput: boolean | undefined
   outputLimitBytes: number | undefined
   /** Exact lifecycle owner; session-id authorization is derived from it. */
   owner: Agent | undefined
@@ -113,6 +118,13 @@ interface TrackedJob {
    * follows a source that withdraws its file.
    */
   spillPaths: (string | undefined)[]
+}
+
+/** The cancellation a wait reports when its caller's signal aborts; the name lets the tool registry classify it. */
+function waitAborted(): Error {
+  const error = new Error('wait aborted')
+  error.name = 'AbortError'
+  return error
 }
 
 /** True for the three terminal {@link JobStatus} values. */
@@ -158,7 +170,7 @@ export class LocalJobRegistry extends JobRegistry {
   /** Schemastery-defaulted pull-source poll interval. */
   private readonly pumpPollMs: number
   private store = new Map<JobId, TrackedJob>()
-  private counters = new Map<string, number>()
+  private readonly external = new Map<JobKind, { provider: ExternalJobProvider; release: () => void }>()
   /**
    * Controllers and scoped subscriptions layered by the scope that registered
    * them, in the tools-registry shape: a contribution files into its
@@ -206,7 +218,10 @@ export class LocalJobRegistry extends JobRegistry {
   start(spec: JobSpec): JobId {
     const owner = this.resolveOwner(spec.owner)
     if (!this.servesOwner(owner)) {
-      throw new Error('background jobs unavailable: no job controller serves this agent (load @deepseek-ai/dsh-tool-jobs in its composition)')
+      throw new JobError(
+        'background jobs unavailable: no job controller serves this agent (load @deepseek-ai/dsh-tool-jobs in its composition)',
+        'JOB_CONTROLLER_UNAVAILABLE',
+      )
     }
     if (spec.kind.length === 0) throw new Error('invalid job kind: expected a non-empty string')
     if (spec.label.length === 0) throw new Error('invalid job label: expected a non-empty string')
@@ -214,21 +229,24 @@ export class LocalJobRegistry extends JobRegistry {
       && (!Number.isSafeInteger(spec.outputLimitBytes) || spec.outputLimitBytes <= 0)) {
       throw new Error(`invalid outputLimitBytes: expected a positive safe integer, got ${JSON.stringify(spec.outputLimitBytes)}`)
     }
+    const provider = this.external.get(spec.kind)?.provider
+    if (provider !== undefined) {
+      if (spec.id !== undefined && this.store.has(spec.id)) throw new Error(`job ${spec.id} is already registered locally`)
+      this.ensureCapacity(owner, spec.id)
+      return provider.start(spec)
+    }
+    if (spec.id !== undefined) throw new Error('process-local jobs do not accept preallocated identities; register an external provider for this kind')
     if (owner !== undefined) this.ensureOwnerCleanup(owner)
 
-    const active = this.activeJobCount(owner)
-    if (active >= this.maxConcurrentJobsPerOwner) {
-      throw new Error(
-        `background job limit reached for this owner (limit: ${this.maxConcurrentJobsPerOwner}); use job_kill to stop an unneeded job, wait for it to finish, then retry`,
-      )
-    }
+    this.ensureCapacity(owner)
 
-    // The id is issued before the starter runs so the producer face can carry
-    // it; a throwing starter still leaves nothing registered — its ordinal is
-    // simply skipped.
-    const count = (this.counters.get(spec.kind) ?? 0) + 1
-    this.counters.set(spec.kind, count)
-    const id = JobId(`${spec.kind}-${count}`)
+    // The producer uses the same short UUID identity as controls and durable lifecycle records.
+    // Retry a collision while this registry still holds an earlier id.
+    let id: JobId
+    do {
+      id = JobId(`${spec.kind}-${randomUUID().replaceAll('-', '').slice(0, 16)}`)
+    } while (this.store.has(id))
+    const toolCall = spec.toolCall === undefined ? undefined : { ...spec.toolCall }
     const ring = new OutputRing()
     const state: ProducerState = { progress: undefined, job: undefined }
     const handle: JobHandle = {
@@ -242,8 +260,11 @@ export class LocalJobRegistry extends JobRegistry {
     const settled = new Promise<void>((resolve) => { markSettled = resolve })
     const job: TrackedJob = {
       id,
+      toolCall,
       kind: spec.kind,
       label: spec.label,
+      notifyOnCompletion: spec.notifyOnCompletion,
+      inlineCompletionOutput: spec.inlineCompletionOutput,
       outputLimitBytes: spec.outputLimitBytes,
       owner,
       cancel: hooks.cancel.bind(hooks),
@@ -269,6 +290,7 @@ export class LocalJobRegistry extends JobRegistry {
     // call reaches the registered record for its terminal checks and signals.
     state.job = job
     this.store.set(id, job)
+    this.recordSessionEvent(job)
     // Registration is complete and cannot fail from here, so the visible set
     // has genuinely changed. The announcement precedes the pump because the
     // pump drains its sources once synchronously, and that drain may append
@@ -278,11 +300,11 @@ export class LocalJobRegistry extends JobRegistry {
     // The producer's settlement or a registry-forced one ends the pump; the
     // pump's final drain then lands before this registry trims the ring.
     const producerDone = hooks.done.then(
-      outcome => outcome,
-      (error: unknown): JobOutcome => {
+      outcome => ({ outcome, producerReported: true }),
+      (error: unknown): { outcome: JobOutcome; producerReported: boolean } => {
         // Contain a producer contract violation (`done` rejected) so cleanup and waiters cannot hang.
         this.selfCtx.logger.warn(`jobs: job ${job.id} producer done promise rejected (producer contract violation): ${String(error)}`)
-        return { status: 'failed', detail: String(error) }
+        return { outcome: { status: 'failed', detail: String(error) }, producerReported: false }
       },
     )
     if (spec.output !== undefined && spec.output.length > 0) {
@@ -296,28 +318,36 @@ export class LocalJobRegistry extends JobRegistry {
         Promise.race([producerDone, settled]),
       )
     }
-    void producerDone.then(async (outcome) => {
+    void producerDone.then(async ({ outcome, producerReported }) => {
       if (job.pump !== undefined) await job.pump.done
-      this.settle(job, outcome, job.settleCause ?? 'producer')
+      this.settle(job, outcome, job.settleCause ?? 'producer', producerReported)
     })
     return id
   }
 
   list(caller?: SessionId): JobView[] {
-    return [...this.store.values()]
+    const local = [...this.store.values()]
       .filter(job => job.owner === undefined || job.owner.id === caller)
       .map(job => this.view(job))
+    return [...local, ...[...this.external.values()].flatMap(({ provider }) => provider.list(caller))]
+      .sort((left, right) => left.startedAt - right.startedAt)
   }
 
   get(id: JobId, caller?: SessionId): JobView {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.get(id, caller)
     return this.view(this.expect(id, caller))
   }
 
-  read(id: JobId, caller?: SessionId): JobRead {
+  read(id: JobId, caller?: SessionId): JobRead | Promise<JobRead> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.read(id, caller)
     return this.readJob(this.expect(id, caller))
   }
 
   readAt(id: JobId, from: number, caller?: SessionId): JobOutputRead {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.readAt(id, from, caller)
     const job = this.expect(id, caller)
     if (!Number.isSafeInteger(from) || from < 0) {
       throw new Error(`invalid output read offset: expected a non-negative safe integer, got ${JSON.stringify(from)}`)
@@ -325,15 +355,21 @@ export class LocalJobRegistry extends JobRegistry {
     return job.ring.readFrom(from)
   }
 
-  kill(id: JobId, caller?: SessionId, reason?: string): 'requested' | 'already-finished' {
+  kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.kill(id, caller, reason)
     return this.killJob(this.expect(id, caller), reason)
   }
 
   async wait(id: JobId, timeoutMs: number, caller?: SessionId, signal?: AbortSignal): Promise<JobView> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.wait(id, timeoutMs, caller, signal)
     return this.waitJob(this.expect(id, caller), timeoutMs, signal)
   }
 
-  remove(id: JobId, caller?: SessionId): void {
+  remove(id: JobId, caller?: SessionId): void | Promise<void> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.remove(id, caller)
     const job = this.expect(id, caller)
     if (!isTerminal(job.status)) throw new Error(`job ${id} is still ${job.status}; kill it and wait for settlement before removing it`)
     this.drop([job])
@@ -349,6 +385,63 @@ export class LocalJobRegistry extends JobRegistry {
     )
   }
 
+  registerExternalProvider(kind: JobKind, provider: ExternalJobProvider): () => void {
+    const registrar = this.ctx
+    const dispose = registrar.effect(() => {
+      if (this.external.has(kind)) throw new Error(`external job provider for ${kind} is already registered`)
+      let active = true
+      let unsubscribe: (() => void) | undefined
+      const release = () => {
+        if (!active) return
+        active = false
+        this.external.delete(kind)
+        unsubscribe?.()
+      }
+      this.external.set(kind, { provider, release })
+      try {
+        unsubscribe = provider.subscribe((event) => {
+          if (!active) return
+          const ownerId = event.type === 'output' ? event.owner : event.job.owner
+          const owner = ownerId === undefined ? undefined : this.selfCtx.get('agents')?.get(ownerId)
+          this.emit(event, owner)
+        })
+      } catch (error: unknown) {
+        release()
+        throw error
+      }
+      return release
+    }, 'jobs.registerExternalProvider()')
+    // oxlint-disable-next-line typescript/no-misused-promises -- synchronous provider detachment preserves the Cordis effect identity.
+    return dispose
+  }
+
+  isExternal(id: JobId): boolean {
+    return this.externalFor(id) !== undefined
+  }
+
+  pendingCompletions(owner: SessionId): readonly JobView[] {
+    const scope = scopeOf(this.ctx)
+    const ownerAgent = this.selfCtx.get('agents')?.get(owner)
+    if (scope !== undefined && (ownerAgent === undefined || !scopeChainOf(scopeOf(ownerAgent.ctx)).includes(scope))) return []
+    return [...this.external.values()].flatMap(({ provider }) => provider.pendingCompletions(owner))
+      .sort((left, right) => left.startedAt - right.startedAt)
+  }
+
+  acknowledgeCompletion(id: JobId, owner: SessionId): void | Promise<void> {
+    const provider = this.externalFor(id)
+    if (provider !== undefined) return provider.acknowledgeCompletion(id, owner)
+    this.expect(id, owner)
+  }
+
+  /** Resolve routing without inspecting or granting access to provider-owned data. */
+  private externalFor(id: JobId): ExternalJobProvider | undefined {
+    if (this.store.has(id)) return undefined
+    for (const { provider } of this.external.values()) {
+      if (provider.has(id)) return provider
+    }
+    return undefined
+  }
+
   /**
    * Resolve a spec's owner session to its live Agent. An owned registration
    * needs the agent registry, and the session must currently have a live
@@ -358,11 +451,11 @@ export class LocalJobRegistry extends JobRegistry {
     if (session === undefined) return undefined
     const agents = this.selfCtx.get('agents')
     if (agents === undefined) {
-      throw new Error('background job ownership requires the agent registry (load @deepseek-ai/dsh-agent)')
+      throw new JobError('background job ownership requires the agent registry (load @deepseek-ai/dsh-agent)', 'JOB_OWNER_REGISTRY_UNAVAILABLE')
     }
     const owner = agents.get(session)
     if (owner === undefined) {
-      throw new Error(`session "${session}" has no live agent (background job owner must be live)`)
+      throw new JobError(`session "${session}" has no live agent (background job owner must be live)`, 'JOB_OWNER_NOT_LIVE')
     }
     return owner
   }
@@ -381,19 +474,34 @@ export class LocalJobRegistry extends JobRegistry {
       .some(layer => !layer.controllers.isEmpty())
   }
 
-  /** Count authoritative active records for one exact owner or the shared unowned bucket. */
-  private activeJobCount(owner: Agent | undefined): number {
+  /** Count active local and provider records for one owner, omitting an external job already admitted for this start. */
+  private activeJobCount(owner: Agent | undefined, startingId?: JobId): number {
     let count = 0
     for (const job of this.store.values()) {
       if (job.owner === owner && (job.status === 'running' || job.status === 'stopping')) count += 1
     }
+    for (const { provider } of this.external.values()) {
+      for (const job of provider.list(owner?.id)) {
+        if (job.id !== startingId && job.owner === owner?.id && (job.status === 'running' || job.status === 'stopping')) count += 1
+      }
+    }
     return count
+  }
+
+  /** Apply the owner limit before either kind of producer starts. */
+  private ensureCapacity(owner: Agent | undefined, startingId?: JobId): void {
+    if (this.activeJobCount(owner, startingId) >= this.maxConcurrentJobsPerOwner) {
+      throw new JobError(
+        `background job limit reached for this owner (limit: ${this.maxConcurrentJobsPerOwner}); use job_kill to stop an unneeded job, wait for it to finish, then retry`,
+        'JOB_LIMIT_REACHED',
+      )
+    }
   }
 
   /** Look up a job and enforce caller access. */
   private expect(id: JobId, caller?: SessionId): TrackedJob {
     const job = this.store.get(id)
-    if (job === undefined) throw new Error(`unknown job ${id}`)
+    if (job === undefined) throw new JobError(`unknown job ${id}`, 'JOB_NOT_FOUND')
     this.assertAccess(job, caller)
     return job
   }
@@ -405,7 +513,7 @@ export class LocalJobRegistry extends JobRegistry {
    */
   private assertAccess(job: TrackedJob, caller: SessionId | undefined): void {
     if (job.owner !== undefined && job.owner.id !== caller) {
-      throw new Error(`job ${job.id} belongs to another session`)
+      throw new JobError(`job ${job.id} belongs to another session`, 'JOB_FOREIGN_SESSION')
     }
   }
 
@@ -418,6 +526,8 @@ export class LocalJobRegistry extends JobRegistry {
       kind: job.kind,
       label: job.label,
       ...owner !== undefined ? { owner } : {},
+      ...job.notifyOnCompletion !== undefined ? { notifyOnCompletion: job.notifyOnCompletion } : {},
+      ...job.inlineCompletionOutput !== undefined ? { inlineCompletionOutput: job.inlineCompletionOutput } : {},
       ...job.outputLimitBytes !== undefined ? { outputLimitBytes: job.outputLimitBytes } : {},
       status: job.status,
       ...job.state.progress !== undefined ? { progress: job.state.progress } : {},
@@ -434,6 +544,28 @@ export class LocalJobRegistry extends JobRegistry {
 
   private emit(event: JobEvent, owner: Agent | undefined): void {
     this.hub.emit(event, owner)
+  }
+
+  /** Publish committed facts before live subscribers or completion waiters react. */
+  private recordSessionEvent(
+    job: TrackedJob,
+    settlement?: Pick<JobSettledData, 'finishedAt' | 'status' | 'cause' | 'producerReported' | 'detail'>,
+  ): void {
+    const owner = job.owner
+    if (owner === undefined) return
+    const session = owner.session
+    const data: JobRegisteredData = {
+      jobId: job.id, owner: owner.id,
+      kind: job.kind, label: job.label, startedAt: job.startedAt,
+      ...job.toolCall !== undefined ? { toolCall: job.toolCall } : {},
+    }
+    try {
+      if (settlement === undefined) session.append('job/registered', data)
+      else session.append('job/settled', { ...data, ...settlement })
+    } catch (error: unknown) {
+      // Recording cannot orphan already-started work or prevent waiter release.
+      this.selfCtx.logger.warn(`jobs: failed to record lifecycle for ${job.id}: ${String(error)}`)
+    }
   }
 
   /**
@@ -472,7 +604,7 @@ export class LocalJobRegistry extends JobRegistry {
       throw new Error(`invalid wait timeout: expected a positive number of milliseconds, got ${JSON.stringify(timeoutMs)}`)
     }
     if (!isTerminal(job.status)) {
-      if (signal?.aborted) throw new Error('wait aborted')
+      if (signal?.aborted) throw waitAborted()
       // The scoped deadline distinguishes a successful wait timeout from
       // caller cancellation and clears its timer on every exit.
       using d = deadline(signal, timeoutMs, TASK_WAIT_TIMEOUT)
@@ -491,7 +623,7 @@ export class LocalJobRegistry extends JobRegistry {
           if (timeoutOf(d.signal, TASK_WAIT_TIMEOUT) !== undefined) {
             resolve()
           } else {
-            reject(new Error('wait aborted'))
+            reject(waitAborted())
           }
         }
         job.waitResolvers.add(onSettled)
@@ -574,7 +706,7 @@ export class LocalJobRegistry extends JobRegistry {
    * reports whether it released one: a timed-out or aborted wait has already
    * left the set, so only a wait still owed the projection counts.
    */
-  private settle(job: TrackedJob, outcome: JobOutcome, cause: JobSettleCause): void {
+  private settle(job: TrackedJob, outcome: JobOutcome, cause: JobSettleCause, producerReported: boolean): void {
     if (isTerminal(job.status)) return
     job.status = outcome.status
     // A killed settlement carries the recorded kill reason in its detail:
@@ -591,6 +723,10 @@ export class LocalJobRegistry extends JobRegistry {
     job.state.progress = undefined
     job.result = outcome.result
     job.finishedAt = Date.now()
+    this.recordSessionEvent(job, {
+      finishedAt: job.finishedAt, status: outcome.status, cause, producerReported,
+      ...job.detail !== undefined ? { detail: job.detail } : {},
+    })
     // Settlement ends the stream: trim to the settled cap before any observer
     // reads the terminal projection, but never below the bytes the model
     // cursor has not consumed. A job that finishes before its first model
@@ -642,6 +778,7 @@ export class LocalJobRegistry extends JobRegistry {
    * effects. Throwing cancels are force-failed to avoid teardown deadlock.
    */
   private async disposeAll(): Promise<void> {
+    for (const { release } of this.external.values()) release()
     const all = [...this.store.values()]
     this.cancelForTeardown(all, 'jobs service disposed')
     await Promise.all(all.map(job => job.settled))
@@ -678,7 +815,7 @@ export class LocalJobRegistry extends JobRegistry {
       } catch (error: unknown) {
         const detail = `cancel threw during teardown; work may be orphaned: ${String(error)}`
         this.selfCtx.logger.warn(`jobs: cancel of ${job.id} threw during teardown; job record forced failed and work may be orphaned: ${String(error)}`)
-        this.settle(job, { status: 'failed', detail }, 'teardown')
+        this.settle(job, { status: 'failed', detail }, 'teardown', false)
       }
     }
   }

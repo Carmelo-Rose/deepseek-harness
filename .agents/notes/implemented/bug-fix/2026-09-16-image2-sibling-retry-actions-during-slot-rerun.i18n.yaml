@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-16-image2-sibling-retry-actions-during-slot-rerun.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-16-image2-sibling-retry-actions-during-slot-rerun.md
-2026-09-16-image2-sibling-retry-actions-during-slot-rerun.md: e33fd8d69c30a78aa4f224886afcda52b8b91aea
-2026-09-16-image2-sibling-retry-actions-during-slot-rerun.zh.md: cba284d97eb74bbd8b8886b2f83f7a82b794d4d9
+/agent-note-image2-keeps-sibling-slot-actions-during-an-in-place-retry:
+  en: 3c906cc790a7344d
+  zh: 682e5acb1bf258b0
+/agent-note-image2-keeps-sibling-slot-actions-during-an-in-place-retry/problem:
+  en: 0d9f2a730c2f6ec1
+  zh: 49fd57d089ec279e
+/agent-note-image2-keeps-sibling-slot-actions-during-an-in-place-retry/decision:
+  en: 66bf7c48f284f93a
+  zh: 7ba5f07fc8ab42e0
+/agent-note-image2-keeps-sibling-slot-actions-during-an-in-place-retry/alternatives-considered:
+  en: 8335351397d2db6a
+  zh: c30fe623f782c6bd
+/agent-note-image2-keeps-sibling-slot-actions-during-an-in-place-retry/consequences:
+  en: 52dd28ee8950956d
+  zh: 16463cdb0ed28f80
+/agent-note-image2-keeps-sibling-slot-actions-during-an-in-place-retry/testing:
+  en: 489b05ed32634027
+  zh: 304cac174906cdce

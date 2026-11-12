@@ -1,0 +1,39 @@
+/** Reusable user contents inside a caller-owned message row. */
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import { JsonBlock, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives'
+import css from './MessageItem.module.css'
+
+const EMPTY_LABELS: readonly string[] = []
+
+/**
+ * Render prepared text, ordered attachments, and references without message chrome.
+ * The caller owns row identity, pending/echo state, time, and message actions.
+ * @param props - prepared content, facts, authorized image loader, and framework Factory/locale seats.
+ * @returns the content stack using the existing user-message layout.
+ */
+export function UserContent({
+  content, source, loadImage, facts, interactive = false, ellipsis = false, renderSlotChain, renderFactorySlot, t,
+}:
+FactoryComponentPropsOf<'conversation.chat.user.content'>) {
+  const { text, attachments, extraBlocks, referenceLabels = EMPTY_LABELS } = content
+  const truncated = (total: number): string => t('json.truncated', { total })
+  const showBubble = text !== '' || extraBlocks.length > 0
+  return (
+    <div className={css.userStack}>
+      {attachments.length > 0 && renderSlotChain('conversation.chat.user.attachments', { source, attachments, loadImage }, {
+        fallback: renderFactorySlot('conversation.chat.user.attachments.default', { source, attachments, loadImage }),
+      })}
+      {showBubble && <UserMessageBubble data-message-bubble="" data-text-interaction-source="">
+        {renderFactorySlot('conversation.user.text', { text, facts, interactive, ellipsis })}
+        {extraBlocks.map((block, index) => (
+          <JsonBlock key={index} label={t('message.extraBlock')} payload={block} truncatedLabel={truncated} />
+        ))}
+      </UserMessageBubble>}
+      {referenceLabels.length > 0 && (
+        <div className={css.referenceSummary}>
+          {t('message.referenceSummary', { labels: referenceLabels.join(t('message.referenceSeparator')) })}
+        </div>
+      )}
+    </div>
+  )
+}

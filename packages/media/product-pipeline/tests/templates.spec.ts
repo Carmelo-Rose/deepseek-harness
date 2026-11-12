@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,24 +16,91 @@ const templates = fileURLToPath(new URL('../templates', import.meta.url))
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
 
+it('adds the business skin-texture wording only to packaged person photographs', async () => {
+  const skin = '可见毛孔、细微雀斑、毛孔质感、肤色不均'
+  for (const entry of await readdir(templates, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    await validateTemplateBundle(join(templates, entry.name), entry.name)
+    const template = await loadProductTemplate(join(templates, entry.name))
+    // hat-fairwhale-v1 ships with no `person` marks: its approvedPromptHashes cover prompts without the
+    // skin-texture wording. Marking pages 01-03 and 05-06 changes those prompts and needs new prompt
+    // acceptance, so that product decision is tracked in #184 and this records the shipped state.
+    const portraits = entry.name === 'hat-fairwhale-v1' ? []
+      : entry.name.startsWith('scarf-fairwhale-') ? ['01', '02', '03', '04', '05']
+        : entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
+          : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
+            : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
+              : ['01', '04', '05', '08', '09', '10']
+    for (const [id, slot] of Object.entries(template.modelSlots)) {
+      const person = portraits.includes(id)
+      expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
+      const prompt = buildModelPrompt(template, id, 0, 790, 1243)
+      expect(prompt.split(skin).length - 1, `${entry.name}/${id}`).toBe(person ? 1 : 0)
+    }
+  }
+})
+
+it('leaves unmarked and explicitly non-person photographs without skin-texture wording', async () => {
+  const template = await loadProductTemplate(join(templates, 'scarf-universal-v1'))
+  for (const person of [undefined, false]) {
+    const modelSlots = { ...template.modelSlots, '01': { ...template.modelSlots['01']!, person } }
+    expect(buildModelPrompt({ ...template, modelSlots }, '01', 0, 790, 1243))
+      .not.toContain('可见毛孔、细微雀斑、毛孔质感、肤色不均')
+  }
+})
+
 it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy callable', async () => {
   /** Paid and information page counts each packaged bundle publishes, in authored shelf order. */
   const shelf: Record<string, readonly [number, number]> = {
-    'hat-heart-u-v1': [7, 3],
-    'hat-rainbow-v1': [7, 3],
-    'hat-s-mark-v1': [7, 3],
-    'hat-closeup-v1': [7, 3],
-    'hat-lookbook-v1': [7, 3],
+    'hat-heart-u-v2': [7, 3],
+    'hat-rainbow-v2': [7, 3],
+    'hat-s-mark-v2': [7, 3],
+    'hat-closeup-ulzzang-v2': [4, 3],
+    'hat-it-street-style-v1': [6, 2],
+    'hat-k-street-v2': [7, 3],
     'scarf-original-v1': [12, 1],
     'scarf-new-model-v1': [12, 1],
     'scarf-sweet-model-v1': [12, 1],
+    'scarf-universal-v1': [9, 1],
+    'scarf-pierre-cardin-v1': [9, 1],
+    'hat-fairwhale-v1': [7, 2],
+    'scarf-fairwhale-v2': [8, 1],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
+  expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
+    .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'],
+      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾'],
+      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'], ['hat-fairwhale-v1', '马克华菲·帽子', '帽子'],
+      ['scarf-fairwhale-v2', '马克华菲·围巾', '围巾']])
+  expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    expect([choice.brand.id, choice.category.id]).toEqual(['shomarne', choice.workflowId.startsWith('scarf-') ? 'scarf' : 'cap'])
+    const brandId = choice.workflowId === 'scarf-universal-v1' ? 'universal'
+      : choice.workflowId === 'scarf-pierre-cardin-v1' ? 'pierre-cardin'
+        : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
+    const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
+      : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
+        : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
+    expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
+    const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
+      : choice.workflowId === 'hat-it-street-style-v1' ? 6 : 1
+    expect(choice.previews).toHaveLength(sampleCount)
+    expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
+      .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)
+    if (sampleCount === 1) expect(choice.previews[0]).toBe(choice.preview)
+    const sampleNames = choice.workflowId === 'hat-it-street-style-v1'
+      ? ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']
+      : sampleCount > 1
+        ? choice.previews.map((_, index) => choice.workflowId === 'hat-fairwhale-v1' && index === 0
+          ? 'preview.jpg' : `preview-${String(index + 1).padStart(2, '0')}.jpg`)
+        : []
+    for (const [index, name] of sampleNames.entries()) {
+      const url = choice.previews[index]!
+      expect(url.startsWith(name.endsWith('.png') ? 'data:image/png;base64,' : 'data:image/jpeg;base64,')).toBe(true)
+      expect(Buffer.from(url.split(',')[1]!, 'base64').equals(await readFile(join(templates, choice.workflowId, name)))).toBe(true)
+    }
     const template = await loadProductTemplate(join(templates, choice.workflowId))
     const slots = templateSlots(template)
     expect(slots.filter(slot => slot[3] === 'model')).toHaveLength(choice.paidCount)
@@ -42,6 +109,15 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   }
   const legacy = await loadProductTemplate(join(templates, 'hat-62604171-v1'))
   expect(templateSlots(legacy)).toHaveLength(11)
+})
+
+it('keeps the four released portrait prompts in their authored page order', async () => {
+  const template = await loadProductTemplate(join(templates, 'hat-closeup-ulzzang-v1'))
+  const prompts = ['01', '03', '04', '05'].map((id) => {
+    const slot = template.detail!.slots.find(page => page[0] === id)!
+    return `PAGE ${id}\n${buildModelPrompt(template, id, 0, slot[1], slot[2])}`
+  }).join('\n\n') + '\n'
+  await expect(prompts).toMatchFileSnapshot('./expected/hat-closeup-ulzzang-v1-prompts.expected.txt')
 })
 
 /** One shelf axis value as a bundle authors it. */
@@ -64,7 +140,7 @@ async function shelve(
   supportedRanges: readonly ProductPipelineRange[] = ['main-sku', 'images', 'all'],
 ): Promise<void> {
   const folder = join(root, id)
-  await cp(join(templates, 'hat-closeup-v1'), folder, { recursive: true })
+  await cp(join(templates, 'hat-heart-u-v1'), folder, { recursive: true })
   const data = JSON.parse(await readFile(join(folder, 'template.json'), 'utf8')) as Record<string, unknown>
   data.version = id
   data.supportedRanges = supportedRanges
@@ -112,6 +188,13 @@ it('refuses to hash a bundle whose template.json is not an object', async () => 
   await expect(computeTemplateManifest(root)).rejects.toThrow('template.json is not an object')
 })
 
+it('refuses to hash a bundle whose template.json holds CRLF line endings', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-shelf-'))
+  await writeFile(join(root, 'template.json'), '{\r\n  "version": "hat-crlf-v1"\r\n}\r\n')
+
+  await expect(computeTemplateManifest(root)).rejects.toThrow('template.json is not LF')
+})
+
 it('refuses a catalog that labels one shelf id two different ways', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-shelf-'))
   await shelve(root, 'shomarne-cap-v1', SHOMARNE, CAP)
@@ -121,11 +204,11 @@ it('refuses a catalog that labels one shelf id two different ways', async () => 
 })
 
 it('admits only the ranges a bundle declares', async () => {
-  const cap = await loadProductTemplate(join(templates, 'hat-closeup-v1'))
+  const cap = await loadProductTemplate(join(templates, 'hat-heart-u-v1'))
   const scarf: ProductTemplate = { ...cap, supportedRanges: ['images'] }
 
-  expect(() => { assertTemplateServesRange(cap, 'hat-closeup-v1', undefined) }).not.toThrow()
-  expect(() => { assertTemplateServesRange(cap, 'hat-closeup-v1', 'main-sku') }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', undefined) }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', 'main-sku') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'images') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'main-sku') })
     .toThrow('does not serve range main-sku')
@@ -135,30 +218,70 @@ it('admits only the ranges a bundle declares', async () => {
 
 it('refuses corrupted bundles before generation', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-closeup-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
   await writeFile(join(root, 'preview.jpg'), 'broken')
-  await expect(validateTemplateBundle(root, 'hat-closeup-v1')).rejects.toThrow('corrupted')
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('corrupted')
+})
+
+it('requires exactly one parameter slot when a bundle declares its page inclusion policy', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-parameters-'))
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  const template = await loadProductTemplate(root)
+  for (const slots of [[], [['02', 790, 730, 'parameters'], ['09', 790, 730, 'parameters']]]) {
+    await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
+      detail: { ...template.detail, parameterPage: { alwaysPresent: true },
+        slots: [['01', 790, 1243, 'model'], ...slots] },
+    }))
+    await expect(loadProductTemplate(root)).rejects.toThrow('requires exactly one parameter slot')
+  }
 })
 
 it('requires hashes for every referenced preview and fixed image', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-closeup-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
   const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8')) as { files: Record<string, unknown> }
   delete manifest.files['preview.jpg']
   await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest))
-  await expect(validateTemplateBundle(root, 'hat-closeup-v1')).rejects.toThrow('unverified template asset')
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('unverified template asset')
 })
+
+for (const name of ['scarf-universal-v1', 'scarf-pierre-cardin-v1']) {
+  it(`refuses unverified parameter artwork, mismatched image sizes, and out-of-page value columns in ${name}`, async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-template-artwork-'))
+    await cp(join(templates, name), root, { recursive: true })
+    const template = await loadProductTemplate(root)
+    const artwork = template.detail!.parameterPage!.artwork!
+    for (const [invalid, reason] of [
+      [{ ...artwork, asset: 'preview.jpg' }, 'artwork size differs'],
+      [{ ...artwork, layout: { ...artwork.layout, left: 700 } }, 'value area exceeds'],
+      [{ ...artwork, layout: { ...artwork.layout, top: 600 } }, 'value area exceeds'],
+      [{ ...artwork, layout: { ...artwork.layout, fontSize: 50 } }, 'value area exceeds'],
+    ] as const) {
+      await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
+        detail: { ...template.detail, parameterPage: { alwaysPresent: true, artwork: invalid } },
+      }) + '\n')
+      await writeFile(join(root, 'manifest.json'), JSON.stringify(await computeTemplateManifest(root)))
+      await expect(validateTemplateBundle(root, name)).rejects.toThrow(reason)
+    }
+    await writeFile(join(root, 'template.json'), JSON.stringify(template) + '\n')
+    const manifest = await computeTemplateManifest(root)
+    const files = { ...manifest.files }
+    delete files['parameter-10.png']
+    await writeFile(join(root, 'manifest.json'), JSON.stringify({ ...manifest, files }))
+    await expect(validateTemplateBundle(root, name)).rejects.toThrow('unverified template asset parameter-10.png')
+  })
+}
 
 it('keeps successful information pages when a sibling page fails and retries without paid calls', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-layout-'))
-  const template = await loadProductTemplate(join(templates, 'hat-closeup-v1'))
+  const template = await loadProductTemplate(join(templates, 'hat-closeup-ulzzang-v1'))
   if (template.detail === undefined) throw new Error('missing detail design')
   const design: ProductTemplate = { ...template, fixedSlots: { '02': 'missing.jpg', '09': 'fixed-09.jpg' },
     detail: { ...template.detail, slots: [['02', 790, 681, 'fixed'], ['09', 790, 688, 'fixed']] } }
   const input = {
     classification: { colors: [], details: [], warnings: [] }, prepared: [], namedDetails: [],
     template: design,
-    templateRoot: join(templates, 'hat-closeup-v1'), baseName: 'cap', stagingRoot: root,
+    templateRoot: join(templates, 'hat-closeup-ulzzang-v1'), baseName: 'cap', stagingRoot: root,
     signal: new AbortController().signal, paidSlotConcurrency: 1,
     imageGeneration: { generate() { throw new Error('unexpected paid call') } },
     attachments: { async readImage(): Promise<never> { throw new Error('unexpected attachment call') } },
@@ -174,4 +297,46 @@ it('keeps successful information pages when a sibling page fails and retries wit
     template: { ...design, detail: { ...template.detail,
       slots: [['01', 790, 1243, 'model'], ['02', 790, 681, 'fixed'], ['09', 790, 688, 'fixed']] } } })
   expect(incomplete.failedSlots.map(failure => failure.slot)).toEqual(['01'])
+})
+
+
+it('rejects duplicate, unreadable, and wrong-format preview samples', async () => {
+  root = await mkdtemp(join(tmpdir(), 'dsh-template-previews-'))
+  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  const template = await loadProductTemplate(root)
+  const detail = template.detail
+  if (detail === undefined) throw new Error('expected a detail design')
+  const jpeg = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).jpeg().toBuffer()
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toBuffer()
+  await writeFile(join(root, 'preview-02.jpg'), jpeg)
+  const base = root
+  const publish = async (previews: readonly string[]): Promise<void> => {
+    await writeFile(join(base, 'template.json'), `${JSON.stringify({ ...template, detail: { ...detail, previews } })}\n`)
+    await writeFile(join(base, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(base))}\n`)
+  }
+  await publish(['preview.jpg', 'preview-02.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).resolves.toHaveProperty('version', 'hat-heart-u-v1')
+  await publish(['preview.jpg', 'preview.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('duplicate preview sample preview.jpg')
+  await writeFile(join(root, 'notes.txt'), 'not an image')
+  await publish(['notes.txt'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample notes.txt must be JPEG or PNG')
+  await writeFile(join(root, 'preview-02.jpg'), 'not really jpeg')
+  await publish(['preview-02.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+  await writeFile(join(root, 'preview-02.jpg'), png)
+  await publish(['preview-02.jpg'])
+  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+})
+
+it('preserves every paid portrait prompt and frame when adding operator parameter pages', async () => {
+  for (const id of ['hat-62604171', 'hat-heart-u', 'hat-rainbow', 'hat-s-mark', 'hat-closeup-ulzzang', 'hat-k-street']) {
+    const previous = await loadProductTemplate(join(templates, `${id}-v1`))
+    const next = await loadProductTemplate(join(templates, `${id}-v2`))
+    expect(next.detail?.frame.margin).toBe(previous.detail?.frame.margin ?? 0)
+    for (const slot of templateSlots(previous).filter(page => page[3] === 'model')) {
+      expect(buildModelPrompt(next, slot[0], 0, slot[1], slot[2]))
+        .toBe(buildModelPrompt(previous, slot[0], 0, slot[1], slot[2]))
+    }
+  }
 })

@@ -29,13 +29,14 @@ export function installJobArchiveAdmission(ctx: Context, registry: JobRegistry):
     const own: SessionActivity = { kind: 'job', items: jobs.map(job => ({ id: job.id, label: job.label })) }
     return [own, ...rest]
   })
-  ctx.on('workspace/session-stop', ({ sessionId }) => {
-    for (const job of runningJobs(registry, sessionId)) {
-      try {
-        registry.kill(job.id, sessionId, 'session archived')
-      } catch (error: unknown) {
+  ctx.on('workspace/session-stop', async ({ sessionId }) => {
+    const jobs = runningJobs(registry, sessionId)
+    const outcomes = await Promise.allSettled(jobs.map(async job => await registry.kill(job.id, sessionId, 'session archived')))
+    for (const [index, outcome] of outcomes.entries()) {
+      const job = jobs[index]
+      if (outcome.status === 'rejected' && job !== undefined) {
         // A producer throwing on cancel must not keep the Session's other jobs running once it is archived.
-        ctx.logger.warn(`jobs: killing "${job.id}" for an archived Session failed: ${String(error)}`)
+        ctx.logger.error(`jobs: killing "${job.id}" for an archived Session failed: ${String(outcome.reason)}`)
       }
     }
   })

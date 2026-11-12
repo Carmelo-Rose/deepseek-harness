@@ -10,6 +10,7 @@ import type { CandidatesPutRequest } from '@deepseek-ai/dsh-experimental-luopan-
 import type { PaneId, SidebarRightTabInfo, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ReportApi } from '../src/client/api.ts'
 import { ReportCard } from '../src/client/ReportCard.tsx'
+import { ReportLink } from '../src/client/ReportLink.tsx'
 import { ReportPanel } from '../src/client/ReportPanel.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -75,7 +76,9 @@ const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'prefill' | 't'> = {
   inputActions: {
     captureInsertion: unused,
     insertText: unused,
+    insertQuote: () => false,
     setDraft: unused,
+    persistDraft: unused,
     addAttachments: unused,
     removeAttachment: unused,
     pruneAttachments: unused,
@@ -88,13 +91,18 @@ const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'prefill' | 't'> = {
   useTrajectory: unused,
   useResource: unused,
   usePanelInfo: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
+  useContextMenu: contextMenuHook(),
 }
 
 /** The tab body share `sidebar.right.pane.tab` dispatches for one opened report. */
 function tabInfo(address: string): SidebarRightTabInfo {
   return {
     sidebar: { expanded: true, fullscreen: false },
-    panel: { id: brandString<PaneId>('luopan-report-pane') },
+    panel: { id: brandString<PaneId>('luopan-report-pane'), isFloating: false },
     tab: {
       id: brandString<TabId>('luopan-report-tab'),
       kind: 'luopan-report',
@@ -103,7 +111,7 @@ function tabInfo(address: string): SidebarRightTabInfo {
       visible: true,
       navigation: { address, params: undefined, revision: 1 },
       signal: new AbortController().signal,
-      actions: { openResource: unused, openTab: unused, close: unused },
+      actions: { openResource: unused, openTab: unused, close: unused, bindCommands: () => () => {} },
     },
   }
 }
@@ -122,24 +130,43 @@ describe('Luopan report Chat card', () => {
       node,
       openReport,
       t,
-      openSkill: unused,
       openFile: unused,
       inspectCall: unused,
       forkAt: unused,
       loadImage: () => Promise.reject(new Error('the report card loads no image')),
-      renderMessageImages: () => null,
-      fileMentions: () => undefined,
       useTurnData: () => undefined,
       useDisclosure: unused,
+      useGroupAction: () => { throw new Error('unused group action') },
     }
     render(<ReportCard {...props} />)
 
-    expect(screen.getByText('大盘 · 2026-09-22')).toBeTruthy()
-    expect(screen.getByText('异动 3 · 类目 4 · 失败 1')).toBeTruthy()
-    expect(screen.getByText('含此前积压')).toBeTruthy()
-    expect(screen.getByText('配饰 2')).toBeTruthy()
+    expect(screen.getByText('大盘异动')).toBeTruthy()
+    expect(screen.getByText('3 条异动 · 覆盖 4 个二级类目')).toBeTruthy()
+    expect(screen.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间')).toBeTruthy()
+    expect(screen.getByText('1 个类目采集异常')).toBeTruthy()
+    expect(screen.queryByText('含此前积压')).toBeNull()
+    expect(screen.queryByText(/基线/)).toBeNull()
+    expect(screen.getByRole('table', { name: '一级类目异动分布' }).textContent).toContain('配饰2')
     fireEvent.click(screen.getByRole('button', { name: '查看完整报告' }))
     expect(openReport).toHaveBeenCalledWith('1')
+
+    cleanup()
+    render(<ReportCard {...props} node={{ ...node, data: {
+      ...report, executedAt: '2026-09-21T17:00:00.150099Z', failedCount: 0,
+      eventCount: 2145, l1Counts: { 服饰内衣: 311, 智能家居: 1118, 玩具乐器: 225, 个护家清: 491 },
+    } }} />)
+    expect(screen.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间')).toBeTruthy()
+    expect(screen.getByText('2,145 条异动 · 覆盖 4 个二级类目')).toBeTruthy()
+    expect(screen.queryByText(/采集异常/)).toBeNull()
+    expect(screen.getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([
+      '智能家居1,118', '个护家清491', '服饰内衣311', '玩具乐器225',
+    ])
+
+    cleanup()
+    render(<ReportCard {...props} node={{ ...node, data: { ...report, eventCount: 0, failedCount: 0, l1Counts: {} } }} />)
+    expect(screen.getByText('0 条异动 · 覆盖 4 个二级类目')).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('button', { name: '查看完整报告' })).toBeTruthy()
   })
 })
 
@@ -241,10 +268,13 @@ describe('Luopan report sidebar', () => {
     expect(pick.textContent).toBe('＋ 候选')
     fireEvent.click(pick)
     await waitFor(() => {
-      expect(api.addCandidate).toHaveBeenCalledWith({
-        sessionId: SESSION_ID, reportId: '1',
-        candidate: expect.objectContaining({ productId: eventRow.productId, rank: 12, price: '¥21-¥44.8' }),
-      }, expect.any(AbortSignal))
+      const call = vi.mocked(api.addCandidate).mock.calls.at(-1)
+      expect(call?.[0]).toMatchObject({
+        sessionId: SESSION_ID,
+        reportId: '1',
+        candidate: { productId: eventRow.productId, rank: 12, price: '¥21-¥44.8' },
+      })
+      expect(call?.[1]).toBeInstanceOf(AbortSignal)
     })
     expect(await screen.findByText('1 件候选')).toBeTruthy()
     expect(screen.getByRole('button', { name: '移出候选' }).textContent).toBe('✓ 已候选')
@@ -404,5 +434,16 @@ describe('Luopan report sidebar', () => {
       expect(prefill).toHaveBeenLastCalledWith(SESSION_ID, expect.stringContaining(`商品 ID ${eventRow.productId}`))
     }
     expect(prefill).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ReportLink', () => {
+  it('offers a localized account switch that survives a gateway mount prefix', async () => {
+    render(<ReportLink destination="luopan/report-7" navigate={() => Promise.reject(new Error('not this account'))} t={t} />)
+    const link = await screen.findByRole('link', { name: zh.account })
+    // Document-relative, so a mount in front of the gateway still reaches /__gw/login.
+    expect(link.getAttribute('href')).toBe('__gw/login')
+    expect(screen.getByRole('button', { name: zh.retry })).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh.dismiss })).toBeTruthy()
   })
 })

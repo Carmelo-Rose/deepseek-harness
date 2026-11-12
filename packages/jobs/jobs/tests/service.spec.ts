@@ -74,6 +74,11 @@ class StubJobRegistry extends JobRegistry {
   attachController(_name: string): () => void {
     return () => {}
   }
+
+  registerExternalProvider(): () => void { return () => {} }
+  isExternal(): boolean { return false }
+  pendingCompletions(): readonly JobView[] { return [] }
+  acknowledgeCompletion(): void {}
 }
 
 describe('JobRegistry seam', () => {
@@ -91,7 +96,7 @@ describe('JobRegistry seam', () => {
     expect(jobs.list(caller)).toHaveLength(1)
     expect(jobs.get(id, caller).status).toBe('running')
     expect(jobs.get(id, caller).owner).toBe(caller)
-    expect(jobs.read(id, caller)).toMatchObject({ chunks: [], lossy: false, job: { id } })
+    expect((await jobs.read(id, caller))).toMatchObject({ chunks: [], lossy: false, job: { id } })
     expect(jobs.readAt(id, 7, caller)).toEqual({ chunks: [], next: 7, lossy: false })
     expect(jobs.kill(id, caller, 'seam test')).toBe('requested')
     await expect(jobs.wait(id, 5, caller)).resolves.toMatchObject({ id })

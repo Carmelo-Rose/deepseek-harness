@@ -24,7 +24,7 @@ import {
 } from './scaffold.ts'
 import {
   connectFreshWorkspace, connectFreshWorkspaceZh, expandOwningTurnProcess, newEnglishPage, saveFailureShot,
-  writeComposerDraft, ZH_BROWSER_LOCALE,
+  heroHeadline, normalizeHeroHeadlineSnapshot, writeComposerDraft, ZH_BROWSER_LOCALE,
 } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome', import.meta.url))
@@ -80,8 +80,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await writeComposerDraft(page, input, '')
       await page.getByRole('listbox', { name: 'Trigger suggestions' }).waitFor({ state: 'hidden' })
     })
-    const launcher = page.getByRole('button', { name: 'Add files or run commands' })
+    const launcher = page.getByRole('button', { name: 'Add', exact: true })
     await launcher.click()
+    await page.getByRole('menuitem', { name: 'Commands', exact: true }).click()
     const menu = page.getByRole('listbox', { name: 'Trigger suggestions' })
     await menu.getByRole('option').first().waitFor({ timeout: 10_000 })
     await menu.getByRole('status').waitFor({ state: 'hidden', timeout: 10_000 })
@@ -104,7 +105,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     expect(Math.abs(
       launchedBox!.y + launchedBox!.height - typedBox!.y - typedBox!.height,
     )).toBeLessThan(1)
-    await writeComposerDraft(page, input, '/cpt')
+    await writeComposerDraft(page, input, '/compa')
     await expect.poll(() => menu.getByRole('option').allTextContents()).toEqual([
       'CompactCompact older conversation history',
     ])
@@ -121,8 +122,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     try {
       await zhPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await zhPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-      const launcher = zhPage.getByRole('button', { name: '添加文件或调用指令' })
+      const launcher = zhPage.getByRole('button', { name: '添加', exact: true })
       await launcher.click()
+      await zhPage.getByRole('menuitem', { name: '指令', exact: true }).click()
       const menu = zhPage.getByRole('listbox', { name: '触发候选建议' })
       await menu.getByRole('option').first().waitFor({ timeout: 10_000 })
       await menu.getByRole('status').waitFor({ state: 'hidden', timeout: 10_000 })
@@ -151,18 +153,22 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await writeComposerDraft(inputPage, input, '/')
       await inputPage.getByRole('listbox').getByRole('option', { name: row, exact: true }).click()
       await expect.poll(() => input.textContent()).toBe(`${token} `)
+      const inputHeight = () => input.evaluate(element => element.getBoundingClientRect().height)
+      const claimedHeight = await inputHeight()
       await input.press('End')
       await inputPage.keyboard.insertText('这是任务')
       await expect.poll(() => input.textContent()).toBe(`${token} 这是任务`)
       for (let i = 0; i < 5; i++) await input.press('Backspace')
-      const tokenText = () => input.locator('[data-lexical-text][style*="business-primary"]').textContent()
+      const tokenText = () => input.locator('[data-composer-command]').textContent()
       await expect.poll(() => input.textContent()).toBe(token)
       await expect.poll(() => input.getAttribute('data-phase')).toBe('claimed')
       await expect.poll(tokenText).toBe(token)
+      // The chip now ends its block, where Lexical appends a managed line break; it must not add a line.
+      expect(await inputHeight()).toBe(claimedHeight)
       await input.press('Space')
       await expect.poll(() => input.getAttribute('data-phase')).toBe('claimed')
       await expect.poll(() => input.textContent()).toBe(`${token} `)
-      await expect.poll(async () => (await tokenText())?.trimEnd()).toBe(token)
+      await expect.poll(tokenText).toBe(token)
       const shownHint = () => input.locator('p').last().evaluate(element => getComputedStyle(element, '::after').content)
       await expect.poll(shownHint).toBe(JSON.stringify(hint))
       const cdp = await inputPage.context().newCDPSession(inputPage)
@@ -179,9 +185,14 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await expect.poll(shownHint).toBe('none')
       await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
       await expect.poll(shownHint).toBe(JSON.stringify(hint))
+      // Backspace removes the separator, then selects the whole chip, then deletes it.
       await input.press('Backspace')
+      await input.press('Backspace')
+      await expect.poll(() => input.locator('[data-composer-command][data-selected]').count()).toBe(1)
+      await expect.poll(() => input.getAttribute('data-phase')).toBe('claimed')
       await input.press('Backspace')
       await expect.poll(() => input.getAttribute('data-phase')).toBe('plain')
+      await expect.poll(() => input.textContent()).toBe('')
       await writeComposerDraft(inputPage, input, '')
       const placeholder = inputPage.locator('[data-composer-placeholder]').first()
       await expect.poll(() => placeholder.isVisible()).toBe(true)
@@ -206,7 +217,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await activePage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       await connectFreshWorkspace(activePage, activeScaffold.workspaceCwd)
       const input = activePage.locator('[data-composer-input]').first()
-      await activePage.getByRole('button', { name: 'Add files or run commands' }).click()
+      await activePage.getByRole('button', { name: 'Add', exact: true }).click()
+      await activePage.getByRole('menuitem', { name: 'Commands', exact: true }).click()
       const menu = activePage.getByRole('listbox', { name: 'Trigger suggestions' })
       await menu.waitFor({ timeout: 10_000 })
       await menu.getByRole('option', { name: 'Plan Enter or leave plan mode' }).click()
@@ -218,7 +230,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       // mean the submitted text is gone yet: under load the capture can catch
       // a textbox still holding `/plan`.
       await expect.poll(() => input.textContent(), { timeout: 10_000 }).toBe('')
-      const planSnapshot = await captureStableAria(activePage, '[class*="frame"]', activeScaffold.workspaceCwd)
+      const planSnapshot = await normalizeHeroHeadlineSnapshot(activePage,
+        await captureStableAria(activePage, '[class*="frame"]', activeScaffold.workspaceCwd))
       await compareOrRefreshGolden(PLAN_ACTIVE_EXPECTED, planSnapshot, MODE)
       const planStyle = await planButton.evaluate((element) => {
         const probe = document.createElement('span')
@@ -227,9 +240,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
         document.body.append(probe)
         const actual = getComputedStyle(element)
         const reference = getComputedStyle(probe)
-        // The sibling access-mode trigger: the chip shares its corner
-        // curvature (the theme's superellipse, not a circular capsule).
-        const accessMode = document.querySelector('button[aria-label^="Access mode"]')
+        // Web does not mount the access-mode chip. The plan chip still takes
+        // the theme corner token (superellipse(1.5) where corner-shape exists).
+        probe.style.setProperty('corner-shape', 'var(--dsw-corner-shape)')
         const result = {
           color: actual.color,
           backgroundColor: actual.backgroundColor,
@@ -239,7 +252,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
           fontSize: actual.fontSize,
           referenceColor: reference.color,
           referenceBackgroundColor: reference.backgroundColor,
-          siblingCornerShape: accessMode === null ? null : getComputedStyle(accessMode).getPropertyValue('corner-shape'),
+          referenceCornerShape: reference.getPropertyValue('corner-shape'),
         }
         probe.remove()
         return result
@@ -249,9 +262,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       expect(planStyle.height).toBe('28px')
       // Half the 28px height, the compact Button geometry, under the theme's
       // corner curvature; a 999px pill would need the circular opt-out.
-      expect(planStyle.borderRadius).toBe('14px')
-      expect(planStyle.siblingCornerShape).not.toBeNull()
-      expect(planStyle.cornerShape).toBe(planStyle.siblingCornerShape)
+      expect(planStyle.borderRadius).toBe('8px')
+      expect(planStyle.cornerShape).toBe('superellipse(1.5)')
+      expect(planStyle.cornerShape).toBe(planStyle.referenceCornerShape)
       expect(planStyle.fontSize).toBe('13px')
       await planButton.click()
       await expect.poll(() => planButton.count()).toBe(0)
@@ -275,7 +288,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await zhPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       await connectFreshWorkspaceZh(zhPage, zhScaffold.workspaceCwd)
       const input = zhPage.locator('[data-composer-input]').first()
-      await zhPage.getByRole('button', { name: '添加文件或调用指令' }).click()
+      await zhPage.getByRole('button', { name: '添加', exact: true }).click()
+      await zhPage.getByRole('menuitem', { name: '指令', exact: true }).click()
       const menu = zhPage.getByRole('listbox', { name: '触发候选建议' })
       await menu.waitFor({ timeout: 10_000 })
       await menu.getByRole('option', { name: '计划 plan 进入或退出计划模式', exact: true }).click()
@@ -284,7 +298,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       const planButton = zhPage.getByRole('button', { name: '计划模式已开启，按下关闭' })
       await planButton.waitFor({ timeout: 10_000 })
       await expect.poll(() => input.textContent(), { timeout: 10_000 }).toBe('')
-      const planSnapshot = await captureStableAria(zhPage, '[class*="frame"]', zhScaffold.workspaceCwd)
+      const planSnapshot = await normalizeHeroHeadlineSnapshot(zhPage,
+        await captureStableAria(zhPage, '[class*="frame"]', zhScaffold.workspaceCwd))
       await compareOrRefreshGolden(PLAN_ACTIVE_ZH_EXPECTED, planSnapshot, MODE)
       await planButton.click()
       await expect.poll(() => planButton.count()).toBe(0)
@@ -306,15 +321,16 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     }
     // The blank frame renders the hero, not the resident composer: the
     // headline plus the guidance placeholder are the empty state's anchors.
-    await expect.poll(() => page.getByText('Into the Unknown', { exact: false }).count(), { timeout: 15_000 }).toBe(1)
+    await expect.poll(() => heroHeadline(page).count(), { timeout: 15_000 }).toBe(1)
     const input = page.locator('[data-composer-input]').first()
     await input.waitFor({ timeout: 10_000 })
     if (MODE !== 'record') {
-      await page.getByText('Into the Unknown', { exact: false }).hover()
+      await heroHeadline(page).hover()
       await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
       // Golden of the hero's stable waiting state (captured before any send;
       // the conversation-region goldens belong to the other scenarios).
-      const snapshot = await captureStableAria(page, '[class*="frame"]', scaffold.workspaceCwd)
+      const snapshot = await normalizeHeroHeadlineSnapshot(page,
+        await captureStableAria(page, '[class*="frame"]', scaffold.workspaceCwd))
       await compareOrRefreshGolden(HERO_EXPECTED, snapshot, MODE)
     }
     const settled = scaffold.whenTurnSettled()
@@ -344,7 +360,7 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
           await reasoningComplete.promise
           expect(await thinking.getAttribute('data-preview')).toBeNull()
           expect(await thinking.getByRole('button').getAttribute('aria-expanded')).toBe('false')
-          expect(await thinking.locator('[data-streaming]').isVisible()).toBe(false)
+          expect(await thinking.locator('[data-streaming]:not([inert] *)').isVisible()).toBe(false)
         }
         observedReasoning.resolve(undefined)
         return await settled
@@ -399,14 +415,13 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     const processWasOpen = await process.getAttribute('aria-expanded') === 'true'
     try {
       await expandOwningTurnProcess(page, thinkRow)
-      const collapsedHeader = thinkRow.locator('[data-disclosure-row]').first()
+      const collapsedHeader = thinkRow.locator('[data-disclosure-header]').first()
       await collapsedHeader.waitFor({ timeout: 10_000 })
       // Collapsed, the rule's `data-open` gate is absent and the header stays in
-      // flow. It is `relative` here — the row is the sweep-glare overlay anchor
-      // — so the assertion is the absence of `sticky`, not a specific value.
+      // flow, so assert the absence of `sticky`, not a specific value.
       expect(await collapsedHeader.evaluate(element => getComputedStyle(element).position)).not.toBe('sticky')
-      await collapsedHeader.click()
-      const openHeader = page.locator('[data-variant="think"] [data-open] [data-disclosure-row]').first()
+      await collapsedHeader.locator('[data-disclosure-row]').click()
+      const openHeader = page.locator('[data-variant="think"] [data-open] [data-disclosure-header]').first()
       await openHeader.waitFor({ timeout: 10_000 })
       const openStyle = await openHeader.evaluate((element) => {
         const style = getComputedStyle(element)

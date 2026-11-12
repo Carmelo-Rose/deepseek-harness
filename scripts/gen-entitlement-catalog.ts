@@ -3,13 +3,9 @@
  * values it ranges over, and the display text an operator-facing surface needs
  * to render it. `--check` verifies the committed artifact.
  *
- * WHY A GENERATED ARTIFACT. The gateway admin console has to offer a checkbox
- * per permitted value, and a free-text field is not an option: a misspelled
- * model name is not a narrower entitlement, it is a tenant backend that refuses
- * to start (`resolveRolePatches` in gateway/src/supervisor.ts fails loud on an
- * unknown role, and `verify-entitlement-keys` fails loud on an unknown key).
- * The console therefore needs the legal value set as data, and the gateway is
- * deliberately outside the pnpm workspace, so it cannot import the consumers.
+ * Standalone deployment consoles consume this catalog without importing DSH
+ * sources. Configured keys and permitted values must match the consumers'
+ * declarations; unknown keys are checked by `verify-entitlement-keys`.
  *
  * WHERE EACH PART COMES FROM. Keys are the static declaration-merging scan
  * `verify-entitlement-keys` already owns — the one authority on which keys are

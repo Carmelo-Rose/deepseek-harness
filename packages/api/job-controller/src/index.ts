@@ -107,7 +107,7 @@ export class JobController extends TypertRemoteService {
    * @returns the registry's admission of the kill request.
    */
   @Remote('kill')
-  kill(request: JobKillRequest): JobKillValue {
+  async kill(request: JobKillRequest): Promise<JobKillValue> {
     const jobs = this.ctx.jobs
     try {
       jobs.get(request.jobId, request.sessionId)
@@ -119,10 +119,8 @@ export class JobController extends TypertRemoteService {
         jobId: request.jobId,
       })
     }
-    // Same synchronous span as the lookup, so nothing can remove the job in
-    // between — and a producer-cancel throw propagates per the registry
-    // contract (job state unchanged) instead of masquerading as job-not-found.
-    const outcome = jobs.kill(request.jobId, request.sessionId, 'cancelled by the user')
+    // Cancellation errors remain distinct from a missing or foreign record.
+    const outcome = await jobs.kill(request.jobId, request.sessionId, 'cancelled by the user')
     return { outcome }
   }
 }

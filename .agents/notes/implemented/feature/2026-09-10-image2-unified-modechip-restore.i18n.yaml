@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-10-image2-unified-modechip-restore.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-10-image2-unified-modechip-restore.md
-2026-09-10-image2-unified-modechip-restore.md: c64323c690533ecf2f2fa03c9f23f5dfe944aec4
-2026-09-10-image2-unified-modechip-restore.zh.md: 1471be49da80e6ea98829067658db61d47be770f
+/agent-note-image2-restore-unified-modechip-in-the-tool-row:
+  en: ffae70ef424c287e
+  zh: 4fdeab8d3bd88998
+/agent-note-image2-restore-unified-modechip-in-the-tool-row/problem:
+  en: 40dc2ec0a0aaa9fb
+  zh: 240bc5ca3621e8a7
+/agent-note-image2-restore-unified-modechip-in-the-tool-row/decision:
+  en: 51023d92019439bb
+  zh: 115ea0725f956730
+/agent-note-image2-restore-unified-modechip-in-the-tool-row/alternatives-considered:
+  en: ac8f0c5d0d0c017f
+  zh: 4c651ac97bd6602f
+/agent-note-image2-restore-unified-modechip-in-the-tool-row/consequences:
+  en: 74894a171ebf9113
+  zh: 82849c8bedbbf37d

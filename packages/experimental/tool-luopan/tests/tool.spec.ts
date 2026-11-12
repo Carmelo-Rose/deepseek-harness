@@ -1,3 +1,4 @@
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,7 +42,7 @@ afterEach(async () => {
 
 /** Run one registered tool and return its execution-local outcome. */
 async function call(name: string, args: Record<string, unknown>): Promise<ToolExecutionResult> {
-  return ctx.tools.execute({
+  return executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId(`spec-${name}`),
     name,
@@ -202,7 +203,7 @@ describe('luopan_events', () => {
       }),
     } as never)
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JPEG, { status: 200 }))))
-    const result = await ctx.tools.execute({
+    const result = await executeToolFixture(ctx, {
       signal: new AbortController().signal,
       callId: ToolCallId('spec-images'),
       name: 'luopan_events',

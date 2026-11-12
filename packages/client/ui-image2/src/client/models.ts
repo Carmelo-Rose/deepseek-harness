@@ -1,5 +1,5 @@
 /**
- * Image2 model-switch rules. The UI shows two model names and, per model, the
+ * Image2 model-switch rules. The UI shows the model names and, per model, the
  * quality tiers its capability table exposes, plus an optional effort segment
  * for the models that take one; these pure functions own what the selection
  * becomes when the model, quality, or effort changes, clamping to a legal route
@@ -13,6 +13,27 @@ import type {
 import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EFFORT_TIERS } from './constants.ts'
 
 /**
+ * Label for one quality tier. HD 1K is GPT Image 2.6's only size; the control
+ * and history badge call that tier standard. The stored selection stays
+ * `{ quality: 'hd', size: '1K' }`, which is what the vendor request sends.
+ * HD 2K and 4K keep the high-definition label. GPT Image 2.6 Flare and
+ * Sunburst do not list 1K, so that label is not offered there.
+ * @param tier - `standard`, or an HD size.
+ * @param t - the `image2` dictionary.
+ * @param model - the model the tier belongs to.
+ * @returns the localized tier label.
+ */
+export function image2QualityTierLabel(
+  tier: 'standard' | Image2HdSize,
+  t: TranslateNS<'image2'>,
+  model: Image2ModelChoice,
+): string {
+  return tier === 'standard' || (tier === '1K' && model === 'gpt-image-2.6')
+    ? t('quality.standard')
+    : t('quality.hd', { size: tier })
+}
+
+/**
  * `{model} · {quality}` label for one selection, from the shared locale keys.
  * Every surface that names a selection — the tile badge, the downgrade menu,
  * a history row — reads it from here, so they cannot drift apart.
@@ -21,9 +42,7 @@ import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EF
  * @returns the localized label.
  */
 export function image2ModelLabel(selection: Image2ModelSelection, t: TranslateNS<'image2'>): string {
-  const quality = selection.quality === 'standard'
-    ? t('quality.standard')
-    : t('quality.hd', { size: selection.size })
+  const quality = image2QualityTierLabel(selection.quality === 'standard' ? 'standard' : selection.size, t, selection.model)
   return t('tile.modelBadge', { model: t(`model.${selection.model}`), quality })
 }
 
@@ -113,14 +132,16 @@ export function image2SelectQuality(
 /**
  * Set the compute-effort tier of the current model. `auto` is the menu's name
  * for "let the vendor decide", so it clears the field rather than storing it.
+ * A tier the current model does not support leaves its selection unchanged.
  * @param current - the live selection.
  * @param tier - the tier the user picked.
- * @returns the same route with its `effort` axis updated.
+ * @returns the route with its supported `effort` tier updated or cleared.
  */
 export function image2SelectEffort(
   current: Image2ModelSelection,
   tier: Image2Effort,
 ): Image2ModelSelection {
+  if (tier !== 'auto' && !IMAGE2_MODEL_EFFORT_TIERS[current.model].includes(tier)) return current
   const { effort: _drop, ...rest } = current
   return tier === 'auto' ? rest : { ...rest, effort: tier }
 }

@@ -10,7 +10,7 @@ import { DEWU_SOURCING_TOOL_ID } from './constants.ts'
 import { DewuCatalogCard, type DewuCatalogCardInjected } from './DewuCatalogCard.tsx'
 import { DewuResultCard } from './DewuResultCard.tsx'
 import { DewuSourcingChip, type DewuSourcingChipInjected } from './DewuSourcingChip.tsx'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 
 export type { DewuSourcingKey } from './locales.ts'
 export type { DewuSourcingSource, DewuSourcingSourceSummary } from './sources.ts'
@@ -23,7 +23,9 @@ export const inject = ['slots', 'conversation', 'locale']
 
 /** Register the Dewu sourcing composer chip and catalog-selection tool card. */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-dewu-sourcing: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-dewu-sourcing: dictionaries')
   const t = ctx.locale.bind(NS)
   const toolRoster = ctx.conversation.composerToolRoster()
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
@@ -32,6 +34,7 @@ export function apply(ctx: Context): void {
     order: 42,
     locale: NS,
     label: () => t('chip.label'),
+    tag: () => t('chip.beta'),
     inject: (sessionId: SessionId): DewuSourcingChipInjected => ({
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),

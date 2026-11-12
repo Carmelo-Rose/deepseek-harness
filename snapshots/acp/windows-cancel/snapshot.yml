@@ -1,0 +1,10 @@
+version: 1
+scenario: windows-cancel
+profile: acp
+composition: acp-windows
+recording: authored
+header:
+  class: acp-windows
+platform: win32
+replay:
+  override: true

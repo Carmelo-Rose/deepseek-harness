@@ -1,0 +1,28 @@
+- insert:
+    - id: scarf-detail-vendor
+      name: './vendor-fixture.mjs'
+    - id: workspace
+      name: '@deepseek-ai/dsh-workspace'
+
+- id: image-generation
+  inject: [scarfDetailVendor]
+  config:
+    baseUrl: !!js ctx.scarfDetailVendor.baseURL
+    apiKey: snapshot-image-key
+    pollIntervalMs: 1
+
+- id: product-pipeline
+  inject: [scarfDetailVendor]
+  config:
+    sourceRoot: !!js process.cwd() + '/source'
+    detailRoot: !!js process.cwd() + '/.dsh/product-output'
+    gatewayUrl: !!js ctx.scarfDetailVendor.baseURL
+    comfyUrl: !!js ctx.scarfDetailVendor.baseURL
+
+- id: tool-jobs
+  config:
+    completionDelivery: quiet
+
+- id: system-prompt
+  config:
+    personaPrefix: You are a concise snapshot agent for product-image jobs.

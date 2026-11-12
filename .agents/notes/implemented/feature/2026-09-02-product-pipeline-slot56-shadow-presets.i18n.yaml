@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-02-product-pipeline-slot56-shadow-presets.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-02-product-pipeline-slot56-shadow-presets.md
-2026-09-02-product-pipeline-slot56-shadow-presets.md: c993f24c52562e0e56b28d45ea2c8421da2243e3
-2026-09-02-product-pipeline-slot56-shadow-presets.zh.md: 4aaff5204a068fed8717f1a7b98ad5526d135057
+/agent-note-approve-hat-ps-shadow-v2-5-slots-5-and-6:
+  en: f0d5345b8612aa64
+  zh: fe91f823a7880b58
+/agent-note-approve-hat-ps-shadow-v2-5-slots-5-and-6/problem:
+  en: cec03b0623e18dbd
+  zh: f9736cc812a9f3cc
+/agent-note-approve-hat-ps-shadow-v2-5-slots-5-and-6/decision:
+  en: de72fc6d0323397c
+  zh: 6dc3b035235f843f
+/agent-note-approve-hat-ps-shadow-v2-5-slots-5-and-6/alternatives-considered:
+  en: f275d29abcfff690
+  zh: dd1284d051b7c6e9
+/agent-note-approve-hat-ps-shadow-v2-5-slots-5-and-6/consequences:
+  en: be7db7aa253dae27
+  zh: c7868dcdd48b7971
+/agent-note-approve-hat-ps-shadow-v2-5-slots-5-and-6/testing:
+  en: f2c4b310340757ba
+  zh: 942eb0f7d7f043b2

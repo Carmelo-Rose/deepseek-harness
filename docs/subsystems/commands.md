@@ -2,7 +2,7 @@
 
 English | [中文](commands.zh.md)
 
-The human-command registry service from [`dsh-commands`](../../packages/interaction/commands). Interactive adapters use it to discover and directly execute plugin-owned commands for an exact agent without creating a model message. The [command Agent Note](../../.agents/notes/implemented/feature/2026-07-19-plugin-command-registration.md) owns dispatch and lifecycle rationale; the [package README](../../packages/interaction/commands/README.md) owns composition and limitations.
+The human-command registry service from [`dsh-commands`](../../packages/interaction/commands). Interactive adapters use it to discover and directly execute plugin-owned commands for an exact agent without creating a model message. The [historical command Agent Note](../../.agents/notes/archived/feature/2026-07-19-plugin-command-registration.md) records dispatch and lifecycle rationale; the [package README](../../packages/interaction/commands/README.md) owns composition and limitations.
 
 Source: [`packages/interaction/commands/src/index.ts`](../../packages/interaction/commands/src/index.ts)
 
@@ -47,6 +47,8 @@ interface CommandDefinition {
    * that payload in the session log.
    */
   readonly recordInput?: boolean
+  /** Wait for a Session durability checkpoint before acknowledging success. */
+  readonly flushOnSuccess?: boolean
   /** Execute against the receiving agent without sending the command to the model. */
   readonly handler: (invocation: CommandInvocation) => CommandResult | Promise<CommandResult>
 }
@@ -170,8 +172,8 @@ find(agent: Agent, name: string): CommandDefinition | undefined
  * A resolved command's lifecycle is logged: `command/run` is appended
  * before the handler is invoked and `command/done` after settlement (a
  * thrown or aborted handler settles as `kind: 'error'`). Both are direct
- * log-only appends — no turn wraps them, and persistence drains them at
- * ordinary checkpoints. Admission misses (syntax or unknown name) log
+ * log-only appends with no surrounding turn. A command may require a
+ * checkpoint before success is acknowledged. Admission misses (syntax or unknown name) log
  * nothing — they never entered a handler. A `command/run` append failure
  * fails the execution loud; a `command/done` append failure on the
  * handler-failure path is contained so the handler's own error stays the

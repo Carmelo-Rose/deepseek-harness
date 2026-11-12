@@ -1,19 +1,27 @@
 - banner:
   - navigation "Session hierarchy": Reply with a one-sentence description
+  - button "Copy session ID"
   - text: Standard mode
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More conversation views"
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
-- status: Deep diving...
-- button "Deep diving for {{duration}}" [disabled] [expanded]
+- button "Context injection runtime-context"
+- button "Context injection skill-catalog"
+- button "Context injection time-context"
 - paragraph: partial
+- status: Deep diving
+- text: Deep diving for {{duration}} ···
 - textbox "Message or run a task, / commands, @ files or sessions":
   - paragraph: Queue this follow-up while the current turn is running.
-- button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
+- button "Add"
+- button "Turn on generate-image mode": Generate image
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "More"
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Queue message"

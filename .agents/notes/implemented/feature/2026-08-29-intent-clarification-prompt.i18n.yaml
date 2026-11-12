@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-29-intent-clarification-prompt.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-29-intent-clarification-prompt.md
-2026-08-29-intent-clarification-prompt.md: caa0ea4b34d0170cf26a01c5c1e00816c473b55d
-2026-08-29-intent-clarification-prompt.zh.md: 76e44f3e202c78413db3303a354465d8e38a6fa9
+/agent-note-intent-clarification-system-prompt-plugin:
+  en: e2d1a7fb4844ef9d
+  zh: 22a7904c20aeb785
+/agent-note-intent-clarification-system-prompt-plugin/problem:
+  en: ef822b29aadca57a
+  zh: 99a27dc826e5296b
+/agent-note-intent-clarification-system-prompt-plugin/decision:
+  en: 82b751ee10b225d0
+  zh: 294797a3d4a04662
+/agent-note-intent-clarification-system-prompt-plugin/alternatives-considered:
+  en: 658af76ef341f3fe
+  zh: 4f79d181453c4e1b
+/agent-note-intent-clarification-system-prompt-plugin/consequences:
+  en: f2f00e2bda126076
+  zh: 3241b24e93ce80f1

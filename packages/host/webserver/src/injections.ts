@@ -8,8 +8,13 @@
  * `tapIndex`, which runs after row rendering.
  */
 
-/** Document region a rendered row lands in: after the opening head or body tag. */
-export type IndexInjectionPlacement = 'head' | 'body'
+/**
+ * Document region a rendered row lands in.
+ * `head` follows the opening head tag, `body` follows the opening body tag,
+ * and `body-end` precedes the closing body tag so parser-blocking scripts
+ * run after the inline loading marker.
+ */
+export type IndexInjectionPlacement = 'head' | 'body' | 'body-end'
 
 /** One structured index injection row. */
 export type IndexInjection =
@@ -85,10 +90,30 @@ function splice(html: string, at: number, markup: string): string {
  */
 const READY_MARKUP = '<script>(globalThis.__DSH_BOOT_READY__ ??= Promise.withResolvers()).resolve()</script>'
 
+/** Insert `markup` after the opening tag, or at the head/body fallback when the tag is absent. */
+function insertAfterOpen(html: string, tag: 'head' | 'body', markup: string): string {
+  const open = new RegExp(`<${tag}(?:\\s[^>]*)?>`, 'i').exec(html)
+  if (open === null) {
+    // Headless fragments keep head rows ahead of every document script.
+    // Body-less fragments receive body rows at the end, where the parser
+    // has already synthesized a body.
+    return tag === 'head' ? `${markup}${html}` : `${html}${markup}`
+  }
+  return splice(html, open.index + open[0].length, markup)
+}
+
+/** Insert `markup` before the closing tag, or append it when the tag is absent. */
+function insertBeforeClose(html: string, tag: 'body', markup: string): string {
+  const close = new RegExp(`</${tag}\\s*>`, 'i').exec(html)
+  if (close === null) return `${html}${markup}`
+  return splice(html, close.index, markup)
+}
+
 /**
  * Render rows into an index.html body: head rows immediately after the
- * opening head tag, body rows immediately after the opening body tag, each
- * group in table order, and the boot-readiness tail after the last body row.
+ * opening head tag, body rows immediately after the opening body tag,
+ * body-end rows immediately before the closing body tag, each group in
+ * table order, and the boot-readiness tail after the last body-end row.
  * @param html - the raw index.html body.
  * @param rows - the collected injection table.
  * @returns the html with every row rendered.
@@ -96,24 +121,26 @@ const READY_MARKUP = '<script>(globalThis.__DSH_BOOT_READY__ ??= Promise.withRes
 export function renderIndexInjections(html: string, rows: readonly IndexInjection[]): string {
   let head = ''
   let body = ''
+  let bodyEnd = ''
   for (const row of rows) {
     const rendered = renderRow(row)
-    if (rendered.placement === 'head') head += rendered.markup
-    else body += rendered.markup
+    switch (rendered.placement) {
+      case 'head':
+        head += rendered.markup
+        break
+      case 'body':
+        body += rendered.markup
+        break
+      case 'body-end':
+        bodyEnd += rendered.markup
+        break
+      default:
+        return assertNever(rendered.placement)
+    }
   }
-  body += READY_MARKUP
+  bodyEnd += READY_MARKUP
   let out = html
-  if (head !== '') {
-    const open = /<head(?:\s[^>]*)?>/i.exec(out)
-    // Headless fixture pages may lack <head>; prepending keeps the rows ahead
-    // of every document script.
-    out = open === null ? `${head}${out}` : splice(out, open.index + open[0].length, head)
-  }
-  if (body !== '') {
-    const open = /<body(?:\s[^>]*)?>/i.exec(out)
-    // Body-less fragments receive the rows at the end, where the HTML parser
-    // has already synthesized a body.
-    out = open === null ? `${out}${body}` : splice(out, open.index + open[0].length, body)
-  }
-  return out
+  if (head !== '') out = insertAfterOpen(out, 'head', head)
+  if (body !== '') out = insertAfterOpen(out, 'body', body)
+  return insertBeforeClose(out, 'body', bodyEnd)
 }

@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>罗盘报告 · 右侧栏面板高保真优化设计</title>
+<style>
+  /* ============ 设计令牌：取自 packages/client/ui-theme design-platform.css（深色） ============ */
+  :root {
+    --bg-canvas: rgb(27, 27, 28);          /* neutral-bluish-900 */
+    --bg-panel: rgb(35, 35, 36);           /* alias-bg-layer-1 侧栏 */
+    --bg-input: rgb(44, 44, 46);           /* alias-bg-layer-2 */
+    --bg-pop: rgb(53, 54, 56);             /* alias-bg-layer-3 */
+    --text-1: rgb(249, 250, 251);          /* alias-label-primary */
+    --text-2: rgb(207, 211, 214);          /* alias-label-secondary */
+    --text-3: rgba(207, 211, 214, .55);    /* 次级再弱一档 */
+    --link: rgb(122, 170, 255);            /* alias-link (deepseek-400) */
+    --accent: rgb(65, 118, 230);           /* deepseek-500 主按钮 */
+    --b1: rgba(255, 255, 255, .06);        /* alias-border-l1 */
+    --b2: rgba(255, 255, 255, .12);        /* alias-border-l2 */
+    --hover: rgba(255, 255, 255, .08);
+    --active: rgba(255, 255, 255, .14);
+    --red: rgb(242, 90, 90);               /* state-error-primary 排名上升 */
+    --green: rgb(34, 197, 94);             /* state-success-primary 排名下降 */
+    --amber: rgb(221, 134, 41);            /* state-warn-label 新进榜 */
+    --mark: rgb(255, 214, 102);            /* 标注黄 */
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background: var(--bg-canvas); }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: var(--text-1); font-size: 13px; line-height: 1.5;
+    padding: 40px 48px 80px;
+    font-variant-numeric: tabular-nums;
+  }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+
+  /* ============ 页面骨架 ============ */
+  .page-head { max-width: 1460px; margin: 0 auto 28px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .page-head h1 { font-size: 22px; font-weight: 600; letter-spacing: .2px; }
+  .page-head h1 span { color: var(--text-3); font-weight: 400; font-size: 14px; margin-left: 10px; }
+  .page-head .meta { color: var(--text-3); font-size: 12px; text-align: right; line-height: 1.8; }
+  .page-head .meta b { color: var(--text-2); font-weight: 500; }
+
+  h2.section { max-width: 1460px; margin: 34px auto 14px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  h2.section::after { content: ""; flex: 1; border-top: .5px solid var(--b2); }
+  h2.section small { color: var(--text-3); font-weight: 400; font-size: 12px; }
+
+  /* ============ 问题清单 ============ */
+  .issues { max-width: 1460px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .issue { background: var(--bg-panel); border: .5px solid var(--b1); border-radius: 12px; padding: 13px 14px 12px; display: grid; grid-template-columns: 26px 1fr; gap: 10px; }
+  .issue .no { width: 22px; height: 22px; border-radius: 50%; background: var(--mark); color: #3a2c00; font-size: 12px; font-weight: 700; display: grid; place-items: center; margin-top: 1px; }
+  .issue h3 { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .issue .now { color: var(--text-3); font-size: 12px; margin-bottom: 5px; }
+  .issue .now::before { content: "现状 · "; color: rgba(242, 90, 90, .85); }
+  .issue .fix { color: var(--text-2); font-size: 12px; }
+  .issue .fix::before { content: "改进 · "; color: var(--green); font-weight: 500; }
+
+  /* ============ 设计图画布 ============ */
+  .frames { max-width: 1460px; margin: 0 auto; display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .frame { flex: 0 0 auto; }
+  .frame > h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .frame > h3 em { font-style: normal; color: var(--text-3); font-weight: 400; font-size: 12px; }
+  .frame > h3 .swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); }
+
+  /* ============ 侧栏面板本体（392px） ============ */
+  .sidebar {
+    width: 392px; border-radius: 14px; overflow: hidden; position: relative;
+    background: var(--bg-panel); border: .5px solid var(--b2);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+    display: flex; flex-direction: column;
+  }
+  .sidebar.tall { height: 760px; }
+  .pad { padding: 12px 12px 0; }
+
+  /* 标注圆点 */
+  .anno { position: relative; }
+  .anno > i {
+    position: absolute; z-index: 30; width: 19px; height: 19px; border-radius: 50%;
+    background: var(--mark); color: #3a2c00; font-size: 11px; font-weight: 700; font-style: normal;
+    display: grid; place-items: center; box-shadow: 0 0 0 2.5px rgba(27, 27, 28, .9), 0 2px 8px rgba(0,0,0,.4);
+  }
+  .anno > i.tl { top: -9px; left: -9px; }
+  .anno > i.tr { top: -9px; right: -9px; }
+  .anno > i.bl { bottom: -9px; left: -9px; }
+
+  /* ---- 头部 ---- */
+  .rp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .rp-head .tt { min-width: 0; }
+  .rp-head h4 { font-size: 15px; line-height: 21px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .rp-head h4 .date { color: var(--text-3); font-size: 12px; font-weight: 400; }
+  .rp-head .sub { color: var(--text-2); font-size: 12px; margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .rp-head .sub .dot { color: var(--text-3); }
+  .fail-pill { color: var(--amber); background: rgba(221, 134, 41, .13); border: .5px solid rgba(221, 134, 41, .35); border-radius: 5px; padding: 0 5px; font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+  .rp-head .time { color: var(--text-3); font-size: 11px; margin-top: 2px; }
+  .btn-primary { background: var(--accent); color: #fff; border-radius: 7px; padding: 6px 12px; font-size: 12px; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 10px rgba(65, 118, 230, .35); }
+  .btn-primary svg { flex: none; }
+
+  /* ---- Tab 行 ---- */
+  .rp-tabs { display: flex; align-items: center; gap: 4px; margin-top: 12px; }
+  .seg { display: flex; background: var(--bg-input); border: .5px solid var(--b1); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg button { padding: 4px 12px; border-radius: 6px; font-size: 12px; color: var(--text-2); }
+  .seg button.on { background: var(--active); color: var(--text-1); font-weight: 500; box-shadow: inset 0 0 0 .5px var(--b2); }
+  .round-hint { margin-left: auto; color: var(--text-3); font-size: 11px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .round-hint b { color: var(--text-2); font-weight: 500; }
+
+  /* ---- 搜索 + 排序 ---- */
+  .rp-tools { display: flex; gap: 8px; margin-top: 10px; }
+  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--bg-input); border: .5px solid var(--b2); border-radius: 8px; padding: 0 9px; height: 30px; }
+  .search svg { flex: none; opacity: .55; }
+  .search input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--text-1); font: inherit; font-size: 12px; height: 100%; }
+  .search input::placeholder { color: var(--text-3); }
+  .search kbd { flex: none; font-family: inherit; font-size: 10px; color: var(--text-3); border: .5px solid var(--b2); border-radius: 4px; padding: 0 4px; }
+  .seg.sm button { padding: 4px 9px; }
+
+  /* ---- 筛选 chips ---- */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; background: rgba(122, 170, 255, .12); border: .5px solid rgba(122, 170, 255, .4); color: var(--link); border-radius: 6px; padding: 2px 4px 2px 8px; font-size: 11px; }
+  .chip b { font-weight: 400; color: var(--text-2); }
+  .chip button { width: 15px; height: 15px; border-radius: 4px; display: grid; place-items: center; color: var(--link); opacity: .8; }
+  .chip button:hover { background: rgba(122, 170, 255, .2); opacity: 1; }
+  .chip.ghost { background: transparent; border-style: dashed; border-color: var(--b2); color: var(--text-3); padding: 2px 8px; cursor: pointer; }
+  .chip.ghost:hover { color: var(--link); border-color: rgba(122, 170, 255, .5); }
+
+  /* ---- 状态行 ---- */
+  .rp-status { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 11px; margin-top: 10px; }
+  .rp-status .bar { flex: 1; height: 3px; border-radius: 2px; background: var(--bg-input); overflow: hidden; }
+  .rp-status .bar i { display: block; height: 100%; width: 31%; border-radius: 2px; background: var(--accent); }
+
+  /* ---- 列表行 ---- */
+  .rows { margin-top: 8px; border-top: .5px solid var(--b1); flex: 1; min-height: 0; overflow: hidden; position: relative; }
+  .row { position: relative; display: grid; gap: 5px; padding: 9px 8px 8px; border-bottom: .5px solid var(--b1); border-left: 2px solid transparent; }
+  .row:hover { background: var(--hover); }
+  .row.picked { background: rgba(221, 134, 41, .07); border-left-color: var(--amber); }
+  .row-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 9px; align-items: center; }
+  .thumb { width: 44px; height: 44px; border-radius: 7px; border: .5px solid var(--b1); position: relative; overflow: hidden; }
+  .thumb::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(0,0,0,.12)); }
+  .t1 { background: linear-gradient(135deg, #8a6f56, #5c4a38); }
+  .t2 { background: linear-gradient(135deg, #cfd3d6, #8f979e); }
+  .t3 { background: linear-gradient(135deg, #7a5c48, #3f3128); }
+  .t4 { background: linear-gradient(135deg, #96524a, #5e2f2b); }
+  .t5 { background: linear-gradient(135deg, #4a6a8a, #2e4257); }
+  .t6 { background: linear-gradient(135deg, #6a8a5c, #3d5238); }
+  .who { min-width: 0; }
+  .who .nm { font-weight: 500; font-size: 13px; line-height: 17px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .who .nm a { color: var(--text-1); text-decoration: none; }
+  .who .nm a:hover { color: var(--link); }
+  .who .cat { color: var(--text-3); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  /* 异动徽章 */
+  .evt { display: inline-flex; align-items: center; gap: 3px; border-radius: 5px; padding: 0 5px; height: 17px; font-size: 10px; font-weight: 600; margin-right: 5px; vertical-align: 1.5px; }
+  .evt.new { color: var(--amber); background: rgba(221, 134, 41, .15); }
+  .evt.u50 { color: rgb(244, 130, 110); background: rgba(242, 90, 90, .10); }
+  .evt.u100 { color: var(--red); background: rgba(242, 90, 90, .16); }
+  .evt.u150 { color: rgb(255, 112, 112); background: rgba(242, 90, 90, .24); }
+  /* 名次块 */
+  .rank { text-align: right; line-height: 1.15; white-space: nowrap; }
+  .rank .now { font-size: 16px; font-weight: 600; }
+  .rank .now small { font-size: 11px; font-weight: 400; color: var(--text-3); margin-right: 1px; }
+  .rank .delta { font-size: 12px; font-weight: 600; margin-left: 4px; }
+  .rank .delta.up { color: var(--red); }
+  .rank .delta.down { color: var(--green); }
+  .rank .delta.flat { color: var(--text-3); font-weight: 400; }
+  .rank .prev { color: var(--text-3); font-size: 10px; margin-top: 2px; }
+  /* 指标组 */
+  .metrics { display: flex; align-items: stretch; gap: 0; margin: 1px 0 0 53px; }
+  .metric { padding: 0 10px; border-left: .5px solid var(--b1); }
+  .metric:first-child { padding-left: 0; border-left: none; }
+  .metric .k { color: var(--text-3); font-size: 10px; line-height: 1.3; }
+  .metric .v { color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 1.35; }
+  /* 行操作 */
+  .row-ops { position: absolute; top: 7px; right: 8px; display: none; gap: 2px; background: var(--bg-pop); border: .5px solid var(--b2); border-radius: 7px; padding: 2px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+  .row:hover .row-ops { display: flex; }
+  .row-ops button { width: 26px; height: 24px; border-radius: 5px; display: grid; place-items: center; color: var(--text-2); }
+  .row-ops button:hover { background: var(--active); color: var(--text-1); }
+  .row-ops button.pk { color: var(--amber); }
+  .row.force-ops .row-ops { display: flex; }
+  .pick-btn { position: absolute; right: 8px; bottom: 8px; font-size: 11px; border-radius: 6px; padding: 2.5px 9px; border: .5px solid var(--b2); color: var(--link); background: var(--bg-panel); }
+  .pick-btn.on { color: var(--amber); border-color: rgba(221, 134, 41, .5); background: rgba(221, 134, 41, .1); }
+
+  /* 骨架 */
+  .sk { display: grid; grid-template-columns: 44px 1fr auto; gap: 9px; padding: 10px 8px; border-bottom: .5px solid var(--b1); align-items: center; }
+  .sk i { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--bg-input) 25%, var(--bg-pop) 50%, var(--bg-input) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  .loading-line { text-align: center; color: var(--text-3); font-size: 11px; padding: 9px 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--b2); border-top-color: var(--accent); animation: rot 1s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  /* ---- 候选浮动条 ---- */
+  .cand-dock-wrap { position: relative; }
+  .cand-dock { margin: 0 10px 10px; border-radius: 10px; background: var(--bg-pop); border: .5px solid var(--b2); box-shadow: 0 -6px 24px rgba(0, 0, 0, .35), 0 8px 24px rgba(0,0,0,.3); padding: 8px 10px; display: flex; align-items: center; gap: 8px; }
+  .cand-dock .star { width: 24px; height: 24px; border-radius: 7px; background: rgba(221, 134, 41, .15); display: grid; place-items: center; flex: none; }
+  .cand-dock .n { font-size: 12px; font-weight: 600; }
+  .cand-dock .n small { display: block; color: var(--text-3); font-size: 10px; font-weight: 400; }
+  .cand-dock .sp { flex: 1; }
+  .cand-dock .btn-primary { padding: 5px 10px; font-size: 11px; }
+  .btn-ghost { border: .5px solid var(--b2); border-radius: 7px; padding: 5px 10px; font-size: 11px; color: var(--text-2); }
+  .btn-ghost:hover { background: var(--hover); }
+  .dock-fade { height: 14px; margin: -14px 10px 0; position: relative; background: linear-gradient(180deg, rgba(35,35,36,0), var(--bg-panel)); pointer-events: none; }
+
+  /* ---- 榜单视图附加 ---- */
+  .change-pill { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; }
+  .change-pill.up { color: var(--red); }
+  .change-pill.down { color: var(--green); }
+  .change-pill.new { color: var(--amber); }
+  .change-pill.flat { color: var(--text-3); font-weight: 400; }
+
+  /* ---- 小状态卡（Frame C） ---- */
+  .mini { width: 300px; background: var(--bg-panel); border: .5px solid var(--b2); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.45); overflow: hidden; }
+  .mini h5 { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 10px 12px 0; }
+  /* 筛选弹层 */
+  .pop { margin: 10px 12px 12px; background: var(--bg-pop); border: .5px solid var(--b2); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.5); padding: 12px; }
+  .pop .fld { margin-bottom: 10px; }
+  .pop .k { color: var(--text-3); font-size: 11px; margin-bottom: 4px; }
+  .pop .opt { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pop .opt span { border: .5px solid var(--b2); border-radius: 6px; padding: 3px 9px; font-size: 11px; color: var(--text-2); cursor: pointer; }
+  .pop .opt span.on { background: rgba(122, 170, 255, .14); border-color: rgba(122, 170, 255, .5); color: var(--link); }
+  .pop .foot { display: flex; justify-content: space-between; margin-top: 12px; }
+  /* 空态 / 失败 */
+  .empty-box { padding: 26px 20px 24px; text-align: center; }
+  .empty-box .glyph { width: 46px; height: 46px; margin: 0 auto 10px; border-radius: 50%; background: var(--bg-input); display: grid; place-items: center; }
+  .empty-box p { color: var(--text-2); font-size: 12px; margin-bottom: 3px; }
+  .empty-box small { color: var(--text-3); font-size: 11px; display: block; margin-bottom: 12px; }
+  .fail-list { margin: 10px 12px 12px; border: .5px solid rgba(221, 134, 41, .3); background: rgba(221, 134, 41, .07); border-radius: 10px; padding: 9px 11px; }
+  .fail-list li { list-style: none; display: flex; gap: 7px; align-items: baseline; font-size: 11px; color: var(--text-2); padding: 3px 0; }
+  .fail-list li::before { content: "⚠"; color: var(--amber); font-size: 10px; }
+  .fail-list li small { color: var(--text-3); margin-left: auto; }
+
+  /* ---- Toast ---- */
+  .toast-demo { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); background: var(--bg-pop); border: .5px solid var(--b2); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); padding: 7px 12px; font-size: 12px; display: flex; gap: 7px; align-items: center; z-index: 40; }
+  .toast-demo .ok { color: var(--green); }
+
+  footer.note { max-width: 1460px; margin: 40px auto 0; color: var(--text-3); font-size: 12px; line-height: 2; border-top: .5px solid var(--b1); padding-top: 16px; }
+  footer.note code { color: var(--text-2); background: var(--bg-input); border-radius: 4px; padding: 1px 5px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>罗盘报告 · 右侧栏面板优化<span>高保真设计稿 v2（在上一版罗盘报告客户端 UI 基础上的 UX 走查）</span></h1>
+  <div class="meta">
+    <b>设计基准</b>：深色主题 · 侧栏宽 392px · 正文字号 13px<br>
+    色值 1:1 取自 <b>design-platform.css</b> 深色令牌 · 黄色圆点 = 改进点编号
+  </div>
+</div>
+
+<h2 class="section">01 · UX 问题清单与改进方案 <small>共 12 项，编号与画面标注一一对应</small></h2>
+<div class="issues">
+  <div class="issue"><span class="no">1</span><div><h3>异动类型无法扫读</h3><p class="now">「新进榜 / 上升 50+ / 100+ / 150+」只靠名次区小字推断，一屏分不清轻重。</p><p class="fix">标题前加彩色异动徽章，按热度分色（amber → 红色渐强），一眼分级。</p></div></div>
+  <div class="issue"><span class="no">2</span><div><h3>名次区三行堆叠</h3><p class="now">#当前、上轮、升降占三行 70px 宽，行高被撑到 84px+。</p><p class="fix">「#12 ↑162」单行强读数，上轮名次收成 10px 小字，行高降 ~14px。</p></div></div>
+  <div class="issue"><span class="no">3</span><div><h3>筛选 label 吃行高</h3><p class="now">「搜索商品」「排序」label 叠在控件上方，每个控件多花 16px。</p><p class="fix">搜索框改图标 + 占位文案（带 / 快捷键）；排序改 segmented，与搜索同行。</p></div></div>
+  <div class="issue"><span class="no">4</span><div><h3>生效筛选不可见</h3><p class="now">条件收进「更多筛选 (2)」，折叠后看不到到底筛了什么。</p><p class="fix">生效条件以 chips 平铺，可单独 ✕ 移除；「+ 筛选」按钮原位唤起弹层。</p></div></div>
+  <div class="issue"><span class="no">5</span><div><h3>候选清单埋在底部</h3><p class="now">候选是核心产出，却藏在分页器下方的折叠 details 里，且只能逐个追问。</p><p class="fix">列表底部浮动候选条：数量常显 + 一键「追问 N 件候选」+ 管理入口。</p></div></div>
+  <div class="issue"><span class="no">6</span><div><h3>行尾三个文字按钮</h3><p class="now">加入候选 / 追问 / 复制链接并排，窄栏换行，每行视觉噪音大。</p><p class="fix">常显只留「+ 候选」；追问 / 复制 / 打开收进 hover 浮出的图标工具条。</p></div></div>
+  <div class="issue"><span class="no">7</span><div><h3>榜单轮次无标识</h3><p class="now">榜单快照默认取最新轮次，但看的是哪一轮只能打开筛选才知道。</p><p class="fix">tab 行右侧常驻「轮次 09-26 08:00」，切换轮次后即时更新。</p></div></div>
+  <div class="issue"><span class="no">8</span><div><h3>指标一长串难读</h3><p class="now">「支付金额区间 X · 点击 N · 商品卡订单 N」混在一行小字里。</p><p class="fix">拆成指标单元格：10px 微标签 + 12px 等宽数值，竖向发丝线分隔。</p></div></div>
+  <div class="issue"><span class="no">9</span><div><h3>「失败 N 类」无告警</h3><p class="now">采集失败和普通统计一样是灰字，失败的是哪些类目无处可查。</p><p class="fix">失败数 &gt; 0 时变 amber 告警胶囊，点击展开失败类目与原因清单。</p></div></div>
+  <div class="issue"><span class="no">10</span><div><h3>加载只有一行灰字</h3><p class="now">「正在读取报告…」纯文字等待，感知慢；空态也无下一步引导。</p><p class="fix">骨架行（缩略图 + 文本条）shimmer 加载；空态配「重置筛选」引导按钮。</p></div></div>
+  <div class="issue"><span class="no">11</span><div><h3>虚拟滚动却要点分页</h3><p class="now">列表已虚拟化，仍要点「下一页」才加载，交互模型互相打架。</p><p class="fix">滚到底自动加载下一页，状态行改「已加载 40/128」+ 细进度条。</p></div></div>
+  <div class="issue"><span class="no">12</span><div><h3>已选候选无锚点</h3><p class="now">加了候选后只有按钮文字从「加入」变「移出」，滚动后找不到选过谁。</p><p class="fix">整行 amber 淡色底 + 左侧 2px 色条，按钮变「✓ 候选」，滚动中可定位。</p></div></div>
+</div>
+
+<h2 class="section">02 · Frame A — 异动明细（默认态，含候选浮动条） <small>改进点 1 2 3 4 5 6 8 10 11 12</small></h2>
+<div class="frames">
+  <div class="frame">
+    <h3><span class="swatch"></span>A · 异动明细<em>排序：升幅优先 · 已选 3 件候选</em></h3>
+    <div class="sidebar tall">
+      <div class="pad">
+        <!-- 头部 -->
+        <div class="rp-head">
+          <div class="tt">
+            <h4>女鞋-休闲鞋 <span class="date">2026-09-26</span></h4>
+            <div class="sub anno"><i class="tl">9</i>
+              <span>异动 <b>128</b> 条</span><span class="dot">·</span><span>采集 24 类</span><span class="dot">·</span>
+              <button class="fail-pill">⚠ 失败 2 类</button>
+            </div>
+            <div class="time">08:15 执行完成 · 包含此前轮次积压</div>
+          </div>
+          <button class="btn-primary anno"><i class="tr">14</i>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 3.5A1.5 1.5 0 013.5 2h9A1.5 1.5 0 0114 3.5v6a1.5 1.5 0 01-1.5 1.5H8l-3.2 2.6c-.4.3-1-.0 3-1-.3V11H3.5A1.5 1.5 0 012 9.5v-6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+            追问报告
+          </button>
+        </div>
+
+        <!-- Tab + 轮次 -->
+        <div class="rp-tabs">
+          <div class="seg">
+            <button class="on">异动明细</button>
+            <button>榜单快照</button>
+          </div>
+        </div>
+
+        <!-- 搜索 + 排序 -->
+        <div class="rp-tools anno"><i class="tl">3</i>
+          <div class="search">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            <input placeholder="搜索商品标题 / ID" value="德训鞋">
+            <kbd>/</kbd>
+          </div>
+          <div class="seg sm">
+            <button class="on">升幅</button>
+            <button>名次</button>
+          </div>
+        </div>
+
+        <!-- 筛选 chips -->
+        <div class="chips anno"><i class="tl">4</i>
+          <span class="chip"><b>轮次</b> 09-26 08:00 <button>✕</button></span>
+          <span class="chip"><b>类目</b> 女鞋 ✕</span>
+          <button class="chip ghost">+ 筛选</button>
+        </div>
+
+        <!-- 状态行 -->
+        <div class="rp-status anno"><i class="tl">11</i>
+          <span>已加载 <b style="color:var(--text-2)">40</b>/128</span>
+          <span class="bar"><i></i></span>
+        </div>
+      </div>
+
+      <!-- 列表 -->
+      <div class="rows">
+        <!-- 行 1：新进榜 + 已选 -->
+        <div class="row picked anno"><i class="bl" style="left:-4px">12</i>
+          <div class="row-top">
+            <span class="thumb t1"></span>
+            <div class="who">
+              <div class="nm"><span class="evt new">新进榜</span><a href="#">复古厚底德训鞋女 2026 秋季新款百搭休闲运动鞋</a></div>
+              <div class="cat">女鞋/休闲鞋 · 百丽官方旗舰店 · 女鞋-休闲鞋榜</div>
+            </div>
+            <div class="rank">
+              <div><span class="now"><small>#</small>47</span><span class="delta up">NEW</span></div>
+              <div class="prev">上轮 未入榜</div>
+            </div>
+          </div>
+          <div class="metrics anno"><i class="tl" style="left:-6px">8</i>
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">5万~10万</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">3.2万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">486</div></div>
+          </div>
+          <button class="pick-btn on">✓ 候选</button>
+        </div>
+
+        <!-- 行 2：上升150+（hover 工具条强制展示） -->
+        <div class="row force-ops anno"><i class="tr">6</i>
+          <div class="row-ops">
+            <button title="追问"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 3.5A1.5 1.5 0 013.5 2h9A1.5 1.5 0 0114 3.5v6a1.5 1.5 0 01-1.5 1.5H8l-3.2 2.6c-.4.3-1-.03-1-.3V11H3.5A1.5 1.5 0 012 9.5v-6z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></button>
+            <button title="复制链接"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M6.5 9.5a3 3 0 004.2 0l2-2a3 3 0 10-4.2-4.2l-1 1M9.5 6.5a3 3 0 00-4.2 0l-2 2a3 3 0 104.2 4.2l1-1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+            <button title="打开商品"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M6 3H3.5A1.5 1.5 0 002 4.5v8A1.5 1.5 0 003.5 14h8a1.5 1.5 0 001.5-1.5V10M9.5 2H14v4.5M13.5 2.5L8 8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+            <button class="pk" title="加入候选"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 2l1.8 3.7 4.2.6-3 3 .7 4.2L8 11.6 4.3 13.5 5 9.3 2 6.3l4.2-.6L8 2z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>
+          </div>
+          <div class="row-top">
+            <span class="thumb t2"></span>
+            <div class="who">
+              <div class="nm"><span class="evt u150 anno"><i class="tl" style="top:-11px;left:-14px">1</i>上升 150+</span><a href="#">厚底增高小白鞋女真皮系带休闲板鞋</a></div>
+              <div class="cat">女鞋/休闲鞋 · 他她旗舰店 · 女鞋-休闲鞋榜</div>
+            </div>
+            <div class="rank anno"><i class="tr" style="top:-12px">2</i>
+              <div><span class="now"><small>#</small>12</span><span class="delta up">↑162</span></div>
+              <div class="prev">上轮 #174</div>
+            </div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">10万~50万</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">8.7万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">1,203</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+
+        <!-- 行 3：上升100+ -->
+        <div class="row">
+          <div class="row-top">
+            <span class="thumb t3"></span>
+            <div class="who">
+              <div class="nm"><span class="evt u100">上升 100+</span><a href="#">英伦风乐福鞋女一脚蹬粗跟单鞋通勤百搭</a></div>
+              <div class="cat">女鞋/单鞋 · 星期六官方店 · 女鞋-单鞋榜</div>
+            </div>
+            <div class="rank">
+              <div><span class="now"><small>#</small>28</span><span class="delta up">↑118</span></div>
+              <div class="prev">上轮 #146</div>
+            </div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">5万~10万</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">5.1万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">692</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+
+        <!-- 行 4：上升50+ -->
+        <div class="row">
+          <div class="row-top">
+            <span class="thumb t4"></span>
+            <div class="who">
+              <div class="nm"><span class="evt u50">上升 50+</span><a href="#">复古玛丽珍鞋女粗跟圆头浅口单鞋</a></div>
+              <div class="cat">女鞋/单鞋 · 达芙妮旗舰店 · 女鞋-单鞋榜</div>
+            </div>
+            <div class="rank">
+              <div><span class="now"><small>#</small>36</span><span class="delta up">↑57</span></div>
+              <div class="prev">上轮 #93</div>
+            </div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">1万~5万</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">2.4万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">318</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+
+        <!-- 骨架行 -->
+        <div class="sk anno"><i class="tl" style="left:-4px">10</i>
+          <i style="width:44px;height:44px"></i>
+          <span><i style="width:82%;height:11px;margin-bottom:6px"></i><i style="width:55%;height:9px"></i></span>
+          <i style="width:44px;height:20px"></i>
+        </div>
+        <div class="loading-line"><span class="spin"></span>滚动加载更多…</div>
+      </div>
+
+      <!-- Toast 示例 -->
+      <div class="toast-demo"><span class="ok">✓</span>已加入本报告候选</div>
+
+      <!-- 候选浮动条 -->
+      <div class="cand-dock-wrap">
+        <div class="dock-fade"></div>
+        <div class="cand-dock anno"><i class="tr">5</i>
+          <span class="star"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 2l1.8 3.7 4.2.6-3 3 .7 4.2L8 11.6 4.3 13.5 5 9.3 2 6.3l4.2-.6L8 2z" fill="rgb(221,134,41)"/></svg></span>
+          <span class="n">3 件候选<small>已随本报告保存</small></span>
+          <span class="sp"></span>
+          <button class="btn-ghost">管理</button>
+          <button class="btn-primary">追问 3 件候选</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Frame B ============ -->
+  <div class="frame">
+    <h3><span class="swatch" style="background:var(--green)"></span>B · 榜单快照<em>轮次常显 · 四种名次变化态</em></h3>
+    <div class="sidebar" style="height:560px">
+      <div class="pad">
+        <div class="rp-head">
+          <div class="tt">
+            <h4>女鞋-休闲鞋 <span class="date">2026-09-26</span></h4>
+            <div class="sub"><span>异动 128 条</span><span class="dot">·</span><span>采集 24 类</span><span class="dot">·</span><button class="fail-pill">⚠ 失败 2 类</button></div>
+            <div class="time">08:15 执行完成</div>
+          </div>
+          <button class="btn-primary">追问报告</button>
+        </div>
+        <div class="rp-tabs anno"><i class="tl">7</i>
+          <div class="seg">
+            <button>异动明细</button>
+            <button class="on">榜单快照</button>
+          </div>
+          <span class="round-hint">轮次 <b>09-26 08:00</b></span>
+        </div>
+        <div class="rp-tools">
+          <div class="search">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            <input placeholder="搜索商品标题 / ID">
+          </div>
+        </div>
+        <div class="rp-status"><span>共 <b style="color:var(--text-2)">200</b> 条 · 已加载 40</span><span class="bar"><i style="width:20%"></i></span></div>
+      </div>
+      <div class="rows">
+        <div class="row">
+          <div class="row-top">
+            <span class="thumb t5"></span>
+            <div class="who">
+              <div class="nm"><a href="#">云朵厚底老爹鞋女增高轻便跑步运动鞋</a></div>
+              <div class="cat">女鞋/休闲鞋 · 斯凯奇官方店 · 女鞋-休闲鞋榜</div>
+            </div>
+            <div class="rank"><div><span class="now"><small>#</small>1</span><span class="change-pill up">↑2</span></div><div class="prev">上轮 #3</div></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">100万+</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">12.4万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">1,842</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <div class="row picked">
+          <div class="row-top">
+            <span class="thumb t1"></span>
+            <div class="who">
+              <div class="nm"><a href="#">复古厚底德训鞋女 2026 秋季新款百搭休闲运动鞋</a></div>
+              <div class="cat">女鞋/休闲鞋 · 百丽官方旗舰店 · 女鞋-休闲鞋榜</div>
+            </div>
+            <div class="rank"><div><span class="now"><small>#</small>2</span><span class="change-pill new">NEW</span></div><div class="prev">上轮 未入榜</div></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">50万~100万</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">9.8万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">1,530</div></div>
+          </div>
+          <button class="pick-btn on">✓ 候选</button>
+        </div>
+        <div class="row">
+          <div class="row-top">
+            <span class="thumb t6"></span>
+            <div class="who">
+              <div class="nm"><a href="#">轻便透气网面跑鞋女软底减震运动鞋</a></div>
+              <div class="cat">女鞋/运动鞋 · 安踏官方店 · 女鞋-运动鞋榜</div>
+            </div>
+            <div class="rank"><div><span class="now"><small>#</small>3</span><span class="change-pill down">↓1</span></div><div class="prev">上轮 #2</div></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">50万~100万</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">8.2万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">1,105</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <div class="row">
+          <div class="row-top">
+            <span class="thumb t2"></span>
+            <div class="who">
+              <div class="nm"><a href="#">法式尖头高跟鞋女细跟浅口通勤单鞋</a></div>
+              <div class="cat">女鞋/单鞋 · 千百度旗舰店 · 女鞋-单鞋榜</div>
+            </div>
+            <div class="rank"><div><span class="now"><small>#</small>4</span><span class="change-pill flat">—</span></div><div class="prev">上轮 #4</div></div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="k">支付金额区间</div><div class="v">10万~50万</div></div>
+            <div class="metric"><div class="k">点击</div><div class="v">6.6万</div></div>
+            <div class="metric"><div class="k">商品卡订单</div><div class="v">874</div></div>
+          </div>
+          <button class="pick-btn">+ 候选</button>
+        </div>
+        <div class="loading-line"><span class="spin"></span>滚动加载更多…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Frame C ============ -->
+  <div class="frame" style="display:grid;gap:26px">
+    <div>
+      <h3><span class="swatch" style="background:var(--link)"></span>C1 · 筛选弹层<em>改进点 4</em></h3>
+      <div class="mini">
+        <h5>「+ 筛选」唤起 · 不展开整页 details</h5>
+        <div class="pop">
+          <div class="fld"><div class="k">采集轮次</div><div class="opt"><span class="on">09-26 08:00</span><span>09-26 00:00</span><span>09-25 16:00</span><span>全部</span></div></div>
+          <div class="fld"><div class="k">异动类型</div><div class="opt"><span>新进榜</span><span class="on">上升 50+</span><span>上升 100+</span><span>上升 150+</span></div></div>
+          <div class="fld"><div class="k">类目</div><div class="opt"><span class="on">女鞋</span><span>女鞋/休闲鞋</span><span>女鞋/单鞋</span></div></div>
+          <div class="foot"><button class="btn-ghost">重置</button><button class="btn-primary">完成</button></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h3><span class="swatch" style="background:var(--amber)"></span>C2 · 空态 + 失败类清单<em>改进点 9 10</em></h3>
+      <div class="mini">
+        <div class="empty-box">
+          <div class="glyph"><svg width="20" height="20" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="rgb(207,211,214)" stroke-width="1.2"/><path d="M10.5 10.5L14 14" stroke="rgb(207,211,214)" stroke-width="1.2" stroke-linecap="round"/><path d="M5 7h4" stroke="rgb(207,211,214)" stroke-width="1.2" stroke-linecap="round"/></svg></div>
+          <p>没有匹配的商品</p>
+          <small>当前筛选条件下无结果，试试放宽条件</small>
+          <button class="btn-ghost" style="color:var(--link);border-color:rgba(122,170,255,.4)">重置筛选</button>
+        </div>
+        <div class="fail-list">
+          <li>女鞋/靴子 <small>接口超时</small></li>
+          <li>女鞋/凉鞋 <small>登录态失效</small></li>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="note">
+  <b>交付说明</b><br>
+  · 颜色全部映射深色令牌：面板 <code>--dsw-alias-bg-layer-1 #232324</code>、输入 <code>#2C2C2E</code>、弹层 <code>#353638</code>、主文案 <code>#F9FAFB</code>、次级 <code>#CFD3D6</code>、链接 <code>--dsw-alias-link #7AAAFF</code>、上升 <code>#F25A5A</code>、下降 <code>#22C55E</code>、新进榜/告警 <code>#DD8629</code>。边框一律 0.5px 发丝线（符合 elevation-styles 契约）。<br>
+  · 编号 14（头部「追问报告」升为主按钮）标注在 Frame A 右上角；编号 13 预留：如需密度切换（紧凑/宽松行高）可作为后续增量。<br>
+  · 行为变更仅两处需要后端/数据配合：① 滚动自动加载（复用现有 cursor 分页接口，前端连续消费即可）；② 失败类目清单需要 meta 接口返回失败类目数组（当前只有 failedCount 计数）。其余均为纯前端重排。
+</footer>
+
+</body>
+</html>

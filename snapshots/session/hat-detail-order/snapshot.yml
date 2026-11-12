@@ -1,0 +1,15 @@
+version: 1
+scenario: hat-detail-order
+profile: headless
+composition: product-template-range
+recording: authored
+header:
+  class: hat-detail-order
+  pin: true
+replay:
+  override: true
+environment:
+  ARK_API_KEY: snapshot-ark-key
+  TOOLBOX_TOKEN: snapshot-toolbox-key
+workspace:
+  final: true

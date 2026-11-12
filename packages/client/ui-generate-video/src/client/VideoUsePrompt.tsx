@@ -1,0 +1,17 @@
+/** Video reverse-prompt handoff into the editable composer. */
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+
+/** Focus operation shared with the video composer registration. */
+export interface VideoUsePromptInjected {
+  activate: () => void
+}
+
+/** Props of the existing video-prompt action slot. */
+export type VideoUsePromptProps = PropsRuntime<'tool.call.videoPrompt.actions'>
+  & InjectFace<VideoUsePromptInjected> & PropsLocale<'generateVideo'>
+
+/** Stage a reusable prompt for review; clicking never submits a paid generation. */
+export function VideoUsePrompt({ prompt, inputActions, activate, t }: VideoUsePromptProps) {
+  return <Button size="sm" variant="outline" onClick={() => { inputActions.setDraft(prompt); activate() }}>{t('handoff')}</Button>
+}

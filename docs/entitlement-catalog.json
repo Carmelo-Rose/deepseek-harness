@@ -29,6 +29,7 @@
       "axisNameZh": "高清尺寸",
       "valueKind": "string",
       "values": [
+        "1K",
         "2K",
         "4K"
       ]
@@ -45,8 +46,13 @@
       "axisNameZh": "可用模型",
       "valueKind": "string",
       "values": [
+        "gpt-image-2",
         "gpt-image-2.5",
-        "gpt-image-2.5-sunburst"
+        "gpt-image-2.5-sunburst",
+        "gpt-image-2.6",
+        "gpt-image-2.6-flare",
+        "gpt-image-2.6-sunburst",
+        "nano-banana-2.1"
       ]
     },
     {
@@ -62,9 +68,12 @@
       "valueKind": "string",
       "values": [
         "gpt-image-2",
+        "gpt-image-2.5",
+        "gpt-image-2.6",
         "nano-banana-fast",
         "nano-banana-2-lite",
-        "nano-banana-2"
+        "nano-banana-2",
+        "nano-banana-2.1"
       ]
     },
     {

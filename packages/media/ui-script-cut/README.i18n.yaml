@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/media/ui-script-cut/README.md
+/:
+  en: 5964598f902e1402
+  zh: aaa71c941d10b379
+/deepseek-ai-dsh-ui-script-cut:
+  en: 1e1c7bb1feb2bae3
+  zh: 9a1e40c3285ac7d4
+/deepseek-ai-dsh-ui-script-cut/summary:
+  en: 0e5dc670ab705e22
+  zh: 924d750609fffb6e
+/deepseek-ai-dsh-ui-script-cut/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 127f33373f068b51
+/deepseek-ai-dsh-ui-script-cut/use-this-package:
+  en: 0d20aa13aa732427
+  zh: 4308ea5e01e2662a
+/deepseek-ai-dsh-ui-script-cut/understand-the-implementation:
+  en: 7f4a5491e65663b0
+  zh: 81fd46906e9fea69
+/deepseek-ai-dsh-ui-script-cut/further-exploration:
+  en: 12938663d6f5399a
+  zh: 5ca5023b8cce5549
+/deepseek-ai-dsh-ui-script-cut/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context:
+  en: 0b3cea80a1e28103
+  zh: c1eb7eaebaee9e35
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/what-the-model-sees:
+  en: a05bc9efc40b0830
+  zh: 09d497f2b3eca5c4
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/what-the-model-sees/english-modification-message:
+  en: cb0de0daf4bd0323
+  zh: d0dbb5099a9e846a
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/what-the-model-sees/chinese-modification-message:
+  en: 3267e55097e983cd
+  zh: bf665ce0e4eed033
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/token-effect:
+  en: d4c8c5c35e538c27
+  zh: 7a8d735db64c406a
+/deepseek-ai-dsh-ui-script-cut/model-experience/request-and-result-context/kv-cache-effect:
+  en: 235f5f74648627e1
+  zh: ac1a3783c2887a4b
+/deepseek-ai-dsh-ui-script-cut/known-limitations-and-deferred-work:
+  en: e72e820a76c90217
+  zh: c9b2e739132b5b2f
+/deepseek-ai-dsh-ui-script-cut/known-limitations-and-deferred-work/dev-note:
+  en: b836f01bd0bceb4a
+  zh: 7aeea62eda52b83b

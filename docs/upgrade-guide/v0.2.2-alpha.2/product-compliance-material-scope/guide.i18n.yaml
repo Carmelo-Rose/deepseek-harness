@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-alpha.2/product-compliance-material-scope/guide.md
+/:
+  en: ea8153780b53340d
+  zh: 877dc1bab3a85b4e
+/product-compliance-material-scope-and-reference-units:
+  en: d49a3d300acd04ae
+  zh: 25e03f36edc23cfa
+/product-compliance-material-scope-and-reference-units/change:
+  en: bc95404533865c17
+  zh: b30b82057c9bb9e9
+/product-compliance-material-scope-and-reference-units/migration:
+  en: 3e93e4baa3fdecd3
+  zh: 6deaa79c03bec075

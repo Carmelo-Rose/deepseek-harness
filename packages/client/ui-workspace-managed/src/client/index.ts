@@ -4,7 +4,7 @@ import type { IWorkspaces } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { ManagedWorkspaceFlow } from './ManagedWorkspaceFlow.tsx'
-import { en, zh, type ManagedWorkspaceKey } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt, type ManagedWorkspaceKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { managedWorkspace: ManagedWorkspaceKey }
@@ -16,7 +16,9 @@ export const inject = ['slots', 'workspaces', 'uiWorkspace', 'locale']
 export function apply(ctx: Context): void {
   const workspaces = ctx.get('workspaces') as IWorkspaces
   const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspace
-  ctx.effect(() => ctx.locale.register('managedWorkspace', { zh, en }), 'ui-workspace-managed: dictionaries')
+  ctx.effect(() => ctx.locale.register('managedWorkspace', {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-workspace-managed: dictionaries')
   const injected = () => ({ workspaces, uiWorkspace })
   ctx.slots.inject('conversation.hero.workspace.directoryFlow', () =>
     ctx.slots.inject('sidebar.workspaces.directoryFlow', function* () {

@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import { LuopanListRow } from './LuopanListRow.tsx'
-import { en, NS, zh } from './locales.ts'
+import { en, NS, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 
 export type { LuopanKey } from './locales.ts'
 
@@ -20,7 +20,9 @@ export const inject = ['slots', 'locale']
  * @param ctx - browser client context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-tool-luopan: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-tool-luopan: dictionaries')
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register(
     { name: 'tool.call.toolview', key: 'luopan_events', locale: NS },
     LuopanListRow,

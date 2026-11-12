@@ -1,29 +1,34 @@
 /**
- * InputHub: the SessionInputResolver implementation (`ctx.conversation.input`) — one
- * SessionInputShell per session, created inside the uiSession provide
- * materialization (the 'input' standard-kit entry IS the
- * creation trigger) and torn down by the scope disposer (instance-and-scope
- * share one lifecycle). The hub registers the scoped input-mutation
- * listeners on each Session context and owns the default-sink choreography: every session is a
- * real host entity, so the sink is one unconditional prompt path.
+ * Session-bound input registry and default-send routing for Conversation.
+ * Each retained Session binding owns one shell, its input listeners, and its
+ * catalog subscription. Saved drafts enter the model before the first lookup
+ * returns; Session-scope disposal releases the shell and its resources.
  */
+import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
+import type { PlanProjection } from '@deepseek-ai/dsh-plan-mode/types'
+import type { GoalProjection } from '@deepseek-ai/dsh-goal/types'
 import type { Context } from '@deepseek-ai/cordis'
 import type {
   ISessions, SessionBinding, SessionFace,
 } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
+import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
-  DraftAttachmentId, DraftAttachmentSerializationResult, InputTriggerController,
+  DraftAttachmentId, DraftAttachmentSerializationResult, DraftInitializationOptions, DraftInitializationResult, InputTriggerController,
   SessionInputResolver, SessionInput, SubmitOutcome,
 } from '../contract/input.ts'
 import type { ComposerKeyboard } from '../contract/draft-editor.ts'
+import type { ComposerBlocks } from '../contract/composer-blocks.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 import type { PopupDismissFace, SinkProjection } from './facade.ts'
 import type { ComposerSubmitRequest } from './submit-interceptors.ts'
 import { SessionInputShell } from './facade.ts'
+import { reportMessageSubmission } from './submission-analytics.ts'
+import { readConversationDraft } from '../stores.ts'
+import type { ComposerToolFocus } from '../contract/composer-tools.ts'
 
 /** Structural command face for per-session popup resolution. */
 interface CommandFace {
@@ -38,12 +43,16 @@ interface InputTriggerServiceFace {
 
 /** Attachment-send face resolved lazily to keep hub/service construction acyclic. */
 interface ConversationAttachmentFace {
+  readonly toolFocus: ComposerToolFocus
+  readonly blocks: ComposerBlocks
   sendSession(
     session: SessionFace,
     text: string,
     attachmentIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal?: AbortSignal,
+    promptToolFeature?: string,
+    accept?: () => void,
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
@@ -78,11 +87,17 @@ export class InputHub implements SessionInputResolver {
     return this.shellFor(binding)
   }
 
+  requestDraftInitialization(binding: SessionBinding, options: DraftInitializationOptions): DraftInitializationResult {
+    if (this.sessions().binding(binding.sessionId) !== binding) {
+      throw new Error('conversation.input.requestDraftInitialization requires a retained Session binding')
+    }
+    return this.shellFor(binding).requestDraftInitialization(options)
+  }
+
   /**
-   * Resident shell for one session binding — the provide-channel entry
-   * (called during scope materialization, BEFORE the scope record is
-   * queryable, hence binding-fed and hence the thunked slash/popup deps).
-   * Wires the scoped event listeners + teardown into the session scope.
+   * Resolve the resident shell for an already-retained, addressable Session binding.
+   * Draft import completes before return. The Session scope owns input listeners,
+   * the inject-managed catalog subscription, and shell teardown.
    * @param binding - session assembly handle.
    * @returns the shell.
    */
@@ -92,11 +107,46 @@ export class InputHub implements SessionInputResolver {
     const { session, ctx: actx } = binding
     const shell = new SessionInputShell({
       actx,
+      promptToolFeature: () => this.conversation().toolFocus.promptToolFeatureFor(binding.sessionId),
+      composerFocus: () => {
+        const focus = this.conversation().toolFocus
+        return {
+          id: focus.storeFor(binding.sessionId).getSnapshot(),
+          direct: focus.submitInterceptorRequiredFor(binding.sessionId).getSnapshot(),
+        }
+      },
+      submissionState: () => {
+        const state = session.getSnapshot()
+        const model = session.projections.faceOf('modelSelection').getSnapshot() as ModelSelectionProjection | undefined
+        const plan = session.projections.faceOf('plan').getSnapshot() as PlanProjection | undefined
+        const goal = session.projections.faceOf('goal').getSnapshot() as GoalProjection | null | undefined
+        const agentPreset = session.projections.faceOf('agentPreset').getSnapshot()
+        const selection = model?.next ?? model?.lastUsed
+        return Object.freeze({
+          ...state.blank ? {} : { sessionId: state.sessionId },
+          ...selection == null ? {} : { model: Object.freeze({
+            provider: selection.provider, name: selection.model,
+            ...selection.reasoningEffort === undefined ? {} : { effort: selection.reasoningEffort },
+          }) },
+          runMode: plan?.active ? 'plan' : goal?.goal.phase === 'active' ? 'goal' : 'default',
+          running: state.running,
+          newSession: state.blank,
+          ...typeof agentPreset === 'string' ? { agentPreset } : {},
+        })
+      },
+      messageSubmitted: (submission) => { reportMessageSubmission(this.rootCtx, submission) },
       inputTriggers: () => this.controller(actx),
       popup: () => this.popup(actx),
       inbox: session.projections.faceOf('inbox') as ObservableSnapshot<InboxState | undefined>,
-      defaultSink: (text, attachmentIds, mode, signal, projection) =>
-        this.sink(binding.sessionId, session, text, attachmentIds, mode, signal, projection),
+      defaultSink: (text, attachmentIds, mode, signal, projection, accept) =>
+        this.sink(binding.sessionId, session, text, attachmentIds, mode, signal, projection, accept),
+      quoteRemoveLabel: () => this.t('quote.remove'),
+      quoteInsertionAllowed: () => {
+        const state = session.getSnapshot()
+        return !state.removed && (state.subagent === null
+          || state.subagent.address.mode === 'continuable')
+          && this.conversation().blocks.storeFor(session.sessionId).getSnapshot() === undefined
+      },
       steerQueue: () => { void this.steerQueue(session, shell) },
       commandAttachments: {
         serialize: async (ids) => {
@@ -138,6 +188,13 @@ export class InputHub implements SessionInputResolver {
         for (const attachmentId of drafts) conversation?.releaseDraftAttachment(attachmentId)
       }
     }, 'conversation.input: session shell')
+    actx.inject(['inputTriggers'], (scope) => {
+      scope.effect(() => {
+        shell.refreshLexiconSubscription()
+        return () => { shell.refreshLexiconSubscription() }
+      }, 'conversation.input: reference catalogs')
+    })
+    shell.setDraft(readConversationDraft(binding.sessionId))
     return shell
   }
 
@@ -162,6 +219,29 @@ export class InputHub implements SessionInputResolver {
    */
   keyboard(id: SessionId): ComposerKeyboard {
     return this.shell(id)
+  }
+
+  /**
+   * Submit empty input to retry a failed generation through the ordinary composer. Stale
+   * failures, active work, and drafts keep their current input unchanged.
+   * @param id - retained ordinary Session identity.
+   * @param failureSeq - failed turn/end sequence the displayed button addresses.
+   */
+  retry(id: SessionId, failureSeq: SessionSeq): void {
+    const binding = this.sessions().binding(id)
+    if (binding === undefined
+      || binding.session.projections.faceOf('conversationContinuation').getSnapshot() !== failureSeq) return
+    const session = binding.session.getSnapshot()
+    const shell = this.shellFor(binding)
+    const input = shell.snapshot
+    const inbox = binding.session.projections.faceOf('inbox').getSnapshot() as InboxState | undefined
+    if (session.running || session.removed || session.openState !== 'open' || session.subagent !== null
+      || session.pendingSubmissions.length > 0 || input.phase !== 'plain'
+      || input.draft.trim() !== '' || input.attachmentIds.length > 0
+      || (inbox?.['next-turn'].length ?? 0) > 0
+      || inbox?.['next-step'].some(message => message.source.kind === 'user')
+      || this.conversation().blocks.storeFor(id).getSnapshot() !== undefined) return
+    shell.submit('queue', 'click', true)
   }
 
   /**
@@ -195,10 +275,10 @@ export class InputHub implements SessionInputResolver {
   }
 
   /**
-   * Default sink: optimistic clear + prompt. The session is always a real
-   * host entity (materialized when its workspace was picked), so there is
-   * exactly one path; a failed first prompt is an ordinary prompt failure
-   * (banner via promptError, draft restored only while untouched).
+   * Default sink: prompt while the composer holds the sent draft. The session
+   * is always a real host entity (materialized when its workspace was picked),
+   * so there is exactly one path; a refused or failed prompt is an ordinary
+   * prompt failure (banner via promptError, draft kept in the composer).
    */
   private async sink(
     sessionId: SessionId,
@@ -207,25 +287,32 @@ export class InputHub implements SessionInputResolver {
     attachmentIds: readonly DraftAttachmentId[],
     mode: InputSubmitMode,
     signal: AbortSignal,
-    projection?: SinkProjection,
+    projection: SinkProjection | undefined,
+    accept: () => void,
   ): Promise<SubmitOutcome> {
-    if (text === '' && attachmentIds.length === 0) return { kind: 'success' }
-    const intercepted = await this.conversation().dispatchSubmitInterceptors({
+    if (text === '' && attachmentIds.length === 0) {
+      return session.prompt([], mode, signal).then(result => result.ok ? { kind: 'success' } : { kind: 'error' })
+    }
+    const conversation = this.conversation()
+    const promptToolFeature = projection?.promptToolFeature
+    const intercepted = await conversation.dispatchSubmitInterceptors({
       sessionId,
       text,
-      // An attachment-only send carries no projection: its draft is the empty
-      // string and it has no chips, so the fallback is the honest answer.
       draftText: projection?.draftText ?? text,
       references: projection?.references ?? [],
       attachmentIds,
       mode,
       signal,
+      ...(projection?.composerFocus === undefined ? {} : { composerFocus: projection.composerFocus }),
     })
     if (intercepted !== null) {
       if (intercepted.kind === 'success') session.engage()
       return intercepted
     }
-    return this.conversation().sendSession(session, text, attachmentIds, mode, signal)
+    if (projection?.composerFocus?.direct === true) {
+      return { kind: 'error', text: this.t('error.composerToolChanged') }
+    }
+    return conversation.sendSession(session, text, attachmentIds, mode, signal, promptToolFeature, accept)
   }
 
   /**

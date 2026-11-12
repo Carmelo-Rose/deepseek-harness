@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-04-composer-plus-menu-and-tool-picker.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-04-composer-plus-menu-and-tool-picker.md
-2026-09-04-composer-plus-menu-and-tool-picker.md: d346dc3a0e6036f28ca46c38faa92ff152cf7403
-2026-09-04-composer-plus-menu-and-tool-picker.zh.md: 341cb5f9585bddd97a52e2f335451b66be6ad3bf
+/agent-note-composer-plus-menu-owns-attachment-intake-tool-entries-can-open-it:
+  en: 814062673b6e5a17
+  zh: 306d25a3a6f97398
+/agent-note-composer-plus-menu-owns-attachment-intake-tool-entries-can-open-it/problem:
+  en: fe6f1989cea52c8a
+  zh: fa3f65580cad542d
+/agent-note-composer-plus-menu-owns-attachment-intake-tool-entries-can-open-it/decision:
+  en: 8514e166f11313eb
+  zh: a74ac46b65b56156
+/agent-note-composer-plus-menu-owns-attachment-intake-tool-entries-can-open-it/alternatives-considered:
+  en: f262ed8d71d2119c
+  zh: eeb93887fbe5ad7f
+/agent-note-composer-plus-menu-owns-attachment-intake-tool-entries-can-open-it/consequences:
+  en: 740feff4063d5353
+  zh: d8209442a909e92c

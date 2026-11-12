@@ -28,9 +28,10 @@ describe('HistoricalImageCache', () => {
   it('invalidates a pending image load when its Session binding is released', async () => {
     const read = Promise.withResolvers<Read>()
     const runtime = await SlotTestRuntime.create()
+    const load = vi.fn(() => read.promise)
     const sessionId = await runtime.sessions.add({
       id: 's1',
-      session: { readAttachment: () => read.promise },
+      session: { readAttachment: load },
     })
     const reference = runtime.sessions.retain(sessionId)
     await reference.ready
@@ -38,6 +39,7 @@ describe('HistoricalImageCache', () => {
     const attachment = imageRef('image-1')
 
     const pending = cache.resolve(sessionId, attachment, 'display')
+    expect(load).toHaveBeenCalledExactlyOnceWith(attachment, 'display')
     reference.release()
     await runtime.flush()
     read.resolve(bytes(attachment, 1))
@@ -202,8 +204,8 @@ describe('HistoricalImageCache', () => {
       const sessionId = await runtime.sessions.add({
         id: 's1',
         session: {
-          readAttachment: (id: unknown) =>
-            Promise.resolve(bytes(imageRef(String(id)), sizes[String(id)] ?? 50)),
+          readAttachment: (attachment: ImageAttachmentRef) =>
+            Promise.resolve(bytes(attachment, sizes[attachment.attachmentId] ?? 50)),
         },
       })
       const reference = runtime.sessions.retain(sessionId)

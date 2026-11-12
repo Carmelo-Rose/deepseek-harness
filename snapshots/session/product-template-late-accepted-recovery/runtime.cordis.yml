@@ -1,0 +1,41 @@
+- insert:
+    - id: late-accepted-recovery
+      name: './vendor-fixture.mjs'
+    - id: workspace
+      name: '@deepseek-ai/dsh-workspace'
+
+- id: image-generation
+  inject: [lateAcceptedRecovery]
+  config:
+    baseUrl: !!js ctx.lateAcceptedRecovery.baseURL
+    apiKey: snapshot-image-key
+    timeoutMs: 5000
+    pollIntervalMs: 1
+
+- id: product-pipeline
+  inject: [lateAcceptedRecovery]
+  config:
+    sourceRoot: !!js process.cwd() + '/source'
+    detailRoot: !!js process.cwd() + '/.dsh/product-output'
+    templatesDir: !!js process.cwd() + '/templates'
+    gatewayUrl: !!js ctx.lateAcceptedRecovery.baseURL
+    gatewayTokenEnv: SNAPSHOT_TOOLBOX_TOKEN
+    gatewayWorkspaceId: snapshot-review-tenant
+    gatewayUserId: snapshot-review-agent
+    comfyUrl: !!js ctx.lateAcceptedRecovery.baseURL
+    angleVisionEnabled: false
+    anglePrototypeEnabled: false
+    templateReview:
+      workflowId: snapshot-late-task-v1
+      campaignId: snapshot-late-task
+      paidLimit: 3
+      priorPaidSubmissions: 2
+    timeoutMs: 120000
+
+- id: tool-jobs
+  config:
+    completionDelivery: quiet
+
+- id: system-prompt
+  config:
+    personaPrefix: You are a concise snapshot agent for product-image jobs.

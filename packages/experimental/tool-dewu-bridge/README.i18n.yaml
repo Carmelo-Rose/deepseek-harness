@@ -1,6 +1,55 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/tool-dewu-bridge/README.md
-README.md: 64724544af5ec73c2f676d077538bc03436b7fdb
-README.zh.md: 0ef4a7443626a4dff9794e4927eef2276a4aad77
+/:
+  en: c6a50df540b8c14f
+  zh: b6bd0229f6293297
+/deepseek-ai-dsh-experimental-tool-dewu-bridge:
+  en: 3b8e8ec79e31f47b
+  zh: 5bf8038152d1607b
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/summary:
+  en: 84883023fd741e25
+  zh: 9f87e23d05ec9876
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/table-of-contents:
+  en: a9d804a689bfc2e1
+  zh: 79ae8f182594f189
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/tool:
+  en: 22af10be2b579578
+  zh: f140a918a01cf836
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/config:
+  en: 0bd622344dea4563
+  zh: 10ec087f59e31311
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-schema:
+  en: e4c7376d4f29dbd5
+  zh: 6b7a9eaf69c9ea53
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-schema/what-the-model-sees:
+  en: 2da51eba1cd76fb6
+  zh: 403e3c99872af50e
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-schema/token-effect:
+  en: 2799885848dd7d0f
+  zh: a873924c7faadc43
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-schema/kv-cache-effect:
+  en: bad67e47303578b2
+  zh: c7dbced4c35b2634
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-result:
+  en: f8ffc2b983f05ffc
+  zh: 8573891441963be4
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-result/what-the-model-sees:
+  en: 13e2e1af401bf8bc
+  zh: c9070539d0252af4
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-result/token-effect:
+  en: 152e0c94e338d5c7
+  zh: 6583d8f90a2b62e5
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/model-experience/tool-result/kv-cache-effect:
+  en: 8484cd2f59d7eb46
+  zh: d0aa6e4ee7d8c2ec
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/known-limitations-and-deferred-work:
+  en: 6876377eae42d262
+  zh: a599175b91ad4555
+/deepseek-ai-dsh-experimental-tool-dewu-bridge/known-limitations-and-deferred-work/dev-note:
+  en: 72959d4f8832c0f2
+  zh: 7d4b179c017bad93

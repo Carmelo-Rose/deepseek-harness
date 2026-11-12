@@ -198,10 +198,11 @@ export type CalibratedShadowRenderResult = {
   }
 }
 
-/** Version recorded on a written main: WhiteField V1 or calibrated v2. */
+/** Actual processing route recorded on a written main. */
 export type MainImageActualVersion =
   | typeof WHITEFIELD_MAIN_IMAGE_VERSION
   | typeof CALIBRATED_SHADOW_MAIN_IMAGE_VERSION
+  | 'cloud-reference-v1'
 
 function sha256(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex')

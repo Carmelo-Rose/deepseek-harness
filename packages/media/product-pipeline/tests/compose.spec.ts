@@ -41,6 +41,18 @@ describe('white master composition', () => {
     expect(pixel(2, 1)[2]).toBeGreaterThan(150)
   })
 
+  it('composes from bytes already read, without re-reading the source path', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-compose-'))
+    const source = join(root, 'source.png')
+    await sharp({ create: { width: 6, height: 4, channels: 3, background: '#2468c0' } }).png().toFile(source)
+    const cutout = await sharp({ create: { width: 6, height: 4, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    const bytes = await readFile(source)
+    await rm(source)
+    const foreground = await composeWhiteMaster(bytes, cutout, join(root, 'output.jpg'))
+    expect((await sharp(foreground).metadata()).width).toBe(6)
+    expect((await sharp(join(root, 'output.jpg')).metadata()).height).toBe(4)
+  })
+
   it('rejects a cutout whose canvas would alter the original composition', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-compose-'))
     const source = join(root, 'source.png')

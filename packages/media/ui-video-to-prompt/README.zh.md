@@ -28,6 +28,8 @@ kind: "package-reference"
 
 在同一个 Web 组合里挂载 Host 工具与本浏览器包；`dsh-web-app` 默认已经这样做。
 
+此 chip 持有焦点时，发送会把 `video_to_prompt` 记录为提示词工具功能，使其已注册的 Host 工具在该轮次可用；Host 功能不可用时会明确拒绝。切换或退出会为后续发送清除这一声明。槽位声明移除或插件卸载时，此入口会释放仍由它持有的会话焦点并清除功能声明；已经切换到另一个入口的会话保留那个入口的焦点与功能声明。
+
 ### 何时选择它
 
 当某个 Web 组合暴露了 `video_to_prompt`，并且应当提供一个显式的 composer 快捷入口时，选择本包。chip 只负责准备用户消息，因此没有挂载 Host 工具的组合应当省略它，而不是呈现一个无法完成的操作。
@@ -40,7 +42,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节——点击展开</summary>
 
-客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段只做两件事：接管共享的 composer 工具焦点、打开来源菜单——它刻意不写草稿也不弹任何对话框，这样手上是链接的用户就不会被一个没人要的文件选择器打断。聚焦态是一个 `ModeChip`，它的 target 分段就是该菜单的锚点：文件行在对话框所需的这次点击手势内调用工具行的 `pickAttachments()` owner prop；链接行把菜单行换成粘贴框，粘贴的文本先过 `extractShareUrl()`，再由 `inputActions.setDraft()` 写成请求。选定的来源留在 chip 上，可以不退出模式直接改；不持久化任何状态，也不提交消息。
+客户端入口注册语言字典，以及一个 order 为 51 的 `conversation.input.left` 列表项，紧跟在图片 chip 之后。空闲态分段只做两件事：接管共享的 composer 工具焦点、打开来源菜单——它刻意不写草稿也不弹任何对话框，这样手上是链接的用户就不会被一个没人要的文件选择器打断。聚焦态是一个 `ModeChip`，它的 target 分段就是该菜单的锚点：文件行在对话框所需的这次点击手势内调用工具行的 `pickAttachments()` owner prop；链接行把菜单行换成粘贴框，粘贴的文本先过 `extractShareUrl()`，再由 `inputActions.setDraft()` 写成请求。选定的来源留在 chip 上，可以不退出模式直接改。取消文件选择器时，模式和已写入的请求保持不变。chip 会记住自己最后写入的那条请求（文件文案或链接文案）。退出时，仅当草稿仍与这条请求完全一致才通过 `inputActions.setDraft('')` 清空，这样被放弃的请求不会残留在持久化的 Conversation 草稿里，用户编辑过的文本则保持原样。退出时还会通过 `pickAttachments()` 回报的 `remove()`，移除文件行自己带入、且仍在输入框里的视频；用户通过其他方式添加的附件保持不变。除了当前挂载的界面状态，chip 不保存其他状态，也不提交消息。
 
 </details>
 
@@ -59,11 +61,11 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-间接影响：通过用户可能发送的普通 composer 草稿；`dsh-tool-video-to-prompt` 拥有工具 schema 与结果。
+间接通过它准备的用户请求与持有模型可见 schema 和结果的 `video_to_prompt` 工具影响模型。
 
 #### KV Cache 影响
 
-在用户发送草稿之前没有影响；发送之后，普通用户消息追加到请求历史。
+发送会追加用户请求，并使该功能的工具在本轮次可见。记录工具变化的 provider 可能追加工具添加记录，并在轮次结束后的后续请求中追加移除记录；前缀复用遵循[工具运行时](../../core/tools/README.zh.md#model-experience)和 [provider 的工具对话模式](../../llm/llm/README.zh.md#model-experience)。
 
 ## 已知限制与待办事项
 

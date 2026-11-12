@@ -13,8 +13,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { GenerateImageRow } from './GenerateImageRow.tsx'
 import type { GenerateImageFace } from './slots.ts'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { apply as applyComposer, inject as composerInject } from './composer.ts'
+import { useImagesAsReferences } from './reference-handoff.ts'
 
 export type { GenerateImageFace } from './slots.ts'
 export type { GenerateImageRowProps } from './GenerateImageRow.tsx'
@@ -28,8 +29,9 @@ const NS = 'image2'
 /**
  * Required services for the toolview. The composer-mode nested plugin adds
  * `remote.image2` so a Host without Image2 still shows `generate_image`.
+ * `sessions` is required so continue-create can stage reference drafts.
  */
-export const inject = ['slots', 'conversation', 'locale']
+export const inject = ['slots', 'conversation', 'locale', 'sessions']
 
 /**
  * Client plugin body: register the generate_image toolview and, when the
@@ -37,7 +39,9 @@ export const inject = ['slots', 'conversation', 'locale']
  * @param ctx - client root context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-image2: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-image2: dictionaries')
 
   ctx.slots.inject('tool.call.toolview', () => {
     const conversation = ctx.conversation
@@ -47,6 +51,7 @@ export function apply(ctx: Context): void {
       locale: NS,
       inject: (sessionId: SessionId): GenerateImageFace => ({
         loadImage: (attachment, variant) => conversation.resolveImage(sessionId, attachment, variant),
+        useAsReference: images => useImagesAsReferences(ctx, sessionId, images),
       }),
     }, GenerateImageRow)
   })

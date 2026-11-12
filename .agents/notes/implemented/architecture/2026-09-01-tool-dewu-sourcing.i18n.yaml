@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-01-tool-dewu-sourcing.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-01-tool-dewu-sourcing.md
-2026-09-01-tool-dewu-sourcing.md: 16f13527314efa84440782e745f1168956e25276
-2026-09-01-tool-dewu-sourcing.zh.md: 923d4783c6b6aa478431595cefbaa6bb1b5a24bf
+/agent-note-1688-dewu-batch-sourcing-plugin:
+  en: 93b059b3418ce6a8
+  zh: 1b67a98cd59f4a14
+/agent-note-1688-dewu-batch-sourcing-plugin/problem:
+  en: 6d5f6c051a1840f0
+  zh: 3a7cb1fe0c2f9a30
+/agent-note-1688-dewu-batch-sourcing-plugin/decision:
+  en: f6fd67532e4ba995
+  zh: 9dadc9a4fdeedc52
+/agent-note-1688-dewu-batch-sourcing-plugin/consequences:
+  en: 395e82b04841cccd
+  zh: ab3a0b6ab2c827b7
+/agent-note-1688-dewu-batch-sourcing-plugin/alternatives-considered:
+  en: 971dd4c80578cd8a
+  zh: 7aba5694e9df9858

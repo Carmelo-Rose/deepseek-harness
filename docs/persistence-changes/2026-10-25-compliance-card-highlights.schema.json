@@ -1,0 +1,32 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:productCompliance/report-published","kind":"event","event":"productCompliance/report-published","surface":false,"digest":"0d294bb9cffea558a9dcf687fcde500d500af14f375f433db71e1f47bc7de81d"}
+  ],
+  "types": [],
+  "nodes": {
+    "01046289452ab480": {"kind":"literal","value":"awaiting-user"},
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "0d294bb9cffea558": {"kind":"object","properties":[{"name":"data","type":"3da964c1192a04c8","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"f2e71e8897ed9fd4","optional":false}],"indices":[]},
+    "0ff9f3ae06bb757f": {"kind":"object","properties":[{"name":"findingId","type":"4cd48f3e5108bd6e","optional":false},{"name":"kind","type":"b8077f6af9c2a931","optional":false},{"name":"ruleId","type":"4cd48f3e5108bd6e","optional":false},{"name":"summary","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "1ebc6f9ff3aa9e3a": {"kind":"literal","value":"completed"},
+    "2142e391b9ccb60d": {"kind":"literal","value":"cancelled"},
+    "3da964c1192a04c8": {"kind":"object","properties":[{"name":"confirm","type":"0657d3ca5ac4e7bf","optional":true},{"name":"failedProducts","type":"0657d3ca5ac4e7bf","optional":true},{"name":"findings","type":"0657d3ca5ac4e7bf","optional":false},{"name":"issues","type":"0657d3ca5ac4e7bf","optional":true},{"name":"items","type":"69a9f62a4497a000","optional":true},{"name":"products","type":"0657d3ca5ac4e7bf","optional":false},{"name":"reason","type":"4cd48f3e5108bd6e","optional":true},{"name":"reportId","type":"4cd48f3e5108bd6e","optional":false},{"name":"state","type":"e3ecbec00035f77b","optional":false},{"name":"unchecked","type":"0657d3ca5ac4e7bf","optional":true}],"indices":[]},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "67af1ac407831961": {"kind":"literal","value":"confirm"},
+    "69a9f62a4497a000": {"kind":"array","element":"83ce9d1efd5b1819"},
+    "69d238a6e9b08d67": {"kind":"literal","value":"interrupted"},
+    "83ce9d1efd5b1819": {"kind":"object","properties":[{"name":"confirm","type":"0657d3ca5ac4e7bf","optional":false},{"name":"highlights","type":"dfa9082e22b34226","optional":true},{"name":"issues","type":"0657d3ca5ac4e7bf","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":false},{"name":"productId","type":"4cd48f3e5108bd6e","optional":false},{"name":"reason","type":"4cd48f3e5108bd6e","optional":true},{"name":"retryable","type":"aa93010d0e521ad7","optional":true},{"name":"state","type":"bdfe8b56c834ee25","optional":false},{"name":"unchecked","type":"0657d3ca5ac4e7bf","optional":true}],"indices":[]},
+    "aa93010d0e521ad7": {"kind":"primitive","type":"boolean"},
+    "b57a2889408de36e": {"kind":"literal","value":"failed"},
+    "b8077f6af9c2a931": {"kind":"union","types":["67af1ac407831961","d1ad3a3ee995448a"]},
+    "bdfe8b56c834ee25": {"kind":"union","types":["01046289452ab480","1ebc6f9ff3aa9e3a","2142e391b9ccb60d","b57a2889408de36e","c6e4fa548c431804","dd16e743389c8839"]},
+    "c6e4fa548c431804": {"kind":"literal","value":"running"},
+    "d1ad3a3ee995448a": {"kind":"literal","value":"fix"},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "dd16e743389c8839": {"kind":"literal","value":"queued"},
+    "dfa9082e22b34226": {"kind":"array","element":"0ff9f3ae06bb757f"},
+    "e3ecbec00035f77b": {"kind":"union","types":["01046289452ab480","1ebc6f9ff3aa9e3a","2142e391b9ccb60d","69d238a6e9b08d67","b57a2889408de36e","c6e4fa548c431804"]},
+    "f2e71e8897ed9fd4": {"kind":"literal","value":"productCompliance/report-published"}
+  }
+}

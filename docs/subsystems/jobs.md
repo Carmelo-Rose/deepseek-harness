@@ -2,11 +2,11 @@
 
 English | [中文](jobs.zh.md)
 
-Types shared by long-running producers, `ctx.jobs`, and job controls. The [seam consolidation Agent Note](../../.agents/notes/implemented/architecture/2026-09-03-jobs-seam-consolidation.md) owns the current design and the [runtime Agent Note](../../.agents/notes/implemented/architecture/2026-06-20-generic-long-running-tool-runtime.md) its origin; this page records the exact fields and variants from [`packages/jobs/jobs/src/types.ts`](../../packages/jobs/jobs/src/types.ts) and the client-safe [`view.ts`](../../packages/jobs/jobs/src/view.ts) leaf.
+Types shared by long-running producers, `ctx.jobs`, and job controls. The [seam consolidation Agent Note](../../.agents/notes/implemented/architecture/2026-09-03-jobs-seam-consolidation.md) owns the current design and the [runtime reference](../../packages/jobs/jobs/README.md) its origin; this page records the exact fields and variants from [`packages/jobs/jobs/src/types.ts`](../../packages/jobs/jobs/src/types.ts) and the client-safe [`view.ts`](../../packages/jobs/jobs/src/view.ts) leaf.
 
 ## Ids and status
 
-`JobId` is a [branded id](core.md#branded-ids) generated as `<kind>-N`. Access control relies on owner authorization, not id secrecy. `JobKind` derives from a merge-extensible map; the registry treats kinds as opaque id namespaces.
+`JobId` is a [branded id](core.md#branded-ids): process-local jobs use `<kind>-<short-uuid>` with 16 lowercase UUID hex characters after the kind, while external providers own stable identities retained across restart. Access control relies on owner authorization, not id secrecy. `JobKind` derives from a merge-extensible map; the registry treats kinds as opaque id namespaces.
 
 ```ts type-equiv
 /**
@@ -15,15 +15,68 @@ Types shared by long-running producers, `ctx.jobs`, and job controls. The [seam 
  */
 interface JobKindMap {
   bash: 'bash'
-  subagent: 'subagent'
 }
 ```
 
 `JobStatus` is `'running' | 'stopping' | 'completed' | 'killed' | 'failed'`; producer-specific facts belong in `JobView.progress` while the job runs and in `JobView.detail` once it settled.
 
+<a id="session-lifecycle-records"></a>
+
+## Session lifecycle records
+
+Owned jobs publish `job/registered` and `job/settled` in their original owner Session. The globally unique `jobId` pairs those records and controls the live job. The SDK forwards these log-only records through `session.event`, independently of output reads. Timestamps describe registry commits, not CPU time or exact OS process boundaries; a missing settlement remains incomplete. `producerReported` means the producer fulfilled `done` with a terminal outcome; it is false for forced teardown or rejection and does not independently certify resource release.
+
+`job/settled` may follow `turn/end`. An SDK run result covers only its own observation window; consumers needing later settlements retain a Session subscription or read persisted history. Turn completion does not imply that every owned job stopped.
+
+Application teardown can stop Session event routing or close its writer before an owned job's final settlement reaches storage. This includes normal one-shot completion and signal shutdown, as well as hard process loss. A missing `job/settled` remains incomplete even if the live registry reported termination; consumers must not invent a finish timestamp.
+
+```ts type-equiv
+/** Durable identity and registration time of one owned job execution. */
+interface JobRegisteredData {
+  /** Unique execution id accepted by job controls and retained in Session history. */
+  readonly jobId: JobId
+  /** Original owner; copied history does not transfer execution ownership. */
+  readonly owner: SessionId
+  /** Producer kind. */
+  readonly kind: string
+  /** Producer-supplied label. */
+  readonly label: string
+  /** Unix epoch milliseconds when registration committed. */
+  readonly startedAt: number
+  /** Creating tool invocation, when the producer was called through a tool. */
+  readonly toolCall?: JobToolCall
+}
+```
+
+```ts type-equiv
+/** Registry settlement, including whether the producer reported a terminal outcome. */
+interface JobSettledData extends JobRegisteredData {
+  /** Unix epoch milliseconds when the registry committed the terminal record. */
+  readonly finishedAt: number
+  /** Recorded terminal outcome. */
+  readonly status: JobOutcome['status']
+  /** Source of the termination request, or producer completion. */
+  readonly cause: JobSettleCause
+  /** True when done fulfilled; false for rejection or forced failure. Does not certify resource release. */
+  readonly producerReported: boolean
+  /** Terminal reason, including a recorded kill reason when applicable. */
+  readonly detail?: string
+}
+```
+
 ## Producer contract
 
-A `JobSpec` declares identity, the owning session, optional pull `output` sources, and a starter. The runtime finishes preflight before calling `run()` with the job's `JobHandle` and commits without a later failable step. Producers own execution resources; the runtime owns identity, access, lifecycle state, and the output ring.
+A `JobSpec` declares identity, the owning session, optional pull `output` sources, and a process-local starter. The local runtime finishes preflight before calling `run()` with the job's `JobHandle` and commits without a later failable step. External providers may accept a preallocated `id` and execute their persisted declaration instead of the callback. Producers own execution resources; the registry routes identity, access, lifecycle state, and output operations to their provider.
+
+```ts type-equiv
+/** Tool dispatch that created a job; nested calls retain their root invocation. */
+interface JobToolCall {
+  /** Exact invocation, including a PTC sub-call when applicable. */
+  readonly callId: SessionEventMap['tool/call']['callId']
+  /** Root model-requested invocation owning this execution. */
+  readonly rootCallId: SessionEventMap['tool/call']['callId']
+}
+```
 
 ```ts type-equiv
 /**
@@ -33,17 +86,28 @@ A `JobSpec` declares identity, the owning session, optional pull `output` source
  * the output ring.
  */
 interface JobSpec {
-  /** Producer kind — also the id prefix (`bash`, `subagent`, …). */
+  /** Preallocated stable identity for an external provider; process-local jobs reject it. */
+  id?: JobId
+  /** Producer kind — also the id prefix (`bash`, …). */
   kind: JobKind
   /** One-line model-facing label (the command; the delegation description). */
   label: string
   /**
-   * Owning session. Access is fenced by it, and the owner's live Agent must be
-   * the one currently registered under that id: its disposal cancels and
-   * awaits the job. Omitting the owner creates an unowned job, open to any
-   * caller until service disposal.
+   * Owning session used for access control. Process-local jobs bind to its
+   * current Agent lifecycle; external providers retain the Session identity
+   * across Agent replacement and own cancellation and restart recovery.
+   * Omitting the owner creates an unowned job, open to any caller.
    */
   owner?: SessionId
+  /** Creating tool invocation, retained in the durable lifecycle records. */
+  toolCall?: JobToolCall
+  /**
+   * Set false to suppress a process-local `dsh-tool-jobs` notice; true or
+   * omission enables it. External providers keep their durable notice policy.
+   */
+  notifyOnCompletion?: boolean
+  /** Set false to keep process-local output and the final result available for a read after the completion notice. */
+  inlineCompletionOutput?: boolean
   /**
    * Optional UTF-8 byte cap for each complete model-facing completion notice or
    * output read, including controller status metadata. Independent of ring
@@ -57,10 +121,10 @@ interface JobSpec {
    */
   output?: readonly JobOutputSource[]
   /**
-   * Start the work after preflight and synchronously return its hooks. Called
-   * once with the job's producer face; a throw leaves nothing registered (the
-   * spent ordinal is skipped), and the producer must clean up any partially
-   * started resources.
+   * Start process-local work after preflight and synchronously return its
+   * hooks. A throw leaves nothing registered; the producer must clean up
+   * partially started resources. External providers may start their own
+   * already-persisted execution instead of invoking this callback.
    * @param job - the issued id plus the ring append and progress writers.
    */
   run(job: JobHandle): JobHooks
@@ -77,7 +141,7 @@ interface JobSpec {
  * throwing, so a producer's trailing flush cannot break its own teardown path.
  */
 interface JobHandle {
-  /** The registry-issued id (`<kind>-N`). */
+  /** Stable job identity; process-local registries issue `<kind>-<short-uuid>`. */
   readonly id: JobId
   /**
    * Append one chunk to the output ring. Offsets advance by the chunk's UTF-8
@@ -95,7 +159,7 @@ interface JobHandle {
 }
 ```
 
-`JobHooks.done` resolves after the producer releases its resources, not merely when work finishes. A job whose result is a value rather than a stream — a subagent's report, a workflow's rendered result — returns it as `JobOutcome.result`; the model's first read after settlement carries it once.
+`JobHooks.done` resolves after the producer releases its resources, not merely when work finishes. A job whose result is a value rather than a stream — a workflow's rendered result — returns it as `JobOutcome.result`; the model's first read after settlement carries it once.
 
 ```ts type-equiv
 /** Hooks through which the runtime controls and observes producer work. */
@@ -211,7 +275,7 @@ interface JobOutputRead {
 
 ## Consumer views
 
-`JobView` is the one projection every reader consumes: the model tools, the browser roster, and the observation stream. `owner` carries the session id that fences access; the registry resolves the live `Agent` behind it for lifecycle cleanup and never hands the object out. `progress` is the producer's live line and is cleared at settlement; `detail` is the terminal reason, with a recorded kill reason merged in.
+`JobView` is the one projection every reader consumes: the model tools, the browser roster, and the observation stream. `owner` carries the Session id that fences access; process-local jobs bind cleanup to the current live `Agent`, while external providers retain that Session identity across replacement. `progress` is the producer's live line and is cleared at settlement; `detail` is the terminal reason, with a recorded kill reason merged in.
 
 ```ts type-equiv
 /**
@@ -220,7 +284,7 @@ interface JobOutputRead {
  * stream all consume this one shape.
  */
 interface JobView {
-  /** The registry-issued id (`<kind>-N`). */
+  /** Stable job identity; process-local registries issue `<kind>-<short-uuid>`. */
   readonly id: JobId
   /**
    * The producer kind the job was registered with: a Host-registered
@@ -232,6 +296,13 @@ interface JobView {
   readonly label: string
   /** Owning session; absent for an unowned job, which every caller can see. */
   readonly owner?: SessionId
+  /**
+   * Process-local notice policy copied from the spec; false suppresses and
+   * omission enables. External jobs use their provider outbox.
+   */
+  readonly notifyOnCompletion?: boolean
+  /** False leaves output and the final result for a read instead of carrying them in a completion notice. */
+  readonly inlineCompletionOutput?: boolean
   /** Producer-owned cap for complete model-facing notices and reads, in UTF-8 bytes. */
   readonly outputLimitBytes?: number
   /** Current lifecycle state. */
@@ -296,10 +367,10 @@ type JobEvent =
     readonly cause: JobSettleCause
     /**
      * Whether this settlement released a live {@link JobRegistry.wait}. That
-     * waiter's caller receives the terminal projection as its own result, so
-     * a completion reporter treats an awaited settlement as already delivered
-     * and reports only the unawaited ones. A wait that timed out or was
-     * aborted before the settlement does not count.
+     * waiter's caller receives the terminal projection as its own result.
+     * Local completion reporters may suppress its notice; an external outbox
+     * still requires durable model admission. A timed-out or aborted wait
+     * does not count.
      */
     readonly awaited: boolean
   }
@@ -326,9 +397,117 @@ type JobEventFilter =
   | { readonly owners: 'all' | 'scope' }
 ```
 
+## External providers
+
+`registerExternalProvider` attaches a domain-owned durable backend by kind. That provider owns stable identities, recovery, output acknowledgements, cancellation, and its completion outbox; temporary Agent or registration unload does not cancel work. The shared registry retains Session-based access, controller admission, and event routing. Await `read`, `kill`, and `remove`, which may commit asynchronously; `list`, `get`, and `readAt` remain synchronous, and observation does not acknowledge completion.
+
+```ts type-equiv
+/** Outcome of a cancellation request, after its authoritative state is committed. */
+type JobKillOutcome = 'requested' | 'already-finished'
+```
+
+```ts type-equiv
+/**
+ * Domain-owned durable jobs exposed through the shared registry. The provider
+ * owns stable identities, persisted projections, restart recovery, output,
+ * and its completion outbox. Every operation must enforce the caller's owner
+ * access. Disposing the registration detaches routing without cancelling work.
+ */
+interface ExternalJobProvider {
+  /**
+   * Register an already-persisted execution without losing its stable identity.
+   * @param spec - identity, owner, and execution declaration.
+   * @returns the stable job identity.
+   */
+  start(spec: JobSpec): JobId
+  /**
+   * Test routing ownership without exposing the job's data.
+   * @param id - candidate identity.
+   * @returns whether this provider owns the identity, including retained terminal jobs.
+   */
+  has(id: JobId): boolean
+  /**
+   * List caller-owned and unowned jobs as fresh projections.
+   * @param caller - reading Session; omission sees only unowned jobs.
+   * @returns the visible jobs.
+   */
+  list(caller?: SessionId): JobView[]
+  /**
+   * Read one current projection without consuming output.
+   * @param id - job identity.
+   * @param caller - reading Session.
+   * @returns the current projection; unknown or foreign jobs throw.
+   */
+  get(id: JobId, caller?: SessionId): JobView
+  /**
+   * Consume unread output and the terminal result once. Persist the cursor and
+   * result-read state before fulfilling; a failed commit must not consume them.
+   * Reading does not acknowledge the completion outbox.
+   * @param id - job identity.
+   * @param caller - reading Session.
+   * @returns output and post-read state after the consuming cursor commits.
+   */
+  read(id: JobId, caller?: SessionId): JobRead | Promise<JobRead>
+  /**
+   * Read output without changing its consuming cursor or completion outbox.
+   * @param id - job identity.
+   * @param from - non-negative absolute byte offset.
+   * @param caller - reading Session.
+   * @returns retained chunks and the next offset.
+   */
+  readAt(id: JobId, from: number, caller?: SessionId): JobOutputRead
+  /**
+   * Persist cancellation before fulfilling. Agent or host unload alone does not cancel.
+   * @param id - job identity.
+   * @param caller - cancelling Session.
+   * @param reason - explicit cancellation reason.
+   * @returns whether live cancellation was requested or the job was terminal.
+   */
+  kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome>
+  /**
+   * Wait for settlement or a finite timeout without cancelling work.
+   * @param id - job identity.
+   * @param timeoutMs - positive finite wait bound.
+   * @param caller - waiting Session.
+   * @param signal - aborts only this wait.
+   * @returns the current projection at settlement or timeout.
+   */
+  wait(id: JobId, timeoutMs: number, caller?: SessionId, signal?: AbortSignal): Promise<JobView>
+  /**
+   * Remove a terminal record collected before its identity was handed to a model.
+   * @param id - job identity.
+   * @param caller - collecting Session.
+   * @returns fulfillment after a persisted removal commits; the provider may retain result history.
+   */
+  remove(id: JobId, caller?: SessionId): void | Promise<void>
+  /**
+   * Subscribe to committed lifecycle and output events. Restored records may
+   * announce `registered`; settlement follows released waiters and reports `awaited`.
+   * @param listener - receives each committed event.
+   * @returns a synchronous subscription disposer.
+   */
+  subscribe(listener: JobEventListener): () => void
+  /**
+   * Read terminal completions not yet durably acknowledged by their owner.
+   * @param owner - destination Session.
+   * @returns fresh terminal projections belonging only to that Session.
+   */
+  pendingCompletions(owner: SessionId): readonly JobView[]
+  /**
+   * Persist idempotent completion acknowledgement after a stable notice enters
+   * the owner Session's model-visible history and its durability checkpoint succeeds.
+   * Reading, waiting and requesting cancellation alone do not confirm delivery.
+   * @param id - job identity whose stable notice was durably admitted.
+   * @param owner - destination Session checked against the job owner.
+   * @returns fulfillment after the acknowledgement commits.
+   */
+  acknowledgeCompletion(id: JobId, owner: SessionId): void | Promise<void>
+}
+```
+
 ## Service behavior
 
-The abstract [`JobRegistry`](../../packages/jobs/jobs/src/index.ts) Service Definition specifies atomic `start`, caller-scoped `list`, `get`, consuming `read`, non-consuming `readAt`, `kill`, and bounded `wait`, the filtered `events` stream, and `attachController`; [`LocalJobRegistry`](../../packages/jobs/jobs-local/src/index.ts) is the process-local Service Provider. Authorization compares owner sessions; owner cleanup and admission use the live `Agent` registered under the owner session when the job starts. The local provider's positive-safe-integer `maxConcurrentJobsPerOwner` config defaults to `10` and counts `running` plus `stopping` records per exact owner, with one shared bucket for unowned jobs; terminal producer settlement releases capacity; `retainBytes` (default 262144) and `settledRetainBytes` (default 16384) bound each ring's live and settled retention, and `pumpPollMs` (default 150) is the pull cadence. See [`dsh-jobs`](../../packages/jobs/jobs/README.md) for the Service Definition contract, [`dsh-jobs-local`](../../packages/jobs/jobs-local/README.md) for the registry lifecycle and admission policy, and [`dsh-tool-jobs`](../../packages/jobs/tool-jobs/README.md) for the model-facing Consumer.
+The abstract [`JobRegistry`](../../packages/jobs/jobs/src/index.ts) Service Definition specifies atomic `start`, caller-scoped `list`, `get`, consuming `read`, non-consuming `readAt`, `kill`, and bounded `wait`, the filtered `events` stream, and `attachController`; [`LocalJobRegistry`](../../packages/jobs/jobs-local/src/index.ts) is the process-local Service Provider and routes registered external kinds. Authorization compares owner sessions; local owner cleanup and admission use the live `Agent` registered under the owner session when the job starts. The local provider's positive-safe-integer `maxConcurrentJobsPerOwner` config defaults to `10` and counts `running` plus `stopping` records per exact owner, with one shared bucket for unowned jobs; terminal producer settlement releases capacity; `retainBytes` (default 262144) and `settledRetainBytes` (default 16384) bound each ring's live and settled retention, and `pumpPollMs` (default 150) is the pull cadence. See [`dsh-jobs`](../../packages/jobs/jobs/README.md) for the Service Definition contract, [`dsh-jobs-local`](../../packages/jobs/jobs-local/README.md) for the registry lifecycle and admission policy, and [`dsh-tool-jobs`](../../packages/jobs/tool-jobs/README.md) for the model-facing Consumer.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -378,7 +557,7 @@ Host service backing the generated `ctx.remote.job` namespace.
  * @param request - Session whose job list carries the job, and the job id.
  * @returns the registry's admission of the kill request.
  */
-@Remote('kill') kill(request: JobKillRequest): JobKillValue
+@Remote('kill') async kill(request: JobKillRequest): Promise<JobKillValue>
 ```
 
 Source: [`packages/api/job-controller/src/index.ts`](../../packages/api/job-controller/src/index.ts)
@@ -391,7 +570,7 @@ Abstract background job registry. Subclass, implement the abstract members, and 
 
 Implementations must honor these semantics:
 
-- Registrations outlive producer and controller fibers. Owner and service disposal cancel live work and await compliant producers; a throwing teardown cancel force-fails only the record. Such settlements announce `cause: 'teardown'`, because a job whose owner is being destroyed has no reader left.
+- Process-local registrations outlive producer and controller fibers. Owner and service disposal cancel local work and await compliant producers; a throwing teardown cancel force-fails only the record. Such settlements announce `cause: 'teardown'`, because a job whose owner is being destroyed has no reader left. External providers retain their own durable records; detaching their registration never implies cancellation.
 - Owned-job access is fenced by the owner's session id. Ids are predictable, so authorization — not secrecy — is the boundary.
 - Settlement is first-wins: one terminal record, released waiters, then one round of contained event delivery, even against a late producer outcome. The `settled` event follows every released waiter and reports whether it released one (`awaited`), so a completion reporter can skip settlements a waiting caller already collected.
 - A settled record stays listed until its owner's disposal, service disposal, or an explicit remove by a caller that collected the terminal state itself and never handed the id out.
@@ -406,7 +585,7 @@ Implementations must honor these semantics:
  * rejection leaves no job id or execution resource. A throwing starter
  * leaves nothing registered; after it returns, registration cannot fail.
  * @param spec - job identity, owner, output sources, and synchronous starter.
- * @returns the registry-issued `<kind>-N` id.
+ * @returns the local `<kind>-<short-uuid>` id or the external provider's stable identity.
  */
 abstract start(spec: JobSpec): JobId
 
@@ -429,12 +608,14 @@ abstract get(id: JobId, caller?: SessionId): JobView
 /**
  * Consume the ring from the model cursor and advance it to the current
  * total. After settlement the first read also carries the producer's
- * result. Throws for an unknown or foreign job.
+ * result. External providers fulfill only after the consuming cursor and
+ * result acknowledgement persist; failed acknowledgement consumes neither.
+ * Throws or rejects for an unknown or foreign job.
  * @param id - job to read.
  * @param caller - reading session checked against the owner.
  * @returns the chunks since the cursor, the lossy flag, the result once, and the post-read projection.
  */
-abstract read(id: JobId, caller?: SessionId): JobRead
+abstract read(id: JobId, caller?: SessionId): JobRead | Promise<JobRead>
 
 /**
  * Read retained ring output without moving the model cursor. Resume with
@@ -456,9 +637,9 @@ abstract readAt(id: JobId, from: number, caller?: SessionId): JobOutputRead
  * @param id - job to cancel.
  * @param caller - killing session checked against the owner.
  * @param reason - cancellation reason forwarded verbatim to the producer.
- * @returns `requested` for live work, otherwise `already-finished`.
+ * @returns `requested` for live work, otherwise `already-finished`; external cancellation fulfills after persistence commits.
  */
-abstract kill(id: JobId, caller?: SessionId, reason?: string): 'requested' | 'already-finished'
+abstract kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome>
 
 /**
  * Wait for settlement or timeout without cancelling the job. Caller abort
@@ -480,8 +661,9 @@ abstract wait(id: JobId, timeoutMs: number, caller?: SessionId, signal?: AbortSi
  * foreground call. Throws for a job that is still live, unknown, or foreign.
  * @param id - settled job to drop.
  * @param caller - removing session checked against the owner.
+ * @returns fulfillment after an external provider's removal commits; local removal is synchronous.
  */
-abstract remove(id: JobId, caller?: SessionId): void
+abstract remove(id: JobId, caller?: SessionId): void | Promise<void>
 
 /**
  * Attach an effect-scoped controller that can read and stop jobs. It serves the
@@ -491,6 +673,40 @@ abstract remove(id: JobId, caller?: SessionId): void
  * @returns disposer that detaches this controller.
  */
 abstract attachController(name: string): () => void
+
+/**
+ * Route one kind through a domain-owned provider as an effect of the calling
+ * context. Duplicate kinds fail before registration. Disposal detaches the
+ * provider and its event subscription without cancelling durable work.
+ * @param kind - producer kind routed to the provider.
+ * @param provider - stable jobs, restart recovery, and completion outbox owner.
+ * @returns disposer that removes only this registration.
+ */
+abstract registerExternalProvider(kind: JobKind, provider: ExternalJobProvider): () => void
+
+/**
+ * Determine whether an attached external provider owns a visible identity.
+ * @param id - candidate job identity.
+ * @returns whether it is routed to an external provider.
+ */
+abstract isExternal(id: JobId): boolean
+
+/**
+ * Read pending durable notices for an owner served by the calling scope.
+ * @param owner - destination Session.
+ * @returns terminal projections not yet acknowledged; no output is consumed.
+ */
+abstract pendingCompletions(owner: SessionId): readonly JobView[]
+
+/**
+ * Persist an external job's completion acknowledgement after its stable notice
+ * enters model history and the Session durability checkpoint succeeds.
+ * Process-local jobs leave this operation without effects.
+ * @param id - job whose stable notice was durably admitted.
+ * @param owner - notified Session checked against the job owner.
+ * @returns fulfillment after durable acknowledgement commits.
+ */
+abstract acknowledgeCompletion(id: JobId, owner: SessionId): void | Promise<void>
 ```
 
 Types: [SessionId](core.md)

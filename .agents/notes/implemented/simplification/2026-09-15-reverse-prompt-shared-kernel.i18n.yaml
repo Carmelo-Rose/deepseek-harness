@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-reverse-prompt-shared-kernel.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-09-15-reverse-prompt-shared-kernel.md
-2026-09-15-reverse-prompt-shared-kernel.md: 6fafc4190c9fa6e3254b9ab9524d1330a6bc61fb
-2026-09-15-reverse-prompt-shared-kernel.zh.md: 5236d64881033963782c161125e9dc82936cd649
+/agent-note-extract-a-shared-reverse-prompt-kernel:
+  en: bb5edc68fc6a8634
+  zh: 24c7190ceff99c47
+/agent-note-extract-a-shared-reverse-prompt-kernel/problem:
+  en: 18f142259b452807
+  zh: 7c9db61d2ace9593
+/agent-note-extract-a-shared-reverse-prompt-kernel/decision:
+  en: cf5e5ccaa7237107
+  zh: aee6efad24d34705
+/agent-note-extract-a-shared-reverse-prompt-kernel/alternatives-considered:
+  en: 8d3badf933ad0258
+  zh: c455ee890c525ab0
+/agent-note-extract-a-shared-reverse-prompt-kernel/consequences:
+  en: 9f11d91931013169
+  zh: 4682c818358f5614

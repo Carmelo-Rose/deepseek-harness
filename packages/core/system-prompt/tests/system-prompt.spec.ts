@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { createVolatile, updateVolatile } from '@deepseek-ai/cosmokit'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt, {
-  AssembleContext, PromptAssembly, renderContextSnapshot, renderPrompt,
-} from '@deepseek-ai/dsh-system-prompt'
-import type { PromptContextOrderName, PromptSectionOrderName } from '@deepseek-ai/dsh-system-prompt'
+  AssembleContext, PromptAssembly, renderContextSections, renderContextSnapshot, renderPrompt,
+} from '../src/index.ts'
+import type { Config, PromptContextOrderName, PromptSectionOrderName } from '../src/index.ts'
 
 /**
  * Every assembly carries the plugin's own built-ins — `harness:identity`
@@ -11,26 +12,187 @@ import type { PromptContextOrderName, PromptSectionOrderName } from '@deepseek-a
  * registry MECHANICS strip them with {@link contributed} to stay focused on
  * their own sections; the built-ins' behavior is pinned by its own describe.
  */
-const BUILT_IN = ['harness:identity', 'deployment:persona-prefix', 'deployment:persona-suffix']
+const BUILT_IN = ['harness:identity', 'deployment:persona-prefix', 'harness:interaction-preference', 'deployment:persona-suffix']
 const IDENTITY = 'You are an AI agent powered by DeepSeek Harness.'
 const SECTION_ORDER_NAMES = [
   'HARNESS_IDENTITY', 'DEPLOYMENT_PERSONA_PREFIX',
   'PLAN_POLICY', 'TEAM_POLICY', 'PTC_ONLY', 'FILE_REFERENCE', 'TOOL_BASH',
-  'TOOL_PWSH', 'TOOL_READ', 'TOOL_WRITE', 'TOOL_EDIT', 'TOOL_GLOB',
-  'TOOL_GREP', 'TOOL_JOBS', 'TOOL_PTY', 'TOOL_WEB_SEARCH', 'TOOL_WEB_FETCH',
-  'TOOL_LSP', 'TOOL_SESSION_QUERY', 'TOOL_GOAL', 'TOOL_WORKFLOW',
+  'TOOL_PWSH', 'TOOL_READ', 'TOOL_WRITE', 'TOOL_EDIT', 'TOOL_APPLY_PATCH', 'TOOL_GLOB',
+  'TOOL_GREP', 'TOOL_JOBS', 'TOOL_PTY', 'TOOL_PTY_PANEL', 'TOOL_WEB_SEARCH', 'TOOL_WEB_FETCH',
+  'TOOL_LSP', 'TOOL_SESSION_QUERY', 'TOOL_GOAL', 'TOOL_SCHEDULE', 'TOOL_WORKFLOW',
   'TOOL_RALPH', 'TOOL_SUBAGENT', 'TOOL_REPORT', 'TOOLS_SDK',
   'DELIVERABLE_FILE_REFERENCES', 'STRUCTURED_OUTPUT',
   'HARNESS_SOURCE', 'WEB_SURFACE', 'DEPLOYMENT_PERSONA_SUFFIX',
 ] as const satisfies readonly PromptSectionOrderName[]
 const CONTEXT_ORDER_NAMES = [
+  'WORKING_DIRECTORY',
   'SANDBOX_POLICY', 'APPROVAL_POLICY', 'SUBAGENT_DELEGATION',
+  'HARNESS_SOURCE', 'WEB_SURFACE',
 ] as const satisfies readonly PromptContextOrderName[]
 function contributed(assembly: PromptAssembly): PromptAssembly['sections'] {
   return assembly.sections.filter(section => !BUILT_IN.includes(section.name))
 }
 
+const CONCISE_ANSWER_STYLE = [
+  'Answer concisely.',
+  'Put the conclusion in the first sentence.',
+  'Use the shortest form that still completes the task: a few sentences or a short list, not a multi-section guide.',
+  'Include a step, fact, or caveat only when the user needs it to act or when safety requires it.',
+  'Do not restate the question or repeat a point.',
+].join(' ')
+
 describe('SystemPrompt', () => {
+  it('omits answer style by default and appends the concise instruction last, including after a complete section', async () => {
+    const ctx = new Context()
+    try {
+      expect(SystemPrompt.Config({}).interactionPreference?.get()).toBe('default')
+      const fiber = await ctx.plugin(SystemPrompt, { interactionPreference: 'default', personaPrefix: 'You are DeepSeek Harness.' })
+      const interactionPreference = (fiber.effectiveConfig as Config).interactionPreference
+      if (interactionPreference === undefined) throw new Error('SystemPrompt.Config did not initialize interactionPreference')
+      ctx.systemPrompt.tools(() => ({ schemas: [{ name: 'keep_available', description: 'Existing tool', parameters: {} }] }))
+      const defaults = await ctx.systemPrompt.assemble()
+      expect(renderPrompt(defaults)).toBe(`${IDENTITY}\n\nYou are DeepSeek Harness.`)
+      expect(renderPrompt(defaults)).not.toContain(CONCISE_ANSWER_STYLE)
+
+      // A settings write commits this volatile reference in place; the next assemble reads it.
+      updateVolatile(interactionPreference, createVolatile('concise'))
+      const concise = await ctx.systemPrompt.assemble()
+      const rendered = renderPrompt(concise)
+      expect(rendered.startsWith(`${IDENTITY}\n\nYou are DeepSeek Harness.\n\n`)).toBe(true)
+      expect(rendered.endsWith(CONCISE_ANSWER_STYLE)).toBe(true)
+      expect(concise.sections.at(-1)).toEqual({ name: 'harness:interaction-preference', text: CONCISE_ANSWER_STYLE })
+      expect(concise.tools).toEqual(defaults.tools)
+
+      ctx.systemPrompt.section({ name: 'sealed', order: 10, text: 'Only this.', complete: true })
+      const sealed = await ctx.systemPrompt.assemble()
+      expect(renderPrompt(sealed)).toBe(`Only this.\n\n${CONCISE_ANSWER_STYLE}`)
+      expect(sealed.sections.map(section => section.name)).toEqual(['sealed', 'harness:interaction-preference'])
+      expect(sealed.tools).toEqual(defaults.tools)
+
+      updateVolatile(interactionPreference, createVolatile('default'))
+      const restored = await ctx.systemPrompt.assemble()
+      expect(renderPrompt(restored)).toBe('Only this.')
+      expect(restored.sections).toEqual([{ name: 'sealed', text: 'Only this.' }])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('retains required user context when optional context is suppressed', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SystemPrompt, { includeRuntimeContext: false })
+      ctx.systemPrompt.context({ name: 'directory', order: 0, required: true, text: 'Directory: /project' })
+      ctx.systemPrompt.context({ name: 'optional', order: 1, text: () => { throw new Error('suppressed provider ran') } })
+      ctx.on('system-prompt/assemble', async (assembly, _context, next) => {
+        assembly.contexts.push({ name: 'unregistered', text: 'should stay suppressed' })
+        return next()
+      })
+      const assembly = await ctx.systemPrompt.assemble()
+      expect(renderContextSnapshot(assembly)).toContain('Directory: /project')
+      expect(assembly.contexts).toEqual([{ name: 'directory', text: 'Directory: /project' }])
+      expect(renderPrompt(assembly)).not.toContain('Directory: /project')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+  it('refreshes registered context without reassembling accepted sections, schemas, variables, or expert additions', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SystemPrompt)
+      let current = 'before'
+      let assemblies = 0
+      let tools = 0
+      let variables = 0
+      ctx.systemPrompt.context({ name: 'live', order: 0, text: () => current, interpolate: false })
+      ctx.systemPrompt.variable('fixed', () => { variables++; return current })
+      ctx.systemPrompt.tools(() => { tools++; return { schemas: [{ name: 'accepted_tool', description: current, parameters: {}, deferLoading: true }] } })
+      ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+        assemblies++
+        const accepted = await next()
+        return { ...accepted, contexts: [...accepted.contexts, { name: 'expert', text: 'accepted only' }] }
+      })
+      const accepted = await ctx.systemPrompt.assemble()
+      current = 'after'
+      const refreshed = ctx.systemPrompt.refreshContext(accepted)
+      expect(refreshed.contexts).toEqual([
+        { name: 'live', text: 'after', interpolate: false }, { name: 'expert', text: 'accepted only' },
+      ])
+      expect(accepted.contexts[0]?.text).toBe('before')
+      expect(refreshed.sections).toBe(accepted.sections)
+      expect(refreshed.tools).toBe(accepted.tools)
+      expect(refreshed.tools[0]?.description).toBe('before')
+      expect(refreshed.variables).toBe(accepted.variables)
+      expect({ assemblies, tools, variables }).toEqual({ assemblies: 1, tools: 1, variables: 1 })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it.each([false, true])('restores missing required contexts before a later registered context=%s', async (later) => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SystemPrompt)
+      ctx.systemPrompt.context({ name: 'required', order: 0, text: 'fresh', required: true })
+      ctx.systemPrompt.context({ name: 'later', order: 10, text: 'last' })
+      const accepted = await ctx.systemPrompt.assemble()
+      accepted.contexts = later ? [{ name: 'expert', text: 'extra' }, accepted.contexts[1]!] : []
+      expect(ctx.systemPrompt.refreshContext(accepted).contexts).toEqual(later
+        ? [{ name: 'expert', text: 'extra' }, { name: 'required', text: 'fresh' }, { name: 'later', text: 'last' }]
+        : [{ name: 'required', text: 'fresh' }])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('applies current suppression without evaluating optional providers or keeping expert additions', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SystemPrompt)
+      let suppressed = false
+      ctx.systemPrompt.context({ name: 'required', order: 0, text: () => 'current', required: true })
+      ctx.systemPrompt.context({ name: 'optional', order: 10, text: () => {
+        if (suppressed) throw new Error('suppressed context was evaluated')
+        return 'optional'
+      } })
+      const accepted = await ctx.systemPrompt.assemble()
+      accepted.contexts.push({ name: 'expert', text: 'accepted optional' })
+      const restore = ctx.systemPrompt.suppressRuntimeContext()
+      suppressed = true
+      expect(ctx.systemPrompt.refreshContext(accepted).contexts).toEqual([{ name: 'required', text: 'current' }])
+      restore()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('preserves literal context in both the joined snapshot and attributed sections', async () => {
+    const ctx = new Context()
+    try {
+      await ctx.plugin(SystemPrompt)
+      ctx.systemPrompt.variable('project', () => 'expanded')
+      const literal = '/workspace/{{project}}/{{unregistered}}/{{malformed-name}}'
+      ctx.systemPrompt.context({ name: 'literal', order: 0, text: literal, interpolate: false })
+      ctx.systemPrompt.context({ name: 'template', order: 1, text: '{{project}}', interpolate: true })
+      ctx.systemPrompt.context({ name: 'default', order: 2, text: '{{project}}' })
+      const assembly = await ctx.systemPrompt.assemble()
+      expect(assembly.contexts).toEqual([
+        { name: 'literal', text: literal, interpolate: false },
+        { name: 'template', text: '{{project}}', interpolate: true },
+        { name: 'default', text: '{{project}}' },
+      ])
+      expect(renderContextSections(assembly)).toEqual([
+        { name: 'literal', text: literal },
+        { name: 'template', text: 'expanded' },
+        { name: 'default', text: 'expanded' },
+      ])
+      expect(renderContextSnapshot(assembly))
+        .toBe(`Current runtime context. This snapshot supersedes earlier runtime-context snapshots.\n\n${literal}\n\nexpanded\n\nexpanded`)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('keeps repository section placements unique, integral, and at least ten apart', async () => {
     const ctx = new Context()
     await ctx.plugin(SystemPrompt, {})
@@ -108,6 +270,7 @@ describe('SystemPrompt', () => {
       expect(assembly.sections.map(s => s.name)).toEqual([
         'harness:identity',
         'deployment:persona-prefix',
+        'harness:interaction-preference',
         'deployment:persona-suffix',
       ])
       expect(renderPrompt(assembly)).toBe(`${IDENTITY}\n\nYou are DeepSeek Harness.`)
@@ -130,7 +293,7 @@ describe('SystemPrompt', () => {
       })
 
       const assembly = await ctx.systemPrompt.assemble()
-      expect(assembly.sections.map(section => section.name)).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix'])
+      expect(assembly.sections.map(section => section.name)).toEqual(['deployment:persona-prefix', 'harness:interaction-preference', 'deployment:persona-suffix'])
       expect(renderPrompt(assembly)).toBe('You are a helpful software engineer assistant.')
     })
 
@@ -173,8 +336,8 @@ describe('SystemPrompt', () => {
     ctx.systemPrompt.tools(() => ({ schemas: [{ name: 'echo', description: 'echo back', parameters: {} }] }))
 
     const assembly = await ctx.systemPrompt.assemble()
-    expect(assembly.sections.map(s => s.name)).toEqual(['harness:identity', 'deployment:persona-prefix', 'rules', 'cwd', 'deployment:persona-suffix'])
-    expect(assembly.sections.map(s => s.text)).toEqual([IDENTITY, 'You are DeepSeek Harness.', 'Be precise.', 'cwd: /tmp', ''])
+    expect(assembly.sections.map(s => s.name)).toEqual(['harness:identity', 'deployment:persona-prefix', 'rules', 'cwd', 'harness:interaction-preference', 'deployment:persona-suffix'])
+    expect(assembly.sections.map(s => s.text)).toEqual([IDENTITY, 'You are DeepSeek Harness.', 'Be precise.', 'cwd: /tmp', '', ''])
     expect(assembly.contexts).toEqual([
       { name: 'earlier', text: 'context 1' },
       { name: 'later', text: 'context 2' },
@@ -359,8 +522,8 @@ describe('SystemPrompt', () => {
 
     const passed: AssembleContext = {}
     const assembly = await ctx.systemPrompt.assemble(passed)
-    expect(seen).toEqual([['harness:identity', 'deployment:persona-prefix', 'base', 'deployment:persona-suffix', 'from-a']])
-    expect(assembly.sections.map(s => s.name)).toEqual(['harness:identity', 'deployment:persona-prefix', 'base', 'deployment:persona-suffix', 'from-a'])
+    expect(seen).toEqual([['harness:identity', 'deployment:persona-prefix', 'base', 'harness:interaction-preference', 'deployment:persona-suffix', 'from-a']])
+    expect(assembly.sections.map(s => s.name)).toEqual(['harness:identity', 'deployment:persona-prefix', 'base', 'harness:interaction-preference', 'deployment:persona-suffix', 'from-a'])
     expect(contexts[0]).toBe(passed) // the caller's context reaches listeners
   })
 
@@ -420,7 +583,7 @@ describe('SystemPrompt', () => {
     firstParameters.properties['leak'] = { type: 'string' }
 
     const second = await ctx.systemPrompt.assemble()
-    expect(second.sections.map(section => section.name)).toEqual(['harness:identity', 'deployment:persona-prefix', 'base', 'deployment:persona-suffix'])
+    expect(second.sections.map(section => section.name)).toEqual(['harness:identity', 'deployment:persona-prefix', 'base', 'harness:interaction-preference', 'deployment:persona-suffix'])
     expect(second.sections[0]!.text).toBe(IDENTITY)
     expect(second.contexts).toEqual([])
     expect(second.tools).toEqual([{ name: 't', description: 'tool', parameters: { type: 'object', properties: {} } }])

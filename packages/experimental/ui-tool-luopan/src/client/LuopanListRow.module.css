@@ -60,9 +60,11 @@
   cursor: pointer;
 }
 
-.inspect:hover {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .inspect:hover {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .columns {
@@ -156,8 +158,10 @@
   text-decoration: none;
 }
 
-.nameLink:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .nameLink:hover {
+    text-decoration: underline;
+  }
 }
 
 .shop {

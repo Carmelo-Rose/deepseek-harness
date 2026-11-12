@@ -153,6 +153,13 @@ function staleRefreshFixtures(dir: string): void {
   writeFileSync(join(dir, 'plain-turn', 'tool-schemas.1.expected.json'), '{"initial":[{"name":"stale-child"}],"changes":[]}\n')
   writeFileSync(join(dir, 'plain-turn', 'system-prompt.1.expected.md'), 'STALE CHILD PROMPT\n')
 
+  const pinBehaviorFile = join(dir, 'pin-turn', 'behavior.json')
+  const pinBehavior = JSON.parse(readFileSync(pinBehaviorFile, 'utf8')) as { logs: { lines: unknown[] }[] }
+  pinBehavior.logs[0]!.lines.push({
+    type: 'hook/result', seq: 9, time: 100, data: { marker: 'refresh-cwd', path: '{{CWD}}/proof.txt' },
+  })
+  writeFileSync(pinBehaviorFile, `${JSON.stringify(pinBehavior, null, 2)}\n`)
+
   const plainBehaviorFile = join(dir, 'plain-turn', 'behavior.json')
   const plainBehavior = JSON.parse(readFileSync(plainBehaviorFile, 'utf8')) as Record<string, unknown>
   plainBehavior.echoEnv = true
@@ -222,6 +229,7 @@ describe('defineAcpSnapshotSuite: refresh write-back', () => {
 
     const pinSession = readFileSync(join(refreshDir, 'pin-turn', 'session.v3.jsonl'), 'utf8')
     expect(pinSession).toContain('"cwd":"{{cwd}}"')
+    expect(pinSession).toContain('"marker":"refresh-cwd","path":"{{cwd}}/proof.txt"')
     expect(readFileSync(join(refreshDir, 'pin-turn', 'session.jsonl'), 'utf8'))
       .not.toContain('"version"')
     expect(pinSession.match(/"text":"{{system}}"/g)).toHaveLength(2)
@@ -682,6 +690,13 @@ describe('scenarioSkipped', () => {
     expect(scenarioSkipped(authored, false, 'win32')).toBe(false)
   })
 
+  it('runs windowsOnly scenarios only on Windows', () => {
+    const windows: Scenario = { name: 'windows', hasModelTurn: true, recorded: false, windowsOnly: true }
+    expect(scenarioSkipped(windows, false, 'win32')).toBe(false)
+    expect(scenarioSkipped(windows, false, 'linux')).toBe(true)
+    expect(scenarioSkipped(windows, false, 'darwin')).toBe(true)
+  })
+
   it('skips pwshOnly scenarios when the host lacks pwsh, and runs them otherwise', () => {
     expect(scenarioSkipped(pwsh, false, 'linux', false)).toBe(true)
     expect(scenarioSkipped(pwsh, false, 'win32', true)).toBe(false)
@@ -782,7 +797,7 @@ describe('systemPromptPrecedesRequests', () => {
 })
 
 describe('normalizedToolSchemas', () => {
-  it('extracts normalized schema arrays and omits absent or non-array fields', () => {
+  it('extracts normalized schema arrays, preserves empty headers, and omits invalid fields', () => {
     const log = [
       '{"type":"session","id":"a","createdAt":5,"cwd":"/w"}',
       '{"type":"request/header","seq":0,"time":9,"data":{"header":{"tools":[{"name":"read","description":"work in /w"}]}}}',
@@ -794,6 +809,7 @@ describe('normalizedToolSchemas', () => {
     ].join('\n')
     expect(normalizedToolSchemas(log, { sessionIds: [], cwd: '/w' })).toEqual([
       [{ name: 'read', description: 'work in {{cwd}}' }],
+      [],
     ])
   })
 })
@@ -891,6 +907,23 @@ describe('tool-schema snapshots', () => {
   it('restores initial schemas into the pinned header token', () => {
     expect(restorePinnedToolSchemas({ system: '{{system}}', tools: '{{tools}}' }, snapshot.initial))
       .toEqual({ system: '{{system}}', tools: snapshot.initial })
+  })
+
+  it('preserves absent tools only for an empty sidecar', () => {
+    const header = { config: { model: 'test' } }
+    expect(restorePinnedToolSchemas(header, [])).toBe(header)
+    expect(() => restorePinnedToolSchemas(header, snapshot.initial)).toThrow(/must equal/)
+  })
+
+  it('restores ordered tool names only when they match the sidecar', () => {
+    const schemas = [{ name: 'read' }, { name: 'write' }]
+    expect(restorePinnedToolSchemas({ tools: ['read', 'write'] }, schemas)).toEqual({ tools: schemas })
+    for (const tools of [['write', 'read'], ['read'], ['read', 'missing'], [1, 'write']]) {
+      expect(() => restorePinnedToolSchemas({ tools }, schemas)).toThrow(/must equal/)
+    }
+    for (const schema of [null, 'read', {}, { name: 'other' }]) {
+      expect(() => restorePinnedToolSchemas({ tools: ['read'] }, [schema])).toThrow(/must equal/)
+    }
   })
 
   it('rejects invalid headers and a missing tool token', () => {
@@ -1348,6 +1381,23 @@ describe('stabilizeRefreshLog', () => {
       '{"type":"hook/result","seq":4,"time":13,"data":{"decision":"allow","durationMs":5}}',
       '',
     ].join('\n'))
+  })
+
+  it('keeps job identities consistent across registration, tool text, and later calls during refresh', () => {
+    const log = (jobIds: string[], guidance: string): string => [
+      { type: 'session', id: 'same', createdAt: 1, cwd: '/same' },
+      { type: 'user/message', data: { content: [{ type: 'text', text: guidance }] } },
+      ...jobIds.flatMap(jobId => [
+        { type: 'job/registered', data: { jobId, startedAt: 1 } },
+        { type: 'tool/result', data: { text: `started background job ${jobId}` } },
+        { type: 'tool/call', data: { name: 'job_output', arguments: JSON.stringify({ job_id: jobId }) } },
+        { type: 'job/settled', data: { jobId, startedAt: 1, finishedAt: 2 } },
+      ]),
+    ].map(record => JSON.stringify(record)).join('\n') + '\n'
+    const fresh = log(['bash-1111111111111111', 'bash-2222222222222222'], 'new guidance')
+    const existing = log(['{{id:1}}', '{{id:2}}'], 'old guidance')
+
+    expect(stabilize(fresh, existing)).toBe(log(['{{id:1}}', '{{id:2}}'], 'new guidance'))
   })
 
   it('preserves normalized volatile fields while accepting fresh semantic fields', () => {

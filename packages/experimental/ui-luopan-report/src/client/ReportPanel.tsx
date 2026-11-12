@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { parseReportAddress, webUrl, type Candidate, type ReportApi, type ReportRow } from './api.ts'
 import type { ReportKey } from './locales.ts'
 import css from './report.module.css'
+import { beijingTimestamp } from './report-time.ts'
 
 const PAGE_SIZE = 40
 /** Start the next page once the reader is this many rows from the loaded end. */
@@ -36,11 +37,6 @@ export interface ReportPanelActions {
 }
 type Copy = PropsLocale<'luopanReport'>
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & Copy & ReportPanelActions
-
-/** `HH:mm` of a Beijing-time ISO instant as the collector wrote it. */
-function clockOf(executedAt: string): string {
-  return /T(\d{2}:\d{2})/.exec(executedAt)?.[1] ?? executedAt
-}
 
 /** `MM-DD` of a report's `YYYY-MM-DD` date; other values stay as the collector wrote them. */
 function shortDate(date: string): string {
@@ -181,7 +177,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   if (meta === undefined) return <div className={css.message} role="status">{t(error ? 'failed' : 'loading')}
     {error && <button onClick={() => { setRetry(value => value + 1) }}>{t('retry')}</button>}</div>
 
-  const time = clockOf(meta.executedAt)
+  const time = beijingTimestamp(meta.executedAt)
   const board = (key: string): string => boardLabel(key, meta.scopePrefixes)
   const filters = { runId, scopeKey, eventType, search, sort }
   const showToast = (text: string, tone?: 'success'): void => {
@@ -189,7 +185,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   }
   const insert = (question: string, format: 'format.product' | 'format.list'): void => {
     const text = t('prompt', {
-      reportId, date: meta.date, time, question, format: t(format, { rules: t('format.rules') }),
+      reportId, date: meta.date, time: time.slice(11), question, format: t(format, { rules: t('format.rules') }),
     })
     try {
       if (props.prefill(sessionId, text) === 'occupied') showToast(t('draftOccupied'))
@@ -283,7 +279,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
       ? [['', t('allRounds')], ...meta.runIds.map(id => [id, roundLabel(id)])]
       : meta.runIds.map(id => [id === latest ? '' : id, roundLabel(id)])
     : [['', t('latestRound', { round: latest === undefined ? '—' : roundLabel(latest) })],
-        ...meta.runIds.filter(id => id !== latest).map(id => [id, roundLabel(id)])]
+      ...meta.runIds.filter(id => id !== latest).map(id => [id, roundLabel(id)])]
   const firstRound = meta.runIds[0]
   const backlog = meta.includesBacklog
     ? meta.runIds.length > 1 && firstRound !== undefined
@@ -299,7 +295,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
         <p>{t('headline.events', { events: meta.eventCount })}
           {' · '}{t('headline.categories', { categories: meta.categoriesCollected })}
           {meta.failedCount > 0 && <>{' · '}<span className={css.failWarn}>{t('headline.failed', { failed: meta.failedCount })}</span></>}
-          {' · '}{t('headline.finished', { time })}{backlog === undefined ? '' : ` · ${backlog}`}</p>
+          {' · '}{t('headline.finished', { time: time.slice(11) })}{backlog === undefined ? '' : ` · ${backlog}`}</p>
       </div>
       <div className={css.headerActions}>
         {roundOptions.length > 1 && <label className={css.roundPill} title={t('round')}>

@@ -1,14 +1,16 @@
 - banner:
   - navigation "Session hierarchy": Markdown image policy
+  - button "Copy session ID"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More conversation views"
 - text: Show the Markdown image policy. {{clock}}
 - button "Copy"
-- status: Worked
-- button "Took {{duration}}" [disabled]
+- status: Completed
+- button "Completed in {{duration}}" [disabled]
 - heading "Markdown images" [level=2]
 - paragraph:
   - 'button "View full image: Remote test image"':
@@ -27,6 +29,9 @@
 - paragraph:
   - 'button "View full image: Encoded path"':
     - img "Encoded path"
+- paragraph:
+  - 'button "View full image: Encoded filename"':
+    - img "Encoded filename"
 - paragraph: Image preview unavailable · Oversized image
 - paragraph:
   - 'button "View full image: Outside workspace image"':
@@ -40,8 +45,11 @@
 - button "Branch into a new conversation"
 - text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
-- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Add"
+- button "Turn on generate-image mode": Generate image
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "More"
+- button "Select model, current DeepSeek-V4-Flash"
 - button "Send message" [disabled]
 - button "1 turns 1 steps"

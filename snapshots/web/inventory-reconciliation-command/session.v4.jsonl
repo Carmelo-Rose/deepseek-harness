@@ -1,0 +1,4 @@
+{"type":"session","version":4,"id":"{{session:1}}","createdAt":1789693200000,"cwd":"{{cwd}}","isSeeded":false,"delegationDepth":0}
+{"type":"command/run","data":{"commandId":"{{command:1}}","name":"inventory-reconciliation","args":" [\"inventory-reconciliation.xlsx\",5,98,0]","source":{"kind":"user"}}}
+{"type":"session/title","data":{"title":"库存核对-0918","messageSeqs":[],"source":{"kind":"user"}}}
+{"type":"command/done","data":{"commandId":"{{command:1}}","kind":"success"}}

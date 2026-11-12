@@ -84,14 +84,16 @@
   gap: 10px;
   padding: 12px 14px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-1);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.row:hover {
-  border-color: var(--dsw-alias-border-l2);
-  box-shadow: 0 1px 4px var(--dsw-alias-border-l1);
+@media (hover: hover) {
+  .row:hover {
+    border-color: var(--dsw-alias-border-l2);
+    box-shadow: 0 1px 4px var(--dsw-alias-border-l1);
+  }
 }
 
 .rowHeader {
@@ -113,7 +115,7 @@
   margin: 0;
   padding: 2px 8px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-xs);
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
@@ -146,7 +148,7 @@
   width: 88px;
   height: 88px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-2);
   overflow: hidden;
 }
@@ -176,8 +178,10 @@
   transition: transform 160ms ease;
 }
 
-.thumb:hover .thumbImage {
-  transform: scale(1.03);
+@media (hover: hover) {
+  .thumb:hover .thumbImage {
+    transform: scale(1.03);
+  }
 }
 
 @keyframes thumbShimmer {
@@ -213,8 +217,10 @@
   cursor: pointer;
 }
 
-.thumbFailed:hover {
-  color: var(--dsw-alias-label-secondary);
+@media (hover: hover) {
+  .thumbFailed:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
 }
 
 .thumbChrome {
@@ -227,9 +233,14 @@
   transition: opacity 100ms ease;
 }
 
-.thumb:hover .thumbChrome,
 .thumb:focus-within .thumbChrome {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .thumb:hover .thumbChrome {
+    opacity: 1;
+  }
 }
 
 .thumbAction {
@@ -248,8 +259,10 @@
   transition: transform 100ms ease;
 }
 
-.thumbAction:hover {
-  transform: scale(1.08);
+@media (hover: hover) {
+  .thumbAction:hover {
+    transform: scale(1.08);
+  }
 }
 
 /* Coarse pointers have no hover to reveal with, so the actions stay out. */
@@ -264,7 +277,7 @@
   gap: 8px;
   padding: 8px 10px;
   border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-2);
 }
 
@@ -289,7 +302,7 @@
   height: 24px;
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
@@ -297,9 +310,11 @@
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.copyPrompt:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .copyPrompt:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .copyPrompt[data-copied] {
@@ -333,9 +348,11 @@
   cursor: pointer;
 }
 
-.iconAction:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .iconAction:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .iconAction[data-favorite] {
@@ -359,6 +376,41 @@
 .empty,
 .error {
   margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px 24px;
+  text-align: center;
+}
+
+.emptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.emptyTitle {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.emptyHint {
+  margin: 0 0 4px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;

@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { VideoToPromptChip } from './VideoToPromptChip.tsx'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 
 export type { VideoToPromptKey } from './locales.ts'
 
@@ -21,18 +21,43 @@ const NS = 'videoToPrompt'
 export const inject = ['slots', 'conversation', 'locale']
 
 /**
- * Register the reverse-video composer chip.
+ * Register the reverse-video composer chip; slot removal releases its remaining session focus.
  * @param ctx - browser client context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-video-to-prompt: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-video-to-prompt: dictionaries')
   const t = ctx.locale.bind(NS)
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left',
-    id: VIDEO_TO_PROMPT_TOOL_ID,
-    order: 51,
-    locale: NS,
-    label: () => t('chip.label'),
-    inject: (sessionId: SessionId) => ctx.conversation.composerToolChip(sessionId),
-  }, VideoToPromptChip))
+  ctx.slots.inject('conversation.input.left', () => {
+    const sessions = new Set<SessionId>()
+    const focus = ctx.conversation.toolFocus
+    const unregister = ctx.slots.register({
+      name: 'conversation.input.left',
+      id: VIDEO_TO_PROMPT_TOOL_ID,
+      /* jscpd:ignore-start -- Image and video reverse-prompt chips mirror one composer binding. */
+      order: 51,
+      locale: NS,
+      label: () => t('chip.label'),
+      inject: (sessionId: SessionId) => ({
+        ...ctx.conversation.composerToolChip(sessionId),
+        setFocus: (id: string | null) => {
+          sessions.add(sessionId)
+          focus.set(sessionId, id,
+            id === VIDEO_TO_PROMPT_TOOL_ID ? { promptToolFeature: 'video_to_prompt' } : undefined)
+        },
+      }),
+      /* jscpd:ignore-end */
+    }, VideoToPromptChip)
+    return () => {
+      try {
+        unregister()
+      } finally {
+        for (const sessionId of sessions) {
+          if (focus.storeFor(sessionId).getSnapshot() === VIDEO_TO_PROMPT_TOOL_ID) focus.set(sessionId, null)
+        }
+        sessions.clear()
+      }
+    }
+  })
 }

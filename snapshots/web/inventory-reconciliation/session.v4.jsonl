@@ -1,0 +1,3 @@
+{"type":"session","version":4,"id":"{{session:1}}","createdAt":1789693200000,"cwd":"{{cwd}}","isSeeded":false,"delegationDepth":0}
+{"type":"inventory/reconciliation","data":{"id":"{{id:1}}","filename":"inventory-reconciliation.xlsx","prompt":"Please reconcile this workbook","status":"running"}}
+{"type":"inventory/reconciliation","data":{"id":"{{id:1}}","filename":"inventory-reconciliation.xlsx","prompt":"Please reconcile this workbook","status":"ready","debtCount":5,"debtQuantity":98,"shortageQuantity":0}}

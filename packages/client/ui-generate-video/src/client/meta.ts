@@ -21,12 +21,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @returns playable metadata, or `null` until a complete valid result exists.
  */
 export function videoOf(block: ToolCallBlock): GeneratedVideo | null {
-  if (!('kind' in block) || !isRecord(block.meta)) return null
+  if (!('kind' in block) || block.isError || !isRecord(block.meta)) return null
   const { aspectRatio, resolution, duration, files } = block.meta
   if (aspectRatio !== 'landscape' && aspectRatio !== 'portrait') return null
-  if (typeof resolution !== 'string' || typeof duration !== 'number' || !Number.isFinite(duration)) return null
-  if (!Array.isArray(files) || !isRecord(files[0])) return null
-  const { attachmentId, name, bytes } = files[0]
+  if (resolution !== '480p' && resolution !== '768p' && resolution !== '1080p') return null
+  if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1
+    || duration > (resolution === '1080p' ? 10 : 15)) return null
+  if (!Array.isArray(files) || files.length === 0) return null
+  const candidate: unknown = isHatRemake(block) ? files.at(-1) : files[0]
+  if (!isRecord(candidate)) return null
+  const { attachmentId, name, bytes } = candidate
   if (typeof attachmentId !== 'string' || attachmentId === '') return null
   if (typeof name !== 'string' || name === '') return null
   if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 0) return null
@@ -36,4 +40,23 @@ export function videoOf(block: ToolCallBlock): GeneratedVideo | null {
     duration,
     file: { attachmentId: attachmentId as FileAttachmentRef['attachmentId'], name, bytes },
   }
+}
+
+/**
+ * Identify hat previews across running arguments and settled metadata.
+ * @param block - live or settled `generate_video` call block.
+ * @returns whether the call belongs to the hat-reference workflow.
+ */
+export function isHatRemake(block: ToolCallBlock): boolean {
+  if (!('kind' in block)) {
+    try {
+      const args: unknown = JSON.parse(block.phase === 'start' ? block.argsRaw : '')
+      return isRecord(args) && args.templateId === 'hat-reference-v1'
+    } catch (error) {
+      if (error instanceof SyntaxError) return false
+      throw error
+    }
+  }
+  if (!isRecord(block.meta) || !isRecord(block.meta.remake)) return false
+  return block.meta.remake.templateId === 'hat-reference-v1'
 }

@@ -4,7 +4,7 @@ import { Service, type Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import type { WorkspaceInitializeDefaultRequest, WorkspaceView } from '../types.ts'
+import type { WorkspaceView } from '../types.ts'
 import type { ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-managed-workspaces/types'
 import type { ClientWorkspaceModel, WorkspaceSnapshot } from './model.ts'
 
@@ -73,11 +73,10 @@ export interface IWorkspaces {
   adoptManaged(input: { candidateId: ManagedWorkspaceCandidateId }): Promise<WorkspaceView>
   /**
    * Initialize or reuse the default Workspace.
-   * @param request - initial directory name and title.
    * @param signal - caller lifetime.
    * @returns the prepared Workspace, or undefined when first-use initialization is ineligible; rejects on preparation failure.
    */
-  initializeDefault(request: WorkspaceInitializeDefaultRequest, signal?: AbortSignal): Promise<WorkspaceView | undefined>
+  initializeDefault(signal?: AbortSignal): Promise<WorkspaceView | undefined>
   /**
    * Rename a Workspace.
    * @param workspaceId - target Workspace.
@@ -131,6 +130,27 @@ export interface IWorkspaces {
     sessionId: SessionId,
     beforeSessionId?: SessionId,
   ): Promise<WorkspaceView>
+  /**
+   * File a Session under a Workspace by hand. Only grouping changes: the
+   * Session keeps its stored header and real working directory.
+   * @param workspaceId - Workspace the Session is filed under.
+   * @param sessionId - Session to file.
+   * @param beforeSessionId - anchor Session in the target; omitted appends.
+   * @returns the target Workspace.
+   */
+  moveSession(
+    workspaceId: WorkspaceId,
+    sessionId: SessionId,
+    beforeSessionId?: SessionId,
+  ): Promise<WorkspaceView>
+  /**
+   * File a Session under no Workspace by hand, so it shows under Ungrouped. Only
+   * grouping changes: the Session keeps its stored header and real working
+   * directory.
+   * @param sessionId - Session to ungroup.
+   * @returns resolution once the Host made the change durable.
+   */
+  ungroupSession(sessionId: SessionId): Promise<void>
 }
 
 /** Owns the bare Workspace snapshot and Workspace-only commands. */
@@ -170,8 +190,8 @@ export class WorkspaceController extends Service implements IWorkspaces {
     return result.value.workspace
   }
 
-  async initializeDefault(request: WorkspaceInitializeDefaultRequest, signal?: AbortSignal): Promise<WorkspaceView | undefined> {
-    const result = await this.model.initializeDefault(request, signal)
+  async initializeDefault(signal?: AbortSignal): Promise<WorkspaceView | undefined> {
+    const result = await this.model.initializeDefault(signal)
     if (!result.ok) throw new WorkspaceCreateError(result.error)
     return result.value?.workspace
   }
@@ -220,6 +240,21 @@ export class WorkspaceController extends Service implements IWorkspaces {
     const result = await this.model.insertSessionBefore(workspaceId, sessionId, beforeSessionId)
     if (!result.ok) throw commandError('move', result.error)
     return result.value.workspace
+  }
+
+  async moveSession(
+    workspaceId: WorkspaceId,
+    sessionId: SessionId,
+    beforeSessionId?: SessionId,
+  ): Promise<WorkspaceView> {
+    const result = await this.model.moveSession(workspaceId, sessionId, beforeSessionId)
+    if (!result.ok) throw commandError('move session', result.error)
+    return result.value.workspaces[0] as WorkspaceView
+  }
+
+  async ungroupSession(sessionId: SessionId): Promise<void> {
+    const result = await this.model.ungroupSession(sessionId)
+    if (!result.ok) throw commandError('ungroup session', result.error)
   }
 }
 

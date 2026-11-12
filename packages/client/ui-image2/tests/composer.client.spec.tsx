@@ -3,14 +3,16 @@
  * Image2 composer-mode: chip toggle and Send interceptor, template dock,
  * structured dual slots, job Node stop/gallery, history reuse, prompt handoff.
  */
-import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useLayoutEffect, useState } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore, type SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import {
+  createSnapshotStore, type ObservableSnapshot, type SnapshotSelectorHook,
+} from '@deepseek-ai/dsh-client-store'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -22,6 +24,8 @@ import type {
   Image2GenerateRequest, Image2HistoryItem, Image2JobId, Image2JobSnapshot, Image2ModelSelection,
   Image2ReferenceModelResult, Image2SavedTemplateId,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2JobEventDataOf } from '@deepseek-ai/dsh-image2-mode/types'
+import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
 import { Image2Dock, type Image2DockProps } from '../src/client/Image2Dock.tsx'
@@ -30,14 +34,16 @@ import { Image2UsePrompt } from '../src/client/Image2UsePrompt.tsx'
 import { tileSize } from '../src/client/ImageGallery.tsx'
 import { RatioGlyph } from '../src/client/RatioGlyph.tsx'
 import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
-import { image2AspectRatioOf } from '../src/client/constants.ts'
+import { IMAGE2_VARIANT_COUNTS, image2AspectRatioOf } from '../src/client/constants.ts'
 import { image2JobDefinition, type Image2JobChatData } from '../src/client/image2-job-definition.ts'
 import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
+import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
 import type { Image2SavedTemplatesState } from '../src/client/saved-templates.ts'
 import type { Image2HistoryPick } from '../src/client/SubjectPanel.tsx'
 import { zh } from '../src/client/locales.ts'
+import type { Image2TemplateReveal } from '../src/client/template-save-notice.ts'
 import { createImage2Store } from '../src/client/stores.ts'
-import { applyImage2Template, image2Template } from '../src/client/templates.ts'
+import { applyImage2Template, image2Template, viralHeroPrompt } from '../src/client/templates.ts'
 
 /** One `slots.register` call: the entry's declaration plus its Component. */
 interface Registered {
@@ -68,6 +74,63 @@ function makeStore(scopeKey: string) {
     getState: () => inst.getSnapshot(),
   }
 }
+
+/** Hover a submenu parent row; child cards portal to document.body. */
+function hoverMenuRow(row: HTMLElement): void {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+  fireEvent.pointerEnter(row.parentElement as HTMLElement)
+}
+
+describe('reference preferences', () => {
+  it('migrates a session-scoped v8 value and keeps an explicit empty selection on reload', () => {
+    const scope = 'reference-preference-migration'
+    const oldKey = `dsh.image2.mode.v8.${scope}`
+    const key = `dsh.image2.mode.v11.${scope}`
+    localStorage.removeItem(key)
+    localStorage.setItem(oldKey, JSON.stringify({
+      templateId: null, model: { model: 'gpt-image-2.5', quality: 'standard' },
+      includeReferenceModels: true, aspectRatio: '9:16', variants: 1,
+      edgeMode: 'fringe', historyOpen: false, templatesOpen: false, generated: false,
+    }))
+    const migrated = createImage2Store().create(scope)
+    expect(migrated.getSnapshot().includeReferenceModels).toBe(true)
+    expect(migrated.getSnapshot().referenceModels).toBeNull()
+    expect(migrated.getSnapshot()).not.toHaveProperty('viralDegree')
+    migrated.actions.setReferenceModels([])
+    expect(createImage2Store().create(scope).getSnapshot().referenceModels).toEqual([])
+    localStorage.removeItem(oldKey)
+    localStorage.removeItem(key)
+    const v9Scope = 'reference-preference-v9'
+    const v9Key = `dsh.image2.mode.v9.${v9Scope}`
+    const v10Key = `dsh.image2.mode.v11.${v9Scope}`
+    localStorage.setItem(v9Key, JSON.stringify({
+      templateId: null, model: { model: 'gpt-image-2.5', quality: 'standard' },
+      includeReferenceModels: true, referenceModels: ['gpt-image-2.5'], aspectRatio: '9:16', variants: 1,
+      edgeMode: 'fringe', historyOpen: false, templatesOpen: false, generated: false,
+    }))
+    const fromV9 = createImage2Store().create(v9Scope)
+    expect(fromV9.getSnapshot().referenceModels).toEqual(['gpt-image-2.5'])
+    expect(fromV9.getSnapshot()).not.toHaveProperty('viralDegree')
+    localStorage.removeItem(v9Key)
+    localStorage.removeItem(v10Key)
+    const v10Scope = 'reference-preference-v10'
+    const storedV10 = `dsh.image2.mode.v10.${v10Scope}`
+    const storedV11 = `dsh.image2.mode.v11.${v10Scope}`
+    localStorage.setItem(storedV10, JSON.stringify({
+      templateId: 'tpl-viral-hero', model: { model: 'gpt-image-2.5', quality: 'standard' },
+      includeReferenceModels: false, referenceModels: null, aspectRatio: '4:3', variants: 2,
+      edgeMode: 'plain', viralDegree: 'mid', historyOpen: false, templatesOpen: false, generated: true,
+    }))
+    const fromV10 = createImage2Store().create(v10Scope)
+    expect(fromV10.getSnapshot()).toMatchObject({
+      aspectRatio: '4:3', edgeMode: 'plain', generated: true, variants: 2,
+    })
+    expect(fromV10.getSnapshot()).not.toHaveProperty('viralDegree')
+    expect(JSON.parse(localStorage.getItem(storedV11) ?? '{}')).not.toHaveProperty('viralDegree')
+    localStorage.removeItem(storedV10)
+    localStorage.removeItem(storedV11)
+  })
+})
 
 const TOOLS = [{ id: 'image2', label: '生成图片' }] as const
 
@@ -121,7 +184,9 @@ const unused = (): never => {
 const inputActions = {
   captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
   insertText: () => false,
+  insertQuote: () => false,
   setDraft: () => undefined,
+  persistDraft: () => undefined,
   addAttachments: () => true,
   removeAttachment: () => undefined,
   pruneAttachments: () => undefined,
@@ -132,6 +197,7 @@ const inputActions = {
 const standard: StandardPropsOf<'conversation.input.left'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
@@ -144,6 +210,10 @@ const standard: StandardPropsOf<'conversation.input.left'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** The seats an Image2 job render inherits unchanged: framework standard, Chat Node owner, and inject hooks. */
@@ -153,14 +223,12 @@ type JobNodeSeats = Omit<Image2JobNodeProps,
 
 const nodeSeats: JobNodeSeats = {
   ...standard,
-  openSkill: () => undefined,
   openFile: () => undefined,
   inspectCall: undefined,
   forkAt: () => undefined,
-  renderMessageImages: () => null,
-  fileMentions: () => undefined,
   useTurnData: () => undefined,
   useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+  useGroupAction: () => { throw new Error('unused group action') },
 }
 
 /** One job Node's data as a case writes it: the job id is a plain string the Node factory brands. */
@@ -241,6 +309,9 @@ function dockProps(
     setFavorite: vi.fn(),
     deleteJob: vi.fn(),
     attachImages: vi.fn(),
+    useTemplateReveal: bindSnapshotSelector(createSnapshotStore<Image2TemplateReveal | null>(null)),
+    clearTemplateReveal: () => undefined,
+    takeFocus: () => undefined,
     t,
     ...over,
   }
@@ -255,10 +326,12 @@ function structuredProps(
     ...standard,
     attachments: [],
     canAcceptDrop: true,
+    canSubmit: true,
     onAddFiles: vi.fn(),
     onRemoveAttachment: vi.fn(),
     uploads: {},
     onRetryFile: () => undefined,
+    uploadFailureText: reason => reason,
     useStore: store.useStore,
     actions: store.actions,
     t,
@@ -305,7 +378,10 @@ describe('composer nested plugin', () => {
       },
       ...fakeRoot(),
       locale: { bind: () => t },
-      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      remote: {
+        $on: () => () => undefined,
+        image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() },
+      },
       sessions: { scope: vi.fn() },
     } as never)
     expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
@@ -319,9 +395,10 @@ describe('composer nested plugin', () => {
       'conversation.chat.node',
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
+      'shell.overlay',
     ])
     // The tool row projects this label for menus that never mount the entry.
-    expect(calls[0]?.[0].label?.()).toBe('生成图片')
+    expect(calls[0]?.[0].label?.()).toBe('图片生成')
   })
 
   it('resolves dock image reads through the conversation image seam', async () => {
@@ -347,7 +424,10 @@ describe('composer nested plugin', () => {
       },
       ...fakeRoot(),
       locale: { bind: () => t },
-      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      remote: {
+        $on: () => () => undefined,
+        image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() },
+      },
       sessions: { scope: vi.fn() },
     } as never)
     const calls = register.mock.calls
@@ -386,7 +466,10 @@ describe('composer nested plugin', () => {
         input: { for: vi.fn() },
       },
       ...fakeRoot(),
-      remote: { image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() } },
+      remote: {
+        $on: () => () => undefined,
+        image2: { generate: vi.fn(), list: vi.fn(), setFavorite: vi.fn(), delete: vi.fn(), cancel: vi.fn() },
+      },
       sessions: { scope: vi.fn() },
       locale: { bind: () => t },
     } as never)
@@ -455,16 +538,16 @@ describe('Image2Chip', () => {
     expect(screen.getByRole('button', { name: '模型' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '清晰度' })).toBeTruthy()
     // Reference toggle lives in the model menu footer — not a sibling chip on the row.
-    expect(screen.queryByRole('button', { name: '同时出参考模型（额外 4 个）' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '同时出参考模型（额外 5 个）' })).toBeNull()
     expect(document.querySelector('[class*="referenceBadge"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    const referenceModelsToggle = screen.getByRole('menuitem', { name: '同时出参考 · +4' })
-    expect(referenceModelsToggle.textContent).toBe('同时出参考 · +4')
+    const referenceModelsToggle = screen.getByRole('menuitem', { name: '同时出参考 · +5' })
+    expect(referenceModelsToggle.textContent).toBe('同时出参考 · +5')
     fireEvent.click(referenceModelsToggle)
     expect(store.getState().includeReferenceModels).toBe(true)
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
     // Toggle stays in the open model menu and shows as selected.
-    expect(screen.getByRole('menuitem', { name: '同时出参考 · +4' }).className).toMatch(/selected/)
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +5' }).className).toMatch(/selected/)
     fireEvent.click(screen.getByRole('button', { name: '模型' })) // close
     expect(screen.getByRole('button', { name: '生成张数' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy()
@@ -489,10 +572,20 @@ describe('Image2Chip', () => {
       .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
     fireEvent.click(screen.getByRole('menuitem', { name: '8 张' }))
     expect(store.getState().variants).toBe(8)
-    // Two model names, never a vendor variant id.
+    // Model names, never a vendor variant id.
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
-      .toEqual(['GPT Image 2.5', 'GPT Image 2.5 Sunburst', '同时出参考 · +4'])
+      .toEqual([
+        'GPT Image 2', 'GPT Image 2.5', 'GPT Image 2.5 Sunburst', 'GPT Image 2.6',
+        'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'Nano Banana 2.1', '同时出参考 · +5',
+      ])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
@@ -505,12 +598,45 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 2K' }))
+    expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
     const sunburstRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' })
-    fireEvent.mouseEnter(sunburstRow.parentElement as HTMLElement)
+    hoverMenuRow(sunburstRow)
     expect(screen.getAllByRole('menuitem', { name: /^(低|中|高|超高|极致)$/ }).map(item => item.textContent))
       .toEqual(['低', '中', '高', '超高', '极致'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getByRole('button', { name: '清晰度' }).textContent).toContain('标准')
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
+    expect(screen.queryByRole('menuitem', { name: '高清 1K' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6 Flare' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
+    expect(screen.queryByRole('menuitem', { name: '高清 1K' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6 Sunburst' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
@@ -537,13 +663,28 @@ describe('Image2Chip', () => {
       imageIds: [],
       model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' },
       includeReferenceModels: true,
+      referenceModels: null,
       aspectRatio: '4:3',
       variants: 8,
+      inspiration: { id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页' },
     })
     // Subjects follow the chip's own focus and template.
     expect(setSubjectBlock).toHaveBeenCalledWith(undefined)
     // One accepted run retires the template track for the rest of the session.
     expect(store.getState().generated).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const refs = screen.getByRole('menuitem', { name: '同时出参考 · +5' })
+    hoverMenuRow(refs)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Fast' }))
+    expect(store.getState().referenceModels).not.toContain('nano-banana-fast')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    for (const label of ['GPT Image 2', 'GPT Image 2.6', 'Nano Banana 2 Lite', 'Nano Banana 2.1']) {
+      hoverMenuRow(refs)
+      fireEvent.click(within(screen.getAllByRole('menu').at(-1) as HTMLElement).getByRole('menuitem', { name: label }))
+    }
+    expect(store.getState().referenceModels).toEqual([])
+    expect(store.getState().includeReferenceModels).toBe(false)
+    expect(submit).toHaveBeenCalledTimes(1)
   })
 
   it('closes each segment menu on Escape and on a second click of its own segment', () => {
@@ -611,7 +752,7 @@ describe('Image2Dock', () => {
       sessionId: 's1' as Image2HistoryItem['sessionId'],
       prompt: '历史提示',
       generationPrompt: '历史提示',
-      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      model: { model: 'nano-banana-2.1', quality: 'standard' },
       aspectRatio: '1:1',
       variants: 2,
       includeReferenceModels: true,
@@ -650,6 +791,7 @@ describe('Image2Dock', () => {
     expect(attachImages).toHaveBeenCalledWith(item.references)
     expect(store.getState()).toMatchObject({
       aspectRatio: '1:1', variants: 2, includeReferenceModels: true, templateId: null, historyOpen: false,
+      model: { model: 'nano-banana-2.1', quality: 'hd', size: '2K' },
     })
   })
 })
@@ -836,6 +978,18 @@ describe('Image2JobNode', () => {
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
   })
 
+  it('shows a refused in-place action and clears it on the next attempt', async () => {
+    const retrySlot = vi.fn<(jobId: string, index: number) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('这组图的记录已被删除，无法重试或重新生成'))
+      .mockResolvedValueOnce(undefined)
+    render(<Image2JobNode {...jobNode({ retrySlot }, 'completed')} />)
+    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('这组图的记录已被删除，无法重试或重新生成')
+    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
+  })
+
   it('saves this run as an inspiration template, carrying its model and ratio', async () => {
     const saveTemplate = vi.fn(async () => undefined)
     render(<Image2JobNode {...jobNode({ saveTemplate }, 'completed')} />)
@@ -917,6 +1071,7 @@ function chipProps(over: ChipProps): Image2ChipProps {
     pickAttachments: () => undefined,
     useToolFocus: makeFocus(true),
     useToolRoster: bindSnapshotSelector(createSnapshotStore<readonly ComposerTool[]>(TOOLS)),
+    registerActivation: () => () => undefined,
     setFocus: () => undefined,
     setPlaceholder: () => undefined,
     setSubjectBlock: () => undefined,
@@ -924,12 +1079,395 @@ function chipProps(over: ChipProps): Image2ChipProps {
     endSubjectSend: () => undefined,
     imageAttachmentIds: ids => ids,
     useSavedTemplates: makeSavedTemplates(),
+    useModelStatus: bindSnapshotSelector(createSnapshotStore<GrsaiModelStatusSnapshot | null>(null)),
     loadImage: async () => 'blob:card',
     ...over,
   }
 }
 
 describe('Image2Chip intercept branches', () => {
+  it('releases the sent draft when the image job is accepted and lets the next draft be edited', async () => {
+    const store = makeStore('accepted-image2-send')
+    const receipt = Promise.withResolvers<{ ok: true } | { ok: false; message: string }>()
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const releaseDraftAttachment = vi.fn()
+    const submit = vi.fn(() => receipt.promise)
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment, submit, t,
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })} />)
+    const shell = new SessionInputShell({
+      actx: {} as never,
+      composerFocus: () => ({ id: 'image2', direct: true }),
+      commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+      defaultSink: async (text, attachmentIds, mode, signal, projection) => {
+        const outcome = await interceptor?.(send({
+          text, attachmentIds, mode, signal, draftText: projection?.draftText ?? text,
+          references: projection?.references ?? [],
+          ...(projection?.composerFocus === undefined ? {} : { composerFocus: projection.composerFocus }),
+        }))
+        return outcome ?? { kind: 'error', text: 'missing interceptor' }
+      },
+    })
+    const image = 'sent-image' as DraftAttachmentId
+    try {
+      shell.setDraft('一只猫')
+      shell.addAttachments([image])
+      act(() => { shell.submit() })
+      await vi.waitFor(() => { expect(submit).toHaveBeenCalledOnce() })
+      expect(shell.snapshot).toMatchObject({ phase: 'sending', draft: '一只猫', attachmentIds: [image] })
+      expect(releaseDraftAttachment).not.toHaveBeenCalled()
+
+      await act(async () => { receipt.resolve({ ok: true }); await receipt.promise })
+      await vi.waitFor(() => { expect(shell.snapshot.phase).toBe('plain') })
+      expect(shell.snapshot).toMatchObject({ draft: '', attachmentIds: [] })
+      expect(releaseDraftAttachment).toHaveBeenCalledExactlyOnceWith(image)
+      shell.setDraft('下一组')
+      expect(shell.snapshot.draft).toBe('下一组')
+    } finally {
+      receipt.resolve({ ok: false, message: 'test cleanup' })
+      shell.dispose()
+      view.unmount()
+    }
+  })
+
+  it.each([null, 'image-to-prompt'])('declines an earlier %s Send when Image2 activates during reference encoding', async (initialFocus) => {
+    const store = makeStore('captured-focus-send')
+    const focus = createSnapshotStore<string | null>(initialFocus)
+    const encoded = Promise.withResolvers<string>()
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    const ordinary = vi.fn()
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t,
+      useToolFocus: bindSnapshotSelector(focus),
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })} />)
+    const shell = new SessionInputShell({
+      actx: {} as never,
+      composerFocus: () => ({ id: focus.getSnapshot(), direct: focus.getSnapshot() === 'image2' }),
+      promptToolFeature: () => focus.getSnapshot() === 'image-to-prompt' ? 'image_to_prompt' : undefined,
+      inputTriggers: () => ({
+        serializeReference: () => encoded.promise, track: vi.fn(),
+        lexicon: { getSnapshot: () => new Map(), subscribe: () => () => {} },
+      }) as never,
+      commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
+      defaultSink: async (text, attachmentIds, mode, signal, projection) => {
+        const outcome = await interceptor?.(send({
+          text, attachmentIds, mode, signal, draftText: projection?.draftText ?? text,
+          references: projection?.references ?? [],
+          ...(projection?.composerFocus === undefined ? {} : { composerFocus: projection.composerFocus }),
+        }))
+        if (outcome != null) return outcome
+        ordinary(text, projection?.promptToolFeature)
+        return { kind: 'success' }
+      },
+    })
+    try {
+      shell.setDraft('@ref')
+      shell.insertReference({ source: 'reference', ref: 'reference-id', label: 'Reference', clipboardText: '@ref' },
+        { start: 0, end: 4, draftRev: shell.snapshot.draftRev })
+      shell.submit()
+      act(() => { focus.set('image2') })
+      encoded.resolve('serialized reference')
+      await vi.waitFor(() => { expect(ordinary).toHaveBeenCalledOnce() })
+      expect(ordinary).toHaveBeenCalledWith('serialized reference', initialFocus === null ? undefined : 'image_to_prompt')
+      expect(submit).not.toHaveBeenCalled()
+    } finally {
+      shell.dispose()
+      view.unmount()
+    }
+  })
+
+  it('refuses a captured Image2 Send after exit and releases its subject send marks', async () => {
+    const store = makeStore('captured-focus-exit')
+    const focus = createSnapshotStore<string | null>('image2')
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    const endSubjectSend = vi.fn()
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t, endSubjectSend,
+      useToolFocus: bindSnapshotSelector(focus),
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })} />)
+    act(() => { focus.set(null) })
+    await expect(interceptor?.(send({ text: 'original', composerFocus: { id: 'image2', direct: true } })))
+      .resolves.toEqual({ kind: 'error', text: zh['submit.error.modeChanged'] })
+    expect(submit).not.toHaveBeenCalled()
+    expect(endSubjectSend).toHaveBeenCalledWith([], false)
+  })
+
+  it('filters reference generation before the revocation effect clears the stored toggle', async () => {
+    const store = makeStore('reference-revocation-send')
+    store.actions.setIncludeReferenceModels(true)
+    let interceptor: ComposerSubmitInterceptor | undefined
+    let pending: ReturnType<ComposerSubmitInterceptor> | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    function Harness({ revoked }: { revoked: boolean }) {
+      useLayoutEffect(() => {
+        if (!revoked) return
+        expect(store.getState().includeReferenceModels).toBe(true)
+        pending = interceptor?.(send({ text: '撤权后立即发送' }))
+      }, [revoked])
+      return <Image2Chip {...chipProps({
+        ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t,
+        registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+        useProjection: () => revoked ? { 'image2.referenceModel': [] } : undefined,
+      })} />
+    }
+    const view = render(<Harness revoked={false} />)
+    view.rerender(<Harness revoked />)
+    await act(async () => { await pending })
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ includeReferenceModels: false }))
+    expect(store.getState().includeReferenceModels).toBe(false)
+  })
+
+  it('clears stale reference selection on revocation or history restore and recovers after reauthorization', async () => {
+    const store = makeStore('reference-entitlements')
+    store.actions.setIncludeReferenceModels(true)
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    let permitted: Readonly<Record<string, readonly string[]>> = { 'image2.referenceModel': [] }
+    const props = chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t,
+      useProjection: () => permitted,
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => {} },
+    })
+    const view = render(<Image2Chip {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    expect(store.getState().includeReferenceModels).toBe(false)
+    expect(view.container.querySelector('[class*="referenceBadge"]')).toBeNull()
+    await act(async () => { await interceptor?.(send({ text: '普通生图' })) })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: false }))
+
+    act(() => { store.actions.restore({ ...store.getState(), includeReferenceModels: true }) })
+    expect(store.getState().includeReferenceModels).toBe(false)
+    permitted = { 'image2.referenceModel': ['gpt-image-2', 'nano-banana-2.1'] }
+    view.rerender(<Image2Chip {...props} />)
+    expect(store.getState().includeReferenceModels).toBe(false)
+    fireEvent.click(screen.getByRole('menuitem', { name: '同时出参考 · +2' }))
+    expect(store.getState().includeReferenceModels).toBe(true)
+    expect(view.container.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+2')
+    await act(async () => { await interceptor?.(send({ text: '有参考生图' })) })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: true }))
+
+    permitted = { 'image2.referenceModel': [] }
+    view.rerender(<Image2Chip {...props} />)
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    expect(store.getState().includeReferenceModels).toBe(false)
+    await act(async () => { await interceptor?.(send({ text: '撤权后生图' })) })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: false }))
+  })
+
+  it('keeps choices saved for another primary when the last visible reference is cleared', async () => {
+    const scope = 'reference-hidden-primary'
+    const store = makeStore(scope)
+    store.actions.setModel({ model: 'gpt-image-2', quality: 'standard' })
+    store.actions.setIncludeReferenceModels(true)
+    store.actions.setReferenceModels(['gpt-image-2.5', 'nano-banana-fast'])
+    // GPT Image 2.5 is a reference choice only while the primary is GPT Image 2,
+    // so switching the primary to GPT Image 2.5 leaves Nano Banana Fast as the only visible selection.
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    render(<Image2Chip {...chipProps({
+      useStore: store.useStore,
+      actions: store.actions,
+      setPresentation: vi.fn(),
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => undefined },
+      releaseDraftAttachment: vi.fn(),
+      submit,
+      t,
+    })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const visible = screen.getByRole('menuitem', { name: '同时出参考 · +1' })
+    hoverMenuRow(visible)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Fast' }))
+
+    expect(store.getState().referenceModels).toEqual(['gpt-image-2.5'])
+    expect(store.getState().includeReferenceModels).toBe(true)
+    const key = `dsh.image2.mode.v11.${scope}`
+    expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ referenceModels: ['gpt-image-2.5'] })
+    await expect(interceptor?.(send({ text: '当前主模型不再出参考' }))).resolves.toEqual({ kind: 'success' })
+    expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({
+      includeReferenceModels: false,
+      referenceModels: ['gpt-image-2.5'],
+    }))
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    expect(store.getState().referenceModels).toEqual(['gpt-image-2.5'])
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+1')
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const only = screen.getByRole('menuitem', { name: '同时出参考 · +1' })
+    hoverMenuRow(only)
+    fireEvent.click(within(screen.getAllByRole('menu').at(-1) as HTMLElement).getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().referenceModels).toEqual([])
+    expect(store.getState().includeReferenceModels).toBe(false)
+    expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({
+      referenceModels: [], includeReferenceModels: false,
+    })
+    localStorage.removeItem(key)
+  })
+
+  it('lists GPT Image 2.6 as a reference for another model and hides it when 2.6 is selected', () => {
+    const store = makeStore('reference-gpt-image-26')
+    store.actions.setModel({ model: 'gpt-image-2', quality: 'standard' })
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+    })} />)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const forImage2 = screen.getByRole('menuitem', { name: /同时出参考/ })
+    hoverMenuRow(forImage2)
+    const names = within(screen.getAllByRole('menu').at(-1) as HTMLElement).getAllByRole('menuitem').map(item => item.textContent)
+    expect(names).toContain('GPT Image 2.6')
+    expect(names).not.toContain('GPT Image 2.5 Sunburst')
+    const primary = screen.getAllByRole('menuitem', { name: 'GPT Image 2.6' })
+      .find(item => item.querySelector('[class*="modelLabel"]') !== null)
+    fireEvent.click(primary as HTMLElement)
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const for26 = screen.getByRole('menuitem', { name: /同时出参考/ })
+    hoverMenuRow(for26)
+    const ownNames = within(screen.getAllByRole('menu').at(-1) as HTMLElement).getAllByRole('menuitem').map(item => item.textContent)
+    expect(ownNames).not.toContain('GPT Image 2.6')
+    expect(ownNames).toContain('GPT Image 2.5')
+  })
+
+  it('recomputes reference availability when the primary model changes', () => {
+    const store = makeStore('reference-primary-switch')
+    store.actions.setIncludeReferenceModels(true)
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({ 'image2.referenceModel': ['nano-banana-2.1'] }),
+    })} />)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +1' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
+    expect(store.getState().includeReferenceModels).toBe(false)
+    expect(view.container.querySelector('[class*="referenceBadge"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +1' })).toBeTruthy()
+    expect(store.getState().includeReferenceModels).toBe(false)
+  })
+
+  it('rewrites a stored Flare 1K selection to 2K and leaves the model when only 1K is entitled', async () => {
+    const kept = makeStore('flare-stored-1k')
+    kept.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' })
+    const keptView = render(<Image2Chip {...chipProps({
+      ...kept, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+    })} />)
+    await waitFor(() => {
+      expect(kept.getState().model).toEqual({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' })
+    })
+    keptView.unmount()
+
+    const dropped = makeStore('flare-only-1k-entitlement')
+    dropped.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' })
+    render(<Image2Chip {...chipProps({
+      ...dropped, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({
+        'image2.model': ['gpt-image-2.5', 'gpt-image-2.6-flare'],
+        'image2.hdSize': ['1K'],
+      }),
+    })} />)
+    await waitFor(() => {
+      expect(dropped.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    })
+  })
+
+  it('selects a permitted Nano Banana 2.1 size for a 4K-only account', async () => {
+    const store = makeStore('nano-four-k-only')
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({
+        'image2.model': ['gpt-image-2.5', 'nano-banana-2.1'],
+        'image2.hdSize': ['4K'],
+      }),
+    })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
+
+    await waitFor(() => {
+      expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
+    })
+  })
+
+  it('does not apply Sunburst effort when no HD size is permitted', async () => {
+    const store = makeStore('sunburst-no-hd-size')
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => {},
+      useProjection: () => ({
+        'image2.model': ['gpt-image-2.5', 'gpt-image-2.5-sunburst'],
+        'image2.hdSize': [],
+      }),
+    })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const sunburstRow = screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' })
+    expect((sunburstRow as HTMLButtonElement).disabled).toBe(false)
+    hoverMenuRow(sunburstRow)
+    fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
+
+    await waitFor(() => {
+      expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    })
+  })
+
+  it('shows vendor maintenance before generation and refreshes an unknown observation', async () => {
+    const store = makeStore('maintenance-announcement')
+    store.actions.setModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
+    const snapshot: GrsaiModelStatusSnapshot = {
+      sourceUrl: 'https://grsai.ai/zh/dashboard/models', timeZone: 'Asia/Shanghai',
+      dailyTimes: ['09:00', '13:00', '16:00'], checkedAt: Date.parse('2026-10-04T09:00:00+08:00'),
+      unknown: false, nextCheckAt: Date.parse('2026-10-04T13:00:00+08:00'),
+      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance', message: '维护中，模型正在修复' }],
+    }
+    const statusStore = createSnapshotStore<GrsaiModelStatusSnapshot | null>(null)
+    const view = render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), registerSubmitInterceptor: () => () => {},
+      releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      useModelStatus: bindSnapshotSelector(statusStore),
+    })} />)
+    act(() => { statusStore.set(snapshot) })
+    await waitFor(() => { expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('维护中') })
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    const row = screen.getByRole('menuitem', { name: /GPT Image 2.5 Sunburst.*维护中/ })
+    expect((row as HTMLButtonElement).disabled).toBe(true)
+    expect(row.getAttribute('aria-haspopup')).toBeNull()
+    expect(row.textContent).toBe('GPT Image 2.5 Sunburst🔧 维护中')
+    expect(screen.queryByText(/最后同步：/)).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '查看供应商模型公告' })).toBeNull()
+    expect(screen.queryByText('供应商未标维护')).toBeNull()
+    // A republished observation that no longer trusts the vendor answer re-enables
+    // the row: the picker must not block a model on a stale announcement.
+    act(() => { statusStore.set({ ...snapshot, unknown: true }) })
+    await waitFor(() => { expect(screen.getByRole('button', { name: '模型' }).textContent).toContain('状态未知') })
+    const unknownRow = screen.getByRole('menuitem', { name: /GPT Image 2.5 Sunburst.*状态未知/ })
+    expect((unknownRow as HTMLButtonElement).disabled).toBe(false)
+    view.unmount()
+  })
+
   it('rejects a blank prompt, structured dual-slot misses, Remote failures, and thrown errors', async () => {
     const store = makeStore('chip-errors')
     let interceptor: ComposerSubmitInterceptor | undefined
@@ -983,14 +1521,28 @@ describe('Image2Chip intercept branches', () => {
     const submitArg = submit.mock.calls.at(-1)?.[0] as {
       imageIds: readonly string[]
       variants: number
-      baseImages: readonly { mediaType: string }[]
+      baseImages?: readonly { mediaType: string }[]
+      edge: { mode: string; masters: Record<'fringe' | 'plain', readonly { mediaType: string }[]> }
     } | undefined
-    expect(submitArg?.baseImages).toEqual(expect.arrayContaining([expect.objectContaining({ mediaType: 'image/jpeg' })]))
-    expect(submitArg?.baseImages).toHaveLength(4)
+    // The scarf card sends both master sets and the edge choice; the composer
+    // settles which set goes out. It defaults to the fringed set.
+    expect(submitArg).not.toHaveProperty('baseImages')
+    expect(submitArg?.edge.mode).toBe('fringe')
+    expect(submitArg?.edge.masters.fringe).toEqual(image2Template('tpl-scarf-fold')?.baseImages)
+    expect(submitArg?.edge.masters.plain).toHaveLength(4)
+    expect(submitArg?.edge.masters.plain[0]).toEqual(expect.objectContaining({ mediaType: 'image/jpeg' }))
+    // The edge menu shows only on a card carrying edge masters.
+    fireEvent.click(screen.getByRole('button', { name: '围巾边缘' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '无流苏' }))
+    expect(store.getState().edgeMode).toBe('plain')
+    submit.mockResolvedValueOnce({ ok: true })
+    await interceptor?.(send({ text: '围巾', attachmentIds: ['d2' as DraftAttachmentId] }))
+    expect((submit.mock.calls.at(-1)?.[0] as typeof submitArg)?.edge.mode).toBe('plain')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' }).disabled).toBe(true)
     submit.mockResolvedValueOnce({ ok: false, message: 'session-not-found' })
     store.actions.setTemplateId(null)
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+    expect(screen.queryByRole('button', { name: '围巾边缘' })).toBeNull()
     await expect(interceptor?.(send({ text: '失败', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'session-not-found',
     })
@@ -1133,6 +1685,25 @@ describe('Image2Dock controls and history actions', () => {
     render(<Image2Dock {...dockProps(store)} />)
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
   })
+
+  it('closes the empty history and hands focus back to the composer input', async () => {
+    const store = makeStore('dock-create-first')
+    const stub = document.createElement('input')
+    stub.setAttribute('data-composer-input', '')
+    document.body.appendChild(stub)
+    try {
+      render(<Image2Dock {...dockProps(store)} />)
+      store.actions.setHistoryOpen(true)
+      await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+      fireEvent.click(screen.getByRole('button', { name: '去生成第一张' }))
+      expect(store.getState().historyOpen).toBe(false)
+      expect(screen.queryByText('暂无历史')).toBeNull()
+      // The dock hands focus back in a microtask after the dialog unmounts.
+      await waitFor(() => { expect(document.activeElement).toBe(stub) })
+    } finally {
+      stub.remove()
+    }
+  })
 })
 
 describe('StructuredAttachments filling', () => {
@@ -1243,10 +1814,10 @@ describe('Image2JobNode readings', () => {
     expect(emptyOk.container.querySelector('[data-state="ok"]')).not.toBeNull()
   })
 
-  it('keeps four reference results in one collapsed region beside a multi-slot result', async () => {
+  it.each(['gpt-image-2', 'gpt-image-2.5'] as const)('shows %s in four reference results beside a multi-slot result', async (reference) => {
     const useAsReference = vi.fn(async () => undefined)
     const references: readonly Image2ReferenceModelResult[] = (
-      ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] as const
+      [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] as const
     ).map((model, index) => ({
       model,
       status: 'succeeded',
@@ -1272,13 +1843,15 @@ describe('Image2JobNode readings', () => {
     expect(region.open).toBe(false)
     expect(region.querySelector('summary')?.textContent).toBe('参考模型 · 4/4 成功')
     expect(region.querySelectorAll('[data-image2-reference-model]')).toHaveLength(4)
+    expect(region.querySelector(`[data-image2-reference-model="${reference}"] strong`)?.textContent)
+      .toBe(reference === 'gpt-image-2' ? 'GPT Image 2' : 'GPT Image 2.5')
     fireEvent.click(region.querySelector('summary') as HTMLElement)
     expect(region.querySelector('h3')).toBeNull()
     await waitFor(() => { expect(region.querySelectorAll('img')).toHaveLength(4) })
     const thumbs = region.querySelectorAll('[class*="thumb"]')
     expect(thumbs).toHaveLength(4)
     expect(region.querySelectorAll('[data-image2-reference-model] img')).toHaveLength(4)
-    const continueBtn = region.querySelector('[data-image2-reference-continue="gpt-image-2"]') as HTMLButtonElement
+    const continueBtn = region.querySelector(`[data-image2-reference-continue="${reference}"]`) as HTMLButtonElement
     expect(continueBtn.disabled).toBe(false)
     fireEvent.click(continueBtn)
     expect(useAsReference).toHaveBeenCalledWith([expect.objectContaining({ attachmentId: 'sha256:reference-0' })])
@@ -1317,6 +1890,7 @@ describe('Image2JobNode readings', () => {
     expect(region?.querySelector('[data-image2-reference-model="nano-banana-fast"]')?.textContent).toContain('成功')
     expect(region?.querySelector('[data-image2-reference-model="nano-banana-2-lite"]')?.textContent).toContain('失败')
     expect(region?.querySelector('[data-image2-reference-model="nano-banana-2-lite"]')?.textContent).toContain('额度不足')
+    expect(region?.querySelector('[data-image2-reference-model="nano-banana-2"]')?.textContent).toContain('Nano Banana 2 · 4K')
     expect((region?.querySelector('[data-image2-reference-continue="gpt-image-2"]') as HTMLButtonElement).disabled).toBe(true)
     expect((region?.querySelector('[data-image2-reference-continue="nano-banana-2-lite"]') as HTMLButtonElement).disabled).toBe(true)
     expect((region?.querySelector('[data-image2-reference-continue="nano-banana-fast"]') as HTMLButtonElement).disabled).toBe(false)
@@ -1342,7 +1916,7 @@ describe('Image2JobNode readings', () => {
 })
 
 describe('Image2 mode store defaults', () => {
-  it('starts with includeReferenceModels off (no +4 until the user opts in)', () => {
+  it('starts with includeReferenceModels off until the user opts in', () => {
     const store = makeStore(`defaults-${String(Math.random())}`)
     expect(store.getState().includeReferenceModels).toBe(false)
   })
@@ -1907,7 +2481,7 @@ describe('composer inject closures', () => {
     const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
     const set = vi.fn()
-    const registerSubmitInterceptor = vi.fn(() => () => undefined)
+    const registerSubmitInterceptor = vi.fn((_sessionId: SessionId, _interceptor: ComposerSubmitInterceptor) => () => undefined)
     const serializeDraftAttachments = vi.fn(async () => ({ attachments: [] }))
     const releaseDraftAttachment = vi.fn()
     const releaseDraftAttachments = vi.fn()
@@ -1923,13 +2497,17 @@ describe('composer inject closures', () => {
       ok: boolean
       value?: object
       error?: { code: string; message?: string }
-    }> => ({ ok: true, value: {} }))
+    }> => ({ ok: true, value: { ok: true, value: {} } }))
     const list = vi.fn()
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
     const regenerate = vi.fn()
     const retrySlot = vi.fn()
-    const listTemplates = vi.fn(async () => ({
+    const listTemplates = vi.fn(async (): Promise<{
+      ok: boolean
+      value?: object
+      error?: { code: string }
+    }> => ({
       ok: true, value: { ok: true, value: { items: [], order: { ids: [] } } },
     }))
     const saveTemplate = vi.fn()
@@ -1955,6 +2533,7 @@ describe('composer inject closures', () => {
       },
       ...fakeRoot(),
       remote: {
+        $on: () => () => undefined,
         image2: {
           generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
           listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
@@ -1982,6 +2561,9 @@ describe('composer inject closures', () => {
     expect(set).toHaveBeenCalledWith('s1', { kind: 'rail', maxImages: 6 })
     left.registerSubmitInterceptor(vi.fn())
     expect(registerSubmitInterceptor).toHaveBeenCalled()
+    const registered = registerSubmitInterceptor.mock.calls[0]?.[1]
+    await expect(registered?.(send({ text: 'original', composerFocus: { id: 'image2', direct: true } })))
+      .resolves.toEqual({ kind: 'error', text: zh['submit.error.modeChanged'] })
     left.releaseDraftAttachment('d1')
     const request = {
       prompt: 'p',
@@ -2000,7 +2582,15 @@ describe('composer inject closures', () => {
       model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
+      returnOnStart: true,
     })
+    await expect(left.submit({
+      ...request,
+      inspiration: { id: 'saved-1', origin: 'saved', name: '我的模板' },
+    })).resolves.toEqual({ ok: true })
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({
+      inspiration: { id: 'saved-1', origin: 'saved', name: '我的模板' },
+    }))
     await expect(left.submit({ ...request, includeReferenceModels: true })).resolves.toEqual({ ok: true })
     expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ includeReferenceModels: true }))
     await expect(left.submit({
@@ -2013,6 +2603,7 @@ describe('composer inject closures', () => {
       model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
+      returnOnStart: true,
       images: [{ mediaType: 'image/jpeg', data: 'AQID' }],
     })
     serializeDraftAttachments.mockResolvedValueOnce({ attachments: [
@@ -2055,6 +2646,22 @@ describe('composer inject closures', () => {
       ],
     }))
     expect(generate.mock.calls.at(-1)?.[0]).not.toHaveProperty('slotMasterCount')
+
+    // An edge choice swaps in the master set of the finish the user picked.
+    const fringe = [0, 1, 2, 3].map(index => ({ mediaType: 'image/jpeg' as const, data: `F${String(index)}` }))
+    const plain = [0, 1, 2, 3].map(index => ({ mediaType: 'image/jpeg' as const, data: `P${String(index)}` }))
+    const product = { mediaType: 'image/png', data: 'BAUG' }
+    const edgeSend = async (mode: 'fringe' | 'plain') => {
+      serializeDraftAttachments.mockResolvedValueOnce({ attachments: [{ type: 'image', ...product }] } as never)
+      await expect(left.submit({
+        ...request, imageIds: ['d1'], variants: 4, edge: { mode, masters: { fringe, plain } },
+      })).resolves.toEqual({ ok: true })
+      return (generate.mock.calls.at(-1)?.[0] as { images?: readonly unknown[] } | undefined)?.images
+    }
+    await expect(edgeSend('plain')).resolves.toEqual([...plain, product])
+    expect(generate).toHaveBeenLastCalledWith(expect.objectContaining({ slotMasterCount: 4 }))
+    await expect(edgeSend('fringe')).resolves.toEqual([...fringe, product])
+
     generate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
     await expect(left.submit(request)).resolves.toEqual({ ok: false, message: 'session-not-found' })
     generate.mockResolvedValueOnce({
@@ -2117,6 +2724,7 @@ describe('composer inject closures', () => {
       },
       ...fakeRoot(),
       remote: {
+        $on: () => () => undefined,
         image2: {
           generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
           listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
@@ -2144,21 +2752,387 @@ describe('composer inject closures', () => {
     expect(regenerate).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1' })
     retrySlot.mockResolvedValueOnce({ ok: false, error: { code: 'slot-not-found' } })
     await expect(face.retrySlot('job-1', 1)).rejects.toThrow('slot-not-found')
-    retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-1' } } })
     await face.retrySlot('job-1', 1)
     expect(retrySlot).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1', index: 1 })
     // A downgrade retry forwards its model override; an ordinary retry omits it.
-    retrySlot.mockResolvedValueOnce({ ok: true, value: { jobId: 'job-1' } })
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-1' } } })
     await face.retrySlot('job-1', 1, { model: 'gpt-image-2.5', quality: 'standard' })
     expect(retrySlot).toHaveBeenLastCalledWith({
       sessionId: 's1', jobId: 'job-1', index: 1, model: { model: 'gpt-image-2.5', quality: 'standard' },
     })
+    // A Host refusal inside a successful carrier reply reaches the card as a sentence.
+    retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'slot-not-found' } } })
+    await expect(face.retrySlot('job-1', 1)).rejects.toThrow('这张图已不在记录中，无法重试')
+    regenerate.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'job-not-found' } } })
+    await expect(face.regenerate('job-1')).rejects.toThrow('这组图的记录已被删除，无法重试或重新生成')
+    regenerate.mockResolvedValueOnce({ ok: false, error: { code: 'transport', message: 'boom' } })
+    await expect(face.regenerate('job-1')).rejects.toThrow('操作失败：boom')
+    // The same refusal on Send keeps the draft instead of reporting success.
+    generate.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'session-not-found' } } })
+    await expect(left.submit(request)).resolves.toEqual({
+      ok: false, message: 'Image2：会话已失效，请刷新页面后重新发送',
+    })
     await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
+
+    const overlay = register.mock.calls.find(([options]) => options.name === 'shell.overlay')?.[0]
+    const toast = overlay?.inject?.('s1') as {
+      hooks: { savedNotice: { getSnapshot: () => { id: string; title: string } | null } }
+    }
+    const saving = register.mock.calls[1]?.[0].inject?.('s1') as InjectedFace & {
+      saveTemplate: (input: { title: string; prompt: string }) => Promise<void>
+    }
+    const nodeSave = face as InjectedFace & {
+      saveTemplate: (input: { title: string; prompt: string }) => Promise<void>
+    }
+    // History and the job card share one save, so both raise the same notice.
+    expect(nodeSave.saveTemplate).toBe(saving.saveTemplate)
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({ ok: false, error: { code: 'save-failed' } })
+    await expect(saving.saveTemplate({ title: '猫片', prompt: '一只猫' })).rejects.toThrow('save-failed')
+    expect(setTemplateOrder).not.toHaveBeenCalled()
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { id: 's2', createdAt: 1, title: '猫片', prompt: '一只猫' } },
+    })
+    listTemplates.mockResolvedValueOnce({ ok: false, error: { code: 'list-failed' } })
+    await expect(saving.saveTemplate({ title: '猫片', prompt: '一只猫' })).rejects.toThrow('list-failed')
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { id: 's2', createdAt: 1, title: '猫片', prompt: '一只猫' } },
+    })
+    listTemplates.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { items: [], order: { ids: ['s1', 'tpl-triptych'] } } },
+    })
+    setTemplateOrder.mockResolvedValueOnce({ ok: false, error: { code: 'order-failed' } })
+    await expect(nodeSave.saveTemplate({ title: '猫片', prompt: '一只猫' })).rejects.toThrow('order-failed')
+    expect(setTemplateOrder).toHaveBeenCalledWith({ ids: ['s2', 's1', 'tpl-triptych'] })
+    expect(toast.hooks.savedNotice.getSnapshot()).toBeNull()
+    saveTemplate.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { id: 's2', createdAt: 1, title: '猫片', prompt: '一只猫' } },
+    })
+    listTemplates.mockResolvedValueOnce({
+      ok: true,
+      value: { ok: true, value: { items: [], order: { ids: ['s1', 'tpl-triptych'] } } },
+    })
+    setTemplateOrder.mockResolvedValueOnce({
+      ok: true, value: { ok: true, value: { ids: ['s2', 's1', 'tpl-triptych'] } },
+    })
+    await saving.saveTemplate({ title: '猫片', prompt: '一只猫' })
+    expect(setTemplateOrder).toHaveBeenLastCalledWith({ ids: ['s2', 's1', 'tpl-triptych'] })
+    expect(toast.hooks.savedNotice.getSnapshot()).toMatchObject({ id: 's2', title: '猫片' })
+  })
+
+  it('drops a template list that answers after a newer read', async () => {
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    type TemplateList = {
+      ok: true
+      value: { ok: true; value: { items: readonly { id: string }[]; order: { ids: readonly string[] } } }
+    }
+    let releaseStale: (value: TemplateList) => void = () => undefined
+    const stale = new Promise<TemplateList>((resolve) => { releaseStale = resolve })
+    const saved = { id: 's-new', createdAt: 2, title: '新的', prompt: '猫' }
+    const fresh = {
+      ok: true as const,
+      value: { ok: true as const, value: { items: [saved], order: { ids: ['s-new'] } } },
+    }
+    const listTemplates = vi.fn()
+      .mockImplementationOnce(() => stale)
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { ok: true, value: { items: [saved], order: { ids: ['s-new'] } } },
+      })
+      .mockResolvedValueOnce(fresh)
+    const saveTemplate = vi.fn(async () => ({
+      ok: true,
+      value: { ok: true, value: saved },
+    }))
+    const setTemplateOrder = vi.fn(async () => ({
+      ok: true,
+      value: { ok: true, value: { ids: ['s-new'] } },
+    }))
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() } },
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
+        registerSubmitInterceptor: vi.fn(),
+        serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(),
+        releaseDraftAttachments: vi.fn(),
+        resolveImage: vi.fn(),
+        createDrafts: vi.fn(),
+        resolveDraftAttachments: () => [],
+        input: { for: vi.fn() },
+      },
+      ...fakeRoot(),
+      remote: {
+        $on: () => () => undefined,
+        image2: { listTemplates, saveTemplate, setTemplateOrder },
+      },
+      sessions: { scope: vi.fn() },
+      locale: { bind: () => t },
+    } as never)
+    const dock = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0]
+      ?.inject?.('s1') as {
+      refreshTemplates: () => Promise<void>
+      saveTemplate: (input: { title: string; prompt: string }) => Promise<void>
+      hooks: { savedTemplates: { getSnapshot: () => { items: readonly { id: string }[] } } }
+    }
+    const first = dock.refreshTemplates()
+    await dock.saveTemplate({ title: '新的', prompt: '猫' })
+    expect(dock.hooks.savedTemplates.getSnapshot().items.map(item => item.id)).toEqual(['s-new'])
+    releaseStale({
+      ok: true,
+      value: { ok: true, value: { items: [], order: { ids: [] } } },
+    })
+    await first
+    expect(dock.hooks.savedTemplates.getSnapshot().items.map(item => item.id)).toEqual(['s-new'])
+  })
+
+  it('lets the dock enter Image2 mode for its own Session, as the chip does', () => {
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    const setFocus = vi.fn()
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() } },
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: setFocus, storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
+        registerSubmitInterceptor: vi.fn(),
+        serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(),
+        releaseDraftAttachments: vi.fn(),
+        resolveImage: vi.fn(),
+        createDrafts: vi.fn(),
+        resolveDraftAttachments: () => [],
+        input: { for: vi.fn() },
+      },
+      ...fakeRoot(),
+      remote: { $on: () => () => undefined, image2: {} },
+      sessions: { scope: vi.fn() },
+      locale: { bind: () => t },
+    } as never)
+    const dock = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0]
+      ?.inject?.('s1') as { takeFocus: () => void }
+    dock.takeFocus()
+    expect(setFocus).toHaveBeenCalledWith('s1', 'image2', { hidesModelSeat: true })
+  })
+
+  /**
+   * Mount the composer with one vendor-read stub and return the chip seat's
+   * observation source plus the catalog-notification trigger.
+   */
+  function mountVendorSeat(modelStatus: Mock): {
+    source: ObservableSnapshot<GrsaiModelStatusSnapshot | null>
+    notify: () => void
+  } {
+    const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
+    const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
+    let notify: (() => void) | undefined
+    const on = vi.fn((_event: string, listener: () => void) => {
+      notify = listener
+      return () => undefined
+    })
+    applyComposer({
+      slots,
+      uiConversation: { events: { register: vi.fn() } },
+      conversation: {
+        attachmentPresentation: { set: vi.fn() },
+        toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
+        registerSubmitInterceptor: vi.fn(), serializeDraftAttachments: vi.fn(),
+        releaseDraftAttachment: vi.fn(), releaseDraftAttachments: vi.fn(), resolveImage: vi.fn(),
+        createDrafts: vi.fn(), resolveDraftAttachments: () => [], input: { for: vi.fn() },
+      },
+      ...fakeRoot(),
+      remote: { $on: on, image2: { modelStatus } },
+      sessions: { scope: vi.fn() },
+      locale: { bind: () => t },
+    } as never)
+    const chip = register.mock.calls.find(([options]) => options.name === 'conversation.input.left')?.[0]
+    const seat = chip?.inject?.('s1') as ChipSeat
+    return { source: seat.hooks.modelStatus, notify: () => notify?.() }
+  }
+
+  it('reads the vendor observation for the first mounted seat and republishes it', async () => {
+    const snapshot: GrsaiModelStatusSnapshot = {
+      sourceUrl: 'https://grsai.example/dashboard', timeZone: 'Asia/Shanghai',
+      dailyTimes: ['09:00'], checkedAt: 1_700_000_000_000, unknown: false, nextCheckAt: 1_700_003_600_000,
+      models: [{ model: 'gpt-image-2.5-sunburst', status: 'maintenance', message: '维护中，模型正在修复' }],
+    }
+    const modelStatus = vi.fn()
+    modelStatus.mockResolvedValue({ ok: true, value: snapshot })
+    const { source, notify } = mountVendorSeat(modelStatus)
+    const listener = vi.fn()
+    expect(source.getSnapshot()).toBe(null)
+    const disposeFirst = source.subscribe(listener)
+    await vi.waitFor(() => { expect(source.getSnapshot()).toBe(snapshot) })
+    expect(listener).toHaveBeenCalled()
+    expect(modelStatus).toHaveBeenCalledTimes(1)
+    // A second seat shares one observation instead of reading again.
+    const disposeSecond = source.subscribe(vi.fn())
+    expect(modelStatus).toHaveBeenCalledTimes(1)
+    // A failed read keeps the last observation and marks it unknown.
+    modelStatus.mockResolvedValueOnce({ ok: false, error: { code: 'remote-unavailable' } })
+    notify()
+    await vi.waitFor(() => {
+      expect(source.getSnapshot()).toMatchObject({ unknown: true, models: snapshot.models })
+    })
+    // A read that answers after a newer one started cannot overwrite it.
+    let finishLate: ((value: { ok: true; value: GrsaiModelStatusSnapshot }) => void) | undefined
+    modelStatus.mockImplementationOnce(() => new Promise((resolve) => { finishLate = resolve }))
+    modelStatus.mockResolvedValueOnce({ ok: true, value: { ...snapshot, unknown: true } })
+    notify()
+    notify()
+    await vi.waitFor(() => { expect(modelStatus).toHaveBeenCalledTimes(4) })
+    const settled = source.getSnapshot()
+    finishLate?.({ ok: true, value: snapshot })
+    await vi.waitFor(() => { expect(source.getSnapshot()).toBe(settled) })
+    // A read that fails after a newer one started cannot mark the fresh answer unknown.
+    let failLate: ((reason: Error) => void) | undefined
+    modelStatus.mockImplementationOnce(() => new Promise((_resolve, reject) => { failLate = reject }))
+    modelStatus.mockResolvedValueOnce({ ok: true, value: snapshot })
+    notify()
+    notify()
+    await vi.waitFor(() => { expect(modelStatus).toHaveBeenCalledTimes(6) })
+    failLate?.(new Error('remote-unavailable'))
+    await vi.waitFor(() => { expect(source.getSnapshot()).toBe(snapshot) })
+    disposeFirst()
+    disposeSecond()
+    // Once no seat is mounted, the next mount reads again.
+    const disposeThird = source.subscribe(vi.fn())
+    expect(modelStatus).toHaveBeenCalledTimes(7)
+    disposeThird()
+  })
+
+  it('leaves the vendor observation absent when the first read fails', async () => {
+    const modelStatus = vi.fn()
+    modelStatus.mockResolvedValue({ ok: false, error: { code: 'remote-unavailable' } })
+    const { source } = mountVendorSeat(modelStatus)
+    const dispose = source.subscribe(vi.fn())
+    await vi.waitFor(() => { expect(modelStatus).toHaveBeenCalledTimes(1) })
+    expect(source.getSnapshot()).toBe(null)
+    dispose()
   })
 })
 
+interface ChipSeat {
+  hooks: { modelStatus: ObservableSnapshot<GrsaiModelStatusSnapshot | null> }
+}
+
 describe('stores and templates', () => {
+  it('keeps viral-hero on the Image2 template path and locks a square ratio', async () => {
+    const template = image2Template('tpl-viral-hero')!
+    expect(template).toMatchObject({ id: 'tpl-viral-hero', minImages: 1, aspectRatio: '1:1' })
+    expect(template.structuredMode).toBeUndefined()
+    expect(template.slotKeys).toBeUndefined()
+    expect(template.variants).toBeUndefined()
+    expect(template.baseImages).toBeUndefined()
+    expect(template.prompt).toBe(viralHeroPrompt())
+    const keepAt = template.prompt.indexOf('必须保住')
+    const personAt = template.prompt.indexOf('有人物时，随机换模特、发型、场景背景和衣服')
+    const garmentAt = template.prompt.indexOf('若商品就是这件衣服')
+    const stillAt = template.prompt.indexOf('没有人物时，不要新增人物、身体或手')
+    const failAt = template.prompt.indexOf('翻拍算不合格')
+    expect(keepAt).toBeGreaterThanOrEqual(0)
+    expect(personAt).toBeGreaterThan(keepAt)
+    expect(garmentAt).toBeGreaterThan(personAt)
+    expect(stillAt).toBeGreaterThan(garmentAt)
+    expect(failAt).toBeGreaterThan(stillAt)
+    expect(template.prompt).toContain('一次至少换其中三项')
+    expect(template.prompt).toContain('卖上衣时可以换裤子和鞋')
+    expect(template.prompt).toContain('书、玩具、摆件')
+    expect(template.prompt).toContain('不要理解成必须是棒球帽')
+    expect(template.prompt).not.toContain('方案1')
+    expect(template.prompt).not.toContain('方案2')
+    expect(template.prompt).not.toContain('不换模特')
+    expect(template.prompt).not.toContain('同一张脸')
+    expect(template.prompt).not.toContain('参考图1')
+    expect(template.prompt).not.toContain('参考图2')
+    await expect(`${template.prompt}\n`).toMatchFileSnapshot('./expected/viral-hero-prompt.expected.txt')
+    const setTemplateId = vi.fn()
+    const setAspectRatio = vi.fn()
+    const setVariants = vi.fn()
+    const setDraft = vi.fn()
+    applyImage2Template(template, {
+      setTemplateId, setAspectRatio, setVariants, setDraft,
+    })
+    expect(setTemplateId).toHaveBeenCalledWith('tpl-viral-hero')
+    expect(setAspectRatio).toHaveBeenCalledWith('1:1')
+    expect(setDraft).toHaveBeenCalledWith(template.prompt)
+    expect(setVariants).not.toHaveBeenCalled()
+    expect([...IMAGE2_VARIANT_COUNTS]).toEqual([1, 2, 4, 6, 8])
+    for (const count of IMAGE2_VARIANT_COUNTS) {
+      cleanup()
+      const store = makeStore(`viral-hero-${String(count)}`)
+      store.actions.setTemplateId('tpl-viral-hero')
+      store.actions.setVariants(count)
+      let interceptor: ComposerSubmitInterceptor | undefined
+      const submit = vi.fn(async (_request: Parameters<Image2ChipProps['submit']>[0]) => ({ ok: true as const }))
+      const setPresentation = vi.fn()
+      render(<Image2Chip {...chipProps({
+        useStore: store.useStore, actions: store.actions, submit, t, useProjection: () => undefined,
+        setPresentation,
+        releaseDraftAttachment: vi.fn(),
+        registerSubmitInterceptor: (fn) => {
+          interceptor = fn
+          return () => undefined
+        },
+      })} />)
+      await waitFor(() => { expect(interceptor).toBeDefined() })
+      await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+      expect(setPresentation).not.toHaveBeenCalledWith({ kind: 'structured' })
+      if (count === 6) {
+        const countButton = screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' })
+        expect(countButton.disabled).toBe(false)
+        fireEvent.click(countButton)
+        expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+          .toEqual(['1 张', '2 张', '4 张', '6 张', '8 张'])
+      }
+      await expect(interceptor?.(send({
+        text: '', attachmentIds: [],
+      }))).resolves.toEqual({ kind: 'error', text: t('submit.error.minImages', { count: 1 }) })
+      expect(submit).not.toHaveBeenCalled()
+      await expect(interceptor?.(send({
+        text: '',
+        attachmentIds: ['source' as DraftAttachmentId],
+      }))).resolves.toEqual({ kind: 'success' })
+      const payload = submit.mock.calls.at(-1)?.[0]
+      expect(payload).toEqual(expect.objectContaining({
+        prompt: template.prompt,
+        imageIds: ['source'],
+        variants: count,
+        aspectRatio: '1:1',
+      }))
+      expect(payload).not.toHaveProperty('baseImages')
+      expect(payload).not.toHaveProperty('edge')
+      expect(payload).not.toHaveProperty('slotMasterCount')
+      if (count === 1) {
+        const ratioButton = screen.getByRole<HTMLButtonElement>('button', { name: '画面比例' })
+        expect(ratioButton.disabled).toBe(true)
+        expect(ratioButton.textContent).toContain('1:1')
+        expect(screen.queryByRole('button', { name: '裂变松紧' })).toBeNull()
+        fireEvent.click(ratioButton)
+        expect(screen.queryByRole('menuitem', { name: '9:16' })).toBeNull()
+        expect(store.getState().aspectRatio).toBe('1:1')
+      }
+    }
+  })
+
   it('pins the design-to-photo editing instructions', async () => {
     await expect(`${image2Template('tpl-design-to-photo')!.prompt}\n`)
       .toMatchFileSnapshot('./expected/design-to-photo-prompt.expected.txt')
@@ -2226,6 +3200,9 @@ describe('stores and templates', () => {
     expect(setModel).toHaveBeenCalledWith({
       model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
     })
+    applyImage2Template({ id: 'old-nano', prompt: '旧模板', model: { model: 'nano-banana-2.1', quality: 'standard' } },
+      { setTemplateId, setAspectRatio, setModel })
+    expect(setModel).toHaveBeenLastCalledWith({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
     const setVariants = vi.fn()
     applyImage2Template(image2Template('tpl-scarf-fold')!, {
       setTemplateId, setAspectRatio, setVariants, setDraft,
@@ -2246,13 +3223,13 @@ describe('image2JobDefinition', () => {
       type: 'image2/job-progress' as const,
       seq: SessionSeq(12),
       time: 0,
-      data: {
+      data: image2JobEventDataOf({
         jobId: 'job-1' as Image2JobId,
         prompt: '猫',
         aspectRatio: '9:16' as const,
         variants: 1 as const,
         snapshot,
-      },
+      }),
     }
     const match: ConversationMatch = {
       event, role: 'update', location: { kind: 'unresolved' },

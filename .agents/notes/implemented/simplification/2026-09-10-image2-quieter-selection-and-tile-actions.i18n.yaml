@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-10-image2-quieter-selection-and-tile-actions.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-09-10-image2-quieter-selection-and-tile-actions.md
-2026-09-10-image2-quieter-selection-and-tile-actions.md: fe37cb73968eb6dd8af44c9bfeb43d35ffc22611
-2026-09-10-image2-quieter-selection-and-tile-actions.zh.md: 26a7458e79234e2792f643978a2046caa4d7cae0
+/agent-note-image2-quieter-selection-and-tile-actions:
+  en: 03284af9609e6625
+  zh: 121bac6529264bbc
+/agent-note-image2-quieter-selection-and-tile-actions/problem:
+  en: 5942655f0ff174bf
+  zh: c927be7f4b12b291
+/agent-note-image2-quieter-selection-and-tile-actions/decision:
+  en: 0338014fb9635ac0
+  zh: a59965c725048aa6
+/agent-note-image2-quieter-selection-and-tile-actions/alternatives-considered:
+  en: 670e0771d594251b
+  zh: 842d54c292d27c45
+/agent-note-image2-quieter-selection-and-tile-actions/consequences:
+  en: ea6696626269811a
+  zh: 54f426aa0c32583b

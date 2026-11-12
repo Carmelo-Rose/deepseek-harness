@@ -29,8 +29,8 @@ Decide the three names from `__PKG__` (`__PLUGIN__` is usually `tool-<pkg>`, `__
 3. Register the tool in the owning group README per [adding-a-package](../../../docs/cookbook/adding-a-package.md).
 4. Run `pnpm install` so pnpm links the new workspace package.
 5. Run `pnpm run verify-translation-pairing --write packages/<group>/tool-__PKG__/README.md` after filling the bilingual README pair.
-6. Confirm `src/invariant.ts` was copied with the package — the invariant installer is auto-discovered from `packages/*/*/src/invariant.ts`, so it needs no manual registration. A Host tool package declares no `dsh.client`.
+6. A Host tool package declares no `dsh.client`.
 
 ## What the template keeps
 
-`name` / `inject` / `Config` / `apply`, `defineTool`, `src/invariant.ts`, an HMR-plus-schema test, and `package.json` / `tsconfig.json`. The `Config` is an empty object on purpose: tools that call an external service copy the `baseUrl` / `apiKeyEnv` / `model` / `timeoutMs` fields (with defaults) from [tool-image-to-prompt](../../../packages/media/tool-image-to-prompt/src/index.ts); a fake default business field is not shipped. The `execute()` body throws a clear error until real logic replaces it; the test locks only the schema and HMR disposal, and deliberately ships no "not implemented" assertion.
+`name` / `inject` / `Config` / `apply`, `defineTool`, an HMR-plus-schema test, and `package.json` / `tsconfig.json`. The `Config` is an empty object on purpose: tools that call an external service copy the `baseUrl` / `apiKeyEnv` / `model` / `timeoutMs` fields (with defaults) from [tool-image-to-prompt](../../../packages/media/tool-image-to-prompt/src/index.ts); a fake default business field is not shipped. The `execute()` body throws a clear error until real logic replaces it; the test locks only the schema and HMR disposal, and deliberately ships no "not implemented" assertion.

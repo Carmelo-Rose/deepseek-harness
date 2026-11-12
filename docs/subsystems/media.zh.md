@@ -2,13 +2,27 @@
 
 [English](media.md) | 中文
 
+可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceStartRequest`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。直接请求可选的 `userText` 将原始文字及已解析附件记录为用户消息，不启动聊天回合；省略时不额外创建消息。显式素材分组将原始上传路径和文案分配给各个商品。`report` 来源从本会话拥有的报告创建独立检测，保留原始本地素材及分组，并重新采集链接商品。素材覆盖只包含已提交部位，链接要求商品页面部位完整。新匹配参考记录通过 `ComplianceProduct.masterRecord.sizeDefaultUnit` 保存参考表未标单位尺寸的默认单位；旧报告缺少此字段时仍表示未知。报告保留识别结果用于定向补查，并区分可恢复失败与不可用或不支持的素材；检测排除店铺页头和平台界面。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要；完成时不注入模型通知，也不唤醒聊天。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责分组、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
+
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。请求可选的 `includeReferenceModels` 会在主任务旁调用四个固定隐藏参考模型；每个模型单独记录状态与图片，历史重新生成会恢复该开关。`detectPanels` / `splitPanels` 把一张已存储的拼图裁成各个分镜：识别在缩小后的灰度副本上给出候选框、不提交任何东西，确认后的裁切把每个分镜提交为独立附件，并记录一条可忽略的 `image2/split` 事件。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。当组合挂载了 [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy) 时，`generate` 与 `retrySlot` 会在调用内核前准入主模型、高清尺寸与槽位数；只有成功落盘的图片会扣额度。参考图片按对应模型计量，Nano Banana 2 还会扣 4K 额度。没有挂载策略的组合则不受限制也不计量地运行每一个选项。
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 可在任务开始或内核结算时返回，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。请求可选的 `includeReferenceModels` 会在主任务旁调用四个隐藏参考模型，GPT Image 2/2.5 与主模型互换（Sunburst 使用 Image 2 参考）；每个模型单独记录状态与图片，历史重新生成会恢复该开关。`detectPanels` / `splitPanels` 把一张已存储的拼图裁成各个分镜：识别在缩小后的灰度副本上给出候选框、不提交任何东西，确认后的裁切把每个分镜提交为独立附件，并记录一条可忽略的 `image2/split` 事件。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。当组合挂载了 [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy) 时，`generate` 与 `retrySlot` 会在调用内核前准入主模型、高清尺寸与槽位数；只有成功落盘的图片会扣额度。参考图片按对应模型计量，Nano Banana 2 还会扣 4K 额度。没有挂载策略的组合则不受限制也不计量地运行每一个选项。
 
 来源：[`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
+商品套图的 `ProductParameters` 用编号、品牌、名称、材质和尺寸五个字符串保存用户确认的事实。生成请求及 `productPipeline/job-*` 记录携带本次快照，历史由商品套图的 storage-domain 保存；读取和确认保存通过该服务的 Remote 接口完成，生图不自动消费最新历史。空白字段省略对应图片行，全部为空时省略帽子 V2 参数页。
+
+商品套图模板是通过「商品套图」选择器选用的已安装模板包。其有序页面、本地参数卡、固定叠图及已验证素材由[商品套图包](../../packages/media/product-pipeline/README.zh.md)负责。新增固定母版模板遵循[仓库制作流程](../../.agents/skills/dsh-add-product-set-template/SKILL.md)；正式使用前必须通过实际运行样张与人工视觉验收。
+
 ## 公开类型
+
+[`GrsaiModelStatusSnapshot`](../../packages/media/grsai-model-status/src/types.ts) 描述可选的 Host 级供应商维护观察、有效性和每日计划；[`GrsaiModelStatus`](../../packages/media/grsai-model-status/src/types.ts) 描述一条实际图片模型线路。Image2 的 `modelStatus()` 返回此观察，未挂载监控时返回 `null`。[监控包](../../packages/media/grsai-model-status/README.zh.md)拥有调度与生成准入。
+
+[`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.zh.md) 在同一套服务商实现上提供 MiniMax H3 工具和直接调用的 `videoGeneration` Remote。[`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) 标明目标 Session、输出参数、上传图片和公开音频链接。`DirectVideoResult` 返回终态任务数据或 Session 缺失的拒绝结果。`CancelVideoRequest` 标明任务及其所属 Session；`CancelVideoResult` 确认本地停止或返回所属关系不符的拒绝结果。`VideoJobData` 保存完整运行或终态检查点，以读取时必须认识的 `video/generation` 事件持久化；成功检查点引用持久 MP4 附件。`OpenVideoJobs` 投影未完成任务的参数，供重启恢复使用。直接任务不创建模型 Turn，也不进入模型消息；普通 `generate_video` 工具结果仍对模型可见。
+
+`DirectHatRemakeRequest` 提交一张作为依据的产品图，以及归接收 Agent 所有的原视频上传凭据。固定帽子模板输出 10 秒 480p 预览。`HatRemakeCheckpoint` 保存阶段、原视频起点、观察分析、参考帧编辑提示词、原声状态及尚未审核的口型状态。共享的 `videoPromptAnalysis` 服务使用视频反推模块配置的服务商；仅理解画面的模型必须把音频标为未分析。
+
+Script-cut 任务默认使用 `pick`；`create` 可不带文案选择 `trim`。`probe` 返回说话区间、可选粗转写、文案重合度和流程建议；有人声但没有转写时建议询问用户。去停顿视图没有逐句 beats，重拍变体共用一个版本。每个变体返回保留的原片区间、带原因的剪除区间，以及保留区间合计时长（`length`）和输出文件时长（`rendered`）。
 
 ```ts type-equiv
 /** One validated generation request; consumers own the defaulting. */
@@ -32,9 +46,13 @@ interface ImageGenerationRequest {
   readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
+  /** Vendor reply mode for this request; omitted uses the service configuration. */
+  readonly replyType?: ReplyType
+  /** Maximum submissions per slot; omitted uses the service configuration. Accepted tasks are never re-submitted. */
+  readonly maxAttempts?: number
   /**
-   * High-definition output size. A standard-quality request omits it, which is
-   * what selects the vendor's default resolution. `gpt-image-2-vip` has no
+   * High-definition output size. Omission selects the vendor default except
+   * for Nano Banana 2.1, which defaults to 2K. `gpt-image-2-vip` has no
    * `imageSize` field, so the kernel converts this plus `aspectRatio` into that
    * model's required `WIDTHxHEIGHT` string; every other HD model receives
    * `imageSize` in the body directly.
@@ -61,6 +79,45 @@ interface ImageGenerationRunOptions {
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
   readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
+  /**
+   * Absolute epoch-millisecond deadline for generation and resume polling.
+   * After expiry, resume makes one result query and bounds any image download
+   * by a fresh configured timeout. Omission uses the run budget.
+   */
+  readonly deadline?: number
+  /**
+   * Awaited after acceptance and before polling or downloading. A rejection
+   * retains taskId and stops this slot without another submission.
+   */
+  readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>
+}
+```
+
+```ts type-equiv
+/** Facts a durable consumer must commit before collecting an accepted task. */
+interface ImageGenerationTaskCheckpoint {
+  /** Zero-based variant slot. */
+  readonly slotIndex: number
+  /** Vendor-assigned task identifier. */
+  readonly taskId: string
+  /** Model used for this task. */
+  readonly model: string
+  /**
+   * Original epoch-millisecond collection deadline. After expiry, resume
+   * makes one result query and bounds any image download by a fresh configured
+   * timeout.
+   */
+  readonly deadline: number
+}
+```
+
+```ts type-equiv
+/** One vendor task a previous process submitted and never collected. */
+interface ImageGenerationResumeRequest {
+  /** Vendor async task id the earlier attempt checkpointed. */
+  readonly taskId: string
+  /** Model that task was submitted with, echoed on the snapshot. */
+  readonly model: string
 }
 ```
 
@@ -82,9 +139,11 @@ interface ImageGenerationRun {
 
 ## 厂商契约与槽位生命周期
 
-一次请求展开为 `variants` 个并行槽位。每个槽位以 `{ model, prompt, images, aspectRatio, replyType: "json" }`（请求携带 `imageSize` 时再加上它——但 `gpt-image-2-vip` 例外，它的尺寸以像素形式写进 `aspectRatio`，不发 `imageSize`）提交 `POST {baseUrl}{generatePath}`；响应中的直链 URL（`results[0].url`/`url`/`imageUrl`/`data.url`）结束本次尝试，否则内核以任务 id（`id`/`task_id`/`data.id`）按 `pollIntervalMs` 在上游固定的 120s 单次预算内轮询 `{baseUrl}{resultPath}?id=`，每槽最多 `maxAttempts` 次尝试。轮询的瞬时失败继续轮询——绝不重新提交 generate，因为已提交的请求大概率已计费。
+一次请求展开为 `variants` 个并行槽位。每个槽位携带提示词、参考图、模型、比例和已解析的 `replyType` 提交 `POST {baseUrl}{generatePath}`；每次请求可以覆盖 `replyType` 与 `maxAttempts`。使用像素尺寸的模型把输出尺寸编码进 `aspectRatio` 并省略 `imageSize`。响应直链结束结果收集；已接单的任务 id 则通过 `{baseUrl}{resultPath}?id=` 收集。瞬时轮询失败按 `pollBackoffMaxMs` 限制退避，在原时限内继续轮询，不会重新提交生图请求。
 
-`cancel()` 是软停止：挡住下一次尝试或未启动的槽位，在飞的厂商请求跑完。调用方的 `AbortSignal` 硬中止并令 `result` reject。整轮运行同样受服务的 `timeoutMs` 约束。
+轮询或下载已接单任务之前，内核等待 `onTaskAccepted` 完成，消费方可先持久提交检查点。检查点失败返回 `task-checkpoint-failed` 并保留任务 id。结果收集失败同样保留 id，供 `resume` 使用；附件提交成功才清除 id。查询鉴权拒绝会继续有限轮询，原时限内未恢复时返回 `query-auth-failed`，不据此确认任务失败。异步提交无法确认接单结果时返回 `submission-outcome-unknown`，不会自动重试。[包 README](../../packages/media/image-generation/README.zh.md)负责错误详情与恢复用法。
+
+`cancel()` 是软停止：挡住下一次尝试或未启动的槽位，在飞的厂商请求跑完。调用方的 `AbortSignal` 硬中止并令 `result` reject。生图、轮询、响应体读取和下载共用配置的 `timeoutMs` 预算或调用方的绝对 `deadline`。向 `resume` 传入原时限可避免重启延长该预算。
 
 结果字节以 `redirect: 'error'` 下载并经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费。参考图以 http(s)/data URL 或已准入附件到达；内核自己把附件编码为 data URL。
 
@@ -103,18 +162,40 @@ interface ImageGenerationRun {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxgrsaimodelstatus--grsaimodelstatusservice"></a>
+
+### `ctx.grsaiModelStatus` — `GrsaiModelStatusService`
+
+Host-wide scheduled catalog observations; unloading aborts and drains the current check.
+
+```ts cordis-catalog
+/**
+ * Read the current observation without contacting the vendor. Failed or expired
+ * observations become unknown and do not block generation.
+ * @returns immutable model statuses and the daily schedule.
+ */
+snapshot(): GrsaiModelStatusSnapshot
+```
+
+Source: [`packages/media/grsai-model-status/src/index.ts`](../../packages/media/grsai-model-status/src/index.ts)
+
 <a id="ctximage2--image2modeservice"></a>
 
 ### `ctx.image2` — `Image2ModeService`
 
-Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.
+Image2 Host Remote. Generation publishes ignorable Session events and can return either when the job starts or when the kernel result settles.
 
 ```ts cordis-catalog
 /**
- * Start one generation: admit references, append start, drive the kernel,
- * append progress/end, persist history, and return the terminal snapshot.
+ * Read vendor maintenance announcements when the deployment mounts its monitor.
+ * @returns the latest observation, or null when monitoring is not configured.
+ */
+@Remote('modelStatus') modelStatus(): GrsaiModelStatusSnapshot | null
+
+/**
+ * Start one generation and publish its progress and terminal snapshot.
  * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
- * @returns the terminal snapshot or `session-not-found`.
+ * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
 
@@ -249,10 +330,26 @@ The image-generation kernel. One instance serves both model-facing and UI-facing
 /**
  * Start one generation run.
  * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
- * @param options - hard cancellation and progress observation.
+ * @param options - hard cancellation, progress, original deadline, and an awaited durable acceptance checkpoint.
  * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
+ * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
  */
 generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
+
+/**
+ * Collect one vendor task an earlier process submitted but never collected:
+ * poll its result and commit the image, without ever submitting a new
+ * generate. The run has one slot; a task the vendor no longer answers ends
+ * failed when its collection budget runs out. An expired original deadline
+ * permits one bounded result query; a pending task retains its id and fails.
+ * @param request - the checkpointed task id and the model it ran with.
+ * @param options - hard cancellation, progress and the original deadline.
+ *   An expired deadline permits one result query and an image download under
+ *   a fresh configured timeout; no polling follows. Omit deadline to use the
+ *   configured collection budget.
+ * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
+ */
+resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
 ```
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
@@ -285,6 +382,245 @@ async upload(request: MediaUploadRequest): Promise<UploadedMedia>
 
 Source: [`packages/media/media-upload/src/index.ts`](../../packages/media/media-upload/src/index.ts)
 
+<a id="ctxproductcompliance--productcompliance"></a>
+
+### `ctx.productCompliance` — `ProductCompliance`
+
+Shared business service for direct Web interactions and model-facing tools.
+
+```ts cordis-catalog
+/**
+ * Probe configured roots on each request so a reconnected drive becomes available immediately.
+ * @param agent - receiving Agent resolved by the Gateway.
+ * @param _request - empty request.
+ * @returns source labels, current availability, and intake limits.
+ */
+@Remote('capabilities') async capabilities(agent: Agent, _request: {}): Promise<ComplianceCapabilities>
+
+/**
+ * Browse one configured read-only source.
+ * @param agent - receiving Agent.
+ * @param request - source id and relative folder.
+ * @returns directory entries without Host paths.
+ */
+@Remote('browse') async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory>
+
+/**
+ * Resolve selected materials or an owned report without invoking a model.
+ * @param agent - receiving Agent.
+ * @param request - selected source and operator-confirmed section overrides.
+ * @param signal - caller cancellation.
+ * @returns uninspected products retaining material paths and grouping; saved links require fresh collection.
+ */
+@Remote('prepare') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>
+
+/**
+ * Freeze intake and record optional direct-composer input without starting a chat turn.
+ * @param agent - receiving Agent.
+ * @param request - normalized source selection.
+ * @param signal - preadmission cancellation.
+ * @returns stable report and background job ids; completion updates the report without a model notice.
+ */
+@Remote('start') async start(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<ComplianceStarted>
+
+/**
+ * Read only a report owned by the receiving Session; optional filters do not call the model.
+ * Running rows without a live execution or admission are exposed as interrupted.
+ * @param agent - receiving Agent.
+ * @param request - report and optional product/rule selectors.
+ * @returns persisted evidence and coverage with the current execution state.
+ */
+@Remote('report') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>
+
+/**
+ * List reference rows for an owned product when an operator needs to select the correct record.
+ * @param agent - receiving Agent.
+ * @param request - owned report and product identifiers.
+ * @returns the current reference version and rows suitable for operator selection.
+ */
+@Remote('masterChoices') async masterChoices(agent: Agent, request: { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId }): Promise<{ version: string rows: readonly { readonly row: number; readonly code: string; readonly name: string }[] }>
+
+/**
+ * Recheck one owned product against the explicitly selected reference row.
+ * @param agent - receiving Agent.
+ * @param request - owned report, product, selected row and reference version.
+ * @returns completion after the updated report has been persisted and published.
+ */
+@Remote('selectMaster') async selectMaster(agent: Agent, request: { readonly reportId: ComplianceReportId readonly productId: ComplianceProductId readonly row: number readonly version: string }): Promise<void>
+
+/**
+ * List this Session's reports without exposing another Session's existence.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns newest report summaries first.
+ */
+@Remote('list') async list(agent: Agent, _request: {}): Promise<readonly CompliancePublished[]>
+
+/**
+ * Cancel an owned batch and retain every committed result.
+ * @param agent - receiving Agent.
+ * @param request - owned report id.
+ * @returns whether a live or waiting batch was cancelled.
+ */
+@Remote('cancel') async cancel(agent: Agent, request: ComplianceReportRequest): Promise<{ cancelled: boolean }>
+
+/**
+ * Continue eligible unfinished inspection, reusing successful image recognition and retained results.
+ * @param agent - receiving Agent.
+ * @param request - report and optional product to continue.
+ * @returns the same report id and a new background execution id.
+ */
+@Remote('resume') async resume(agent: Agent, request: ComplianceResumeRequest): Promise<ComplianceStarted>
+
+/**
+ * Export a real Excel workbook from a report the caller may read.
+ * A Session that neither owns the report nor holds a grant gets the same unavailable result as a missing report.
+ * @param agent - receiving Agent.
+ * @param request - report id.
+ * @returns temporary workbook bytes and a display filename.
+ */
+@Remote('exportReport') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>
+
+/**
+ * List WeCom members and dsh accounts for one owned report.
+ * With app credentials and demo mode off, WeCom names come from the app's visible department.
+ * A failed read sets `wecomBlock` and returns no WeCom members. Credential values are omitted.
+ * @param agent - receiving Agent.
+ * @param request - owned report id.
+ * @returns recipient labels and readiness. Credential values are omitted.
+ */
+@Remote('forwardOptions') async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions>
+
+/**
+ * Send the overview image, KPI text, and Excel file through the WeCom self-built app.
+ * A repeat send of the same report to the same UserID waits for `confirmRepeat`.
+ * @param agent - receiving Agent.
+ * @param request - owned report, configured UserID, and repeat confirmation.
+ * @returns after WeCom accepts all three messages, or after demo mode simulates that send.
+ */
+@Remote('forwardWecom') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>
+
+/**
+ * Grant a configured dsh account, or ask the gateway to copy this one report to the named logins.
+ * The caller must already own the report. Gateway mode does not write an account grant.
+ * @param agent - receiving Agent.
+ * @param request - owned report, and either a configured account id or gateway logins.
+ * @returns after the grant is stored, or one result per requested login. Gateway error text is omitted.
+ */
+@Remote('shareReport') async shareReport( agent: Agent, request: ComplianceShareRequest, ): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>
+
+/**
+ * List reports granted to the account signed in on this Host.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns overview counts. An unsigned-in caller receives an empty list.
+ */
+@Remote('sharedReports') async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }>
+
+/**
+ * Read one report for its owning Session or for a signed-in account that was granted access.
+ * Knowing the report id is not access.
+ * @param agent - receiving Agent.
+ * @param request - report id.
+ * @returns the saved report, including evidence the overview links to.
+ */
+@Remote('sharedReport') async sharedReport(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceReport>
+
+/**
+ * Read original evidence for the owning Session or a granted account.
+ * Any other Session gets the same unavailable result as a missing report.
+ * @param agent - receiving Agent.
+ * @param request - report and evidence asset ids.
+ * @param signal - caller cancellation.
+ * @returns immutable source bytes with their admitted media type.
+ */
+@Remote('asset') async asset( agent: Agent, request: ComplianceReportRequest & { readonly assetId: ComplianceAssetId }, signal: AbortSignal, ): Promise<{ data: Uint8Array; mediaType: string; name: string }>
+
+/**
+ * Acquire temporary control of this report's waiting browser.
+ * @param agent - receiving Agent.
+ * @param request - waiting report.
+ * @returns a short-lived control lease.
+ */
+@Remote('takeControl') async takeControl(agent: Agent, request: ComplianceReportRequest): Promise<{ controlId: ComplianceControlId }>
+
+/**
+ * Read one transient login frame; the bytes never enter attachment storage.
+ * @param agent - receiving Agent.
+ * @param request - report and live control lease.
+ * @returns temporary JPEG frame.
+ */
+@Remote('browserFrame') async browserFrame(agent: Agent, request: ComplianceControlRequest): Promise<ComplianceBrowserFrame>
+
+/**
+ * Forward one ephemeral input action without recording its contents or original errors.
+ * @param agent - receiving Agent.
+ * @param request - owned browser lease and input action.
+ * @returns acknowledgement only.
+ */
+@Remote('browserInput') async browserInput( agent: Agent, request: ComplianceControlRequest & { readonly action: ComplianceBrowserAction }, ): Promise<{ ok: true }>
+
+/**
+ * Close the operator's control lease without signing out of Taobao.
+ * @param agent - receiving Agent.
+ * @param request - owned report and lease.
+ * @returns acknowledgement only.
+ */
+@Remote('releaseControl') async releaseControl(agent: Agent, request: ComplianceControlRequest): Promise<{ ok: true }>
+
+/**
+ * Sign out of the tenant-private inspection browser after all batches release it.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns acknowledgement after the profile has been removed.
+ */
+@Remote('logout') async logout(agent: Agent, _request: {}): Promise<{ ok: true }>
+
+/**
+ * Check the Taobao browser before a batch starts, so the operator signs in first instead of failing later.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns signed-in state, or why the browser cannot be used.
+ */
+@Remote('account') async account(agent: Agent, _request: {}): Promise<ComplianceAccount>
+
+/**
+ * Open the Taobao login page under a short-lived control lease; no report is involved.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns the control lease for frames and input.
+ */
+@Remote('loginOpen') async loginOpen(agent: Agent, _request: {}): Promise<{ controlId: ComplianceControlId }>
+
+/**
+ * Read one transient login frame.
+ * @param agent - receiving Agent.
+ * @param request - live login lease.
+ * @returns temporary JPEG frame.
+ */
+@Remote('loginFrame') async loginFrame(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceBrowserFrame>
+
+/**
+ * Forward one login input action without recording its contents.
+ * @param agent - receiving Agent.
+ * @param request - live login lease and action.
+ * @returns acknowledgement only.
+ */
+@Remote('loginInput') async loginInput( agent: Agent, request: { readonly controlId: ComplianceControlId; readonly action: ComplianceBrowserAction }, ): Promise<{ ok: true }>
+
+/**
+ * Close the login window and report the resulting account state.
+ * @param agent - receiving Agent.
+ * @param request - login lease to end.
+ * @returns the account state after the window closed.
+ */
+@Remote('loginClose') async loginClose(agent: Agent, request: { readonly controlId: ComplianceControlId }): Promise<ComplianceAccount>
+```
+
+Types: [Agent](core.zh.md)
+
+Source: [`packages/media/product-compliance/src/index.ts`](../../packages/media/product-compliance/src/index.ts)
+
 <a id="ctxproductpipeline--productpipeline"></a>
 
 ### `ctx.productPipeline` — `ProductPipeline`
@@ -293,31 +629,82 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 
 ```ts cordis-catalog
 /**
+ * Document-relative ZIP link for one product's published set.
+ * @param relativePath - product path relative to `sourceRoot`.
+ * @returns the download route with its query.
+ */
+downloadHref(relativePath: string): string
+
+/**
+ * Upload and download features for the browser panel.
+ * @param _request - empty request.
+ * @returns upload controls when `uploadFolder` is set, and the ZIP route.
+ */
+@Remote('capabilities') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities
+
+/**
+ * Replace one product's `原图/` with a finished upload batch.
+ * @param request - product code and the batch id its files were posted with.
+ * @returns the product path to select, or a reason without Host paths.
+ */
+@Remote('commitUpload') async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult>
+
+/**
+ * Drop an abandoned upload batch; `原图/` is left as it was.
+ * @param request - product code and batch id.
+ */
+@Remote('discardUpload') async discardUpload(request: ProductPipelineUploadBatchRequest): Promise<void>
+
+/**
+ * Read the configured tenant's counters, including unused current templates and retained removed templates.
+ * @param _request - empty usage request; tenant identity comes from gatewayWorkspaceId.
+ * @returns rows ordered by descending starts, then template id; unavailable storage rejects.
+ */
+@Remote('templateUsage') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>
+
+/**
+ * Read confirmed revisions for one product or products within a brand folder.
+ * @param request - optional product path and first-level brand folder under sourceRoot.
+ * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.
+ */
+@Remote('parameterHistory') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>
+
+/**
+ * Durably save changed operator facts before the composer draft is confirmed.
+ * @param request - source-relative product folder and complete parameter snapshot.
+ * @returns the new revision, or the latest revision when its facts are identical.
+ */
+@Remote('saveParameters') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>
+
+/**
  * Start one background product-set run and return after the job is admitted.
- * @param request - live Session and product folder/template inputs.
+ * @param request - live Session and product folder/template inputs, copied before admission waits.
  * @returns a job id or a tagged request/session failure.
  */
-@Remote('start') start(request: ProductPipelineStartRequest): ProductPipelineStartResult
+@Remote('start') async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult>
 
 /**
  * Abort one live product-set run owned by the requested Session.
  * @param request - Session and background job identities.
  * @returns whether a live run accepted the abort request.
  */
-@Remote('cancel') cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult
+@Remote('cancel') async cancel(request: ProductPipelineCancelRequest): Promise<ProductPipelineCancelResult>
 
 /**
- * List product folders under `sourceRoot` that contain an immediate `原图/`
- * directory. Absolute paths stay on the Host; callers receive relative paths.
- * @param _request - empty request object for the Typert Remote signature.
- * @returns sorted candidates, or `invalid-request` when `sourceRoot` is unset.
+ * List product folders containing an immediate `原图/` directory, grouped
+ * by configured brand/business folders when present. Absolute paths stay on
+ * the Host; callers receive paths relative to `sourceRoot`.
+ * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
+ * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
  */
-@Remote('listCandidates') async listCandidates( _request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
+@Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
 
 /**
- * List verified templates with localized labels and packaged previews.
+ * List verified templates with localized labels, a card image, and page-ordered sample images.
+ * When `templateNamesFile` is configured, its Chinese template names replace `name.zh` and its
+ * shelf names appear as `shelfName`; the file is re-read on every call and bundles are untouched.
  * @param _request - empty catalog request.
- * @returns choices or a template validation failure.
+ * @returns choices, or a template validation failure including an unusable names file.
  */
 @Remote('listTemplates') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>
 
@@ -327,12 +714,213 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
  * Incomplete detail pages are attempted three times in this run before they
  * are listed as failed; `images/` is replaced only when the set is complete.
  * @param request - relative source folder, template id, optional main-stem filter, optional abort.
+ * Detail-inclusive production starts commit a tenant/template counter before generation;
+ * unavailable usage storage rejects before generation. Automatic page retries do not add starts.
  * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
  */
 async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>
 ```
 
 Source: [`packages/media/product-pipeline/src/index.ts`](../../packages/media/product-pipeline/src/index.ts)
+
+<a id="ctxscriptcut--scriptcutruntime"></a>
+
+### `ctx.scriptCut` — `ScriptCutRuntime`
+
+Local task owner; one live calculation or version mutation per task. Completed versions survive restart, while unfinished stages become interrupted.
+
+```ts cordis-catalog
+/**
+ * Create a task and import its video into persistent local storage.
+ * @param request - video, optional workflow, and script and product roles required by pick mode.
+ * @param owner - session owning the task and background stages.
+ * @param signal - cancellation during intake.
+ * @returns the new task id.
+ */
+async create(request: ScriptCutCreateRequest, owner: Agent, signal: AbortSignal): Promise<ScriptCutTaskId>
+
+/**
+ * Detect source speech and compare rough transcription with the task's script.
+ * @param id - imported task whose source is analyzed.
+ * @param owner - owning session.
+ * @param signal - cancellation while probing.
+ * @returns speech intervals and a workflow recommendation; unavailable transcription with speech recommends asking.
+ */
+async probe(id: ScriptCutTaskId, owner: SessionId, signal: AbortSignal): Promise<ScriptCutProbe>
+
+/**
+ * Trim source pauses and retakes into a fresh immutable candidate with original audio.
+ * @param id - imported task or an existing trim task.
+ * @param baseVersion - current published version fence.
+ * @param request - optional calculator overrides; omitted values retain its defaults.
+ * @param owner - owning agent and background job owner.
+ * @returns background handle and the new candidate directory.
+ */
+async trim(id: ScriptCutTaskId, baseVersion: number, request: ScriptCutTrimRequest, owner: Agent): Promise<ScriptCutStarted>
+
+/**
+ * Index the imported source and measure the draft sentences in the background.
+ * @param id - task to prepare or retry.
+ * @param owner - owning agent.
+ * @returns background handle and draft directory.
+ */
+async prepare(id: ScriptCutTaskId, owner: Agent): Promise<ScriptCutStarted>
+
+/**
+ * Render a selected EDL into a fresh candidate without changing the current video.
+ * @param id - owning task.
+ * @param baseVersion - current version fence.
+ * @param beatsJson - sentence selections; task metadata is copied from the base EDL.
+ * @param beatId - required when editing an existing version; other sentences must remain equal.
+ * @param owner - owning agent.
+ * @param observedStates - additional visible states for first-version selection; existing role descriptions remain equal.
+ * @returns background handle and isolated candidate directory.
+ */
+async render( id: ScriptCutTaskId, baseVersion: number, beatsJson: string, beatId: number | undefined, owner: Agent, observedStates?: Readonly<Record<string, string>>, ): Promise<ScriptCutStarted>
+
+/**
+ * Return the task's exact draft or candidate documents and timestamped image paths.
+ * @param id - owning task.
+ * @param owner - owning session.
+ * @param version - published version or candidate; omitted selects the pick draft or the latest trim candidate/result.
+ * @returns pick documents and source observations, or trim segments and cut-point images; unrelated fields are empty.
+ */
+async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection>
+
+/**
+ * Generate a timestamped filmstrip through the trusted calculator without a shell command.
+ * @param id - task whose imported source is inspected.
+ * @param start - source interval start in seconds.
+ * @param end - source interval end in seconds.
+ * @param owner - owning session.
+ * @param signal - cancellation while extracting images.
+ * @returns the generated image path for read_image.
+ */
+async timeline(id: ScriptCutTaskId, start: number, end: number, owner: SessionId, signal: AbortSignal): Promise<string>
+
+/**
+ * Save model-authored source observations in the imported source's index.
+ * @param id - task whose persistent source owns the shot log.
+ * @param markdown - timestamped actions and explicitly missing material.
+ * @param owner - owning session.
+ * @returns the saved shot-log path.
+ */
+async writeShotlog(id: ScriptCutTaskId, markdown: string, owner: SessionId): Promise<string>
+
+/**
+ * Publish a machine-checked candidate after visual review of its available check images.
+ * @param id - owning task.
+ * @param version - candidate version actually inspected by the model.
+ * @param review - findings from trim cut-point images, or pick sentence images and multi-sentence cut-point images;
+ *   every sentence with a must-fix keyword timing in `selfcheck.json` needs its own `#N 不修：<reason>` line.
+ * @param owner - owning session.
+ * @returns the newly published review data.
+ * @throws when output files or visual review are missing, or a pick must-fix timing lacks its explanation; the candidate stays in review.
+ */
+async publish(id: ScriptCutTaskId, version: number, review: string, owner: SessionId): Promise<ScriptCutView>
+
+/**
+ * Restore a published version by moving the current pointer; no version files are overwritten.
+ * @param id - owning task.
+ * @param version - published target.
+ * @param baseVersion - current version fence.
+ * @param owner - owning session.
+ * @returns restored review data.
+ */
+async restore(id: ScriptCutTaskId, version: number, baseVersion: number, owner: SessionId): Promise<ScriptCutView>
+
+/**
+ * Stop a task's calculation and wait for managed subprocess cleanup.
+ * @param id - task to stop.
+ * @param owner - owning session.
+ * @returns resolves after cleanup; published video is retained.
+ */
+async stop(id: ScriptCutTaskId, owner: SessionId): Promise<void>
+
+/**
+ * List the local operator's reusable sources; review access remains session-owned.
+ * @param owner - session allowed to reopen its own results.
+ * @returns newest source summaries with creation time and owning session, capped by recentLimit.
+ */
+async recent(owner: SessionId): Promise<ScriptCutRecent[]>
+
+/**
+ * Read published review data and task progress without changing version selection.
+ * @param id - owning task.
+ * @param owner - owning session.
+ * @param version - optional published comparison version.
+ * @returns progress, available versions and media routes with pick sentences or trim variants and removed intervals.
+ */
+async view(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutView>
+```
+
+Types: [Agent](core.zh.md) · [SessionId](core.zh.md)
+
+Source: [`packages/media/script-cut/src/index.ts`](../../packages/media/script-cut/src/index.ts)
+
+<a id="ctxvideogeneration--videogenerationservice"></a>
+
+### `ctx.videoGeneration` — `VideoGenerationService`
+
+Shared direct-video service; jobs remain alive when the browser changes chats.
+
+```ts cordis-catalog
+/**
+ * Generate directly without an LLM turn, logging status and the durable output.
+ * @param request - selected settings, reference uploads, and destination Session.
+ * @returns terminal job data, or a missing-Session refusal.
+ */
+@Remote('generate') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
+
+/**
+ * Run the hat-reference template with an upload owned by the receiving Agent.
+ * The preview preserves original audio; lip sync and visual consistency need human review.
+ * @param agent - ordinary Agent selected by the Remote's Session scope.
+ * @param request - product image, staged source-video receipt, and optional notes.
+ * @returns the terminal durable preview checkpoint; failures never resubmit automatically.
+ */
+@Remote('remake') async remake(agent: Agent, request: DirectHatRemakeRequest): Promise<DirectVideoResult>
+
+/**
+ * Stop local waiting and download without cancelling the provider's task.
+ * @param request - job and owning Session identities.
+ * @returns whether the live run accepted the stop, or an ownership refusal.
+ */
+@Remote('cancel') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
+```
+
+Types: [Agent](core.zh.md)
+
+Source: [`packages/media/tool-generate-video/src/direct.ts`](../../packages/media/tool-generate-video/src/direct.ts)
+
+<a id="ctxvideopromptanalysis--videopromptanalysisservice"></a>
+
+### `ctx.videoPromptAnalysis` — `VideoPromptAnalysisService`
+
+Two consumers share the deployment's configured video-analysis endpoint.
+
+```ts cordis-catalog
+/**
+ * Analyze a video using the reverse-prompt tool's instruction and timeout.
+ * @param videoUrl - request-local public or inline video URL.
+ * @param focus - optional user emphasis.
+ * @param signal - caller cancellation.
+ * @returns the vendor's trimmed bilingual analysis, or a provider rejection.
+ */
+analyze(videoUrl: string, focus: string | undefined, signal: AbortSignal): Promise<string>
+
+/**
+ * Return a JSON plan grounded in the source clip and authoritative product photo.
+ * @param video - ten-second MP4 clip bytes, checked against the shared inline limit.
+ * @param productUrl - request-local authoritative hat image URL.
+ * @param notes - optional user preferences within the fixed replacement scope.
+ * @param signal - caller cancellation.
+ * @returns vendor JSON text; the workflow validates it before paid generation.
+ */
+planHat(video: Uint8Array, productUrl: string, notes: string, signal: AbortSignal): Promise<string>
+```
+
+Source: [`packages/media/tool-video-to-prompt/src/analysis-service.ts`](../../packages/media/tool-video-to-prompt/src/analysis-service.ts)
 
 <a id="ctxvideoresolve--videoresolveruntime"></a>
 
@@ -368,4 +956,48 @@ async resolve(request: VideoResolveRequest): Promise<ResolvedVideo>
 ```
 
 Source: [`packages/media/video-resolve/src/index.ts`](../../packages/media/video-resolve/src/index.ts)
+
+<a id="grsai-model-status-events"></a>
+
+### `grsai-model-status/*` events
+
+<a id="grsai-model-statuschanged--emit"></a>
+
+#### `grsai-model-status/changed` — emit
+
+The observed vendor catalog changed or its scheduled check failed.
+
+```ts cordis-catalog
+/**
+ * The observed vendor catalog changed or its scheduled check failed.
+ * @mode emit
+ */
+'grsai-model-status/changed': () => void
+```
+
+Source: [`packages/media/grsai-model-status/src/types.ts`](../../packages/media/grsai-model-status/src/types.ts)
+
+<a id="image-generation-events"></a>
+
+### `image-generation/*` events
+
+<a id="image-generationadmit--waterfall"></a>
+
+#### `image-generation/admit` — waterfall
+
+Admit a new generation before reference-image loading or vendor submission. A rejected admission sends no generation request; resume is unaffected.
+
+```ts cordis-catalog
+/**
+ * Admit a new generation before reference-image loading or vendor submission.
+ * A rejected admission sends no generation request; resume is unaffected.
+ * @mode waterfall
+ * @param model - resolved vendor model name.
+ * @param baseUrl - configured vendor base URL.
+ * @param next - delegates admission to remaining listeners.
+ */
+'image-generation/admit': (model: string, baseUrl: string, next: () => Promise<void>) => Promise<void>
+```
+
+Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 <!-- END GENERATED cordis-surface -->

@@ -18,19 +18,22 @@ import type {
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
   ComposerAttachment, ComposerImageAttachment, ComposerSubmitReference, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import type {} from '@deepseek-ai/dsh-image2-mode/types'
+import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
+import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  Image2AspectRatio, Image2GenerateImage, Image2ModelSelection, Image2PanelBox,
-  Image2SavedTemplateId, Image2VariantCount,
+  Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2InspirationUse, Image2ModelSelection, Image2PanelBox,
+  Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
+import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
 import { Image2JobNode } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
@@ -41,9 +44,13 @@ import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import { planImage2Submission } from './prompt.ts'
+import { attachImagesAsReferences, useImagesAsReferences } from './reference-handoff.ts'
 import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
+import type { Image2EdgeMode } from './templates.ts'
 import { createImage2SavedTemplatesStore } from './saved-templates.ts'
+import { createImage2TemplateSaveNotice } from './template-save-notice.ts'
+import { placeImage2TemplateFirst } from './template-cards.ts'
 import type { Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import type { Image2HistoryPick, Image2SubjectPick } from './SubjectPanel.tsx'
 import {
@@ -74,6 +81,7 @@ export function apply(ctx: Context): void {
   // Root-scope instance: saved templates are workspace-level, so every Session
   // of this tab reads the one cache rather than each asking the Remote.
   const savedTemplates = createImage2SavedTemplatesStore().create()
+  const templateSaveNotice = createImage2TemplateSaveNotice()
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
   ctx.uiConversation.events.register(image2SplitDefinition)
@@ -218,29 +226,10 @@ export function apply(ctx: Context): void {
    * @param sessionId - session whose composer receives the drafts.
    * @param refs - durable images to re-attach.
    */
-  const attachImages = async (
+  const attachImages = (
     sessionId: SessionId,
     refs: readonly ImageAttachmentRef[],
-  ): Promise<void> => {
-    const files: File[] = []
-    for (const ref of refs) {
-      // A reference image feeds a new generation, so it must carry the
-      // full-resolution bytes rather than the version tiles display.
-      const url = await ctx.conversation.resolveImage(sessionId, ref, 'original')
-      const blob = await (await fetch(url)).blob()
-      // Name extension must follow `ref.mediaType`: a default `.png` on JPEG
-      // bytes can make later intake treat the draft as the wrong raster type.
-      const ext = ref.mediaType === 'image/jpeg' ? 'jpg' : ref.mediaType.slice('image/'.length)
-      files.push(new File([blob], ref.name ?? `image.${ext}`, { type: ref.mediaType }))
-    }
-    const actx = ctx.sessions.scope(sessionId)
-    if (actx === undefined) return
-    if (files.length === 0) return
-    const drafts = ctx.conversation.createDrafts(sessionId, files).filter(isImageDraft)
-    if (!ctx.conversation.input.for(actx).addAttachments(drafts.map(draft => draft.id))) {
-      ctx.conversation.releaseDraftAttachments(drafts)
-    }
-  }
+  ): Promise<void> => attachImagesAsReferences(ctx, sessionId, refs)
 
   /** Drop the subjects derived from one rail image, and the chips naming them. */
   const dropSubjectsOfImage = (sessionId: SessionId, id: DraftAttachmentId): void => {
@@ -336,14 +325,21 @@ export function apply(ctx: Context): void {
     })
   }
 
+  // A dock refresh started before a save can answer after the save's own
+  // reread. Applying that older list drops the card View is about to locate.
+  let templateRead = 0
   /**
    * Re-read the Host's saved templates and card arrangement into the shared
    * cache. Every mutation runs this, so the chip menu and the track answer the
-   * same way the moment one lands.
-   * @returns nothing, once the cache holds the Host's answer.
+   * same way the moment one lands. A response that started before a newer read
+   * is discarded, including a failed one.
+   * @returns nothing. A stale response returns without writing; the newest
+   * failed read rejects.
    */
   const refreshTemplates = async (): Promise<void> => {
+    const read = ++templateRead
     const result = await ctx.remote.image2.listTemplates({})
+    if (read !== templateRead) return
     if (!result.ok) throw new Error(result.error.code)
     savedTemplates.actions.load({
       items: result.value.value.items,
@@ -352,9 +348,12 @@ export function apply(ctx: Context): void {
   }
 
   /**
-   * Keep one prompt as an inspiration template and republish the cache.
+   * Keep one prompt as an inspiration template, store its id at the front of
+   * the arrangement, republish the cache, and raise the success notice.
+   * A refused save, arrangement write, or reread rejects and raises no notice.
+   * History and the job card both call this function.
    * @param input - the title the reader gave it and the run it reproduces.
-   * @returns nothing, once the template is durable.
+   * @returns nothing, once the template is durable and the notice is showing.
    */
   const saveTemplate = async (input: Image2SaveTemplateDraft & { title: string }): Promise<void> => {
     const result = await ctx.remote.image2.saveTemplate({
@@ -365,7 +364,14 @@ export function apply(ctx: Context): void {
       ...input.thumbnail === undefined ? {} : { thumbnail: input.thumbnail },
     })
     if (!result.ok) throw new Error(result.error.code)
+    const saved = result.value.value
+    const listed = await ctx.remote.image2.listTemplates({})
+    if (!listed.ok) throw new Error(listed.error.code)
+    const order = placeImage2TemplateFirst(listed.value.value.order.ids, saved.id)
+    const ordered = await ctx.remote.image2.setTemplateOrder({ ids: order })
+    if (!ordered.ok) throw new Error(ordered.error.code)
     await refreshTemplates()
+    templateSaveNotice.report({ id: saved.id, title: saved.title })
   }
 
   /** The manage verbs behind the saved half of the template track. */
@@ -394,7 +400,8 @@ export function apply(ctx: Context): void {
    * @param sessionId - session that receives the job events.
    * @param request - the interceptor's view of the attempt plus the mode settings;
    *   optional `baseImages` occupy the first image positions. Several base
-   *   images are per-slot masters and set `slotMasterCount`.
+   *   images are per-slot masters and set `slotMasterCount`. An `edge` choice
+   *   replaces `baseImages` with the master set of the finish the user picked.
    * @returns success, or the localized refusal the composer shows.
    */
   const submitImage2 = async (
@@ -406,12 +413,18 @@ export function apply(ctx: Context): void {
       imageIds: readonly DraftAttachmentId[]
       model: Image2ModelSelection
       includeReferenceModels?: boolean
+      referenceModels?: readonly Image2ReferenceModelChoice[] | null
       aspectRatio: Image2AspectRatio
       variants: Image2VariantCount
       baseImages?: readonly EncodedImageAttachment[]
+      edge?: {
+        mode: Image2EdgeMode
+        masters: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
+      }
+      inspiration?: Image2InspirationUse
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
-    const bases = request.baseImages ?? []
+    const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
     const plan = planImage2Submission({
       draftText: request.draftText,
       references: request.references,
@@ -423,7 +436,7 @@ export function apply(ctx: Context): void {
       subjectOf: ref => resolveSubject(ref)?.subject,
       mention: (index, name) => t('subject.mention', { index, name }),
       note: count => t('subject.note', { count }),
-      ...(bases.length === 0 ? {} : { leadingSlotCount: 1 }),
+      ...(hasBases ? { leadingSlotCount: 1 } : {}),
     })
     if (!plan.ok) {
       return {
@@ -444,18 +457,22 @@ export function apply(ctx: Context): void {
       const { type: _type, ...image } = payload
       byDraft.set(id, image)
     })
-    const images: Image2GenerateImage[] = [...bases]
+    const products: Image2GenerateImage[] = []
     for (const slot of plan.slots) {
       if (slot.kind === 'attachment') {
-        images.push(slot.ref)
+        products.push(slot.ref)
         continue
       }
       const payload = byDraft.get(slot.draftId)
       if (payload === undefined) {
         return { ok: false, message: t('submit.error.subjectMissing') }
       }
-      images.push(payload)
+      products.push(payload)
     }
+    const bases = request.edge === undefined
+      ? request.baseImages ?? []
+      : request.edge.masters[request.edge.mode]
+    const images: Image2GenerateImage[] = [...bases, ...products]
     // Flip list blank before the vendor wait so New Session during a run
     // does not reuse this session. Hub also engages on interceptor success.
     // binding may be absent while the session kit is only partially composed.
@@ -465,10 +482,14 @@ export function apply(ctx: Context): void {
       sessionId,
       prompt: request.prompt,
       ...plan.generationPrompt === request.prompt ? {} : { generationPrompt: plan.generationPrompt },
-      model: request.model,
+      model: image2SelectionForNewRun(request.model),
       ...(request.includeReferenceModels ? { includeReferenceModels: true } : {}),
+      ...request.referenceModels !== null && request.referenceModels !== undefined
+        ? { referenceModels: request.referenceModels } : {},
       aspectRatio: request.aspectRatio,
       variants: request.variants,
+      ...request.inspiration === undefined ? {} : { inspiration: request.inspiration },
+      returnOnStart: true,
       ...images.length === 0 ? {} : { images },
       ...bases.length > 1 && bases.length === request.variants ? { slotMasterCount: request.variants } : {},
     })
@@ -478,7 +499,30 @@ export function apply(ctx: Context): void {
       const detail = typeof result.error.message === 'string' ? result.error.message.trim() : ''
       return { ok: false, message: detail === '' ? result.error.code : detail }
     }
+    // The carrier succeeded but the Host may still refuse the run; treating that
+    // as success would clear the draft and release its images with no job.
+    if (!result.value.ok) return { ok: false, message: t('submit.error.sessionNotFound') }
     return { ok: true }
+  }
+
+  /**
+   * Reader-facing text for a business refusal of an in-place job action.
+   * @param code - the Host's stable failure code.
+   * @returns the localized sentence the job card shows.
+   */
+  const jobFailureText = (code: 'session-not-found' | 'job-not-found' | 'slot-not-found'): string =>
+    t(code === 'job-not-found' ? 'job.error.jobNotFound'
+      : code === 'slot-not-found' ? 'job.error.slotNotFound'
+        : 'job.error.sessionNotFound')
+
+  /**
+   * Reader-facing text for a carrier-level failure of an in-place job action.
+   * @param error - the carrier's error; its message may be absent or blank.
+   * @returns the localized sentence the job card shows.
+   */
+  const transportFailureText = (error: { readonly code: string; readonly message?: unknown }): string => {
+    const detail = typeof error.message === 'string' ? error.message.trim() : ''
+    return t('job.error.failed', { reason: detail === '' ? error.code : detail })
   }
 
   // Image2 generates through its own Remote, not an LLM turn: taking focus
@@ -511,39 +555,83 @@ export function apply(ctx: Context): void {
   })
 
   const toolRoster = ctx.conversation.composerToolRoster()
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left',
-    id: IMAGE2_TOOL_ID,
-    locale: NS,
-    // The tool row names this entry in menus that do not mount it (overflow,
-    // and the focused chip's tool switch), so the label is required.
-    label: () => t('chip.label'),
-    store: image2Store,
-    inject: (sessionId: SessionId) => ({
-      hooks: {
-        toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
-        toolRoster,
-        savedTemplates,
-      },
-      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
-        ctx.conversation.resolveImage(sessionId, ref, variant),
-      setFocus: (id: string | null) => { focusImage2(sessionId, id) },
-      setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
-      setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
-        ctx.conversation.attachmentPresentation.set(sessionId, presentation)
-      },
-      registerSubmitInterceptor: (
-        interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
-      ) => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
-      releaseDraftAttachment: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftAttachment(id) },
-      imageAttachmentIds: (ids: readonly DraftAttachmentId[]) =>
-        ctx.conversation.resolveDraftAttachments(ids).filter(isImageDraft).map(attachment => attachment.id),
-      setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
-      dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
-      submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
-      endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
-    }),
-  }, Image2Chip))
+  // One Host-cached vendor observation, shared by every chip seat: the first
+  // mounted seat reads it, a catalog notification republishes it, and a failed
+  // read keeps the last observation marked unknown instead of claiming no
+  // maintenance. A read that answers after a newer one started is discarded.
+  const modelStatusStore = createSnapshotStore<GrsaiModelStatusSnapshot | null>(null)
+  let modelStatusSeats = 0
+  let modelStatusReads = 0
+  const readModelStatus = (): void => {
+    const startedAt = ++modelStatusReads
+    void ctx.remote.image2.modelStatus().then((result) => {
+      if (startedAt !== modelStatusReads) return
+      if (!result.ok) throw new Error(result.error.code)
+      modelStatusStore.set(result.value)
+    }).catch(() => {
+      if (startedAt !== modelStatusReads) return
+      const previous = modelStatusStore.getSnapshot()
+      if (previous !== null) modelStatusStore.set({ ...previous, unknown: true })
+    })
+  }
+  const modelStatus: ObservableSnapshot<GrsaiModelStatusSnapshot | null> = {
+    getSnapshot: () => modelStatusStore.getSnapshot(),
+    subscribe: (listener) => {
+      if (modelStatusSeats++ === 0) readModelStatus()
+      const unsubscribe = modelStatusStore.subscribe(listener)
+      return () => { modelStatusSeats -= 1; unsubscribe() }
+    },
+  }
+  ctx.effect(() => ctx.remote.$on('grsai-model-status/changed', () => { readModelStatus() }))
+  ctx.slots.inject('conversation.input.left', () => {
+    const unregister = ctx.slots.register({
+      name: 'conversation.input.left',
+      id: IMAGE2_TOOL_ID,
+      locale: NS,
+      // The tool row names this entry in menus that do not mount it (overflow,
+      // and the focused chip's tool switch), so the label is required.
+      label: () => t('chip.label'),
+      store: image2Store,
+      inject: (sessionId: SessionId) => ({
+        hooks: {
+          toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
+          toolRoster,
+          savedTemplates,
+          modelStatus,
+        },
+        loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+          ctx.conversation.resolveImage(sessionId, ref, variant),
+        setFocus: (id: string | null) => { focusImage2(sessionId, id) },
+        setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
+        setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
+          ctx.conversation.attachmentPresentation.set(sessionId, presentation)
+        },
+        registerSubmitInterceptor: (
+          interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1],
+        ) => ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
+          if (request.composerFocus?.id === IMAGE2_TOOL_ID
+            && ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== IMAGE2_TOOL_ID) {
+            const refs = request.references.filter(reference => reference.source === IMAGE2_SUBJECT_SOURCE)
+              .map(reference => reference.ref)
+            endSubjectSend(sessionId, refs, false)
+            return { kind: 'error', text: t('submit.error.modeChanged') }
+          }
+          return interceptor(request)
+        }),
+        releaseDraftAttachment: (id: DraftAttachmentId) => { ctx.conversation.releaseDraftAttachment(id) },
+        imageAttachmentIds: (ids: readonly DraftAttachmentId[]) =>
+          ctx.conversation.resolveDraftAttachments(ids).filter(isImageDraft).map(attachment => attachment.id),
+        setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
+        dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
+        submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
+        endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
+      }),
+    }, Image2Chip)
+    return () => {
+      unregister()
+      ctx.conversation.toolFocus.release(IMAGE2_TOOL_ID)
+    }
+  })
 
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock',
@@ -556,8 +644,11 @@ export function apply(ctx: Context): void {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         subjectPanel: registryOf(sessionId)?.panel ?? { subscribe: () => () => {}, getSnapshot: () => false },
         savedTemplates,
+        templateReveal: templateSaveNotice.hooks.templateReveal,
       },
       refreshTemplates,
+      clearTemplateReveal: templateSaveNotice.clearReveal,
+      takeFocus: () => { focusImage2(sessionId, IMAGE2_TOOL_ID) },
       saveTemplate,
       ...templateVerbs,
       listHistory: async () => {
@@ -576,8 +667,8 @@ export function apply(ctx: Context): void {
       attachImages: (refs: readonly ImageAttachmentRef[]) => attachImages(sessionId, refs),
       listReferences: () => attachmentsOf(sessionId),
       listSubjectHistory: () => sessionHistory(sessionId),
-      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant, itemSessionId?: SessionId) =>
-        ctx.conversation.resolveImage(itemSessionId ?? sessionId, ref, variant),
+      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, ref, variant),
       createSubject: (name: string, pick: Image2SubjectPick) => { createSubject(sessionId, name, pick) },
       closeSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(false) },
     }),
@@ -598,7 +689,8 @@ export function apply(ctx: Context): void {
         ctx.conversation.resolveImage(sessionId, attachment, variant),
       regenerate: (jobId: Parameters<typeof ctx.remote.image2.regenerate>[0]['jobId']) =>
         ctx.remote.image2.regenerate({ sessionId, jobId }).then((result) => {
-          if (!result.ok) throw new Error(result.error.code)
+          if (!result.ok) throw new Error(transportFailureText(result.error))
+          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
         }),
       saveTemplate,
       retrySlot: (
@@ -607,14 +699,11 @@ export function apply(ctx: Context): void {
         model?: Parameters<typeof ctx.remote.image2.retrySlot>[0]['model'],
       ) =>
         ctx.remote.image2.retrySlot({ sessionId, jobId, index, ...model === undefined ? {} : { model } }).then((result) => {
-          if (!result.ok) throw new Error(result.error.code)
+          if (!result.ok) throw new Error(transportFailureText(result.error))
+          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
         }),
-      useAsReference: async (images: readonly ImageAttachmentRef[]) => {
-        await attachImages(sessionId, images)
-        // Continue-from-this-image only reads as one gesture if the composer
-        // comes back in Image2 mode with the reference already staged.
-        focusImage2(sessionId, IMAGE2_TOOL_ID)
-      },
+      useAsReference: (images: readonly ImageAttachmentRef[]) =>
+        useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
     }),
   }, Image2JobNode))
@@ -626,10 +715,8 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId) => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
-      useAsReference: async (images: readonly ImageAttachmentRef[]) => {
-        await attachImages(sessionId, images)
-        focusImage2(sessionId, IMAGE2_TOOL_ID)
-      },
+      useAsReference: (images: readonly ImageAttachmentRef[]) =>
+        useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
     }),
   }, Image2SplitNode))
@@ -643,4 +730,15 @@ export function apply(ctx: Context): void {
       setFocus: () => { focusImage2(sessionId, IMAGE2_TOOL_ID) },
     }),
   }, Image2UsePrompt))
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'image2.template-save-toast',
+    locale: NS,
+    inject: () => ({
+      hooks: { savedNotice: templateSaveNotice.hooks.savedNotice },
+      dismiss: templateSaveNotice.dismiss,
+      requestReveal: templateSaveNotice.requestReveal,
+    }),
+  }, Image2TemplateSaveToast))
 }

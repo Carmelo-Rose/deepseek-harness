@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { authenticateWebHost, forwardWebRequest, serveWebDocument } from '../src/web-document.ts'
+import { authenticateWebHost, forwardWebRequest, removeLegacyHostCookies, serveWebDocument } from '../src/web-document.ts'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -21,10 +21,21 @@ it('serves the Web entry and assets without starting or contacting a Host', asyn
   const response = await serveWebDocument(new Request('dsh-app://app/'), root)
   const html = await response.text()
   expect(html.indexOf('Promise.withResolvers()')).toBeLessThan(html.indexOf('assets/entry.js'))
+  expect(html).not.toContain('data-dsh-boot-phase')
   expect(await (await serveWebDocument(new Request('dsh-app://app/assets/entry.js'), root)).text()).toContain('entryLoaded')
   expect(fetch).not.toHaveBeenCalled()
   expect((await serveWebDocument(new Request('dsh-app://app/%2e%2e%2fprivate'), root)).status).toBe(403)
   expect((await serveWebDocument(new Request('dsh-app://app/missing.js'), root)).status).toBe(404)
+})
+
+it('shows preparing on the packaged index until the Host is ready', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-web-'))
+  roots.push(root)
+  await writeFile(join(root, 'index.html'), '<html><head></head><body><div data-dsh-boot-phase="loading"></div></body></html>')
+  const html = await (await serveWebDocument(new Request('dsh-app://app/index.html'), root)).text()
+  expect(html).toContain('data-dsh-boot-phase="preparing"')
+  expect(html).not.toContain('data-dsh-boot-phase="loading"')
+  expect(html.indexOf('Promise.withResolvers()')).toBeLessThan(html.indexOf('data-dsh-boot-phase'))
 })
 
 it('requires the Host authentication exchange and retains only its cookie value', async () => {
@@ -85,4 +96,15 @@ it('refuses another page origin without forwarding its request', async () => {
   const response = await forwardWebRequest(new Request('dsh-app://app/api/read', { headers: { origin: 'https://other.example' } }), 'http://127.0.0.1:1234/', 'session=owned')
   expect(response.status).toBe(403)
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('removes only legacy Host authentication cookies for the Host hostname', async () => {
+  const removed: [string, string][] = []
+  const cookies = {
+    get: vi.fn(async () => [{ name: 'dsh-auth-old' }, { name: 'other-app' }, { name: 'dsh-auth-older' }]),
+    remove: vi.fn(async (url: string, name: string) => { removed.push([url, name]) }),
+  }
+  await removeLegacyHostCookies(cookies, 'http://127.0.0.1:1234/?token=secret')
+  expect(cookies.get).toHaveBeenCalledExactlyOnceWith({ url: 'http://127.0.0.1:1234' })
+  expect(removed).toEqual([['http://127.0.0.1:1234', 'dsh-auth-old'], ['http://127.0.0.1:1234', 'dsh-auth-older']])
 })

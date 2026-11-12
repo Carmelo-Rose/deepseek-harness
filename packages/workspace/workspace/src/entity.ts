@@ -39,12 +39,13 @@ export interface WorkspaceEntityHost {
   table(): KvTable<WorkspaceId, WorkspaceRecord>
 
   /**
-   * Read a session's canonical directory from the registry's header index.
-   * @param id - Session whose indexed path is requested.
-   * @returns the canonical directory, or `undefined` when the header is
-   * missing or its cwd cannot identify an existing directory.
+   * Validate an already-accounted session, preserving ownership when its fully
+   * qualified cwd cannot resolve because a path component is missing.
+   * @param id - Session already present in this workspace's candidate account.
+   * @param path - Workspace's stored canonical directory.
+   * @returns whether the candidate remains a member.
    */
-  sessionPath(id: SessionId): string | undefined
+  candidateMatches(id: SessionId, path: string): boolean
 
   /**
    * Read one stored session header for attach validation.
@@ -99,7 +100,7 @@ export class WorkspaceEntity implements Workspace {
   }
 
   get sessionIds(): readonly SessionId[] {
-    return this.record.sessionIds.filter(id => this.host.sessionPath(id) === this.record.path)
+    return this.record.sessionIds.filter(id => this.host.candidateMatches(id, this.record.path))
   }
 
   async setTitle(title: string): Promise<void> {
@@ -148,6 +149,39 @@ export class WorkspaceEntity implements Workspace {
       : { ...record, sessionIds: [sessionId, ...record.sessionIds] })
   }
 
+  /**
+   * File a session under this workspace without the cwd check, DOM-insertBefore
+   * style: with an anchor it lands before it, without one it appends. Only the
+   * registry calls this, after recording the manual placement that makes
+   * `candidateMatches` accept the id; the entity never decides placement itself.
+   * @param sessionId - Session to file under this workspace, its cwd left unchecked.
+   * @param beforeSessionId - Accounted anchor to land before; omitting appends at the end.
+   */
+  async adoptSession(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void> {
+    await this.mutate((record) => {
+      const without = record.sessionIds.filter(id => id !== sessionId)
+      let at = without.length
+      if (beforeSessionId === sessionId) {
+        // Anchoring on itself keeps its current slot (or appends when new).
+        const current = record.sessionIds.indexOf(sessionId)
+        if (current !== -1) at = current
+      } else if (beforeSessionId !== undefined) {
+        at = without.indexOf(beforeSessionId)
+        if (at === -1) {
+          throw new WorkspaceMoveInvalidError(
+            `cannot place session '${sessionId}' before '${beforeSessionId}' in workspace '${record.path}': `
+            + 'the anchor session is not accounted',
+          )
+        }
+      }
+      const sessionIds = [...without.slice(0, at), sessionId, ...without.slice(at)]
+      return sessionIds.length === record.sessionIds.length
+        && sessionIds.every((id, index) => id === record.sessionIds[index])
+        ? record
+        : { ...record, sessionIds }
+    })
+  }
+
   async insertSessionBefore(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void> {
     await this.mutate((record) => {
       if (!record.sessionIds.includes(sessionId)) {
@@ -190,7 +224,7 @@ export class WorkspaceEntity implements Workspace {
   /**
    * The single write path: run `fn` on the domain write chain via
    * `table.update`, stamping `updatedAt` and pruning candidates that no
-   * longer pass the id-plus-canonical-cwd membership check, then swap the
+   * longer pass the candidate membership check, then swap the
    * snapshot.
    *
    * `fn` sees the value current at its chain slot, so membership decisions
@@ -205,7 +239,7 @@ export class WorkspaceEntity implements Workspace {
       next = await this.host.table().update(this.id, (current) => {
         const changed = fn(current)
         const sessionIds = changed.sessionIds.filter(
-          id => this.host.sessionPath(id) === changed.path,
+          id => this.host.candidateMatches(id, changed.path),
         )
         if (changed === current && sessionIds.length === current.sessionIds.length) {
           throw unchangedSentinel

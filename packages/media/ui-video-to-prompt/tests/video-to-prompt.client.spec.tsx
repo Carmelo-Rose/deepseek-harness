@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import Loader from '@deepseek-ai/cordis-plugin-loader'
-import type { ComposerTool, InputActions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
+import type {
+  ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { ComposerToolFocusRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/composer/tool-focus.ts'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -26,6 +30,7 @@ const UI = '@deepseek-ai/dsh-ui-video-to-prompt/client'
 
 let root: string | undefined
 let context: Context | undefined
+let toolRow: { remove: () => void; restore: () => void } | undefined
 
 /** The composer roster the framework publishes while this chip holds the tool row. */
 const TOOLS: readonly ComposerTool[] = [{ id: 'video-to-prompt', label: '视频反推' }]
@@ -54,12 +59,20 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
   return {
     captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
+    insertQuote: () => false,
     setDraft: onDraft,
+    persistDraft: () => undefined,
     addAttachments: () => false,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,
     submit: onSubmit,
   }
+}
+
+/** Input-machine snapshot carrying only the draft, the one field this chip reads. */
+function inputSelector(draft: string) {
+  const state = { draft } as InputState
+  return <S,>(select: (input: InputState) => S): S => select(state)
 }
 
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
@@ -70,7 +83,7 @@ const standard = {
   useConversation: unused,
   useChat: unused,
   useTrajectory: unused,
-  useInput: unused,
+  useInput: inputSelector(''),
   inputActions: makeInputActions(() => undefined, () => undefined),
   useSessions: unused,
   useSessionStatus: unused,
@@ -78,6 +91,12 @@ const standard = {
   usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
+  useContextMenu: contextMenuHook(),
+  registerActivation: () => () => undefined,
 }
 
 /** Boot the production browser entry through a test-only Loader composition. */
@@ -101,22 +120,28 @@ async function loadComposition(): Promise<Context> {
     name: SERVICES,
     inject: ['slots'],
     apply(ctx: Context): void {
+      const toolFocus = new ComposerToolFocusRegistry()
+      setToolFocus.mockImplementation(toolFocus.set.bind(toolFocus))
+      toolFocus.set = setToolFocus
       ctx.provide('locale', { register: vi.fn(() => () => undefined), bind: () => t })
       ctx.provide('conversation', {
+        toolFocus,
         composerToolChip: (sessionId: string) => ({
           setFocus: (id: string | null) => { setToolFocus(sessionId, id) },
           hooks: {
-            toolFocus: { getSnapshot: () => null, subscribe: () => () => undefined },
+            toolFocus: toolFocus.storeFor(SessionId(sessionId)),
             toolRoster: { getSnapshot: () => [], subscribe: () => () => undefined },
           },
         }),
       })
-      ctx.slots.register({
+      const declare = () => ctx.slots.register({
         name: 'root',
         children: {
           'conversation.input.left': { kind: 'list', scope: 'session' },
         },
       } as never, (() => null) as never)
+      const declaration = { remove: declare(), restore: () => { declaration.remove = declare() } }
+      toolRow = declaration
     },
   }
 
@@ -129,13 +154,19 @@ async function loadComposition(): Promise<Context> {
     [SERVICES, services],
     [UI, { ...VideoToPromptClient, name: UI }],
   ])
-  context.loader.internal = {
+  const internal: ModuleLoaderV2 = {
     version: 'v2',
+    loadCache: new Map(),
     async import(specifier: string) {
       if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
       return modules.get(specifier)
     },
-  } as unknown as NonNullable<typeof context.loader.internal>
+    register(): never { throw new Error('unexpected module hook registration') },
+    getOrCreateModuleJob(): never { throw new Error('unexpected module job creation') },
+    resolveSync(): never { throw new Error('unexpected synchronous module resolution') },
+    load(): never { throw new Error('unexpected module load') },
+  }
+  context.loader.internal = internal
   await context.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await context.loader.await()
   return context
@@ -154,6 +185,7 @@ afterEach(async () => {
   context = undefined
   if (root !== undefined) await rm(root, { recursive: true, force: true })
   root = undefined
+  toolRow = undefined
   vi.restoreAllMocks()
 })
 
@@ -163,11 +195,13 @@ function mountChip(): {
   submit: ReturnType<typeof vi.fn>
   setFocus: ReturnType<typeof vi.fn>
   pickAttachments: ReturnType<typeof vi.fn>
+  activate: () => void
 } {
   const setDraft = vi.fn()
   const submit = vi.fn()
   const setFocus = vi.fn()
   const pickAttachments = vi.fn()
+  let activate: (() => void) | undefined
   function Harness() {
     const [focusedId, setFocusedId] = useState<string | null>(null)
     const props = {
@@ -180,19 +214,21 @@ function mountChip(): {
         setFocus(id)
         setFocusedId(id)
       },
+      registerActivation: (callback: () => void) => { activate = callback; return () => { activate = undefined } },
       t,
     } satisfies VideoToPromptChipProps
     return <VideoToPromptChip {...props} />
   }
   render(<Harness />)
-  return { setDraft, submit, setFocus, pickAttachments }
+  if (activate === undefined) throw new Error('activation callback not registered')
+  return { setDraft, submit, setFocus, pickAttachments, activate }
 }
 
 describe('VideoToPromptChip', () => {
   it('offers both intakes and opens no file dialog on activation', () => {
-    const { setDraft, setFocus, pickAttachments, submit } = mountChip()
+    const { setDraft, setFocus, pickAttachments, submit, activate } = mountChip()
 
-    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    act(() => { activate() })
 
     expect(setFocus).toHaveBeenCalledWith('video-to-prompt')
     // The whole point of the source menu: a user with a link is not
@@ -254,6 +290,191 @@ describe('VideoToPromptChip', () => {
   })
 })
 
+describe('VideoToPromptChip exit', () => {
+  const SHARE_URL = 'https://v.douyin.com/bNVnPiXfrJg/'
+
+  /**
+   * Render the chip over a live draft: `setDraft` is the composer write that
+   * also feeds the persisted Conversation draft mirror, so `writes` is what a
+   * refresh would restore. `rail` is the composer's attachment list, holding
+   * one attachment the user added themselves. The picker resolves only when a
+   * test calls `settlePick`; otherwise it stands in for a cancelled dialog.
+   */
+  function renderWithDraft(initialDraft = '') {
+    const writes: string[] = []
+    const setFocus = vi.fn()
+    let typeDraft: (text: string) => void = () => undefined
+    let onPicked: ((picked: PickedAttachments) => void) | undefined
+    let setRail: (update: (current: readonly string[]) => readonly string[]) => void = () => undefined
+    let moveFocus: (id: string | null) => void = () => undefined
+    function Harness() {
+      // The composer's attachment rail; the user's own attachment is already there.
+      const [rail, setRailState] = useState<readonly string[]>(['user-1'])
+      setRail = setRailState
+      const [draft, setDraftState] = useState(initialDraft)
+      const [focusedId, setFocusedId] = useState<string | null>(null)
+      typeDraft = setDraftState
+      moveFocus = setFocusedId
+      const props = {
+        ...standard,
+        useInput: inputSelector(draft),
+        inputActions: makeInputActions((text) => {
+          writes.push(text)
+          setDraftState(text)
+        }, () => undefined),
+        pickAttachments: (callback?: (picked: PickedAttachments) => void) => { onPicked = callback },
+        useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
+        useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
+        setFocus: (id: string | null) => {
+          setFocus(id)
+          setFocusedId(id)
+        },
+        t,
+      } satisfies VideoToPromptChipProps
+      return <><output data-testid="draft">{draft}</output><output data-testid="rail">{rail.join(',')}</output><VideoToPromptChip {...props} /></>
+    }
+    render(<Harness />)
+    const removals: ReturnType<typeof vi.fn>[] = []
+    /** The dialog settles: the composer attaches these ids and reports them to the picking chip. */
+    const settlePick = (...ids: string[]): void => {
+      act(() => { setRail(current => [...current, ...ids]) })
+      const remove = vi.fn(() => { setRail(current => current.filter(id => !ids.includes(id))) })
+      removals.push(remove)
+      onPicked?.({ ids: ids.map(id => id as DraftAttachmentId), remove })
+    }
+    return {
+      writes, setFocus, removals, settlePick,
+      rail: () => screen.getByTestId('rail').textContent,
+      /** Another composer tool takes (or releases) the row without this chip's exit. */
+      moveFocus: (id: string | null) => { act(() => { moveFocus(id) }) },
+      typeDraft: (text: string) => { act(() => { typeDraft(text) }) },
+    }
+  }
+
+  function chooseFile(): void {
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('选择本地文件'))
+  }
+
+  function chooseLink(): void {
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByText('粘贴分享链接'))
+    fireEvent.change(screen.getByLabelText('视频分享链接'), { target: { value: SHARE_URL } })
+    fireEvent.click(screen.getByText('用这个链接'))
+  }
+
+  it('keeps the mode and its drafted request when the file picker is cancelled', () => {
+    renderWithDraft()
+
+    chooseFile()
+
+    expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft.file'])
+    expect(screen.getByRole('button', { name: '退出视频反推' })).toBeTruthy()
+  })
+
+  it('clears the untouched file request through the persisted draft write on exit', () => {
+    const { writes, setFocus } = renderWithDraft()
+    chooseFile()
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([zh['chip.draft.file'], ''])
+    expect(screen.getByTestId('draft').textContent).toBe('')
+    expect(setFocus).toHaveBeenLastCalledWith(null)
+    expect(screen.getByRole('button', { name: '打开视频反推' })).toBeTruthy()
+  })
+
+  it('clears the untouched link request, URL included, on exit', () => {
+    const { writes } = renderWithDraft()
+    chooseLink()
+    const linkDraft = t('chip.draft.link', { url: SHARE_URL })
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([linkDraft, ''])
+    expect(screen.getByTestId('draft').textContent).toBe('')
+  })
+
+  it('takes back the video its own pick attached on exit and keeps the user\'s attachment', () => {
+    const { removals, settlePick, rail } = renderWithDraft()
+    chooseFile()
+    settlePick('picked-1')
+    expect(rail()).toBe('user-1,picked-1')
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(removals).toHaveLength(1)
+    expect(removals[0]).toHaveBeenCalledTimes(1)
+    expect(rail()).toBe('user-1')
+    expect(screen.getByTestId('draft').textContent).toBe('')
+  })
+
+  it('takes back the picked video even when the user edited the request', () => {
+    // Exiting abandons the tool request; the video only rode along for it.
+    const { removals, settlePick, rail, typeDraft } = renderWithDraft()
+    chooseFile()
+    settlePick('picked-1')
+    const edited = `${zh['chip.draft.file']} 重点看转场`
+    typeDraft(edited)
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(removals[0]).toHaveBeenCalledTimes(1)
+    expect(rail()).toBe('user-1')
+    expect(screen.getByTestId('draft').textContent).toBe(edited)
+  })
+
+  it('removes no attachment on exit when the picker was cancelled or a link was used', () => {
+    const { removals, rail } = renderWithDraft()
+    chooseFile()
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+    chooseLink()
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(removals).toHaveLength(0)
+    expect(rail()).toBe('user-1')
+  })
+
+  it('forgets an earlier visit\'s pick once the mode is entered again', () => {
+    // Leaving through another tool hands the picked attachment to the user.
+    const { removals, settlePick, rail, moveFocus } = renderWithDraft()
+    chooseFile()
+    settlePick('picked-1')
+    moveFocus('other-tool')
+    moveFocus(null)
+
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(removals[0]).not.toHaveBeenCalled()
+    expect(rail()).toBe('user-1,picked-1')
+  })
+
+  it('leaves text the user edited in place on exit', () => {
+    const { writes, setFocus, typeDraft } = renderWithDraft()
+    chooseFile()
+    const edited = `${zh['chip.draft.file']} 重点看转场`
+    typeDraft(edited)
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([zh['chip.draft.file']])
+    expect(screen.getByTestId('draft').textContent).toBe(edited)
+    expect(setFocus).toHaveBeenLastCalledWith(null)
+  })
+
+  it('does not touch the draft on exit when no source was chosen', () => {
+    // The user's own text equals no request this chip wrote, so it survives.
+    const { writes } = renderWithDraft(zh['chip.draft.file'])
+    fireEvent.click(screen.getByRole('button', { name: '打开视频反推' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '退出视频反推' }))
+
+    expect(writes).toEqual([])
+    expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft.file'])
+  })
+})
+
 describe('real Loader composition', () => {
   it('registers the production chip and routes its focus callback to the active session', async () => {
     const ctx = await loadComposition()
@@ -265,16 +486,80 @@ describe('real Loader composition', () => {
 
     face.setFocus('video-to-prompt')
 
-    expect(setToolFocus).toHaveBeenCalledWith('session-1', 'video-to-prompt')
+    expect(setToolFocus).toHaveBeenCalledWith('session-1', 'video-to-prompt', { promptToolFeature: 'video_to_prompt' })
+    face.setFocus('other-tool')
+    expect(setToolFocus).toHaveBeenLastCalledWith('session-1', 'other-tool', undefined)
+    face.setFocus(null)
+    expect(setToolFocus).toHaveBeenLastCalledWith('session-1', null, undefined)
   })
 
-  it('removes the chip entry when its Loader fiber unloads', async () => {
+  it('releases its selected focus and feature when its Loader fiber unloads', async () => {
     const ctx = await loadComposition()
+    const sessionId = SessionId('session-1')
+    const face = (entry(ctx).inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    face.setFocus('video-to-prompt')
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBe('video-to-prompt')
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBe('video_to_prompt')
     const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
     if (uiEntry?.fiber === undefined) throw new Error('expected UI Loader fiber')
 
     await uiEntry.fiber.dispose()
 
     expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+  })
+
+  it('preserves another entry\'s later focus and feature when its Loader fiber unloads', async () => {
+    const ctx = await loadComposition()
+    const sessionId = SessionId('session-1')
+    const otherSessionId = SessionId('session-2')
+    const chipEntry = entry(ctx)
+    const face = (chipEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    const otherFace = (chipEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(otherSessionId)
+    face.setFocus('video-to-prompt')
+    otherFace.setFocus('video-to-prompt')
+    ctx.conversation.toolFocus.set(sessionId, 'other-tool', { promptToolFeature: 'other_feature' })
+    const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
+    if (uiEntry?.fiber === undefined) throw new Error('expected UI Loader fiber')
+
+    await uiEntry.fiber.dispose()
+
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBe('other-tool')
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBe('other_feature')
+    expect(ctx.conversation.toolFocus.storeFor(otherSessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(otherSessionId)).toBeUndefined()
+  })
+
+  it('releases focus on slot collapse and starts a fresh entry on redeclaration', async () => {
+    const ctx = await loadComposition()
+    if (toolRow === undefined) throw new Error('expected tool row declaration')
+    const sessionId = SessionId('session-1')
+    const firstEntry = entry(ctx)
+    const face = (firstEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    face.setFocus('video-to-prompt')
+
+    toolRow.remove()
+    await Promise.resolve()
+
+    expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+
+    toolRow.restore()
+    await Promise.resolve()
+
+    const nextEntry = entry(ctx)
+    expect(nextEntry).not.toBe(firstEntry)
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+    const nextFace = (nextEntry.inject as ((sessionId: SessionId) => { setFocus: (id: string | null) => void }))(sessionId)
+    nextFace.setFocus('video-to-prompt')
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBe('video_to_prompt')
+
+    toolRow.remove()
+    await Promise.resolve()
+
+    expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
+    expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
   })
 })

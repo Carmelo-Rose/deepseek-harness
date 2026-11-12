@@ -1,0 +1,9 @@
+version: 1
+scenario: hat-reference-remake
+profile: web
+composition: web-default
+recording: authored
+header:
+  class: web-default
+session:
+  source: ../../session/hat-reference-remake/session.v4.jsonl

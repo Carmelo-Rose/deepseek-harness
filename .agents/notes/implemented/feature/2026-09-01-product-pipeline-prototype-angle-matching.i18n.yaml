@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-01-product-pipeline-prototype-angle-matching.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-01-product-pipeline-prototype-angle-matching.md
-2026-09-01-product-pipeline-prototype-angle-matching.md: 3efb3cd32c87515127a4d3b847bf2a86778a845b
-2026-09-01-product-pipeline-prototype-angle-matching.zh.md: 45ceac32e49509413268ed54426d97107cf0cd25
+/agent-note-prototype-angle-matching-before-ark-vision:
+  en: 4f3611b33aeb98d4
+  zh: dd95d47b430ec063
+/agent-note-prototype-angle-matching-before-ark-vision/problem:
+  en: 5850f285213697be
+  zh: 8a21b08d181f4af0
+/agent-note-prototype-angle-matching-before-ark-vision/decision:
+  en: 9a1cdf475cb32012
+  zh: 4df424ce2b2c6a92
+/agent-note-prototype-angle-matching-before-ark-vision/surfaces:
+  en: cd7b9dffbd88000e
+  zh: d932d14c963aa543
+/agent-note-prototype-angle-matching-before-ark-vision/alternatives-considered:
+  en: 0685b6648774e00c
+  zh: 8866579c3925fc54
+/agent-note-prototype-angle-matching-before-ark-vision/consequences:
+  en: 88822fa2444777bb
+  zh: 71e46b56d99c556c

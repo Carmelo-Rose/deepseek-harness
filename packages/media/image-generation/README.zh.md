@@ -28,14 +28,25 @@ kind: "package-reference"
 | 方法 | 行为 |
 |---|---|
 | `generate(request, options?)` | 返回运行句柄：全部槽位结束后 `result` 以终态快照 resolve；`cancel()` 软取消。`options.signal` 硬中止在飞厂商请求并令 `result` reject；`options.onUpdate` 在每次槽位变化后收到新快照。 |
+| `resume(request, options?)` | 使用 `request.model` 轮询已检查点保存的 `request.taskId`，不重新提交 generate 请求，然后保存恢复的图片或返回终态失败快照。原截止时间已过时，只进行一次有界结果查询；任务仍处理中就保留 ID 并失败。 |
 
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6` / `8`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重；设置 `slotReferenceImages` 时须省略）、可选 `slotReferenceImages`（每个变体槽一张列表，每张最多 6 张；槽 `i` 发送列表 `i`）、可选 `model`、可选 `imageSize`（`1K` / `2K` / `4K`）、可选 `quality`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`）与可选 `background`（`transparent`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
 
-标准清晰度的请求直接省略 `imageSize`——正是这次省略选中了厂商的默认分辨率，所以没有可发送的「标准」尺寸值。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及请求携带的 `imageSize` / `quality` / `background`。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2.5` / `gpt-image-2.5-sunburst`，内核只发送拿到的值。
+其他模型省略 `imageSize` 时使用厂商默认分辨率；Nano Banana 2.1 则默认高清 2K，包括它被设为默认模型时。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`-flare` 与 `-sunburst` 这几个 id 是按厂商文档加进这份清单的，没有做过真实调用探测。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及生效的 `imageSize` / `quality` / `background`（若存在）。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2.5` / `gpt-image-2.5-sunburst`，内核只发送拿到的值。
 
-每个槽位：最多 `maxAttempts` 次厂商尝试；每次尝试以固定 120s 单次预算（上游契约）按 `pollIntervalMs` 轮询 result 端点。软取消只挡下一次尝试或未启动的槽位——在飞的厂商请求会跑完（大概率已经计费）。整个运行也受 `timeoutMs` 约束。结果字节下载（`redirect: 'error'`）后经 `ctx.attachments.saveImage` 落盘，落盘自带重试循环，瞬时下载失败不会再次触发厂商计费；超出附件准入限制的图片按准入错误判定该槽失败。
+每个槽位最多提交 `maxAttempts` 次厂商请求；单次请求可以覆盖 `maxAttempts` 和 `replyType`，不改变服务配置。厂商返回任务 ID 后，轮询或下载失败都不会再次提交 generate 请求。正常轮询使用 `pollIntervalMs`；瞬时传输、HTTP 或无效响应失败会退避，最长间隔为 `pollBackoffMaxMs`。generate、轮询、响应体读取和下载共用一个截止时间。软取消阻止下一次提交或尚未启动的槽位，已经接单的任务继续完成。结果字节经 `ctx.attachments.saveImage` 提交，使用独立的保存重试循环；超出附件准入限制的图片按准入错误判定该槽失败。
+
+厂商导致失败的槽位，把厂商自己的消息保存在 `errorDetail`，并把厂商返回的原始 JSON 失败体（截断到 2000 个代码单元）保存在 `errorRaw`；HTTP 拒绝和厂商报告为 `failed` 的任务都适用。厂商返回非 JSON 响应体或失败来自本地时，不存在 `errorRaw`。
 
 `./slot-result` 子路径导出 `imageGenerationSlotFailure(index, error, errorSource?, errorDetail?)`，供消费方先判定槽失败后投影错误字段。它会省略不存在的厂商详情字段，且不持有可变状态。
+
+新生成在加载参考图或提交供应商之前，将解析后的模型和基础 URL 传入 `image-generation/admit` waterfall。准入拒绝会使运行结果拒绝兑现，不发送生成请求；每个监听器通过 `next()` 委托。[`grsai-model-status`](../grsai-model-status/README.zh.md)可选地使用此钩子阻止公告维护的线路。`resume` 收集已有供应商任务，不经过新生成准入。
+
+对于 `async` 厂商响应，`options.onTaskAccepted({ slotIndex, taskId, model, deadline })` 必须等消费方持久写入完成后才兑现，内核随后才开始轮询或下载。检查点写入拒绝时，该槽以 `errorCode: 'task-checkpoint-failed'` 结束，并保留任务 ID。取结果失败也会保留 ID；附件成功提交后才清除。进程重启后，`resume({ taskId, model }, { deadline })` 会按原有的绝对 epoch 毫秒截止时间收集同一个任务。原截止时间已过时，可以通过一次有界结果查询收取供应商已返回的图片；查询和图片下载使用新的配置时限。若仍处理中或查询结果不确定，则保留任务 ID 并失败，不再轮询。省略 `deadline` 时使用配置的整轮预算。
+
+结果查询返回 HTTP 401/403，不能据此认定已接单任务失败。原时限内，内核会持续有限轮询，并在每次查询时重新解析配置的凭据。原时限过后， `resume` 只进行一次有界结果查询；若返回 401/403，本次调用会以 `errorCode: 'query-auth-failed'` 结束并保留任务 ID。消费方可以修复凭据后再次调用 `resume`，不提交新任务。查询时限结束且收到 401/403 的槽位会保留任务 ID，并返回 `errorCode: 'query-auth-failed'`；消费方必须报告结果尚未确认并保留恢复状态。只有成功查询明确返回 `status: 'failed'` 才使用 `vendor-task-failed`。
+
+异步提交的响应丢失，或响应没有可用图片及任务 ID 时，以 `errorCode: 'submission-outcome-unknown'` 结算，不自动重新提交。消费方负责明确报告并决定是否手动重试，因为是否接单和计费尚不明确。准入和请求校验失败仍在提交前拒绝兑现。其他稳定错误码区分厂商请求拒绝、已接受任务失败、截止时间耗尽及保存失败。
 
 <a id="config"></a>
 ## 配置
@@ -50,6 +61,7 @@ kind: "package-reference"
 | `model` | `gpt-image-2.5` | 请求省略 `model` 时使用的厂商模型。 |
 | `timeoutMs` | `180000` | 覆盖全部槽位与尝试的整轮预算（毫秒）。 |
 | `pollIntervalMs` | `3000` | 厂商 result 轮询间隔（毫秒）。 |
+| `pollBackoffMaxMs` | `30000` | 瞬时轮询失败后的最长间隔（毫秒），不短于 `pollIntervalMs`。 |
 | `replyType` | `json` | generate 调用的厂商 `replyType`：`json`（同步）或 `async`（返回任务 id，再由内核轮询）。当代理读超时短于慢速高清渲染时设为 `async`。 |
 | `maxAttempts` | `3` | 每个槽位的厂商尝试次数。 |
 
@@ -83,7 +95,7 @@ kind: "package-reference"
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-厂商契约（generate/result 路径与 120s 单次预算）须与 MONO_IMAGE 服务及 `cordis.yml` 配置默认值保持同步。indirect 模型体验短式须保持恰好三个非空行，以通过包 README 门禁。
+厂商 generate/result 路径须与 MONO_IMAGE 服务保持同步，轮询截止时间由 `timeoutMs` 控制。indirect 模型体验短式须保持恰好三个非空行，以通过包 README 门禁。
 
 不发布运行时不变式伴生入口；每次运行都把可变状态保留在其返回的句柄内，因此除工具 registry 与附件存储自身的契约外，服务不持有跨调用事件序列或共享可变数据。
 

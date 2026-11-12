@@ -1,8 +1,9 @@
 /** Content-block structure helpers. @module @deepseek-ai/dsh-llm/content */
 
-import type { ContentBlock, ImageBlock, LlmImageRequestBudget } from './types.ts'
+import type { ContentBlock, ImageBlock, LlmImageRequestBudget, ToolSchema, ToolUpdate, ToolHistory } from './types.ts'
 import type { RequestMessage } from './types.ts'
 import type { Message } from './message.ts'
+import type { MessageId } from './brand.ts'
 import type {
   AttachmentStore, FileAttachmentRef, ImageAttachmentRef, ImageMediaType, RequestImageAttachment,
 } from '@deepseek-ai/dsh-attachment'
@@ -107,11 +108,10 @@ function normalizedAccessText(ref: ImageAttachmentRef, access: ImageAttachmentAc
 /**
  * Stable text shown to a model that cannot accept one durable image reference.
  * @param ref - durable normalized attachment omitted from the request.
- * @returns deterministic text-only placeholder.
+ * @returns deterministic text-only placeholder retaining the complete attachment id and optional name.
  */
 export function textOnlyImageText(ref: ImageAttachmentRef): string {
-  const digest = String(ref.attachmentId).slice('sha256:'.length, 'sha256:'.length + 8)
-  return `[image omitted because this model accepts text only; attachment sha256:${digest}]`
+  return `[image omitted because this model accepts text only; attachment ${imageIdentity(ref)}]`
 }
 
 /**
@@ -182,11 +182,10 @@ export function contentHasFile(content: readonly ContentBlock[]): boolean {
  * the only representation a provider ever receives for a file.
  * @param ref - durable verbatim file reference.
  * @param readonlyPath - execution-world path of the stored copy, when resolvable.
- * @returns deterministic handle text naming the file, its size, and its address.
+ * @returns deterministic handle text naming the file, complete attachment id, size, and address.
  */
 export function fileHandleText(ref: FileAttachmentRef, readonlyPath: string | undefined): string {
-  const digest = String(ref.attachmentId).slice('sha256:'.length, 'sha256:'.length + 8)
-  const identity = `File ${quoted(ref.name)} (${ref.bytes} bytes, sha256:${digest})`
+  const identity = `File ${quoted(ref.name)} (${ref.bytes} bytes, ${ref.attachmentId})`
   if (readonlyPath === undefined) {
     return `[${identity} was uploaded, but the current execution environment cannot access a readable path. Report that limitation if its contents are needed; do not claim to have read it.]`
   }
@@ -399,4 +398,147 @@ export function projectImagesForTextModel(messages: readonly RequestMessage[]): 
     const content = replaceImagesForTextModel(message.content)
     return content === message.content ? message : { ...message, content }
   })
+}
+
+/** Request messages and tools after one route's tool update projection. */
+export interface ProjectedToolUpdates {
+  /** History with only the developer updates supported by this route and declaration series. */
+  readonly messages: readonly RequestMessage[]
+  /** Provider declarations, including deferred and retained definitions when supported. */
+  readonly tools: readonly ToolSchema[] | undefined
+}
+
+function withoutDeveloperMessages(messages: readonly RequestMessage[]): readonly RequestMessage[] {
+  const retained = messages.filter(message => message.role !== 'developer')
+  return retained.length === messages.length ? messages : retained
+}
+
+function toolDeclarations(history: ToolHistory): Map<string, ToolSchema> {
+  const declarations = new Map(history.tools.map(tool => [tool.name, tool]))
+  for (const update of history.updates) {
+    for (const tool of update.additions) {
+      if (!declarations.has(tool.name)) {
+        // Later additions activate these definitions at their recorded position.
+        declarations.set(tool.name, { ...tool, deferLoading: true })
+      }
+    }
+  }
+
+  return declarations
+}
+
+/** Rebuild declarations on removals or additions to an empty set, where the request prefix changes. */
+function rebaseAdditionOnlyHistory(
+  history: ToolHistory,
+  messages: ReadonlyMap<MessageId, readonly ContentBlock[]>,
+): ToolHistory {
+  const available = new Map(history.tools.map(tool => [tool.name, tool]))
+  let baseline = history.tools
+  let retainedFrom = 0
+  for (const [index, update] of history.updates.entries()) {
+    const additions = new Map(update.additions.map(tool => [tool.name, tool]))
+    let reset = available.size === 0 && additions.size > 0
+    // Completeness was checked before projection; Session resolves every addition's definition.
+    for (const block of messages.get(update.messageId) as readonly ContentBlock[]) {
+      if (block.type === 'tool-addition') {
+        const { deferLoading: _loading, ...tool } = additions.get(block.toolName) as ToolSchema
+        available.set(tool.name, tool)
+      } else if (block.type === 'tool-removal') {
+        reset = true
+        available.delete(block.toolName)
+      }
+    }
+    if (reset) {
+      baseline = [...available.values()]
+      retainedFrom = index + 1
+    }
+  }
+  return retainedFrom === 0 ? history : { tools: baseline, updates: history.updates.slice(retainedFrom) }
+}
+
+/**
+ * Construct provider declarations from session-folded history without changing logged active tools.
+ * Unsupported routes and incomplete history use current declarations without developer updates.
+ * Explicitly deferred declarations require an addition to activate them.
+ * A rebuild makes previously activated declarations immediate; unactivated declarations stay deferred.
+ * Addition-only routes rebuild when a tool is removed or tools are added to an empty set;
+ * deferred declarations count as existing tools.
+ * Later additions remain deferred and superseded tool blocks are omitted without dropping other content.
+ * @param messages - complete request inputs, or the prefix selected for an auxiliary call.
+ * @param tools - currently active tool schemas.
+ * @param toolUpdate - the resolved route's update mode.
+ * @param history - immutable state folded from committed headers and developer messages.
+ * @returns provider declarations and the corresponding filtered history.
+ */
+export function projectToolUpdates(
+  messages: readonly RequestMessage[],
+  tools: readonly ToolSchema[] | undefined,
+  toolUpdate: ToolUpdate | undefined,
+  history?: ToolHistory,
+): ProjectedToolUpdates {
+  if (toolUpdate === undefined) {
+    // Unsupported routes need immediately available tools and no update messages.
+    let immediateTools = tools
+    if (tools?.some(tool => tool.deferLoading === true)) {
+      immediateTools = tools.map(({ deferLoading: _loading, ...tool }) => tool)
+    }
+    return { messages: withoutDeveloperMessages(messages), tools: immediateTools }
+  }
+
+  if (history === undefined) {
+    // Current schemas alone cannot resolve definitions referenced by past updates.
+    return { messages: withoutDeveloperMessages(messages), tools }
+  }
+  const updates = new Map(messages.flatMap(message => message.role === 'developer' ? [[message.id, message.content] as const] : []))
+  if (history.updates.some(update => !updates.has(update.messageId))) {
+    // An auxiliary prefix may omit updates needed to activate historical declarations.
+    return { messages: withoutDeveloperMessages(messages), tools }
+  }
+
+  const projectedHistory = toolUpdate === 'addition-only' ? rebaseAdditionOnlyHistory(history, updates) : history
+  const declarations = toolDeclarations(projectedHistory)
+  const updateIds = new Set(history.updates.map(update => update.messageId))
+  const retainedUpdateIds = new Set(projectedHistory.updates.map(update => update.messageId))
+  // Deferred baseline tools still need their first addition to become available.
+  const offered = new Set(projectedHistory.tools.filter(tool => !tool.deferLoading).map(tool => tool.name))
+  const projectedMessages: RequestMessage[] = []
+  for (const message of messages) {
+    if (message.role !== 'developer') {
+      projectedMessages.push(message)
+      continue
+    }
+    // Earlier declaration series do not govern the current tool set.
+    if (!updateIds.has(message.id)) continue
+
+    const content = message.content.filter((block) => {
+      switch (block.type) {
+        case 'tool-addition':
+          if (!retainedUpdateIds.has(message.id)) return false
+          // Only declared tools that are not already available need activation.
+          if (!declarations.has(block.toolName) || offered.has(block.toolName)) return false
+          offered.add(block.toolName)
+          return true
+        case 'tool-removal':
+          // Addition-only routes cannot deactivate a tool through history.
+          if (toolUpdate !== 'in-history') return false
+          return offered.delete(block.toolName)
+        default:
+          // Other core and plugin-defined blocks retain their content and order.
+          return true
+      }
+    })
+    if (content.length === 0) continue
+    if (content.length === message.content.length) {
+      projectedMessages.push(message)
+    } else {
+      projectedMessages.push({ ...message, content })
+    }
+  }
+
+  const unchanged = projectedMessages.length === messages.length
+    && projectedMessages.every((message, index) => message === messages[index])
+  return {
+    messages: unchanged ? messages : projectedMessages,
+    tools: [...declarations.values()],
+  }
 }

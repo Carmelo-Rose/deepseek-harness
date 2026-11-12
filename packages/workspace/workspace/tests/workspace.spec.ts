@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
@@ -21,6 +21,7 @@ import WorkspaceRegistry, {
 } from '../src/index.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from '../src/index.ts'
 import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath } from '../src/paths.ts'
+import * as workspacePaths from '../src/paths.ts'
 
 const DOMAIN_VERSION = 2
 
@@ -122,6 +123,7 @@ function selectiveFailureBackend(
             if (deletes === failure.deleteAt) throw new Error('selected rollback delete failure')
             await unit.deleteRecord(table, key)
           },
+          deleteRecords: (table, keys) => unit.deleteRecords(table, keys),
           setGlobal: async (value) => {
             globals += 1
             const failAt = Array.isArray(failure.globalAt) ? failure.globalAt : [failure.globalAt]
@@ -551,6 +553,8 @@ describe('WorkspaceRegistry create and lookup', () => {
       initialized: true,
       workspaceIds: [],
       archivedSessionIds: ['filtered-session'],
+      pinnedSessionIds: [],
+      pendingMutation: undefined,
     })
   })
 
@@ -785,6 +789,150 @@ describe('Workspace session ordering', () => {
 })
 
 describe('header-validated membership projection', () => {
+  it('preserves owned sessions and manual order after directory removal and restart', async () => {
+    const dir = await makeDir('removed-owned')
+    const sessions = [header('first', dir), header('second', dir)]
+    const initial = await harness()
+    onTestFinished(() => initial.ctx.fiber.dispose())
+    initial.setSessions(sessions)
+    const workspace = await initial.registry.create(dir)
+    await workspace.attachSession(SessionId('first'))
+    await workspace.attachSession(SessionId('second'))
+    await initial.ctx.fiber.dispose()
+    await rm(dir, { recursive: true })
+
+    const restarted = await harness({ pool: initial.pool, sessions: [...sessions, header('unowned', dir)] })
+    onTestFinished(() => restarted.ctx.fiber.dispose())
+    const restored = restarted.registry.get(workspace.id)!
+    expect(restored.sessionIds).toEqual(['second', 'first'])
+    expect(await restored.status()).toBe('missing-dir')
+    await restored.setTitle('Still owned')
+    await restored.insertSessionBefore(SessionId('first'), SessionId('second'))
+    expect(storedRecord(initial.pool, workspace.id).sessionIds).toEqual(['first', 'second'])
+    await expect(restored.attachSession(SessionId('unowned'))).rejects.toThrow(/does not resolve/)
+    expect(restored.sessionIds).toEqual(['first', 'second'])
+    await restarted.ctx.fiber.dispose()
+
+    const again = await harness({ pool: initial.pool, sessions })
+    onTestFinished(() => again.ctx.fiber.dispose())
+    expect(again.registry.get(workspace.id)!.sessionIds).toEqual(['first', 'second'])
+  })
+
+  it('preserves an owned session when its symlink target disappears without bootstrapping missing paths', async () => {
+    const target = await makeDir('removed-symlink-target')
+    const alias = join(base, 'removed-symlink-alias')
+    await symlink(target, alias, 'junction')
+    const sessions = [header('linked', alias)]
+    const initial = await harness()
+    onTestFinished(() => initial.ctx.fiber.dispose())
+    initial.setSessions(sessions)
+    const workspace = await initial.registry.create(target)
+    await workspace.attachSession(SessionId('linked'))
+    await initial.ctx.fiber.dispose()
+    await rm(target, { recursive: true })
+
+    const restarted = await harness({ pool: initial.pool, sessions })
+    onTestFinished(() => restarted.ctx.fiber.dispose())
+    expect(restarted.registry.get(workspace.id)!.sessionIds).toEqual(['linked'])
+    const fresh = await harness({ sessions })
+    onTestFinished(() => fresh.ctx.fiber.dispose())
+    expect(fresh.registry.list()).toEqual([])
+  })
+
+  it('preserves an owned session when the directory disappears between realpath and stat', async () => {
+    const dir = await makeDir('stat-missing')
+    const id = WorkspaceId('stat-missing-workspace')
+    const pool = storedPool([[id, record(dir, ['kept'])]], { initialized: true, workspaceIds: [id] })
+    const normalize = workspacePaths.realpathNormalize
+    const spy = vi.spyOn(workspacePaths, 'realpathNormalize').mockImplementation(async (path) => {
+      const canonical = await normalize(path)
+      if (path === dir) await rm(dir, { recursive: true })
+      return canonical
+    })
+    onTestFinished(() => { spy.mockRestore() })
+    const result = await harness({ pool, sessions: [header('kept', dir)] })
+    onTestFinished(() => result.ctx.fiber.dispose())
+    expect(result.registry.get(id)!.sessionIds).toEqual(['kept'])
+  })
+
+  it.each(['EACCES', 'ELOOP', 'ENOTDIR'])('does not preserve candidates after a %s path failure', async (code) => {
+    const dir = await makeDir(`path-error-${code}`)
+    const id = WorkspaceId(`path-error-${code}`)
+    const pool = storedPool([[id, record(dir, ['invalid'])]], { initialized: true, workspaceIds: [id] })
+    const spy = vi.spyOn(workspacePaths, 'realpathNormalize').mockRejectedValue(Object.assign(new Error(code), { code }))
+    onTestFinished(() => { spy.mockRestore() })
+    const result = await harness({ pool, sessions: [header('invalid', dir)] })
+    onTestFinished(() => result.ctx.fiber.dispose())
+    const workspace = result.registry.get(id)!
+    expect(workspace.sessionIds).toEqual([])
+    await workspace.setTitle('Pruned')
+    expect(storedRecord(pool, id).sessionIds).toEqual([])
+  })
+
+  it('clears the missing-path exemption when a later header index resolves elsewhere or becomes invalid', async () => {
+    const dir = await makeDir('reindexed-missing')
+    const elsewhere = await makeDir('reindexed-elsewhere')
+    const id = WorkspaceId('reindexed-workspace')
+    const pool = storedPool([[id, record(dir, ['kept'])]], { initialized: true, workspaceIds: [id] })
+    await rm(dir, { recursive: true })
+    const result = await harness({ pool, sessions: [header('kept', dir)] })
+    onTestFinished(() => result.ctx.fiber.dispose())
+    const workspace = result.registry.get(id)!
+    expect(workspace.sessionIds).toEqual(['kept'])
+    result.setSessions([header('kept', elsewhere), header('trigger-one', elsewhere)])
+    await result.registry.pinSession(SessionId('trigger-one'))
+    expect(workspace.sessionIds).toEqual([])
+    result.setSessions([header('kept', dir), header('trigger-two', elsewhere)])
+    await result.registry.pinSession(SessionId('trigger-two'))
+    expect(workspace.sessionIds).toEqual(['kept'])
+    result.setSessions([header('kept'), header('trigger-three', elsewhere)])
+    await result.registry.pinSession(SessionId('trigger-three'))
+    expect(workspace.sessionIds).toEqual([])
+    await workspace.setTitle('Pruned')
+    expect(storedRecord(pool, id).sessionIds).toEqual([])
+  })
+
+  it('filters absent headers and invalid cwd facts while retaining only missing-directory candidates', async () => {
+    const dir = await makeDir('candidate-validation')
+    const elsewhere = await makeDir('candidate-elsewhere')
+    const missing = join(base, 'candidate-missing')
+    const file = join(base, 'candidate-file')
+    await writeFile(file, 'not a directory')
+    const id = WorkspaceId('candidate-validation')
+    const pool = storedPool(
+      [[id, record(dir, ['missing-dir', 'no-header', 'no-cwd', 'relative', 'file', 'elsewhere'])]],
+      { initialized: true, workspaceIds: [id] },
+    )
+    const result = await harness({
+      pool,
+      sessions: [
+        header('missing-dir', missing), header('no-cwd'), header('relative', 'relative-missing'),
+        header('file', file), header('elsewhere', elsewhere), header('unowned', missing),
+      ],
+    })
+    onTestFinished(() => result.ctx.fiber.dispose())
+    const workspace = result.registry.get(id)!
+    expect(workspace.sessionIds).toEqual(['missing-dir'])
+    await workspace.setTitle('Validated')
+    expect(storedRecord(pool, id).sessionIds).toEqual(['missing-dir'])
+  })
+
+  it('can detach and reattach a missing-directory candidate after the directory is restored', async () => {
+    const dir = await makeDir('reattach-restored')
+    const id = WorkspaceId('reattach-restored')
+    const pool = storedPool([[id, record(dir, ['restored'])]], { initialized: true, workspaceIds: [id] })
+    await rm(dir, { recursive: true })
+    const result = await harness({ pool, sessions: [header('restored', dir)] })
+    onTestFinished(() => result.ctx.fiber.dispose())
+    const workspace = result.registry.get(id)!
+    await workspace.detachSession(SessionId('restored'))
+    expect(workspace.sessionIds).toEqual([])
+    await mkdir(dir)
+    await workspace.attachSession(SessionId('restored'))
+    expect(workspace.sessionIds).toEqual(['restored'])
+    expect(await workspace.status()).toBe('ok')
+  })
+
   it('requires both candidate id and matching canonical cwd without re-reading on list()', async () => {
     const owned = await makeDir('owned')
     const elsewhere = await makeDir('projection-elsewhere')
@@ -1257,6 +1405,265 @@ describe('registry-global session unpin', () => {
   })
 })
 
+describe('manual session placement', () => {
+  /** Two workspaces over two directories: `a` holds s1/s2, `b` holds b1. */
+  async function twoWorkspaces(pool = new MemoryMediaPool()) {
+    const dirA = await makeDir('place-a')
+    const dirB = await makeDir('place-b')
+    const sessions = [header('s1', dirA, 100), header('s2', dirA, 200), header('b1', dirB, 300)]
+    const result = await harness({ pool, sessions })
+    const a = (await result.registry.resolveByPath(dirA))!
+    const b = (await result.registry.resolveByPath(dirB))!
+    return { result, pool, sessions, dirA, dirB, a, b }
+  }
+
+  it('files a session under another workspace and leaves the source without it', async () => {
+    const { result, a, b } = await twoWorkspaces()
+    expect(a.sessionIds).toEqual(['s2', 's1'])
+    expect(b.sessionIds).toEqual(['b1'])
+
+    await result.registry.moveSession(SessionId('s1'), b.id)
+
+    expect(b.sessionIds).toEqual(['b1', 's1'])
+    expect(a.sessionIds).toEqual(['s2'])
+    expect(result.registry.placements).toEqual({ s1: b.id })
+    expect(storedState(result.pool).placements).toEqual({ s1: b.id })
+    expect(storedRecord(result.pool, a.id).sessionIds).toEqual(['s2'])
+    // Grouping only: no session body or header is ever opened or rewritten.
+    expect(result.open).not.toHaveBeenCalled()
+  })
+
+  it('lands before an anchor, and moving within the target reorders without another placement', async () => {
+    const { result, b } = await twoWorkspaces()
+    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.registry.moveSession(SessionId('s2'), b.id, SessionId('b1'))
+    expect(b.sessionIds).toEqual(['s2', 'b1', 's1'])
+
+    await result.registry.moveSession(SessionId('s1'), b.id, SessionId('s2'))
+    expect(b.sessionIds).toEqual(['s1', 's2', 'b1'])
+    expect(result.registry.placements).toEqual({ s1: b.id, s2: b.id })
+
+    await expect(result.registry.moveSession(SessionId('s1'), b.id, SessionId('ghost-anchor')))
+      .rejects.toBeInstanceOf(WorkspaceMoveInvalidError)
+    expect(b.sessionIds).toEqual(['s1', 's2', 'b1'])
+  })
+
+  it('moving a session home drops its placement and restores the native account', async () => {
+    const { result, a, b } = await twoWorkspaces()
+    await result.registry.moveSession(SessionId('s1'), b.id)
+
+    await result.registry.moveSession(SessionId('s1'), a.id)
+
+    expect(result.registry.placements).toEqual({})
+    expect(a.sessionIds).toContain('s1')
+    expect(b.sessionIds).toEqual(['b1'])
+    // The field is omitted, not emptied, once nothing is placed.
+    expect(storedState(result.pool)).not.toHaveProperty('placements')
+  })
+
+  it('keeps the placement across restarts', async () => {
+    const { result, pool, sessions, dirA, dirB, b } = await twoWorkspaces()
+    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.fiber.dispose()
+
+    const restarted = await harness({ pool, sessions })
+    const a2 = (await restarted.registry.resolveByPath(dirA))!
+    const b2 = (await restarted.registry.resolveByPath(dirB))!
+    expect(b2.sessionIds).toContain('s1')
+    expect(a2.sessionIds).not.toContain('s1')
+  })
+
+  it('rejects unknown sessions and unknown target workspaces without writing', async () => {
+    const { result, a } = await twoWorkspaces()
+    await expect(result.registry.moveSession(SessionId('ghost'), a.id))
+      .rejects.toThrow(/cannot move session 'ghost'/)
+    await expect(result.registry.moveSession(SessionId('s1'), WorkspaceId('no-such-workspace')))
+      .rejects.toThrow(/unknown workspace 'no-such-workspace'/)
+    expect(result.registry.placements).toEqual({})
+  })
+
+  it('deleting the target workspace drops the placement so its sessions fall out of every workspace', async () => {
+    const { result, a, b } = await twoWorkspaces()
+    await result.registry.moveSession(SessionId('s1'), b.id)
+
+    await result.registry.delete(b.id)
+
+    expect(result.registry.placements).toEqual({})
+    expect(a.sessionIds).not.toContain('s1')
+  })
+
+  it('ungroups a session so it leaves its native workspace and stays out across restarts', async () => {
+    const { result, pool, sessions, dirA, dirB, a, b } = await twoWorkspaces()
+
+    await result.registry.ungroupSession(SessionId('s1'))
+
+    expect(a.sessionIds).toEqual(['s2'])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(storedState(pool).ungroupedSessionIds).toEqual(['s1'])
+    expect(storedRecord(pool, a.id).sessionIds).toEqual(['s2'])
+    expect(result.open).not.toHaveBeenCalled()
+    // Idempotent: a second call neither duplicates the mark nor fails.
+    await result.registry.ungroupSession(SessionId('s1'))
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+
+    await result.fiber.dispose()
+    const restarted = await harness({ pool, sessions })
+    const a2 = (await restarted.registry.resolveByPath(dirA))!
+    const b2 = (await restarted.registry.resolveByPath(dirB))!
+    expect(a2.sessionIds).not.toContain('s1')
+    expect(b2.sessionIds).not.toContain('s1')
+    expect(b.id).toBe(b2.id)
+  })
+
+  it('ungroups a manually placed session, dropping its placement', async () => {
+    const { result, a, b } = await twoWorkspaces()
+    await result.registry.moveSession(SessionId('s1'), b.id)
+
+    await result.registry.ungroupSession(SessionId('s1'))
+
+    expect(result.registry.placements).toEqual({})
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(a.sessionIds).not.toContain('s1')
+    expect(b.sessionIds).toEqual(['b1'])
+  })
+
+  it('filing an ungrouped session under a workspace lifts the mark, native or not', async () => {
+    const { result, a, b } = await twoWorkspaces()
+    await result.registry.ungroupSession(SessionId('s1'))
+    await result.registry.moveSession(SessionId('s1'), a.id)
+
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+    expect(a.sessionIds).toContain('s1')
+    expect(storedState(result.pool)).not.toHaveProperty('ungroupedSessionIds')
+
+    await result.registry.ungroupSession(SessionId('s1'))
+    await result.registry.moveSession(SessionId('s1'), b.id)
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+    expect(result.registry.placements).toEqual({ s1: b.id })
+    expect(b.sessionIds).toContain('s1')
+    expect(a.sessionIds).not.toContain('s1')
+  })
+
+  it('rejects ungrouping an unknown session without writing', async () => {
+    const { result } = await twoWorkspaces()
+    await expect(result.registry.ungroupSession(SessionId('ghost')))
+      .rejects.toThrow(/cannot ungroup session 'ghost'/)
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+  })
+
+  it('finishes an ungroup that crashed while the session still sat in one record', async () => {
+    const dirA = await makeDir('ungroup-crash-one')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', record(dirA, ['s1'], now)],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa')],
+      ungroupedSessionIds: [SessionId('s1')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dirA, 100)] })
+
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
+    expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(storedState(pool).ungroupedSessionIds).toEqual(['s1'])
+  })
+
+  it('finishes an ungroup that crashed while the session still sat in two records', async () => {
+    const dirA = await makeDir('ungroup-crash-a')
+    const dirB = await makeDir('ungroup-crash-b')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', record(dirA, ['s1'], now)],
+      ['wb', record(dirB, ['b1', 's1'], now)],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa'), WorkspaceId('wb')],
+      ungroupedSessionIds: [SessionId('s1')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dirA, 100), header('b1', dirB, 200)] })
+
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
+    expect(result.registry.get(WorkspaceId('wb'))!.sessionIds).toEqual(['b1'])
+    expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
+    expect(storedRecord(pool, 'wb').sessionIds).toEqual(['b1'])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+  })
+
+  it('keeps a persisted session\'s ungrouped mark when the workspace table is empty', async () => {
+    const dir = await makeDir('empty-ungrouped')
+    const pool = storedPool([], {
+      initialized: true,
+      workspaceIds: [],
+      ungroupedSessionIds: [SessionId('s1'), SessionId('gone')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dir, 100)] })
+
+    expect(result.registry.list()).toEqual([])
+    expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
+    expect(storedState(pool).ungroupedSessionIds).toEqual(['s1'])
+  })
+
+  it('opens media written before ungroupedSessionIds existed and does not add the field', async () => {
+    const dir = await makeDir('pre-ungrouped')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', record(dir, ['s1'], now)],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa')],
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dir, 100)] })
+
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual(['s1'])
+    expect(result.registry.ungroupedSessionIds).toEqual([])
+    expect(storedState(pool)).not.toHaveProperty('ungroupedSessionIds')
+    // Version stays 2, so a reader from before this field can still open the unit.
+    expect(pool.versions.get('workspace')).toBe(2)
+  })
+
+  it('finishes a move that crashed after the placement write but before the records followed', async () => {
+    const dirA = await makeDir('crash-a')
+    const dirB = await makeDir('crash-b')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', { path: dirA, title: 'a', sessionIds: [SessionId('s1')], createdAt: now, updatedAt: now }],
+      ['wb', { path: dirB, title: 'b', sessionIds: [SessionId('b1')], createdAt: now, updatedAt: now }],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa'), WorkspaceId('wb')],
+      placements: { s1: WorkspaceId('wb') },
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dirA, 100), header('b1', dirB, 200)] })
+
+    expect(result.registry.get(WorkspaceId('wb'))!.sessionIds).toEqual(['b1', 's1'])
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
+    expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
+  })
+
+  it('drops a placement whose workspace or session no longer exists at startup', async () => {
+    const dirA = await makeDir('dangling-a')
+    const now = new Date().toISOString()
+    const pool = storedPool([
+      ['wa', { path: dirA, title: 'a', sessionIds: [SessionId('s1')], createdAt: now, updatedAt: now }],
+    ], {
+      initialized: true,
+      workspaceIds: [WorkspaceId('wa')],
+      placements: { s1: WorkspaceId('gone'), missing: WorkspaceId('wa') },
+    })
+
+    const result = await harness({ pool, sessions: [header('s1', dirA, 100)] })
+
+    expect(result.registry.placements).toEqual({})
+    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual(['s1'])
+  })
+})
+
 describe('first-use Workspace preparation', () => {
   const contexts: Context[] = []
 
@@ -1268,7 +1675,7 @@ describe('first-use Workspace preparation', () => {
     const directoryRoot = await makeDir('first-use')
     const result = await harness({ liveSessions: [], ...options })
     contexts.push(result.ctx)
-    const resolveDirectory = vi.fn(async () => ({ path: join(directoryRoot, 'nested', 'Workspace'), title: 'Workspace' }))
+    const resolveDirectory = vi.fn(async () => join(directoryRoot, 'nested', 'Workspace'))
     return { ...result, directoryRoot, resolveDirectory }
   }
 
@@ -1283,6 +1690,7 @@ describe('first-use Workspace preparation', () => {
     expect(h.resolveDirectory).toHaveBeenCalledOnce()
     expect(laterDirectory).not.toHaveBeenCalled()
     expect(first?.path).toBe(await realpath(join(h.directoryRoot, 'nested', 'Workspace')))
+    // The caller supplies no title: the initial one is the directory's final segment.
     expect(first?.title).toBe('Workspace')
     expect(h.registry.list()).toEqual([first])
     expect(storedState(h.pool).defaultWorkspaceId).toBe(first?.id)
@@ -1311,7 +1719,7 @@ describe('first-use Workspace preparation', () => {
   it('rejects a relative candidate before creating its directory', async () => {
     const h = await firstUse()
     const candidate = join(h.directoryRoot, 'relative')
-    h.resolveDirectory.mockResolvedValueOnce({ path: relative(process.cwd(), candidate), title: 'Workspace' })
+    h.resolveDirectory.mockResolvedValueOnce(relative(h.directoryRoot, candidate))
     await expect(h.registry.initializeDefault(h.resolveDirectory)).rejects.toThrow('fully qualified')
     await expect(realpath(candidate)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(h.registry.list()).toEqual([])
@@ -1364,6 +1772,19 @@ describe('first-use Workspace preparation', () => {
     expect((await h.registry.initializeDefault(h.resolveDirectory))?.path).toBe(path)
   })
 
+  it('titles the Workspace after the requested directory when that path is a symlink', async () => {
+    const h = await firstUse()
+    const target = join(h.directoryRoot, 'elsewhere')
+    await mkdir(target)
+    await mkdir(join(h.directoryRoot, 'nested'))
+    await symlink(target, join(h.directoryRoot, 'nested', 'Workspace'))
+    const workspace = await h.registry.initializeDefault(h.resolveDirectory)
+    expect(workspace?.path).toBe(await realpath(target))
+    // Not 'elsewhere': the title names the directory the caller asked for, so
+    // the caller can still recognize a Workspace it has not renamed.
+    expect(workspace?.title).toBe('Workspace')
+  })
+
   it.each(['persisted', 'live'] as const)('refuses registration when a %s Session appears during directory preparation', async (kind) => {
     const h = await firstUse()
     const arrived = header('arrived-during-preparation')
@@ -1406,3 +1827,42 @@ declare module '@deepseek-ai/dsh-workspace/types' {
     'probe-items': true
   }
 }
+
+describe('archive follow-up lifecycle', () => {
+  it('dispatches only after durability and waits before unarchiving', async () => {
+    const result = await harness({ sessions: [header('cleanup')] })
+    try {
+      const archived = vi.fn(() => {
+        expect(result.registry.archivedSessionIds).toContain('cleanup')
+        expect(storedState(result.pool).archivedSessionIds).toContain('cleanup')
+      })
+      result.ctx.on('workspace/session-archived', archived)
+      await result.registry.archiveSession(SessionId('cleanup'))
+      await result.registry.archiveSession(SessionId('cleanup'))
+      expect(archived).toHaveBeenCalledTimes(1)
+      const entered = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      result.ctx.on('workspace/session-unarchiving', async () => {
+        entered.resolve(undefined)
+        await release.promise
+      })
+      const unarchive = result.registry.unarchiveSession(SessionId('cleanup'))
+      await entered.promise
+      expect(result.registry.archivedSessionIds).toContain('cleanup')
+      release.resolve(undefined)
+      await unarchive
+      expect(result.registry.archivedSessionIds).toEqual([])
+    } finally { await result.ctx.fiber.dispose() }
+  })
+
+  it('retains successful archival when follow-up admission fails', async () => {
+    const result = await harness({ sessions: [header('cleanup-error')] })
+    try {
+      const warning = vi.spyOn(result.ctx.logger, 'warn').mockImplementation(() => {})
+      result.ctx.on('workspace/session-archived', () => { throw new Error('inspection unavailable') })
+      await result.registry.archiveSession(SessionId('cleanup-error'))
+      expect(storedState(result.pool).archivedSessionIds).toEqual(['cleanup-error'])
+      expect(warning).toHaveBeenCalled()
+    } finally { await result.ctx.fiber.dispose() }
+  })
+})

@@ -1,6 +1,25 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-11-image2-effort-flyout-and-variants-8.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-11-image2-effort-flyout-and-variants-8.md
-2026-09-11-image2-effort-flyout-and-variants-8.md: 9b4e5cf54873f2fe11bac2a14e476dad9dd7f8f7
-2026-09-11-image2-effort-flyout-and-variants-8.zh.md: 33046923d845d90756ad906a367a08af3c4d67be
+/agent-note-image2-effort-flyout-per-model-and-8-way-variants:
+  en: 18e54784b6e264c7
+  zh: c7e90666ae215cf5
+/agent-note-image2-effort-flyout-per-model-and-8-way-variants/problem:
+  en: aba76d693b643dbd
+  zh: 94f885a70383fbb9
+/agent-note-image2-effort-flyout-per-model-and-8-way-variants/decision:
+  en: 2a61b2905256cb7c
+  zh: 374a2b558787d8d1
+/agent-note-image2-effort-flyout-per-model-and-8-way-variants/alternatives-considered:
+  en: 2c9fa6a68c78f26b
+  zh: 895d6029c7947ca1
+/agent-note-image2-effort-flyout-per-model-and-8-way-variants/consequences:
+  en: c9106c854999a59b
+  zh: 6406fe0658a79905
+/agent-note-image2-effort-flyout-per-model-and-8-way-variants/testing:
+  en: 23c299f8ea405f5c
+  zh: 44827ed573650bac
+/agent-note-image2-effort-flyout-per-model-and-8-way-variants/related:
+  en: 3601c8608aa331f6
+  zh: 1653713d165d05ef

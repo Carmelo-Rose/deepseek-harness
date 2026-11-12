@@ -33,12 +33,19 @@ Use the media packages to give a model eyes and a drawing hand: reverse-engineer
 | [`video-resolve/`](video-resolve/README.md) | Video-resolution seam: platform providers turning a share-page URL into downloadable video bytes | `ctx.videoResolve` |
 | [`video-resolve-douyin/`](video-resolve-douyin/README.md) | Douyin provider for `ctx.videoResolve`: drives a real browser to the share page and downloads its watermark-free source | (registers on `ctx.videoResolve`) |
 | [`image-generation/`](image-generation/README.md) | Image-generation kernel over the MONO_IMAGE vendor: parallel variants, polling, retries, soft cancel, attachment persistence | `ctx.imageGeneration` |
+| [`grsai-model-status/`](grsai-model-status/README.md) | Optional scheduled vendor maintenance announcements and new-generation admission | `ctx.grsaiModelStatus` |
 | [`image2-mode/`](image2-mode/README.md) | Image2 composer-mode Host Remote: generate/regenerate, ignorable `image2/job` events, workspace-level history and saved templates | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.md) | `generate_image`: generates images through `ctx.imageGeneration` | (registers on `ctx.tools`) |
 | [`tool-generate-video/`](tool-generate-video/README.md) | `generate_video`: generates MiniMax H3 videos and persists the MP4 | (registers on `ctx.tools`) |
+| [`script-cut/`](script-cut/README.md) | Local script-cut tasks, persistent versions and review media | `ctx.scriptCut` |
+| [`tool-script-cut/`](tool-script-cut/README.md) | Model-facing script_cut operations | (plugin contribution) |
+| [`ui-script-cut/`](ui-script-cut/README.md) | Composer chip, trim result card and pick review | (plugin contribution) |
 | [`product-pipeline/`](product-pipeline/README.md) | Product-set generation kernel: cutout, WhiteField main/SKU, paid detail slots, layouts, atomic publish. Overlay-mounted, not in the default web-app roster | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.md) | `product_set`: starts one product-folder pipeline as a background `ctx.jobs` task | (registers on `ctx.tools`) |
 | [`ui-product-pipeline/`](ui-product-pipeline/README.md) | Web composer chip for `product_set`: picks a product folder and drafts the request | (browser slot contribution) |
+| [`product-compliance/`](product-compliance/README.md) | Product-content inspection with owned evidence, read-only sources and isolated listing collection | `ctx.productCompliance` |
+| [`tool-product-compliance/`](tool-product-compliance/README.md) | Submit inspections and query retained findings from the conversation | (registers on `ctx.tools`) |
+| [`ui-product-compliance/`](ui-product-compliance/README.md) | Material intake, report cards, evidence, Excel export and manual listing login | (browser slot contribution) |
 
 A future second provider for the same capability promotes it to a Service Definition / Service Provider / Consumer split, following [capability seams](../../docs/architecture.md#capability-seams).
 

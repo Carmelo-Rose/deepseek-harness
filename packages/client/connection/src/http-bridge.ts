@@ -4,6 +4,7 @@
  */
 
 import type { IncomingMessage } from 'node:http'
+import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import { Readable } from 'node:stream'
 import type { ConnectionFetchHandler } from './rpc.ts'
 
@@ -30,12 +31,14 @@ interface BridgeServerResponse {
  * @param req - incoming node:http request.
  * @param res - node:http response the bridge writes and owns to completion.
  * @param apiHandler - fetch-shaped API carrier the request is dispatched to.
+ * @param peer - Peer the carrier admitted the request as.
  * @param maxRequestBodyBytes - maximum bytes buffered for a buffered route.
  */
 export async function bridge(
   req: IncomingMessage,
   res: BridgeServerResponse,
   apiHandler: ConnectionFetchHandler,
+  peer: PeerScope,
   maxRequestBodyBytes = DEFAULT_MAX_REQUEST_BODY_BYTES,
 ): Promise<void> {
   const abort = new AbortController()
@@ -54,8 +57,9 @@ export async function bridge(
     Object.entries(req.headers).filter(([, value]) => typeof value === 'string') as [string, string][],
   )
   const bodyMode = apiHandler.requestBodyMode({ method, url })
+  const bodylessMethod = method === 'GET' || method === 'HEAD'
   let request: Request
-  if (bodyMode === 'buffered') {
+  if (bodyMode === 'buffered' || bodylessMethod) {
     const declaredLength = req.headers['content-length']
     if (declaredLength !== undefined && Number(declaredLength) > maxRequestBodyBytes) {
       res.writeHead(413, { connection: 'close' })
@@ -76,6 +80,12 @@ export async function bridge(
       }
       chunks.push(buffer)
     }
+    if (bodylessMethod && received > 0) {
+      res.writeHead(400, { connection: 'close' })
+      res.end()
+      req.destroy()
+      return
+    }
     request = new Request(url, {
       method,
       headers,
@@ -91,8 +101,8 @@ export async function bridge(
       duplex: 'half',
     } as RequestInit & { duplex: 'half' })
   }
-  const response = await apiHandler.fetch(request)
-  const requestUnread = bodyMode === 'streaming' && !req.readableEnded
+  const response = await apiHandler.fetch(request, peer)
+  const requestUnread = bodyMode === 'streaming' && !bodylessMethod && !req.readableEnded
   const responseHeaders = Object.fromEntries(response.headers.entries())
   res.writeHead(response.status, requestUnread ? { ...responseHeaders, connection: 'close' } : responseHeaders)
   if (response.body === null) {

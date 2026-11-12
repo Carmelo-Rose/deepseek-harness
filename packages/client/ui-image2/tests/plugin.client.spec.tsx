@@ -14,13 +14,14 @@ import type {
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
 import { zh } from '../src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 
 afterEach(cleanup)
 
@@ -39,13 +40,16 @@ const unused = (): never => {
 const standard: StandardPropsOf<'tool.call.toolview'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
   inputActions: {
     captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
+    insertQuote: () => false,
     setDraft: () => undefined,
+    persistDraft: () => undefined,
     addAttachments: () => true,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,
@@ -59,6 +63,10 @@ const standard: StandardPropsOf<'tool.call.toolview'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 const ARGS = JSON.stringify({ prompt: 'p' })
@@ -78,6 +86,7 @@ const meta = {
 
 const block: ToolResultNode = {
   kind: 'tool-result', seq: 10, time: 2_000, callTime: 1_000, callId: 'c1',
+  name: 'generate_image', args: PartialArguments.fromText(ARGS),
   call: { name: 'generate_image', argsRaw: ARGS },
   content: [], isError: false, meta, subCalls: [],
 }
@@ -87,8 +96,8 @@ describe('ui-image2 client plugin', () => {
     expect(() => { nodeApply() }).not.toThrow()
   })
 
-  it('declares the slot, conversation, and locale service injections', () => {
-    expect(inject).toEqual(['slots', 'conversation', 'locale'])
+  it('declares the slot, conversation, locale, and sessions service injections', () => {
+    expect(inject).toEqual(['slots', 'conversation', 'locale', 'sessions'])
   })
 
   it('registers the generate_image toolview and resolves images through the conversation service', async () => {
@@ -101,7 +110,14 @@ describe('ui-image2 client plugin', () => {
     }
     const effects: Array<() => void> = []
     const ctx = {
-      conversation: { resolveImage },
+      conversation: {
+        resolveImage,
+        toolFocus: { set: vi.fn() },
+        createDrafts: vi.fn(() => []),
+        releaseDraftAttachments: vi.fn(),
+        input: { for: () => ({ addAttachments: () => true }) },
+      },
+      sessions: { scope: () => ({}) },
       locale,
       slots,
       plugin: vi.fn(),
@@ -113,13 +129,18 @@ describe('ui-image2 client plugin', () => {
     }
     apply(ctx as never)
 
-    expect(locale.register).toHaveBeenCalledWith('image2', { zh: expect.anything() as string, en: expect.anything() as string })
+    expect(locale.register).toHaveBeenCalledWith('image2', expect.objectContaining({
+      zh: expect.anything() as string, en: expect.anything() as string,
+    }))
     expect(slots.inject).toHaveBeenCalledWith('tool.call.toolview', expect.any(Function))
     interface RegisterOptions {
       name: string
       key: string
       locale: string
-      inject: (sessionId: string) => { loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string> }
+      inject: (sessionId: string) => {
+        loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
+        useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
+      }
     }
     const options = register.mock.calls[0]?.[0] as RegisterOptions
     const component = register.mock.calls[0]?.[1] as typeof GenerateImageRow
@@ -139,6 +160,7 @@ describe('ui-image2 client plugin', () => {
     }
     await expect(face.loadImage(attachment, 'display')).resolves.toBe('blob:resolved')
     expect(resolveImage).toHaveBeenCalledWith('s1', attachment, 'display')
+    expect(typeof face.useAsReference).toBe('function')
 
     // The registered component renders a settled gallery through the face.
     const t = makeTranslate(zh)
@@ -146,9 +168,9 @@ describe('ui-image2 client plugin', () => {
       ...standard,
       callId: 'c1', toolName: 'generate_image', block, t, phase: 'result',
       loadImage: face.loadImage,
+      useAsReference: face.useAsReference,
       openFile: vi.fn(),
       useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
-      useToolCallArgumentsPartial: () => '',
     }
     render(<GenerateImageRow {...rowProps} />)
     await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })

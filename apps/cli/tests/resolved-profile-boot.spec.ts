@@ -9,9 +9,9 @@ import {
   boot, composeEntries, createRuntimeResolution,
   PluginPackages, type Profile,
 } from '@deepseek-ai/dsh-app-boot'
-import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runProfile } from '../src/profile-boot.ts'
+import { installProxyFromEnvironment, rememberLaunchFetch } from '@deepseek-ai/dsh-http-proxy'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { runProfile, userAgentProfile } from '../src/profile-boot.ts'
 
 vi.mock('@deepseek-ai/dsh-app-boot', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@deepseek-ai/dsh-app-boot')>()
@@ -22,9 +22,14 @@ vi.mock('@deepseek-ai/dsh-app-boot', async (importOriginal) => {
     installFailLoud: vi.fn(),
   }
 })
-vi.mock('@deepseek-ai/dsh-http-proxy', () => ({ installProxyFromEnvironment: vi.fn() }))
+vi.mock('@deepseek-ai/dsh-http-proxy', () => ({
+  installProxyFromEnvironment: vi.fn(),
+  rememberLaunchFetch: vi.fn(),
+}))
 
 const homes: string[] = []
+// runProfile writes the suffix into process.env; stubbing first lets afterEach restore it.
+beforeEach(() => { vi.stubEnv('DSH_USER_AGENT_SUFFIX', undefined) })
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -60,7 +65,7 @@ describe('runProfile with an application-owned profile', () => {
       throw failure
     })
     if (stage === 'composition') vi.mocked(createRuntimeResolution).mockRejectedValueOnce(failure)
-    const profile: Profile = {
+    const profile: Profile = { skippedBundles: [],
       name: 'desktop', dir: home, patchPath: join(home, 'cordis.patch.yml'),
       patches: [], layers: [],
     }
@@ -100,7 +105,7 @@ describe('runProfile with an application-owned profile', () => {
     writeFileSync(join(localPackageDir, 'index.cjs'), 'module.exports = "profile"\n')
     vi.stubEnv('DSH_HOME', home)
     vi.stubEnv('DSH_TELEMETRY_DISABLED', '1')
-    vi.spyOn(process, 'on').mockReturnValue(process)
+    const on = vi.spyOn(process, 'on').mockReturnValue(process)
     const oldExitCode = process.exitCode
     const ctx = new Context()
     const plugin = vi.spyOn(ctx, 'plugin')
@@ -121,7 +126,7 @@ describe('runProfile with an application-owned profile', () => {
     writeFileSync(profilePatch, '- id: target\n  config: { profile: true, priority: profile }\n')
     writeFileSync(overlay, '- id: target\n  config: { overlay: true, priority: overlay }\n')
     writeFileSync(join(home, 'cordis.yml'), '- id: stale\n')
-    const profile: Profile = {
+    const profile: Profile = { skippedBundles: [],
       name: 'desktop', dir: home, patchPath: profilePatch,
       patches: [{ id: 'target', config: { profile: true, priority: 'profile' } }],
       layers: [{
@@ -139,6 +144,10 @@ describe('runProfile with an application-owned profile', () => {
         environment, profile: 'desktop', resolvedProfile: runtime,
         patchFiles: [overlay], args: ['--port', '0', '--no-open'],
       })
+      expect(rememberLaunchFetch).toHaveBeenCalledWith(globalThis.fetch)
+      expect(vi.mocked(rememberLaunchFetch).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(installProxyFromEnvironment).mock.invocationCallOrder[0] ?? 0,
+      )
       expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function))
       const resolution = vi.mocked(createRuntimeResolution).mock.settledResults
         .find(result => result.type === 'fulfilled')?.value
@@ -164,12 +173,119 @@ describe('runProfile with an application-owned profile', () => {
       expect(rows.find(row => row.id === 'target')?.config).toEqual({ overlay: true, priority: 'overlay' })
       expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBe(true)
       expect(ctx.profileContext).toMatchObject({ dir: home, patchPath: profilePatch, installAnchor: runtime.installAnchor })
-      await shutdown.shutdown(0)
+      const started = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      ctx.on('app-boot/before-shutdown', async () => { started.resolve(undefined); await release.promise })
+      const closing = shutdown.shutdown(0)
+      try {
+        expect(await Promise.race([started.promise.then(() => true), closing.then(() => false)])).toBe(true)
+        expect(dispose).not.toHaveBeenCalled()
+      } finally {
+        release.resolve(undefined)
+        await closing
+      }
       expect(dispose).toHaveBeenCalledOnce()
       expect(disposeProxy).toHaveBeenCalledOnce()
+      expect(on.mock.calls.map(call => call[0])).not.toContain('message')
+      expect(on.mock.calls.map(call => call[0])).not.toContain('disconnect')
     } finally {
       await ctx.fiber.dispose()
       process.exitCode = oldExitCode
     }
+  })
+
+  it('registers parent IPC shutdown only while the switch and channel are both present', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-parent-ipc-'))
+    homes.push(home)
+    mkdirSync(join(home, 'runtime'))
+    writeFileSync(join(home, 'runtime/package.json'), '{"name":"test-runtime","version":"1.0.0"}')
+    writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
+    vi.stubEnv('DSH_HOME', home)
+    const on = vi.spyOn(process, 'on').mockReturnValue(process)
+    const off = vi.spyOn(process, 'off').mockReturnValue(process)
+    const sendDescriptor = Object.getOwnPropertyDescriptor(process, 'send')
+    Object.defineProperty(process, 'send', { configurable: true, writable: true, value: () => true })
+    const ctx = new Context()
+    ctx.provide('loader', { create: vi.fn() })
+    ctx.provide('hmr', {})
+    const failure = new Error('startup failed')
+    vi.mocked(installProxyFromEnvironment).mockResolvedValue(vi.fn().mockResolvedValue(undefined))
+    vi.mocked(boot).mockImplementation(async (_name, _root, _patches, setup) => {
+      await setup?.(ctx)
+      throw failure
+    })
+    const profile: Profile = {
+      skippedBundles: [], name: 'desktop', dir: home, patchPath: join(home, 'cordis.patch.yml'),
+      patches: [], layers: [],
+    }
+    const launch = () => runProfile({
+      environment: createLaunchEnvironmentSnapshot([]), profile: 'desktop', patchFiles: [], args: [],
+      resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
+    })
+    try {
+      vi.stubEnv('DSH_PARENT_IPC_SHUTDOWN', '1')
+      await expect(launch()).rejects.toBe(failure)
+      const messageListener = on.mock.calls.find(call => call[0] === 'message')?.[1]
+      const disconnectListener = on.mock.calls.find(call => call[0] === 'disconnect')?.[1]
+      expect(messageListener).toEqual(expect.any(Function))
+      expect(disconnectListener).toEqual(expect.any(Function))
+      expect(off).toHaveBeenCalledWith('message', messageListener)
+      expect(off).toHaveBeenCalledWith('disconnect', disconnectListener)
+
+      on.mockClear()
+      off.mockClear()
+      Reflect.deleteProperty(process, 'send')
+      await expect(launch()).rejects.toBe(failure)
+      expect(on.mock.calls.map(call => call[0])).not.toContain('message')
+      expect(off).not.toHaveBeenCalled()
+
+      on.mockClear()
+      Object.defineProperty(process, 'send', { configurable: true, writable: true, value: () => true })
+      vi.stubEnv('DSH_PARENT_IPC_SHUTDOWN', '')
+      await expect(launch()).rejects.toBe(failure)
+      expect(on.mock.calls.map(call => call[0])).not.toContain('message')
+      expect(on.mock.calls.map(call => call[0])).not.toContain('disconnect')
+    } finally {
+      if (sendDescriptor === undefined) Reflect.deleteProperty(process, 'send')
+      else Object.defineProperty(process, 'send', sendDescriptor)
+      await ctx.fiber.dispose()
+    }
+  })
+})
+
+describe('profile User-Agent suffix', () => {
+  it.each([
+    ['web', 'web'],
+    ['sdk-minimal', 'sdk-minimal'],
+    ['my web/v2', 'my%20web%2Fv2'],
+    ['工作', '%E5%B7%A5%E4%BD%9C'],
+    ['a(b)%', 'a%28b%29%25'],
+  ])('encodes %j as %j', (name, encoded) => {
+    expect(userAgentProfile(name)).toBe(encoded)
+  })
+
+  it('names the profile before any plugin loads', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-profile-user-agent-'))
+    homes.push(home)
+    mkdirSync(join(home, 'runtime'))
+    writeFileSync(join(home, 'runtime/package.json'), '{"name":"test-runtime","version":"1.0.0"}')
+    writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
+    vi.stubEnv('DSH_HOME', home)
+    vi.spyOn(process, 'on').mockReturnValue(process)
+    vi.mocked(installProxyFromEnvironment).mockResolvedValue(async () => {})
+    const failure = new Error('stop after observing the environment')
+    let seen: string | undefined
+    vi.mocked(boot).mockImplementation(() => {
+      seen = process.env.DSH_USER_AGENT_SUFFIX
+      return Promise.reject(failure)
+    })
+    const profile: Profile = { skippedBundles: [],
+      name: 'my web', dir: home, patchPath: join(home, 'cordis.patch.yml'), patches: [], layers: [],
+    }
+    await expect(runProfile({
+      environment: createLaunchEnvironmentSnapshot([]), profile: 'my web', patchFiles: [], args: [],
+      resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
+    })).rejects.toBe(failure)
+    expect(seen).toBe('dsh-profile/my%20web')
   })
 })

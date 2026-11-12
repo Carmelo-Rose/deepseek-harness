@@ -57,8 +57,8 @@ export class HistoricalImageCache {
   }
 
   /**
-   * Resolve and cache one session-authorized image URL.
-   * @param sessionId - Session authorization and lifetime scope.
+   * Resolve and cache one stored image URL.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - Durable image reference.
    * @param variant - which version to read.
    * @returns browser URL valid until the Session binding is released.
@@ -94,7 +94,7 @@ export class HistoricalImageCache {
 
   /**
    * Return an already-displayable URL without starting a read.
-   * @param sessionId - Session authorization and lifetime scope.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - Durable image reference.
    * @param variant - which version to read.
    * @returns current preview or canonical URL when cached.
@@ -118,7 +118,7 @@ export class HistoricalImageCache {
    * The preview is available synchronously, then replaced and revoked when
    * the canonical attachment read completes. It stands in for the `display`
    * version, the one every transcript tile asks for.
-   * @param sessionId - Session authorization and lifetime scope.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - Durable image reference the URL temporarily displays.
    * @param url - browser URL to adopt.
    * @returns whether the cache took ownership.
@@ -165,7 +165,7 @@ export class HistoricalImageCache {
     entry: ImageUrlEntry,
     attachment: ImageAttachmentRef,
   ): Promise<string> {
-    return this.gated(() => entry.binding.session.readAttachment(attachment.attachmentId, entry.variant))
+    return this.gated(() => entry.binding.session.readAttachment(attachment, entry.variant))
       .then((result) => {
         if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
         this.assertLive(key, entry)

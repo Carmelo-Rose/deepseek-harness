@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-05-cordis-catalog-cross-face-declaration-matching.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-05-cordis-catalog-cross-face-declaration-matching.md
-2026-09-05-cordis-catalog-cross-face-declaration-matching.md: c517c2a0b1ab3315a9dc40e0ebac179345305929
-2026-09-05-cordis-catalog-cross-face-declaration-matching.zh.md: e4b68822bef51c66c2c788236950b04df340708b
+/agent-note-cross-face-reference-validation-by-source-normalized-declaration-identity:
+  en: 6e047e77d29c0aad
+  zh: d79505a55daf413f
+/agent-note-cross-face-reference-validation-by-source-normalized-declaration-identity/problem:
+  en: bd80d575eb711120
+  zh: 1e8a0d9fb04712b3
+/agent-note-cross-face-reference-validation-by-source-normalized-declaration-identity/decision:
+  en: 4c5cb9c08f879a7f
+  zh: 18ce1997a396edea
+/agent-note-cross-face-reference-validation-by-source-normalized-declaration-identity/alternatives-considered:
+  en: 2aa64f3d918c6398
+  zh: 4e9db8271911b120
+/agent-note-cross-face-reference-validation-by-source-normalized-declaration-identity/consequences:
+  en: 71c15927e0408d2b
+  zh: d521ce0fc029156f
+/agent-note-cross-face-reference-validation-by-source-normalized-declaration-identity/testing:
+  en: a5906786c9457699
+  zh: 17bce082c797700b

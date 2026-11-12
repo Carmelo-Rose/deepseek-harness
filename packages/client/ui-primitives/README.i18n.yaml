@@ -1,6 +1,61 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-primitives/README.md
-README.md: 0588b3b51b3031e033a27f6517a1e0b6ad3da50a
-README.zh.md: 8101d6b13791924ef6b5811813fe2a97ba0813cc
+/:
+  en: 6da33cc935e210c4
+  zh: 752948e68a6e2c32
+/deepseek-ai-dsh-client-ui-primitives:
+  en: e39769cae26393b8
+  zh: 8743c8cf561fec35
+/deepseek-ai-dsh-client-ui-primitives/summary:
+  en: a05472dce901d64f
+  zh: 6747ad81824a5c0d
+/deepseek-ai-dsh-client-ui-primitives/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-client-ui-primitives/use-this-package:
+  en: 80ce03f1e7025119
+  zh: eee785f4c09dea5b
+/deepseek-ai-dsh-client-ui-primitives/use-this-package/component-catalog:
+  en: 519b7cf25f029988
+  zh: ad523c96ad8c45df
+/deepseek-ai-dsh-client-ui-primitives/use-this-package/controls-and-icons:
+  en: 1b2e06f56f88e9ad
+  zh: 79f4197970d67d0f
+/deepseek-ai-dsh-client-ui-primitives/use-this-package/rendering-agent-output:
+  en: f11d3a7e00132a7d
+  zh: b7e2bfbb5f5c1df9
+/deepseek-ai-dsh-client-ui-primitives/use-this-package/localizing-copy:
+  en: 3fd7072b662eed0a
+  zh: 88c6c299c0a6f8cd
+/deepseek-ai-dsh-client-ui-primitives/understand-the-implementation:
+  en: 46cc1f993a66a07b
+  zh: be71b2ac2238709c
+/deepseek-ai-dsh-client-ui-primitives/understand-the-implementation/source-map:
+  en: a39e67d79e171221
+  zh: 593e260c073336f9
+/deepseek-ai-dsh-client-ui-primitives/understand-the-implementation/input-modality:
+  en: cb61e1a37d6c27e5
+  zh: 1f3fa79dd5ab2e45
+/deepseek-ai-dsh-client-ui-primitives/understand-the-implementation/streaming-markdown:
+  en: 8bbfa14c27f3bfd7
+  zh: 88f7548ac3a114e1
+/deepseek-ai-dsh-client-ui-primitives/understand-the-implementation/geometry-and-overflow:
+  en: 45f4cd1ef96bb6d2
+  zh: f264d25b780ad1dc
+/deepseek-ai-dsh-client-ui-primitives/further-exploration:
+  en: 19f1407f92cb8264
+  zh: 16205d2db9c91ad1
+/deepseek-ai-dsh-client-ui-primitives/model-experience:
+  en: 3120df665299c634
+  zh: 1d9f365d091d0d2a
+/deepseek-ai-dsh-client-ui-primitives/model-experience/kv-cache-effect:
+  en: ca75c51c89c2c9b0
+  zh: de54f3467ef3b9be
+/deepseek-ai-dsh-client-ui-primitives/known-limitations-and-deferred-work:
+  en: 96ab15bc5b281c46
+  zh: b1e073e60e348b0e
+/deepseek-ai-dsh-client-ui-primitives/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

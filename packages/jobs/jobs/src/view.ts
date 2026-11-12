@@ -31,7 +31,6 @@ declare module '@deepseek-ai/dsh-workspace/types' {
  */
 export interface JobKindMap {
   bash: 'bash'
-  subagent: 'subagent'
 }
 
 /** The merge-extensible union of registered producer kind names. */
@@ -63,7 +62,7 @@ export interface JobChunk {
  * stream all consume this one shape.
  */
 export interface JobView {
-  /** The registry-issued id (`<kind>-N`). */
+  /** Stable job identity; process-local registries issue `<kind>-<short-uuid>`. */
   readonly id: JobId
   /**
    * The producer kind the job was registered with: a Host-registered
@@ -75,6 +74,13 @@ export interface JobView {
   readonly label: string
   /** Owning session; absent for an unowned job, which every caller can see. */
   readonly owner?: SessionId
+  /**
+   * Process-local notice policy copied from the spec; false suppresses and
+   * omission enables. External jobs use their provider outbox.
+   */
+  readonly notifyOnCompletion?: boolean
+  /** False leaves output and the final result for a read instead of carrying them in a completion notice. */
+  readonly inlineCompletionOutput?: boolean
   /** Producer-owned cap for complete model-facing notices and reads, in UTF-8 bytes. */
   readonly outputLimitBytes?: number
   /** Current lifecycle state. */

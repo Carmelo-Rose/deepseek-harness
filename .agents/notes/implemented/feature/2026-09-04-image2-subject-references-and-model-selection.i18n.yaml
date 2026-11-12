@@ -1,6 +1,34 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-04-image2-subject-references-and-model-selection.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-04-image2-subject-references-and-model-selection.md
-2026-09-04-image2-subject-references-and-model-selection.md: 2f2c2d1281b59dc67e0a20bfe710ffb30c1e61ce
-2026-09-04-image2-subject-references-and-model-selection.zh.md: e99fe2b7ac6ada67cd713022c52ce967c0fa3ec6
+/agent-note-image2-subject-references-and-model-selection:
+  en: f89a4c37c30bf43f
+  zh: e4e8ca68ed8de1c6
+/agent-note-image2-subject-references-and-model-selection/problem:
+  en: e0ca90b1d4606dbf
+  zh: a1507d72626fe2ca
+/agent-note-image2-subject-references-and-model-selection/decision:
+  en: ae08378df570c04b
+  zh: 34475723b3cb3817
+/agent-note-image2-subject-references-and-model-selection/decision/visible-models-one-quality-control:
+  en: b630fc0dfd608260
+  zh: 7f9593ad1113db13
+/agent-note-image2-subject-references-and-model-selection/decision/session-subject-references:
+  en: eb603f75257d2c12
+  zh: cd422fc41ffde638
+/agent-note-image2-subject-references-and-model-selection/decision/durable-and-wire-shape:
+  en: efed8b97f315a4f6
+  zh: 5dfae04b31f5aa48
+/agent-note-image2-subject-references-and-model-selection/alternatives-considered:
+  en: 148e26004452477e
+  zh: ad6d70274e1a9068
+/agent-note-image2-subject-references-and-model-selection/consequences:
+  en: 2ee94829db00bcdf
+  zh: 8046021a2be63678
+/agent-note-image2-subject-references-and-model-selection/testing:
+  en: 4b4f066a2dbeed29
+  zh: 22c599c9a002d04c
+/agent-note-image2-subject-references-and-model-selection/related:
+  en: b64bc6e74e97428b
+  zh: ba2a32c2227142be

@@ -1,6 +1,46 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/video-resolve-douyin/README.md
-README.md: 6e5c0f5f9c39204df8e06cb1a19516b4c1da7d70
-README.zh.md: 545935c2a9e51ccf97d8aa9349e85c4e0f99e540
+/:
+  en: b5c9951ab0a968ce
+  zh: 45c0efea9163fb03
+/deepseek-ai-dsh-video-resolve-douyin:
+  en: b7ac32584c3ec9be
+  zh: 170fb882f2eb2ac2
+/deepseek-ai-dsh-video-resolve-douyin/summary:
+  en: fed987327396c123
+  zh: cfec556d9e5afa36
+/deepseek-ai-dsh-video-resolve-douyin/table-of-contents:
+  en: 47cbbf9a39045fe3
+  zh: c3e88f0f100e96f8
+/deepseek-ai-dsh-video-resolve-douyin/provider:
+  en: c3ae6a2d34880ee2
+  zh: 7ce5dfa9a654867f
+/deepseek-ai-dsh-video-resolve-douyin/how-a-page-is-read:
+  en: 6cc5ab41d60aa58b
+  zh: f0852e92d7875d55
+/deepseek-ai-dsh-video-resolve-douyin/how-a-page-is-read/the-browser-path-primary:
+  en: db9d5189615faef2
+  zh: 6035e723c53a35b5
+/deepseek-ai-dsh-video-resolve-douyin/how-a-page-is-read/the-page-read-path-fallback:
+  en: 014c8ff2ea9fb10b
+  zh: 57dd7f3c954a2db4
+/deepseek-ai-dsh-video-resolve-douyin/how-a-page-is-read/shared-by-both-paths:
+  en: 4604bf6cb31f607a
+  zh: 144401da7f8729c6
+/deepseek-ai-dsh-video-resolve-douyin/config:
+  en: 17a87ff7ee8d438a
+  zh: c872f28cb223962e
+/deepseek-ai-dsh-video-resolve-douyin/model-experience:
+  en: f1bdbcc5b48d2445
+  zh: 949f7dcab303bd1a
+/deepseek-ai-dsh-video-resolve-douyin/model-experience/kv-cache-effect:
+  en: d4c12c4152004bbc
+  zh: 2c8023f39a065a34
+/deepseek-ai-dsh-video-resolve-douyin/known-limitations-and-deferred-work:
+  en: 48e152576be965c6
+  zh: 881191002b9e11cc
+/deepseek-ai-dsh-video-resolve-douyin/known-limitations-and-deferred-work/dev-note:
+  en: e0ff5b9dd6965866
+  zh: 9279b961ae3ebd8c

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-10-23-product-compliance-shared-taobao-browser.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-23-product-compliance-shared-taobao-browser.md
+/agent-note-product-inspection-shares-one-taobao-browser:
+  en: 94cad81cc1c94a8a
+  zh: 3a44da3e3fa3f15b
+/agent-note-product-inspection-shares-one-taobao-browser/problem:
+  en: c91501ce4074914c
+  zh: 0743a4cac3de04af
+/agent-note-product-inspection-shares-one-taobao-browser/decision:
+  en: c950b5de82bb8c70
+  zh: 5ea180cf71b8593c
+/agent-note-product-inspection-shares-one-taobao-browser/alternatives-considered:
+  en: e3f9ede99acdce1a
+  zh: 82f8f4f0500abee3
+/agent-note-product-inspection-shares-one-taobao-browser/consequences:
+  en: e64e26cca86ad2c9
+  zh: eeda7fe2e18d740b

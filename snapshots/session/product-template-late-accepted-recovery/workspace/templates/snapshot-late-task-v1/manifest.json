@@ -1,0 +1,13 @@
+{
+  "version": "snapshot-late-task-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "b070ea37a3a1e3985819764b166020fa8a3201051eddad408b62c59ab936542d",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "c88071dc22939878d0f55ade740f3f697c3f10038119661ca41d74615e4e7a11",
+      "kind": "template"
+    }
+  }
+}

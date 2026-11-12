@@ -8,6 +8,7 @@ import {
   WorkspaceArchivedSessionPinError,
   WorkspaceId,
   WorkspaceMoveInvalidError,
+  WorkspaceMoveTargetError,
   WorkspaceOrderInvalidError,
   WorkspaceUnknownSessionError,
 } from '@deepseek-ai/dsh-workspace'
@@ -22,11 +23,14 @@ import type {
   WorkspaceDeleteValue,
   WorkspaceInsertBeforeRequest,
   WorkspaceInsertSessionBeforeRequest,
+  WorkspaceMoveSessionRequest,
+  WorkspaceMoveSessionValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
   WorkspaceUnarchiveSessionRequest,
+  WorkspaceUngroupSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
   ManagedWorkspaceCreateRequest,
@@ -199,6 +203,56 @@ export class WorkspaceCommands {
   }
 
   /**
+   * File one known Session under a Workspace by hand. The Session's header and
+   * working directory stay as they are; only grouping changes, so the Session
+   * may be live. The reply carries every Workspace whose Session list changed
+   * so a client never shows the Session in two groups while pushes catch up.
+   * @param request - Target Workspace, Session, and optional anchor identities.
+   * @returns the target Workspace projection followed by each Workspace the Session left.
+   */
+  async moveSession(request: WorkspaceMoveSessionRequest): Promise<WorkspaceMoveSessionValue> {
+    const target = this.requireWorkspace(request.workspaceId)
+    const registry = this.ctx.workspaceRegistry
+    const sources = registry.list().filter(workspace =>
+      workspace.id !== target.id
+      && registry.accountedSessionIds(workspace.id)?.includes(request.sessionId) === true)
+    try {
+      await registry.moveSession(request.sessionId, target.id, request.beforeSessionId)
+    } catch (error) {
+      if (error instanceof WorkspaceUnknownSessionError) {
+        throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId }, { cause: error })
+      }
+      if (error instanceof WorkspaceMoveTargetError) throw workspaceNotFound(request.workspaceId)
+      if (!(error instanceof WorkspaceMoveInvalidError)) throw error
+      throw moveInvalid(request, error)
+    }
+    return { workspaces: [target, ...sources].map(workspaceView) }
+  }
+
+  /**
+   * File one known Session under no Workspace by hand. The Session's header and
+   * working directory stay as they are; only grouping changes, so the Session
+   * may be live. The reply carries every Workspace the Session left so a
+   * client never shows it in two places while pushes catch up.
+   * @param request - Session identity to ungroup.
+   * @returns each Workspace whose Session list lost the Session; empty when it was already ungrouped.
+   */
+  async ungroupSession(request: WorkspaceUngroupSessionRequest): Promise<WorkspaceMoveSessionValue> {
+    const registry = this.ctx.workspaceRegistry
+    const sources = registry.list().filter(workspace =>
+      registry.accountedSessionIds(workspace.id)?.includes(request.sessionId) === true)
+    try {
+      await registry.ungroupSession(request.sessionId)
+    } catch (error) {
+      if (error instanceof WorkspaceUnknownSessionError) {
+        throw new RemoteError('session/not-found', error.message, { sessionId: request.sessionId }, { cause: error })
+      }
+      throw error
+    }
+    return { workspaces: sources.map(workspaceView) }
+  }
+
+  /**
    * Move one accounted Session within a Workspace's manual order.
    * @param request - Workspace, Session, and optional anchor identities.
    * @returns the updated Workspace projection.
@@ -209,18 +263,7 @@ export class WorkspaceCommands {
       await workspace.insertSessionBefore(request.sessionId, request.beforeSessionId)
     } catch (error) {
       if (!(error instanceof WorkspaceMoveInvalidError)) throw error
-      throw new RemoteError(
-        'workspace/move-invalid',
-        error.message,
-        {
-          workspaceId: request.workspaceId,
-          sessionId: request.sessionId,
-          ...request.beforeSessionId === undefined
-            ? {}
-            : { beforeSessionId: request.beforeSessionId },
-        },
-        { cause: error },
-      )
+      throw moveInvalid(request, error)
     }
     return { workspace: workspaceView(workspace) }
   }
@@ -318,6 +361,31 @@ function workspaceNotFound(workspaceId: WorkspaceId): RemoteError<'workspace/not
     'workspace/not-found',
     `Workspace "${workspaceId}" not found`,
     { workspaceId },
+  )
+}
+
+/**
+ * Build the `workspace/move-invalid` failure for one rejected manual-order request,
+ * carrying exactly the identities that request named.
+ * @param request - Workspace, Session, and optional anchor identities.
+ * @param error - Registry rejection whose message is shown to the caller.
+ * @returns the Remote failure with the request identities as details.
+ */
+function moveInvalid(
+  request: WorkspaceMoveSessionRequest | WorkspaceInsertSessionBeforeRequest,
+  error: WorkspaceMoveInvalidError,
+): RemoteError<'workspace/move-invalid'> {
+  return new RemoteError(
+    'workspace/move-invalid',
+    error.message,
+    {
+      workspaceId: request.workspaceId,
+      sessionId: request.sessionId,
+      ...request.beforeSessionId === undefined
+        ? {}
+        : { beforeSessionId: request.beforeSessionId },
+    },
+    { cause: error },
   )
 }
 

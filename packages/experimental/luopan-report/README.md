@@ -11,7 +11,7 @@ The tenant-backend endpoint of the collector → gateway → backend luopan repo
 
 ## Summary
 
-Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-MM-DD>`). The first delivery of a day creates and names it; every delivery appends one `luopan/report-published` card with the frozen batch's coordinates and summary statistics — product rows stay in `compass.db`, joined through the batch's frozen event ids on demand. Republishing the same `batchId` returns the original coordinates without a second card, and the sequence survives restarts. The route answers only after the Session flushes and deliveries are serialized, so no two publishes can claim the same `reportId`.
+Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-MM-DD>`), titled `Main board · YYYY-MM-DD` or `Apparel · YYYY-MM-DD`. The first delivery of a day creates and names it; every delivery appends one `luopan/report-published` card with the frozen batch's coordinates and summary statistics — product rows stay in `compass.db`, joined through the batch's frozen event ids on demand. Republishing the same `batchId` returns the original coordinates without a second card, and the sequence survives restarts. The route answers only after the Session flushes and deliveries are serialized, so no two publishes can claim the same `reportId`.
 
 ## Table of Contents
 
@@ -39,7 +39,7 @@ The gateway already stripped this header from every browser-relayed request, so 
 ## Delivery Flow
 
 1. **Read the frozen batch.** `compass.db` is opened lazily and read-only through `node:sqlite`. A `batchId` the ledger does not know answers 404; a batch whose ledger lane differs from the envelope lane answers 400.
-2. **Resolve the daily Session.** The batch's `beijing_time` fixes the Beijing date, which fixes the Session id `luopan-<lane>-<YYYY-MM-DD>`; `sessionController.create` creates it on the day's first delivery and adopts or resumes it afterwards. The delivery's `workspace` (falling back to `defaultWorkspace`) is resolved against this tenant's registry by id first, then by path, and an unresolvable name answers 400 rather than publishing into the wrong place.
+2. **Resolve the daily Session.** The batch's `beijing_time` fixes the Beijing date and the Session id `luopan-<lane>-<YYYY-MM-DD>`; the first delivery creates it and later deliveries resume it. The delivery's `workspace` (falling back to `defaultWorkspace`) is resolved against this tenant's registry by id first, then by path; the Session is attached to that workspace, and a mismatched working directory rejects the delivery.
 3. **Publish idempotently.** The `luopanReports` projection — rebuilt from the event log on resume — maps every published `batchId` to its `reportId`. A repeat delivery returns the original coordinates with `duplicate: true`; a new batch appends `luopan/report-published` with `reportId = reports.length + 1`, and the day's first append also renames the Session to `罗盘<laneLabel> · <date>`.
 4. **Answer after durability.** `sessions.flush` is awaited before the reply, so the collector marks a batch published only when the card is on disk; otherwise it keeps the batch pending and republishes it unchanged.
 

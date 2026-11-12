@@ -10,7 +10,8 @@ const MIME: Readonly<Record<string, string>> = {
 const BOOT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
 
 /**
- * Read an application-owned static asset; the index waits for asynchronous Host injections.
+ * Read an application-owned static asset. The index waits for asynchronous Host
+ * injections and shows the preparing boot status until that host is ready.
  * @param request - Local application request.
  * @param root - Packaged Web dist directory.
  * @returns Static response, or a missing/invalid path response.
@@ -29,7 +30,9 @@ export async function serveWebDocument(request: Request, root: string): Promise<
     throw error
   }
   const content = pathname === '/' || pathname === '/index.html'
-    ? body.toString().replace('<head>', '<head>' + BOOT) : new Uint8Array(body)
+    ? body.toString().replace('<head>', '<head>' + BOOT)
+      .replaceAll('data-dsh-boot-phase="loading"', 'data-dsh-boot-phase="preparing"')
+    : new Uint8Array(body)
   return new Response(request.method === 'HEAD' ? null : content, {
     headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
   })
@@ -47,6 +50,26 @@ export async function authenticateWebHost(url: string): Promise<string> {
   if (response.status !== 303 || cookie === null) throw new Error('Desktop Host authentication failed')
   const end = cookie.indexOf(';')
   return end < 0 ? cookie : cookie.slice(0, end)
+}
+
+/** Cookie store operations used to remove legacy Host authentication cookies. */
+export interface HostCookieStore {
+  get(filter: { url: string }): Promise<readonly { readonly name: string }[]>
+  remove(url: string, name: string): Promise<void>
+}
+
+/**
+ * Remove every `dsh-auth-*` cookie that earlier releases left in a cookie store for the Host's hostname.
+ * Cookies ignore ports, so cookies from earlier random-port Hosts would otherwise travel with every
+ * request to that hostname until they expire.
+ * @param cookies - Electron session cookie store.
+ * @param url - Host URL; cookies for its hostname on every port are removed.
+ */
+export async function removeLegacyHostCookies(cookies: HostCookieStore, url: string): Promise<void> {
+  const origin = new URL(url).origin
+  for (const { name } of await cookies.get({ url: origin })) {
+    if (name.startsWith('dsh-auth-')) await cookies.remove(origin, name)
+  }
 }
 
 /**

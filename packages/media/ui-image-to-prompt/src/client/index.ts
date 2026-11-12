@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { ImageToPromptChip } from './ImageToPromptChip.tsx'
 import { IMAGE_TO_PROMPT_TOOL_ID } from './constants.ts'
-import { en, zh } from './locales.ts'
+import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 
 export type { ImageToPromptKey } from './locales.ts'
 
@@ -21,18 +21,43 @@ const NS = 'imageToPrompt'
 export const inject = ['slots', 'conversation', 'locale']
 
 /**
- * Register the reverse-prompt composer chip.
+ * Register the reverse-prompt composer chip; slot removal releases its remaining session focus.
  * @param ctx - browser client context.
  */
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-image-to-prompt: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'ui-image-to-prompt: dictionaries')
   const t = ctx.locale.bind(NS)
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left',
-    id: IMAGE_TO_PROMPT_TOOL_ID,
-    order: 50,
-    locale: NS,
-    label: () => t('chip.label'),
-    inject: (sessionId: SessionId) => ctx.conversation.composerToolChip(sessionId),
-  }, ImageToPromptChip))
+  ctx.slots.inject('conversation.input.left', () => {
+    const sessions = new Set<SessionId>()
+    const focus = ctx.conversation.toolFocus
+    const unregister = ctx.slots.register({
+      name: 'conversation.input.left',
+      id: IMAGE_TO_PROMPT_TOOL_ID,
+      /* jscpd:ignore-start -- Image and video reverse-prompt chips mirror one composer binding. */
+      order: 50,
+      locale: NS,
+      label: () => t('chip.label'),
+      inject: (sessionId: SessionId) => ({
+        ...ctx.conversation.composerToolChip(sessionId),
+        setFocus: (id: string | null) => {
+          sessions.add(sessionId)
+          focus.set(sessionId, id,
+            id === IMAGE_TO_PROMPT_TOOL_ID ? { promptToolFeature: 'image_to_prompt' } : undefined)
+        },
+      }),
+      /* jscpd:ignore-end */
+    }, ImageToPromptChip)
+    return () => {
+      try {
+        unregister()
+      } finally {
+        for (const sessionId of sessions) {
+          if (focus.storeFor(sessionId).getSnapshot() === IMAGE_TO_PROMPT_TOOL_ID) focus.set(sessionId, null)
+        }
+        sessions.clear()
+      }
+    }
+  })
 }

@@ -50,7 +50,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 ### Declaring a key
 
-A consumer owns its own vocabulary and registers it at mount. The registration is an effect, so it retracts with its fiber.
+A consumer owns its own vocabulary and registers it at mount. The registration is an effect, so it retracts with its fiber. Multiple consumers may register the same key with the same ordered vocabulary; each disposer releases only its own registration, and the last release removes the declaration. A different vocabulary rejects with `EntitlementDeclarationConflict` while the existing declaration stays available.
 
 ```ts ignore-check
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
@@ -68,7 +68,7 @@ Inject optionally, through `ctx.inject` or `ctx.get`, so a composition without t
 
 ### Daily limits
 
-A limit counts units of one value per local day. `check` admits a whole request against the remaining balance; `consume` spends units at the point they become real.
+A limit counts units of one value per local day. `check` admits a whole request against the remaining balance; `consume` spends units at the point they become real. Recoverable consumers use `consumeOnce(entitlementOperationId(outputId), charges, count)` with the same stable output identity on every attempt. It atomically stores usage and that identity, returning `true` for the first commit and `false` for an identical replay, including after restart or midnight. Reusing an identity with different charges or count rejects with `EntitlementOperationConflict`. Admission remains a check rather than a quota reservation.
 
 ```yaml
 config:
@@ -102,7 +102,9 @@ The permitted set reaches clients so menus can hide what they may not offer, but
 
 ### The usage domain
 
-`entitlement_usage` (v1) holds one row per metered value keyed by `<key>:<value>`, each carrying a day and a count. A row whose day is not the current local day reads as zero, so the daily reset is a read-time comparison rather than a scheduled job, and the row count is bounded by the number of metered values rather than by uptime. Tenant isolation comes from the backend root, not from anything recorded in the row: the default `json` backend roots at `dshHomePath('storages')`, and the gateway gives each tenant its own DSH_HOME, so counts neither leak between tenants nor reset when a tenant switches workspace.
+`entitlement_metering` stores daily usage and committed operation identities in one global value. All `consume` and `consumeOnce` calls serialize the read and durable atomic replacement, so concurrent increments cannot overwrite each other and a failed write commits neither usage nor deduplication. Disposal stops new writes and drains accepted writes before closing the domain. A row whose day is not the current local day reads as zero; operation identities remain valid across days. Tenant isolation comes from the backend root: the gateway gives each tenant its own DSH_HOME, so counts neither leak between tenants nor reset on workspace changes.
+
+On its first open, the successor imports `entitlement_usage` v1 once through the domain API and records completion atomically. The legacy declaration and stored document remain unchanged. Later opens use the successor, and older software cannot read its current balance or operation ledger.
 
 ### The wire view
 
@@ -142,6 +144,7 @@ These limits define the entitlement surface this package provides. They are curr
 - **Narrowing only, never widening** — a composition cannot add a value its consumer does not declare, so `allow` can shrink an offer and never extend it.
 - **Daily granularity only** — the meter's period is one local calendar day; hourly, weekly, and rolling windows have no configuration and no row format.
 - **No balance surface** — remaining units are readable in-process through `remainingOf` but reach no client, so a UI cannot show a user how much of a limit is left before the limit refuses.
+- **Operation retention** — idempotent-operation records have no expiry; the ledger grows with committed output identities to preserve deduplication after delayed recovery.
 - **An undeclared configured key is a build-time error, not a load-time one** — the runtime cannot tell "not mounted yet" from "never declared", so `verify-entitlement-keys` owns that check and a composition assembled outside the repository does not get it.
 
 <a id="dev-note"></a>

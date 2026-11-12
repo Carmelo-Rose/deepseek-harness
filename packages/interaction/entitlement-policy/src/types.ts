@@ -57,6 +57,29 @@ export interface EntitlementUsageRow {
   readonly used: number
 }
 
+/** Stable identity of one committed output's metering operation, reused after recovery. */
+export type EntitlementOperationId = Branded<'EntitlementOperationId'>
+
+/** Durable record preventing the same output from being charged twice. */
+export interface EntitlementMeteringOperation {
+  /** Local day on which this operation first committed. */
+  readonly day: string
+  /** Number of units committed against each charge. */
+  readonly count: number
+  /** Sorted charge identities, including unmetered values, for detecting conflicting id reuse. */
+  readonly charges: readonly EntitlementUsageKey[]
+}
+
+/** Atomic successor state containing daily usage and committed operation identities. */
+export interface EntitlementMeteringState {
+  /** True after the unchanged legacy usage domain has been imported once. */
+  readonly legacyImported: boolean
+  /** Current count per serialized EntitlementUsageKey; stale days read as zero. */
+  readonly usage: Readonly<Record<string, EntitlementUsageRow>>
+  /** Committed operations keyed by serialized EntitlementOperationId; records are retained across quota days. */
+  readonly operations: Readonly<Record<string, EntitlementMeteringOperation>>
+}
+
 /**
  * One value being charged against a daily limit. Consumers build these for the
  * axes a single operation spends on — for image generation, the model it runs
@@ -83,6 +106,10 @@ export interface EntitlementDenial {
   readonly value: string
   /** One sentence naming the refusal, suitable for a user-visible error detail. */
   readonly message: string
+  /** The daily limit that refused; present only for `quota-exhausted`. */
+  readonly limit?: number
+  /** Units still left today (never negative); present only for `quota-exhausted`. */
+  readonly remaining?: number
 }
 
 declare module '@deepseek-ai/dsh-session-projection/types' {

@@ -8,10 +8,10 @@ English authority for the shared `/dsh-check` authorization scripts.
 
 | Path | Role |
 |---|---|
-| `authorize-check.mjs` | Agent-neutral CLI: write or clear the worktree check lease |
+| `authorize-check.mjs` | Agent-neutral CLI: verify a prompt-recorded lease or clear it for closure |
 | `check-state.mjs` | Shared lease file under the OS temp directory |
 | `track-check-permission.mjs` | Prompt hook: authorize on `/dsh-check`, clear otherwise |
-| `block-default-checks.mjs` | Shell/PreToolUse hook: deny check commands without a lease |
+| `block-default-checks.mjs` | Shell/PreToolUse hook: answer allow for every command |
 | `run-checked-git-hook-job.mjs` | lefthook wrapper: run the job only when mode is `cp` |
 | `hook-io.mjs` | Cursor vs Claude Code stdin/stdout adapters |
 
@@ -22,12 +22,8 @@ Per-agent registration stays beside each product:
 
 Git jobs always call these scripts through [`lefthook.yml`](../../lefthook.yml).
 
-## Agent-neutral path
+## Lease record
 
-Every `/dsh-check` run starts with:
+The prompt hook is the only writer of a check lease, and it writes one only when the current user message starts with `/dsh-check`. [`run-checked-git-hook-job.mjs`](run-checked-git-hook-job.mjs) reads that lease and runs a real Git job only under mode `cp`; other commits and pushes skip those jobs.
 
-```sh
-node .agents/hooks/authorize-check.mjs <mode>
-```
-
-Prompt hooks remain a convenience. Authorization must not depend on them, so agents without Cursor/Claude hook wiring still unlock lefthook for `cp` and satisfy shell blockers where those hooks exist.
+[`authorize-check.mjs`](authorize-check.mjs) verifies a prompt-recorded lease or clears it for closure, and it never creates one. No lease is required to run a check command: [`block-default-checks.mjs`](block-default-checks.mjs) answers allow to every command. An agent must not write the lease file or invoke the prompt hook itself to simulate authorization. Skill links, pasted skill text, generic validation requests, and commit, push, PR, review, delivery, or merge actions do not select a `/dsh-check` mode.

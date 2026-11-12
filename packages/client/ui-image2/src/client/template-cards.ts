@@ -102,6 +102,21 @@ export function image2TemplateCards(input: {
 }
 
 /**
+ * Put one just-saved template at the front of a stored arrangement.
+ * Ids the arrangement already names keep their relative order. An id that
+ * was already named moves to the front instead of being repeated. The display
+ * order renders arranged ids before everything they omit, so this places the
+ * new card ahead of this build's templates without reshuffling the rest.
+ * @param order - the arrangement the Host last stored.
+ * @param id - the template that was just saved.
+ * @returns the arrangement to store. The same array when `id` is already first.
+ */
+export function placeImage2TemplateFirst(order: readonly string[], id: string): readonly string[] {
+  if (order[0] === id) return order
+  return Object.freeze([id, ...order.filter(existing => existing !== id)])
+}
+
+/**
  * Look up one card by id.
  * @param cards - the track's cards.
  * @param id - the card id to resolve.

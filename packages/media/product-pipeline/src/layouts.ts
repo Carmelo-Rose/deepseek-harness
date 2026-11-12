@@ -8,6 +8,9 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { cropToProduct } from './classify.ts'
+import { assertFixedPixels, assertImageAreas } from './fixed-pixels.ts'
+import type { ImageArea } from './fixed-pixels.ts'
+import { PRODUCT_FONT_STACK, renderProductSvg } from './product-font.ts'
 import type { MeasuredSource } from './classify.ts'
 import type { TemplateBrandMark } from './template.ts'
 
@@ -18,9 +21,6 @@ import type { TemplateBrandMark } from './template.ts'
  * macro crops as a hero plus a grid.  Both are rebuilt from the shoot rather
  * than generated, so they cost nothing and always show the real article.
  */
-
-/** Stack that resolves to an installed CJK face on both Windows and Linux hosts. */
-const FONT_STACK = "'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Source Han Sans SC','WenQuanYi Micro Hei',sans-serif"
 
 const MARGIN = 34
 
@@ -51,6 +51,15 @@ export type HeroCaption = { headline: string; english: string; sub: string }
 
 type Rect = { left: number; top: number; width: number; height: number }
 
+/** Original page artwork and the only region available to the colourway grid. */
+export interface TiledPageLayout {
+  readonly artwork: Buffer
+  readonly area: ImageArea
+  readonly gapX: number
+  readonly gapY: number
+  readonly outputFormat?: 'jpeg' | 'png'
+}
+
 function escapeXml(value: string): string {
   const entities: Record<string, string> = {
     '<': '&lt;',
@@ -66,13 +75,13 @@ function escapeXml(value: string): string {
  * Title band shared by both pages: a large Chinese title followed by a lighter
  * Latin subtitle on the same baseline, as used by the hand-built reference set.
  */
-function titleSvg(width: number, title: PageTitle): Buffer {
+async function titleSvg(width: number, title: PageTitle): Promise<Buffer> {
   const chinese = escapeXml(title.chinese)
   const english = escapeXml(title.english)
   const { baseline, fontSize, subFontSize, bandHeight } = PAGE.title
-  return Buffer.from(
+  return renderProductSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${bandHeight}">` +
-      `<text x="${MARGIN}" y="${baseline}" font-family="${FONT_STACK}" font-size="${fontSize}" fill="#1a1a1a">${chinese}` +
+      `<text x="${MARGIN}" y="${baseline}" font-family="${PRODUCT_FONT_STACK}" font-weight="400" font-size="${fontSize}" fill="#1a1a1a">${chinese}` +
         `<tspan font-size="${subFontSize}" fill="#8a8a8a" dx="10">/ ${english}</tspan>` +
       '</text>' +
     '</svg>',
@@ -220,11 +229,12 @@ async function placeZoomed(
  * Slot 10 — one representative shot per colourway on the studio sweep, so a
  * shopper can compare the range at a glance.
  * @param representatives - one shot per colourway.
- * @param output - JPEG path.
+ * @param output - destination image path.
  * @param width - canvas width.
  * @param height - canvas height.
  * @param title - page title band.
  * @param shadowFreeForegrounds - optional SKU silhouettes aligned with representatives.
+ * @param layout - original artwork and authored grid region; omission retains the studio layout.
  */
 export async function renderTiledDisplay(
   representatives: readonly MeasuredSource[],
@@ -233,17 +243,30 @@ export async function renderTiledDisplay(
   height: number,
   title: PageTitle,
   shadowFreeForegrounds?: readonly Buffer[],
+  layout?: TiledPageLayout,
 ): Promise<void> {
   if (!representatives.length) throw new Error('product-pipeline: tiled display has no product images')
   if (shadowFreeForegrounds && shadowFreeForegrounds.length !== representatives.length) {
     throw new Error('product-pipeline: tiled foreground count does not match colourway count')
   }
-  const { top, bottom, left, right, gapX, gapY } = PAGE.tiled
-  const area: Rect = {
+  const { top, bottom, left, right } = PAGE.tiled
+  const gapX = layout?.gapX ?? PAGE.tiled.gapX
+  const gapY = layout?.gapY ?? PAGE.tiled.gapY
+  const area: Rect = layout?.area ?? {
     left,
     top,
     width: Math.min(right, width) - left,
     height: Math.min(bottom, height) - top,
+  }
+  if (layout !== undefined) {
+    assertImageAreas([area], width, height, 'tiled')
+    if (![gapX, gapY].every(value => Number.isInteger(value) && value >= 0)) {
+      throw new Error('product-pipeline: tiled gaps must be nonnegative integers')
+    }
+    const meta = await sharp(layout.artwork).metadata()
+    if (meta.width !== width || meta.height !== height) {
+      throw new Error('product-pipeline: tiled artwork size differs from page')
+    }
   }
   // Crop first, then let the crops' own shape pick the grid. A cap lineup is
   // wide, and a grid laid out for upright product would letterbox every tile.
@@ -267,21 +290,26 @@ export async function renderTiledDisplay(
     return shape.width && shape.height ? shape.width / shape.height : DEFAULT_TILE_ASPECT
   }))
   const rects = tileRects(crops.length, area, gapX, gapY, median(shapes))
+  if (rects.length !== crops.length) throw new Error('product-pipeline: tiled layout cannot fit every colourway')
   const layers = await Promise.all(crops.map(async (crop, index) => {
     const rect = rects[index]
     if (rect === undefined) throw new Error('product-pipeline: tiled layout missing cell')
     return {
       input: await sharp(crop)
-        .resize(rect.width, rect.height, { fit: 'contain', background: '#ffffff' })
+        .resize(rect.width, rect.height, { fit: 'contain', background: layout === undefined ? '#ffffff' : '#00000000' })
+        .png()
         .toBuffer(),
       left: rect.left,
       top: rect.top,
     }
   }))
-  const tiled = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
-    .composite([{ input: titleSvg(width, title), left: 0, top: 0 }, ...layers])
-    .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
-    .toBuffer()
+  const image = layout === undefined
+    ? sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
+      .composite([{ input: await titleSvg(width, title), left: 0, top: 0 }, ...layers])
+    : sharp(layout.artwork).composite(layers)
+  const tiled = layout?.outputFormat === 'png'
+    ? await image.png().toBuffer() : await image.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
+  if (layout?.outputFormat === 'png') await assertFixedPixels(layout.artwork, tiled, [area], 'tiled')
   await writeFileAtomic(output, tiled, { mode: 0o644 })
 }
 
@@ -314,9 +342,9 @@ export async function applyBrandMark(file: string, mark: TemplateBrandMark, asse
   const overlay = mark.asset
     ? await sharp(await readFile(path.join(assetRoot, mark.asset)))
       .resize({ width: assetWidth }).png().toBuffer()
-    : Buffer.from(
+    : await renderProductSvg(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${mark.fontSize * 2}">` +
-          `<text x="${MARGIN}" y="${Math.round(mark.fontSize * 1.3)}" font-family="Georgia,'Times New Roman',serif" ` +
+          `<text x="${MARGIN}" y="${Math.round(mark.fontSize * 1.3)}" font-family="${PRODUCT_FONT_STACK}" font-weight="400" ` +
           `font-size="${mark.fontSize}" letter-spacing="1.5" fill="${mark.color}">${escapeXml(mark.text ?? '')}</text>` +
         '</svg>',
     )
@@ -362,10 +390,10 @@ async function scrimStrength(crop: Buffer, rect: Rect): Promise<number> {
  * actually is rather than always applied: over dark cloth a fixed scrim is a
  * grey wash across the top of the page that the reference set does not have.
  */
-function heroCaptionSvg(rect: Rect, caption: HeroCaption, scrim: number): Buffer {
+async function heroCaptionSvg(rect: Rect, caption: HeroCaption, scrim: number): Promise<Buffer> {
   const padding = 34
   const inner = rect.width - padding * 2
-  return Buffer.from(
+  return renderProductSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${rect.width}" height="${rect.height}">` +
       '<defs><linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">' +
         `<stop offset="0%" stop-color="#000000" stop-opacity="${(0.62 * scrim).toFixed(3)}"/>` +
@@ -373,10 +401,10 @@ function heroCaptionSvg(rect: Rect, caption: HeroCaption, scrim: number): Buffer
         '<stop offset="100%" stop-color="#000000" stop-opacity="0"/>' +
       '</linearGradient></defs>' +
       `<rect x="0" y="0" width="${rect.width}" height="${HERO_SCRIM_HEIGHT}" fill="url(#scrim)"/>` +
-      `<text x="${padding}" y="76" font-family="${FONT_STACK}" font-size="36" font-weight="bold" fill="#ffffff">${escapeXml(caption.headline)}</text>` +
-      `<text x="${padding + inner}" y="76" text-anchor="end" font-family="${FONT_STACK}" font-size="25" fill="#ffffff">${escapeXml(caption.english)}</text>` +
+      `<text x="${padding}" y="76" font-family="${PRODUCT_FONT_STACK}" font-size="36" font-weight="bold" fill="#ffffff">${escapeXml(caption.headline)}</text>` +
+      `<text x="${padding + inner}" y="76" text-anchor="end" font-family="${PRODUCT_FONT_STACK}" font-weight="400" font-size="25" fill="#ffffff">${escapeXml(caption.english)}</text>` +
       `<rect x="${padding}" y="92" width="${inner}" height="1.5" fill="#ffffff" opacity="0.85"/>` +
-      `<text x="${padding}" y="126" font-family="${FONT_STACK}" font-size="19" fill="#ffffff" opacity="0.92">${escapeXml(caption.sub)}</text>` +
+      `<text x="${padding}" y="126" font-family="${PRODUCT_FONT_STACK}" font-weight="400" font-size="19" fill="#ffffff" opacity="0.92">${escapeXml(caption.sub)}</text>` +
     '</svg>',
   )
 }
@@ -432,9 +460,9 @@ export async function renderDetailPresentation(
   const scrim = await scrimStrength(heroLayer.input, heroRect)
   const presentation = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } })
     .composite([
-      { input: titleSvg(width, title), left: 0, top: 0 },
+      { input: await titleSvg(width, title), left: 0, top: 0 },
       heroLayer,
-      { input: heroCaptionSvg(heroRect, caption, scrim), left: heroRect.left, top: heroRect.top },
+      { input: await heroCaptionSvg(heroRect, caption, scrim), left: heroRect.left, top: heroRect.top },
       ...layers,
     ])
     .jpeg({ quality: 95, chromaSubsampling: '4:4:4' })

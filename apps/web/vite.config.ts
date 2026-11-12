@@ -6,25 +6,38 @@ import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { clientBuildEnvironmentDefines } from '../../scripts/client-build-environment.ts'
 import { productWebBundleIsolation } from './product-isolation.ts'
+import { transformClientTitle } from './document-title.ts'
+import { previewBootDocument } from './preview-boot-phase.ts'
+import { katexWoff2Fonts } from './katex-fonts.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const STANDALONE_ERROR = 'apps/web is not a standalone application: bare Vite cannot inject window.__DSH_BOOT__. '
   + 'From a repository checkout, run `pnpm dsh web`; an installed package uses `dsh web`. '
   + 'For client-plugin HMR, run `pnpm run dev:web`, which starts `dsh web` and the rebuild watchers together.'
-const DEFAULT_CLIENT_TITLE = 'Baoluo Harness'
-
-/** Escape build-time text before placing it in the HTML title element. */
-function escapeHtmlText(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
+/** Default browser tab title when `DSH_CLIENT_TITLE` is unset. */
+const DEFAULT_CLIENT_TITLE = '工作台'
 
 /** Project the public build title into the initial HTML document. */
 function clientDocumentTitle(): Plugin {
-  const title = escapeHtmlText(process.env.DSH_CLIENT_TITLE ?? DEFAULT_CLIENT_TITLE)
+  const title = process.env.DSH_CLIENT_TITLE ?? DEFAULT_CLIENT_TITLE
   return {
     name: 'dsh-client-document-title',
     transformIndexHtml(html) {
-      return html.replace('<title>Baoluo Harness</title>', `<title>${title}</title>`)
+      return transformClientTitle(html, title, DEFAULT_CLIENT_TITLE)
+    },
+  }
+}
+
+/** Keep the redistribution license beside the bundled brand font. */
+function brandFontLicense(): Plugin {
+  return {
+    name: 'dsh-brand-font-license',
+    async generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'assets/fonts/Montserrat-OFL.txt',
+        source: await readFile(src('../../packages/client/ui-theme/src/styles/Montserrat-OFL.txt')),
+      })
     },
   }
 }
@@ -41,10 +54,8 @@ function rejectStandaloneServe(): Plugin {
 
 /**
  * Emit preview.html beside index.html: the built index page with one module
- * script — the worker bootstrap entry — spliced ahead of its entry tag. Both
- * pages share every chunk; the extra tag is the only difference, so the
- * static worker deployment ships the served page verbatim plus its
- * bootstrap.
+ * script — the worker bootstrap entry — spliced ahead of its entry tag, and
+ * the inline boot marker set to preparing. Both pages share every chunk.
  */
 function emitPreviewPage(): Plugin {
   let bootstrapFile: string | undefined
@@ -71,7 +82,7 @@ function emitPreviewPage(): Plugin {
     writeBundle() { written = true },
     async closeBundle() {
       if (!write || !written || bootstrapFile === undefined) return
-      const page = await readFile(resolve(outputDirectory, 'index.html'), 'utf8')
+      const page = previewBootDocument(await readFile(resolve(outputDirectory, 'index.html'), 'utf8'))
       const anchor = page.indexOf('<script type="module"')
       if (anchor === -1) throw new Error('vite: built index.html lost its module entry tag')
       const tag = `<script type="module" crossorigin src="./${bootstrapFile}"></script>`
@@ -135,7 +146,7 @@ const BOOT_GRAMMAR_FILES: readonly string[] = [
   'dist/json.mjs',
 ]
 
-/** Font asset extensions routed to assets/fonts/ (KaTeX's woff2/woff/ttf faces). */
+/** Font asset extensions routed to assets/fonts/. */
 const FONT_EXTENSIONS: readonly string[] = ['.woff2', '.woff', '.ttf']
 
 /**
@@ -156,7 +167,7 @@ export default defineConfig({
   // directory, and the served index resolves identically from the site root.
   base: './',
   plugins: [
-    rejectStandaloneServe(), clientDocumentTitle(), react(), emitPreviewPage(),
+    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), react(), emitPreviewPage(),
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
@@ -227,8 +238,11 @@ export default defineConfig({
     // through its own package.json exports from the importer's directory, and
     // CSS still rides Vite's pipeline because the client build preset emits it
     // beside the bundle. Plugin packages never enter this graph; they arrive as
-    // runtime bundles through the client module system. The remaining alias
-    // browserizes the vendored Cordis Loader's only Node import.
+    // runtime bundles through the client module system. The node:module alias
+    // supports Loader initialization; its filesystem resolver's other Node
+    // imports must stay default imports for Vite's browser-external stubs.
+    // Browser boot supplies loader.internal before importing plugin entries,
+    // so the filesystem resolver is never invoked in the browser.
     alias: [
       { find: /^node:module$/, replacement: src('./src/node-module-stub.ts') },
     ],

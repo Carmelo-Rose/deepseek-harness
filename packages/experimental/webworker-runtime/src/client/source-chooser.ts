@@ -20,7 +20,7 @@ const CHOOSER_STYLE = `
   [data-preview-source-chooser] {
     position: fixed;
     inset: 0;
-    z-index: 1200;
+    z-index: 2147483001;
     display: grid;
     place-items: center;
     overflow: auto;

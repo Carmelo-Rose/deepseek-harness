@@ -29,7 +29,7 @@ kind: "package-reference"
 
 | 工具 | 参数 | 行为 |
 |---|---|---|
-| `generate_image` | `prompt`（必填）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6/8`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 发起一次内核请求并返回各槽位结果：已落盘图片（`attachmentId`、`mediaType`、`width`、`height`）加上失败槽位及其最后错误。省略 `referenceImageUrls` 时，读取最近最多 6 张用户会话附图（保留最新）经 `ctx.attachments` 转为 data URL 发送。 |
+| `generate_image` | `prompt`（必填）、`model`（可选 `nano-banana-2.1`，省略使用内核配置的默认模型）、`imageSize`（可选 `2K` / `4K` 高清，省略使用厂商默认分辨率）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6/8`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 发起一次内核请求并返回各槽位结果：已落盘图片（`attachmentId`、`mediaType`、`width`、`height`）加上失败槽位及其最后错误。省略 `referenceImageUrls` 时，读取最近最多 6 张用户会话附图（保留最新）经 `ctx.attachments` 转为 data URL 发送。 |
 
 -----
 
@@ -38,6 +38,7 @@ kind: "package-reference"
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
+| `toolFeature` | 省略 | 仅在请求携带匹配功能标记的 Agent Turn 中启用宿主注册；省略时按普通工具注册。 |
 | `timeoutMs` | `180000` | 协作式工具调用预算（毫秒），按并行槽位加重试设定；挂到 `ToolDefinition.timeoutMs`。 |
 
 ```yaml
@@ -60,7 +61,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-模型看到生成的 [`generate_image` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-generate-image)。
+模型看到生成的 [`generate_image` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-generate-image)。 配置 `toolFeature` 后，仅请求选中的 Agent Turn 可见此 schema；普通输入、Turn 结束和卸载会撤销访问。参见[功能工具注册](../../core/tools/README.zh.md)。
 
 #### Token 影响
 

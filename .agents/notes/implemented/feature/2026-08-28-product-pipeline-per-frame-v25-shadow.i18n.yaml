@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-28-product-pipeline-per-frame-v25-shadow.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-28-product-pipeline-per-frame-v25-shadow.md
-2026-08-28-product-pipeline-per-frame-v25-shadow.md: 7c0efc3280b9d4e292cf7b29340f06f345ec9d58
-2026-08-28-product-pipeline-per-frame-v25-shadow.zh.md: a709e5350dd9042c25c658e97a6e040bd559a3f9
+/agent-note-product-pipeline-per-frame-v2-5-shadow-angle-resolution:
+  en: 9dc8dbdd17e1ff34
+  zh: e1f3a629c95a4ff9
+/agent-note-product-pipeline-per-frame-v2-5-shadow-angle-resolution/problem:
+  en: 919cddee516d920c
+  zh: 9713e2f87727da31
+/agent-note-product-pipeline-per-frame-v2-5-shadow-angle-resolution/decision:
+  en: 5837e1899d5698d8
+  zh: 9c080111b6aceeef
+/agent-note-product-pipeline-per-frame-v2-5-shadow-angle-resolution/alternatives-considered:
+  en: 78ed61097dd4c7f5
+  zh: 7f366c51d0905ecc
+/agent-note-product-pipeline-per-frame-v2-5-shadow-angle-resolution/consequences:
+  en: 1d46305d5a834834
+  zh: 3171b80520ae1976

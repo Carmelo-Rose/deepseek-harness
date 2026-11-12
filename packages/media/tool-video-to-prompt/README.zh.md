@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-面向模型的 `video_to_prompt` 工具：通过在 OpenAI 兼容的 omni `chat/completions` 端点上发送 `video_url` 内容块，把视频反推为中英双语三段式分析——逐镜头拉片表、画面与音频风格总结，以及一段可直接粘进 Sora、可灵、即梦的可复用提示词。它是一个独立的单一职责工具插件（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，形态与 [`dsh-tool-image-to-prompt`](../tool-image-to-prompt/README.zh.md) 一致。
+使用 `video_to_prompt` 可将视频转为中英双语逐镜头拉片、画面与音频风格总结，以及可复用的视频生成提示词。部署未指定管理策略时，本工具与帽子参考工作流共用 `videoPromptAnalysis` 配置；管理策略可单独切换视频反推，帽子参考工作流沿用原配置。
 
 ## 概述
 
@@ -18,6 +18,7 @@ kind: "package-reference"
 
 - [工具](#tool)
 - [配置](#config)
+- [共享分析](#shared-analysis)
 - [模型体验](#model-experience)
 - [已知限制与待办事项](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -50,6 +51,7 @@ base64 会把负载放大约 `1.37×`（写成模块常量 `BASE64_OVERHEAD_RATI
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
+| `toolFeature` | 省略 | 仅在请求携带匹配功能标记的 Agent Turn 中启用宿主注册；省略时按普通工具注册。 |
 | `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI 兼容的 omni 端点基础 URL；会自动追加 `/chat/completions`。 |
 | `apiKey` | 省略 | 字面量视频反推 API key。非空值优先于 `apiKeyEnv`；否则工具读取 `$apiKeyEnv`，为空时在厂商请求之前失败。 |
 | `apiKeyEnv` | `VIDEO_VISION_API_KEY` | 存放视频反推 API key 的环境变量名。 |
@@ -68,7 +70,12 @@ base64 会把负载放大约 `1.37×`（写成模块常量 `BASE64_OVERHEAD_RATI
     apiKeyEnv: DASHSCOPE_API_KEY
 ```
 
-把 `baseUrl` 与 `model` 指向另一个 OpenAI 兼容网关只需改一行，但该端点必须接受 `video_url` 内容块，且模型必须听得到音轨，音频相关的段落才会有真实内容。
+把 `baseUrl` 与 `model` 指向另一个 OpenAI 兼容网关只需改一行，但该端点必须接受 `video_url` 内容块，理解音轨的模型才能分析音频相关段落；仅理解画面的模型须设置 `supportsAudio: false`。
+
+<a id="shared-analysis"></a>
+### 共享分析
+
+`videoPromptAnalysis` 同时服务此工具和[帽子参考工作流](../tool-generate-video/README.zh.md#hat-reference-template)，使用相同部署端点、密钥、模型与超时。`supportsAudio` 默认 true，仅理解画面的模型须设置 false，使普通反推把音频段落标为未分析。Web 配置默认使用 `DASHSCOPE_API_KEY`；要选择其他密钥环境变量，可在 profile 补丁中设置 `apiKeyEnv`。`VIDEO_VISION_BASE_URL`、`VIDEO_VISION_MODEL` 和 `VIDEO_VISION_SUPPORTS_AUDIO=false` 可覆盖端点、模型与音频能力；未覆盖时保留 DashScope 默认配置。帽子分析同时读取原视频片段和产品图，返回经校验的动作与产品计划；音频从原文件回贴，不依靠推断。计划会在提交生图或生视频之前，按 `maxInlineBase64Bytes` 校验内嵌分析片段。
 
 -----
 
@@ -79,7 +86,7 @@ base64 会把负载放大约 `1.37×`（写成模块常量 `BASE64_OVERHEAD_RATI
 
 #### 模型看到什么
 
-模型看到生成的 [`video_to_prompt` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-video-to-prompt)。
+模型看到生成的 [`video_to_prompt` schema](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-video-to-prompt)。 配置 `toolFeature` 后，仅请求选中的 Agent Turn 可见此 schema；普通输入、Turn 结束和卸载会撤销访问。参见[功能工具注册](../../core/tools/README.zh.md)。
 
 #### Token 影响
 
@@ -93,7 +100,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 
 #### 模型看到什么
 
-调用成功时，返回完整的中英双语分析纯文本（`render` 投影），与厂商产出完全一致，随后轮次继续：Web 卡片已经呈现结构化拉片，因此描述要求会话模型只回复一句话（镜头数、一句风格概括），不要复述拉片表、总结或提示词。此前的 `exec.concludeTurn()` 直接结束轮次（[结束轮次](../../../.agents/notes/archived/bug-fix/2026-09-18-video-to-prompt-conclude-turn.md)），会让这一轮完全没有回复，已移除。失败时，描述要求它转述错误并停下，而不是转头用 `web_fetch` 或 shell 自己去抓页面。持久化的 `tool/result.meta` 只承载结构化投影（`shots`、`storyboard`、`summary`、`reusablePrompt`）与紧凑的来源标签——绝不承载内嵌本地文件时用的兆字节级 `data:` URL，那会让工具卡片卡在 WebSocket mux 后面一直转圈。缺少 API key、来源参数不是恰好一个、容器不受支持、负载超过内嵌上限、缺少文件系统服务、厂商非 2xx、响应体不可解析或非法 JSON、补全为空，都会返回 `Error: <message>`，registry 将该次调用标记为 `isError`，会话模型仍可继续。中断（abort）原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，因此发生重定向的厂商端点会直接失败，而不是静默跟随。
+调用成功时，返回完整的中英双语分析纯文本（`render` 投影），与厂商产出完全一致，并直接结束当前轮次，不再请求会话模型。Web 卡片直接展示拉片表、总结与复制按钮。失败时，描述要求它转述错误并停下，而不是转头用 `web_fetch` 或 shell 自己去抓页面。持久化的 `tool/result.meta` 只承载结构化投影（`shots`、`storyboard`、`summary`、`reusablePrompt`）与紧凑的来源标签——绝不承载内嵌本地文件时用的兆字节级 `data:` URL，那会让工具卡片卡在 WebSocket mux 后面一直转圈。缺少 API key、来源参数不是恰好一个、容器不受支持、负载超过内嵌上限、缺少文件系统服务、厂商非 2xx、响应体不可解析或非法 JSON、补全为空，都会返回 `Error: <message>`，registry 将该次调用标记为 `isError`，会话模型仍可继续。中断（abort）原样抛出，因此取消不会被改写成厂商故障。请求设置 `redirect: 'error'`，因此发生重定向的厂商端点会直接失败，而不是静默跟随。
 
 #### Token 影响
 
@@ -121,9 +128,7 @@ schema 不变时前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 <details>
 <summary>面向维护者的工作上下文——点击展开</summary>
 
-这是一个独立的单一职责工具（不设能力 seam）：厂商调用直接写在本包的 `execute()` 内，以 `dsh-tool-image-to-prompt` 为模板。
-
-请求刻意使用裸 `fetch`。`@ai-sdk/openai-compatible` 的消息模型里没有 `video_url` 内容块，把这条链路接进共享 LLM 栈就意味着为一个工具扩展那个模型——因此内容块直接走线上协议。
+共享的 `videoPromptAnalysis` 服务负责视频反推和帽子规划共用的端点与请求设置。它委托 `dsh-prompt-reverse` 传输请求，并直接提供 `video_url` 内容块，因为 OpenAI 兼容 SDK 的消息模型不包含这种内容块。
 
 `src/prompt.ts` 里的 `VIDEO_OMNI_PROMPT` 是逐字迁移自 Mono 的、被钉住的模型可见文本。不要改写它；正是这份措辞在生产使用中产出了可用的拉片结果。`src/parse.ts` 拥有施加在解析结果上的全部上界（`MAX_SHOTS`、`MAX_CELL_CHARS`、`MAX_SECTION_CHARS`、`MAX_STORYBOARD_CHARS`），因为该值会被持久化进 session log 并穿过 WebSocket mux。它把答复切成 `storyboard` 与 `summary` 的位置迁移自 Mono 的 `splitVideoBlock`（`src/popup/workflow-video.js`）——切在第一个总结类小标题上，因此可复用提示词跟着总结走，与那套 UI 的呈现一致。
 

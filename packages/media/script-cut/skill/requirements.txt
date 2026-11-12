@@ -1,0 +1,7 @@
+edge-tts>=6.1
+pillow>=10
+numpy>=1.24
+scipy>=1.10
+# 可选：建档时用人体关键点切动作单元（更准）；不装则自动改用画面运动量
+# torch>=2.0
+# torchvision>=0.15

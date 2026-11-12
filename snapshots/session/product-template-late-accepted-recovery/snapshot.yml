@@ -1,0 +1,14 @@
+version: 1
+scenario: product-template-late-accepted-recovery
+profile: headless
+composition: product-template-range
+recording: authored
+header:
+  class: product-template-late-accepted-recovery
+  pin: true
+replay:
+  override: true
+environment:
+  SNAPSHOT_TOOLBOX_TOKEN: fixture-token
+workspace:
+  final: true

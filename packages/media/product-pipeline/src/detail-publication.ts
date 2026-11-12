@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
 import type { ImageSlotRecord } from './images.ts'
+import { ProductPipelineStateFailure } from './job-state-error.ts'
 import { atomicPublish } from './publish.ts'
 
 const execFileAsync = promisify(execFile)
@@ -45,7 +46,7 @@ async function readOptional(file: string): Promise<Buffer | undefined> {
 export interface DetailPublication {
   readonly root: string
   readonly completed: readonly ImageSlotRecord[]
-  /** Persist the record only after its JPEG exists. */
+  /** Persist the record only after its image file exists; reject as a fatal state failure if the write fails. */
   save(this: void, record: ImageSlotRecord): Promise<void>
   /** Publish only a complete set and preserve recovery data if publication fails. */
   publish(records: readonly ImageSlotRecord[]): Promise<boolean>
@@ -61,12 +62,16 @@ export async function openDetailPublication(input: {
   readonly workflowId: string
   readonly fingerprint: string
   readonly baseName: string
+  readonly extension?: '.jpg' | '.png'
   readonly slots: readonly string[]
   readonly onlySlots?: readonly string[]
+  /** Allow a first targeted review set without published metadata; omitted or false requires a matching published set. */
+  readonly allowInitialPartial?: boolean
   /** Dependent page to person-source page; invalidate dependents when that source is lost. */
   readonly identitySources?: Readonly<Record<string, string>>
 }): Promise<DetailPublication> {
   const { destination, workflowId, fingerprint, baseName, slots, onlySlots } = input
+  const extension = input.extension ?? '.jpg'
   if (!/^[\w-]+$/u.test(workflowId) || path.basename(baseName) !== baseName || slots.some(slot => !/^\d{2}$/u.test(slot))) {
     throw new Error('product-pipeline: invalid recovery file name')
   }
@@ -85,17 +90,20 @@ export async function openDetailPublication(input: {
     await mkdir(path.join(root, 'images'), { recursive: true })
     if (onlySlots !== undefined) {
       const published = await readOptional(path.join(destination, 'images', '.dsh-template.json'))
-      if (published === undefined) throw new Error('product-pipeline: no matching published template; generate a complete images set')
-      const source = identitySchema.parse(JSON.parse(published.toString()))
-      if (source.workflowId !== workflowId || source.fingerprint !== fingerprint) {
-        throw new Error('product-pipeline: retry template differs from published images; generate a complete images set')
-      }
-      for (const slot of slots.filter(id => !onlySlots.includes(id))) {
-        const file = `${baseName}_${slot}.jpg`
-        const bytes = await readFile(path.join(destination, 'images', file))
-        await writeFileAtomic(path.join(root, 'images', file), bytes, { mode: 0o644 })
-        const record: ImageSlotRecord = { slot, attempts: 0, qa: 'retained', sha256: createHash('sha256').update(bytes).digest('hex') }
-        await writeFileAtomic(path.join(root, `${slot}.json`), JSON.stringify(record), { mode: 0o644 })
+      if (published === undefined) {
+        if (input.allowInitialPartial !== true) throw new Error('product-pipeline: no matching published template; generate a complete images set')
+      } else {
+        const source = identitySchema.parse(JSON.parse(published.toString()))
+        if (source.workflowId !== workflowId || source.fingerprint !== fingerprint) {
+          throw new Error('product-pipeline: retry template differs from published images; generate a complete images set')
+        }
+        for (const slot of slots.filter(id => !onlySlots.includes(id))) {
+          const file = `${baseName}_${slot}${extension}`
+          const bytes = await readFile(path.join(destination, 'images', file))
+          await writeFileAtomic(path.join(root, 'images', file), bytes, { mode: 0o644 })
+          const record: ImageSlotRecord = { slot, attempts: 0, qa: 'retained', sha256: createHash('sha256').update(bytes).digest('hex') }
+          await writeFileAtomic(path.join(root, `${slot}.json`), JSON.stringify(record), { mode: 0o644 })
+        }
       }
     }
     await writeFileAtomic(stateFile, JSON.stringify(identity), { mode: 0o644 })
@@ -108,7 +116,7 @@ export async function openDetailPublication(input: {
     if (raw === undefined) continue
     const parsed = recordSchema.safeParse(JSON.parse(raw.toString()))
     if (!parsed.success || parsed.data.slot !== slot) throw new Error(`product-pipeline: invalid recovery record ${slot}`)
-    const bytes = await readOptional(path.join(root, 'images', `${baseName}_${slot}.jpg`))
+    const bytes = await readOptional(path.join(root, 'images', `${baseName}_${slot}${extension}`))
     if (bytes !== undefined && createHash('sha256').update(bytes).digest('hex') === parsed.data.sha256) {
       const { slot: id, attempts, qa, sha256, warning, colorRank, colorPresence } = parsed.data
       completed.push({ slot: id, attempts, qa, sha256,
@@ -129,7 +137,11 @@ export async function openDetailPublication(input: {
     root,
     completed,
     async save(record) {
-      await writeFileAtomic(path.join(root, `${record.slot}.json`), JSON.stringify(record), { mode: 0o644 })
+      try {
+        await writeFileAtomic(path.join(root, `${record.slot}.json`), JSON.stringify(record), { mode: 0o644 })
+      } catch (error) {
+        throw new ProductPipelineStateFailure(`detail page ${record.slot} recovery record`, error)
+      }
     },
     async publish(records) {
       if (!slots.every(slot => records.some(record => record.slot === slot))) return false
@@ -137,7 +149,7 @@ export async function openDetailPublication(input: {
       await rm(stage, { recursive: true, force: true })
       await mkdir(stage, { recursive: true })
       for (const slot of slots) {
-        const file = `${baseName}_${slot}.jpg`
+        const file = `${baseName}_${slot}${extension}`
         await cp(path.join(root, 'images', file), path.join(stage, file))
       }
       await writeFileAtomic(path.join(stage, '.dsh-template.json'), JSON.stringify(identity), { mode: 0o644 })

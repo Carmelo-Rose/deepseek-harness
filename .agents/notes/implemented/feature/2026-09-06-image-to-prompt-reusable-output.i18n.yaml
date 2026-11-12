@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-06-image-to-prompt-reusable-output.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-06-image-to-prompt-reusable-output.md
-2026-09-06-image-to-prompt-reusable-output.md: 009c437d397a9180464fcd8d4998c0c671bb68c9
-2026-09-06-image-to-prompt-reusable-output.zh.md: 394959f20736364fb626ac16489318a3cc65ba85
+/agent-note-reusable-image-to-prompt-output:
+  en: ceef5a5a9af316eb
+  zh: 886ba9c29098f20f
+/agent-note-reusable-image-to-prompt-output/problem:
+  en: 334e2c0a4e9414e4
+  zh: 1b65d176d97ba2c6
+/agent-note-reusable-image-to-prompt-output/decision:
+  en: c5c5bdef325d5d64
+  zh: 17de416575e1c9a7
+/agent-note-reusable-image-to-prompt-output/alternatives-considered:
+  en: 77009023e62e51d2
+  zh: 67a27d7a943ce74e
+/agent-note-reusable-image-to-prompt-output/consequences:
+  en: a11b6f041cfd9a41
+  zh: 8fdd4ce131614e16

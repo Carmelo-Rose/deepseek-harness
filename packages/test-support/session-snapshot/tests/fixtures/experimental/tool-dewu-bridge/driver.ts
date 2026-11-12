@@ -6,6 +6,7 @@
  * `./dewu-bridge-loader-report.json` for the package spec's inspect step.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +28,7 @@ try {
   if (schema === undefined) throw new Error('dewu_image_search tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 
-  const result = await ctx.tools.execute({
+  const result = await executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-dewu-image-search'),
     name: 'dewu_image_search',

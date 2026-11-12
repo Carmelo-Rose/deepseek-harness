@@ -8,6 +8,7 @@ import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/cli
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { VideoPromptRow } from '../src/client/tool/toolviews/video-prompt-row.tsx'
 
 const t = makeTranslate(zh, commonZh)
@@ -59,12 +60,14 @@ afterEach(() => {
 })
 
 function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
+  const call = over.call === undefined ? { name: 'video_to_prompt', argsRaw: '{"videoUrl":"https://cdn.example/clip.mp4"}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'video-prompt-1',
-    call: { name: 'video_to_prompt', argsRaw: '{"videoUrl":"https://cdn.example/clip.mp4"}' },
+    name: call?.name ?? '', args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: ANALYSIS }],
     isError: false,
@@ -112,7 +115,7 @@ describe('VideoPromptRow output modules', () => {
     expect(writeText).toHaveBeenCalledWith(STORYBOARD)
   })
 
-  it('holds copy success feedback for 1500ms', async () => {
+  it('holds copy success feedback for 1000ms', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -120,11 +123,11 @@ describe('VideoPromptRow output modules', () => {
 
     fireEvent.click(view.getByRole('button', { name: '复制总结' }))
     // Flush the clipboard promise without relying on waitFor's setTimeout
-    // (this case fakes setTimeout to pin the 1500ms echo).
+    // (this case fakes setTimeout to pin the 1000ms echo).
     await act(async () => { await Promise.resolve() })
     expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
 
-    act(() => { vi.advanceTimersByTime(1499) })
+    act(() => { vi.advanceTimersByTime(999) })
     expect(view.getByRole('button', { name: '复制成功' })).toBeTruthy()
 
     act(() => { vi.advanceTimersByTime(1) })
@@ -196,6 +199,7 @@ describe('VideoPromptRow output modules', () => {
       callId: 'video-prompt-1',
       name: 'video_to_prompt',
       argsRaw: '{"videoUrl":"https://cdn.example/clip.mp4"}',
+      args: PartialArguments.fromText('{"videoUrl":"https://cdn.example/clip.mp4"}'),
       turn: 1,
       step: 1,
       time: 1_000,
@@ -249,9 +253,23 @@ describe('VideoPromptRow parse fallback', () => {
     const view = renderRow(result({ meta: { shots: [], storyboard: '', summary: '', reusablePrompt: '' } }))
 
     expect(view.queryByText(/个镜头/)).toBeNull()
-    expect(view.queryByText('音画总结')).toBeNull()
+    expect(view.getByText('音画总结')).toBeTruthy()
+    expect(view.container.textContent).toContain(REUSABLE)
     fireEvent.click(view.getByRole('button', { name: '复制' }))
 
+    expect(writeText).toHaveBeenCalledWith(ANALYSIS)
+  })
+
+  it.each([
+    { ...META, shots: [], storyboard: '' },
+    { ...META, summary: '', reusablePrompt: '' },
+  ])('keeps the complete answer visible when only one output block parsed: %j', (meta) => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const view = renderRow(result({ meta }))
+    expect(view.container.textContent).toContain(REUSABLE)
+    expect(view.container.textContent).toContain('Shot Breakdown')
+    fireEvent.click(view.getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith(ANALYSIS)
   })
 
@@ -261,10 +279,6 @@ describe('VideoPromptRow parse fallback', () => {
     expect(view.queryByRole('table')).toBeNull()
     expect(view.getByRole('button', { name: '复制' })).toBeTruthy()
 
-    fireEvent.click(view.getByText('工具调用'))
-
-    // The answer text still survives as the row's generic output. Asserted on
-    // textContent because getByText normalizes the answer's blank lines away.
     expect(view.container.textContent).toContain(REUSABLE)
   })
 })

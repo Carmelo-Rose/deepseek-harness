@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-24-client-slot-report-budget-authored-content.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-09-24-client-slot-report-budget-authored-content.md
-2026-09-24-client-slot-report-budget-authored-content.md: 97c24406b58bbe6805c76fd0aa195cadb4b7fe59
-2026-09-24-client-slot-report-budget-authored-content.zh.md: a8adb4e58c3c699e469f92c985a8bb453f9d1abe
+/agent-note-client-slot-report-budget-counts-authored-content:
+  en: ac383fcf0343f536
+  zh: d76c01b57fd13202
+/agent-note-client-slot-report-budget-counts-authored-content/problem:
+  en: 3bc626ce7addb74d
+  zh: 92a0637b05fd2c0a
+/agent-note-client-slot-report-budget-counts-authored-content/decision:
+  en: 1f5c71eb438457fb
+  zh: 0d42bf65d14346b5
+/agent-note-client-slot-report-budget-counts-authored-content/alternatives-considered:
+  en: 1c1dcd3fdaab0ed9
+  zh: 8242e50b996b7a6e
+/agent-note-client-slot-report-budget-counts-authored-content/consequences:
+  en: fca7a7176bdb0327
+  zh: b6b227f14406bf06
+/agent-note-client-slot-report-budget-counts-authored-content/testing:
+  en: 2ffa417444f7ca9b
+  zh: c84afcf89e49535a

@@ -2,10 +2,10 @@ import type {
   ConversationLocation, ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type {} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2JobEventData, Image2JobId, Image2JobSnapshot, Image2ModelSelection,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2JobEventValueOf } from '@deepseek-ai/dsh-image2-mode/types'
 
 /** Keyed Chat payload for one Image2 job. */
 export interface Image2JobChatData {
@@ -57,14 +57,15 @@ function stateOf(
   ended: boolean,
   settledOnce: boolean,
 ): Image2JobState {
+  const value = image2JobEventValueOf(data)
   return {
-    prompt: data.prompt,
-    aspectRatio: data.aspectRatio,
-    variants: data.variants,
-    snapshot: data.snapshot,
+    prompt: value.prompt,
+    aspectRatio: value.aspectRatio,
+    variants: value.variants,
+    snapshot: value.snapshot,
     ended,
     settledOnce,
-    ...data.model === undefined ? {} : { model: data.model },
+    ...value.model === undefined ? {} : { model: value.model },
   }
 }
 

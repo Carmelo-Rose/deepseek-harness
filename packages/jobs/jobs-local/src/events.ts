@@ -79,7 +79,7 @@ export class JobEventHub {
    * @param owner - the job's exact owner, or undefined for unowned work.
    */
   emit(event: JobEvent, owner: Agent | undefined): void {
-    const ownerId = owner?.id
+    const ownerId = event.type === 'output' ? event.owner : event.job.owner
     for (const subscription of this.unscoped) {
       const { filter } = subscription
       if ('owner' in filter && ownerId !== undefined && ownerId !== filter.owner) continue

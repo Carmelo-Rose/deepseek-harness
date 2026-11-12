@@ -1,12 +1,17 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
+import { IMAGE2_EDGE_STYLES, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  Image2AspectRatio, Image2ModelSelection, Image2VariantCount,
+  Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2WithDefaultEffort } from './constants.ts'
 import { SCARF_FOLD_BASE_IMAGE } from './scarf-fold-pose.ts'
 import { SCARF_FOLD_POSE_COIL_BAND } from './scarf-fold-pose-coil-band.ts'
 import { SCARF_FOLD_POSE_KNOT } from './scarf-fold-pose-knot.ts'
 import { SCARF_FOLD_POSE_ROLL_COLLAR } from './scarf-fold-pose-roll-collar.ts'
+import { SCARF_FOLD_PLAIN_BASE_IMAGE } from './scarf-fold-pose-plain.ts'
+import { SCARF_FOLD_PLAIN_POSE_COIL_BAND } from './scarf-fold-pose-plain-coil-band.ts'
+import { SCARF_FOLD_PLAIN_POSE_KNOT } from './scarf-fold-pose-plain-knot.ts'
+import { SCARF_FOLD_PLAIN_POSE_ROLL_COLLAR } from './scarf-fold-pose-plain-roll-collar.ts'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
 /** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
@@ -16,6 +21,7 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-replace-product',
   'tpl-design-to-photo',
   'tpl-ref-gen',
+  'tpl-viral-hero',
   'tpl-night-flash',
   'tpl-mid-century',
   'tpl-triptych',
@@ -24,6 +30,28 @@ export const IMAGE2_TEMPLATE_IDS = [
 
 /** One Image2 template id. */
 export type Image2TemplateId = (typeof IMAGE2_TEMPLATE_IDS)[number]
+
+/**
+ * The composer's edge choice. Always a fixed finish the user picks: detecting
+ * it from the product photo proved unreliable, so the chip offers no auto mode.
+ */
+export type Image2EdgeMode = Image2EdgeStyle
+
+/** Edge choices in the order the chip's edge menu presents them. */
+export const IMAGE2_EDGE_MODES: readonly Image2EdgeMode[] = IMAGE2_EDGE_STYLES
+
+const VIRAL_HERO_PROMPT = '上传的这张图是要裂变的爆款主图。不管它是用户自己的图还是外面的图，都只按这一张处理。它可能是带人物和场景的商品图，商品只是其中一部分，例如一个人在海边戴着墨镜，或一个人在咖啡厅戴着帽子。帽子可以是棒球帽，也可以是带毛球的针织帽，都还戴在头上，不要理解成必须是棒球帽。它也可能是没有人物的产品主图，包括白底、静物，或背景里带书本、玩具等道具。目标是看起来像这张主图的另一次拍摄，但不是原图。必须保住：商品的品类、结构、颜色、材质、logo和关键识别点；商品和人的关系，帽子还戴在头上，墨镜还戴在脸上，商品衣服还穿在对应位置；画面类型，有人的生活主图仍然是有人的生活主图，纯产品主图仍然是纯产品主图。取景可以接近原图，但不得靠重绘、换滤镜或裁切来交差。有人物时，随机换模特、发型、场景背景和衣服，一次至少换其中三项。换成另一个模特，是另一张脸。发型要明显不同。场景背景换成另一个地方。若商品不是衣服，衣服换成明显不同的一套。若商品就是这件衣服，这件商品衣服的版型、颜色、图案、材质和logo保持不变，只换不是这件商品的其他衣物，例如卖上衣时可以换裤子和鞋。姿态可以小改，不要换成另一套动作，也不要把人从画面里拿掉。没有人物时，不要新增人物、身体或手。换掉背景，并换掉画面里已经有的道具，例如书、玩具、摆件。没有道具的纯产品主图，只换背景和陈列表面，例如台面、底色或简单布景，仍然是产品主图，不要编成人物生活场景。一次发送若要求多张，每张各自随机组合上面允许的变化，彼此不要像同一张，也都不是原图的翻版。不要输出拼图、对比图、说明文字或第二件商品。翻拍算不合格：和源图几乎一样，看不出有意变化。改掉商品、拿掉人、给纯产品图加人，也不合格。'
+
+/**
+ * Prompt for one viral-hero fission.
+ * A person shot swaps model, hair, scene, and clothes, and leaves a product garment unchanged.
+ * A shot with no person swaps the background and the props already in frame.
+ * Every output slot receives this same prompt.
+ * @returns the compiled prompt.
+ */
+export function viralHeroPrompt(): string {
+  return VIRAL_HERO_PROMPT
+}
 
 /** Structured dual-slot mode compiled only in the UI. */
 export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
@@ -60,7 +88,21 @@ export interface Image2Template {
    * and lock the run to that many outputs.
    */
   readonly baseImages?: readonly EncodedImageAttachment[]
+  /**
+   * Alternative master sets keyed by edge finish. When present the chip offers
+   * an edge choice and Send replaces `baseImages` with the chosen set, so every
+   * set must list the same poses in the same slot order as `baseImages`.
+   */
+  readonly edgeMasters?: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
 }
+
+/** The fringed scarf masters, in the template's pose order. */
+const SCARF_FOLD_FRINGE_MASTERS: readonly EncodedImageAttachment[] = [
+  SCARF_FOLD_BASE_IMAGE,
+  SCARF_FOLD_POSE_COIL_BAND,
+  SCARF_FOLD_POSE_ROLL_COLLAR,
+  SCARF_FOLD_POSE_KNOT,
+]
 
 /**
  * Built-in Image2 templates. Array order is the order the chip's template menu
@@ -112,6 +154,15 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     slotKeys: ['slot.product', 'slot.inspiration'],
   },
   {
+    id: 'tpl-viral-hero',
+    titleKey: 'template.tpl-viral-hero.title',
+    descriptionKey: 'template.tpl-viral-hero.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-viral-hero'],
+    prompt: viralHeroPrompt(),
+    aspectRatio: '1:1',
+    minImages: 1,
+  },
+  {
     id: 'tpl-night-flash',
     titleKey: 'template.tpl-night-flash.title',
     descriptionKey: 'template.tpl-night-flash.description',
@@ -141,13 +192,17 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     aspectRatio: '3:4',
     variants: 4,
     minImages: 1,
-    baseImages: [
-      SCARF_FOLD_BASE_IMAGE,
-      SCARF_FOLD_POSE_COIL_BAND,
-      SCARF_FOLD_POSE_ROLL_COLLAR,
-      SCARF_FOLD_POSE_KNOT,
-    ],
-    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、折叠与披绕结构、布段前后遮挡、折痕、下摆展开范围、流苏分布、纯白背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。背景保持均匀白色，只保留母版原有的柔和接触阴影，不引入米黄或其他色调。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色、边缘以及流苏的颜色和捻绳质感；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版是无图案的中性素色坯样，其颜色不代表商品外观，母版本身不含任何吊牌或标签。输出不得出现任何吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果。一次发送固定产出四张，顺序为环扣横压摆、环扣盘绕摆、卷领垂幅摆、环扣结摆，四摆法各一；本张只使用参考图1这一摆法，不要混入其他摆法。',
+    baseImages: SCARF_FOLD_FRINGE_MASTERS,
+    edgeMasters: {
+      fringe: SCARF_FOLD_FRINGE_MASTERS,
+      plain: [
+        SCARF_FOLD_PLAIN_BASE_IMAGE,
+        SCARF_FOLD_PLAIN_POSE_COIL_BAND,
+        SCARF_FOLD_PLAIN_POSE_ROLL_COLLAR,
+        SCARF_FOLD_PLAIN_POSE_KNOT,
+      ],
+    },
+    prompt: '编辑参考图1这张固定摆拍母版：仅将围巾的面料外观替换为参考图2及之后产品实拍中的同一条围巾或披肩。参考图1决定画面的构图、产品占比、位置、外轮廓、折叠与披绕结构、布段前后遮挡、折痕、下摆展开范围与下摆末端位置、纯白背景、机位和光影；这些都保持不变，不重新折叠，不移动、旋转、缩放、加厚或扩张围巾。背景保持均匀白色，只保留母版原有的柔和接触阴影，不引入米黄或其他色调。参考图2及之后只提供商品外观：准确保留其颜色、图案形状、图案相对于布宽的大小与重复间距、织纹、正反面配色，以及布边工艺（流苏、锁边、包边或毛边）的样式、颜色和质感；母版下摆末端只表示位置：商品有流苏时，在该位置按商品流苏的长度、密度和捻绳质感生成；商品没有流苏时，按商品实拍的布边收口，不得添加流苏；不要采用商品实拍中的桌面、背景、机位或原始折法。将图案贴合母版的各个可见布面，随折痕自然变形和遮挡，不得重画、简化、放大花纹或增加不存在的图案。母版是无图案的中性素色坯样，其颜色不代表商品外观，母版本身不含任何吊牌或标签。输出不得出现任何吊牌、水洗标、logo、文字、道具或第二件商品。输出一张完整的母版编辑结果。一次发送固定产出四张，顺序为环扣横压摆、环扣盘绕摆、卷领垂幅摆、环扣结摆，四摆法各一；本张只使用参考图1这一摆法，不要混入其他摆法。',
   },
 ]
 
@@ -190,7 +245,7 @@ export function applyImage2Template(
   // A forced route is materialized here, not carried across from the live
   // selection, so it gets the same product default effort the model switcher
   // applies — a template naming a tier-taking model never opens without a tier.
-  if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(template.model))
+  if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(image2SelectionForNewRun(template.model)))
   if (template.variants !== undefined) write.setVariants?.(template.variants)
   write.setDraft?.(template.prompt)
 }

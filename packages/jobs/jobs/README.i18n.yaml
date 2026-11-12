@@ -1,6 +1,64 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/jobs/jobs/README.md
-README.md: 38454678cdaabb650ee02c55f60f71c6a9cd0e37
-README.zh.md: ab130743816a175d06976cad17a022e7e9a06421
+/:
+  en: 4055a3bc920e4ac2
+  zh: 3bc99f3b5bc2fd71
+/deepseek-ai-dsh-jobs:
+  en: 721d849fde0fbebe
+  zh: 9578ffb37edc5d7b
+/deepseek-ai-dsh-jobs/summary:
+  en: 14ce36ed4e27f160
+  zh: fcf9089a28e64e88
+/deepseek-ai-dsh-jobs/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-jobs/use-this-package:
+  en: 1246c880d1c61927
+  zh: 157c703fd2da6b9c
+/deepseek-ai-dsh-jobs/use-this-package/what-a-background-job-gives-you:
+  en: ddee04a84b88d406
+  zh: e146e51ac0490114
+/deepseek-ai-dsh-jobs/use-this-package/the-ownership-boundary:
+  en: 167ab1eab8fad704
+  zh: 7da554826fb483c1
+/deepseek-ai-dsh-jobs/use-this-package/starting-background-work-needs-a-controller:
+  en: beab032bcde752fa
+  zh: b0898536649ce9e6
+/deepseek-ai-dsh-jobs/use-this-package/external-jobs:
+  en: 6a4a4ebf203de60d
+  zh: c35d90e415e5ec47
+/deepseek-ai-dsh-jobs/use-this-package/smallest-working-composition:
+  en: cce846c7e3b0c33e
+  zh: 17f353d970b4216d
+/deepseek-ai-dsh-jobs/use-this-package/what-can-go-wrong:
+  en: 1ce93ce0a199e54b
+  zh: 18160c21300f3e76
+/deepseek-ai-dsh-jobs/understand-the-implementation:
+  en: 7e13d669ecc96d59
+  zh: b5fe7ae65812d926
+/deepseek-ai-dsh-jobs/understand-the-implementation/design-philosophy:
+  en: 74125001fe58440e
+  zh: 16e873e800582b11
+/deepseek-ai-dsh-jobs/understand-the-implementation/source-map:
+  en: 474dd94bf936e0e1
+  zh: bec0e9768a2d5d50
+/deepseek-ai-dsh-jobs/understand-the-implementation/service-operations:
+  en: b2e4ef34ccf1e749
+  zh: 128b57b57ed09316
+/deepseek-ai-dsh-jobs/further-exploration:
+  en: e8ef9de5f929d7e8
+  zh: 850c4aefbdd40c44
+/deepseek-ai-dsh-jobs/model-experience:
+  en: efb58cac0fc08163
+  zh: 838791f77fd79917
+/deepseek-ai-dsh-jobs/model-experience/kv-cache-effect:
+  en: e290ccc9b3c92c08
+  zh: d75d48f485447a74
+/deepseek-ai-dsh-jobs/known-limitations-and-deferred-work:
+  en: 812156b19ed4d064
+  zh: ebfbbe303e12bf18
+/deepseek-ai-dsh-jobs/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

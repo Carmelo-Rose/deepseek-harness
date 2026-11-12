@@ -1,0 +1,14 @@
+version: 1
+scenario: cloud-product-main-unknown
+profile: headless
+composition: product-template-range
+recording: authored
+header:
+  class: cloud-product-main-unknown
+  pin: true
+replay:
+  override: true
+environment:
+  ARK_API_KEY: snapshot-ark-key
+workspace:
+  final: true

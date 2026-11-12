@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/media/ui-product-compliance/README.md
+/:
+  en: 679418dcdae413da
+  zh: 17c64cdb22ded465
+/deepseek-ai-dsh-ui-product-compliance:
+  en: 84be12aa097c7352
+  zh: 8027e7390dc56d5d
+/deepseek-ai-dsh-ui-product-compliance/summary:
+  en: ebbf8221ab26396b
+  zh: 7a1bcf5e45e15e76
+/deepseek-ai-dsh-ui-product-compliance/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 82bbd1ae631975a1
+/deepseek-ai-dsh-ui-product-compliance/use-this-package:
+  en: 67dfdd8a7da8cdad
+  zh: 9fd50f06ce281652
+/deepseek-ai-dsh-ui-product-compliance/understand-the-implementation:
+  en: 07f52b3aa742572e
+  zh: 4af70a8e85f569db
+/deepseek-ai-dsh-ui-product-compliance/further-exploration:
+  en: 3721e9e04b545358
+  zh: 0fc379685618aad3
+/deepseek-ai-dsh-ui-product-compliance/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups:
+  en: bf19bde7e0bf08c3
+  zh: 67c2eab77a06a365
+/deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/what-the-model-sees:
+  en: 62cff6cfc18c391e
+  zh: 03af34ef60b0f646
+/deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/token-effect:
+  en: edad42ac0110736b
+  zh: b29aab089113617d
+/deepseek-ai-dsh-ui-product-compliance/model-experience/inspection-requests-and-report-follow-ups/kv-cache-effect:
+  en: 1f7ae2a898b0c828
+  zh: c0c1e2b8759c64ba
+/deepseek-ai-dsh-ui-product-compliance/known-limitations-and-deferred-work:
+  en: 0b14a68e3275067a
+  zh: 675b316a5b569903
+/deepseek-ai-dsh-ui-product-compliance/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

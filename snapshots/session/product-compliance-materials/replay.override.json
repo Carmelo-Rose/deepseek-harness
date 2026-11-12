@@ -1,0 +1,229 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_compliance_check",
+        "name": "product_compliance_check",
+        "argumentsDelta": "{\"rootId\":\"fixture-source\",\"relativePath\":\"\",\"grouping\":\"subfolders\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_compliance_check",
+          "name": "product_compliance_check",
+          "arguments": "{\"rootId\":\"fixture-source\",\"relativePath\":\"\",\"grouping\":\"subfolders\"}"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_compliance_wait",
+        "name": "job_output",
+        "argumentsDelta": "{\"job_id\":\"{{fromRequest:(product-compliance-[0-9a-f]{16})}}\",\"wait\":true,\"timeout_ms\":10000}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_compliance_wait",
+          "name": "job_output",
+          "arguments": "{\"job_id\":\"{{fromRequest:(product-compliance-[0-9a-f]{16})}}\",\"wait\":true,\"timeout_ms\":10000}"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_compliance_report",
+        "name": "product_compliance_report",
+        "argumentsDelta": "{\"reportId\":\"{{fromRequest:reportId=([0-9a-f-]{36})}}\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_compliance_report",
+          "name": "product_compliance_report",
+          "arguments": "{\"reportId\":\"{{fromRequest:reportId=([0-9a-f-]{36})}}\"}"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_compliance_list",
+        "name": "product_compliance_report",
+        "argumentsDelta": "{}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_compliance_list",
+          "name": "product_compliance_report",
+          "arguments": "{}"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_compliance_recheck",
+        "name": "product_compliance_check",
+        "argumentsDelta": "{\"reportId\":\"{{fromRequest:\\\"reportId\\\":\\\"([0-9a-f-]{36})\\\"}}\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_compliance_recheck",
+          "name": "product_compliance_check",
+          "arguments": "{\"reportId\":\"{{fromRequest:\\\"reportId\\\":\\\"([0-9a-f-]{36})\\\"}}\"}"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_compliance_recheck_wait",
+        "name": "job_output",
+        "argumentsDelta": "{\"job_id\":\"{{fromRequest:(product-compliance-[0-9a-f]{16})}}\",\"wait\":true,\"timeout_ms\":10000}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_compliance_recheck_wait",
+          "name": "job_output",
+          "arguments": "{\"job_id\":\"{{fromRequest:(product-compliance-[0-9a-f]{16})}}\",\"wait\":true,\"timeout_ms\":10000}"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "A 商品发现他牌信息、广告极限用语和日文，人物照片水印与运营上架状态需确认；MINISO-62609132 的 Logo 差异依据无法核对，需补查。"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "A 商品发现他牌信息、广告极限用语和日文，人物照片水印与运营上架状态需确认；MINISO-62609132 的 Logo 差异依据无法核对，需补查。"
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+]

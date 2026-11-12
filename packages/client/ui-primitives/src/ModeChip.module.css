@@ -20,8 +20,10 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.idle:hover {
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .idle:hover {
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 /* Focused: business tertiary fill with the primary label, so an engaged mode
@@ -55,14 +57,19 @@
   opacity: 0.5;
 }
 
-.segment:hover:not(:disabled),
 .segment:focus-visible:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+@media (hover: hover) {
+  .segment:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
 .segment:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
+  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 }
 
 /* Target and parameter groups are different kinds of choice: the hairline
@@ -131,11 +138,16 @@
   cursor: pointer;
 }
 
-.back:hover,
 .back:focus-visible,
-.exit:hover,
 .exit:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .back:hover,
+  .exit:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .back:focus-visible,
@@ -169,7 +181,9 @@
 
 @container (max-width: 380px) {
   .segment.identity:has(.icon) .text,
-  .segment.target:has(.icon) .text {
+  .segment.target:has(.icon) .text,
+  .segment.identity:has(.icon) :global([data-status-tag]),
+  .segment.target:has(.icon) :global([data-status-tag]) {
     display: none;
   }
 }

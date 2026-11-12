@@ -21,8 +21,8 @@ function fixture(declaration: string, composition: string): string {
   roots.push(root)
   mkdirSync(join(root, 'packages/media/thing/src'), { recursive: true })
   writeFileSync(join(root, 'packages/media/thing/src/types.ts'), declaration)
-  mkdirSync(join(root, 'gateway/roles'), { recursive: true })
-  writeFileSync(join(root, 'gateway/roles/member.yml'), composition)
+  mkdirSync(join(root, 'apps/web/config'), { recursive: true })
+  writeFileSync(join(root, 'apps/web/config/member.yml'), composition)
   return root
 }
 
@@ -79,7 +79,7 @@ describe('configured keys', () => {
     const unknown = collectUnknownEntitlementKeys(root, declared)
     expect(unknown).toHaveLength(1)
     expect(unknown[0]?.key).toBe('thing.modle')
-    expect(unknown[0]?.file).toBe('gateway/roles/member.yml')
+    expect(unknown[0]?.file).toBe('apps/web/config/member.yml')
   })
 
   it('does not mistake a daily-limit VALUE for a key', () => {

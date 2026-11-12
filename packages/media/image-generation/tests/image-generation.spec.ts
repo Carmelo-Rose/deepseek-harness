@@ -89,9 +89,22 @@ afterEach(async () => {
   await fiber.dispose()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(process.env, API_KEY_ENV)
+  vi.useRealTimers()
 })
 
 describe('imageGeneration request validation', () => {
+  it('rejects admission before any vendor request and removes the guard on unload', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const guard = ctx.plugin({ apply: (scope: Context) => {
+      scope.on('image-generation/admit', async () => { throw new Error('model under maintenance') })
+    } })
+    await guard
+    await expect(ctx.imageGeneration.generate(REQUEST).result).rejects.toThrow('model under maintenance')
+    expect(fetchMock).not.toHaveBeenCalled()
+    await guard.dispose()
+    await expect(ctx.waterfall('image-generation/admit', 'model', BASE_URL, async () => {})).resolves.toBeUndefined()
+  })
   it('rejects a blank prompt without any fetch', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
@@ -369,6 +382,103 @@ describe('imageGeneration vendor flow', () => {
     expect(savedImages).toHaveLength(1)
   })
 
+  it('allows an accepted slow task to finish within the configured budget without resubmission', async () => {
+    await fiber.dispose()
+    fiber = await mount({ timeoutMs: 600_000, maxAttempts: 1 })
+    let clock = Date.now()
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    let polls = 0
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') return jsonResponse({ id: 'slow-task' })
+      if (url.pathname === '/v1/api/result') {
+        polls += 1
+        if (polls === 1) {
+          clock += 180_000
+          return jsonResponse({ status: 'running' })
+        }
+        return jsonResponse(directResult('https://cdn.example/slow.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+      expect(snapshot.succeeded).toBe(1)
+      expect(generateBodies(fetchMock)).toHaveLength(1)
+    } finally { now.mockRestore() }
+  })
+
+  it('reports a terminal asynchronous vendor failure instead of waiting until timeout', async () => {
+    await fiber.dispose()
+    fiber = await mount({ maxAttempts: 1 })
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      return url.pathname === '/v1/api/generate'
+        ? jsonResponse({ id: 'rejected-task' })
+        : jsonResponse({ status: 'failed', error: 'reference image invalid' })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', errorSource: 'vendor', errorDetail: 'reference image invalid' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports the accepted task id on the slot while polling and drops it once settled', async () => {
+    let pollCount = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname === '/v1/api/generate') return jsonResponse({ id: 'task-42' })
+      if (url.pathname === '/v1/api/result') {
+        pollCount += 1
+        return jsonResponse(pollCount < 2 ? { status: 'running' } : directResult('https://cdn.example/polled.png'))
+      }
+      return pngResponse()
+    }))
+    const seen: (string | undefined)[] = []
+    const snapshot = await ctx.imageGeneration.generate(REQUEST, {
+      onUpdate: (update) => { seen.push(update.slots[0]?.taskId) },
+    }).result
+    expect(seen).toContain('task-42')
+    expect(snapshot.slots[0]).not.toHaveProperty('taskId')
+  })
+
+  it('resumes a checkpointed task by polling only, never re-submitting generate', async () => {
+    const paths: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      paths.push(`${url.pathname}${url.search}`)
+      if (url.pathname === '/v1/api/result') return jsonResponse(directResult('https://cdn.example/late.png'))
+      return pngResponse()
+    }))
+    const snapshot = await ctx.imageGeneration.resume({ taskId: 'task-7', model: 'gpt-image-2.5' }).result
+    expect(snapshot).toMatchObject({ succeeded: 1, failed: 0, model: 'gpt-image-2.5' })
+    expect(snapshot.slots[0]?.image).toBeDefined()
+    expect(paths.filter(path => path.startsWith('/v1/api/generate'))).toEqual([])
+    expect(paths).toContain('/v1/api/result?id=task-7')
+    expect(savedImages).toHaveLength(1)
+  })
+
+  it('fails a resumed task whose result never appears within the budget', async () => {
+    // A coarse interval keeps the fake-clock walk to a handful of polls.
+    await fiber.dispose()
+    fiber = await mount({ pollIntervalMs: 20_000 })
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ status: 'running' })))
+      const pending = ctx.imageGeneration.resume({ taskId: 'task-gone', model: 'gpt-image-2.5' }).result
+      for (let elapsed = 0; elapsed < 200_000; elapsed += 20_000) {
+        await vi.advanceTimersByTimeAsync(20_000)
+      }
+      const snapshot = await pending
+      expect(snapshot.slots[0]).toMatchObject({ status: 'failed', errorCode: 'deadline-exceeded', errorSource: 'vendor', taskId: 'task-gone' })
+      expect(snapshot.slots[0]?.error).toContain('接单任务仍可能执行')
+      expect(savedImages).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('accepts task_id and data.id spellings for the async task id', async () => {
     for (const payload of [{ task_id: 't1' }, { data: { id: 't2' } }]) {
       const fetchMock = vi.fn(async (input: string | URL) => {
@@ -472,6 +582,7 @@ describe('imageGeneration error classification', () => {
     expect(snapshot.slots[0]?.errorSource).toBe('vendor')
     expect(snapshot.slots[0]?.error).toBe('图片生成请求被供应商拒绝（HTTP 422）')
     expect(snapshot.slots[0]?.errorDetail).toBe('invalid aspect ratio')
+    expect(snapshot.slots[0]?.errorRaw).toBe('{"error":"invalid aspect ratio"}')
   })
 
   it('classifies a non-JSON HTTP failure as vendor with no detail', async () => {
@@ -483,6 +594,7 @@ describe('imageGeneration error classification', () => {
     expect(snapshot.slots[0]?.errorSource).toBe('vendor')
     expect(snapshot.slots[0]?.error).toBe('图片生成服务返回 HTTP 503')
     expect(snapshot.slots[0]?.errorDetail).toBeUndefined()
+    expect(snapshot.slots[0]?.errorRaw).toBeUndefined()
   })
 
   it('classifies an unreachable generate endpoint as vendor', async () => {
@@ -681,6 +793,233 @@ describe('imageGeneration cancellation', () => {
   })
 })
 
+describe('durable asynchronous collection', () => {
+  it('awaits the acceptance checkpoint before polling and forwards per-request reply mode', async () => {
+    let release: (() => void) | undefined
+    let accepted: (() => void) | undefined
+    const checkpointEntered = new Promise<void>((resolve) => { accepted = resolve })
+    const checkpointWrite = new Promise<void>((resolve) => { release = resolve })
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const path = new URL(String(input)).pathname
+      if (path.endsWith('/generate')) return jsonResponse({ id: 'durable-task' })
+      if (path.endsWith('/result')) return jsonResponse(directResult('https://cdn.example/durable.png'))
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const deadline = Date.now() + 60_000
+    const result = ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async', maxAttempts: 1 }, {
+      deadline,
+      onTaskAccepted: async (checkpoint) => {
+        expect(checkpoint).toEqual({ slotIndex: 0, taskId: 'durable-task', model: 'gpt-image-2.5', deadline })
+        accepted?.()
+        await checkpointWrite
+      },
+    }).result
+    await checkpointEntered
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(requestBody(fetchMock).replyType).toBe('async')
+    release?.()
+    expect((await result).succeeded).toBe(1)
+    expect(generateBodies(fetchMock)).toHaveLength(1)
+  })
+
+  it('retains an accepted id after a checkpoint failure without polling or another submission', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ id: 'saved-by-vendor' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, {
+      onTaskAccepted: async () => { throw new Error('disk full') },
+    }).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: 'saved-by-vendor', errorCode: 'task-checkpoint-failed' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('never re-submits a known task when the vendor declares it failed', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
+      ? jsonResponse({ id: 'failed-task' }) : jsonResponse({ status: 'failed', error: 'invalid reference' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }).result
+    expect(snapshot.slots[0]).toMatchObject({ taskId: 'failed-task', errorCode: 'vendor-task-failed', attempt: 1 })
+    expect(generateBodies(fetchMock)).toHaveLength(1)
+  })
+
+  it.each([401, 403])('collects the same accepted task after HTTP %i query authentication is repaired', async (status) => {
+    const requestedIds: (string | null)[] = []
+    const authorization: (string | undefined)[] = []
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/generate')) return jsonResponse({ id: 'auth-task' })
+      if (url.pathname.endsWith('/result')) {
+        requestedIds.push(url.searchParams.get('id'))
+        authorization.push(new Headers(init?.headers).get('authorization') ?? undefined)
+        if (requestedIds.length === 1) {
+          process.env[API_KEY_ENV] = 'sk-repaired-test'
+          return new Response(JSON.stringify({ status: 'failed', error: 'query authorization denied' }), { status })
+        }
+        return jsonResponse(directResult('https://cdn.example/auth-recovered.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, {
+      deadline: Date.now() + 60_000,
+    }).result
+    expect(snapshot.succeeded).toBe(1)
+    expect(requestedIds).toEqual(['auth-task', 'auth-task'])
+    expect(authorization).toEqual(['Bearer sk-test', 'Bearer sk-repaired-test'])
+    expect(generateBodies(fetchMock)).toHaveLength(1)
+  })
+
+  it('retains an uncollected task when query authentication never recovers before its original deadline', async () => {
+    await fiber.dispose()
+    fiber = await mount({ pollIntervalMs: 10, pollBackoffMaxMs: 20 })
+    vi.useFakeTimers()
+    const requestedIds: (string | null)[] = []
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      requestedIds.push(new URL(String(input)).searchParams.get('id'))
+      return new Response(JSON.stringify({ status: 'failed', error: 'query authorization denied' }), { status: 403 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const deadline = Date.now() + 35
+    const result = ctx.imageGeneration.resume({ taskId: 'auth-pending', model: 'gpt-image-2.5' }, { deadline }).result
+    await vi.advanceTimersByTimeAsync(34)
+    expect(requestedIds).toEqual(['auth-pending', 'auth-pending'])
+    await vi.advanceTimersByTimeAsync(1)
+    const snapshot = await result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: 'auth-pending', errorCode: 'query-auth-failed' })
+    expect(snapshot.slots[0]?.error).toContain('勿重复提交')
+    expect(generateBodies(fetchMock)).toHaveLength(0)
+  })
+
+  it('marks a lost async submission response unknown and never blindly re-submits', async () => {
+    const fetchMock = vi.fn(async () => { throw new Error('connection reset after acceptance') })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', errorCode: 'submission-outcome-unknown', attempt: 1 })
+    expect(snapshot.slots[0]).not.toHaveProperty('taskId')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks unusable successful async replies unknown without retrying', async () => {
+    for (const response of [new Response('truncated json'), jsonResponse({ status: 'accepted' }), jsonResponse({ id: '' }), jsonResponse(null), new Response('gateway timeout', { status: 504 })]) {
+      const fetchMock = vi.fn(async () => response)
+      vi.stubGlobal('fetch', fetchMock)
+      const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }).result
+      expect(snapshot.slots[0]?.errorCode).toBe('submission-outcome-unknown')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('collects the same task through a transport outage and a transient HTTP failure', async () => {
+    const requestedIds: (string | null)[] = []
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/result')) {
+        requestedIds.push(url.searchParams.get('id'))
+        if (requestedIds.length === 1) throw new Error('network disconnected')
+        if (requestedIds.length === 2) return new Response('temporarily unavailable', { status: 503 })
+        return jsonResponse(directResult('https://cdn.example/restored.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.resume({ taskId: 'original-task', model: 'gpt-image-2.5' }, {
+      deadline: Date.now() + 60_000,
+    }).result
+    expect(snapshot.succeeded).toBe(1)
+    expect(requestedIds).toEqual(['original-task', 'original-task', 'original-task'])
+    expect(generateBodies(fetchMock)).toHaveLength(0)
+  })
+
+  it('collects a completed accepted task with one final query after the original deadline', async () => {
+    const requestedIds: (string | null)[] = []
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/result')) {
+        requestedIds.push(url.searchParams.get('id'))
+        return jsonResponse(directResult('https://cdn.example/late-completed.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.resume({ taskId: 'expired-task', model: 'gpt-image-2.5' }, {
+      deadline: Date.now() - 1,
+    }).result
+    expect(snapshot.slots[0]?.status).toBe('succeeded')
+    expect(snapshot.slots[0]?.image).toBeDefined()
+    expect(requestedIds).toEqual(['expired-task'])
+    expect(generateBodies(fetchMock)).toHaveLength(0)
+  })
+
+  it.each([
+    { outcome: 'pending', errorCode: 'deadline-exceeded', response: () => jsonResponse({ status: 'processing' }) },
+    { outcome: 'non-JSON', errorCode: 'deadline-exceeded', response: () => new Response('not json') },
+    { outcome: 'HTTP failure', errorCode: 'deadline-exceeded', response: () => new Response('temporarily unavailable', { status: 503 }) },
+    { outcome: 'HTTP 401', errorCode: 'query-auth-failed', response: () => new Response('unauthorized', { status: 401 }) },
+    { outcome: 'HTTP 403', errorCode: 'query-auth-failed', response: () => new Response('forbidden', { status: 403 }) },
+    { outcome: 'network failure', errorCode: 'deadline-exceeded', response: () => Promise.reject(new Error('network disconnected')) },
+  ])('fails an expired accepted task after one $outcome result query and retains its id', async ({ outcome, errorCode, response }) => {
+    const requestedIds: (string | null)[] = []
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      requestedIds.push(new URL(String(input)).searchParams.get('id'))
+      return await response()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.resume({ taskId: `expired-${outcome}`, model: 'gpt-image-2.5' }, {
+      deadline: Date.now() - 1,
+    }).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: `expired-${outcome}`, errorCode })
+    expect(snapshot.slots[0]?.error).toContain('原收取时限')
+    expect(requestedIds).toEqual([`expired-${outcome}`])
+    expect(generateBodies(fetchMock)).toHaveLength(0)
+  })
+
+  it('rejects an expired resume when hard cancellation aborts its final query', async () => {
+    const controller = new AbortController()
+    const requestedIds: (string | null)[] = []
+    let markQueryStarted!: () => void
+    const queryStarted = new Promise<void>((resolve) => { markQueryStarted = resolve })
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      requestedIds.push(new URL(String(input)).searchParams.get('id'))
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'))
+        }, { once: true })
+        markQueryStarted()
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = ctx.imageGeneration.resume({ taskId: 'expired-cancelled', model: 'gpt-image-2.5' }, {
+      deadline: Date.now() - 1,
+      signal: controller.signal,
+    }).result
+    await queryStarted
+    controller.abort(new Error('caller cancelled'))
+    await expect(result).rejects.toThrow('caller cancelled')
+    expect(requestedIds).toEqual(['expired-cancelled'])
+    expect(generateBodies(fetchMock)).toHaveLength(0)
+  })
+
+  it('bounds a hanging result download by the original deadline and retains its task id', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname
+      if (path.endsWith('/generate')) return jsonResponse({ id: 'download-task', url: 'https://cdn.example/hanging.png' })
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const reason: unknown = init.signal?.reason
+          reject(reason instanceof Error ? reason : new Error('download aborted'))
+        }, { once: true })
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, { deadline: Date.now() + 100 }).result
+    await vi.advanceTimersByTimeAsync(100)
+    const snapshot = await result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: 'download-task', errorCode: 'deadline-exceeded' })
+    expect(generateBodies(fetchMock)).toHaveLength(1)
+  })
+})
+
 describe('imageGeneration timeout budget', () => {
   it('fails slots with the timeout message once the whole-run budget ends', async () => {
     await fiber.dispose()
@@ -697,7 +1036,8 @@ describe('imageGeneration timeout budget', () => {
     const snapshot = await ctx.imageGeneration.generate(REQUEST).result
     expect(generateCount).toBe(1)
     expect(snapshot.failed).toBe(1)
-    expect(snapshot.slots[0]?.error).toBe('图片生成任务超时')
+    expect(snapshot.slots[0]?.errorCode).toBe('deadline-exceeded')
+    expect(snapshot.slots[0]?.error).toContain('勿重复提交')
   })
 })
 
@@ -716,6 +1056,17 @@ describe('imageGeneration progress', () => {
 })
 
 describe('imageGeneration high-definition sizing', () => {
+  it('defaults Nano Banana 2.1 to 2K even when it is the configured model', async () => {
+    await fiber.dispose()
+    fiber = await mount({ model: 'nano-banana-2.1' })
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate(REQUEST).result
+    expect(requestBody(fetchMock)).toMatchObject({ model: 'nano-banana-2.1', imageSize: '2K' })
+    expect(snapshot.imageSize).toBe('2K')
+  })
+
   it('writes imageSize into the vendor body and records it on the snapshot', async () => {
     const fetchMock = vi.fn(async (input: string | URL) =>
       String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
@@ -781,6 +1132,28 @@ describe('imageGeneration high-definition sizing', () => {
     expect(snapshot.imageSize).toBe('4K')
   })
 
+  it.each([
+    ['gpt-image-2.6-flare', '1K', '864x1152'],
+    ['gpt-image-2.6-flare', '2K', '1728x2304'],
+    ['gpt-image-2.6-sunburst', '1K', '864x1152'],
+    ['gpt-image-2.6-sunburst', '4K', '2448x3264'],
+  ] as const)('encodes %s at %s as pixel dimensions in aspectRatio with no imageSize field', async (model, imageSize, pixels) => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/p.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      aspectRatio: '3:4',
+      model,
+      imageSize,
+    }).result
+    const body = requestBody(fetchMock)
+    expect(body).toMatchObject({ model, aspectRatio: pixels })
+    expect(body).not.toHaveProperty('imageSize')
+    expect(snapshot.model).toBe(model)
+    expect(snapshot.imageSize).toBe(imageSize)
+  })
+
   it('rejects gpt-image-2-vip without an imageSize before any fetch', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
@@ -808,5 +1181,34 @@ describe('imageGeneration high-definition sizing', () => {
       imageSize: '8K' as never,
     }).result).rejects.toThrow(/imageSize must be one of 1K \/ 2K \/ 4K/u)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('imageGeneration raw vendor failure body', () => {
+  const FAILED_BODY = '{"status":"failed","error":"excessive system load"}'
+
+  it('keeps the raw body of a task the vendor declares failed beside its extracted message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
+      ? jsonResponse({ id: 'failed-task' }) : jsonResponse({ status: 'failed', error: 'excessive system load' })))
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async', maxAttempts: 1 }).result
+    expect(snapshot.slots[0]).toMatchObject({
+      status: 'failed', taskId: 'failed-task', errorCode: 'vendor-task-failed',
+      errorDetail: 'excessive system load', errorRaw: FAILED_BODY,
+    })
+  })
+
+  it('truncates an oversized raw failure body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
+      ? jsonResponse({ id: 'long-task' }) : jsonResponse({ status: 'failed', error: 'x'.repeat(3_000) })))
+    const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async', maxAttempts: 1 }).result
+    const raw = snapshot.slots[0]?.errorRaw
+    expect(raw).toHaveLength(2_001)
+    expect(raw?.endsWith('…')).toBe(true)
+  })
+
+  it('keeps the raw body of a resumed task the vendor declares failed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ status: 'failed', error: 'excessive system load' })))
+    const snapshot = await ctx.imageGeneration.resume({ taskId: 'task-9', model: 'gpt-image-2.5' }).result
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', taskId: 'task-9', errorRaw: FAILED_BODY })
   })
 })

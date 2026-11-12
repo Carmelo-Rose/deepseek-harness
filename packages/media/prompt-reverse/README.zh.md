@@ -11,6 +11,8 @@ kind: "package-reference"
 
 ## 概述
 
+设置 `disableThinking` 时，请求发送千问的 `enable_thinking: false` 参数；调用方只应为兼容模型启用。
+
 `image_to_prompt` 与 `video_to_prompt` 背后的共享内核：一次 OpenAI 兼容的 `chat/completions` 调用、其前置的凭据解析，以及跟在每个工具固定指令之后的侧重后缀。两个工具的差异只在工具名错误前缀、厂商端点名称、媒体内容部件，以及可选的侧重文本，因此这些就是参数。媒体部件之所以是工厂函数，是因为图像工具会追加第二个携带侧重文本的部件。
 
 ## 目录

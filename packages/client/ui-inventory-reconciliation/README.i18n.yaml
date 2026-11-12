@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-inventory-reconciliation/README.md
+/:
+  en: 603d6bdeca266788
+  zh: 9eaaaf531cef5298
+/inventory-reconciliation:
+  en: 5f04e8e1387a0730
+  zh: 02c927eeaaf5764c
+/inventory-reconciliation/summary:
+  en: 09390dad7aefc2bb
+  zh: b4b085d382277469
+/inventory-reconciliation/table-of-contents:
+  en: 572bb0d51fb0e083
+  zh: 7cc8f8da55ef73b3
+/inventory-reconciliation/run-a-reconciliation:
+  en: 3f6dba91d9dc30f5
+  zh: a82a134ed878e364
+/inventory-reconciliation/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card:
+  en: 9b45b1cc90ea575f
+  zh: 3da1bd5b96507b35
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card/what-the-model-sees:
+  en: 6aecd296db44f824
+  zh: ad4adac936ab0bd8
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card/token-effect:
+  en: 54b9e51592c7626e
+  zh: e90b2ff8d3f89bf6
+/inventory-reconciliation/model-experience/composer-shortcut-and-result-card/kv-cache-effect:
+  en: f7fd82fb0153e2f0
+  zh: 868540e2ce7ee939
+/inventory-reconciliation/known-limitations-and-deferred-work:
+  en: bc13b5c4e4142b89
+  zh: c3a1308150be7c0e
+/inventory-reconciliation/known-limitations-and-deferred-work/dev-note:
+  en: d67b71d5d46ed58e
+  zh: e87a2d80d2eb78d7

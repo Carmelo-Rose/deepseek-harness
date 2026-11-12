@@ -94,10 +94,16 @@ describe('productPipeline HMR and run validation', () => {
     expect(mounted.ctx.get('productPipeline')).toBeUndefined()
   })
 
+  it('rejects unsafe browse folders and flat output without a picker tree at load', async () => {
+    await expect(mount({ browseFolders: ['brand/../outside'] })).rejects.toThrow('browseFolder')
+    await expect(mount({ outputFolderLayout: 'flat' })).rejects.toThrow('flat output requires browseFolders')
+  })
+
   it('fails loud when sourceRoot is unconfigured', async () => {
     const mounted = await mount()
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })).rejects.toThrow('sourceRoot')
@@ -108,14 +114,17 @@ describe('productPipeline HMR and run validation', () => {
     const mounted = await mount({ sourceRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: '   ',
       workflowId: 'hat-62604171-v1',
     })).rejects.toThrow('relativePath')
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: '../escape',
       workflowId: 'hat-62604171-v1',
     })).rejects.toThrow('escapes sourceRoot')
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: sourceRoot,
       workflowId: 'hat-62604171-v1',
     })).rejects.toThrow('relative')
@@ -126,6 +135,7 @@ describe('productPipeline HMR and run validation', () => {
     const mounted = await mount({ sourceRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: '../hat',
     })).rejects.toThrow('workflowId')
@@ -136,6 +146,7 @@ describe('productPipeline HMR and run validation', () => {
     const mounted = await mount({ sourceRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
       onlyMain: ['../escape'],
@@ -147,6 +158,7 @@ describe('productPipeline HMR and run validation', () => {
     const mounted = await mount({ sourceRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
       onlySlots: ['2'],
@@ -155,20 +167,23 @@ describe('productPipeline HMR and run validation', () => {
 
   it('rejects a page the selected legacy template does not own before vendor HTTP', async () => {
     sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
+    mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
     const mounted = await mount({ sourceRoot, detailRoot: join(sourceRoot, 'detail') })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
       onlySlots: ['02'],
-    })).rejects.toThrow('retry page is absent from selected template')
+    })).rejects.toThrow('retry contains an unsupported template page')
   })
 
-  it('rejects a range the selected template does not serve before touching 原图', async () => {
+  it('rejects a range the selected template does not serve before vendor HTTP', async () => {
     sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-pipeline-'))
+    mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
     const templatesDir = mkdtempSync(join(tmpdir(), 'dsh-product-templates-'))
     const bundle = join(templatesDir, 'scarf-v1')
-    cpSync(new URL('../templates/hat-closeup-v1', import.meta.url), bundle, { recursive: true })
+    cpSync(new URL('../templates/hat-heart-u-v1', import.meta.url), bundle, { recursive: true })
     const authored = JSON.parse(readFileSync(join(bundle, 'template.json'), 'utf8')) as Record<string, unknown>
     authored.version = 'scarf-v1'
     authored.supportedRanges = ['images']
@@ -178,11 +193,13 @@ describe('productPipeline HMR and run validation', () => {
     fiber = mounted.fiber
 
     await expect(mounted.ctx.productPipeline.run({
-      range: 'main-sku',
+      mainBackend: 'comfyui',
+      range: 'all',
       relativePath: 'sku-1',
       workflowId: 'scarf-v1',
-    })).rejects.toThrow('does not serve range main-sku')
+    })).rejects.toThrow('does not serve range all')
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: 'scarf-v1',
     })).rejects.toThrow('requires an explicit range')
@@ -196,6 +213,7 @@ describe('productPipeline HMR and run validation', () => {
     const mounted = await mount({ sourceRoot, detailRoot, testMode: true })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-test',
       workflowId: 'hat-62604171-v1',
     })).resolves.toMatchObject({
@@ -213,6 +231,7 @@ describe('productPipeline HMR and run validation', () => {
     const mounted = await mount({ sourceRoot, detailRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })).rejects.toThrow('原图')
@@ -225,6 +244,7 @@ describe('productPipeline HMR and run validation', () => {
     const mounted = await mount({ sourceRoot })
     fiber = mounted.fiber
     await expect(mounted.ctx.productPipeline.run({
+      mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId: 'hat-62604171-v1',
     })).rejects.toThrow('detailRoot')

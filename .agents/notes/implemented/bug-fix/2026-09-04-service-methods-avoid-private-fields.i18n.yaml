@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-04-service-methods-avoid-private-fields.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-04-service-methods-avoid-private-fields.md
-2026-09-04-service-methods-avoid-private-fields.md: 99ca51b6dd4d2c15427c00c8d7e995e0a3faad9f
-2026-09-04-service-methods-avoid-private-fields.zh.md: 7bc0659920a6fa0dcc2486f37fd1c1788de4ff37
+/agent-note-service-methods-cache-in-ordinary-fields-not-js-private-fields:
+  en: b4a3a1326de4d09a
+  zh: 7014c49a66976785
+/agent-note-service-methods-cache-in-ordinary-fields-not-js-private-fields/problem:
+  en: 7342ea139a4b2726
+  zh: eb2ea8a460a09c0b
+/agent-note-service-methods-cache-in-ordinary-fields-not-js-private-fields/decision:
+  en: bce3f60e69925376
+  zh: 3626449062475975
+/agent-note-service-methods-cache-in-ordinary-fields-not-js-private-fields/alternatives-considered:
+  en: 12ca942ae8f39128
+  zh: 9e9b87f79865eb97
+/agent-note-service-methods-cache-in-ordinary-fields-not-js-private-fields/consequences:
+  en: 26e6ecbae895a2c7
+  zh: 348dd4ecf149b0ad

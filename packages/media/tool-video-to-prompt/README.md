@@ -7,7 +7,7 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-The model-facing `video_to_prompt` tool: turns a video into a bilingual three-section analysis — a per-shot breakdown table, a visual/audio style summary, and one reusable prompt ready to paste into Sora, Kling, or Jimeng — by calling a configurable OpenAI-compatible omni endpoint with a `video_url` content block. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`, following the same shape as [`dsh-tool-image-to-prompt`](../tool-image-to-prompt/README.md).
+Use `video_to_prompt` to turn a video into a bilingual shot breakdown, visual/audio style summary, and reusable generation prompt. Without a managed route, this tool and the hat-reference workflow share the configured `videoPromptAnalysis` settings. A managed video reverse route does not change the hat-reference workflow.
 
 ## Summary
 
@@ -18,6 +18,7 @@ Give the model the `video_to_prompt` tool: one call turns a video — a public l
 
 - [Tool](#tool)
 - [Config](#config)
+- [Shared analysis](#shared-analysis)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -50,6 +51,7 @@ Base64 inflates a payload by roughly `1.37×` (a module constant, `BASE64_OVERHE
 
 | Key | Default | Meaning |
 |---|---|---|
+| `toolFeature` | omitted | Host-only registration activated for the Agent turn whose prompt carries the matching feature; omission registers normally. |
 | `baseUrl` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI-compatible omni endpoint base URL; `/chat/completions` is appended. |
 | `apiKey` | omitted | Literal video-analysis API key. A non-empty value wins over `apiKeyEnv`; otherwise the tool reads `$apiKeyEnv` and fails before a vendor request when it is empty. |
 | `apiKeyEnv` | `VIDEO_VISION_API_KEY` | Environment variable holding the video-analysis API key. |
@@ -70,6 +72,11 @@ Base64 inflates a payload by roughly `1.37×` (a module constant, `BASE64_OVERHE
 
 Pointing `baseUrl` and `model` at another OpenAI-compatible gateway is a one-line change, but the endpoint must accept a `video_url` content block and the model must hear the audio track for the audio sections to carry real content.
 
+<a id="shared-analysis"></a>
+### Shared analysis
+
+`videoPromptAnalysis` serves both this tool and the [hat reference workflow](../tool-generate-video/README.md#hat-reference-template) using the same deployment endpoint, key, model and timeout. `supportsAudio` defaults to true; set it to false for visual-only models so ordinary reverse prompting marks audio sections unanalysed. The Web profile uses `DASHSCOPE_API_KEY`; set `apiKeyEnv` in the profile patch to select another key variable. `VIDEO_VISION_BASE_URL`, `VIDEO_VISION_MODEL` and `VIDEO_VISION_SUPPORTS_AUDIO=false` override the endpoint, model and audio capability; unset overrides retain the DashScope defaults. Hat planning reads the source clip and product photo together and returns a validated motion/product plan; its audio is restored from the source file rather than inferred. The plan checks its inlined clip against `maxInlineBase64Bytes` before submitting image or video generation.
+
 -----
 
 <a id="model-experience"></a>
@@ -79,7 +86,7 @@ Pointing `baseUrl` and `model` at another OpenAI-compatible gateway is a one-lin
 
 #### What the model sees
 
-The model sees the generated [`video_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-video-to-prompt).
+The model sees the generated [`video_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-video-to-prompt). With `toolFeature` configured, only the Agent turn selected by the prompt receives this schema; ordinary input, turn completion, and disposal remove access. See [feature tool registration](../../core/tools/README.md).
 
 #### Token effect
 
@@ -93,7 +100,7 @@ Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes o
 
 #### What the model sees
 
-A successful call returns the complete bilingual analysis as plain text (the `render` projection), exactly as the vendor produced it, and the turn continues: the Web card already presents the structured breakdown, so the description tells the session model to answer in one sentence (shot count, one-line style) instead of restating the table, summary, or prompt. The earlier `exec.concludeTurn()` stop ([turn stop](../../../.agents/notes/archived/bug-fix/2026-09-18-video-to-prompt-conclude-turn.md)) left the turn with no reply at all and was removed. On failure the description asks it to relay the error and stop rather than reaching for `web_fetch` or a shell to fetch the page itself. Persisted `tool/result.meta` carries the structured projection (`shots`, `storyboard`, `summary`, `reusablePrompt`) and the compact source label only — never the megabyte-scale `data:` URL used to inline a local file, which would leave the tool card loading behind the WebSocket mux. A missing API key, an argument pair that is not exactly one source, an unsupported container, an over-ceiling payload, a missing filesystem service, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion each returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
+A successful call returns the complete bilingual analysis as plain text (the `render` projection), exactly as the vendor produced it, and concludes the turn without another chat-model request. The Web card directly presents the breakdown, summary, and copy controls. On failure the description asks it to relay the error and stop rather than reaching for `web_fetch` or a shell to fetch the page itself. Persisted `tool/result.meta` carries the structured projection (`shots`, `storyboard`, `summary`, `reusablePrompt`) and the compact source label only — never the megabyte-scale `data:` URL used to inline a local file, which would leave the tool card loading behind the WebSocket mux. A missing API key, an argument pair that is not exactly one source, an unsupported container, an over-ceiling payload, a missing filesystem service, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion each returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
 
 #### Token effect
 
@@ -121,9 +128,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`, modeled on `dsh-tool-image-to-prompt`.
-
-The request is a bare `fetch` on purpose. `@ai-sdk/openai-compatible` has no `video_url` content block in its message model, so routing this through the shared LLM stack would mean extending that model for one tool — the block goes on the wire directly instead.
+The shared `videoPromptAnalysis` service owns the endpoint and request settings used by reverse prompting and hat planning. It delegates transport to `dsh-prompt-reverse` and supplies the `video_url` block directly because the OpenAI-compatible SDK message model does not include that block.
 
 `VIDEO_OMNI_PROMPT` in `src/prompt.ts` is pinned model-facing text migrated verbatim from Mono. Do not paraphrase it; its wording is what produced usable breakdowns in production use. `src/parse.ts` owns every bound applied to the parsed meta (`MAX_SHOTS`, `MAX_CELL_CHARS`, `MAX_SECTION_CHARS`, `MAX_STORYBOARD_CHARS`) because that value is persisted into the session log and crosses the WebSocket mux. Where it splits the answer into `storyboard` and `summary` is migrated from Mono's `splitVideoBlock` (`src/popup/workflow-video.js`) — the first summary heading, so the reusable prompt travels with the summary the way that UI presents it.
 

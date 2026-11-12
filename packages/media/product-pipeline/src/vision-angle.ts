@@ -5,14 +5,15 @@
 
 import sharp from 'sharp'
 import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
+import { managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { ResolvedProductAngle } from './angle-resolve.ts'
 
-/** OpenAI-compatible Ark endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
-export const DEFAULT_ANGLE_VISION_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3'
+/** OpenAI-compatible DeepSeek endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
+export const DEFAULT_ANGLE_VISION_BASE_URL = 'https://api.deepseek.com'
 /** Vision model used when cordis.yml omits `angleVisionModel`. */
-export const DEFAULT_ANGLE_VISION_MODEL = 'doubao-seed-2.0-lite'
-/** Environment variable holding the Ark API key. */
-export const DEFAULT_ANGLE_VISION_API_KEY_ENV = 'ARK_API_KEY'
+export const DEFAULT_ANGLE_VISION_MODEL = 'deepseek-flash'
+/** Environment variable holding the DeepSeek API key. */
+export const DEFAULT_ANGLE_VISION_API_KEY_ENV = 'DEEPSEEK_API_KEY'
 /** Default per-frame vision call budget in milliseconds. */
 export const DEFAULT_ANGLE_VISION_TIMEOUT_MS = 30_000
 /** Longest edge sent to Ark vision; larger `原图` bytes are downscaled first. */
@@ -24,8 +25,25 @@ export interface AngleVisionConfig {
   readonly baseUrl: string
   readonly model: string
   readonly apiKeyEnv: string
+  /** Request-local credential for an explicitly managed angle route. */
+  readonly apiKey?: string
+  /** Select the Qianwen thinking parameter on managed angle requests. */
+  readonly qianwen?: boolean
   readonly minConfidence: number
   readonly timeoutMs: number
+  /** Send `thinking: {type: 'disabled'}` so a reasoning model cannot spend the response-token budget before answering. */
+  readonly disableThinking?: boolean | undefined
+}
+
+/**
+ * Resolve only the angle-classification route; other image classifiers keep their original configuration.
+ * @param config - deployment angle-vision settings.
+ * @returns the managed Qianwen angle settings, or `config` when no route is assigned.
+ */
+export function resolveManagedAngleVision(config: AngleVisionConfig): AngleVisionConfig {
+  const route = readManagedModelRoute('productAngle')
+  return route ? { ...config, baseUrl: managedBaseUrl(route), model: route.model,
+    apiKey: readManagedKey(route), qianwen: true } : config
 }
 
 const SLOT_LABELS: Readonly<Record<number, string>> = {
@@ -70,11 +88,12 @@ type VisionJson = {
  * @returns the key when set and non-empty.
  */
 export function resolveAngleVisionApiKey(config: AngleVisionConfig): string | undefined {
+  if (config.apiKey) return config.apiKey
   const value = process.env[config.apiKeyEnv]
   return value !== undefined && value.length > 0 ? value : undefined
 }
 
-/** Cordis plugin config fields backed by `PRODUCT_ANGLE_VISION_*` and `ARK_API_KEY`. */
+/** Cordis plugin config fields backed by `PRODUCT_ANGLE_VISION_*` and `DEEPSEEK_API_KEY`. */
 export interface AngleVisionPluginConfigFromEnv {
   angleVisionEnabled: boolean
   angleVisionBaseUrl?: string
@@ -257,6 +276,7 @@ async function requestAngleVision(
   const body = JSON.stringify({
     model: config.model,
     max_tokens: prompt.maxTokens,
+    ...(config.qianwen ? { enable_thinking: false } : { thinking: { type: 'disabled' } }),
     messages: [
       { role: 'system', content: prompt.instruction },
       {

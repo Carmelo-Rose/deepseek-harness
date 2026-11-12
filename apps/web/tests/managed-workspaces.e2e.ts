@@ -84,6 +84,20 @@ describe('web e2e: LAN managed Workspaces', () => {
     await dialog.getByRole('button', { name: 'Close' }).click()
   })
 
+  it('opens a focused scratch composer from New session when no Workspace exists', async () => {
+    expect(scaffold.ctx.workspaceRegistry.list()).toHaveLength(0)
+    const before = new Set(scaffold.ctx.agents.list().map(agent => agent.id))
+
+    await page.getByRole('button', { name: 'New session', exact: true }).last().click()
+
+    await expect.poll(() => scaffold.ctx.agents.list().find(agent =>
+      !before.has(agent.id) && dirname(agent.session.header.cwd ?? '') === roots().scratchRoot,
+    )?.session.header.cwd, { timeout: 10_000 }).toBeTruthy()
+    const composer = page.locator('[data-composer-input][contenteditable="true"]')
+    await composer.waitFor({ timeout: 10_000 })
+    await expect.poll(() => composer.evaluate(element => document.activeElement === element)).toBe(true)
+  })
+
   it('creates a named Workspace below the managed root', async () => {
     const dialog = await openAddFlow()
     await dialog.getByRole('button', { name: 'Create blank workspace' }).click()

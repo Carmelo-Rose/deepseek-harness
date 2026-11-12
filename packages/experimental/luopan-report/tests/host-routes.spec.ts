@@ -16,8 +16,9 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
@@ -45,7 +46,7 @@ afterEach(async () => {
 })
 
 /** Start the real WebServer and report plugin with one frozen SQLite batch. */
-async function boot(options: { workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
+async function boot(options: { lane?: string; workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
@@ -66,8 +67,8 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[]; 
     CREATE TABLE report_delivery_event (batch_id TEXT, event_id INTEGER);
   `)
   db.prepare(`
-    INSERT INTO report_delivery VALUES (?, 'main', ?, ?, 3, ?, 'pending', '', '', '', 'pending')
-  `).run(BATCH_ID, RUN_ID, RUN_ID, JSON.stringify({
+    INSERT INTO report_delivery VALUES (?, ?, ?, ?, 3, ?, 'pending', '', '', '', 'pending')
+  `).run(BATCH_ID, options.lane ?? 'main', RUN_ID, RUN_ID, JSON.stringify({
     event_count: 3,
     l1_counts: { 配饰: 2 },
     categories_collected: 4,
@@ -84,6 +85,7 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[]; 
     "- name: '@deepseek-ai/dsh-typert-registry'",
     "- name: '@deepseek-ai/dsh-session'",
     "- name: '@deepseek-ai/dsh-session-projection'",
+    "- name: '@deepseek-ai/dsh-agent'",
     "- name: '@deepseek-ai/dsh-session-persistence-jsonl'",
     '  config:',
     `    root: '${persistenceRoot.replaceAll('\\', '/')}'`,
@@ -99,14 +101,14 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[]; 
     '    port: 0',
     ...options.storage === true
       ? [
-          "- name: '@deepseek-ai/dsh-storage'",
-          "- name: '@deepseek-ai/dsh-storage-json'",
-          '  config:',
-          `    root: '${join(root, 'storages').replaceAll('\\', '/')}'`,
-          "- name: '@deepseek-ai/dsh-storage-domain'",
-          '  config:',
-          "    backend: 'json'",
-        ]
+        "- name: '@deepseek-ai/dsh-storage'",
+        "- name: '@deepseek-ai/dsh-storage-json'",
+        '  config:',
+        `    root: '${join(root, 'storages').replaceAll('\\', '/')}'`,
+        "- name: '@deepseek-ai/dsh-storage-domain'",
+        '  config:',
+        "    backend: 'json'",
+      ]
       : [],
     "- name: '@deepseek-ai/dsh-experimental-luopan-report'",
     '  config:',
@@ -129,6 +131,12 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[]; 
         // persistence ownership at the Session Controller seam.
         await ctx.sessionPersistence.create(session.header)
       }
+      return { sessionId: SessionId(sessionId) }
+    },
+    resolveAgent: async (sessionId: string) => {
+      const session = ctx.sessions.get(SessionId(sessionId))
+      if (session === undefined) throw new Error(`session ${sessionId} was not found`)
+      return { agent: { session } }
     },
     rename: async ({ sessionId, title }: { sessionId: string; title: string }) => {
       const session = ctx.sessions.get(SessionId(sessionId))
@@ -146,6 +154,7 @@ async function boot(options: { workspaceRegistry?: object; created?: unknown[]; 
     ['@deepseek-ai/dsh-typert-registry', TypertRegistry],
     ['@deepseek-ai/dsh-session', SessionStore],
     ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
+    ['@deepseek-ai/dsh-agent', AgentRegistry],
     ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
     ['@deepseek-ai/dsh-session-title', SessionTitleService],
     ['@deepseek-ai/dsh-host-webserver', WebServer],
@@ -182,8 +191,27 @@ function publishedEvents(sessionId: string): readonly { type: string; data: unkn
 }
 
 describe('luopan report delivery route (real Loader composition)', () => {
+  it('uses an unlabelled lane name for its Session title and card label', async () => {
+    const app = await boot({ lane: 'custom' })
+    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({
+        version: 1, lane: 'custom', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video'],
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    const sessionId = SessionId('luopan-custom-2026-09-22')
+    const session = context?.sessions.get(sessionId)
+    expect(session?.snapshotEvents().some(event => event.type === 'session/title'
+      && event.data.title === 'custom · 2026-09-22')).toBe(true)
+    expect(publishedEvents(sessionId)).toMatchObject([{ data: { laneLabel: 'custom' } }])
+  })
+
   it('publishes one card, flushes it, and returns the same id for a repeated batch', async () => {
-    const app = await boot()
+    const created: unknown[] = []
+    const app = await boot({ created })
     const request = () => fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
@@ -224,7 +252,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
     const session = context?.sessions.get(sessionId)
     expect(session).toBeDefined()
     expect(session?.snapshotEvents().some(event => event.type === 'session/title'
-      && event.data.title === '罗盘大盘 · 2026-09-22')).toBe(true)
+      && event.data.title === '大盘 · 2026-09-22')).toBe(true)
     expect(app.flush).toHaveBeenCalledTimes(1)
 
     const stored = await context?.sessionPersistence.open(sessionId, 'read')
@@ -240,6 +268,41 @@ describe('luopan report delivery route (real Loader composition)', () => {
     await expect(repeated.json()).resolves.toMatchObject({ reportId: '1', duplicate: true })
     expect(publishedEvents('luopan-main-2026-09-22')).toHaveLength(1)
     expect(app.flush).toHaveBeenCalledTimes(2)
+    expect(created).toHaveLength(1)
+  })
+
+  it('resumes a stored report for delivery and report access', async () => {
+    const created: unknown[] = []
+    const app = await boot({ created, storage: true })
+    const deliver = (batchId = BATCH_ID) => fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId, user: 'tenant', workspace: '', scopePrefixes: ['video'] }),
+    })
+    expect((await deliver()).status).toBe(200)
+    const db = new DatabaseSync(join(root!, 'compass.db'))
+    db.exec(`INSERT INTO report_delivery SELECT 'batch-test-2', lane, run_id, beijing_time, event_count,
+      summary_json, dsh_status, dsh_report_id, dsh_session_id, dsh_url, wecom_status FROM report_delivery WHERE batch_id = 'batch-test-1'`)
+    db.prepare('INSERT INTO report_delivery_run VALUES (?, ?)').run('batch-test-2', RUN_ID)
+    db.close()
+    const get = vi.spyOn(context!.sessions, 'get')
+    get.mockReturnValueOnce(undefined)
+    const second = await deliver('batch-test-2')
+    expect(second.status).toBe(200)
+    expect(await second.json()).toMatchObject({ reportId: '2', duplicate: false })
+    expect(publishedEvents('luopan-main-2026-09-22')).toHaveLength(2)
+    expect(created).toHaveLength(1)
+
+    get.mockReturnValueOnce(undefined)
+    const response = await fetch(`${app.base}${CANDIDATES_LIST_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '2' }),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ candidates: [] })
+    expect(created).toHaveLength(1)
+    get.mockRestore()
   })
 
   it('creates and registers a configured workspace directory on the first delivery', async () => {
@@ -250,7 +313,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
       resolveByPath: async () => undefined,
       create: async (path: string, title?: string) => {
         registered.push({ path, title })
-        return { id: 'ws-report', path, title: title ?? path }
+        return { id: 'ws-report', path, title: title ?? path, attachSession: async () => {} }
       },
     }
     const app = await boot({ workspaceRegistry, created })

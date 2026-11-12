@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IconFunnelOutlineRegular, Menu, ModeChip, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -12,7 +12,7 @@ export interface DewuSourcingChipInjected {
   setFocus: (id: string | null) => void
   /** Set the focused tool's draft placeholder. */
   setPlaceholder: (text: string | null) => void
-  /** Validate focused-mode sends before the ordinary conversation sink. */
+  /** Validate requests captured in sourcing mode before the ordinary conversation sink. */
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
@@ -30,7 +30,7 @@ export type DewuSourcingChipProps =
 
 /** Composer entry for mixed 1688 catalog and direct-product sourcing. */
 export function DewuSourcingChip({
-  inputActions, useInput, useToolFocus, setFocus, setPlaceholder, registerSubmitInterceptor, t,
+  inputActions, useInput, useToolFocus, setFocus, setPlaceholder, registerSubmitInterceptor, registerActivation, t,
 }: DewuSourcingChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === DEWU_SOURCING_TOOL_ID
@@ -38,6 +38,9 @@ export function DewuSourcingChip({
   const summary = useMemo(() => parseDewuSourcingSources(draft), [draft])
   const [summaryOpen, setSummaryOpen] = useState(false)
   const previousPrompt = useRef<string | null>(null)
+  const activate = useCallback(() => { setFocus(DEWU_SOURCING_TOOL_ID) }, [setFocus])
+
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   const prompt = summary.catalogs.length === 0
     ? t('prompt.products')
@@ -52,7 +55,8 @@ export function DewuSourcingChip({
 
   // oxlint-disable-next-line typescript/require-await -- the interceptor face requires a Promise; every check here is synchronous
   useEffect(() => registerSubmitInterceptor(async (request) => {
-    if (!active) return null
+    const sourcing = request.composerFocus === undefined ? active : request.composerFocus.id === DEWU_SOURCING_TOOL_ID
+    if (!sourcing) return null
     if (request.attachmentIds.length > 0) return { kind: 'error', text: t('submit.attachments') }
     const parsed = parseDewuSourcingSources(request.text)
     if (parsed.catalogs.length + parsed.products.length === 0) return { kind: 'error', text: t('submit.noSources') }
@@ -80,7 +84,8 @@ export function DewuSourcingChip({
           kind="identity"
           label={t('chip.open.aria')}
           icon={<IconFunnelOutlineRegular size={14} />}
-          onClick={() => { setFocus(DEWU_SOURCING_TOOL_ID) }}
+          tag={t('chip.beta')}
+          onClick={activate}
         >
           {t('chip.label')}
         </ModeChip.Segment>

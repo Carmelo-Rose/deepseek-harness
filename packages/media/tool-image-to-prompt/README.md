@@ -7,10 +7,9 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a Chinese text-to-image prompt describing its subject, style, composition, lighting, tone, and lens/texture, by calling a configurable OpenAI-compatible vision endpoint. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`, following the same shape as [`dsh-web-search-exa`](../../web/web-search-exa/README.md). The reverse-prompt instruction is fixed and always Chinese.
+The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a Chinese text-to-image prompt describing its subject, style, composition, lighting, tone, and lens/texture, by calling a configurable OpenAI-compatible vision endpoint. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`. The reverse-prompt instruction is fixed and always Chinese.
 
 ## Summary
-
 
 Give the model the `image_to_prompt` tool: one call turns an image — a URL, a data URL, or the latest user-attached session image — into a single always-Chinese text-to-image prompt covering subject, style, composition, lighting, tone, and lens or texture. Config points it at any OpenAI-compatible vision endpoint, and an optional `focus` appends a “特别侧重” line to the fixed instruction. Choose it when the model must describe an existing image for re-generation; it returns plain text the session model can output directly.
 
@@ -36,8 +35,11 @@ Give the model the `image_to_prompt` tool: one call turns an image — a URL, a 
 <a id="config"></a>
 ## Config
 
+The gateway model policy can select a Qianwen model for each image reverse request; without a policy the configured endpoint and credential remain in use.
+
 | Key | Default | Meaning |
 |---|---|---|
+| `toolFeature` | omitted | Host-only registration activated for the Agent turn whose prompt carries the matching feature; omission registers normally. |
 | `baseUrl` | `https://ark.cn-beijing.volces.com/api/v3` | OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. |
 | `apiKey` | omitted | Literal vision API key. A non-empty value wins over `apiKeyEnv`; otherwise the tool reads `$apiKeyEnv` and fails before a vendor request when it is empty. |
 | `apiKeyEnv` | `VISION_API_KEY` | Environment variable holding the vision API key. |
@@ -62,7 +64,7 @@ Give the model the `image_to_prompt` tool: one call turns an image — a URL, a 
 
 #### What the model sees
 
-The model sees the generated [`image_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-image-to-prompt).
+The model sees the generated [`image_to_prompt` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-image-to-prompt). With `toolFeature` configured, only the Agent turn selected by the prompt receives this schema; ordinary input, turn completion, and disposal remove access. See [feature tool registration](../../core/tools/README.md).
 
 #### Token effect
 
@@ -76,7 +78,7 @@ Prefix-stable while the schema is unchanged. Config-driven `timeoutMs` changes o
 
 #### What the model sees
 
-A successful call returns the reverse-engineered prompt as plain text (the `render` projection). The agent loop then continues, so the session chat model can output that prompt as its final reply; the tool description asks the model to wrap it in a Markdown code fence so the web client shows a one-click copy control. Persisted `tool/result.meta` and the generic result card carry that prompt only — never the vendor `data:` URL used to fetch a session attachment. A missing API key, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
+A successful call returns the reverse-engineered prompt as plain text (the `render` projection). The successful tool result concludes the turn without another chat-model request. The Web client shows the prompt outside the tool disclosure with a copy control. Persisted `tool/result.meta` and the generic result card carry that prompt only — never the vendor `data:` URL used to fetch a session attachment. A missing API key, a non-2xx vendor status, an unprocessable or invalid-JSON body, or an empty completion returns `Error: <message>` and the registry marks the call `isError`, so the session model may continue. An abort is rethrown unchanged, so cancellation is not rewritten as a vendor failure. The request sets `redirect: 'error'` so a redirecting vendor endpoint fails loud instead of following silently.
 
 #### Token effect
 
@@ -100,7 +102,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`, modeled on `dsh-web-search-exa`. Keep the reverse-prompt instruction and its optional `focus` suffix Chinese-only and in sync with the shipped default model.
+A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`. Keep the reverse-prompt instruction and its optional `focus` suffix Chinese-only and in sync with the shipped default model.
 
 No runtime invariant companion is published; the package registers one stateless tool with no independent event sequence or mutable data relation beyond the tool registry's own contracts.
 

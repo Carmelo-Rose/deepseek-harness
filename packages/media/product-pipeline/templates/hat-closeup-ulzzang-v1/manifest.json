@@ -1,0 +1,25 @@
+{
+  "version": "hat-closeup-ulzzang-v1",
+  "files": {
+    "fixed-02.jpg": {
+      "sha256": "57811b5c7c270cb132216acffb1ac5cb93590a0cc9f1578475ad95d0023b4f85",
+      "kind": "asset"
+    },
+    "fixed-09.jpg": {
+      "sha256": "30e33c3933c22ad49b2b7733c16e0d82047f9440cd3f0066591dfcb2cb2a9cd8",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "0e878dfd3b367094e0ab2f15b81a68ba5e63c76bb4fb3639e48cef389be616a4",
+      "kind": "asset"
+    },
+    "shomarne-logo.png": {
+      "sha256": "8532fdcdb745bbd0dae02dc6cb939bb2d471330ea34c4f2e59c52c69742e9104",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "2c7962ed3c7fe3b1330e062e1795590a546b1c08b8ef5e2f4df3df7631ee08ea",
+      "kind": "template"
+    }
+  }
+}

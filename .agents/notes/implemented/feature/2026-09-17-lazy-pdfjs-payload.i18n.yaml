@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-17-lazy-pdfjs-payload.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-17-lazy-pdfjs-payload.md
-2026-09-17-lazy-pdfjs-payload.md: 93d45be7026a3725a0cfcc340665038edd95eae9
-2026-09-17-lazy-pdfjs-payload.zh.md: 2467080ac20dadbec02ef06287a7bce7be01f22a
+/agent-note-defer-pdf-js-worker-payload-from-the-homepage-combo:
+  en: dab7b62fdbbe3f2f
+  zh: c40b2a1d4dbf1cef
+/agent-note-defer-pdf-js-worker-payload-from-the-homepage-combo/problem:
+  en: 58f91c89c658eb89
+  zh: 077ca4c3775e976c
+/agent-note-defer-pdf-js-worker-payload-from-the-homepage-combo/decision:
+  en: b58da5acdf04bd75
+  zh: 40e5dc18033e5619
+/agent-note-defer-pdf-js-worker-payload-from-the-homepage-combo/alternatives-considered:
+  en: bc06051719faab00
+  zh: bb384a8c4b3c0815
+/agent-note-defer-pdf-js-worker-payload-from-the-homepage-combo/consequences:
+  en: bef834fd87c35155
+  zh: 88f09f5e39f8a9ba

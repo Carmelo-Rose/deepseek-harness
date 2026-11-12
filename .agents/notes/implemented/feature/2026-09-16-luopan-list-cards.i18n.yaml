@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-16-luopan-list-cards.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-16-luopan-list-cards.md
-2026-09-16-luopan-list-cards.md: 38024e9844fad186ed1be67d09f93a8cea4d53bb
-2026-09-16-luopan-list-cards.zh.md: a843c7bf16edca9f2b4ed2270aa552fbf26feae8
+/agent-note-luopan-events-and-board-list-cards-with-adjacent-round-ranks:
+  en: 6f82eae071049029
+  zh: a572ac89d721c489
+/agent-note-luopan-events-and-board-list-cards-with-adjacent-round-ranks/problem:
+  en: 5ec731644ab18cc2
+  zh: b92ace0eb8b63da5
+/agent-note-luopan-events-and-board-list-cards-with-adjacent-round-ranks/decision:
+  en: f5d57f5cb803febf
+  zh: 45fa872658975176
+/agent-note-luopan-events-and-board-list-cards-with-adjacent-round-ranks/alternatives-considered:
+  en: a2a6c422c66450f0
+  zh: 4757f3a7b9f7200f
+/agent-note-luopan-events-and-board-list-cards-with-adjacent-round-ranks/consequences:
+  en: 3a67ab603b2f408d
+  zh: 550a28dc371d2525

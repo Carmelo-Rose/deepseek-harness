@@ -28,6 +28,8 @@ Give Web users a one-click path from a video to `video_to_prompt`. Selecting **R
 
 Mount the Host tool and this browser package in the same Web composition; `dsh-web-app` does this by default.
 
+While this chip holds focus, Send records `video_to_prompt` as the prompt tool feature, enabling its registered Host tool for that turn; an unavailable Host feature rejects visibly. Switching or exiting clears this declaration for later sends. Slot declaration removal and plugin unload release any session focus still held by this entry and clear its feature; a session that has since switched to another entry keeps that entry's focus and feature.
+
 ### When to choose it
 
 Choose this package when a Web composition exposes `video_to_prompt` and should offer an explicit composer shortcut. The chip only prepares the user message, so a composition without the Host tool must omit it rather than present an action that cannot complete.
@@ -40,7 +42,7 @@ Choose this package when a Web composition exposes `video_to_prompt` and should 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The client entry registers locale dictionaries and one `conversation.input.left` list item at order 51, immediately after the image chip. The idle segment only takes the shared composer tool focus and opens the source menu — it deliberately writes no draft and opens no dialog, so a user with a link is never interrupted by a picker. The focused chip is a `ModeChip` whose target segment anchors that menu: the file row calls the tool row's `pickAttachments()` owner prop inside the click gesture the dialog needs, and the link row replaces the rows with a paste field whose text passes through `extractShareUrl()` before `inputActions.setDraft()` writes the request. The chosen source stays on the chip so it can be changed without leaving the mode; nothing is persisted and no message is submitted.
+The client entry registers locale dictionaries and one `conversation.input.left` list item at order 51, immediately after the image chip. The idle segment only takes the shared composer tool focus and opens the source menu — it deliberately writes no draft and opens no dialog, so a user with a link is never interrupted by a picker. The focused chip is a `ModeChip` whose target segment anchors that menu: the file row calls the tool row's `pickAttachments()` owner prop inside the click gesture the dialog needs, and the link row replaces the rows with a paste field whose text passes through `extractShareUrl()` before `inputActions.setDraft()` writes the request. The chosen source stays on the chip so it can be changed without leaving the mode. Cancelling the file picker leaves the mode and its drafted request in place. The chip remembers the exact request it last wrote, file or link copy. Exiting clears the draft through `inputActions.setDraft('')` only while the draft still equals that request exactly, so an abandoned request does not survive in the persisted Conversation draft and edited text is left alone. Exiting also removes the videos its own file row added, through the `remove()` that `pickAttachments()` reports, if they are still in the composer; attachments the user added another way stay. The chip keeps no state of its own beyond the mounted view and submits no message.
 
 </details>
 
@@ -59,11 +61,11 @@ The client entry registers locale dictionaries and one `conversation.input.left`
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the ordinary composer draft that the user may send; `dsh-tool-video-to-prompt` owns the tool schema and result.
+Indirectly, through the user request it prepares and the `video_to_prompt` tool that owns the model-facing schema and result.
 
 #### KV Cache effect
 
-None until the user sends the draft, at which point the ordinary user message appends to the request history.
+Send appends the user request and makes this feature's tools visible for the turn. Providers that record tool changes may append their additions and, in a later request after the turn ends, removals; prefix reuse follows the [tool runtime](../../core/tools/README.md#model-experience) and [provider's tool conversation mode](../../llm/llm/README.md#model-experience).
 
 ## Known Limitations and Deferred Work
 

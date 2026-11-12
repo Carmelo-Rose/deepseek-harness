@@ -2,7 +2,7 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   IWorkspaces, ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId,
-  WorkspaceId, WorkspaceInitializeDefaultRequest, WorkspaceSnapshot, WorkspaceView,
+  WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -81,7 +81,9 @@ export class TestWorkspaces implements IWorkspaces {
       title: input.path,
       path: input.path,
       sessionIds: [],
-    } as unknown as WorkspaceView
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /** List managed adoption candidates (recorded; default empty). */
@@ -124,14 +126,13 @@ export class TestWorkspaces implements IWorkspaces {
 
   /**
    * Initialize the default Workspace through a test stub; defaults to an ineligible first use.
-   * @param request - initial directory name and title.
    * @param signal - caller lifetime.
    * @returns the stubbed Workspace, or undefined when initialization is ineligible.
    */
-  async initializeDefault(request: WorkspaceInitializeDefaultRequest, signal?: AbortSignal): Promise<WorkspaceView | undefined> {
-    this.calls.push({ method: 'initializeDefault', args: [request, signal] })
+  async initializeDefault(signal?: AbortSignal): Promise<WorkspaceView | undefined> {
+    this.calls.push({ method: 'initializeDefault', args: [signal] })
     const stub = this.stubs.get('initializeDefault')
-    return await (stub?.(request, signal) as Promise<WorkspaceView | undefined> | undefined)
+    return await (stub?.(signal) as Promise<WorkspaceView | undefined> | undefined)
   }
 
   /**
@@ -144,7 +145,14 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'rename', args: [workspaceId, title] })
     const stub = this.stubs.get('rename')
     if (stub !== undefined) return await (stub(workspaceId, title) as Promise<WorkspaceView>)
-    return { workspaceId, title, path: `/${title}`, sessionIds: [] } as unknown as WorkspaceView
+    return {
+      workspaceId,
+      title,
+      path: `/${title}`,
+      sessionIds: [],
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
   }
 
   /**
@@ -177,7 +185,46 @@ export class TestWorkspaces implements IWorkspaces {
     this.calls.push({ method: 'insertSessionBefore', args: [workspaceId, sessionId, beforeSessionId] })
     const stub = this.stubs.get('insertSessionBefore')
     if (stub !== undefined) return await (stub(workspaceId, sessionId, beforeSessionId) as Promise<WorkspaceView>)
-    return { workspaceId, title: '', path: '', sessionIds: [sessionId] } as unknown as WorkspaceView
+    return {
+      workspaceId,
+      title: '',
+      path: '',
+      sessionIds: [sessionId],
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
+  }
+
+  /**
+   * File a session under a workspace (recorded). The default echoes a view of
+   * the target holding the session; stub for list-coupled flows.
+   * @param workspaceId - target workspace.
+   * @param sessionId - session to file.
+   * @param beforeSessionId - anchor; omitted appends.
+   * @returns the target view.
+   */
+  async moveSession(workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId?: SessionId): Promise<WorkspaceView> {
+    this.calls.push({ method: 'moveSession', args: [workspaceId, sessionId, beforeSessionId] })
+    const stub = this.stubs.get('moveSession')
+    if (stub !== undefined) return await (stub(workspaceId, sessionId, beforeSessionId) as Promise<WorkspaceView>)
+    return {
+      workspaceId,
+      title: '',
+      path: '',
+      sessionIds: [sessionId],
+      createdAt: FIXTURE_INSTANT,
+      updatedAt: FIXTURE_INSTANT,
+    } satisfies WorkspaceView
+  }
+
+  /**
+   * File a session under no workspace (recorded).
+   * @param sessionId - Session to ungroup.
+   */
+  async ungroupSession(sessionId: SessionId): Promise<void> {
+    this.calls.push({ method: 'ungroupSession', args: [sessionId] })
+    const stub = this.stubs.get('ungroupSession')
+    if (stub !== undefined) await stub(sessionId)
   }
 
   /**

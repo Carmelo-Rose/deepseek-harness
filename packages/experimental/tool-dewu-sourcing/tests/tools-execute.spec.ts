@@ -6,6 +6,7 @@
  * the background job path is under test.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -54,7 +55,7 @@ function stubJudge(): void {
   })
 }
 
-function resultText(result: Awaited<ReturnType<Context['tools']['execute']>>): string {
+function resultText(result: Awaited<ReturnType<typeof executeToolFixture>>): string {
   return result.content
     .filter(block => block.type === 'text')
     .map(block => (block as { text: string }).text)
@@ -63,7 +64,7 @@ function resultText(result: Awaited<ReturnType<Context['tools']['execute']>>): s
 
 function execute(name: 'alibaba_catalog' | 'dewu_sourcing_run', args: Record<string, unknown>, signal = new AbortController().signal) {
   callNumber += 1
-  return ctx.tools.execute({
+  return executeToolFixture(ctx, {
     signal,
     callId: ToolCallId(`sourcing-exec-${callNumber}`),
     name,
@@ -101,7 +102,7 @@ beforeEach(() => {
   judgeReplies = []
   callNumber = 0
   stubJudge()
-  vi.stubEnv('ARK_API_KEY', 'test-ark-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', 'test-ark-key')
 })
 
 afterEach(async () => {
@@ -236,7 +237,7 @@ describe('dewu_sourcing_run execute', () => {
     expect(call.isError).toBe(false)
     const value = call.value as { kind: string; jobId: string }
     expect(value.kind).toBe('background')
-    expect(value.jobId).toMatch(/^dewu-sourcing-\d+$/)
+    expect(value.jobId).toMatch(/^dewu-sourcing-[0-9a-f]{16}$/)
     expect(resultText(call)).toContain(`已启动后台筛款任务 ${value.jobId}`)
     expect(ctx.tools.get('dewu_sourcing_run')?.presentCall?.({ sources: SOURCES }))
       .toMatchObject({ title: '得物筛款', rawInput: '1 个来源' })
@@ -248,7 +249,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
     expect(settled.detail).toBeUndefined()
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('无同款 1')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('无同款 1')
   })
 
   it('screens a catalog and direct product in one background job', async () => {
@@ -263,7 +264,7 @@ describe('dewu_sourcing_run execute', () => {
     const value = call.value as { jobId: string }
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('本次列出 2 个')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('本次列出 2 个')
   })
 
   it('stringifies a non-Error job failure', async () => {
@@ -289,7 +290,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('completed')
     expect(settled.detail).toBe('partial-success')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('筛选异常 1')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('筛选异常 1')
   })
 
   it('marks the job failed when the catalog CLI rejects the whole batch', async () => {
@@ -300,7 +301,7 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('failed')
     expect(settled.detail).toContain('滑动验证')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toContain('滑动验证')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toContain('滑动验证')
   })
 
   it('marks the job cancelled when kill aborts a long catalog hold', async () => {
@@ -312,6 +313,6 @@ describe('dewu_sourcing_run execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 30_000)
     expect(settled.status).toBe('killed')
     expect(settled.detail).toBe('cancelled')
-    expect(ctx.jobs.read(JobId(value.jobId)).result).toBe('筛款已取消')
+    expect((await ctx.jobs.read(JobId(value.jobId))).result).toBe('筛款已取消')
   })
 })

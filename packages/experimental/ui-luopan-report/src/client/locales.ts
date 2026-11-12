@@ -1,7 +1,9 @@
 /** Localized copy for report cards, query controls, candidates, and follow-up prompts. */
 export const zh = {
   title: '罗盘报告', open: '查看完整报告', events: '异动明细', board: '榜单快照',
-  summary: '异动 {events} · 类目 {categories} · 失败 {failed}',
+  'card.title': '{lane}异动', 'card.summary': '{events} 条异动 · 覆盖 {categories} 个二级类目',
+  'card.distribution': '一级类目异动分布', 'card.category': '一级类目', 'card.count': '异动数',
+  'card.failed': '{failed} 个类目采集异常', frozen: '批次冻结 · {time} · 北京时间',
   baseline: '基线 {baseline} · 无异动 {quiet}', backlog: '含此前积压',
   'headline.events': '{events} 条异动', 'headline.categories': '{categories} 个类目', 'headline.failed': '失败 {failed}', 'headline.finished': '{time} 完成',
   rounds: '含 {count} 轮 · {from} 起',
@@ -46,7 +48,9 @@ export type ReportKey = keyof typeof zh
 /** English report vocabulary. */
 export const en = {
   title: 'Luopan report', open: 'Open full report', events: 'Rank movements', board: 'Board snapshot',
-  summary: '{events} events · {categories} categories · {failed} failed',
+  'card.title': '{lane} movements', 'card.summary': '{events} movements · {categories} secondary categories collected',
+  'card.distribution': 'Movements by first-level category', 'card.category': 'First-level category', 'card.count': 'Movements',
+  'card.failed': '{failed} categories failed collection', frozen: 'Batch frozen · {time} · Beijing time',
   baseline: '{baseline} baselines · {quiet} unchanged', backlog: 'Includes earlier backlog',
   'headline.events': '{events} movements', 'headline.categories': '{categories} categories', 'headline.failed': '{failed} failed', 'headline.finished': 'finished {time}',
   rounds: '{count} rounds since {from}',
@@ -91,3 +95,21 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     luopanReport: ReportKey
   }
 }
+
+/** English fallback for Japanese until a translation lands. */
+export const ja = { ...en }
+
+/** English fallback for Spanish until a translation lands. */
+export const es = { ...en }
+
+/** English fallback for French until a translation lands. */
+export const fr = { ...en }
+
+/** English fallback for German until a translation lands. */
+export const de = { ...en }
+
+/** English fallback for Russian until a translation lands. */
+export const ru = { ...en }
+
+/** English fallback for Portuguese until a translation lands. */
+export const pt = { ...en }

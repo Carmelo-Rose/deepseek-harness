@@ -1,6 +1,40 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-13-option-level-entitlements.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-13-option-level-entitlements.md
-2026-09-13-option-level-entitlements.md: d96eee69170c704bdd04f0189033635b6745cedc
-2026-09-13-option-level-entitlements.zh.md: 9890a0e950a808a223824196dc929e40da5afc9a
+/agent-note-option-level-entitlements:
+  en: e61ce3d928f184ad
+  zh: 4a68a2a62142283d
+/agent-note-option-level-entitlements/problem:
+  en: 12d454ec728da7c5
+  zh: 4319f1a1d4dff24a
+/agent-note-option-level-entitlements/decision:
+  en: a525a7dcebd924cd
+  zh: 9cb7df91707aadab
+/agent-note-option-level-entitlements/decision/a-policy-that-narrows-but-never-defines:
+  en: bd96186fc40d4a68
+  zh: 64ae88e3e96a7f37
+/agent-note-option-level-entitlements/decision/enforcement-not-presentation:
+  en: 989390468487365a
+  zh: 9bd903a5f49d3fb3
+/agent-note-option-level-entitlements/decision/metering-at-the-commit-point:
+  en: d4e4c1e0eb4a4dca
+  zh: e356d4b90a19901f
+/agent-note-option-level-entitlements/decision/where-the-tightening-lives:
+  en: eb50e2f3f0ac9c41
+  zh: d52acd3c03c99248
+/agent-note-option-level-entitlements/decision/a-build-time-gate-for-unknown-keys:
+  en: fc1d15a5e383ce57
+  zh: b88775d14f3500c9
+/agent-note-option-level-entitlements/deliberate-non-goals:
+  en: be74ac0d57257eab
+  zh: 63e5c0f06d7cd886
+/agent-note-option-level-entitlements/alternatives-considered:
+  en: c74138ce527ce8ba
+  zh: 2efc9b9a906b0a8a
+/agent-note-option-level-entitlements/consequences:
+  en: 482594700d1417fc
+  zh: 866b2d8e5beb8611
+/agent-note-option-level-entitlements/testing:
+  en: c059a4f2b746900e
+  zh: 9eecf67def545ad7

@@ -20,16 +20,23 @@ import type {
 } from '../contract/request-inspection.ts'
 import { inspectRequestPrompt } from '../contract/request-inspection.ts'
 import { inspectSystemPrompt, type SystemPromptState } from '../contract/system-prompt.ts'
-import { ConversationNodeAssembler } from './assembler.ts'
+import { ConversationNodeAssembler, ConversationUpdateError } from './assembler.ts'
 import { ConversationEventRegistry } from './event-registry.ts'
 import { HistoricalImageCache } from './historical-images.ts'
 import type { HistoricalImageLimits } from './historical-images.ts'
 import { ConversationViewRegistry } from './view-registry.ts'
 import { ConversationGroupRegistry } from './group-registry.ts'
+import { ConversationInteractionRegistry } from './interaction-registry.ts'
+import { UserTextRegistry } from './user-text-registry.ts'
 
 /** Observable faces published for one Session's Conversation assembly. */
 export interface ConversationBinding {
   readonly snapshot: ObservableSnapshot<ConversationSnapshot>
+  /**
+   * Identity-stable source of the latest turn number, undefined unless its start is loaded and it remains open.
+   * Turn changes publish synchronously, including without an active View.
+   */
+  readonly openTurn: ObservableSnapshot<number | undefined>
   /**
    * Add one selected target to the Session's monotonic active set.
    * @param target - registered or subsequently registered Conversation target.
@@ -49,6 +56,7 @@ export interface ConversationBinding {
 
 class BoundConversation implements ConversationBinding {
   readonly snapshot: SnapshotStore<ConversationSnapshot>
+  readonly openTurn: SnapshotStore<number | undefined>
   private readonly viewStore: ConversationViewSnapshotStore
   private readonly targetSources = new Map<string, ObservableSnapshot<unknown>>()
   private revision = -1
@@ -61,6 +69,7 @@ class BoundConversation implements ConversationBinding {
   ) {
     this.viewStore = assembler
     this.snapshot = createSnapshotStore(this.currentSnapshot())
+    this.openTurn = createSnapshotStore(assembler.openTurn())
     this.replace(feed.getSnapshot())
     this.disposeFeed = feed.subscribe(() => {
       this.accept(feed.getSnapshot())
@@ -87,7 +96,7 @@ class BoundConversation implements ConversationBinding {
   }
 
   activate(target: string): void {
-    if (this.assembler.activateTarget(target)) this.snapshot.set(this.currentSnapshot())
+    this.publishing(() => this.assembler.activateTarget(target))
   }
 
   rebuild(): void { this.publish(this.assembler.rebuildRegistry()) }
@@ -158,7 +167,24 @@ class BoundConversation implements ConversationBinding {
   }
 
   private flush(): void {
-    if (this.assembler.flush()) this.snapshot.set(this.currentSnapshot())
+    this.publishing(() => this.assembler.flush())
+  }
+
+  /** Publish an assembler result, including a complete rebuild that the assembler finished before it reported a failure. */
+  private publishing(operation: () => boolean): void {
+    let changed: boolean
+    try {
+      changed = operation()
+    } catch (error: unknown) {
+      if (error instanceof ConversationUpdateError && error.rebuilt) this.publishSnapshot(true)
+      throw error
+    }
+    this.publishSnapshot(changed)
+  }
+
+  private publishSnapshot(changed: boolean): void {
+    if (changed) this.snapshot.set(this.currentSnapshot())
+    this.openTurn.set(this.assembler.openTurn())
   }
 
   private currentSnapshot(): ConversationSnapshot {
@@ -183,23 +209,31 @@ export class UiConversation extends Service {
   readonly views: ConversationViewRegistry
   /** Business grouping rules over already materialized target Nodes. */
   readonly groups: ConversationGroupRegistry
+  /** Pure text rules and parser snapshots, independent of durable Session assembly. */
+  readonly userText: UserTextRegistry
+  /** Plugin-owned handlers for selection and context-menu gestures. */
+  readonly interactions: ConversationInteractionRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
   private readonly images: HistoricalImageCache
 
   /**
    * @param ctx - owning Client context.
    * @param sessions - Session Controller object layer.
-   * @param imageLimits - durable image read concurrency and full-resolution retention budget.
+   * @param imageLimits - durable image read concurrency and full-resolution retention budget; defaults to the Web assembly defaults.
+   * @param developerAccess - current Gateway business-admin visibility; absent outside the Web assembly.
    */
   constructor(
     ctx: Context,
     private readonly sessions: ISessions,
-    imageLimits: HistoricalImageLimits,
+    imageLimits: HistoricalImageLimits = { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 },
+    readonly developerAccess: ObservableSnapshot<boolean> = createSnapshotStore<boolean>(false),
   ) {
     super(ctx, 'uiConversation')
     this.events = new ConversationEventRegistry(ctx)
     this.views = new ConversationViewRegistry(ctx)
     this.groups = new ConversationGroupRegistry(ctx, this.views)
+    this.userText = new UserTextRegistry(ctx)
+    this.interactions = new ConversationInteractionRegistry(ctx)
     this.images = new HistoricalImageCache(ctx, sessions, imageLimits)
     const rebuild = (): void => {
       for (const record of this.bindings.values) record.binding.rebuild()
@@ -230,6 +264,7 @@ export class UiConversation extends Service {
    * Resolve the Conversation binding for one Controller binding or Session id.
    * @param source - Session binding or identity.
    * @returns stable Conversation binding.
+   * @throws if the Session is unknown or its binding is no longer current.
    */
   binding(source: SessionBinding | SessionId): ConversationBinding {
     const sessionId = typeof source === 'string' ? source : source.sessionId
@@ -255,9 +290,9 @@ export class UiConversation extends Service {
   }
 
   /**
-   * Resolve one session-authorized durable image URL, cached per Session and
-   * version so every Conversation target shares one read and one browser URL.
-   * @param sessionId - Session authorization and lifetime scope.
+   * Resolve one Gateway-authorized durable image URL, cached per Session so
+   * every Conversation target shares one read and one browser URL.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - Durable image reference from a session event.
    * @param variant - `display` for tiles and thumbnails, `original` for opening, downloading, and reuse.
    * @returns browser URL valid until the Session binding is released.
@@ -272,7 +307,7 @@ export class UiConversation extends Service {
 
   /**
    * Read a cached durable image URL synchronously when one is available.
-   * @param sessionId - Session authorization and lifetime scope.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - Durable image reference from a session event.
    * @param variant - which version to read.
    * @returns current preview or canonical URL, if cached.
@@ -305,7 +340,7 @@ export class UiConversation extends Service {
    * Adopt an already-displayable URL for one durable reference (see
    * HistoricalImageCache.seed): the transcript node then renders it without a
    * byte round-trip.
-   * @param sessionId - Session authorization and lifetime scope.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - Durable image reference the URL displays.
    * @param url - browser URL to adopt.
    * @returns whether the cache took URL ownership.

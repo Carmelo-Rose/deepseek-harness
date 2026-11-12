@@ -25,7 +25,7 @@ kind: "package-reference"
 
 在 Web 客户端中把本包与 `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` 一起挂载。[`examples/web-cordis/product-pipeline.cordis.yml`](../../../examples/web-cordis/product-pipeline.cordis.yml) 示例同时包含两者。
 
-聚焦后的 chip 接受任意多行可编辑文本。host 为 `1688.com` 或其子域的 URL 会被视为店铺或目录来源；路径以 `/offer/<数字 id>.html` 结尾的 URL 例外，它会按商品 id 规范化和去重。其他 HTTP URL 保留在草稿中，并在来源菜单里显示为不支持。
+聚焦后的 chip 接受任意多行可编辑文本。host 为 `1688.com` 或其子域的 URL 会被视为店铺或目录来源；路径以 `/offer/<数字 id>.html` 结尾的 URL 例外，它会按商品 id 规范化和去重。其他 HTTP URL 保留在草稿中，并在来源菜单里显示为不支持。校验使用发送时捕获的模式和提交文本：之后进入筛款不会校验更早的普通对话或反推请求，退出也不会跳过已提交筛款请求的校验。
 
 Agent 未传品类调用 `alibaba_catalog` 后，持久化的品类元数据会渲染成选择卡，列出工具返回的品类。选择品类后才显示 3、5、10、20 款；点击**开始筛款**会写入并发送一条普通后续消息。该卡不会从浏览器直接调用 Host 工具。商品详情链接走普通筛款路径，不需要选择品类。
 

@@ -13,7 +13,7 @@ import { reportDefinition } from './report-definition.ts'
 import { ReportCard } from './ReportCard.tsx'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { ReportLink, ReportAutoOpen } from './ReportLink.tsx'
-import { zh, en } from './locales.ts'
+import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
 
 /** Services used by the report UI. */
 export const inject = ['slots', 'locale', 'uiConversation', 'conversation', 'sessions', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs']
@@ -25,7 +25,9 @@ export const inject = ['slots', 'locale', 'uiConversation', 'conversation', 'ses
 export function apply(ctx: Context): void {
   const id = '@deepseek-ai/dsh-experimental-ui-luopan-report'
   const locale = 'luopanReport'
-  ctx.effect(() => ctx.locale.register(locale, { zh, en }), 'luopan-report: dictionaries')
+  ctx.effect(() => ctx.locale.register(locale, {
+    zh, en, ja, es, fr, de, ru, pt,
+  }), 'luopan-report: dictionaries')
   const t = ctx.locale.bind(locale)
   ctx.effect(() => ctx.uiConversation.events.register(reportDefinition), 'luopan-report: Chat definition')
   ctx.effect(() => ctx.sidebarRightTabs.register({

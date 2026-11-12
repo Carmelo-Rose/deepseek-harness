@@ -66,9 +66,9 @@ describe('web e2e: workspace recency', () => {
     await page.clock.setFixedTime(now)
     tripwire = watchConsole(page)
     await page.addInitScript(({ account, ids }) => {
-      if (localStorage.getItem('dsh.workspace.view.v5') !== null) return
+      if (localStorage.getItem('dsh.workspace.view.v6') !== null) return
       localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: ids[0] }))
-      localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({
+      localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({
         groupBy: 'workspace', orderBy: 'updated', groupExpansion: { [account]: true },
         sessionOrderByAccount: { [account]: [...ids].reverse(), __flat_session_order__: [...ids].reverse() },
       }))
@@ -138,7 +138,7 @@ describe('web e2e: workspace recency', () => {
     await expect.poll(titles).toEqual(['New Session', ...TITLES])
     await expect.poll(() => page.evaluate(() => {
       const { sessionId } = JSON.parse(localStorage.getItem('dsh.sessions.current')!) as { sessionId: string }
-      const { sessionOrderByAccount } = JSON.parse(localStorage.getItem('dsh.workspace.view.v5')!) as {
+      const { sessionOrderByAccount } = JSON.parse(localStorage.getItem('dsh.workspace.view.v6')!) as {
         sessionOrderByAccount: Record<string, string[]>
       }
       return sessionOrderByAccount.__flat_session_order__?.[0] === sessionId
@@ -155,7 +155,30 @@ describe('web e2e: workspace recency', () => {
     const blank = page.getByRole('treeitem').filter({ has: page.getByText('New Session', { exact: true }) })
     await expect.poll(() => blank.getAttribute('draggable')).toBe('false')
     const blankWarningStart = tripwire.warnings.length
-    await page.reload({ waitUntil: 'load' })
+    const selectedRowKey = await blank.getAttribute('data-row-key')
+    expect(selectedRowKey).not.toBeNull()
+    const restoredRowKeys = await page.locator('[role="treeitem"]:not([aria-expanded])')
+      .evaluateAll(rows => rows.map(row => row.getAttribute('data-row-key')))
+    expect(restoredRowKeys).toHaveLength(4)
+    const workspaceRow = page.getByRole('treeitem').filter({ has: page.getByText(workspaceTitle, { exact: true }) })
+    // Document load does not restore the Workspace stream or the selected blank Session. Hold the baseline to exercise that gap.
+    const releaseHeldWorkspace = (): void => { releaseWorkspace?.() }
+    releaseWorkspace = undefined
+    holdWorkspace = true
+    try {
+      await page.reload({ waitUntil: 'load' })
+      await expect.poll(() => releaseWorkspace !== undefined, { timeout: 30_000 }).toBe(true)
+      expect(await workspaceRow.count()).toBe(0)
+    } finally {
+      holdWorkspace = false
+      releaseHeldWorkspace()
+    }
+    await workspaceRow.waitFor({ state: 'visible', timeout: 30_000 })
+    for (const rowKey of restoredRowKeys) {
+      await page.locator(`[data-row-key="${rowKey}"]`).waitFor({ state: 'visible', timeout: 30_000 })
+    }
+    await page.locator(`[data-row-key="${selectedRowKey}"][aria-selected="true"]`)
+      .waitFor({ state: 'visible', timeout: 30_000 })
     await expect.poll(titles).toEqual(['New Session', ...TITLES])
     acknowledgeReloadConnectionLoss(tripwire, blankWarningStart)
     await pick('Last updated')

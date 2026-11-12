@@ -1,6 +1,25 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-17-video-to-prompt-labeled-display.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-17-video-to-prompt-labeled-display.md
-2026-09-17-video-to-prompt-labeled-display.md: a596f7457d572ab07c9e1ea9f77cbd85cade0bab
-2026-09-17-video-to-prompt-labeled-display.zh.md: 9bbc5c75ea329425df74204da0b97357c1d37f99
+/agent-note-video-reverse-prompt-card-labeled-display:
+  en: fefd18be95edf739
+  zh: 9f42c3e99ebf0a83
+/agent-note-video-reverse-prompt-card-labeled-display/problem:
+  en: f924e28af21801de
+  zh: a04f170f421a9f18
+/agent-note-video-reverse-prompt-card-labeled-display/decision:
+  en: 43fef50cde5cdba8
+  zh: 829e2d37b7c0250d
+/agent-note-video-reverse-prompt-card-labeled-display/alternatives-considered:
+  en: f1b09994c5be9b5c
+  zh: 74ca6b46417bb47b
+/agent-note-video-reverse-prompt-card-labeled-display/consequences:
+  en: 61e0173d91156728
+  zh: 181d8e253c25ed7e
+/agent-note-video-reverse-prompt-card-labeled-display/required-verification:
+  en: 7631c8807cfa890c
+  zh: 13dda3eabfd4c360
+/agent-note-video-reverse-prompt-card-labeled-display/related:
+  en: 0b019f256aca1c25
+  zh: 04c910ed1f35e581

@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AssistantMarkdown, localPathMediaUrl } from '../src/client/chat/AssistantMarkdown.tsx'
 import { useDetailedPresentation } from './presentation-fixture.client.ts'
+import { unusedImageLoader } from './reasoning-component-fixture.tsx'
 import { useDisclosure } from '../src/client/chat/use-disclosure.ts'
-import type { ChatNodeOwnerProps, ChatViewSlotProps } from '../src/client/contract/slots.ts'
+import { useSearchableHidden } from '../src/client/chat/searchable-hidden.ts'
+import type { ChatViewSlotProps } from '../src/client/contract/slots.ts'
 import type { AssistantBlock } from '../src/client/contract/snapshot.ts'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 const t = ((_key: string) => 'label') as ChatViewSlotProps['t']
-const renderMessageImages = (() => null) as ChatNodeOwnerProps['renderMessageImages']
 
 function textBlock(text: string): AssistantBlock {
   return { kind: 'text', text }
@@ -26,6 +27,8 @@ describe('localPathMediaUrl', () => {
       [BASE, BASE],
       ['https://127.0.0.1:3080/', 'https://127.0.0.1:3080/'],
       [MOUNTED_BASE, MOUNTED_BASE],
+      ['dsh-app://app/', 'dsh-app://app/'],
+      ['dsh-app://app/index.html', 'dsh-app://app/'],
       ['http://127.0.0.1:3080/tools/dsh/index.html', MOUNTED_BASE],
     ]) {
       expect(localPathMediaUrl(base!, '/tmp/graph.png')).toBe(`${root!}api/file?path=${path}`)
@@ -39,9 +42,9 @@ describe('localPathMediaUrl', () => {
       .toBe(`${MOUNTED_BASE}api/file?path=${encodeURIComponent('C:\\tmp\\x.png')}`)
   })
 
-  it('keeps non-HTTP transports inert', () => {
+  it('keeps unsupported application transports inert', () => {
     expect(localPathMediaUrl('about:blank', '/tmp/graph.png')).toBeUndefined()
-    expect(localPathMediaUrl('dsh-app://app/', '/tmp/graph.png')).toBeUndefined()
+    expect(localPathMediaUrl('dsh-app://shell/', '/tmp/graph.png')).toBeUndefined()
     expect(localPathMediaUrl('file:///app', '/tmp/graph.png')).toBeUndefined()
     expect(localPathMediaUrl('ws://127.0.0.1:3080/', '/tmp/graph.png')).toBeUndefined()
   })
@@ -61,13 +64,14 @@ describe('localPathMediaUrl', () => {
 })
 
 describe('AssistantMarkdown local-path images', () => {
-  it('renders a local image path in closing prose through the same-origin API', () => {
+  it.each([BASE, 'dsh-app://app/'])('renders a local image in closing prose through %s', (base) => {
+    vi.spyOn(document, 'baseURI', 'get').mockReturnValue(base)
     const { container } = render(
-      <AssistantMarkdown useDisclosure={useDisclosure}
+      <AssistantMarkdown renderSlot={() => null} useDisclosure={useDisclosure} useGroupAction={useSearchableHidden}
         usePresentation={useDetailedPresentation}
         blocks={[textBlock('See ![diagram](/tmp/graph.png) for the layout.')]}
         streaming={false}
-        renderMessageImages={renderMessageImages}
+        loadImage={unusedImageLoader}
         t={t}
       />,
     )
@@ -75,16 +79,17 @@ describe('AssistantMarkdown local-path images', () => {
     expect(image?.getAttribute('alt')).toBe('diagram')
     const url = new URL(image?.getAttribute('src') ?? '')
     expect(url.pathname).toBe('/api/file')
+    expect(url.protocol).toBe(new URL(base).protocol)
     expect(url.searchParams.get('path')).toBe('/tmp/graph.png')
   })
 
   it('keeps non-absolute destinations inert', () => {
     const { container } = render(
-      <AssistantMarkdown useDisclosure={useDisclosure}
+      <AssistantMarkdown renderSlot={() => null} useDisclosure={useDisclosure} useGroupAction={useSearchableHidden}
         usePresentation={useDetailedPresentation}
         blocks={[textBlock('See ![diagram](relative.png).')]}
         streaming={false}
-        renderMessageImages={renderMessageImages}
+        loadImage={unusedImageLoader}
         t={t}
       />,
     )
@@ -94,11 +99,11 @@ describe('AssistantMarkdown local-path images', () => {
 
   it('renders a Windows drive image path through the same-origin API', () => {
     const { container } = render(
-      <AssistantMarkdown useDisclosure={useDisclosure}
+      <AssistantMarkdown renderSlot={() => null} useGroupAction={useSearchableHidden} useDisclosure={useDisclosure}
         usePresentation={useDetailedPresentation}
         blocks={[textBlock('See ![offer](D:/hyk_sort/report/images/90001.jpg).')]}
         streaming={false}
-        renderMessageImages={renderMessageImages}
+        loadImage={unusedImageLoader}
         t={t}
       />,
     )

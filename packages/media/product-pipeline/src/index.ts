@@ -1,9 +1,8 @@
 /**
  * Product-set kernel (`ctx.productPipeline`): validates one folder run against
- * configured roots, then cutouts, WhiteField main/SKU, paid detail slots
- * through `ctx.imageGeneration`, layouts, and atomic publish into `detailRoot`.
- * Main images always run WhiteField V1 then calibrated-shadow v2 with
- * `hat-ps-shadow-v2.5`; there is no V1 product switch.
+ * configured roots, then cloud main images, local SKU, paid detail slots,
+ * layouts, and atomic publication into `detailRoot`. Explicit ComfyUI main
+ * requests retain WhiteField V1 and calibrated-shadow v2.
  * Plugin load succeeds without vendor URLs. ComfyUI, `product_cutout`, and
  * `imageGeneration` fail loud on first vendor use when URLs or tokens are
  * missing. Same-article `run` calls are serial; cutouts share a process-wide
@@ -11,9 +10,10 @@
  * @module @deepseek-ai/dsh-product-pipeline
  */
 
-import { randomUUID } from 'node:crypto'
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
+import { randomUUID, createHash } from 'node:crypto'
 import path from 'node:path'
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -21,21 +21,41 @@ import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-image-generation'
+import type {} from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
-import { listProductCandidates } from './candidates.ts'
+import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
+import { handleProductDownloadHttp, PRODUCT_DOWNLOAD_PATH } from './download.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
-import { MODEL_SLOT_IDS } from './images.ts'
-import {
-  assertTemplateServesRange, listProductTemplates, loadProductTemplate, validateTemplateBundle,
-} from './template.ts'
+import { listProductTemplates } from './template.ts'
+import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
+import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
+import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
+import { renderProductSetJobOutput, renderInterruptedProductSetJobOutput } from './job-output.ts'
+import { summarizeMainResult, summarizeInterruptedMain } from './main-outcome.ts'
+import { listSourceImages } from './prepare.ts'
+import { productJobSettlementProjection } from './job-projection.ts'
+import { ProductJobStateFailure, ProductPipelineStateFailure } from './job-state-error.ts'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import type { JobId } from '@deepseek-ai/dsh-jobs'
+import {
+  assertProductCode, assertUploadId, commitUploadedOriginals, DEFAULT_MAX_UPLOAD_BYTES, DEFAULT_MAX_UPLOAD_FILES,
+  discardUploadedOriginals, handleProductUploadHttp, PRODUCT_UPLOAD_PATH, ProductUploadError, type ProductUploadLimits,
+} from './upload.ts'
 import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
+import { productParameterDomain, productParametersSchema, productParameterKey, saveProductParameters } from './parameter-history.ts'
+import { normalizeProductParameters } from './parameters.ts'
+import { productTemplateUsageDomain, recordProductTemplateUsage } from './template-usage.ts'
+import { TemplateReviewLedger, productTemplateReviewDomain, type TemplateReviewConfig } from './template-review.ts'
+import type { ProductTemplateUsage, ProductTemplateUsageRequest } from './types.ts'
+import type { Domain } from '@deepseek-ai/dsh-storage-domain'
+import type { ProductParameters, ProductParameterHistoryRequest, ProductParameterHistory, ProductParameterSaveRequest, ProductParameterVersion } from './types.ts'
 import {
   DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN,
   DEFAULT_ANGLE_PROTOTYPE_MIN_SIMILARITY,
@@ -47,34 +67,48 @@ import {
   DEFAULT_ANGLE_VISION_API_KEY_ENV,
   DEFAULT_ANGLE_VISION_BASE_URL,
   DEFAULT_ANGLE_VISION_MODEL,
+  resolveManagedAngleVision,
   type AngleVisionConfig,
 } from './vision-angle.ts'
 import type {
   ProductPipelineCancelRequest,
   ProductPipelineCancelResult,
-  ProductPipelineCancelValue,
+  ProductPipelineCandidate,
+  ProductPipelineCapabilities,
+  ProductPipelineCapabilitiesRequest,
+  ProductPipelineCommitUploadResult,
+  ProductPipelineUploadBatchRequest,
   ProductPipelineFailure,
   ProductPipelineInvalidRequest,
-  ProductPipelineJobEndEventData,
   ProductPipelineJobId,
-  ProductPipelineJobStartEventData,
   ProductPipelineListCandidatesRequest,
   ProductPipelineListCandidatesResult,
   ProductPipelineListCandidatesValue,
   ProductPipelineRejected,
+  ProductPipelineRootUnavailable,
   ProductPipelineStartRequest,
   ProductPipelineStartResult,
-  ProductPipelineStartValue,
   ProductPipelineSuccess,
   ProductPipelineRange,
   ProductPipelineListTemplatesRequest,
   ProductPipelineListTemplatesResult,
 } from './types.ts'
 
+declare module '@deepseek-ai/dsh-jobs' {
+  interface JobKindMap { 'product-set': 'product-set' }
+}
+
 /** Built-in hat template id used when callers omit `workflowId`. */
-export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v1'
+export const DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID = 'hat-62604171-v2'
 
 export type * from './types.ts'
+export { renderProductSetJobOutput } from './job-output.ts'
+export type { ProductSetDownload } from './job-output.ts'
+export { productJobsDomain } from './product-jobs.ts'
+export { TemplateReviewLedger, productTemplateReviewDomain } from './template-review.ts'
+export { PRODUCT_DETAIL_MODEL, buildModelPrompt, loadProductTemplate } from './template.ts'
+export { nearestAspectRatio } from './reference-frame.ts'
+export { setPipelineTimingSink } from './timing.ts'
 
 /** Default ComfyUI per-job budget in milliseconds. */
 const DEFAULT_COMFY_TIMEOUT_MS = 600_000
@@ -92,27 +126,82 @@ const DEFAULT_GLOBAL_CUTOUTS = 12
 const DEFAULT_PAID_SLOT_CONCURRENCY = 8
 /** Environment variable holding the Toolbox gateway token. */
 const DEFAULT_GATEWAY_TOKEN_ENV = 'TOOLBOX_TOKEN'
-/** Built-in template for the currently supported hat product category. */
-const DEFAULT_HAT_WORKFLOW_ID = DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID
 /** Packaged ComfyUI JSON (not `process.cwd()`). */
 const DEFAULT_WORKFLOWS_DIR = fileURLToPath(new URL('../workflows', import.meta.url))
 /** Packaged template bundles keyed by workflowId. */
 const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.url))
 /** Packaged `hat-ps-shadow-v2.5` bundle (manifest + regression PNGs). */
 const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
+/** Suffix appended to every flat output folder name below `detailRoot`. */
+const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
 
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
+  /** Main renderer resolved before admission; defaults to cloud. */
+  mainBackend?: 'cloud' | 'comfyui'
+  /** Cloud generator model; defaults to gpt-image-2-vip, the vendor's HD route. */
+  cloudMainModel?: string
+  /** Vendor size tier; defaults to 2K for gpt-image-2-vip and is omitted for models without an HD tier. */
+  cloudMainImageSize?: '1K' | '2K' | '4K'
+  /** Vendor compute-quality tier; defaults to medium for gpt-image-2-vip (its only legal tier) and is omitted otherwise. */
+  cloudMainQuality?: 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+  /** Square delivery edge in pixels; defaults to 1440. */
+  cloudMainOutputSize?: number
+  /** New cloud tasks submitted per original after the vendor reports one as failed; defaults to 2, 0 disables the retry. */
+  cloudMainFailedTaskRetries?: number
+  /** Wait in milliseconds before each such retry; defaults to 10000. */
+  cloudMainFailedTaskRetryDelayMs?: number
+  /** Cloud prompt revision persisted with every task. */
+  cloudMainPromptVersion?: string
+  /** Complete product-neutral refinement prompt. */
+  cloudMainPrompt?: string
+  /** Complete hat refinement prompt for explicitly selected hat workflows. */
+  cloudMainHatPrompt?: string
+  /** Independent cloud originals in flight; defaults to 2. */
+  cloudMainConcurrency?: number
+  /** Longest reference edge in pixels; defaults to 2000. */
+  cloudMainReferenceMaxEdge?: number
+  /** Reference JPEG quality; defaults to 95. */
+  cloudMainReferenceJpegQuality?: number
+  /** Classification output token budget; defaults to 256. */
+  cloudMainSourceVisionMaxTokens?: number
+  /** Visual SKU comparison output budget; defaults to 4096. */
+  skuVisionMaxTokens?: number
+  /** Maximum originals compared in one SKU classification; defaults to 60. */
+  skuVisionMaxImages?: number
+  /** Classification instruction revision persisted with every task. */
+  cloudMainClassificationVersion?: string
+
   /**
    * Absolute root of product source folders. No default: a composition without
    * it loads successfully and the first `run` call fails loud.
    */
   sourceRoot?: string
+  /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
+  browseFolders?: string[]
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
    */
   detailRoot?: string
+  /** Output directory naming under `detailRoot`; defaults to the source relative path. */
+  outputFolderLayout?: 'relative' | 'flat'
+  /**
+   * Suffix appended to every flat output folder name (e.g. code `XM123` publishes
+   * to `XM123-AI`). Defaults to `-AI`; set to an empty string to keep the bare code.
+   * Applies only when `outputFolderLayout` is `flat`.
+   */
+  flatOutputSuffix?: string
+  /**
+   * One of `browseFolders` that receives browser-uploaded originals as
+   * `<code>/原图/`. Set it on Hosts that cannot mount the shared source drive;
+   * omitted keeps originals read-only from `sourceRoot`.
+   */
+  uploadFolder?: string
+  /** Per-file upload ceiling in bytes. Defaults to 52428800 (50 MiB). */
+  maxUploadBytes?: number
+  /** Originals accepted for one uploaded product code. Defaults to 60. */
+  maxUploadFiles?: number
   /**
    * ComfyUI base URL. No default: plugin load succeeds and later WhiteField
    * calls fail loud.
@@ -149,6 +238,16 @@ export interface Config {
    */
   templatesDir?: string
   /**
+   * Absolute path of the version 1 JSON document that renames template cards
+   * and picker shelves (Chinese only). Read on every catalog listing, so edits
+   * apply without a restart. A missing file means no renames; an unreadable or
+   * malformed one fails the listing. Template bundles are never modified.
+   * Omitted disables renaming.
+   */
+  templateNamesFile?: string
+  /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
+  templateReview?: TemplateReviewConfig | undefined
+  /**
    * Directory of the pinned `hat-ps-shadow-v2.5` bundle. Defaults to the
    * packaged `shadows/hat-ps-shadow-v2.5/` directory. Runtime reads this path,
    * never `process.cwd()`. Missing or hash-mismatched files fail at first main
@@ -171,16 +270,21 @@ export interface Config {
   timeoutMs?: number
   /** When true, classify main angles through Ark vision when filename/manual tokens are absent. Defaults to true. */
   angleVisionEnabled?: boolean
-  /** Ark OpenAI-compatible base URL. Defaults to `https://ark.cn-beijing.volces.com/api/v3`. */
+  /** OpenAI-compatible vision base URL. Defaults to `https://api.deepseek.com`. */
   angleVisionBaseUrl?: string
-  /** Ark vision model id. Defaults to `doubao-seed-2.0-lite`. */
+  /** Vision model id. Defaults to `deepseek-flash`. */
   angleVisionModel?: string
-  /** Environment variable holding the Ark API key. Defaults to `ARK_API_KEY`. */
+  /** Environment variable holding the vision API key. Defaults to `DEEPSEEK_API_KEY`. */
   angleVisionApiKeyEnv?: string
   /** Minimum vision confidence before V2.5 compose. Defaults to 0.7. */
   angleVisionMinConfidence?: number
   /** Per-frame vision call budget in milliseconds. Defaults to 30000. */
   angleVisionTimeoutMs?: number
+  /**
+   * Send `thinking: {type: 'disabled'}` on the whole-product and hat-part classifier requests.
+   * Defaults to false; turn on for DeepSeek reasoning models.
+   */
+  angleVisionDisableThinking?: boolean
   /** When true, match unannotated frames against `angleReferenceRoot` before Ark vision. Defaults to true when the root is set. */
   anglePrototypeEnabled?: boolean
   /** Absolute path to `slot1`–`slot6` reference folders (e.g. `…/测试222`). */
@@ -193,8 +297,32 @@ export interface Config {
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  mainBackend: z.union(['cloud', 'comfyui']).default('cloud').description('Default main-image renderer; SKU stays local.'),
+  cloudMainModel: z.string().min(1).default('gpt-image-2-vip').description('Cloud main-image model.'),
+  cloudMainImageSize: z.union(['1K', '2K', '4K']).description('Vendor size tier; defaults to 2K for gpt-image-2-vip.'),
+  cloudMainQuality: z.union(['auto', 'low', 'medium', 'high', 'xhigh', 'max']).description('Vendor compute-quality tier; defaults to medium for gpt-image-2-vip.'),
+  cloudMainOutputSize: z.number().step(1).min(256).max(4096).default(1440).description('Square cloud main delivery edge in pixels.'),
+  cloudMainFailedTaskRetries: z.number().step(1).min(0).max(5).default(2).description('New cloud tasks per original after the vendor reports one failed; 0 disables the retry.'),
+  cloudMainFailedTaskRetryDelayMs: z.number().step(1).min(0).max(300_000).default(10_000).description('Wait in milliseconds before each failed-task retry.'),
+  cloudMainPromptVersion: z.string().min(1).default('cloud-reference-v1').description('Frozen cloud prompt revision.'),
+  cloudMainPrompt: z.string().min(1).default(CLOUD_MAIN_PRODUCT_PROMPT).description('Product-neutral cloud refinement prompt.'),
+  cloudMainHatPrompt: z.string().min(1).default(CLOUD_MAIN_HAT_PROMPT).description('Approved hat cloud refinement prompt.'),
+  cloudMainConcurrency: z.number().step(1).min(1).max(8).default(2).description('Concurrent cloud originals.'),
+  cloudMainReferenceMaxEdge: z.number().step(1).min(1).default(2000).description('Longest cloud reference edge.'),
+  cloudMainReferenceJpegQuality: z.number().step(1).min(1).max(100).default(95).description('Cloud reference JPEG quality.'),
+  cloudMainSourceVisionMaxTokens: z.number().step(1).min(1).default(256).description('Source-classifier output token budget.'),
+  skuVisionMaxTokens: z.number().step(1).min(1).default(4096).description('Visual SKU comparison output token budget.'),
+  skuVisionMaxImages: z.number().step(1).min(1).default(60).description('Maximum originals compared in one visual SKU classification.'),
+  cloudMainClassificationVersion: z.string().min(1).default('whole-product-v1').description('Source-classifier instruction revision.'),
+
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
+  browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
+  outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
+  flatOutputSuffix: z.string().default(DEFAULT_FLAT_OUTPUT_SUFFIX).description('Suffix appended to every flat output folder name; empty keeps the bare code. Values containing backslash, slash, or colon are rejected. Applies only when outputFolderLayout is flat.'),
+  uploadFolder: z.string().description('One of browseFolders that receives browser-uploaded originals as <code>/原图/. Omitted keeps originals read-only from sourceRoot.'),
+  maxUploadBytes: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_BYTES).description('Per-file upload ceiling in bytes.'),
+  maxUploadFiles: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_FILES).description('Originals accepted for one uploaded product code.'),
   comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
   comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
   workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
@@ -203,6 +331,14 @@ export const Config: Schema<Config> = z.object({
   gatewayWorkspaceId: z.string().default(DEFAULT_GATEWAY_WORKSPACE_ID).description('Workbench tenant workspace id sent as x-workbench-workspace-id on every gateway request.'),
   gatewayUserId: z.string().default(DEFAULT_GATEWAY_USER_ID).description('Workbench tenant user id sent as x-workbench-user-id on every gateway request.'),
   templatesDir: z.string().default(DEFAULT_TEMPLATES_DIR).description('Directory of product template bundles keyed by workflowId. Defaults to the packaged templates directory. Runtime reads this path, never process.cwd().'),
+  templateReview: (z.object({
+    workflowId: z.string().min(1).required().description('Single unsigned, unlisted beta candidate.'),
+    campaignId: z.string().min(1).required().description('Durable sampling campaign identity; retain across revisions.'),
+    paidLimit: z.number().step(1).min(1).required().description('Total reserved paid submissions, including failures and unknown outcomes.'),
+    priorPaidSubmissions: z.number().step(1).min(0).required().description('Submissions made before this campaign ledger existed.'),
+  }) as Schema<TemplateReviewConfig | undefined>).default(undefined)
+    .description('Private Host candidate review; requires isolated explicit source, detail and template roots.'),
+  templateNamesFile: z.string().description('Absolute path of the version 1 JSON document that renames template cards and picker shelves (Chinese only). Re-read on every catalog listing, so edits apply without restart; a missing file means no renames and a malformed one fails the listing. Never modifies template bundles. Omitted disables renaming.'),
   shadowsDir: z.string().default(DEFAULT_SHADOWS_DIR).description('Directory of the pinned hat-ps-shadow-v2.5 bundle. Defaults to the packaged shadows/hat-ps-shadow-v2.5 directory. Runtime reads this path, never process.cwd().'),
   activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
   perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
@@ -217,6 +353,7 @@ export const Config: Schema<Config> = z.object({
   angleVisionApiKeyEnv: z.string().default(DEFAULT_ANGLE_VISION_API_KEY_ENV).description('Environment variable holding the Ark API key.'),
   angleVisionMinConfidence: z.number().min(0).max(1).default(DEFAULT_ANGLE_VISION_MIN_CONFIDENCE).description('Minimum vision confidence before V2.5 compose.'),
   angleVisionTimeoutMs: z.number().step(1).min(1).default(DEFAULT_ANGLE_VISION_TIMEOUT_MS).description('Per-frame vision call budget in milliseconds.'),
+  angleVisionDisableThinking: z.boolean().default(false).description('Send thinking:{type:disabled} on the whole-product and hat-part classifier requests so a reasoning model cannot spend the response-token budget before answering.'),
   anglePrototypeEnabled: z.boolean().default(true).description('When true, match unannotated frames against angleReferenceRoot before Ark vision.'),
   angleReferenceRoot: z.string().description('Absolute path to slot1–slot6 reference folders. No default: prototype matching stays disabled until set.'),
   anglePrototypeMinMargin: z.number().min(0).default(DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN).description('Minimum top1−top2 prototype cosine margin before Ark vision.'),
@@ -225,8 +362,18 @@ export const Config: Schema<Config> = z.object({
 
 /** {@link Config} after defaults are applied; path and vendor URL fields stay optional. */
 export interface ResolvedConfig {
+  readonly mainBackend: 'cloud' | 'comfyui'
+  readonly cloudMain: Omit<CloudMainConfig, 'classifier'>
+  readonly cloudMainHatPrompt: string
+  readonly skuVisionMaxTokens: number
+  readonly skuVisionMaxImages: number
   readonly sourceRoot: string | undefined
+  readonly browseFolders: readonly string[]
   readonly detailRoot: string | undefined
+  readonly outputFolderLayout: 'relative' | 'flat'
+  readonly flatOutputSuffix: string
+  readonly uploadFolder: string | undefined
+  readonly upload: ProductUploadLimits
   readonly comfyUrl: string | undefined
   readonly comfyTimeoutMs: number
   readonly workflowsDir: string
@@ -235,6 +382,8 @@ export interface ResolvedConfig {
   readonly gatewayWorkspaceId: string
   readonly gatewayUserId: string
   readonly templatesDir: string
+  readonly templateReview: TemplateReviewConfig | undefined
+  readonly templateNamesFile: string | undefined
   readonly shadowsDir: string
   readonly activeFolders: number
   readonly perFolderCutouts: number
@@ -249,6 +398,10 @@ export interface ResolvedConfig {
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
 export interface ProductPipelineRequest {
+  /** Overrides the deployment renderer; resolved once before admission. */
+  readonly mainBackend?: 'cloud' | 'comfyui'
+  /** Confirmed facts frozen at run entry; omitted skips parameter pages. */
+  readonly parameters?: ProductParameters
   /** Omitted preserves the legacy branch selection. */
   readonly range?: ProductPipelineRange
   /** Path relative to `sourceRoot`; must stay inside that root. */
@@ -257,7 +410,7 @@ export interface ProductPipelineRequest {
   readonly workflowId: string
   /** Hard cancellation for later I/O; already-aborted signals reject immediately. */
   readonly signal?: AbortSignal
-  /** Optional main-image source stems to rerun; omitted means every main source. */
+  /** Main-image source stems to rerun; omitted or empty selects every source, and other values require an array of non-empty file names. */
   readonly onlyMain?: readonly string[]
   /** Rerun every main when true. Implied by a non-empty `onlyMain`. */
   readonly retryMain?: boolean
@@ -271,11 +424,89 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/** Reject ambiguous or escaping configured browse paths before the plugin loads. */
+function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
+  const seen = new Set<string>()
+  for (const folder of folders) {
+    const parts = folder.split('/')
+    if (parts.length !== 2 || parts.some(part => part === '' || part === '.' || part === '..'
+      || part.includes('\\') || part.includes(':'))) {
+      throw new Error(`product-pipeline: browseFolder must be a brand/business path: ${folder}`)
+    }
+    if (seen.has(folder)) throw new Error(`product-pipeline: duplicate browseFolder: ${folder}`)
+    seen.add(folder)
+  }
+  return Object.freeze([...folders])
+}
+
 /** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
 function resolveConfig(config: Config): ResolvedConfig {
+  const browseFolders = resolveBrowseFolders(config.browseFolders ?? [])
+  const outputFolderLayout = config.outputFolderLayout ?? 'relative'
+  const flatOutputSuffix = config.flatOutputSuffix ?? DEFAULT_FLAT_OUTPUT_SUFFIX
+  if (/[\\/:]/.test(flatOutputSuffix)) {
+    throw new Error('product-pipeline: flatOutputSuffix must be one safe path segment')
+  }
+  if (outputFolderLayout === 'flat' && browseFolders.length === 0) {
+    throw new Error('product-pipeline: flat output requires browseFolders')
+  }
+  if (config.uploadFolder !== undefined && !browseFolders.includes(config.uploadFolder)) {
+    throw new Error(`product-pipeline: uploadFolder must be one of browseFolders: ${config.uploadFolder}`)
+  }
+  const review = config.templateReview
+  if (review !== undefined) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(review.workflowId) || review.workflowId.startsWith('managed-')
+      || review.campaignId.trim().length === 0 || !Number.isSafeInteger(review.paidLimit) || review.paidLimit < 1
+      || !Number.isSafeInteger(review.priorPaidSubmissions) || review.priorPaidSubmissions < 0
+      || review.priorPaidSubmissions > review.paidLimit) {
+      throw new Error('product-pipeline: invalid templateReview candidate or paid-submission budget')
+    }
+    if ([config.sourceRoot, config.detailRoot, config.templatesDir].some(root => root === undefined || !path.isAbsolute(root))
+      || path.resolve(config.templatesDir ?? DEFAULT_TEMPLATES_DIR) === path.resolve(DEFAULT_TEMPLATES_DIR)
+      || config.testMode === true) {
+      throw new Error('product-pipeline: templateReview requires explicit private sourceRoot, detailRoot and templatesDir without testMode')
+    }
+  }
+  if (config.templateNamesFile !== undefined && !path.isAbsolute(config.templateNamesFile)) {
+    throw new Error('product-pipeline: templateNamesFile must be an absolute path')
+  }
+  const cloudMainModel = config.cloudMainModel ?? 'gpt-image-2-vip'
+  // gpt-image-2-vip is pixel-dimension only: it needs a size tier and accepts only the medium compute tier.
+  const vipDefaults = cloudMainModel === 'gpt-image-2-vip'
+  const cloudMainImageSize = config.cloudMainImageSize ?? (vipDefaults ? '2K' : undefined)
+  const cloudMainQuality = config.cloudMainQuality ?? (vipDefaults ? 'medium' : undefined)
   return {
+    mainBackend: config.mainBackend ?? 'cloud',
+    cloudMain: {
+      model: cloudMainModel,
+      ...(cloudMainImageSize === undefined ? {} : { imageSize: cloudMainImageSize }),
+      ...(cloudMainQuality === undefined ? {} : { quality: cloudMainQuality }),
+      outputSize: config.cloudMainOutputSize ?? 1440,
+      failedTaskRetries: config.cloudMainFailedTaskRetries ?? 2,
+      failedTaskRetryDelayMs: config.cloudMainFailedTaskRetryDelayMs ?? 10_000,
+      promptVersion: config.cloudMainPromptVersion ?? 'cloud-reference-v1',
+      prompt: config.cloudMainPrompt ?? CLOUD_MAIN_PRODUCT_PROMPT,
+      concurrency: config.cloudMainConcurrency ?? 2,
+      referenceMaxEdge: config.cloudMainReferenceMaxEdge ?? 2000,
+      referenceJpegQuality: config.cloudMainReferenceJpegQuality ?? 95,
+      sourceVisionMaxTokens: config.cloudMainSourceVisionMaxTokens ?? 256,
+      skuVisionMaxTokens: config.skuVisionMaxTokens ?? 4096,
+      skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
+      classificationVersion: config.cloudMainClassificationVersion ?? 'whole-product-v1',
+    },
+    cloudMainHatPrompt: config.cloudMainHatPrompt ?? CLOUD_MAIN_HAT_PROMPT,
+    skuVisionMaxTokens: config.skuVisionMaxTokens ?? 4096,
+    skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
     sourceRoot: config.sourceRoot,
+    browseFolders,
     detailRoot: config.detailRoot,
+    outputFolderLayout,
+    flatOutputSuffix,
+    uploadFolder: config.uploadFolder,
+    upload: {
+      maxFileBytes: config.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES,
+      maxFiles: config.maxUploadFiles ?? DEFAULT_MAX_UPLOAD_FILES,
+    },
     comfyUrl: config.comfyUrl,
     comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
     workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
@@ -284,6 +515,8 @@ function resolveConfig(config: Config): ResolvedConfig {
     gatewayWorkspaceId: config.gatewayWorkspaceId ?? DEFAULT_GATEWAY_WORKSPACE_ID,
     gatewayUserId: config.gatewayUserId ?? DEFAULT_GATEWAY_USER_ID,
     templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
+    templateReview: review === undefined ? undefined : Object.freeze({ ...review }),
+    templateNamesFile: config.templateNamesFile,
     shadowsDir: config.shadowsDir ?? DEFAULT_SHADOWS_DIR,
     activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
     perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
@@ -299,6 +532,7 @@ function resolveConfig(config: Config): ResolvedConfig {
       apiKeyEnv: config.angleVisionApiKeyEnv ?? DEFAULT_ANGLE_VISION_API_KEY_ENV,
       minConfidence: config.angleVisionMinConfidence ?? DEFAULT_ANGLE_VISION_MIN_CONFIDENCE,
       timeoutMs: config.angleVisionTimeoutMs ?? DEFAULT_ANGLE_VISION_TIMEOUT_MS,
+      disableThinking: config.angleVisionDisableThinking ?? false,
     },
     anglePrototype: resolveAnglePrototypeConfig({
       anglePrototypeEnabled: config.anglePrototypeEnabled,
@@ -342,13 +576,14 @@ function resolveContained(root: string, relativePath: string, label: string): st
  * @returns absolute folder path inside `sourceRoot`.
  */
 function validateRequest(request: ProductPipelineRequest, sourceRoot: string | undefined): string {
-  if (request.range !== undefined && !['main-sku', 'images', 'all'].includes(request.range)) {
-    throw new Error('product-pipeline: range must be main-sku, images, or all')
+  if (request.range !== undefined && !['main', 'sku', 'main-sku', 'images', 'all'].includes(request.range)) {
+    throw new Error('product-pipeline: range must be main, sku, main-sku, images, or all')
   }
-  if ((request.range === 'main-sku' && request.onlySlots !== undefined)
-    || (request.range === 'images' && (request.retryMain === true || request.onlyMain !== undefined))) {
+  if ((['main', 'sku', 'main-sku'].includes(request.range ?? '') && request.onlySlots !== undefined)
+    || ((request.range === 'images' || request.range === 'sku') && (request.retryMain === true || request.onlyMain !== undefined))) {
     throw new Error('product-pipeline: retry fields conflict with the selected range')
   }
+  if (request.mainBackend !== undefined && !['cloud', 'comfyui'].includes(request.mainBackend)) throw new Error('product-pipeline: mainBackend must be cloud or comfyui')
   if (sourceRoot === undefined || sourceRoot.length === 0) {
     throw new Error('product-pipeline: sourceRoot is not configured')
   }
@@ -388,15 +623,73 @@ function validateRequest(request: ProductPipelineRequest, sourceRoot: string | u
   return resolveContained(sourceRoot, request.relativePath, 'sourceRoot')
 }
 
+/** Source and publish folders for one validated request. */
+interface ProductRunFolders {
+  readonly sourceFolder: string
+  readonly detailFolder: string
+  readonly outputName: string
+}
+
+/** Map one candidate below a business folder to its published relative path. */
+function candidateOutputName(
+  folder: string, productPath: string, layout: 'relative' | 'flat', suffix = '',
+): string {
+  return layout === 'flat' ? flatProductOutputName(productPath, suffix) : `${folder}/${productPath}`
+}
+
+/**
+ * Resolve a selected business folder to one output folder without accepting
+ * source paths outside the configured picker branches.
+ */
+function resolveRunFolders(request: ProductPipelineRequest, config: ResolvedConfig): ProductRunFolders {
+  const sourceFolder = validateRequest(request, config.sourceRoot)
+  return { sourceFolder, ...resolveOutputFolder(request.relativePath, config) }
+}
+
+/** Map a source-relative product path to its published folder below `detailRoot`. */
+function resolveOutputFolder(
+  relativePath: string, config: ResolvedConfig,
+): Omit<ProductRunFolders, 'sourceFolder'> {
+  if (config.detailRoot === undefined || config.detailRoot.length === 0) {
+    throw new Error('product-pipeline: detailRoot is not configured')
+  }
+  let outputName = relativePath
+  if (config.browseFolders.length > 0) {
+    const segments = relativePath.split('/')
+    if (segments.some(segment => segment === '' || segment === '.' || segment === '..'
+      || segment.includes('\\') || segment.includes(':'))) {
+      throw new Error('product-pipeline: relativePath must use safe source folder segments')
+    }
+    const folder = config.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
+    if (folder === undefined) throw new Error('product-pipeline: relativePath is outside browseFolders')
+    outputName = candidateOutputName(folder, relativePath.slice(folder.length + 1), config.outputFolderLayout, config.flatOutputSuffix)
+  }
+  return {
+    detailFolder: resolveContained(config.detailRoot, outputName, 'detailRoot'),
+    outputName,
+  }
+}
+
+/** Case-folded on Windows so `A/123` and `a/123` are one folder. */
+function folderKeyOf(folder: string): string {
+  return process.platform === 'win32' ? folder.toLowerCase() : folder
+}
+
 /** Coerce an unknown throw into an Error for Promise rejection. */
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
 
-/** One live product-set job and the Session allowed to cancel it. */
-interface LiveJob {
-  readonly sessionId: string
-  readonly controller: AbortController
+/** The Connection Fetch registry this kernel mounts its upload and download routes on. */
+interface ProductPipelineConnection {
+  readonly fetch: {
+    register(route: {
+      readonly path: string
+      readonly methods: readonly ('GET' | 'HEAD' | 'POST')[]
+      readonly requestBody: 'buffered' | 'streaming'
+      readonly fetch: (request: Request) => Promise<Response>
+    }): () => Promise<void>
+  }
 }
 
 /** Request fields shared by Remote and slash-command callers. */
@@ -410,14 +703,6 @@ function success<T>(value: T): ProductPipelineSuccess<T> {
 /** Build a frozen business-failure branch. */
 function rejected<E extends ProductPipelineFailure>(error: E): ProductPipelineRejected<E> {
   return Object.freeze({ ok: false, error: Object.freeze(error) })
-}
-
-/** Parse the product folder and optional template argument without accepting extra fields. */
-function parseProductSetInput(rawInput: string): ProductPipelineJobRequest | undefined {
-  const fields = rawInput.trim().split(/\s+/).filter(field => field !== '')
-  const [relativePath, workflowId] = fields
-  if (fields.length < 1 || fields.length > 2 || relativePath === undefined) return undefined
-  return { relativePath, workflowId: workflowId ?? DEFAULT_HAT_WORKFLOW_ID }
 }
 
 /**
@@ -437,9 +722,22 @@ export class ProductPipeline extends Service {
   private readonly resolved: ResolvedConfig
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
-  private readonly liveJobs = new Map<ProductPipelineJobId, LiveJob>()
-  private readonly jobTails = new Set<Promise<void>>()
+  private jobsReady: Promise<ProductJobs> | undefined
+  /** Reader of the committed-settlement fold, present while its registration is live. */
+  private settlementProjection: ProjectionHandle<readonly string[]> | undefined
+  private jobsClosing = false
+  private storageContext: Context | undefined
+  /** In-flight runs per source folder; an upload commit must not swap `原图/` under one. */
+  private readonly activeSources = new Map<string, number>()
+  /** Keep one owner's durable preadmission from counting against another in flight. */
+  private readonly ownerAdmissionTails = new Map<Session['id'], Promise<void>>()
   private prototypeBank?: Promise<AnglePrototypeBank>
+  private parameterDomain: Promise<Domain<typeof productParameterDomain>> | undefined
+  private usageDomain: Promise<Domain<typeof productTemplateUsageDomain>> | undefined
+  private reviewDomain: Promise<Domain<typeof productTemplateReviewDomain>> | undefined
+  private reviewLedger: Promise<TemplateReviewLedger> | undefined
+  private storageTail: Promise<void> = Promise.resolve()
+  private storageClosed = false
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -453,23 +751,320 @@ export class ProductPipeline extends Service {
       perFolderCutouts: this.resolved.perFolderCutouts,
     })
     this.folders = new ProductFolderGate(this.resolved.activeFolders)
-    this.registerCommand()
+    this.registerRoutes()
+    this.ctx.inject(['storageDomain'], (storageCtx) => {
+      this.storageContext = storageCtx
+      this.storageClosed = false
+      storageCtx.effect(() => async () => {
+        this.storageContext = undefined
+        this.storageClosed = true
+        const pendingJobs = this.jobsReady
+        const parameterDomain = this.parameterDomain
+        const usageDomain = this.usageDomain
+        const reviewDomain = this.reviewDomain
+        const closeJobsAndReview = async (): Promise<void> => {
+          try {
+            await pendingJobs?.then(jobs => jobs.close(), (error: unknown) => {
+              this.ctx.logger('productPipeline').error('Product task storage did not initialize; its failed instance has no recoverable executor.', error)
+            })
+          } finally {
+            await reviewDomain?.then(domain => domain.close(), (error: unknown) => {
+              this.ctx.logger('productPipeline').error('Template review storage did not open; recover the retained job after restoring storage.', error)
+            })
+          }
+        }
+        try {
+          await Promise.all([
+            closeJobsAndReview(),
+            this.storageTail.then(async () => {
+              await Promise.all([parameterDomain?.then(domain => domain.close()), usageDomain?.then(domain => domain.close())])
+            }),
+          ])
+        } finally {
+          this.jobsReady = undefined
+          this.parameterDomain = undefined
+          this.usageDomain = undefined
+          this.reviewDomain = undefined
+          this.reviewLedger = undefined
+        }
+      }, 'productPipeline.storageLifetime')
+      storageCtx.inject(['sessionProjections'], async (projectionCtx) => {
+        this.settlementProjection = await projectionCtx.sessionProjections.register(productJobSettlementProjection)
+        projectionCtx.effect(() => () => { this.settlementProjection = undefined }, 'productPipeline.settlementProjection')
+        projectionCtx.inject(['jobs', 'workspaceRegistry'], async (bridgeCtx) => {
+          try {
+            const jobs = await this.openProductJobs()
+            bridgeCtx.effect(() => bridgeCtx.jobs.registerExternalProvider('product-set', jobs), 'productPipeline.externalJobs')
+            await jobs.reconnect()
+          } catch (error: unknown) {
+            this.ctx.logger('productPipeline').error('Product task recovery is unavailable; no replacement jobs were submitted.', error)
+          }
+        })
+      })
+    })
+    this.ctx.on('session/created', (session) => {
+      if (this.jobsReady === undefined) return
+      void this.jobsReady.then(async (jobs) => {
+        for (const job of jobs.list(session.id)) await jobs.flushSettlement(job.id)
+      }).catch((error: unknown) =>{  this.ctx.logger('productPipeline').error(error) })
+    })
     this.ctx.effect(() => async () => {
-      for (const { controller } of this.liveJobs.values()) controller.abort()
-      await Promise.all(this.jobTails)
-    }, 'productPipeline.liveJobs')
+      this.jobsClosing = true
+      this.storageClosed = true
+      await this.storageTail
+    }, 'productPipeline.jobsAndStorage')
+  }
+
+  /** How finished sets reach the operator: a shared-drive path, or a browser download on upload Hosts. */
+  get delivery(): 'path' | 'download' {
+    return this.resolved.uploadFolder === undefined ? 'path' : 'download'
+  }
+
+  /**
+   * Document-relative ZIP link for one product's published set.
+   * @param relativePath - product path relative to `sourceRoot`.
+   * @returns the download route with its query.
+   */
+  downloadHref(relativePath: string): string {
+    return `${PRODUCT_DOWNLOAD_PATH.slice(1)}?${new URLSearchParams({ relativePath }).toString()}`
+  }
+
+  /**
+   * Upload and download features for the browser panel.
+   * @param _request - empty request.
+   * @returns upload controls when `uploadFolder` is set, and the ZIP route.
+   */
+  @Remote('capabilities')
+  capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities {
+    const folder = this.resolved.uploadFolder
+    return Object.freeze({
+      mainBackend: this.resolved.mainBackend, cloudMainModel: this.resolved.cloudMain.model,
+      upload: folder === undefined ? null : Object.freeze({
+        folder,
+        route: PRODUCT_UPLOAD_PATH.slice(1),
+        maxFileBytes: this.resolved.upload.maxFileBytes,
+        maxFiles: this.resolved.upload.maxFiles,
+      }),
+      downloadRoute: PRODUCT_DOWNLOAD_PATH.slice(1),
+    })
+  }
+
+  /**
+   * Replace one product's `原图/` with a finished upload batch.
+   * @param request - product code and the batch id its files were posted with.
+   * @returns the product path to select, or a reason without Host paths.
+   */
+  @Remote('commitUpload')
+  async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult> {
+    try {
+      const target = this.uploadTarget(request.code)
+      const uploadId = assertUploadId(request.uploadId)
+      if (this.activeSources.has(folderKeyOf(target.folder))) {
+        throw new ProductUploadError('product-pipeline: this product set is generating; upload again after it finishes', 409)
+      }
+      const files = await commitUploadedOriginals(target.folder, uploadId, this.resolved.upload.maxFiles)
+      return success(Object.freeze({ relativePath: target.relativePath, files }))
+    } catch (error: unknown) {
+      return rejected<ProductPipelineInvalidRequest>({
+        code: 'invalid-request',
+        message: error instanceof ProductUploadError ? error.message : 'product-pipeline: upload commit failed on the Host',
+      })
+    }
+  }
+
+  /**
+   * Drop an abandoned upload batch; `原图/` is left as it was.
+   * @param request - product code and batch id.
+   */
+  @Remote('discardUpload')
+  async discardUpload(request: ProductPipelineUploadBatchRequest): Promise<void> {
+    const target = this.uploadTarget(request.code)
+    await discardUploadedOriginals(target.folder, assertUploadId(request.uploadId))
+  }
+
+  /** Resolve an uploaded product code to its folder below `uploadFolder`. */
+  private uploadTarget(code: string): { folder: string; relativePath: string } {
+    const { sourceRoot, uploadFolder } = this.resolved
+    if (uploadFolder === undefined) throw new ProductUploadError('product-pipeline: uploads are not enabled')
+    if (sourceRoot === undefined || sourceRoot.length === 0) {
+      throw new ProductUploadError('product-pipeline: sourceRoot is not configured')
+    }
+    const relativePath = `${uploadFolder}/${assertProductCode(code)}`
+    return { folder: resolveContained(sourceRoot, relativePath, 'sourceRoot'), relativePath }
+  }
+
+  /** Mount the ZIP download route, and the upload route on upload Hosts, once a Connection exists. */
+  private registerRoutes(): void {
+    this.ctx.inject(['connection'], (scope) => {
+      const connection = Reflect.get(scope, 'connection') as ProductPipelineConnection
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_DOWNLOAD_PATH,
+        methods: ['GET', 'HEAD'],
+        requestBody: 'buffered',
+        fetch: request => handleProductDownloadHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
+      }), 'productPipeline.downloadRoute')
+      if (this.resolved.uploadFolder === undefined) return
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_UPLOAD_PATH,
+        methods: ['POST'],
+        requestBody: 'streaming',
+        fetch: request => handleProductUploadHttp({
+          productFolder: code => this.uploadTarget(code).folder,
+          limits: this.resolved.upload,
+        }, request),
+      }), 'productPipeline.uploadRoute')
+    })
+  }
+
+  /**
+   * Read the configured tenant's counters, including unused current templates and retained removed templates.
+   * @param _request - empty usage request; tenant identity comes from gatewayWorkspaceId.
+   * @returns rows ordered by descending starts, then template id; unavailable storage rejects.
+   */
+  @Remote('templateUsage')
+  templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]> {
+    return this.storageOperation(async () => {
+      const workspaceId = this.resolved.gatewayWorkspaceId
+      const catalog = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId)
+      const rows = new Map<string, ProductTemplateUsage>(catalog.map(template => [template.workflowId, {
+        workspaceId, workflowId: template.workflowId, useCount: 0, firstUsedAt: null, lastUsedAt: null, available: true,
+      }]))
+      for (const [, record] of (await this.openUsageDomain()).table('templates').entries()) {
+        if (record.workspaceId !== workspaceId) continue
+        rows.set(record.workflowId, { ...record, available: rows.has(record.workflowId) })
+      }
+      return [...rows.values()].sort((a, b) => b.useCount - a.useCount || a.workflowId.localeCompare(b.workflowId))
+    })
+  }
+
+  private async openUsageDomain(): Promise<Domain<typeof productTemplateUsageDomain>> {
+    if (this.usageDomain !== undefined) return await this.usageDomain
+    const storage = this.storageContext?.get('storageDomain')
+    if (storage === undefined) throw new Error('product-pipeline: template usage requires storageDomain')
+    const pending = storage.open(productTemplateUsageDomain)
+    this.usageDomain = pending
+    try {
+      return await pending
+    } catch (error: unknown) {
+      this.usageDomain = undefined
+      throw error
+    }
+  }
+
+  private openReviewLedger(): Promise<TemplateReviewLedger> {
+    if (this.reviewLedger !== undefined) return this.reviewLedger
+    const review = this.resolved.templateReview
+    const storage = this.storageContext?.get('storageDomain')
+    if (review === undefined || storage === undefined || this.storageClosed) {
+      throw new Error('product-pipeline: private template review requires active storageDomain')
+    }
+    this.reviewDomain = storage.open(productTemplateReviewDomain).catch((error: unknown) => {
+      throw new ProductPipelineStateFailure('template review storage initialization; restore storage before recovering the same job', error)
+    })
+    this.reviewLedger = this.reviewDomain.then(domain => new TemplateReviewLedger(domain, review, this.resolved.gatewayWorkspaceId))
+    return this.reviewLedger
+  }
+
+  /**
+   * Read confirmed revisions for one product or products within a brand folder.
+   * @param request - optional product path and first-level brand folder under sourceRoot.
+   * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.
+   */
+  @Remote('parameterHistory')
+  parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
+    const snapshot = Object.freeze({ ...request })
+    return this.storageOperation(() => this.readParameterHistory(snapshot))
+  }
+
+  private async readParameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
+    const sourceRoot = await this.parameterSourceRoot()
+    const brand = request.brandFolder === undefined ? undefined
+      : await this.parameterIdentity(sourceRoot, request.brandFolder)
+    if (brand !== undefined && (brand.relativePath === '' || brand.relativePath.includes('/'))) {
+      throw new Error('product-pipeline: brandFolder must name a first-level sourceRoot folder')
+    }
+    if (brand !== undefined && !(await stat(brand.folder)).isDirectory()) {
+      throw new Error('product-pipeline: brandFolder must be a directory')
+    }
+    const domain = await this.openParameterDomain()
+    if (request.relativePath !== undefined) {
+      const identity = await this.parameterIdentity(sourceRoot, request.relativePath)
+      if (brand !== undefined && !identity.relativePath.startsWith(`${brand.relativePath}/`)) {
+        throw new Error('product-pipeline: product is outside the selected brandFolder')
+      }
+      const record = domain.table('products').get(identity.key)
+      return record === undefined ? [] : [{ relativePath: record.relativePath, versions: record.versions }]
+    }
+    return [...domain.table('products').entries()]
+      .filter(([, record]) => record.sourceRoot === sourceRoot
+        && (brand === undefined || record.relativePath.startsWith(`${brand.relativePath}/`)))
+      .map(([, record]) => ({ relativePath: record.relativePath, versions: record.versions }))
+      .sort((a, b) => (b.versions[0]?.confirmedAt ?? 0) - (a.versions[0]?.confirmedAt ?? 0))
+  }
+
+  /**
+   * Durably save changed operator facts before the composer draft is confirmed.
+   * @param request - source-relative product folder and complete parameter snapshot.
+   * @returns the new revision, or the latest revision when its facts are identical.
+   */
+  @Remote('saveParameters')
+  saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion> {
+    const { relativePath } = request
+    const parameters = normalizeProductParameters(productParametersSchema.parse(request.parameters))
+    return this.storageOperation(async () => {
+      const sourceRoot = await this.parameterSourceRoot()
+      const identity = await this.parameterIdentity(sourceRoot, relativePath)
+      await assertOriginalsDir(identity.folder)
+      return await saveProductParameters(await this.openParameterDomain(), identity.key, sourceRoot, identity.relativePath, parameters)
+    })
+  }
+
+  private storageOperation<T>(run: () => Promise<T>): Promise<T> {
+    if (this.storageClosed) return Promise.reject(new Error('product-pipeline: product storage is closed'))
+    const pending = this.storageTail.then(run)
+    this.storageTail = pending.then(() => {}, () => {})
+    return pending
+  }
+
+  private async parameterSourceRoot(): Promise<string> {
+    if (this.resolved.sourceRoot === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
+    const root = await realpath(this.resolved.sourceRoot)
+    return process.platform === 'win32' ? root.toLowerCase() : root
+  }
+
+  private async parameterIdentity(
+    sourceRoot: string, relativePath: string,
+  ): Promise<{ key: string; folder: string; relativePath: string }> {
+    const folder = await realpath(resolveContained(sourceRoot, relativePath, 'sourceRoot'))
+    const canonical = process.platform === 'win32' ? folder.toLowerCase() : folder
+    resolveContained(sourceRoot, path.relative(sourceRoot, canonical), 'sourceRoot')
+    return { key: productParameterKey(canonical), folder, relativePath: path.relative(sourceRoot, folder).split(path.sep).join('/') }
+  }
+
+  private async openParameterDomain(): Promise<Domain<typeof productParameterDomain>> {
+    if (this.parameterDomain !== undefined) return await this.parameterDomain
+    const storage = this.storageContext?.get('storageDomain')
+    if (storage === undefined) throw new Error('product-pipeline: parameter history requires storageDomain')
+    const pending = storage.open(productParameterDomain)
+    this.parameterDomain = pending
+    try {
+      return await pending
+    } catch (error: unknown) {
+      this.parameterDomain = undefined
+      throw error
+    }
   }
 
   /**
    * Start one background product-set run and return after the job is admitted.
-   * @param request - live Session and product folder/template inputs.
+   * @param request - live Session and product folder/template inputs, copied before admission waits.
    * @returns a job id or a tagged request/session failure.
    */
   @Remote('start')
-  start(request: ProductPipelineStartRequest): ProductPipelineStartResult {
+  async start(request: ProductPipelineStartRequest): Promise<ProductPipelineStartResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return rejected({ code: 'session-not-found', sessionId: request.sessionId })
-    return this.startJob(session, request)
+    return await this.startJob(session, request)
   }
 
   /**
@@ -478,27 +1073,26 @@ export class ProductPipeline extends Service {
    * @returns whether a live run accepted the abort request.
    */
   @Remote('cancel')
-  cancel(request: ProductPipelineCancelRequest): ProductPipelineCancelResult {
-    if (this.ctx.sessions.get(request.sessionId) === undefined) {
-      return rejected({ code: 'session-not-found', sessionId: request.sessionId })
-    }
-    const live = this.liveJobs.get(request.jobId)
-    if (live === undefined || live.sessionId !== request.sessionId) {
-      return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: false }))
-    }
-    live.controller.abort()
-    return success<ProductPipelineCancelValue>(Object.freeze({ cancelled: true }))
+  async cancel(request: ProductPipelineCancelRequest): Promise<ProductPipelineCancelResult> {
+    if (this.ctx.sessions.get(request.sessionId) === undefined) return rejected({ code: 'session-not-found', sessionId: request.sessionId })
+    const jobs = await this.openProductJobs()
+    const idText: string = request.jobId
+    const id = idText as JobId
+    const record = jobs.record(id)
+    if (record === undefined || record.owner !== request.sessionId) return success({ cancelled: false })
+    return success({ cancelled: await jobs.kill(id, request.sessionId) === 'requested' })
   }
 
   /**
-   * List product folders under `sourceRoot` that contain an immediate `原图/`
-   * directory. Absolute paths stay on the Host; callers receive relative paths.
-   * @param _request - empty request object for the Typert Remote signature.
-   * @returns sorted candidates, or `invalid-request` when `sourceRoot` is unset.
+   * List product folders containing an immediate `原图/` directory, grouped
+   * by configured brand/business folders when present. Absolute paths stay on
+   * the Host; callers receive paths relative to `sourceRoot`.
+   * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
+   * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
    */
   @Remote('listCandidates')
   async listCandidates(
-    _request: ProductPipelineListCandidatesRequest,
+    request: ProductPipelineListCandidatesRequest,
   ): Promise<ProductPipelineListCandidatesResult> {
     const sourceRoot = this.resolved.sourceRoot
     if (sourceRoot === undefined || sourceRoot.length === 0) {
@@ -508,11 +1102,46 @@ export class ProductPipeline extends Service {
       })
     }
     try {
-      const candidates = await listProductCandidates(sourceRoot, this.resolved.detailRoot)
+      if (request.browseFolder !== undefined && !this.resolved.browseFolders.includes(request.browseFolder)) {
+        throw new Error('product-pipeline: browseFolder is not configured')
+      }
+      if (this.resolved.browseFolders.length > 0 && request.browseFolder === undefined) {
+        return success({ browseFolders: this.resolved.browseFolders, candidates: [] })
+      }
+      const candidates: ProductPipelineCandidate[] = []
+      const publishedNames = this.resolved.outputFolderLayout === 'flat' && this.resolved.detailRoot !== undefined
+        ? await listPublishedNames(this.resolved.detailRoot)
+        : null
+      if (this.resolved.browseFolders.length === 0) {
+        candidates.push(...await listProductCandidates(sourceRoot, this.resolved.detailRoot))
+      } else {
+        for (const folder of this.resolved.browseFolders.filter(folder => folder === request.browseFolder)) {
+          const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
+          await assertProductFolder(absolute)
+          const found = await listProductCandidates(absolute, publishedNames === null ? this.resolved.detailRoot : undefined,
+            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix))
+          candidates.push(...found.map(candidate => ({
+            relativePath: `${folder}/${candidate.relativePath}`,
+            hasPublishedOutput: publishedNames?.has(candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix))
+              ?? candidate.hasPublishedOutput,
+          })))
+        }
+        candidates.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+      }
       return success<ProductPipelineListCandidatesValue>(Object.freeze({
+        browseFolders: this.resolved.browseFolders,
         candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
       }))
     } catch (error: unknown) {
+      if (error instanceof ProductRootFailureError) {
+        // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
+        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
+        return rejected<ProductPipelineRootUnavailable>({
+          code: 'root-unavailable',
+          reason: error.reason,
+          message: productRootFailureText(error),
+        })
+      }
       return rejected<ProductPipelineInvalidRequest>({
         code: 'invalid-request',
         message: asError(error).message,
@@ -521,14 +1150,18 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * List verified templates with localized labels and packaged previews.
+   * List verified templates with localized labels, a card image, and page-ordered sample images.
+   * When `templateNamesFile` is configured, its Chinese template names replace `name.zh` and its
+   * shelf names appear as `shelfName`; the file is re-read on every call and bundles are untouched.
    * @param _request - empty catalog request.
-   * @returns choices or a template validation failure.
+   * @returns choices, or a template validation failure including an unusable names file.
    */
   @Remote('listTemplates')
   async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult> {
     try {
-      return success({ templates: await listProductTemplates(this.resolved.templatesDir) })
+      const templates = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId)
+      const namesFile = this.resolved.templateNamesFile
+      return success({ templates: namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile)) })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
     }
@@ -540,89 +1173,246 @@ export class ProductPipeline extends Service {
    * Incomplete detail pages are attempted three times in this run before they
    * are listed as failed; `images/` is replaced only when the set is complete.
    * @param request - relative source folder, template id, optional main-stem filter, optional abort.
+   * Detail-inclusive production starts commit a tenant/template counter before generation;
+   * unavailable usage storage rejects before generation. Automatic page retries do not add starts.
    * @returns staging and publish result; `request.signal` already aborted rejects with that abort reason.
    */
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
     if (request.signal?.aborted) throw callerAbortError(request.signal)
-    const sourceFolder = validateRequest(request, this.resolved.sourceRoot)
+    request = Object.freeze({ ...request, mainBackend: request.mainBackend ?? this.resolved.mainBackend,
+      ...(request.parameters === undefined ? {} : {
+        parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
+      }),
+    })
+    const folders = resolveRunFolders(request, this.resolved)
+    const sourceKey = folderKeyOf(folders.sourceFolder)
+    this.activeSources.set(sourceKey, (this.activeSources.get(sourceKey) ?? 0) + 1)
+    try {
+      return await this.runFolders(request, folders)
+    } finally {
+      const remaining = (this.activeSources.get(sourceKey) ?? 1) - 1
+      if (remaining === 0) this.activeSources.delete(sourceKey)
+      else this.activeSources.set(sourceKey, remaining)
+    }
+  }
+
+  private async runFolders(
+    request: ProductPipelineRequest, { sourceFolder, detailFolder, outputName }: ProductRunFolders,
+    record?: ProductJobRecord, executionSignal?: AbortSignal,
+  ): Promise<ProductPipelineResult> {
     this.validatePaidRange(request)
-    if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
-      throw new Error('product-pipeline: detailRoot is not configured')
-    }
-    const detailFolder = resolveContained(this.resolved.detailRoot, request.relativePath, 'detailRoot')
-    const signal = mergeTimeout(request.signal, this.resolved.timeoutMs)
-    if (this.resolved.testMode) {
-      return await this.folders.run(
-        request.relativePath,
-        async () => await runTestProductSet(request, detailFolder, signal),
-        signal,
-      )
-    }
-    const templateRoot = path.join(this.resolved.templatesDir, request.workflowId)
-    await validateTemplateBundle(templateRoot, request.workflowId)
-    const template = await loadProductTemplate(templateRoot)
-    if (template.version !== request.workflowId) throw new Error('product-pipeline: template version mismatch')
-    assertTemplateServesRange(template, request.workflowId, request.range)
-    if (request.range !== 'main-sku') {
-      const retryIds = new Set(template.detail?.slots.map(slot => slot[0]) ?? MODEL_SLOT_IDS)
-      if (request.onlySlots?.some(slot => !retryIds.has(slot))) {
-        throw new Error('product-pipeline: retry page is absent from selected template')
-      }
-    }
+    const review = this.resolved.templateReview?.workflowId === request.workflowId
+    if (review && record === undefined) throw new Error('product-pipeline: template review requires durable start, not direct run')
+    if (this.resolved.outputFolderLayout === 'flat') await this.assertUniqueCandidate(request.relativePath, outputName)
+    const deadline = record?.deadline ?? Date.now() + this.resolved.timeoutMs
+    if (deadline <= Date.now()) throw new Error('product-pipeline: task deadline exceeded; retry only unfinished work')
+    const signal = mergeTimeout(executionSignal ?? request.signal, Math.max(1, deadline - Date.now()))
+    const folderKey = folderKeyOf(detailFolder)
+    if (this.resolved.testMode) return await this.folders.run(folderKey,
+      async () => await runTestProductSet(request, detailFolder, signal), signal)
+    const range = request.range ?? 'all'
     await assertOriginalsDir(sourceFolder)
-    const comfy = resolveComfyClient({
-      comfyUrl: this.resolved.comfyUrl,
-      timeoutMs: this.resolved.comfyTimeoutMs,
-    })
-    const cutout = resolveCutoutClient({
-      gatewayUrl: this.resolved.gatewayUrl,
-      token: readGatewayToken(this.resolved.gatewayTokenEnv),
-      workspaceId: this.resolved.gatewayWorkspaceId,
-      userId: this.resolved.gatewayUserId,
-    })
-    return await this.folders.run(request.relativePath, async () => {
-      const stagingRoot = await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
+    const jobs = record === undefined ? undefined : await this.openProductJobs()
+    const reviewLedger = review ? await this.openReviewLedger() : undefined
+    const initiator = this.ctx.get('agents')?.currentInitiator()
+    const owner = record?.owner ?? initiator?.id
+    const operationId = record?.id ?? randomUUID()
+    const cloudConfig = record?.cloudConfig ?? this.cloudConfig(request)
+    const cloudMain: CloudMainRun = {
+      config: cloudConfig, vendor: this.ctx.imageGeneration, attachments: this.ctx.attachments, deadline,
+      assertOwnerActive: () => { if (record !== undefined) this.assertOwnerActive(record) },
+      resolveClassifierCredential: async () => {
+        const credentials = this.ctx.get('credentials')
+        return credentials === undefined ? process.env[cloudConfig.classifier.apiKeyEnv]
+          : (await credentials.resolve(credentialRef(cloudConfig.classifier.apiKeyEnv)))?.value
+      },
+      ...(record === undefined || jobs === undefined ? {} : {
+        sourceManifest: record.sourceManifest,
+        checkpoint: {
+          read: stem => this.persistJobState(record.id, () => jobs.record(record.id)?.cloud[stem]),
+          save: checkpoint => this.persistJobState(record.id,
+            () => jobs.update(record.id, current => ({
+              ...current, cloud: { ...current.cloud, [checkpoint.stem]: checkpoint },
+            }))).then(() => {}),
+        },
+        classificationCache: {
+          read: (hash, key) => this.persistJobState(record.id, () => jobs.domain.table('classifications').get(hash + ':' + key)),
+          save: (hash, key, classification) => this.persistJobState(record.id,
+            () => jobs.domain.table('classifications').put(hash + ':' + key, classification)),
+        },
+      }),
+      onPlan: async (plan) => {
+        if (record !== undefined) this.assertOwnerActive(record)
+        if (record !== undefined && jobs !== undefined) {
+          await this.persistJobState(record.id, () => jobs.update(record.id, current => ({ ...current, plan })))
+        }
+        if (owner !== undefined && (plan.pending > 0 || this.ctx.sessions.get(owner) !== undefined)) {
+          const session = await this.waitForOwner(owner, signal)
+          session.append('productPipeline/main-plan', { jobId: String(operationId) as ProductPipelineJobId, ...plan })
+          await this.flushOwnerSession(session, record?.id)
+        }
+      },
+      onModelInput: async (input) => {
+        if (record !== undefined) this.assertOwnerActive(record)
+        if (owner === undefined) throw new Error('product-pipeline: cloud generation requires an owner Session')
+        const session = await this.waitForOwner(owner, signal)
+        session.append('productPipeline/cloud-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
+        await this.flushOwnerSession(session, record?.id)
+        if (record !== undefined) this.assertOwnerActive(record)
+      },
+    }
+    return await this.folders.run(folderKey, async () => {
+      const stagingRoot = record?.stagingRoot ?? await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
       try {
-        const prototypeBank = request.range === 'images' ? undefined : await this.loadPrototypeBank()
-        const result = await runProductSet({
-          sourceFolder,
-          relativePath: request.relativePath,
-          workflowId: request.workflowId,
+        return await runProductSet({
+          sourceFolder, relativePath: request.relativePath, workflowId: request.workflowId,
+          ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
           ...(request.range === undefined ? {} : { range: request.range }),
-          onlyMain: request.onlyMain,
-          retryMain: request.retryMain === true,
-          onlySlots: request.onlySlots,
+          onlyMain: request.onlyMain, retryMain: request.retryMain === true, onlySlots: request.onlySlots,
           stagingRoot,
-          comfy,
-          workflowsDir: this.resolved.workflowsDir,
-          templatesDir: this.resolved.templatesDir,
-          shadowsDir: this.resolved.shadowsDir,
-          cutout,
-          signal,
-          perFolderCutouts: this.resolved.perFolderCutouts,
-          paidSlotConcurrency: this.resolved.paidSlotConcurrency,
-          paidSlotsEnabled: this.resolved.paidSlotsEnabled,
-          angleVision: this.resolved.angleVision,
+          onDetailsReady: () => this.storageOperation(async () => {
+            signal.throwIfAborted()
+            if (record !== undefined) this.assertOwnerActive(record)
+            await recordProductTemplateUsage(await this.openUsageDomain(), this.resolved.gatewayWorkspaceId, request.workflowId)
+          }),
+          ...(record === undefined || jobs === undefined ? {} : { onPublished: (branch, fileNames) =>
+            this.persistJobState(record.id, async () => {
+              const directory = branch === 'main' ? '主图' : branch === 'sku' ? 'SKU' : 'images'
+              const published = await Promise.all(fileNames.map(async (fileName) => {
+                if (path.basename(fileName) !== fileName) throw new Error('product-pipeline: invalid published filename')
+                const bytes = await readFile(path.join(detailFolder, directory, fileName))
+                return { branch, path: directory + '/' + fileName, sha256: createHash('sha256').update(bytes).digest('hex') }
+              }))
+              await jobs.update(record.id, current => ({ ...current,
+                published: [...current.published.filter(item => !published.some(next => next.path === item.path)), ...published] }))
+            }) }),
+          ...(record === undefined ? {} : { assertSourceVersion: async () => {
+            this.assertOwnerActive(record)
+            const sources = await listSourceImages(path.join(sourceFolder, '原图'))
+            if (sources.length !== record.sourceManifest.length || record.sourceManifest.some(source =>
+              !sources.some(candidate => candidate.name === source.name && candidate.hash === source.hash))) {
+              throw new Error('product-pipeline: original inputs changed before publication; existing outputs were retained')
+            }
+          } }),
+          mainBackend: record?.request.mainBackend ?? request.mainBackend ?? this.resolved.mainBackend,
+          cloudMain,
+          resolveSkuVariants: async () => ({
+            config: cloudConfig.classifier, apiKey: await cloudMain.resolveClassifierCredential?.(),
+            maxTokens: cloudConfig.skuVisionMaxTokens ?? this.resolved.skuVisionMaxTokens,
+            maxSources: cloudConfig.skuVisionMaxImages ?? this.resolved.skuVisionMaxImages,
+            referenceMaxEdge: cloudConfig.referenceMaxEdge, referenceJpegQuality: cloudConfig.referenceJpegQuality,
+            attachments: this.ctx.attachments,
+            assertOwnerActive: () => { if (record !== undefined) this.assertOwnerActive(record) },
+            onModelInput: async (input) => {
+              if (record !== undefined) this.assertOwnerActive(record)
+              if (owner === undefined) throw new Error('product-pipeline: SKU classification requires an owner Session')
+              const session = await this.waitForOwner(owner, signal)
+              session.append('productPipeline/sku-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
+              await this.flushOwnerSession(session, record?.id)
+              if (record !== undefined) this.assertOwnerActive(record)
+            },
+          }),
+          resolveLocal: async () => {
+            if (record !== undefined) this.assertOwnerActive(record)
+            if (record !== undefined) {
+              const current = await listSourceImages(path.join(sourceFolder, '原图'))
+              if (current.length !== record.sourceManifest.length || record.sourceManifest.some(source =>
+                !current.some(candidate => candidate.name === source.name && candidate.hash === source.hash))) {
+                throw new Error('product-pipeline: original inputs changed since admission; start a new job for changed sources')
+              }
+            }
+            const prototypeBank = request.mainBackend === 'comfyui' && range !== 'images' && range !== 'sku'
+              ? await this.loadPrototypeBank() : undefined
+            return {
+              comfy: resolveComfyClient({ comfyUrl: this.resolved.comfyUrl, timeoutMs: this.resolved.comfyTimeoutMs,
+                deadline, ...(record === undefined || jobs === undefined ? {} : { checkpoint: {
+                  read: key => this.persistJobState(record.id, () => jobs.record(record.id)?.comfy[key]),
+                  save: (key, checkpoint) => this.persistJobState(record.id,
+                    () => jobs.update(record.id, current => ({
+                      ...current, comfy: { ...current.comfy, [key]: checkpoint },
+                    }))).then(() => {}),
+                } }) }),
+              cutout: resolveCutoutClient({ gatewayUrl: this.resolved.gatewayUrl,
+                token: readGatewayToken(this.resolved.gatewayTokenEnv), workspaceId: this.resolved.gatewayWorkspaceId,
+                userId: this.resolved.gatewayUserId }),
+              ...(prototypeBank === undefined ? {} : { prototypeBank }),
+            }
+          },
+          workflowsDir: this.resolved.workflowsDir, templatesDir: this.resolved.templatesDir, shadowsDir: this.resolved.shadowsDir,
+          signal, perFolderCutouts: this.resolved.perFolderCutouts, paidSlotConcurrency: this.resolved.paidSlotConcurrency,
+          paidSlotsEnabled: this.resolved.paidSlotsEnabled, angleVision: resolveManagedAngleVision(this.resolved.angleVision),
           anglePrototype: this.resolved.anglePrototype,
-          ...(prototypeBank !== undefined ? { prototypeBank } : {}),
-          scheduler: this.cutouts,
-          imageGeneration: this.ctx.imageGeneration,
-          attachments: this.ctx.attachments,
-          detailFolder,
+          scheduler: this.cutouts, imageGeneration: this.ctx.imageGeneration, attachments: this.ctx.attachments, detailFolder,
+          ...(reviewLedger === undefined ? {} : { templateReview: {
+            workflowId: request.workflowId, ledger: reviewLedger, vendor: this.ctx.imageGeneration,
+          } }),
         })
-        await rm(stagingRoot, { recursive: true, force: true })
-        return result
-      } catch (error: unknown) {
-        await rm(stagingRoot, { recursive: true, force: true })
-        throw asError(error)
+      } finally {
+        if (record === undefined) await rm(stagingRoot, { recursive: true, force: true })
       }
     }, signal)
   }
 
+  private async persistJobState<T>(id: JobId | undefined, write: () => T | Promise<T>): Promise<T> {
+    try { return await write() }
+    catch (error: unknown) {
+      if (id === undefined || error instanceof ProductPipelineStateFailure) throw error
+      throw new ProductJobStateFailure(id, error)
+    }
+  }
+
+  private async flushOwnerSession(session: Session, id?: JobId): Promise<void> {
+    await this.persistJobState(id, async () => {
+      if (!await this.ctx.sessions.flush(session)) {
+        throw new Error('product-pipeline: a durable Session writer is required before task submission or notification acknowledgement')
+      }
+    })
+  }
+
+  private async waitForOwner(owner: import('@deepseek-ai/dsh-session/types').SessionId, signal: AbortSignal): Promise<Session> {
+    signal.throwIfAborted()
+    const current = this.ctx.sessions.get(owner)
+    if (current !== undefined) return current
+    return await new Promise<Session>((resolve, reject) => {
+      const off = this.ctx.on('session/created', (session) => {
+        if (session.id !== owner) return
+        cleanup(); resolve(session)
+      })
+      const abort = (): void => { cleanup(); reject(callerAbortError(signal)) }
+      const cleanup = (): void => { off(); signal.removeEventListener('abort', abort) }
+      signal.addEventListener('abort', abort, { once: true })
+    })
+  }
+
   private validatePaidRange(request: ProductPipelineRequest): void {
+    if (this.resolved.templateReview?.workflowId === request.workflowId && request.range !== 'images') {
+      throw new Error('product-pipeline: private template review requires range images')
+    }
     if ((request.range === 'images' || request.range === 'all') && !this.resolved.paidSlotsEnabled) {
       throw new Error('product-pipeline: paid images are disabled; enable paidSlotsEnabled or select main-sku')
     }
+  }
+
+  /** Refuse an absent candidate or a second source that would publish to the same flat folder. */
+  private async assertUniqueCandidate(relativePath: string, outputName: string): Promise<void> {
+    const sourceRoot = this.resolved.sourceRoot
+    if (sourceRoot === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
+    let selected = false
+    for (const folder of this.resolved.browseFolders) {
+      const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
+      const info = await stat(absolute)
+      if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
+      const found = await listProductCandidates(absolute, undefined)
+      for (const candidate of found) {
+        const candidatePath = `${folder}/${candidate.relativePath}`
+        if (candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix) !== outputName) continue
+        if (candidatePath !== relativePath) {
+          throw new Error(`product-pipeline: output folder ${outputName} also belongs to ${candidatePath}`)
+        }
+        selected = true
+      }
+    }
+    if (!selected) throw new Error('product-pipeline: selected folder has no 原图 directory')
   }
 
   /** Load the configured angle prototypes once per service instance. */
@@ -634,96 +1424,258 @@ export class ProductPipeline extends Service {
     return await this.prototypeBank
   }
 
-  private registerCommand(): void {
-    const commands = this.ctx.get('commands') as Readonly<{
-      register(definition: {
-        name: string
-        description: string
-        input: { hint: string }
-        handler: (invocation: { agent: { session: Session }; rawInput: string }) => { kind: 'success' | 'error'; text: string }
-      }): () => void
-    }> | undefined
-    if (commands === undefined) return
-    this.ctx.effect(() => commands.register({
-      name: 'product-set',
-      description: '启动商品套图后台任务',
-      input: { hint: '<relativePath> [workflowId]' },
-      handler: ({ agent, rawInput }: { agent: { session: Session }; rawInput: string }) => {
-        const request = parseProductSetInput(rawInput)
-        if (request === undefined) return { kind: 'error' as const, text: '用法：/product-set <relativePath> [workflowId]；省略模板时默认使用帽子模板' }
-        const result = this.startJob(agent.session, request)
-        if (result.ok) return { kind: 'success' as const, text: '商品套图已开始生成；完成后可在聊天记录中打开输出文件夹。' }
-        return {
-          kind: 'error' as const,
-          text: result.error.code === 'invalid-request' ? result.error.message : '会话不存在',
-        }
-      },
-    }), 'productPipeline.command')
+  private cloudConfig(request: ProductPipelineRequest): CloudMainConfig {
+    return { ...this.resolved.cloudMain,
+      prompt: request.workflowId.startsWith('hat-') ? this.resolved.cloudMainHatPrompt : this.resolved.cloudMain.prompt,
+      classifier: { ...this.resolved.angleVision } }
   }
 
-  /** Validate, append the start event, and schedule the run without blocking the caller. */
-  private startJob(session: Session, request: ProductPipelineJobRequest): ProductPipelineStartResult {
+  private jobRoots(): { sourceRoot: string; detailRoot: string } {
+    const { sourceRoot, detailRoot } = this.resolved
+    if (sourceRoot === undefined || detailRoot === undefined) throw new Error('product-pipeline: sourceRoot and detailRoot are required for persistent jobs')
+    return { sourceRoot, detailRoot }
+  }
+
+  private async openProductJobs(): Promise<ProductJobs> {
+    if (this.jobsClosing) throw new Error('product-pipeline: backend is closing')
+    if (this.jobsReady !== undefined) return await this.jobsReady
+    const storageCtx = this.storageContext
+    const storage = storageCtx?.get('storageDomain')
+    const projections = this.ctx.get('sessionProjections')
+    const workspace = this.ctx.get('workspaceRegistry')
+    if (this.ctx.get('jobs') === undefined || storage === undefined || projections === undefined || workspace === undefined) {
+      throw new Error('product-pipeline: persistent jobs require jobs, storageDomain, sessionProjections and workspaceRegistry')
+    }
+    const pending = (async () => {
+      const domain = await storage.open(productJobsDomain)
+      const jobs = new ProductJobs(this.ctx, domain, {
+        ownerArchived: (owner) => {
+          const current = this.ctx.get('workspaceRegistry')
+          if (current === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
+          return current.archivedSessionIds.includes(owner)
+        },
+        publishedFiles: record => this.publishedFiles(record),
+        run: (record, signal) => this.executeProductJob(record, signal),
+        cleanup: async (record) => {
+          const expected = path.join(path.resolve(this.jobRoots().detailRoot), '.dsh-product-jobs')
+          const stage = path.resolve(record.stagingRoot)
+          if (path.dirname(stage) !== expected || !path.basename(stage).startsWith('job-')) throw new Error('product-pipeline: retained job stage is outside the configured staging root')
+          await rm(stage, { recursive: true, force: true })
+        },
+        recordSettlement: async (record) => {
+          const session = this.ctx.sessions.get(record.owner)
+          if (session === undefined || record.settled === undefined) return false
+          const committed = this.settlementProjection?.stateOf(session)
+          if (committed === undefined) throw new Error('product-pipeline: settlement projection is unavailable')
+          if (!committed.includes(record.id)) {
+            session.append('productPipeline/job-settled', record.settled)
+          }
+          await this.flushOwnerSession(session, record.id)
+          return true
+        },
+      })
+      if (this.jobsClosing || this.storageContext !== storageCtx) { await jobs.close(); throw new Error('product-pipeline: backend closed during job storage initialization') }
+      await jobs.restore()
+      return jobs
+    })()
+    this.jobsReady = pending
+    return await pending
+  }
+
+  private async startJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
+    let request: ProductPipelineRequest & ProductJobRecord['request']
     try {
-      validateRequest(request, this.resolved.sourceRoot)
-      this.validatePaidRange(request)
-      if (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0) {
-        throw new Error('product-pipeline: detailRoot is not configured')
+      const onlyMain = input.onlyMain
+      if (onlyMain !== undefined && !Array.isArray(onlyMain)) {
+        throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+      }
+      // Capture caller-owned values before the first await, including a queued owner's wait.
+      request = {
+        relativePath: input.relativePath, workflowId: input.workflowId, mainBackend: input.mainBackend ?? this.resolved.mainBackend,
+        ...(input.range === undefined ? {} : { range: input.range }),
+        ...(input.parameters === undefined ? {} : {
+          parameters: normalizeProductParameters(productParametersSchema.parse(input.parameters)),
+        }),
+        ...(input.onlyMain === undefined ? {} : { onlyMain: [...input.onlyMain] }),
+        ...(input.retryMain === undefined ? {} : { retryMain: input.retryMain }),
+        ...(input.onlySlots === undefined ? {} : { onlySlots: [...input.onlySlots] }),
       }
     } catch (error: unknown) {
-      return rejected<ProductPipelineInvalidRequest>({ code: 'invalid-request', message: asError(error).message })
+      return rejected({ code: 'invalid-request', message: asError(error).message })
     }
-
-    const jobId = randomUUID() as ProductPipelineJobId
-    const controller = new AbortController()
-    const live: LiveJob = { sessionId: session.id, controller }
-    this.liveJobs.set(jobId, live)
-    session.append('productPipeline/job-start', Object.freeze({
-      jobId,
-      relativePath: request.relativePath,
-      workflowId: request.workflowId,
-      ...(request.range === undefined ? {} : { range: request.range }),
-    } satisfies ProductPipelineJobStartEventData))
-
-    const task = this.runJob(session, jobId, request, controller).finally(() => {
-      this.liveJobs.delete(jobId)
-      this.jobTails.delete(task)
-    })
-    this.jobTails.add(task)
-    void task
-    return success<ProductPipelineStartValue>(Object.freeze({ jobId }))
-  }
-
-  /** Execute a background run and record exactly one terminal event. */
-  private async runJob(
-    session: Session,
-    jobId: ProductPipelineJobId,
-    request: ProductPipelineJobRequest,
-    controller: AbortController,
-  ): Promise<void> {
+    const owner = session.id
+    const previous = this.ownerAdmissionTails.get(owner)
+    let release!: () => void
+    const tail = new Promise<void>((resolve) => { release = resolve })
+    this.ownerAdmissionTails.set(owner, tail)
     try {
-      const result = await this.run({ ...request, signal: controller.signal })
-      session.append('productPipeline/job-end', Object.freeze({
-        jobId,
-        relativePath: request.relativePath,
-        workflowId: request.workflowId,
-        ...(request.range === undefined ? {} : { range: request.range }),
-        status: 'succeeded',
-        ...result.publishedRoot === undefined ? {} : { publishedRoot: result.publishedRoot },
-        failedSlotCount: result.failedSlots.length,
-      } satisfies ProductPipelineJobEndEventData))
-    } catch (error: unknown) {
-      const failure = asError(error)
-      session.append('productPipeline/job-end', Object.freeze({
-        jobId,
-        relativePath: request.relativePath,
-        workflowId: request.workflowId,
-        ...(request.range === undefined ? {} : { range: request.range }),
-        status: controller.signal.aborted ? 'cancelled' : 'failed',
-        failedSlotCount: 0,
-        error: failure.message,
-      } satisfies ProductPipelineJobEndEventData))
+      await previous
+      return await this.admitJob(session, request)
+    } finally {
+      if (this.ownerAdmissionTails.get(owner) === tail) this.ownerAdmissionTails.delete(owner)
+      release()
     }
   }
+
+  private async admitJob(session: Session, request: ProductPipelineRequest & ProductJobRecord['request']): Promise<ProductPipelineStartResult> {
+    let admitted: { jobs: ProductJobs; record: ProductJobRecord } | undefined
+    try {
+      const folders = resolveRunFolders(request, this.resolved)
+      this.validatePaidRange(request)
+      const jobs = await this.openProductJobs()
+      const roots = this.jobRoots()
+      const sources = this.resolved.testMode ? [] : await listSourceImages(path.join(folders.sourceFolder, '原图'))
+      const stageBase = path.join(path.resolve(roots.detailRoot), '.dsh-product-jobs')
+      await mkdir(stageBase, { recursive: true })
+      const stagingRoot = await mkdtemp(path.join(stageBase, 'job-'))
+      const startedAt = Date.now()
+      const record = await jobs.admit({
+        owner: session.id, tenant: this.resolved.gatewayWorkspaceId,
+        sourceRoot: path.resolve(roots.sourceRoot), detailRoot: path.resolve(roots.detailRoot),
+        request, cloudConfig: this.cloudConfig(request),
+        sourceManifest: sources.map(source => ({ stem: source.stem, name: source.name, hash: source.hash })),
+        stagingRoot, startedAt, deadline: startedAt + this.resolved.timeoutMs,
+      })
+      admitted = { jobs, record }
+      session.append('productPipeline/job-start', {
+        jobId: String(record.id) as ProductPipelineJobId, relativePath: request.relativePath,
+        workflowId: request.workflowId, ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
+        ...(request.range === undefined ? {} : { range: request.range }),
+      })
+      await this.flushOwnerSession(session, record.id)
+      const registry = this.ctx.get('jobs')
+      if (registry === undefined) throw new Error('product-pipeline: background job registry became unavailable during admission')
+      registry.start({ id: record.id, kind: 'product-set', owner: record.owner,
+        label: 'product-set ' + request.relativePath,
+        run: () => { throw new Error('product-pipeline: durable provider owns execution') } })
+      await jobs.activate(record.id, record.owner)
+      return success({ jobId: String(record.id) as ProductPipelineJobId })
+    } catch (error: unknown) {
+      if (admitted !== undefined) {
+        try { await admitted.jobs.kill(admitted.record.id, admitted.record.owner, 'admission-interrupted') }
+        catch (cancelError: unknown) { this.ctx.logger('productPipeline').error('Product admission outcome is unknown; query the stable task before submitting another.', cancelError) }
+        return rejected({ code: 'admission-outcome-unknown', jobId: String(admitted.record.id) as ProductPipelineJobId,
+          message: '任务准入未确认（' + admitted.record.id + '）：' + asError(error).message + '。请先查询该任务，不要重复提交。' })
+      }
+      return rejected({ code: 'invalid-request', message: asError(error).message })
+    }
+  }
+
+  /** Refuse further model or publication effects for a durably archived owner. */
+  private assertOwnerActive(record: ProductJobRecord): void {
+    const workspace = this.ctx.get('workspaceRegistry')
+    if (workspace === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
+    if (workspace.archivedSessionIds.includes(record.owner)) throw new DOMException('商品会话已归档，任务已取消；已交付成品保留', 'AbortError')
+  }
+
+  private async executeProductJob(record: ProductJobRecord, signal: AbortSignal): Promise<ProductJobCompletion> {
+    const jobId = String(record.id) as ProductPipelineJobId
+    const request: ProductPipelineRequest = {
+      relativePath: record.request.relativePath, workflowId: record.request.workflowId, mainBackend: record.request.mainBackend,
+      ...(record.request.range === undefined ? {} : { range: record.request.range }),
+      ...(record.request.parameters === undefined ? {} : { parameters: record.request.parameters }),
+      ...(record.request.onlyMain === undefined ? {} : { onlyMain: record.request.onlyMain }),
+      ...(record.request.retryMain === undefined ? {} : { retryMain: record.request.retryMain }),
+      ...(record.request.onlySlots === undefined ? {} : { onlySlots: record.request.onlySlots }),
+    }
+    const branchIds = ['main', 'sku', 'images'] as const
+    const selected = (branch: typeof branchIds[number]): boolean => {
+      const range = record.request.range ?? 'all'
+      const targetedMain = record.request.retryMain === true || (record.request.onlyMain?.length ?? 0) > 0
+      const targetedSlots = (record.request.onlySlots?.length ?? 0) > 0
+      if (branch === 'main') return range !== 'sku' && range !== 'images' && (!targetedSlots || targetedMain)
+      if (branch === 'sku') return range !== 'main' && range !== 'images' && !targetedMain && !targetedSlots
+      return (range === 'images' || range === 'all') && this.resolved.paidSlotsEnabled && (!targetedMain || targetedSlots)
+    }
+    try {
+      signal.throwIfAborted()
+      if (Date.now() >= record.deadline) throw new Error('商品任务已超过生成时限，请检查已有成品后重试未完成部分')
+      const roots = this.jobRoots()
+      if (record.tenant !== this.resolved.gatewayWorkspaceId
+        || record.sourceRoot !== path.resolve(roots.sourceRoot)
+        || record.detailRoot !== path.resolve(roots.detailRoot)) {
+        throw new Error('商品输入或交付位置已变更，旧任务已停止；请确认原成品后重新提交')
+      }
+      const folders = resolveRunFolders(request, this.resolved)
+      const sourceKey = folderKeyOf(folders.sourceFolder)
+      this.activeSources.set(sourceKey, (this.activeSources.get(sourceKey) ?? 0) + 1)
+      let result: ProductPipelineResult
+      try { result = await this.runFolders(request, folders, record, signal) }
+      finally {
+        const remaining = (this.activeSources.get(sourceKey) ?? 1) - 1
+        if (remaining === 0) this.activeSources.delete(sourceKey)
+        else this.activeSources.set(sourceKey, remaining)
+      }
+      const publishedFiles = this.resolved.testMode ? [
+        ...result.failedBranches.some(branch => branch.branch === 'main') ? [] : result.mains.map(main => '主图/' + main.fileName),
+        ...result.failedBranches.some(branch => branch.branch === 'sku') ? [] : result.skus.map(sku => 'SKU/' + sku.fileName),
+        ...result.recoveryRoot !== undefined || result.failedBranches.some(branch => branch.branch === 'images')
+          ? [] : result.slots.map(slot => 'images/' + path.basename(record.request.relativePath) + '_' + slot.slot + '.jpg'),
+      ] : await this.publishedFiles((await this.openProductJobs()).record(record.id) ?? record)
+      const allFailed = !this.resolved.testMode && publishedFiles.length === 0
+      const partial = allFailed || result.failedMain.length > 0 || result.failedSlots.length > 0 || result.failedBranches.length > 0
+      const settled = { jobId, relativePath: record.request.relativePath,
+        mainBackend: record.request.mainBackend, overall: allFailed ? 'failed' as const : partial ? 'partial-success' as const : 'succeeded' as const,
+        branches: branchIds.map(branch => ({ branch,
+          status: !selected(branch) ? 'not-selected' as const
+            : allFailed || result.failedBranches.some(failure => failure.branch === branch)
+              || (branch === 'main' && result.failedMain.length > 0) || (branch === 'images' && result.failedSlots.length > 0)
+              ? 'failed' as const : 'succeeded' as const,
+          failedSources: branch === 'main' ? result.failedMain.map(frame => frame.name)
+            : branch === 'images' ? result.failedSlots.map(slot => slot.slot) : [],
+        })),
+        publishedFiles, error: allFailed ? '本次没有新增可交付图片，请确认完整原图并重试未完成分支' : null,
+        ...(!selected('main') ? {} : { main: summarizeMainResult(result.failedMain, publishedFiles.filter(file => file.startsWith('主图/')).length) }) }
+      return { settled, outcome: { status: allFailed ? 'failed' : 'completed', ...(allFailed ? { detail: 'no-deliverables' } : partial ? { detail: 'partial-success' } : {}),
+        result: renderProductSetJobOutput(result, this.delivery === 'download' ? {
+          href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
+        } : undefined) } }
+    } catch (error: unknown) {
+      if (signal.aborted && signal.reason instanceof Error && signal.reason.name === 'ProductPipelineSuspended') throw signal.reason
+      if (error instanceof ProductPipelineStateFailure) throw error
+      const cancelled = signal.aborted || (error instanceof Error && error.name === 'AbortError')
+      const message = asError(error).message
+      const current = this.jobsReady === undefined ? record : (await this.jobsReady).record(record.id) ?? record
+      const publishedFiles = await this.publishedFiles(current)
+      const unresolved = Object.values(current.cloud).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
+        || Object.values(current.comfy).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
+      const main = selected('main') ? summarizeInterruptedMain(current, publishedFiles) : undefined
+      const partial = publishedFiles.length > 0
+      return {
+        outcome: { status: cancelled ? 'killed' : 'failed', detail: cancelled ? 'cancelled' : message,
+          result: renderInterruptedProductSetJobOutput({ relativePath: record.request.relativePath,
+            publishedFiles, cancelled, unresolved, reason: message, ...(main === undefined ? {} : { main }) },
+          resolveOutputFolder(record.request.relativePath, this.resolved).detailFolder, this.delivery === 'download' ? {
+            href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
+          } : undefined) },
+        settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : partial ? 'partial-success' : 'failed',
+          mainBackend: record.request.mainBackend,
+          branches: branchIds.map(branch => ({ branch, status: selected(branch) ? 'failed' : 'not-selected', failedSources: branch === 'main' ? Object.values(current.cloud).flatMap(slot => slot.state === 'failed' || slot.state === 'unknown' ? [slot.name] : []) : [] })),
+          publishedFiles, error: message, ...(main === undefined ? {} : { main }) },
+      }
+    }
+  }
+
+  /** Return committed publication facts whose destination bytes still match. */
+  private async publishedFiles(record: ProductJobRecord): Promise<string[]> {
+    const destination = resolveOutputFolder(record.request.relativePath, this.resolved).detailFolder
+    const files: string[] = []
+    for (const item of record.published) {
+      const directory = item.branch === 'main' ? '主图' : item.branch === 'sku' ? 'SKU' : 'images'
+      const fileName = item.path.slice(directory.length + 1)
+      if (!item.path.startsWith(directory + '/') || path.basename(fileName) !== fileName || fileName.length === 0) {
+        throw new Error('product-pipeline: invalid persisted publication path')
+      }
+      try {
+        const bytes = await readFile(path.join(destination, directory, fileName))
+        if (createHash('sha256').update(bytes).digest('hex') === item.sha256) files.push(item.path)
+      } catch (error: unknown) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+      }
+    }
+    return files
+  }
+
 }
 
 /**
@@ -761,6 +1713,22 @@ async function runTestProductSet(
     slots: [],
     failedSlots: [],
     failedBranches: [],
+  }
+}
+
+/**
+ * Directory names already published under a flat `detailRoot`.
+ * @param detailRoot - configured output root; the first publish creates it.
+ * @returns the published names, empty while the root does not exist yet.
+ * @throws {ProductRootFailureError} when the root is denied or unreachable.
+ */
+async function listPublishedNames(detailRoot: string): Promise<ReadonlySet<string>> {
+  try {
+    const entries = await readdir(detailRoot, { withFileTypes: true })
+    return new Set(entries.filter(entry => entry.isDirectory()).map(entry => entry.name))
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return new Set()
+    throw toRootFailure(error, 'published output root', detailRoot)
   }
 }
 

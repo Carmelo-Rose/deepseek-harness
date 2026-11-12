@@ -1,0 +1,10 @@
+version: 1
+scenario: video-to-prompt-success
+profile: headless
+composition: video-to-prompt
+recording: authored
+header:
+  class: video-to-prompt
+  pin: true
+  systemPromptSource: video-to-prompt-success
+  toolSchemasSource: video-to-prompt-success

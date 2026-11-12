@@ -8,3 +8,4 @@ header:
 permission: danger-full-access
 workspace:
   final: true
+platform: posix

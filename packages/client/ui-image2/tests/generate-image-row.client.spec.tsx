@@ -15,15 +15,19 @@ import type {
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
+import { clearGallerySelection } from '../src/client/gallery-selection.ts'
 import { galleryFromSnapshot } from '../src/client/meta.ts'
 import { zh } from '../src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 
 afterEach(() => {
   cleanup()
+  clearGallerySelection()
+  document.getElementById('image2-selection-dock-host')?.remove()
   vi.unstubAllGlobals()
 })
 
@@ -52,13 +56,16 @@ const unused = (): never => {
 const standard: StandardPropsOf<'tool.call.toolview'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
   inputActions: {
     captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
+    insertQuote: () => false,
     setDraft: () => undefined,
+    persistDraft: () => undefined,
     addAttachments: () => true,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,
@@ -72,6 +79,10 @@ const standard: StandardPropsOf<'tool.call.toolview'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 const ARGS = JSON.stringify({ prompt: '一只坐在窗台上的橘猫' })
@@ -87,24 +98,25 @@ const image = (id: string, over: Partial<ImageAttachmentRef> = {}): ImageAttachm
 
 const resultNode = (argsRaw: string, meta: unknown, over?: Partial<ToolResultNode>): ToolResultNode => ({
   kind: 'tool-result', seq: 10, time: 2_000, callTime: 1_000, callId: 'c1',
+  name: 'generate_image', args: PartialArguments.fromText(argsRaw),
   call: { name: 'generate_image', argsRaw },
   content: [], isError: false, meta, subCalls: [], ...over,
 })
 
 const runningCall = (argsRaw: string): StartedToolCall => (
-  { callId: 'c1', name: 'generate_image', phase: 'start', argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] }
+  { callId: 'c1', name: 'generate_image', phase: 'start', args: PartialArguments.fromText(argsRaw), argsRaw, turn: 1, step: 1, time: 1_000, subCalls: [] }
 )
 
 function rowProps(
   block: StartedToolCall | ToolResultNode,
   loadImage: ImageLoader = vi.fn(async () => 'blob:image'),
+  useAsReference: GenerateImageRowProps['useAsReference'] = vi.fn(async () => undefined),
 ): GenerateImageRowProps {
   return {
     ...standard,
-    callId: 'c1', toolName: 'generate_image', t, loadImage,
+    callId: 'c1', toolName: 'generate_image', t, loadImage, useAsReference,
     openFile: vi.fn(),
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
-    useToolCallArgumentsPartial: () => '',
     ...('kind' in block
       ? { phase: 'result' as const, block }
       : { phase: 'start' as const, block }),
@@ -138,6 +150,7 @@ describe('GenerateImageRow', () => {
     expect(view.container.querySelectorAll('[data-image2-tile-chrome]')).toHaveLength(2)
     expect(view.container.querySelectorAll('[data-image2-tile-overflow]')).toHaveLength(0)
     expect(screen.getAllByRole('button', { name: '下载：生成图片' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: '作为参考图继续生成：生成图片' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
     expect(screen.queryByRole('button', { name: '查看原图' })).toBeNull()
     expect(screen.queryByText('作品 1')).toBeNull()
@@ -395,7 +408,9 @@ describe('GenerateImageRow', () => {
       ...rowProps(runningCall(JSON.stringify({ prompt: '' }))),
       inspect,
     }} />)
-    expect(screen.getByText('{"prompt":""}')).toBeTruthy()
+    // Empty prompt in well-formed JSON falls back to the localized row title.
+    expect(screen.getByText('生成图片')).toBeTruthy()
+    expect(screen.queryByText('{"prompt":""}')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '检查' }))
     expect(inspect).toHaveBeenCalledOnce()
     cleanup()

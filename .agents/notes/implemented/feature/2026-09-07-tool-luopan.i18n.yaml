@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-07-tool-luopan.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-07-tool-luopan.md
-2026-09-07-tool-luopan.md: 2c8cc83c39a9e93966ac0e951a26f815c2e60b86
-2026-09-07-tool-luopan.zh.md: f7b2dd35c7f216a047f956cdb49df0d26005dcde
+/agent-note-luopan-compass-board-as-a-read-only-tool-package:
+  en: d113b5c0b0fa7d9a
+  zh: c600d71c52358ffc
+/agent-note-luopan-compass-board-as-a-read-only-tool-package/problem:
+  en: 8f3557da04b70f33
+  zh: c5fbc4794cfdf896
+/agent-note-luopan-compass-board-as-a-read-only-tool-package/decision:
+  en: d8f12f0589a2fcd4
+  zh: 24b9ce1cb0ea4405
+/agent-note-luopan-compass-board-as-a-read-only-tool-package/product-images:
+  en: a579bbcdebe2ecdb
+  zh: b9f8c9b5ed7f68ea
+/agent-note-luopan-compass-board-as-a-read-only-tool-package/alternatives-considered:
+  en: 548a2e43cfc2e969
+  zh: e8654773639442c0
+/agent-note-luopan-compass-board-as-a-read-only-tool-package/consequences:
+  en: 16c717888b22f6e0
+  zh: f6d70b220e3f46e4

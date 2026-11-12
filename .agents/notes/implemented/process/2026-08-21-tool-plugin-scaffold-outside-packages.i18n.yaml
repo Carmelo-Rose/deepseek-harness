@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-21-tool-plugin-scaffold-outside-packages.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-21-tool-plugin-scaffold-outside-packages.md
-2026-08-21-tool-plugin-scaffold-outside-packages.md: 5f6a586e44f85ad7bf06757004ed6ecc28211c0e
-2026-08-21-tool-plugin-scaffold-outside-packages.zh.md: 04276be6b4b29c62ee7884eba25a3aea2a3c8cf2
+/agent-note-tool-plugin-scaffold-outside-packages:
+  en: 8daf06b228b141d4
+  zh: 586533023446152d
+/agent-note-tool-plugin-scaffold-outside-packages/problem:
+  en: d75652441e34b606
+  zh: 1c80e09a3094de40
+/agent-note-tool-plugin-scaffold-outside-packages/decision:
+  en: 5f52bca8ebd0a25d
+  zh: bfa137a9a2990396
+/agent-note-tool-plugin-scaffold-outside-packages/verification:
+  en: c117837d1e5a351d
+  zh: a2fb42a224f37271
+/agent-note-tool-plugin-scaffold-outside-packages/alternatives-considered:
+  en: b1063265ade51090
+  zh: 85ad8a48bf093098
+/agent-note-tool-plugin-scaffold-outside-packages/consequences:
+  en: c142e844ee88f354
+  zh: 1d4e3b77c5b52679

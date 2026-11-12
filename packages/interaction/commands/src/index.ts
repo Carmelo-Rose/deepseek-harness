@@ -73,6 +73,8 @@ export interface CommandDefinition {
    * that payload in the session log.
    */
   readonly recordInput?: boolean
+  /** Wait for a Session durability checkpoint before acknowledging success. */
+  readonly flushOnSuccess?: boolean
   /** Execute against the receiving agent without sending the command to the model. */
   readonly handler: (invocation: CommandInvocation) => CommandResult | Promise<CommandResult>
 }
@@ -213,6 +215,7 @@ function normalizeDefinition(definition: CommandDefinition): RegisteredCommand {
     description: definition.description,
     ...input === undefined ? {} : { input },
     ...definition.recordInput === undefined ? {} : { recordInput: definition.recordInput },
+    ...definition.flushOnSuccess === undefined ? {} : { flushOnSuccess: definition.flushOnSuccess },
     handler: definition.handler,
   })
   const descriptor = Object.freeze({
@@ -335,8 +338,8 @@ export class CommandRuntime extends TypertRemoteService {
    * A resolved command's lifecycle is logged: `command/run` is appended
    * before the handler is invoked and `command/done` after settlement (a
    * thrown or aborted handler settles as `kind: 'error'`). Both are direct
-   * log-only appends — no turn wraps them, and persistence drains them at
-   * ordinary checkpoints. Admission misses (syntax or unknown name) log
+   * log-only appends with no surrounding turn. A command may require a
+   * checkpoint before success is acknowledged. Admission misses (syntax or unknown name) log
    * nothing — they never entered a handler. A `command/run` append failure
    * fails the execution loud; a `command/done` append failure on the
    * handler-failure path is contained so the handler's own error stays the
@@ -427,7 +430,14 @@ export class CommandRuntime extends TypertRemoteService {
       this.settleThrown(agent.session, parsed.name, commandId, error)
       throw error
     }
-    return settle(result)
+    const execution = settle(result)
+    if (result.kind === 'success' && command.definition.flushOnSuccess === true) {
+      const sessions = this.ctx.get('sessions')
+      if (sessions === undefined || !await sessions.flush(agent.session)) {
+        throw new Error(`command "${parsed.name}": Session persistence is unavailable`)
+      }
+    }
+    return execution
   }
 
   /** Contained `command/done` error append for a thrown handler or admission failure. */
@@ -449,10 +459,7 @@ export class CommandRuntime extends TypertRemoteService {
   }
 
   /**
-   * Append one log-only lifecycle event directly: no turn is opened for it and
-   * no flush is forced — persistence observes the eager `session/event` path
-   * and drains at ordinary checkpoints and teardown, like every other
-   * standalone plugin event.
+   * Append a log-only lifecycle event through the Session's normal persistence path.
    */
   private appendLifecycle<T extends 'command/run' | 'command/done'>(
     session: Session,

@@ -65,11 +65,12 @@ function localDelay(config: ResolvedRetryPolicy, retry: number, random: () => nu
 
 function retryPolicyKey(policy: ResolvedRetryPolicy): string {
   return policy.mode === 'always'
-    ? JSON.stringify([policy.mode, policy.initialDelayMs, policy.maxDelayMs, policy.jitterRatio])
+    ? JSON.stringify([policy.mode, policy.maxElapsedMs, policy.initialDelayMs, policy.maxDelayMs, policy.jitterRatio])
     : JSON.stringify([
       policy.mode,
       policy.maxRetries,
       [...policy.retryableCodes].sort(),
+      policy.maxElapsedMs,
       policy.initialDelayMs,
       policy.maxDelayMs,
       policy.jitterRatio,
@@ -95,36 +96,35 @@ function cancellableDelay(delayMs: number, signal: AbortSignal): Promise<boolean
   })
 }
 
-/**
- * Install provider-routed normal or unbounded request recovery.
- * @param ctx - plugin context that owns the listener and active waits.
- * @param config - empty executor config; provider registrations own policy.
- * @param internals - non-serializable deterministic hooks for tests.
- */
 interface RetryStateEntry {
   retry: number
   retryId: RetryId
+  startedAt: number
 }
 
 type LlmRetryState = Record<string, RetryStateEntry>
 
-// The cast bridges the branded retry id, which Zod cannot express directly.
+// Zod has no brand; the predicate keeps the string check while naming the branded output type.
 const llmRetryStateSchema: zod.ZodType<LlmRetryState> = zod.record(zod.string(), zod.object({
   retry: zod.number().int().nonnegative(),
-  retryId: zod.string(),
-})) as unknown as zod.ZodType<LlmRetryState>
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionStateMap {
-    /** Retry state for the current step by provider and policy. */
-    llmRetry: LlmRetryState
-  }
-}
+  retryId: zod.custom<RetryId>(value => typeof value === 'string'),
+  startedAt: zod.number(),
+}))
 
-export function apply(ctx: Context, config: Config = {}, internals: RetryInternals = {}): void {
+/**
+ * Install provider-routed normal or unbounded request recovery.
+ * Recovery admitted during activation awaits projection registration. A
+ * registration failure propagates; cancellation or disposal suppresses retries.
+ * @param ctx - plugin context that owns the listener and active waits.
+ * @param config - empty executor config; provider registrations own policy.
+ * @param internals - non-serializable deterministic hooks for tests.
+ * @returns when recovery listeners and their projection are ready.
+ */
+export async function apply(ctx: Context, config: Config = {}, internals: RetryInternals = {}): Promise<void> {
   validateConfig(config)
-  ctx.sessionProjections.register({
+  const projectionReady = ctx.sessionProjections.register({
     key: 'llmRetry',
-    stateVersion: 1,
+    stateVersion: 2,
     stateSchema: llmRetryStateSchema,
     init: () => ({}),
     apply: (state, event) => {
@@ -133,7 +133,14 @@ export function apply(ctx: Context, config: Config = {}, internals: RetryInterna
       const key = retryStateKey(event.data.provider, event.data.policyKey)
       const entry = state[key]
       if (entry?.retry === event.data.retry && entry.retryId === event.data.retryId) return state
-      return { ...state, [key]: { retry: event.data.retry, retryId: event.data.retryId } }
+      return {
+        ...state,
+        [key]: {
+          retry: event.data.retry,
+          retryId: event.data.retryId,
+          startedAt: entry?.retryId === event.data.retryId ? entry.startedAt : event.time,
+        },
+      }
     },
   })
   const random = internals.random ?? Math.random
@@ -157,10 +164,12 @@ export function apply(ctx: Context, config: Config = {}, internals: RetryInterna
     retry: number,
     retryId: RetryId,
     delayMs: number,
+    maxElapsedMs: number,
+    chainStartedAt: number | undefined,
     signal: AbortSignal,
+    next: () => Promise<RequestErrorAction>,
   ): Promise<RequestErrorAction> {
     const fusedSignal = AbortSignal.any([signal, lifetime.signal])
-    if (fusedSignal.aborted) return
     const eventData: LlmRetryEventData = policy.mode === 'normal'
       ? {
         retryId,
@@ -185,10 +194,12 @@ export function apply(ctx: Context, config: Config = {}, internals: RetryInterna
         delayMs,
         failure,
       }
-    agent.session.append('llm/retry', eventData)
+    const scheduled = agent.session.append('llm/retry', eventData)
+    const recoveryStartedAt = chainStartedAt ?? scheduled.time
     if (!await cancellableDelay(delayMs, fusedSignal)) return
+    if (Date.now() - recoveryStartedAt >= maxElapsedMs) return next()
     agent.session.append('llm/retry-started', { retryId, turn, step, retry })
-    return { kind: 'retry' }
+    return { kind: 'retry', deadline: recoveryStartedAt + maxElapsedMs }
   }
 
   async function recover(
@@ -196,8 +207,9 @@ export function apply(ctx: Context, config: Config = {}, internals: RetryInterna
     next: () => Promise<RequestErrorAction>,
   ): Promise<RequestErrorAction> {
     if (policy === undefined) return next()
+    const llmRetryProjectionHandle = await projectionReady
+    if (signal.aborted || ctx.fiber.uid === null || lifetime.signal.aborted) return
     if (policy.mode === 'always') {
-      if (signal.aborted || lifetime.signal.aborted) return
       const fusedSignal = AbortSignal.any([signal, lifetime.signal])
       // The loop and plugin lifetime stay open until delegated recovery settles.
       // An abort then wins before the decision or fallback can mutate later state.
@@ -217,12 +229,17 @@ export function apply(ctx: Context, config: Config = {}, internals: RetryInterna
     }
 
     const policyKey = retryPolicyKey(policy)
-    const retryState = ctx.sessionProjections.stateOf(agent.session, 'llmRetry') as LlmRetryState
+    const retryState = llmRetryProjectionHandle.stateOf(agent.session)
     const previous = retryState[retryStateKey(provider, policyKey)]
     const previousRetry = previous?.retry ?? 0
     if (policy.mode === 'normal' && previousRetry >= policy.maxRetries) return next()
     const retry = previousRetry + 1
     const retryId = previous?.retryId ?? RetryId(randomUUID())
+    const maxElapsedMs = policy.maxElapsedMs
+    const chainStartedAt = previous?.startedAt
+    const elapsedMs = chainStartedAt === undefined ? 0 : Math.max(0, Date.now() - chainStartedAt)
+    const remainingMs = maxElapsedMs - elapsedMs
+    if (remainingMs <= 0) return next()
     let delayMs: number
     if (failure.providerRetryAfterMs !== undefined
       && Number.isFinite(failure.providerRetryAfterMs)
@@ -237,7 +254,12 @@ export function apply(ctx: Context, config: Config = {}, internals: RetryInterna
       delayMs = localDelay(policy, retry, random)
     }
 
-    return backoff(agent, turn, step, failure, provider, policy, policyKey, retry, retryId, delayMs, signal)
+    if (delayMs >= remainingMs) return next()
+
+    return backoff(
+      agent, turn, step, failure, provider, policy, policyKey, retry, retryId,
+      delayMs, maxElapsedMs, chainStartedAt, signal, next,
+    )
   }
 
   const disposeListener = ctx.on('agent/request-error', (
@@ -256,4 +278,5 @@ export function apply(ctx: Context, config: Config = {}, internals: RetryInterna
     lifetime.abort(new Error('llm-retry plugin disposed'))
     await Promise.allSettled([...active])
   }, 'llm-retry: abort and drain active recovery')
+  await projectionReady
 }

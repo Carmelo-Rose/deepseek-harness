@@ -1,6 +1,25 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-11-image2-error-classification-and-downgrade.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-11-image2-error-classification-and-downgrade.md
-2026-09-11-image2-error-classification-and-downgrade.md: 06edd0af4c5468c13f809aca2bf26eae193794b1
-2026-09-11-image2-error-classification-and-downgrade.zh.md: 64f79b19bfdbcd8b6bcbba0b1a892f3dc8cdceb4
+/agent-note-image2-vendor-local-error-classification-and-flare-sunburst-downgrade-retry:
+  en: f07c18a945cbb411
+  zh: 6d9b4bba722b5f79
+/agent-note-image2-vendor-local-error-classification-and-flare-sunburst-downgrade-retry/problem:
+  en: 58ffa96ca7bc3ae5
+  zh: 4df1a1bcab749be1
+/agent-note-image2-vendor-local-error-classification-and-flare-sunburst-downgrade-retry/decision:
+  en: f947970d15bf7b0d
+  zh: e79d98133f573792
+/agent-note-image2-vendor-local-error-classification-and-flare-sunburst-downgrade-retry/alternatives-considered:
+  en: 1281fd14da8643b3
+  zh: 0fccaeccacbe2ba5
+/agent-note-image2-vendor-local-error-classification-and-flare-sunburst-downgrade-retry/consequences:
+  en: 234f73e07d22f1c6
+  zh: 652e7b273c511ea9
+/agent-note-image2-vendor-local-error-classification-and-flare-sunburst-downgrade-retry/testing:
+  en: f5c0ec1e29d5c50d
+  zh: cf666e8d02b026ad
+/agent-note-image2-vendor-local-error-classification-and-flare-sunburst-downgrade-retry/related:
+  en: 659c07758e10407c
+  zh: a33b8bc958c78683

@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-product-set-images-retry-and-brief-copy.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.md
-2026-09-15-product-set-images-retry-and-brief-copy.md: d178b7f6b9f71fd324d558f2f9719cf303ae871c
-2026-09-15-product-set-images-retry-and-brief-copy.zh.md: 06deed1749c4b2c943274c568690d578c6bc2517
+/agent-note-product-set-images-retry-three-times-and-brief-completion-copy:
+  en: 5c4987474c0c6abf
+  zh: 3a8842a024c7a09c
+/agent-note-product-set-images-retry-three-times-and-brief-completion-copy/problem:
+  en: e6f6c331013c679f
+  zh: b26ef931195f20f2
+/agent-note-product-set-images-retry-three-times-and-brief-completion-copy/decision:
+  en: a6836b3b522a7e30
+  zh: 03c350e464fd628f
+/agent-note-product-set-images-retry-three-times-and-brief-completion-copy/alternatives-considered:
+  en: b1bf9f0291747b6f
+  zh: ccf57b9f0e63cb27
+/agent-note-product-set-images-retry-three-times-and-brief-completion-copy/consequences:
+  en: ebb89f90a3e87cbe
+  zh: 7235391b2904dea1
+/agent-note-product-set-images-retry-three-times-and-brief-completion-copy/testing:
+  en: 4f1fa283f28f528b
+  zh: bf75df0dcf6e289a

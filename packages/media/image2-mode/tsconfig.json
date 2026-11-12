@@ -8,7 +8,12 @@
     "src"
   ],
   "references": [
-    { "path": "../../interaction/entitlement-policy" },
+    {
+      "path": "../../boot/app-boot"
+    },
+    {
+      "path": "../../interaction/entitlement-policy"
+    },
     {
       "path": "../../../vendor/cosmokit"
     },
@@ -17,6 +22,9 @@
     },
     {
       "path": "../../attachment/attachment"
+    },
+    {
+      "path": "../../util/atomic-write"
     },
     {
       "path": "../../util/brand"
@@ -31,6 +39,9 @@
       "path": "../../session/session-title"
     },
     {
+      "path": "../../session/session-projection"
+    },
+    {
       "path": "../../storage/storage"
     },
     {
@@ -38,6 +49,9 @@
     },
     {
       "path": "../../typert/protocol"
+    },
+    {
+      "path": "../grsai-model-status"
     }
   ]
 }

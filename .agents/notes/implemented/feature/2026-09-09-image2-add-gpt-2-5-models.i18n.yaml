@@ -1,6 +1,25 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-09-image2-add-gpt-2-5-models.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-09-image2-add-gpt-2-5-models.md
-2026-09-09-image2-add-gpt-2-5-models.md: d0b4c62319da7427f9fe690309426d772ffb3932
-2026-09-09-image2-add-gpt-2-5-models.zh.md: 38ab065ef910a0314edad090d949c275bb24e370
+/agent-note-add-the-gpt-image-2-5-family-to-image2:
+  en: 5143e6b8ffbf668e
+  zh: 2ec76ea3018b0d95
+/agent-note-add-the-gpt-image-2-5-family-to-image2/problem:
+  en: c22d7647501defef
+  zh: a4bc77237efb2ec3
+/agent-note-add-the-gpt-image-2-5-family-to-image2/decision:
+  en: 56db2076a8bf584f
+  zh: 167e148f941e6bb0
+/agent-note-add-the-gpt-image-2-5-family-to-image2/alternatives-considered:
+  en: 20e1bdc86fdd2d0d
+  zh: 5296b3b2b47e2160
+/agent-note-add-the-gpt-image-2-5-family-to-image2/consequences:
+  en: daf5aa041251a2de
+  zh: 0c9f212d3fce002d
+/agent-note-add-the-gpt-image-2-5-family-to-image2/testing:
+  en: 05b4433a9abf466b
+  zh: 62acc6f6cbe457bb
+/agent-note-add-the-gpt-image-2-5-family-to-image2/related:
+  en: 04be185989db130f
+  zh: 403df7086e9368a9

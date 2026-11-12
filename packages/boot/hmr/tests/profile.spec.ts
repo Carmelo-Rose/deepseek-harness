@@ -13,17 +13,22 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import Hmr from '../src/index.ts'
 
 const watchers = vi.hoisted(() => [] as FSWatcher[])
+/** Held-back `ready` emissions, so a test can keep startup parked inside a configuration watch. */
+const readyGate = vi.hoisted(() => ({ held: false, fire: [] as (() => void)[] }))
 vi.mock('chokidar', async (original) => {
   const native = await original<typeof import('chokidar')>()
   return { ...native, watch: () => {
     const watcher = new native.FSWatcher()
     watchers.push(watcher)
-    queueMicrotask(() => watcher.emit('ready'))
+    const fire = () => { watcher.emit('ready') }
+    if (readyGate.held) readyGate.fire.push(fire)
+    else queueMicrotask(fire)
     return watcher
   } }
 })
 
-async function fixture(beforeWatch?: (profile: ProfileContext) => void) {
+/** One profile tree and its boot request, so a test can observe startup that has not finished. */
+function launch(beforeWatch?: (profile: ProfileContext) => void) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'hmr-profile-')))
   const dir = join(home, 'profiles', 'test')
   initProfile(dir, [])
@@ -39,8 +44,10 @@ async function fixture(beforeWatch?: (profile: ProfileContext) => void) {
   ] }]
   writeFileSync(profile.patchPath, JSON.stringify(rows))
   let commit: (() => void) | undefined
+  let root!: Context
   const start = watchers.length
-  const ctx = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), (host) => {
+  const booted = boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), (host) => {
+    root = host
     beforeWatch?.(profile)
     host.provide('profileContext', profile)
     host.provide('appReady', { onReady(listener) { commit = listener; return () => { commit = undefined } } })
@@ -48,11 +55,26 @@ async function fixture(beforeWatch?: (profile: ProfileContext) => void) {
     host.loader.builtins.hmr = Hmr
     host.loader.builtins.probe = { apply(ctx: Context, config: { value: string }) { ctx.provide('profileProbe', config.value) } }
   })
-  onTestFinished(async () => { await ctx.fiber.dispose(); rmSync(home, { recursive: true, force: true }) })
-  const configWatches = watchers.slice(start, start + 3)
-  const emit = (index: number, filename: string) => { configWatches[index]!.emit('change', filename) }
+  return {
+    home, dir, profile, booted, commit: () => commit?.(),
+    /** The root context the launcher is currently booting. */
+    get root(): Context { return root },
+    /** The configuration watchers this launch registered, in registration order. */
+    configWatches: () => watchers.slice(start),
+    /** Deliver an event on the `index`-th configuration watcher. */
+    deliver: (event: 'add' | 'change' | 'unlink', index: number, filename: string) => {
+      watchers[start + index]!.emit(event, filename)
+    },
+  }
+}
+
+async function fixture(beforeWatch?: (profile: ProfileContext) => void) {
+  const launched = launch(beforeWatch)
+  const ctx = await launched.booted
+  onTestFinished(async () => { await ctx.fiber.dispose(); rmSync(launched.home, { recursive: true, force: true }) })
+  const emit = (index: number, filename: string) => { launched.deliver('change', index, filename) }
   const drain = () => ctx.hmr.runExclusive(async () => {})
-  return { ctx, profile, dir, home, emit, drain, commit: () => commit?.() }
+  return { ...launched, ctx, emit, drain }
 }
 
 it('waits for application readiness and applies profile, home and manifest changes', async () => {
@@ -133,6 +155,27 @@ it('cancels queued reloads when the application exits before readiness', async (
   await f.ctx.fiber.dispose()
   f.commit()
   expect(f.ctx.get('hmr')).toBeUndefined()
+})
+
+it('releases a reload queued while its configuration watch is still registering', async () => {
+  readyGate.held = true
+  onTestFinished(() => { readyGate.held = false; readyGate.fire.length = 0 })
+  const f = launch()
+  await vi.waitFor(() => { expect(f.configWatches().length).toBe(1) })
+  // The watcher's initial scan reports the patch file it already has, so this
+  // reload waits on a readiness the closing startup will never commit.
+  f.deliver('add', 0, f.profile.patchPath)
+  const hmrFiber = [...f.root.registry.values()].flatMap(runtime => [...runtime.fibers])
+    .find(fiber => fiber.runtime?.name === 'Hmr')!
+  const disposal = f.root.fiber.dispose()
+  // Registering the watch now fails, so teardown runs with the reload still queued.
+  await vi.waitFor(() => { expect(hmrFiber.uid).toBeNull() })
+  for (const fire of readyGate.fire.splice(0)) fire()
+  await disposal
+  expect(f.root.get('hmr')).toBeUndefined()
+  // The interrupted watch discards its row instead of failing the boot.
+  await f.booted
+  rmSync(f.home, { recursive: true, force: true })
 })
 
 it('reports unreadable inputs and recovers after the file is corrected', async () => {

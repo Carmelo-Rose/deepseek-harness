@@ -1,0 +1,10 @@
+version: 1
+scenario: hat-reference-remake
+profile: headless
+composition: hat-reference-remake
+recording: authored
+header:
+  class: hat-reference-remake
+  pin: true
+  systemPromptSource: product-template-range
+  toolSchemasSource: product-template-range

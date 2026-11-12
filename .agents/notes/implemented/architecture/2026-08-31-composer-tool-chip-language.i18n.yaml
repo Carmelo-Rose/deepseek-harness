@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-31-composer-tool-chip-language.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-31-composer-tool-chip-language.md
-2026-08-31-composer-tool-chip-language.md: e8f717823b0cde8399c2b3c70ec6b702f3f272bf
-2026-08-31-composer-tool-chip-language.zh.md: b1437d4d9df5d8fb1a68801b035f61fb20d6d0fc
+/agent-note-one-chip-language-for-the-composer-tool-row:
+  en: 0f5f76b9a0b80d33
+  zh: da829dfe65ec2352
+/agent-note-one-chip-language-for-the-composer-tool-row/problem:
+  en: 172ee57dc1e8bd08
+  zh: 9349216c7aedb397
+/agent-note-one-chip-language-for-the-composer-tool-row/decision:
+  en: fc59ea2e64eb456b
+  zh: e1603d912435d79a
+/agent-note-one-chip-language-for-the-composer-tool-row/alternatives-considered:
+  en: c07cda2f96d0c3c8
+  zh: 063bfca25f4a85f2
+/agent-note-one-chip-language-for-the-composer-tool-row/testing:
+  en: 14b190c71cfeb349
+  zh: 1d0457463240c6b5
+/agent-note-one-chip-language-for-the-composer-tool-row/consequences:
+  en: e8035a00c6dfc99d
+  zh: e7dfb72f9b25e58a

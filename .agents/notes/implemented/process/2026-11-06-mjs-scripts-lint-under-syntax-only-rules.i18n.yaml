@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-06-mjs-scripts-lint-under-syntax-only-rules.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-11-06-mjs-scripts-lint-under-syntax-only-rules.md
+/agent-note-maintained-mjs-scripts-lint-under-a-syntax-only-oxlint-profile:
+  en: a9a1fb6c193083a5
+  zh: 2e57965e7622922f
+/agent-note-maintained-mjs-scripts-lint-under-a-syntax-only-oxlint-profile/problem:
+  en: 71e1ef9ffc21575d
+  zh: 934517acf8a62061
+/agent-note-maintained-mjs-scripts-lint-under-a-syntax-only-oxlint-profile/decision:
+  en: 7e8a9b642a282c47
+  zh: 0b06fd77cbbb7a2f
+/agent-note-maintained-mjs-scripts-lint-under-a-syntax-only-oxlint-profile/verification:
+  en: 93297998e79e4137
+  zh: 9db8bb5d90fd64a5
+/agent-note-maintained-mjs-scripts-lint-under-a-syntax-only-oxlint-profile/alternatives-considered:
+  en: cf7c904ba4ba4360
+  zh: d89980afdf6407b7
+/agent-note-maintained-mjs-scripts-lint-under-a-syntax-only-oxlint-profile/consequences:
+  en: c576d649223e23e9
+  zh: 1fbad639100d9634

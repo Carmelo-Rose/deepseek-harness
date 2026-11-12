@@ -1,16 +1,19 @@
 /** Recorded ACP protocol behavior through the shipped `dsh --profile acp` interface. */
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
 import {
   defineAcpSnapshotSuite,
   parseSnapshotManifest,
+  sessionFixtureNames,
   type Scenario,
   type SnapshotSuiteOptions,
 } from '@deepseek-ai/dsh-session-snapshot'
 
 const corpusDir = fileURLToPath(new URL('./', import.meta.url))
+const windowsConfig = join(corpusDir, 'windows-fs-same-mode', 'cordis.yml')
 
 function snapshotMode(value: string | undefined): SnapshotSuiteOptions['mode'] {
   switch (value) {
@@ -36,6 +39,12 @@ const controllerCases: readonly {
   { name: 'escalation-rejected', hasModelTurn: true },
   { name: 'fs-escalation-approved', hasModelTurn: true },
   { name: 'fs-same-mode', hasModelTurn: true },
+  { name: 'windows-fs-same-mode', hasModelTurn: true, configPath: windowsConfig },
+  { name: 'windows-cancel', hasModelTurn: true, configPath: windowsConfig },
+  { name: 'windows-fs-escalation-approved', hasModelTurn: true, configPath: windowsConfig },
+  { name: 'windows-escalation-approved', hasModelTurn: true, configPath: windowsConfig },
+  { name: 'windows-escalation-rejected', hasModelTurn: true, configPath: windowsConfig },
+  { name: 'windows-image-compaction', hasModelTurn: true, configPath: join(corpusDir, 'windows-image-compaction', 'cordis.yml') },
   {
     name: 'image-compaction',
     hasModelTurn: true,
@@ -66,6 +75,7 @@ const scenarios: Scenario[] = controllerCases.map((controller) => {
     ...(systemPromptSource === undefined ? {} : { systemPromptSource }),
     ...(toolSchemasSource === undefined ? {} : { toolSchemasSource }),
     ...(manifest.platform === 'posix' ? { posixOnly: true } : {}),
+    ...(manifest.platform === 'win32' ? { windowsOnly: true } : {}),
     ...(manifest.platform === 'pwsh' ? { pwshOnly: true } : {}),
     ...(controller.configPath === undefined ? {} : { configPath: controller.configPath }),
     ...manifest.permission === undefined && manifest.environment === undefined
@@ -89,4 +99,39 @@ defineAcpSnapshotSuite({
   snapshotsDir: corpusDir,
   scenarios,
   mode: snapshotMode(process.env.DSH_SNAPSHOT),
+})
+
+/** Read the authored native Windows evidence that replay must preserve. */
+function windowsFixture(name: string): { type: string; data: Record<string, unknown> }[] {
+  const dir = join(corpusDir, name)
+  const [parent] = sessionFixtureNames(readdirSync(dir))
+  if (parent === undefined) throw new Error(`${name} has no parent Session fixture`)
+  return readFileSync(join(dir, parent), 'utf8')
+    .trimEnd().split('\n').map(line => JSON.parse(line) as { type: string; data: Record<string, unknown> })
+}
+
+describe('Windows ACP fixture behavior', () => {
+  it('runs an approved PowerShell command and rejects a denied one', () => {
+    const approved = windowsFixture('windows-escalation-approved')
+    expect(approved.find(row => row.type === 'tool/call')).toMatchObject({ data: { name: 'pwsh' } })
+    expect(approved.find(row => row.type === 'approval/decided')).toMatchObject({ data: { outcome: 'allowed-once' } })
+    expect(approved.find(row => row.type === 'tool/result')).toMatchObject({ data: { message: {
+      isError: false, content: [{ type: 'text', text: 'escalated\r\n' }],
+    } } })
+
+    const rejected = windowsFixture('windows-escalation-rejected')
+    expect(rejected.find(row => row.type === 'tool/call')).toMatchObject({ data: { name: 'pwsh' } })
+    expect(rejected.find(row => row.type === 'approval/decided')).toMatchObject({ data: { outcome: 'rejected' } })
+    expect(rejected.find(row => row.type === 'tool/result')).toMatchObject({ data: { message: { isError: true } } })
+    expect(rejected.filter(row => row.type === 'job/registered')).toHaveLength(0)
+  })
+
+  it('records cancellation and image compaction', () => {
+    const cancelled = windowsFixture('windows-cancel')
+    expect(cancelled.find(row => row.type === 'turn/end')).toMatchObject({ data: { reason: { kind: 'aborted' } } })
+    const image = windowsFixture('windows-image-compaction')
+    expect(image.filter(row => row.type === 'image/offload')).toHaveLength(1)
+    expect(image.filter(row => row.type === 'compaction/summary')).toHaveLength(1)
+    expect(image.filter(row => row.type === 'compaction/end')).toHaveLength(1)
+  })
 })

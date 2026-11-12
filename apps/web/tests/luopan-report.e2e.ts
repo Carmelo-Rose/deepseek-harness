@@ -34,7 +34,7 @@ const TOKEN = 'luopan-web-snapshot-token'
 const BATCH_ID = 'luopan-web-snapshot-batch'
 const RUN_ID = '2026-09-22T01:00:00+08:00'
 const SESSION_ID = 'luopan-main-2026-09-22'
-const SESSION_TITLE = '罗盘大盘 · 2026-09-22'
+const SESSION_TITLE = '大盘 · 2026-09-22'
 const MODE = webSnapshotMode()
 
 let root: string | undefined
@@ -182,6 +182,7 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
       url: `/?session=${SESSION_ID}&report=1`,
       duplicate: false,
     })
+    expect(await publishReport(workspace.id)).toEqual({ ...deliveryResult, duplicate: true })
     const metadata = await scaffold.hostFetch(REPORT_META_PATH, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -196,7 +197,7 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     await page.getByText(SESSION_TITLE, { exact: true }).click()
-    await page.getByText('大盘 · 2026-09-22', { exact: true }).waitFor({ timeout: 20_000 })
+    await page.getByLabel('会话层级').getByText(SESSION_TITLE, { exact: true }).waitFor({ timeout: 20_000 })
   }, 120_000)
 
   afterAll(async () => {
@@ -223,15 +224,27 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
 
   it.skipIf(MODE === 'record')('renders the persisted delivery summary in the conversation', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-luopan-report'))
-    expect(await page.getByText('异动 3 · 类目 4 · 失败 1').count()).toBe(1)
-    expect(await page.getByText('含此前积压').count()).toBe(1)
-    expect(await page.getByText('配饰 2').count()).toBe(1)
+    expect(await page.getByText('3 条异动 · 覆盖 4 个二级类目').count()).toBe(1)
+    expect(await page.getByText('含此前积压').count()).toBe(0)
+    expect(await page.getByRole('table', { name: '一级类目异动分布' }).count()).toBe(1)
+    expect(await page.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间').count()).toBe(1)
+    expect(await page.getByText('1 个类目采集异常').count()).toBe(1)
     expect(await page.getByRole('button', { name: '查看完整报告' }).count()).toBe(1)
+
+    const card = page.locator('[data-luopan-report="1"]')
+    await card.evaluate((element) => { element.style.width = '320px' })
+    expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    const cardBox = await card.boundingBox()
+    const actionBox = await card.getByRole('button', { name: '查看完整报告' }).boundingBox()
+    expect(cardBox).not.toBeNull()
+    expect(actionBox).not.toBeNull()
+    expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width)
+    await card.evaluate((element) => { element.style.removeProperty('width') })
 
     const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
     await page.goto(new URL(deliveryResult!.url, scaffold!.baseUrl).toString(), { waitUntil: 'load' })
-    await page.getByText('异动 3 · 类目 4 · 失败 1', { exact: true }).first().waitFor({ timeout: 20_000 })
+    await page.getByText('3 条异动 · 覆盖 4 个二级类目', { exact: true }).first().waitFor({ timeout: 20_000 })
     await page.getByText('已加载 3 / 3', { exact: true }).waitFor({ timeout: 20_000 })
     expect(await page.getByRole('alertdialog', { name: '罗盘报告' }).count()).toBe(0)
     expect(await page.getByText('无法读取报告，请确认登录账号或稍后重试。', { exact: true }).count()).toBe(0)

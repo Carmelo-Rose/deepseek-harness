@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { RunningToolCall } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import type { ToolResultNode } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
+import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { ImagePromptRow } from '../src/client/tool/toolviews/image-prompt-row.tsx'
 
 const t = makeTranslate(zh, commonZh)
@@ -18,12 +19,14 @@ afterEach(() => {
 })
 
 function result(over: Partial<ToolResultNode> = {}): ToolResultNode {
+  const call = over.call === undefined ? { name: 'image_to_prompt', argsRaw: '{"focus":"构图"}' } : over.call
   return {
     kind: 'tool-result',
     seq: 3,
     time: 3_000,
     callId: 'image-prompt-1',
-    call: { name: 'image_to_prompt', argsRaw: '{"focus":"构图"}' },
+    name: call?.name ?? '', args: call === null ? PartialArguments.EMPTY : PartialArguments.fromText(call.argsRaw),
+    call,
     callTime: 2_000,
     content: [{ type: 'text', text: '暖色客厅，木质家具，柔和自然光。' }],
     isError: false,
@@ -54,12 +57,22 @@ describe('ImagePromptRow', () => {
     expect(view.getByRole('button', { name: '用它生图' })).toBeTruthy()
   })
 
+  it('shows and copies the complete prompt without opening tool details', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const view = render(<ImagePromptRow {...props(result())} />)
+    expect(view.getByText('暖色客厅，木质家具，柔和自然光。')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: '复制' }))
+    expect(writeText).toHaveBeenCalledWith('暖色客厅，木质家具，柔和自然光。')
+  })
+
   it('pins nothing while the call is running or failed', () => {
     const renderSlot = vi.fn(() => <button type="button">用它生图</button>)
     const running = {
       callId: 'image-prompt-1',
       name: 'image_to_prompt',
       argsRaw: '{"focus":"构图"}',
+      args: PartialArguments.fromText('{"focus":"构图"}'),
       turn: 1,
       step: 1,
       time: 1_000,

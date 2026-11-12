@@ -5,27 +5,40 @@ import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/clien
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductTemplateChoice,
+  ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
+  ProductParameterHistory,
+  ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
+import { EMPTY_PRODUCT_PARAMETERS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
 import { productSetUserMessage } from './prompt.ts'
 import {
   ProductPipelinePanel, type ProductPipelineSelection,
+  rangeNeedsTemplate,
 } from './ProductPipelinePanel.tsx'
+import type { ProductUploadFormProps } from './ProductUploadForm.tsx'
 import type { createProductPipelineStore } from './store.ts'
 import css from './ProductPipelineChip.module.css'
 
-/** Browser-side candidate listing with an in-memory cache for fast reopen. */
+/** Browser-side candidate catalog with an in-memory cache for fast reopen. */
 export interface ProductPipelineCandidateListing {
+  /** Read durable confirmations for one product or the selected brand folder. */
+  parameterHistory: (request: ProductParameterHistoryRequest) => Promise<readonly ProductParameterHistory[]>
+  /** Save a changed confirmation before filling the composer. */
+  saveParameters: (request: ProductParameterSaveRequest) => Promise<ProductParameterVersion>
   /** Fetch the verified template catalog and its inline previews. */
-  listTemplates: () => Promise<readonly ProductTemplateChoice[]>
+  listTemplates: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
   /**
-   * Return cached candidates when present and `force` is false; otherwise fetch.
+   * Return the cached catalog when present and `force` is false; otherwise fetch.
    * @param force - when true, bypass the cache and replace it.
    */
-  listCandidates: (force?: boolean) => Promise<readonly ProductPipelineCandidate[]>
+  listCandidates: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
   /** Last successful listing, or `null` before the first fetch completes. */
-  getCachedCandidates: () => readonly ProductPipelineCandidate[] | null
+  getCachedCandidates: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
+  /** Upload and download features this Host offers; cached after the first read. */
+  capabilities: () => Promise<ProductPipelineCapabilities>
+  /** Post and commit one batch of originals; resolves the product path. */
+  uploadOriginals: ProductUploadFormProps['onUpload']
 }
 
 /** Injected face of the product-pipeline chip. */
@@ -67,12 +80,13 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, getCachedCandidates, listTemplates, setFocus, t,
+  listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  setFocus, registerActivation, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
   const selectedPath = useStore(state => state.selectedPath)
-  const range = useStore(state => state.range ?? 'main-sku')
+  const range = useStore(state => state.range === 'main' || state.range === 'sku' ? 'main-sku' : state.range ?? 'main-sku')
   const workflowId = useStore(state => state.workflowId ?? null)
   // The composer draft decides whether filling it needs an explicit
   // confirmation; the chip never guesses at edits it did not make.
@@ -80,10 +94,12 @@ export function ProductPipelineChip({
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
 
   const [panelOpen, setPanelOpen] = useState(false)
-  const [candidates, setCandidates] = useState<readonly ProductPipelineCandidate[] | null>(
+  const [parameterPageEnabled, setParameterPageEnabled] = useState<boolean | undefined>()
+  const [catalog, setCatalog] = useState<ProductPipelineListCandidatesValue | null>(
     () => getCachedCandidates(),
   )
   const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const [browseFolders, setBrowseFolders] = useState<readonly string[]>(() => getCachedCandidates()?.browseFolders ?? [])
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
   const [templates, setTemplates] = useState<readonly ProductTemplateChoice[] | null>(null)
   const [templatesLoading, setTemplatesLoading] = useState(false)
@@ -91,8 +107,17 @@ export function ProductPipelineChip({
   // Fetch requests are counters, 0 meaning "never asked": a request runs its
   // fetch once, so re-renders never re-issue a call, and the refresh controls
   // re-issue one by bumping the counter.
-  const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean }>({ seq: 0, force: false })
+  const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean; folder?: string }>({ seq: 0, force: false })
   const [templateRequest, setTemplateRequest] = useState(0)
+  // Upload and download controls stay hidden until the Host says it offers
+  // them, and a Host that cannot answer simply keeps the drive-only panel.
+  const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
+  const activate = useCallback(() => {
+    setPanelOpen(true)
+    setFocus(PRODUCT_PIPELINE_TOOL_ID)
+  }, [setFocus])
+
+  useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   const chipRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -105,8 +130,12 @@ export function ProductPipelineChip({
   // The injected face is recreated by the slot host on its own schedule; the
   // fetch effects below read it through a ref so their identity is not a
   // trigger for another network round-trip.
-  const listing = useRef({ getCachedCandidates, listCandidates, listTemplates })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates }
+  const listing = useRef({
+    getCachedCandidates, listCandidates, listTemplates, parameterHistory,
+    saveParameters, capabilities, uploadOriginals,
+  })
+  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters,
+    capabilities, uploadOriginals }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
@@ -116,19 +145,33 @@ export function ProductPipelineChip({
   }, [panelOpen])
 
   useEffect(() => {
+    if (!panelOpen || hostCapabilities !== null) return
+    let cancelled = false
+    void listing.current.capabilities().then(
+      (next) => { if (!cancelled) setHostCapabilities(next) },
+      (_reason: unknown) => { /* Hosts without capabilities retain the shared-drive controls. */ },
+    )
+    return () => { cancelled = true }
+  }, [panelOpen, hostCapabilities])
+
+  useEffect(() => {
     if (codeRequest.seq === 0) return
     let cancelled = false
     setCandidatesLoading(true)
     setCandidatesError(null)
-    void listing.current.listCandidates(codeRequest.force).then(
+    const pending = codeRequest.folder === undefined
+      ? listing.current.listCandidates(codeRequest.force)
+      : listing.current.listCandidates(codeRequest.force, codeRequest.folder)
+    void pending.then(
       (next) => {
         if (cancelled) return
-        setCandidates(next)
+        setCatalog(next)
+        setBrowseFolders(next.browseFolders)
         setCandidatesLoading(false)
       },
       (reason: unknown) => {
         if (cancelled) return
-        setCandidates(null)
+        setCatalog(null)
         setCandidatesError(failureMessage(reason))
         setCandidatesLoading(false)
       },
@@ -144,7 +187,8 @@ export function ProductPipelineChip({
     let cancelled = false
     setTemplatesLoading(true)
     setTemplatesError(null)
-    void listing.current.listTemplates().then(
+    const pending = templateRequest === 1 ? listing.current.listTemplates() : listing.current.listTemplates(true)
+    void pending.then(
       (next) => {
         if (cancelled) return
         setTemplates(next)
@@ -203,21 +247,51 @@ export function ProductPipelineChip({
     setTemplateRequest(current => current + 1)
   }, [])
   const refreshCandidates = useCallback((): void => {
-    setCodeRequest(current => ({ seq: current.seq + 1, force: true }))
+    setCodeRequest(current => ({ ...current, seq: current.seq + 1, force: true }))
+  }, [])
+  const requestCandidates = useCallback((folder: string | null): void => {
+    const cached = listing.current.getCachedCandidates(folder ?? undefined)
+    setCatalog(cached)
+    setCandidatesError(null)
+    setCodeRequest(current => ({ seq: current.seq + 1, force: false, ...(folder === null ? {} : { folder }) }))
   }, [])
 
-  const confirm = (selection: ProductPipelineSelection): void => {
+  // A search from the folder tree needs every business folder's codes, not
+  // only the open one. Each folder keeps its own cache entry, so a repeated
+  // search reuses the scans and `force` is the only way to re-walk the drive.
+  const listAllCandidates = useCallback(async (
+    folders: readonly string[], force: boolean,
+  ): Promise<readonly ProductPipelineCandidate[]> => {
+    const catalogs = await Promise.all(folders.map(folder => listing.current.listCandidates(force, folder)))
+    const merged = new Map<string, ProductPipelineCandidate>()
+    for (const next of catalogs) {
+      for (const candidate of next.candidates) merged.set(candidate.relativePath, candidate)
+    }
+    return [...merged.values()].sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+  }, [])
+
+  const readParameterHistory = useCallback((request: ProductParameterHistoryRequest) => listing.current.parameterHistory(request), [])
+  const upload = useCallback<ProductUploadFormProps['onUpload']>(
+    (code, files, onProgress) => listing.current.uploadOriginals(code, files, onProgress), [])
+
+  const confirm = async (selection: ProductPipelineSelection): Promise<void> => {
     const { relativePath } = selection
     /* v8 ignore next -- the panel's primary action is disabled without a code */
     if (relativePath === null) return
-    // `main-sku` carries no detail template: the section is hidden and the
-    // parameter is left out of the draft entirely.
-    const template = selection.range === 'main-sku'
-      ? undefined
-      : templates?.find(item => item.workflowId === selection.workflowId)
+    const template = rangeNeedsTemplate(selection.range)
+      ? templates?.find(item => item.workflowId === selection.workflowId)
+      : undefined
+    const alwaysPresent = template?.parameterPage?.alwaysPresent === true
+    const parameters = selection.parameters ?? (alwaysPresent ? EMPTY_PRODUCT_PARAMETERS : undefined)
     const parts = [t('prompt.range', { label: t(`range.${selection.range}`), range: selection.range })]
     if (template !== undefined) {
       parts.push(t('prompt.template', { name: template.name[language], workflowId: template.workflowId }))
+    }
+    if (parameters !== undefined) {
+      await listing.current.saveParameters({ relativePath, parameters })
+      if (alwaysPresent || selection.parameterPageEnabled !== false) {
+        parts.push(t('prompt.parameters', { parameters: JSON.stringify(parameters) }))
+      }
     }
     const text = productSetUserMessage(relativePath, parts.join('\n'))
     // Confirming is the only place the store moves: everything the panel
@@ -225,6 +299,8 @@ export function ProductPipelineChip({
     actions.select(relativePath)
     actions.setRange(selection.range)
     actions.setTemplate(selection.workflowId)
+    actions.setMainBackend(null)
+    setParameterPageEnabled(alwaysPresent ? true : selection.parameterPageEnabled)
     inputActions.setDraft(text)
     lastFilled.current = text
     dismiss(true)
@@ -238,9 +314,12 @@ export function ProductPipelineChip({
   // The idle chip only names the entry; the focused chip restates the
   // confirmed selection on its target segment, so an unopened chip stays clean.
   const summary = t('chip.label')
+  const selectedFolder = catalog?.browseFolders.find(folder => selectedPath?.startsWith(`${folder}/`))
+  const selectedCode = selectedPath === null ? null : selectedFolder === undefined
+    ? selectedPath : selectedPath.slice(selectedFolder.length + 1)
   const selectionText = selectedPath === null
     ? t('chip.summary.unset')
-    : t('chip.summary.selection', { code: selectedPath, range: rangeLabel })
+    : t('chip.summary.selection', { code: selectedCode, range: rangeLabel })
   const toggle = (): void => { setPanelOpen(current => !current) }
 
   return (
@@ -279,10 +358,8 @@ export function ProductPipelineChip({
             kind="identity"
             label={t('chip.open.aria')}
             icon={<IconFolderOpenOutlineRegular />}
-            onClick={() => {
-              setPanelOpen(true)
-              setFocus(PRODUCT_PIPELINE_TOOL_ID)
-            }}
+            tag={t('chip.beta')}
+            onClick={activate}
           >
             {summary}
           </ModeChip.Segment>
@@ -290,11 +367,18 @@ export function ProductPipelineChip({
       )}
       {active && panelOpen && createPortal(
         <ProductPipelinePanel
-          selection={{ relativePath: selectedPath, range, workflowId }}
-          candidates={candidates}
+          readParameterHistory={readParameterHistory}
+          upload={hostCapabilities?.upload ?? null}
+          onUpload={upload}
+          downloadRoute={hostCapabilities?.downloadRoute ?? null}
+          selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
+          candidates={catalog?.candidates ?? null}
+          browseFolders={browseFolders}
           candidatesLoading={candidatesLoading}
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}
+          onRequestCandidates={requestCandidates}
+          onListAllCandidates={listAllCandidates}
           templates={templates}
           templatesLoading={templatesLoading}
           templatesError={templatesError}

@@ -5,15 +5,21 @@
     - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
     - text: /
     - 'button "Switch subagent: example editor"': example editor
+  - button "Copy session ID"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More conversation views"
 - text: Give one concrete event sourcing example. {{clock}}
 - button "Copy"
-- status: Worked
-- button "Took {{duration}}" [disabled]
-- status:
-  - strong: This subagent is read-only for now
-  - text: The parent session is offline; reopen it to continue sending messages.
+- status: Completed
+- button "Completed in {{duration}}" [disabled]
+- textbox "Message or run a task, / commands, @ files or sessions"
+- button "Add"
+- button "Turn on generate-image mode": Generate image
+- button "Open reverse prompt": Reverse prompt
+- button "Open reverse video": Reverse video
+- button "More"
+- button "Send message" [disabled]

@@ -17,7 +17,7 @@
 
 .module {
   border: 0.5px solid var(--dsw-alias-border-l3);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-md);
   overflow: hidden;
 }
 
@@ -59,26 +59,19 @@
   overflow-wrap: anywhere;
 }
 
-/* Fallback action bar for an answer whose formatting drifted past the parser:
-   no modules were built, so one copy action stands in for them. */
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 0 0 28px;
-}
-
 .copyButton {
   flex: none;
   white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
 }
 
-.copyButton:hover:not(:disabled) {
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .copyButton:hover:not(:disabled) {
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .copyButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }

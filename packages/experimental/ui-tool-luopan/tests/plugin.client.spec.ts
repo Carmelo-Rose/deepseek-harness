@@ -4,7 +4,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply as nodeApply, name } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { LuopanListRow } from '../src/client/LuopanListRow.tsx'
-import { en, NS, zh } from '../src/client/locales.ts'
+import { de, en, es, fr, ja, NS, pt, ru, zh } from '../src/client/locales.ts'
 
 interface PresentationCapture {
   slots: SlotRegistry
@@ -52,7 +52,7 @@ describe('ui-tool-luopan plugin', () => {
     ])
     expect(entries.map(entry => entry.locale)).toEqual([NS, NS])
     expect(entries.every(entry => entry.component === LuopanListRow)).toBe(true)
-    expect(presentation.dictionaries).toEqual([{ namespace: NS, dictionaries: { zh, en } }])
+    expect(presentation.dictionaries).toEqual([{ namespace: NS, dictionaries: { zh, en, ja, es, fr, de, ru, pt } }])
   })
 
   it('removes the keyed toolviews when the fiber disposes', async () => {

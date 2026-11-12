@@ -30,6 +30,23 @@ const CONTRACT_DIRS = new Set(['contract'])
 /** Top-level client files allowed to import across domains (assembly layer). */
 const ASSEMBLY_FILES = new Set(['apply.ts', 'index.ts', 'index.tsx'])
 
+/**
+ * Module extensions that carry code. Any other extension (artwork, fonts,
+ * stylesheets) names a static asset: importing one adds no domain dependency.
+ */
+const CODE_EXTENSION = /\.(?:[cm]?[jt]sx?)$/
+
+/**
+ * Whether one relative specifier names a static asset rather than a module.
+ * @param specifier - Relative module specifier, optionally with a `?query` suffix.
+ * @returns True when the last path segment has a non-code file extension.
+ */
+export function isAssetImport(specifier: string): boolean {
+  const path = specifier.replace(/[?#].*$/, '')
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  return /\.[^.]+$/.test(name) && !CODE_EXTENSION.test(name)
+}
+
 interface Violation { file: string; imported: string; reason: string }
 
 /** Recursively list .ts/.tsx files under dir (relative paths). */
@@ -76,7 +93,7 @@ export function checkPackage(pkgName: string, clientDir: string): Violation[] {
     const source = readFileSync(join(clientDir, rel), 'utf8')
     for (const match of source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
       const spec = match[1]
-      if (spec === undefined) continue
+      if (spec === undefined || isAssetImport(spec)) continue
       const target = resolveClientImport(rel, spec)
       if (target === '..' || target.startsWith('../')) continue // package-level rules govern
       const toDomain = domainOf(target)

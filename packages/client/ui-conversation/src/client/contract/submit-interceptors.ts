@@ -3,6 +3,6 @@
  * top-level files and sibling domains depend on contract/ instead of input/.
  */
 export type {
-  ComposerSubmitInterceptor, ComposerSubmitReference, ComposerSubmitRequest, SubmitInterceptorRegistry,
+  ComposerSubmitFocus, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerSubmitRequest, SubmitInterceptorRegistry,
 } from '../input/submit-interceptors.ts'
 export { ComposerSubmitInterceptorRegistry } from '../input/submit-interceptors.ts'

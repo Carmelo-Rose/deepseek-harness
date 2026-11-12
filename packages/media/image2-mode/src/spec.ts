@@ -9,7 +9,7 @@ import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@deepseek
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2JobId, Image2JobSlot,
+  Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2InspirationUse, Image2JobId, Image2JobSlot,
   Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice,
   Image2ReferenceModelResult, Image2SavedTemplate,
   Image2SavedTemplateId, Image2TemplateOrder, Image2VariantCount,
@@ -37,14 +37,7 @@ const imageRefSchema = z.object({
   name: z.string().min(1).optional(),
 }) as z.ZodType<ImageAttachmentRef>
 
-/**
- * Enumerate one legal model+quality route per capability-table entry: a model
- * gets a standard arm when it supports standard, and one HD arm per accepted
- * size. Building the union from `IMAGE2_MODEL_CAPABILITIES` keeps the schema
- * and the wire check on the same route set, so a row that pairs a standard-only
- * model with HD — or vice versa — is rejected on write and on reopen. The HD
- * arm still names `size` so a row records the resolution it ran at.
- */
+/** Stored selections include the retired Nano Banana 2.1 standard route. */
 /**
  * The optional axes every arm carries: `background` and the vendor `effort`
  * tier, validated by value only (support is model-dependent and provisional).
@@ -60,7 +53,7 @@ const modelAxes = {
 function modelSelectionArm(model: Image2ModelChoice): z.ZodType[] {
   const capability = IMAGE2_MODEL_CAPABILITIES[model]
   const arms: z.ZodType[] = []
-  if (capability.supportsStandard) {
+  if (capability.supportsStandard || model === 'nano-banana-2.1') {
     arms.push(z.object({ model: z.literal(model), quality: z.literal('standard'), ...modelAxes }))
   }
   for (const size of capability.hdSizes) {
@@ -83,6 +76,7 @@ const resultFields = {
   error: z.string().optional(),
   errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
   errorDetail: z.string().optional(),
+  taskId: z.string().optional(),
 }
 
 const slotSchema = z.object({
@@ -140,6 +134,28 @@ const variantsSchema = z.union([
   z.literal(8),
 ]) satisfies z.ZodType<Image2VariantCount>
 
+/** Runtime schema for the inspiration template a generate carried. */
+export const image2InspirationUseSchema = z.object({
+  id: z.string().min(1).max(200),
+  origin: z.union([z.literal('builtin'), z.literal('saved')]),
+  name: z.string().max(200).optional(),
+}).strict() as z.ZodType<Image2InspirationUse>
+
+/**
+ * Read an inspiration template off a generate request.
+ * @param value - the wire field. Callers pass a value that is present.
+ * @returns the validated template identity.
+ */
+export function parseImage2InspirationUse(value: Image2InspirationUse): Image2InspirationUse {
+  const parsed = image2InspirationUseSchema.safeParse(value)
+  if (!parsed.success) throw new Error('image2: inspiration template is invalid')
+  return Object.freeze({
+    id: parsed.data.id,
+    origin: parsed.data.origin,
+    ...parsed.data.name === undefined || parsed.data.name === '' ? {} : { name: parsed.data.name },
+  })
+}
+
 /** Runtime schema for one workspace history row. */
 export const image2HistoryItemSchema = z.object({
   jobId: z.uuid().transform(value => value as Image2JobId),
@@ -151,9 +167,11 @@ export const image2HistoryItemSchema = z.object({
   aspectRatio: aspectRatioSchema,
   variants: variantsSchema,
   includeReferenceModels: z.boolean().optional(),
+  referenceModels: z.array(z.enum(IMAGE2_REFERENCE_MODEL_CHOICES)).optional(),
   snapshot: snapshotSchema,
   references: z.array(imageRefSchema),
   slotMasterCount: variantsSchema.optional(),
+  inspiration: image2InspirationUseSchema.optional(),
   favorite: z.boolean(),
 }) as z.ZodType<Image2HistoryItem>
 
@@ -166,13 +184,21 @@ export const image2HistoryDomainSpec = defineDomain({
   // v2 then widened in place (optional `background` / `effort`, per-slot
   // `errorSource` / `errorDetail` / `model` override) while keeping version 2:
   // every prior v2 row stayed legal and merely lacked the new optional fields.
-  // v3 narrows the UI catalog to `gpt-image-2.5` + `gpt-image-2.5-sunburst`
-  // (drops `gpt-image-2`, flare, nano-banana-2, and the reverted Seedream
-  // models / `3K`), so a v2 row that named a retired selection fails the
-  // schema. v3 then widened in place (optional `slotMasterCount` for per-slot
+  // v3 drops flare, nano-banana-2, the reverted Seedream models, and `3K`, so a
+  // v2 row that names one of those retired selections fails the schema. v3 then
+  // widened in place (optional `slotMasterCount` for per-slot
   // masters, and optional reference-model settings/results) while keeping
   // version 3: every prior v3 row stayed legal and merely lacked the new
-  // optional fields. Pre-release stance: no
+  // optional fields. A later in-place widening added the optional per-slot
+  // and per-reference-model vendor `taskId`. A later in-place widening
+  // accepts `nano-banana-2.1` on the model and reference-model unions; older
+  // rows stay legal. A later in-place widening accepts `gpt-image-2.6` at HD
+  // 1K, on the reference-model union, and as `1K` on snapshot `imageSize`.
+  // Other models' stored
+  // quality arms stay on their own capability lists, so a 1K size on those
+  // models still fails the row schema. A later in-place widening accepts optional
+  // `inspiration` (template id, origin, and display name). Older rows stay legal.
+  // Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
   // Retired selections from a local Seedream trial (or any other dropped UI

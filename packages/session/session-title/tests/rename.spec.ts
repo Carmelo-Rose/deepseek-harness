@@ -5,6 +5,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
+import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionTitleService, {
   SessionTitleProviderId,
@@ -30,10 +31,39 @@ function appendHumanPrompt(session: ReturnType<Context['sessions']['create']>, t
 }
 
 describe('SessionTitleService.rename', () => {
+  it('accepts a first-message feature title, supersedes pending generation, and preserves user titles', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(SessionTitleService, CONFIG)
+    const generate = vi.fn(async (request: SessionTitleProviderRequest) => ({ title: 'Late', messageSeqs: request.messages.map(item => item.seq) }))
+    ctx.sessionTitle.register({ id: SessionTitleProviderId('model'), automatic: 'first-prompt', generate })
+    const session = ctx.sessions.create(SessionId('feature-title'))
+    appendHumanPrompt(session, 'Inspect product')
+    expect(ctx.sessionTitle.suggestFirst(session, '检测 · 62608142', SessionTitleProviderId('feature'))?.title).toBe('检测 · 62608142')
+    session.append('request/header', { header: { config: { provider: 'main-route', model: 'chat-model' } }, reason: 'change' })
+    await settle()
+    expect(generate).not.toHaveBeenCalled()
+    ctx.sessionTitle.rename(session, '手动名称')
+    expect(ctx.sessionTitle.suggestFirst(session, '检测 · 62609195', SessionTitleProviderId('feature'))).toBeUndefined()
+    expect(ctx.sessionTitle.get(session)?.title).toBe('手动名称')
+    appendHumanPrompt(session, 'Another prompt')
+    expect(ctx.sessionTitle.suggestFirst(session, '检测 · 62609195', SessionTitleProviderId('feature'))).toBeUndefined()
+    const existing = ctx.sessions.create(SessionId('existing-title'))
+    appendHumanPrompt(existing, 'Earlier prompt')
+    await settle()
+    appendHumanPrompt(existing, 'Inspection prompt')
+    expect(ctx.sessionTitle.suggestFirst(existing, '检测 · 62609195', SessionTitleProviderId('feature'))).toBeUndefined()
+    expect(ctx.sessionTitle.get(existing)?.title).toBe('Earlier prompt')
+    await ctx.fiber.dispose()
+  })
+
   it('appends a normalized user-source title', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(SessionTitleService, CONFIG)
     const session = ctx.sessions.create(SessionId('rename-accept'))
     session.append('turn/start', { turn: 1 })
@@ -60,6 +90,7 @@ describe('SessionTitleService.rename', () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(SessionTitleService, CONFIG)
     const session = ctx.sessions.create(SessionId('rename-reject'))
     expect(() => ctx.sessionTitle.rename(session, '  [31m  ')).toThrow(/visible characters/)
@@ -72,6 +103,7 @@ describe('SessionTitleService.rename', () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(SessionTitleService, CONFIG)
     const generate = vi.fn(async (request: SessionTitleProviderRequest) => ({
       title: 'Provider title',
@@ -110,6 +142,7 @@ describe('SessionTitleService.rename', () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(SessionTitleService, CONFIG)
     const session = ctx.sessions.create(SessionId('rename-unpin-fallback'))
     session.append('turn/start', { turn: 1 })
@@ -132,6 +165,7 @@ describe('SessionTitleService.rename', () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(SessionTitleService, CONFIG)
     // The provider parks on a test-held deferred so rename lands while its
     // generation is ACTIVE (not merely scheduled).
@@ -172,6 +206,7 @@ describe('SessionTitleService.rename', () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
     // A 3-byte fallback cap cannot hold the 4-byte emoji prompt: the
     // re-derived fallback is empty, so the pinned title survives the refresh.
     await ctx.plugin(SessionTitleService, { ...CONFIG, fallbackMaxBytes: 3 })

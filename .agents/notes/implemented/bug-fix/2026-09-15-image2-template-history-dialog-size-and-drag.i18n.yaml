@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-15-image2-template-history-dialog-size-and-drag.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-15-image2-template-history-dialog-size-and-drag.md
-2026-09-15-image2-template-history-dialog-size-and-drag.md: 6f9efd4d2d2e1e651b7434c64ee1cfa8d1e04fc8
-2026-09-15-image2-template-history-dialog-size-and-drag.zh.md: f53501cf47009c4e977a3e439238f43d26789ae8
+/agent-note-image2-template-and-history-dialogs-card-width-delete-and-windows-drag:
+  en: 1a36cfb0e06301f2
+  zh: 8f137e2a7f8f21df
+/agent-note-image2-template-and-history-dialogs-card-width-delete-and-windows-drag/problem:
+  en: 04c4d9517b9673e3
+  zh: 45df6a394f02570e
+/agent-note-image2-template-and-history-dialogs-card-width-delete-and-windows-drag/decision:
+  en: e77bed32562546dc
+  zh: b20a1b318b696569
+/agent-note-image2-template-and-history-dialogs-card-width-delete-and-windows-drag/alternatives-considered:
+  en: 21827ddd6e9369e5
+  zh: 33308b00f6b71b96
+/agent-note-image2-template-and-history-dialogs-card-width-delete-and-windows-drag/consequences:
+  en: 990d78bd2f9016de
+  zh: 94a4843638171bac
+/agent-note-image2-template-and-history-dialogs-card-width-delete-and-windows-drag/testing:
+  en: 53b422f7b42c1509
+  zh: 19766e092e8b9c1c

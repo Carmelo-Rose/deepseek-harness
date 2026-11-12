@@ -1,6 +1,52 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-chat/README.md
-README.md: ab5e0a366cc3ae6eeb56cbeb711db930326dfc97
-README.zh.md: 0cc624e1b65d4f678f7ca6bfb51abd9d0e28be14
+/:
+  en: d88f75fc0178ba53
+  zh: 52bc7ae9551ab1cf
+/deepseek-ai-dsh-client-ui-chat:
+  en: 02bd72c12ada3218
+  zh: 331b3a38b3ddfc6e
+/deepseek-ai-dsh-client-ui-chat/summary:
+  en: 4f2d50107db6c4f8
+  zh: ea7ccfcce8f1849e
+/deepseek-ai-dsh-client-ui-chat/table-of-contents:
+  en: 41cd21266011d571
+  zh: 3172d1a2acbb27b7
+/deepseek-ai-dsh-client-ui-chat/reference-previews:
+  en: 087226d52da5e273
+  zh: 73c28b2f4f6fb0a5
+/deepseek-ai-dsh-client-ui-chat/hidden-chat-rows:
+  en: 8ca277dc7fed699f
+  zh: 167478dba50f3904
+/deepseek-ai-dsh-client-ui-chat/command-and-failure-rows:
+  en: d408cc5fa6d58368
+  zh: 4cd5fdc393cd94cb
+/deepseek-ai-dsh-client-ui-chat/turn-token-usage:
+  en: d6929c6450435d3f
+  zh: e3d8c181922d5b86
+/deepseek-ai-dsh-client-ui-chat/completed-turn-footer:
+  en: 382821ca3ffa60dd
+  zh: 9840ffa07c13082a
+/deepseek-ai-dsh-client-ui-chat/turn-process-folding:
+  en: 140697b6f0986114
+  zh: 0af554da1a9870f7
+/deepseek-ai-dsh-client-ui-chat/grouped-rendering:
+  en: aa0455ac836c0b6d
+  zh: 867f534486f9a0de
+/deepseek-ai-dsh-client-ui-chat/scroll-ownership:
+  en: 1b12aa6c505dde3b
+  zh: 88e1654dd63816d7
+/deepseek-ai-dsh-client-ui-chat/model-experience:
+  en: c17b4dd43a61c569
+  zh: f7414309810c3a08
+/deepseek-ai-dsh-client-ui-chat/model-experience/kv-cache-effect:
+  en: 15a7151ff9268f15
+  zh: 6eae68c718be579b
+/deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work:
+  en: b3b03e8e2fe371a1
+  zh: c5eb8b7205e0e880
+/deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

@@ -9,6 +9,18 @@
   ],
   "references": [
     {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../session/session-projection"
+    },
+    {
+      "path": "../../typert/protocol"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {
@@ -25,6 +37,24 @@
     },
     {
       "path": "../../core/tools"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../client/file-upload/tsconfig.host.json"
+    },
+    {
+      "path": "../../fs/fs"
+    },
+    {
+      "path": "../../subprocess/subprocess"
+    },
+    {
+      "path": "../image-generation"
+    },
+    {
+      "path": "../tool-video-to-prompt"
     }
   ]
 }

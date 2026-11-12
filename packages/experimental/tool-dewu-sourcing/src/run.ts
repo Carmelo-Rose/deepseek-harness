@@ -37,6 +37,7 @@ import type { CatalogItem } from './catalog.ts'
 import { listCatalogOffers, listDirectOffers } from './catalog.ts'
 import type { ResolvedSourcingConfig } from './config.ts'
 import { judgeSameProduct, resolveJudgeApiKey } from './judge.ts'
+import { managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { JudgeCandidate } from './judge.ts'
 import { readSourcingRows, resolveReportDir, tallySourcing, writeSourcingReport } from './report.ts'
 import type { SourcingRow, SourcingTally } from './report.ts'
@@ -137,6 +138,11 @@ function throttle(baseMs: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener('abort', onAbort, { once: true })
   })
+}
+
+/** Read the live abort state outside TypeScript's stale readonly-property narrowing. */
+function abortRequested(signal: AbortSignal): boolean {
+  return signal.aborted
 }
 
 /**
@@ -374,7 +380,9 @@ export async function runSourcing(
   signal: AbortSignal,
 ): Promise<SourcingRunResult> {
   const startedAt = Date.now()
-  const apiKey = resolveJudgeApiKey(config.judgeApiKeyEnv)
+  const route = readManagedModelRoute('dewuJudge')
+  if (route) config = { ...config, judgeBaseUrl: managedBaseUrl(route), judgeModel: route.model }
+  const apiKey = route ? readManagedKey(route) : resolveJudgeApiKey(config.judgeApiKeyEnv)
   if (apiKey === undefined) {
     throw new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
   }
@@ -508,15 +516,18 @@ export async function runSourcing(
    * (the phones it still needs were stopped). A re-run screens them again.
    */
   const resolveStranded = async (): Promise<void> => {
-    const stranded = queue.filter(task => task.searchedOn.length > 0 && [...live].every(serial => task.searchedOn.includes(serial)))
-    for (const task of stranded) {
-      queue.splice(queue.indexOf(task), 1)
-      await recordOrFail(task.item, failedRow(
-        task.item,
-        `${deviceLabel(task.searchedOn[0])} 无同款，但没有其他在线手机复核；下次重跑会重新筛`,
-      ))
+    for (;;) {
+      const stranded = queue.filter(task => task.searchedOn.length > 0 && [...live].every(serial => task.searchedOn.includes(serial)))
+      if (stranded.length === 0) return
+      for (const task of stranded) queue.splice(queue.indexOf(task), 1)
+      for (const task of stranded) {
+        await recordOrFail(task.item, failedRow(
+          task.item,
+          `${deviceLabel(task.searchedOn[0])} 无同款，但没有其他在线手机复核；下次重跑会重新筛`,
+        ))
+      }
+      notify()
     }
-    if (stranded.length > 0) notify()
   }
 
   const settleInBackground = (task: ScreenTask, serial: string | undefined, judge: () => Promise<SourcingRow>): void => {
@@ -551,7 +562,7 @@ export async function runSourcing(
         continue
       }
       if (searchedSerials.has(serial)) await throttle(config.searchGapMs, signal)
-      if (signal.aborted) {
+      if (abortRequested(signal)) {
         requeue(task, true)
         return
       }

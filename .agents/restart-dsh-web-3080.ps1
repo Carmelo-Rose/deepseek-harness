@@ -14,10 +14,18 @@
   Starts via scheduled task so the server survives SSH disconnects on this Windows host.
 
   Desktop shortcut / SSH ops helper for the AILAB test machine. Not part of the product CLI.
+
+  Operates on the checkout that contains this script (D:\hyk_sort\apps\dsh-dev on AILAB).
+  It refuses to run from the production checkout: :3080 is the test port, and this helper
+  installs, builds and re-registers the dsh-web-3080 task, which must never alter what :9090 serves.
 #>
 $ErrorActionPreference = 'Stop'
 
-$Repo = 'D:\hyk_sort\apps\deepseek-harness'
+$ProductionTree = 'D:\hyk_sort\apps\deepseek-harness'
+$Repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+if ($Repo.TrimEnd('\') -ieq $ProductionTree) {
+  throw "Refusing to run from the production checkout ($Repo). Use the copy in D:\hyk_sort\apps\dsh-dev\.agents; production changes only through D:\hyk_sort\dsh-lan\scripts\promote-prod.ps1."
+}
 $Port = 3080
 $NodeExe = 'C:\Program Files\nodejs\node.exe'
 $PnpmCmd = 'C:\Users\AILAB\AppData\Roaming\npm\pnpm.cmd'

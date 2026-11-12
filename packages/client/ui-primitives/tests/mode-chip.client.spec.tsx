@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 
@@ -21,6 +21,20 @@ describe('ModeChip', () => {
     expect(segment.getAttribute('aria-expanded')).toBeNull()
     fireEvent.click(segment)
     expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('shows an optional status tag beside the segment text', () => {
+    render(
+      <ModeChip focused>
+        <ModeChip.Segment kind="identity" label="Generate video" tag="Beta" onClick={() => {}}>
+          Generate video
+        </ModeChip.Segment>
+      </ModeChip>,
+    )
+
+    // The accessible name stays the label; the tag is visible copy beside it.
+    const segment = screen.getByRole('button', { name: 'Generate video' })
+    expect(within(segment).getByText('Beta')).toBeInstanceOf(HTMLSpanElement)
   })
 
   it('marks a segment as a menu trigger once it carries an expanded state', () => {

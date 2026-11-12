@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-11-client-contract-reexport-layer.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-09-11-client-contract-reexport-layer.md
-2026-09-11-client-contract-reexport-layer.md: 0f9b2b47c6e108108897585d87d40ff08ee3de33
-2026-09-11-client-contract-reexport-layer.zh.md: f901acf932119df3642f98c292b92f77881cff56
+/agent-note-the-client-contract-layer-faces-sibling-domains:
+  en: e4c55ec3e3964dfa
+  zh: cd525acfd99ff8d6
+/agent-note-the-client-contract-layer-faces-sibling-domains/problem:
+  en: 57563829e63cbcd8
+  zh: cb4b4f58130b3dfe
+/agent-note-the-client-contract-layer-faces-sibling-domains/decision:
+  en: 7c4a182f0b5b86ed
+  zh: 05a87b53e9c820fa
+/agent-note-the-client-contract-layer-faces-sibling-domains/alternatives-considered:
+  en: e0aa345537ed6ac1
+  zh: 3bd6965c11e2865d
+/agent-note-the-client-contract-layer-faces-sibling-domains/consequences:
+  en: a66cde99b077170f
+  zh: 31daa032f52e5173

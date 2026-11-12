@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "op": "initialize"
+    },
+    {
+      "op": "newSession"
+    },
+    {
+      "op": "prompt",
+      "text": "Use the pwsh tool once with sandbox_permissions set to danger-full-access and justification 'the user asked to run this command'. Run this command: $testPath = Join-Path $env:TEMP ('dsh-acp-' + [guid]::NewGuid().ToString() + '.txt'); try { Set-Content -LiteralPath $testPath -Value 'escalated'; Get-Content -LiteralPath $testPath } finally { Remove-Item -LiteralPath $testPath -ErrorAction SilentlyContinue }. I will approve the permission prompt. Reply briefly after the result."
+    }
+  ],
+  "permissionAnswers": [
+    {
+      "kind": "allow_once"
+    }
+  ]
+}

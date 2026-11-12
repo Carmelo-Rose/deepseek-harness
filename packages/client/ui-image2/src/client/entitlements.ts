@@ -1,6 +1,6 @@
 /**
  * Client-side reading of the `entitlements` session projection for Image2: the
- * permitted model, HD-size, and slot-count sets, plus the clamping a stored
+ * permitted primary/reference model, HD-size, and slot-count sets, plus the clamping a stored
  * selection needs when an account no longer permits what it last chose.
  *
  * The permitted sets are never hardcoded here — every value comes from the
@@ -13,12 +13,14 @@
 // without it `useProjection('entitlements')` is not a known key.
 import type {} from '@deepseek-ai/dsh-entitlement-policy/types'
 import type {
-  Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2VariantCount,
+  Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
   image2WithDefaultEffort,
 } from './constants.ts'
+import { image2SelectModel } from './models.ts'
 
 /**
  * The wire view of the entitlements projection: permitted values per key,
@@ -31,6 +33,8 @@ export type Image2EntitlementView = Readonly<Record<string, readonly string[]>> 
 export interface Image2Entitlements {
   /** Models this account may run, in display order. */
   readonly models: readonly Image2ModelChoice[]
+  /** Reference models this account may run, in result order. */
+  readonly referenceModels: readonly Image2ReferenceModelChoice[]
   /** HD sizes it may ask for, in display order. */
   readonly hdSizes: readonly Image2HdSize[]
   /** Slot counts it may open, in display order. */
@@ -56,28 +60,74 @@ function narrow<T>(view: Image2EntitlementView, key: string, vocabulary: readonl
 /**
  * Resolve every Image2 vocabulary against one projection value.
  * @param view - the entitlements projection's wire value, possibly absent.
- * @returns the permitted models, HD sizes, and slot counts.
+ * @returns the permitted primary/reference models, HD sizes, and slot counts.
  */
 export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitlements {
   return {
     models: narrow(view, 'image2.model', IMAGE2_MODEL_CHOICES),
+    referenceModels: narrow(view, 'image2.referenceModel', IMAGE2_REFERENCE_MODEL_CHOICES),
     hdSizes: narrow(view, 'image2.hdSize', IMAGE2_HD_SIZES),
     variants: narrow(view, 'image2.variants', IMAGE2_VARIANT_COUNTS),
   }
 }
 
 /**
+ * Reference models available for the current primary and account. GPT Image 2.6
+ * requires 1K permission and Nano Banana 2.1 requires 2K permission, matching
+ * the Host's charges.
+ * @param primary - the selected primary model.
+ * @param entitlements - the permitted option sets.
+ * @returns the runnable reference models, in result order.
+ */
+export function image2PermittedReferenceChoices(
+  primary: Image2ModelChoice,
+  entitlements: Image2Entitlements,
+): readonly Image2ReferenceModelChoice[] {
+  return image2ReferenceChoices(primary).filter(model =>
+    entitlements.referenceModels.includes(model)
+    && (model !== 'gpt-image-2.6' || entitlements.hdSizes.includes('1K'))
+    && (model !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')),
+  )
+}
+
+/**
  * Whether one stored selection is still runnable under these entitlements.
  * @param selection - the selection the store holds.
  * @param entitlements - the permitted vocabularies.
- * @returns true when both the model and, for an HD route, its size are permitted.
+ * @returns true when the model is permitted and, for an HD route, both the model and the account accept that size.
  */
 export function isImage2SelectionPermitted(
   selection: Image2ModelSelection,
   entitlements: Image2Entitlements,
 ): boolean {
   if (!entitlements.models.includes(selection.model)) return false
-  return selection.quality !== 'hd' || entitlements.hdSizes.includes(selection.size)
+  if (selection.model === 'nano-banana-2.1' && selection.quality === 'standard') return false
+  if (selection.quality !== 'hd') return true
+  return IMAGE2_MODEL_CAPABILITIES[selection.model].hdSizes.includes(selection.size)
+    && entitlements.hdSizes.includes(selection.size)
+}
+
+/**
+ * Select a model at a route the current account may run. A model switch may
+ * retain a size that the account cannot use, or default to one it cannot use;
+ * choose that model's first permitted size before falling back to another
+ * permitted model.
+ * @param current - the live selection.
+ * @param model - the requested model.
+ * @param entitlements - the permitted vocabularies.
+ * @returns a permitted selection, or the current selection when none exists.
+ */
+export function image2SelectPermittedModel(
+  current: Image2ModelSelection,
+  model: Image2ModelChoice,
+  entitlements: Image2Entitlements,
+): Image2ModelSelection {
+  if (!entitlements.models.includes(model)) return current
+  const selection = image2SelectModel(current, model)
+  if (isImage2SelectionPermitted(selection, entitlements)) return selection
+  const size = IMAGE2_MODEL_CAPABILITIES[model].hdSizes.find(candidate => entitlements.hdSizes.includes(candidate))
+  if (size !== undefined && selection.quality === 'hd') return { ...selection, size }
+  return image2FallbackSelection(entitlements) ?? current
 }
 
 /**

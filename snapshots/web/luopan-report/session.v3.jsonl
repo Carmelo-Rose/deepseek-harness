@@ -2,5 +2,5 @@
 {"type":"permission/preset","data":{"preset":"workspace-write"}}
 {"type":"sandbox/mode","data":{"mode":"workspace-write"}}
 {"type":"approval/policy","data":{"policy":"ask"}}
-{"type":"session/title","data":{"title":"罗盘大盘 · 2026-09-22","messageSeqs":[],"source":{"kind":"user"}}}
+{"type":"session/title","data":{"title":"大盘 · 2026-09-22","messageSeqs":[],"source":{"kind":"user"}}}
 {"type":"luopan/report-published","data":{"batchId":"luopan-web-snapshot-batch","reportId":"1","lane":"main","laneLabel":"大盘","date":"2026-09-22","executedAt":"2026-09-22T01:00:00+08:00","runIds":["2026-09-22T01:00:00+08:00"],"eventCount":3,"categoriesCollected":4,"failedCount":1,"baselineCount":2,"noEventCount":0,"l1Counts":{"配饰":2},"includesBacklog":true,"scopePrefixes":["video"]}}

@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-29-pipeline-client-ui-copy-migration.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-08-29-pipeline-client-ui-copy-migration.md
-2026-08-29-pipeline-client-ui-copy-migration.md: 9fdc8cfbaca400daea72f8259f017d3d2207d9d6
-2026-08-29-pipeline-client-ui-copy-migration.zh.md: b45f4a978fba3fd9125ee3df2e5027b9d0c5d3d9
+/agent-note-pipeline-client-ui-copy-migration:
+  en: 94474be9799b434d
+  zh: fe356dfedf8a4a1d
+/agent-note-pipeline-client-ui-copy-migration/problem:
+  en: 927bef7957432ff9
+  zh: ff5e69164aec91be
+/agent-note-pipeline-client-ui-copy-migration/decision:
+  en: 92169fe96987b988
+  zh: a95f7d6bf627b28c
+/agent-note-pipeline-client-ui-copy-migration/alternatives-considered:
+  en: 332d7022524cf509
+  zh: bf48cd2524c5c210
+/agent-note-pipeline-client-ui-copy-migration/consequences:
+  en: a9472f575eeca922
+  zh: f3df8f940533849f

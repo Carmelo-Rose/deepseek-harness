@@ -1,0 +1,29 @@
+.card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  margin: 12px 0;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.title { font-weight: 500; }
+.status[data-outcome='partial-success'] { color: var(--dsw-alias-state-warn-label); }
+.status[data-outcome='failed'] { color: var(--dsw-alias-state-error-primary); }
+.status[data-outcome='succeeded'] { color: var(--dsw-alias-state-success-primary); }
+.path { overflow-wrap: anywhere; margin: 8px 0; }
+.summary { margin: 8px 0; }
+.branches { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; padding: 0; margin: 8px 0; }
+.failures { list-style: none; padding: 0; margin: 8px 0; }
+.failure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 6px 0; }
+.failure + .failure { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.file { min-width: 0; overflow-wrap: anywhere; }
+.reason { flex-basis: 100%; overflow-wrap: anywhere; }
+.hint { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.actions .hint { margin: 0; }

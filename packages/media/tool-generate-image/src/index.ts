@@ -24,10 +24,8 @@ import type { EntitlementCharge } from '@deepseek-ai/dsh-entitlement-policy'
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
   interface EntitlementMap {
     /**
-     * Images this tool produces. The tool takes no model argument — it runs the
-     * kernel default — so the vocabulary has exactly one member and the key
-     * exists to be metered, not narrowed: without it the agent loop would spend
-     * the same vendor budget through a channel no daily limit counts.
+     * Images this tool produces across its selectable models and resolutions.
+     * Only committed images spend this shared quota.
      */
     'generateImage.images': 'default'
   }
@@ -57,6 +55,8 @@ export const TOOL_DEFAULT_VARIANTS: VariantCount = 1
 
 /** Plugin config for the `generate_image` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /**
    * Tool-call budget in milliseconds; also the tool's cooperative timeout.
    * Sized for parallel slots plus per-slot retries. Defaults to 180000.
@@ -66,11 +66,13 @@ export interface Config {
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  toolFeature: z.string().min(1).description('Prompt feature required to expose this tool; omission registers normally.'),
   timeoutMs: z.number().default(180_000).description('Tool-call budget in milliseconds, sized for parallel slots plus per-slot retries.'),
 })
 
 /** Config after schemastery applies the field default. */
 type ResolvedConfig = {
+  toolFeature?: string
   timeoutMs: number
 }
 
@@ -78,6 +80,10 @@ type ResolvedConfig = {
 export interface GenerateImageArgs {
   /** Generation prompt. */
   prompt: string
+  /** Optional vendor model; omission uses the kernel's configured default. */
+  model?: 'nano-banana-2.1'
+  /** Optional HD resolution; Nano Banana 2.1 defaults to 2K, other models to the vendor default. */
+  imageSize?: '2K' | '4K'
   /** Target aspect ratio; defaults to `1:1`. */
   aspectRatio?: AspectRatio
   /** Parallel result count; defaults to 1. */
@@ -214,11 +220,14 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'generate_image',
     description: '调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；'
+      + 'model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；'
       + 'variants 可选（1/2/4/6/8，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
       + '用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，'
       + '如实转述张数、尺寸和失败原因，不要编造图片内容。',
     parameters: {
       prompt: { type: 'string', required: true, description: 'Generation prompt; Chinese or English.' },
+      model: { type: 'string', enum: ['nano-banana-2.1'], description: 'Optional image model. Omit to use the configured default model.' },
+      imageSize: { type: 'string', enum: ['2K', '4K'], description: 'Optional HD resolution. Nano Banana 2.1 defaults to 2K.' },
       aspectRatio: { type: 'string', enum: ['1:1', '3:4', '9:16', '4:3', '16:9'], description: 'Target aspect ratio. Defaults to 1:1.' },
       variants: { type: 'number', enum: [1, 2, 4, 6, 8], description: 'Parallel images to generate. Defaults to 1.' },
       referenceImageUrls: { type: 'array', items: { type: 'string' }, description: 'Optional reference image http(s) URLs, at most 6. Omit to reuse the latest user-attached session images.' },
@@ -305,6 +314,8 @@ export function apply(ctx: Context, config: Config): void {
         aspectRatio,
         variants,
         referenceImages,
+        ...(args.model === undefined ? {} : { model: args.model }),
+        ...(args.imageSize === undefined && args.model !== 'nano-banana-2.1' ? {} : { imageSize: args.imageSize ?? '2K' }),
       }, { signal: exec.signal })
       const snapshot = await run.result
       const images: GeneratedImageRef[] = []
@@ -327,5 +338,5 @@ export function apply(ctx: Context, config: Config): void {
       await policy?.consume(GENERATE_IMAGE_CHARGES, images.length)
       return { prompt: args.prompt, aspectRatio, variants, images, failedSlots }
     },
-  }))
+  }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }

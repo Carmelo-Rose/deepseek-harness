@@ -28,7 +28,7 @@
   height: 112px;
   overflow: hidden;
   border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
@@ -40,13 +40,15 @@
   transition: border-color 100ms ease, color 100ms ease;
 }
 
-.empty:hover:not(:disabled) {
-  border-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-state-business-primary);
+@media (hover: hover) {
+  .empty:hover:not(:disabled) {
+    border-color: var(--dsw-alias-state-business-primary);
+    color: var(--dsw-alias-state-business-primary);
+  }
 }
 
 .empty:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
   border-color: var(--dsw-alias-state-business-primary);
 }
@@ -104,6 +106,6 @@
 }
 
 .remove:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }

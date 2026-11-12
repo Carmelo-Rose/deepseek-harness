@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_TOOL_ID } from './constants.ts'
 import { Image2HistoryDialog, type Image2HistoryVerbs } from './Image2History.tsx'
 import { Image2TemplatesDialog, Image2TemplateTrack, type Image2TemplateVerbs } from './Image2Templates.tsx'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
+import {
+  IMAGE2_SAVED_TEMPLATE_HIGHLIGHT_MS, type Image2TemplateReveal,
+} from './template-save-notice.ts'
 import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
 import type { createImage2Store } from './stores.ts'
 import { image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
@@ -22,14 +24,18 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
   listReferences: () => readonly ComposerImageAttachment[]
   /** This Session's newest successful generations, for the subject panel. */
   listSubjectHistory: () => Promise<readonly Image2HistoryPick[]>
-  /** Session-authorized loader for a durable image version. */
-  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant, sessionId?: SessionId) => Promise<string>
+  /** Load a durable image version through the current Session's read scope. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
   /** Create one Session subject from the panel's pick. */
   createSubject: (name: string, pick: Image2SubjectPick) => void
   /** Close the subject creation panel. */
   closeSubjectPanel: () => void
   /** Re-read the Host's saved templates into the shared cache. */
   refreshTemplates: () => Promise<void>
+  /** Drop the locate emphasis for a template the reader just saved. */
+  clearTemplateReveal: () => void
+  /** Give Image2 this Session's composer, exactly as picking its chip does. */
+  takeFocus: () => void
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
@@ -37,6 +43,8 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
     subjectPanel: ObservableSnapshot<boolean>
     /** The Host's saved templates and card arrangement, as this tab last read them. */
     savedTemplates: ObservableSnapshot<Image2SavedTemplatesState>
+    /** View on the save-success notice: bring this template's card into view. */
+    templateReveal: ObservableSnapshot<Image2TemplateReveal | null>
   }
 }
 
@@ -62,7 +70,7 @@ export type Image2DockProps =
 export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   useSavedTemplates, refreshTemplates, attachImages, listHistory, setFavorite, deleteJob, saveTemplate,
-  renameTemplate, deleteTemplate, setTemplateOrder,
+  renameTemplate, deleteTemplate, setTemplateOrder, useTemplateReveal, clearTemplateReveal, takeFocus,
   listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -74,7 +82,52 @@ export function Image2Dock({
   const generated = useStore(s => s.generated)
   const subjectPanelOpen = useSubjectPanel(open => open)
   const saved = useSavedTemplates(state => state)
+  const reveal = useTemplateReveal(current => current)
+  const revealTimer = useRef<number | null>(null)
+  const revealSeq = useRef<number | null>(reveal?.seq ?? null)
   const [subjectHistory, setSubjectHistory] = useState<readonly Image2HistoryPick[]>([])
+  // View scrolls the track when it is showing, and opens Manage templates when
+  // the track is folded. Folding after the first generation is unchanged.
+  const trackVisible = session.blank && !generated
+  // A save raised from the history dialog leaves that Modal open, and its mask
+  // covers both the track and Manage templates: View closes it so the located
+  // card is actually on screen. The dialog is closed unconditionally rather
+  // than watched, so a reader who reopens history later is not shut out of it.
+  //
+  // The notice is workspace-wide and names no Session, so the dock in front
+  // answers for its own. When Image2 does not hold the composer (the save came
+  // from the job card of an older conversation) View enters the mode first: the
+  // track and Manage templates live on this dock, which exists only in that
+  // mode, and without it the press would change nothing on screen. Entering
+  // flips `active`, and the same effect then locates the card.
+  const takeFocusRef = useRef(takeFocus)
+  useEffect(() => { takeFocusRef.current = takeFocus }, [takeFocus])
+  useEffect(() => {
+    if (reveal === null) return
+    if (!active) {
+      takeFocusRef.current()
+      return
+    }
+    actions.setHistoryOpen(false)
+    if (!trackVisible) actions.setTemplatesOpen(true)
+  }, [reveal, active, trackVisible, actions])
+  // Scroll, emphasis and the highlight window start only once nothing covers
+  // the card; otherwise the window can run out while the mask is still up.
+  const locate = historyOpen ? null : reveal
+
+  useEffect(() => { revealSeq.current = reveal?.seq ?? null }, [reveal])
+
+  const acknowledgeReveal = useCallback((seq: number) => {
+    if (revealTimer.current !== null) window.clearTimeout(revealTimer.current)
+    revealTimer.current = window.setTimeout(() => {
+      revealTimer.current = null
+      if (revealSeq.current === seq) clearTemplateReveal()
+    }, IMAGE2_SAVED_TEMPLATE_HIGHLIGHT_MS)
+  }, [clearTemplateReveal])
+
+  useEffect(() => () => {
+    if (revealTimer.current !== null) window.clearTimeout(revealTimer.current)
+  }, [])
 
   const refresh = useCallback(() => {
     void refreshTemplates().catch(() => {
@@ -129,11 +182,20 @@ export function Image2Dock({
 
   const closeHistory = (): void => { actions.setHistoryOpen(false) }
 
+  const createFirstFromHistory = (): void => {
+    closeHistory()
+    // The history Modal held focus; hand it back to the composer after unmount.
+    queueMicrotask(() => {
+      document.querySelector<HTMLElement>('[data-composer-input]')?.focus()
+    })
+  }
+
   const restore = (item: Image2HistoryItem): void => {
     actions.restore({
       templateId: null,
       model: item.model,
       includeReferenceModels: item.includeReferenceModels === true,
+      referenceModels: item.referenceModels ?? null,
       aspectRatio: item.aspectRatio,
       variants: item.variants,
     })
@@ -145,7 +207,6 @@ export function Image2Dock({
   // The track shows only on a blank Session's first Image2 use; once it
   // retires (a generation ran, or the Session has already moved on) the dock
   // reserves no row of its own, though it stays mounted for the dialogs.
-  const trackVisible = session.blank && !generated
   return (
     // History and template management are opened from the chip's menu, so the
     // dock stays mounted for those dialogs after the track folds away;
@@ -171,6 +232,9 @@ export function Image2Dock({
             onReorder={(ids) => { void setTemplateOrder(ids).then(refresh) }}
             loadImage={loadImage}
             label={t('control.template')}
+            highlightId={locate?.id}
+            highlightSeq={locate?.seq}
+            onLocated={acknowledgeReveal}
             t={t}
           />
         </section>
@@ -182,12 +246,16 @@ export function Image2Dock({
         onApply={applyCard}
         verbs={templateVerbs}
         onChanged={refresh}
+        highlightId={locate?.id}
+        highlightSeq={locate?.seq}
+        onLocated={acknowledgeReveal}
         t={t}
       />
       <Image2HistoryDialog
         open={historyOpen}
         onClose={closeHistory}
         onRestore={restore}
+        onCreateFirst={createFirstFromHistory}
         verbs={historyVerbs}
         t={t}
       />

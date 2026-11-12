@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { JobId, JobRegistry } from '@deepseek-ai/dsh-jobs'
-import type { JobEvents, JobOutputRead, JobRead, JobSpec, JobStatus, JobView } from '@deepseek-ai/dsh-jobs'
+import type { JobEvents, JobKillOutcome, JobOutputRead, JobRead, JobSpec, JobStatus, JobView } from '@deepseek-ai/dsh-jobs'
 import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
 
 interface Row {
@@ -20,6 +20,7 @@ class ScriptedJobRegistry extends JobRegistry {
   readonly rows: Row[] = []
   readonly kills: [JobId, SessionId | undefined, string | undefined][] = []
   refusing: string | undefined
+  blocked: { id: string; done: Promise<void> } | undefined
 
   readonly events: JobEvents = { subscribe: () => () => {} }
 
@@ -47,11 +48,12 @@ class ScriptedJobRegistry extends JobRegistry {
     return { chunks: [], next: from, lossy: false }
   }
 
-  kill(id: JobId, caller?: SessionId, reason?: string): 'requested' | 'already-finished' {
+  kill(id: JobId, caller?: SessionId, reason?: string): JobKillOutcome | Promise<JobKillOutcome> {
     if (id === this.refusing) throw new Error('producer refuses cancel')
     this.kills.push([id, caller, reason])
     const row = this.rows.find(candidate => candidate.id === id)
     if (row !== undefined) row.status = 'stopping'
+    if (this.blocked?.id === id) return this.blocked.done.then(() => 'requested' as const)
     return 'requested'
   }
 
@@ -64,6 +66,11 @@ class ScriptedJobRegistry extends JobRegistry {
   attachController(): () => void {
     return () => {}
   }
+
+  registerExternalProvider(): () => void { return () => {} }
+  isExternal(): boolean { return false }
+  pendingCompletions(): readonly JobView[] { return [] }
+  acknowledgeCompletion(): void {}
 
   private view(row: Row): JobView {
     return {
@@ -121,10 +128,10 @@ describe('Job archive admission', () => {
       { id: 'bash-3', label: 'theirs', owner: other, status: 'running' },
     )
     jobs.refusing = 'bash-1'
-    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
     await stop(ctx, owner)
     expect(jobs.kills).toEqual([[JobId('bash-2'), owner, 'session archived']])
-    expect(warn.mock.calls.map(([message]) => String(message))).toEqual([expect.stringContaining('killing "bash-1"')])
+    expect(ctx.logger.buffer.some(message => message.type === 'error'
+      && message.args.some(argument => String(argument).includes('killing "bash-1"')))).toBe(true)
     expect(jobs.get(JobId('bash-3')).status).toBe('running')
     // A second stop finds the survivor already stopping and asks it again; the refusal is logged again.
     await stop(ctx, owner)
@@ -141,5 +148,24 @@ describe('Job archive admission', () => {
     expect(await ask(ctx, owner)).toEqual([])
     await stop(ctx, owner)
     expect(jobs.kills).toEqual([])
+  })
+
+  it('requests every cancellation before waiting for a slow persistent write', async () => {
+    const { ctx, jobs } = await harness()
+    const blocked = Promise.withResolvers<undefined>()
+    jobs.blocked = { id: 'first', done: blocked.promise }
+    jobs.rows.push(
+      { id: 'first', label: 'slow persistence', owner, status: 'running' },
+      { id: 'second', label: 'must stop now', owner, status: 'running' },
+    )
+    const stopping = stop(ctx, owner)
+    try {
+      await vi.waitFor(() => { expect(jobs.kills.map(([id]) => id)).toEqual(['first', 'second']) })
+      expect(jobs.get(JobId('second')).status).toBe('stopping')
+    } finally {
+      blocked.resolve(undefined)
+      await stopping
+      await ctx.fiber.dispose()
+    }
   })
 })

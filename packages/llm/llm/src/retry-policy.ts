@@ -9,13 +9,15 @@
 
 import z from '@deepseek-ai/schemastery'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
-import { EMPTY_RESPONSE_CODE } from './error.ts'
+import { EMPTY_RESPONSE_CODE, RETRY_CODE_CHOICES } from './error.ts'
+import type { BuiltinLlmFailureCode } from './error.ts'
 
 const DEFAULT_MAX_RETRIES = 5
+const DEFAULT_MAX_ELAPSED_MS = 120_000
 const DEFAULT_INITIAL_DELAY_MS = 500
 const DEFAULT_MAX_DELAY_MS = 10_000
 const DEFAULT_JITTER_RATIO = 0.1
-const DEFAULT_RETRYABLE_CODES = Object.freeze([
+const DEFAULT_RETRYABLE_CODES: readonly BuiltinLlmFailureCode[] = Object.freeze([
   EMPTY_RESPONSE_CODE,
   'RATE_LIMIT',
   'SERVER',
@@ -39,16 +41,20 @@ export interface NormalRetryPolicyConfig {
   mode: 'normal'
   /** Maximum eligible retries after the first request (default 5). */
   maxRetries?: number
+  /** Maximum elapsed retry recovery time after the first retry is scheduled (default 120000). */
+  maxElapsedMs?: number
   /** Stable failure codes eligible for this policy. */
   retryableCodes?: string[]
   /** Local exponential-backoff and jitter configuration. */
   backoff?: BackoffConfig
 }
 
-/** Unbounded retry behavior for every model-request failure on one provider route. */
+/** Always-mode retry behavior for every model-request failure on one provider route. */
 export interface AlwaysRetryPolicyConfig {
-  /** Retry every model-request failure until success, cancellation, or disposal. */
+  /** Retry every model-request failure until success, cancellation, disposal, or the elapsed budget. */
   mode: 'always'
+  /** Maximum elapsed retry recovery time after the first retry is scheduled (default 120000). */
+  maxElapsedMs?: number
   /** Local exponential-backoff and jitter configuration. */
   backoff?: BackoffConfig
 }
@@ -63,36 +69,48 @@ export interface ResolvedRetryBackoff {
   readonly jitterRatio: number
 }
 
+/** Resolved total retry-recovery time budget shared by both modes. */
+export interface ResolvedRetryTimeBudget {
+  readonly maxElapsedMs: number
+}
+
 /** Fully resolved bounded transient retry policy. */
-export interface ResolvedNormalRetryPolicy extends ResolvedRetryBackoff {
+export interface ResolvedNormalRetryPolicy extends ResolvedRetryBackoff, ResolvedRetryTimeBudget {
   readonly mode: 'normal'
   readonly maxRetries: number
   readonly retryableCodes: readonly string[]
 }
 
-/** Fully resolved unbounded retry policy. */
-export interface ResolvedAlwaysRetryPolicy extends ResolvedRetryBackoff {
+/** Fully resolved always-mode retry policy. */
+export interface ResolvedAlwaysRetryPolicy extends ResolvedRetryBackoff, ResolvedRetryTimeBudget {
   readonly mode: 'always'
 }
 
 /** Immutable provider policy captured when its adapter route is registered. */
 export type ResolvedRetryPolicy = ResolvedNormalRetryPolicy | ResolvedAlwaysRetryPolicy
 
+// Field bounds live in the schema so settings forms can read them; resolveRetryPolicy
+// additionally enforces the cross-field rules no field bound expresses.
 const backoffSchema: z<BackoffConfig> = z.object({
-  initialDelayMs: z.number().max(MAX_TIMER_DELAY_MS).default(DEFAULT_INITIAL_DELAY_MS),
-  maxDelayMs: z.number().max(MAX_TIMER_DELAY_MS).default(DEFAULT_MAX_DELAY_MS),
+  initialDelayMs: z.number().min(Number.MIN_VALUE).max(MAX_TIMER_DELAY_MS).default(DEFAULT_INITIAL_DELAY_MS),
+  maxDelayMs: z.number().min(Number.MIN_VALUE).max(MAX_TIMER_DELAY_MS).default(DEFAULT_MAX_DELAY_MS),
   jitterRatio: z.number().min(0).max(1).default(DEFAULT_JITTER_RATIO),
 })
 
 const normalPolicySchema: z<NormalRetryPolicyConfig> = z.object({
   mode: z.const('normal').required(),
   maxRetries: z.number().step(1).min(0).max(Number.MAX_SAFE_INTEGER).default(DEFAULT_MAX_RETRIES),
-  retryableCodes: z.array(z.string()).default([...DEFAULT_RETRYABLE_CODES]),
+  maxElapsedMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
+  // The constant branches publish the built-in choices to settings forms; the
+  // string branch admits codes that other providers raise.
+  retryableCodes: z.array(z.union([...RETRY_CODE_CHOICES.map(code => z.const(code)), z.string().min(1)]))
+    .min(1).default([...DEFAULT_RETRYABLE_CODES]),
   backoff: backoffSchema,
 })
 
 const alwaysPolicySchema: z<AlwaysRetryPolicyConfig> = z.object({
   mode: z.const('always').required(),
+  maxElapsedMs: z.number().min(1).max(MAX_TIMER_DELAY_MS),
   backoff: backoffSchema,
 })
 
@@ -103,12 +121,12 @@ export const RetryPolicySchema: z<RetryPolicyConfig> = z.union([
 ])
 
 const NORMAL_POLICY_KEYS: ReadonlySet<string> = new Set([
-  'mode', 'maxRetries', 'retryableCodes', 'backoff',
+  'mode', 'maxRetries', 'maxElapsedMs', 'retryableCodes', 'backoff',
 ])
 // Layered configuration can retain normal-only fields after switching modes;
 // always mode ignores those inactive values while still rejecting unknown keys.
 const ALWAYS_POLICY_KEYS: ReadonlySet<string> = new Set([
-  'mode', 'maxRetries', 'retryableCodes', 'backoff',
+  'mode', 'maxRetries', 'maxElapsedMs', 'retryableCodes', 'backoff',
 ])
 const BACKOFF_KEYS: ReadonlySet<string> = new Set(['initialDelayMs', 'maxDelayMs', 'jitterRatio'])
 
@@ -140,6 +158,14 @@ function resolveBackoff(config: BackoffConfig | undefined, path: string): Resolv
   return Object.freeze({ initialDelayMs, maxDelayMs, jitterRatio })
 }
 
+function resolveElapsedBudget(maxElapsedMs: number | undefined, path: string): ResolvedRetryTimeBudget {
+  const resolved = maxElapsedMs ?? DEFAULT_MAX_ELAPSED_MS
+  if (!Number.isFinite(resolved) || resolved <= 0 || resolved > MAX_TIMER_DELAY_MS) {
+    throw new Error(`${path} must be a positive finite number no greater than ${MAX_TIMER_DELAY_MS}`)
+  }
+  return { maxElapsedMs: resolved }
+}
+
 /**
  * Validate, default, and detach one provider-owned retry policy.
  * @param config - optional provider configuration; omission selects normal defaults.
@@ -155,6 +181,7 @@ export function resolveRetryPolicy(
       mode: 'normal',
       maxRetries: DEFAULT_MAX_RETRIES,
       retryableCodes: DEFAULT_RETRYABLE_CODES,
+      ...resolveElapsedBudget(undefined, `${path}.maxElapsedMs`),
       ...resolveBackoff(undefined, `${path}.backoff`),
     })
   }
@@ -180,6 +207,7 @@ export function resolveRetryPolicy(
         mode: 'normal',
         maxRetries,
         retryableCodes: Object.freeze([...retryableCodes]),
+        ...resolveElapsedBudget(config.maxElapsedMs, `${path}.maxElapsedMs`),
         ...resolveBackoff(config.backoff, `${path}.backoff`),
       })
     }
@@ -187,6 +215,7 @@ export function resolveRetryPolicy(
       validateKeys(config, ALWAYS_POLICY_KEYS, path)
       return Object.freeze({
         mode: 'always',
+        ...resolveElapsedBudget(config.maxElapsedMs, `${path}.maxElapsedMs`),
         ...resolveBackoff(config.backoff, `${path}.backoff`),
       })
     default:

@@ -1,0 +1,129 @@
+{
+  "version": "scarf-universal-v1",
+  "files": {
+    "master-01.jpg": {
+      "sha256": "f1105f587666156105135ad7b455a60d44dccd21827ca0a1ebdb6a71d17bceae",
+      "kind": "asset"
+    },
+    "master-02.jpg": {
+      "sha256": "dd766da0a5ea44eb93d956aeefbce2e98623a9881d5e4c711d4122fc76d15198",
+      "kind": "asset"
+    },
+    "master-03.jpg": {
+      "sha256": "3764c127fc2161b17c037c73fe269204ec33d05aaeb462a63519b93fe5ea9c29",
+      "kind": "asset"
+    },
+    "master-04.jpg": {
+      "sha256": "08dcce32c4afee08fb240245184f4718da99ef87ff3a565993fa29ebaf85d465",
+      "kind": "asset"
+    },
+    "master-05.jpg": {
+      "sha256": "1cc55e359c23e1e47749d56c39616bd3bad310f9a4987dda70a9733250d3cffc",
+      "kind": "asset"
+    },
+    "master-06.jpg": {
+      "sha256": "561ef0daf78e8e6b9337bdd5bdccb1433f7658d9e278a39b7e4540203153acc2",
+      "kind": "asset"
+    },
+    "master-07.jpg": {
+      "sha256": "2d554acfcb2ac824c068bc307ad613ee8b67c1e9f66ae956a5f661601c9a0c5a",
+      "kind": "asset"
+    },
+    "master-08.jpg": {
+      "sha256": "27b3d327a98a5ee9fc8a617960cb7108f4218fc1e905b9400ed95535d9f39474",
+      "kind": "asset"
+    },
+    "master-09.jpg": {
+      "sha256": "bc7e98b37c00e78a2627d61fc7716fec3df561d82db16f4c8a82bebaf0a6e59b",
+      "kind": "asset"
+    },
+    "overlay-01.svg": {
+      "sha256": "1d864a40a534570eee0894dfb08bb8aab3086d5af2c6661727dd24ae5b5a1c73",
+      "kind": "asset"
+    },
+    "overlay-02.svg": {
+      "sha256": "3e8bc460faf4263f55217f0deecea4cdb151a187cc5af67a69ffcd673adaa75e",
+      "kind": "asset"
+    },
+    "overlay-03.svg": {
+      "sha256": "2d3208b2d451a812fa220be54cb6b75b2d7fbb58285763783560d8c68141ac8a",
+      "kind": "asset"
+    },
+    "overlay-04.svg": {
+      "sha256": "0eaa1b042f601957ebb140db35b5e12be3331093a5fb5a8f6e579b708364accf",
+      "kind": "asset"
+    },
+    "overlay-05.svg": {
+      "sha256": "190bfc2d7d49bbf49968f03dbaabab924c428f9dc5617a044f18f8a263d40a57",
+      "kind": "asset"
+    },
+    "overlay-06.svg": {
+      "sha256": "ea393a16db3026fced43b18c4ee633130464278a35992483f313ecc6de8d1893",
+      "kind": "asset"
+    },
+    "overlay-07.svg": {
+      "sha256": "bb27413f85d40a3f6b1bd860a9961ec06902e70a2febcd5d242c7db175abe9f7",
+      "kind": "asset"
+    },
+    "overlay-08.svg": {
+      "sha256": "67d2b23306205e996707cbeb842ba146bc8df30f45161df478dff4ef1a64981f",
+      "kind": "asset"
+    },
+    "overlay-09.svg": {
+      "sha256": "2d2682037486c6cee2d618eccd490307fc5551fac44c4fe955ae211f7ceb6033",
+      "kind": "asset"
+    },
+    "parameter-10.png": {
+      "sha256": "e65768991d070e8feff26e97cc13f763fb6b2e7bfa5b7672fe3280fa31a0b0b7",
+      "kind": "asset"
+    },
+    "preview-01.jpg": {
+      "sha256": "ed28094da7bdefa56e9c98f989fc6d82c7633ea9ea930bbfca2318dff556e1b4",
+      "kind": "asset"
+    },
+    "preview-02.jpg": {
+      "sha256": "dda041e701b98a169e4d112cb8ac2e1a3b32dc8a0a1eca10efcf71251b06bdbb",
+      "kind": "asset"
+    },
+    "preview-03.jpg": {
+      "sha256": "d967ee06f2d1de36164f77c76531a403219e4177c29415f35f61cf0bc2a081f5",
+      "kind": "asset"
+    },
+    "preview-04.jpg": {
+      "sha256": "56388032b476f7dd91609f3034b4cf860b2578edb61647b29c8d27b17a85434d",
+      "kind": "asset"
+    },
+    "preview-05.jpg": {
+      "sha256": "a5dc2ad20e32e58ce5abb6c0e38ce97a9eb97a34a90f929c1b59844f8291f91d",
+      "kind": "asset"
+    },
+    "preview-06.jpg": {
+      "sha256": "bd7967e84d5ae2f1b34c7c4eb8a74a78acd8bdcbee6e5ea4495858b078331861",
+      "kind": "asset"
+    },
+    "preview-07.jpg": {
+      "sha256": "8f27cc2f707275408f014c3c0c8118a90cd5852c1852fc2446d7444fdc1c02ce",
+      "kind": "asset"
+    },
+    "preview-08.jpg": {
+      "sha256": "aa6ebd1625587a3a75176c360bffc5ac9a725672d738b1de05acf5fe8ca74894",
+      "kind": "asset"
+    },
+    "preview-09.jpg": {
+      "sha256": "bac09f53ef3e97089da1cda54cb1e9b85301902b08ef6de25673d7891ebde599",
+      "kind": "asset"
+    },
+    "preview.jpg": {
+      "sha256": "ecd52a675b3389cf888fd42d383af7d05f15421b2a718c2f661038850358b483",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "a373ee879bf00bc79ab5c495057d96b1736dc2c0b099050d85c88bd48382d851",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "c16a1922ceaa5bbd1d6d6e395d690639090afc5586a6b601c14f01943f9c0ea4",
+      "kind": "template"
+    }
+  }
+}

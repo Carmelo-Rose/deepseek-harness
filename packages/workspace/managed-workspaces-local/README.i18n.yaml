@@ -1,6 +1,52 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/workspace/managed-workspaces-local/README.md
-README.md: 53e955cc758692312c42d0d8d41b1d95d4d989ca
-README.zh.md: a0b4e472d2c263412fb97ed2fe155bd842a241ba
+/:
+  en: 0c5993cd07c75729
+  zh: ff374834bd5b3193
+/deepseek-ai-dsh-managed-workspaces-local:
+  en: 6ad7c8c72f13d874
+  zh: 61271ddbd54fdc91
+/deepseek-ai-dsh-managed-workspaces-local/summary:
+  en: 34d724d64e81adfa
+  zh: 0bd68c708c7dafc9
+/deepseek-ai-dsh-managed-workspaces-local/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-managed-workspaces-local/use-this-package:
+  en: c5f4049cf0a2bee9
+  zh: c38004b39ac922a6
+/deepseek-ai-dsh-managed-workspaces-local/use-this-package/when-to-choose-it:
+  en: 8397e058f1a34237
+  zh: 085df2d82d4ee3ff
+/deepseek-ai-dsh-managed-workspaces-local/use-this-package/minimal-configuration:
+  en: 8186b30ff21a1de2
+  zh: e1b6184e21bf4f11
+/deepseek-ai-dsh-managed-workspaces-local/understand-the-implementation:
+  en: 00e2c9668923faf5
+  zh: f713085799cfcebe
+/deepseek-ai-dsh-managed-workspaces-local/further-exploration:
+  en: e749562563fe844d
+  zh: 1b28f4e9cd92ddb9
+/deepseek-ai-dsh-managed-workspaces-local/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-managed-workspaces-local/model-experience/local-managed-storage:
+  en: b370d5cfcde2dab1
+  zh: 077a8b5d12002e09
+/deepseek-ai-dsh-managed-workspaces-local/model-experience/local-managed-storage/what-the-model-sees:
+  en: 5be9562ad780b082
+  zh: 84c9bde49d225c5b
+/deepseek-ai-dsh-managed-workspaces-local/model-experience/local-managed-storage/token-effect:
+  en: 474a192b52826eb5
+  zh: ab1bd7c7ee940819
+/deepseek-ai-dsh-managed-workspaces-local/model-experience/local-managed-storage/kv-cache-effect:
+  en: ec6260e1512919ab
+  zh: 7d98d3360f653386
+/deepseek-ai-dsh-managed-workspaces-local/known-limitations-and-deferred-work:
+  en: e767d83c5451efbe
+  zh: 11515eb759536b56
+/deepseek-ai-dsh-managed-workspaces-local/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

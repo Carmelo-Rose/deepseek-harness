@@ -2,6 +2,6 @@
 export type { DraftEditorProps } from '../input/editor/DraftEditor.tsx'
 export { DraftEditor } from '../input/editor/DraftEditor.tsx'
 export {
-  focusDraftEditor, installDraftFilePicker, installDraftKeymap, installDraftWheel,
+  focusDraftEditor, installDraftFilePicker, installDraftKeyboardDismissal, installDraftKeymap, installDraftWheel,
   keepDraftFocus, revealDraftSelection,
 } from '../input/editor/view-binding.ts'

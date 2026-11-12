@@ -1,6 +1,37 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/image2-mode/README.md
-README.md: bb2e6822dc1c8acae2167ac1d95a16981ae3cee4
-README.zh.md: 6d103a35abbd3165c4bb27207159a2880d39e685
+/:
+  en: b79c3c2db2485302
+  zh: 150e334346ec4986
+/deepseek-ai-dsh-image2-mode:
+  en: 6f27e8abb07df834
+  zh: 6ec72b8946cb8287
+/deepseek-ai-dsh-image2-mode/summary:
+  en: d343a8b02664f9b2
+  zh: b5687f6cb3c3f986
+/deepseek-ai-dsh-image2-mode/table-of-contents:
+  en: 1e39240b4c9f4900
+  zh: fc98b2ddd886b144
+/deepseek-ai-dsh-image2-mode/remote:
+  en: e998bba4df48219d
+  zh: 427d49a001556ad6
+/deepseek-ai-dsh-image2-mode/panel-split:
+  en: 9a6dcd1f7888a28a
+  zh: d724a72fa1928da0
+/deepseek-ai-dsh-image2-mode/session-events:
+  en: b50fb167c0bc4a0b
+  zh: ecd725498b0167be
+/deepseek-ai-dsh-image2-mode/model-experience:
+  en: 75ea0ccd35c445ad
+  zh: b71102354adfd5ec
+/deepseek-ai-dsh-image2-mode/model-experience/kv-cache-effect:
+  en: 8267d0f32e7d0c57
+  zh: 4995e43bc634d941
+/deepseek-ai-dsh-image2-mode/known-limitations-and-deferred-work:
+  en: 7a406026ffc29411
+  zh: a4604f2699c2d902
+/deepseek-ai-dsh-image2-mode/known-limitations-and-deferred-work/dev-note:
+  en: 13440329aaf972ab
+  zh: d2f4b601d7fb7d3e

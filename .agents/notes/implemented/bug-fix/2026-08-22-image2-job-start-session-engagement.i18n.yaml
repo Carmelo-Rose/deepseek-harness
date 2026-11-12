@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-22-image2-job-start-session-engagement.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-22-image2-job-start-session-engagement.md
-2026-08-22-image2-job-start-session-engagement.md: 1baefc0731d4675f86d6cdf6e88a63191c368572
-2026-08-22-image2-job-start-session-engagement.zh.md: ea8c3d307c27a38337a9292435a78ea956617a8a
+/agent-note-image2-job-start-marks-a-session-as-engaged:
+  en: e54dbc05cb9d2ff4
+  zh: 4ef23de810775408
+/agent-note-image2-job-start-marks-a-session-as-engaged/problem:
+  en: 3903c95080ed320d
+  zh: 9e770484002f17cf
+/agent-note-image2-job-start-marks-a-session-as-engaged/decision:
+  en: 52e6e5b41f508236
+  zh: 72c96c40f0fdd7f8
+/agent-note-image2-job-start-marks-a-session-as-engaged/alternatives-considered:
+  en: 2956a5ea9aa89cdc
+  zh: 850b8bba4ce80801
+/agent-note-image2-job-start-marks-a-session-as-engaged/consequences:
+  en: 125720ff4d79f63a
+  zh: 70336622148a85b8
+/agent-note-image2-job-start-marks-a-session-as-engaged/testing:
+  en: 79403c890e9c67f3
+  zh: f3636bad33198300

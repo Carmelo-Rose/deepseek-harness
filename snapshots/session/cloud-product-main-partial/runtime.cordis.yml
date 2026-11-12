@@ -1,0 +1,32 @@
+- insert:
+    - id: cloud-product-vendor
+      name: './vendor-fixture.mjs'
+    - id: workspace
+      name: '@deepseek-ai/dsh-workspace'
+
+- id: image-generation
+  inject: [cloudProductVendor]
+  config:
+    baseUrl: !!js ctx.cloudProductVendor.baseURL
+    apiKey: snapshot-image-key
+    pollIntervalMs: 1
+
+- id: product-pipeline
+  inject: [cloudProductVendor]
+  config:
+    sourceRoot: !!js process.cwd() + '/source'
+    detailRoot: !!js process.cwd() + '/output'
+    paidSlotsEnabled: false
+    cloudMainConcurrency: 1
+    cloudMainOutputSize: 256
+    cloudMainFailedTaskRetries: 2
+    cloudMainFailedTaskRetryDelayMs: 0
+    angleVisionBaseUrl: !!js ctx.cloudProductVendor.baseURL
+
+- id: tool-jobs
+  config:
+    completionDelivery: quiet
+
+- id: system-prompt
+  config:
+    personaPrefix: You are a concise snapshot agent for partial product-image delivery.

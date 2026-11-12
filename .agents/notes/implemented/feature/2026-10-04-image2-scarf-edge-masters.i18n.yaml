@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-10-04-image2-scarf-edge-masters.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-04-image2-scarf-edge-masters.md
+/agent-note-image2-scarf-edge-finish-master-sets:
+  en: ad9facdcf976555e
+  zh: 960b9dd79aa17372
+/agent-note-image2-scarf-edge-finish-master-sets/problem:
+  en: 0765d00749d71f59
+  zh: 53004ac9da01b505
+/agent-note-image2-scarf-edge-finish-master-sets/decision:
+  en: 8012b42911de6e8e
+  zh: 28b801e7a661792f
+/agent-note-image2-scarf-edge-finish-master-sets/alternatives-considered:
+  en: b74c968aaafed5a5
+  zh: 3fcab91062940a98
+/agent-note-image2-scarf-edge-finish-master-sets/consequences:
+  en: 209d0e0b82f25ae2
+  zh: d1a9d84eba26ffdc

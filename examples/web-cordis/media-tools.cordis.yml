@@ -1,0 +1,33 @@
+# Feature-scoped media tools for product deployments and local demos. Apply
+# after the web-app bundle. A prompt's toolFeature selects one tool for that
+# Agent turn; ordinary chats and sourcing requests inherit none of them.
+# Image2 and the video composer keep using their direct Remote services.
+- id: tool-generate-video
+  name: '@deepseek-ai/dsh-tool-generate-video'
+  config:
+    apiKeyEnv: MONO_IMAGE_API_KEY
+    registerTool: true
+    toolFeature: generate_video
+
+- id: tool-image-to-prompt
+  name: '@deepseek-ai/dsh-tool-image-to-prompt'
+  config:
+    toolFeature: image_to_prompt
+    apiKeyEnv: DASHSCOPE_API_KEY
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    model: !!js process.env.IMAGE_VISION_MODEL || 'qwen3.8-omni-flash'
+
+- id: tool-video-to-prompt
+  name: '@deepseek-ai/dsh-tool-video-to-prompt'
+  config:
+    toolFeature: video_to_prompt
+    baseUrl: !!js process.env.VIDEO_VISION_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    model: !!js process.env.VIDEO_VISION_MODEL || 'qwen3.5-omni-plus'
+    apiKeyEnv: DASHSCOPE_API_KEY
+    supportsAudio: !!js process.env.VIDEO_VISION_SUPPORTS_AUDIO !== 'false'
+
+- insert:
+    - id: tool-generate-image
+      name: '@deepseek-ai/dsh-tool-generate-image'
+      config:
+        toolFeature: generate_image

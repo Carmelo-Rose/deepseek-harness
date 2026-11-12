@@ -26,7 +26,7 @@ Workbench 的 Image2 组图器跑在 MONO_IMAGE 厂商上（`POST /v1/api/genera
 - **诚实的会话事件，绝不伪造 tool 流。** Workbench 的聊天模式用一条从未真正执行的合成 `image2Response` 工具调用作答。dsh 记录真实事件：工具路径走注册表自有的 `tool/call`/`tool/result` 对；Image2 路径写 `image2/job-*` 事件，而不是假扮工具管线。
 - **模型可见 render 不含 image block。** 工具结果只渲染文本摘要（张数、尺寸、失败原因）。落盘图片以附件身份随会话走——image block 会跟随会话后续每个请求，毒化非视觉路由（见 2000px 尺寸准入 note）。规范值与 `presentationMeta` 只携带附件引用（`attachmentId`、`mediaType`、`width`、`height`、`bytes`）——绝无 `data:` URL。
 - **模板绝不进入工具 schema。** Image2 模板在 UI 里编译为提示词文本加参考图；`templateId` 不进模型可见面，工具与模式的内核请求完全一致。捆绑的模板轨缩略图只作 UI chrome。[围巾标准摆拍模板](2026-09-15-image2-scarf-studio-fold-template.zh.md) 把一张姿势图编译为最后一张生成参考图；其余生成参考图仍由用户附件提供。
-- **前台执行工具。** `execute()` 等到全部槽位结束：模型必须叙述结果。部分失败仍是 success 形状的值（images 加带原因的 `failedSlots`）；只有内核请求校验失败与厂商未配置才是 `isError`。
+- **前台执行工具。** `execute()` 等到全部槽位结束：模型必须叙述结果。部分失败仍是 success 形状的值（images 加带原因的 `failedSlots`）；`isError` 涵盖内核请求校验失败、厂商未配置，以及 [Grsai 维护准入](2026-10-04-grsai-maintenance-admission.zh.md) 经 `image-generation/admit` 抛出的拒绝。
 - **软取消。** `cancel()` 挡住下一次尝试或未启动的槽位；在飞的厂商请求跑完（大概率已计费）。调用方的 `AbortSignal` 硬中止并令运行 reject。result 轮询的瞬时失败继续轮询而不是重新提交 generate（绝不因轮询抖动烧掉一次已计费的尝试）。Image2 对不存在的 live job 的 `cancel` 返回 `{ cancelled: false }`。
 - **有意的默认值不对称。** 工具默认 `aspectRatio` 为 `1:1`（Workbench 工具契约）；Image2 UI 默认 `9:16`（Workbench 组图器）。默认值归消费方；内核要求显式值。
 - **规范值图片条目上的 `bytes`。** UI 需要完整的 `ImageAttachmentRef` 才能经 conversation 服务解析展示图，`bytes` 是唯一缺失的小事实。模型看到精确文件大小是收益，不是泄漏。

@@ -33,12 +33,19 @@ kind: "package-group"
 | [`video-resolve/`](video-resolve/README.zh.md) | 视频解析 seam：由平台 provider 把分享页 URL 变成可下载的视频字节 | `ctx.videoResolve` |
 | [`video-resolve-douyin/`](video-resolve-douyin/README.zh.md) | `ctx.videoResolve` 的抖音 provider：用真实浏览器打开分享页并下载无水印源 | （注册到 `ctx.videoResolve`） |
 | [`image-generation/`](image-generation/README.zh.md) | MONO_IMAGE 图片生成内核：并行变体、轮询、重试、软取消、附件落盘 | `ctx.imageGeneration` |
+| [`grsai-model-status/`](grsai-model-status/README.zh.md) | 可选的定时供应商维护公告与新生成准入 | `ctx.grsaiModelStatus` |
 | [`image2-mode/`](image2-mode/README.zh.md) | Image2 组图模式 Host Remote：generate/regenerate、可忽略的 `image2/job` 事件、工作区级历史与收藏的灵感模板 | `ctx.image2` |
 | [`tool-generate-image/`](tool-generate-image/README.zh.md) | `generate_image`：经 `ctx.imageGeneration` 生成图片 | （注册到 `ctx.tools`） |
 | [`tool-generate-video/`](tool-generate-video/README.zh.md) | `generate_video`：通过 MiniMax H3 生成视频并持久化 MP4 | （注册到 `ctx.tools`） |
+| [`script-cut/`](script-cut/README.zh.md) | 本机文案选段、持久版本与审片媒体 | `ctx.scriptCut` |
+| [`tool-script-cut/`](tool-script-cut/README.zh.md) | 文案选段剪辑工具 | (plugin contribution) |
+| [`ui-script-cut/`](ui-script-cut/README.zh.md) | 口播去停顿入口、成片卡片和按文案审片 | (plugin contribution) |
 | [`product-pipeline/`](product-pipeline/README.zh.md) | 商品套图生成内核：抠图、WhiteField 主图/SKU、付费详情槽、拼版、原子发布。经 overlay 挂载，不在默认 web-app roster 中 | `ctx.productPipeline` |
 | [`tool-product-pipeline/`](tool-product-pipeline/README.zh.md) | `product_set`：以后台 `ctx.jobs` 任务启动一次货号流水线 | （注册到 `ctx.tools`） |
 | [`ui-product-pipeline/`](ui-product-pipeline/README.zh.md) | `product_set` 的 Web 输入框 chip：选商品文件夹并准备请求 | （浏览器 slot 贡献） |
+| [`product-compliance/`](product-compliance/README.zh.md) | 商品内容检测：所属会话证据、只读来源及隔离的链接采集 | `ctx.productCompliance` |
+| [`tool-product-compliance/`](tool-product-compliance/README.zh.md) | 从对话提交检测并查询已保存问题 | （注册到 `ctx.tools`） |
+| [`ui-product-compliance/`](ui-product-compliance/README.zh.md) | 素材导入、报告卡、证据、Excel 导出与链接人工登录 | （浏览器 slot 贡献） |
 
 当同一能力出现第二个提供方时，按[能力 seam](../../docs/architecture.zh.md#capability-seams) 拆分为 Service Definition / Service Provider / Consumer。
 

@@ -15,6 +15,7 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { instructionWithFocus, requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
+import { isManagedQianwenBaseUrl, managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 
 /** Cordis plugin name. */
 export const name = 'tool-image-to-prompt'
@@ -28,6 +29,8 @@ export const DEFAULT_VISION_MODEL = 'doubao-seed-1-6-vision-250815'
 
 /** Plugin config for the `image_to_prompt` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /** OpenAI-compatible vision endpoint base URL; `/chat/completions` is appended. Defaults to the Ark Beijing v3 endpoint. */
   baseUrl?: string
   /**
@@ -48,6 +51,7 @@ export interface Config {
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  toolFeature: z.string().min(1).description('Prompt feature required to expose this tool; omission registers normally.'),
   baseUrl: z.string().default(DEFAULT_VISION_BASE_URL).description('OpenAI-compatible vision endpoint base URL; /chat/completions is appended.'),
   apiKey: z.string().description('Literal vision API key. Non-empty wins over apiKeyEnv. Omit to use env then the test-only built-in key. Empty disables the built-in key.'),
   apiKeyEnv: z.string().default('VISION_API_KEY').description('Environment variable holding the vision API key.'),
@@ -58,6 +62,7 @@ export const Config: Schema<Config> = z.object({
 
 /** Config after schemastery applies field defaults; `apiKey` stays omitted when unset. */
 type ResolvedConfig = {
+  toolFeature?: string
   baseUrl: string
   apiKey?: string
   apiKeyEnv: string
@@ -173,6 +178,7 @@ async function callVisionApi(
     apiKey,
     model: config.model,
     maxTokens: config.maxTokens,
+    ...(isManagedQianwenBaseUrl(config.baseUrl) ? { disableThinking: true } : {}),
     toolName: 'image_to_prompt',
     vendorLabel: 'vision',
     instruction: instructionWithFocus(VISION_INSTRUCTION, args.focus),
@@ -201,7 +207,7 @@ export function apply(ctx: Context, config: Config): void {
     description: '把图片反推成可用于 AI 文生图的中文提示词。用户消息已附带图片时直接调用且不要填写 imageUrl；'
       + '只有用户给了 http(s) 图片链接时才传 imageUrl。不要向用户索取 URL，不要编造 URL，不要改用 bash 找文件，'
       + '也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。'
-      + '成功时把返回的提示词放进一个 Markdown 代码块作为最终答复，便于复制；代码块里的提示词内容保持原样，不要改写。',
+      + '成功时提示词已直接展示并可复制，当前轮次自动结束，无需再整理回复。',
     parameters: {
       imageUrl: {
         type: 'string',
@@ -247,10 +253,13 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
     async execute(args, exec) {
-      const apiKey = resolveReversePromptApiKey(resolved, 'image_to_prompt', 'vision')
+      const route = readManagedModelRoute('imageToPrompt')
+      const apiKey = route ? readManagedKey(route) : resolveReversePromptApiKey(resolved, 'image_to_prompt', 'vision')
       const imageUrl = await resolveVisionImageUrl(ctx, args, exec)
-      const value = await callVisionApi(resolved, apiKey, { ...args, imageUrl }, exec.signal)
+      const visionConfig = route ? { ...resolved, baseUrl: managedBaseUrl(route), model: route.model } : resolved
+      const value = await callVisionApi(visionConfig, apiKey, { ...args, imageUrl }, exec.signal)
+      exec.concludeTurn()
       return { imageUrl: compactImageRef(args.imageUrl), prompt: value.prompt }
     },
-  }))
+  }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }

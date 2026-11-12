@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cd /d D:\hyk_sort\apps\deepseek-harness
+cd /d "%~dp0.."
 title dsh web 3080
 echo.
 echo === dsh web 3080: prepare + restart ===

@@ -1,6 +1,0 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-07-27-workspace-registration-deletion.md
-2026-07-27-workspace-registration-deletion.md: 31c7c5fef6b534e37f81791db89dcde95bf9cad8
-2026-07-27-workspace-registration-deletion.zh.md: cdd4cd40809a7e8932c09c9c76ba447dda8d2faf

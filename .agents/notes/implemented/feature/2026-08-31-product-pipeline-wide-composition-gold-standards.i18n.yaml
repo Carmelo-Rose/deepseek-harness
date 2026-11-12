@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-31-product-pipeline-wide-composition-gold-standards.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-31-product-pipeline-wide-composition-gold-standards.md
-2026-08-31-product-pipeline-wide-composition-gold-standards.md: d2b2d621f2941342e76b5b9496987d8b532c49b8
-2026-08-31-product-pipeline-wide-composition-gold-standards.zh.md: 86328b9700799c65b68a6b7ad4ddba85927d8e5d
+/agent-note-wide-composition-gold-standards-for-slot-3-and-slot-4:
+  en: e218521cab446c70
+  zh: e349bd6cde2cf84d
+/agent-note-wide-composition-gold-standards-for-slot-3-and-slot-4/problem:
+  en: a38c2a68afd864df
+  zh: a9f5776a3cf69c2c
+/agent-note-wide-composition-gold-standards-for-slot-3-and-slot-4/decision:
+  en: fd1dfe4f2f90f77a
+  zh: f0ef0ff37ab1f884
+/agent-note-wide-composition-gold-standards-for-slot-3-and-slot-4/surfaces:
+  en: 0a35b2b5dd2e22c8
+  zh: afd65f1d380bedd2
+/agent-note-wide-composition-gold-standards-for-slot-3-and-slot-4/alternatives-considered:
+  en: 1421c597b20cbd0a
+  zh: dd713ca4942a54e8
+/agent-note-wide-composition-gold-standards-for-slot-3-and-slot-4/consequences:
+  en: d55f09b425aa33a6
+  zh: efe246e53ebaa19f

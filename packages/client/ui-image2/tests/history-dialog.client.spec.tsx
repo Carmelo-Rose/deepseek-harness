@@ -179,6 +179,29 @@ describe('Image2HistoryDialog', () => {
     cleanup()
     show(verbsOf())
     await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+    expect(screen.getByText('生成过的图会出现在这里')).toBeTruthy()
+    expect(screen.queryByPlaceholderText('搜索提示词')).toBeNull()
+    expect(screen.queryByRole('button', { name: '仅看收藏' })).toBeNull()
+    expect(screen.getByRole('button', { name: '去生成第一张' })).toBeTruthy()
+  })
+
+  it('closes through the empty-state create action and calls the owner callback', async () => {
+    const onCreateFirst = vi.fn()
+    const onClose = vi.fn()
+    render(
+      <Image2HistoryDialog
+        open
+        onClose={onClose}
+        onRestore={vi.fn()}
+        onCreateFirst={onCreateFirst}
+        verbs={verbsOf()}
+        t={t}
+      />,
+    )
+    await waitFor(() => { expect(screen.getByText('暂无历史')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '去生成第一张' }))
+    expect(onCreateFirst).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('walks the pictures of one run in the lightbox', async () => {
@@ -219,17 +242,17 @@ describe('Image2HistoryDialog', () => {
   })
 
   it('downloads one picture at full resolution', async () => {
-    const click = vi.fn()
-    const anchor = document.createElement('a')
-    anchor.click = click
-    const create = vi.spyOn(document, 'createElement').mockImplementation((tag: string) =>
-      tag === 'a' ? anchor : document.createElementNS('http://www.w3.org/1999/xhtml', tag))
-    const loadImage = vi.fn(async () => 'blob:full')
-    show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })], loadImage }))
-    fireEvent.click(await screen.findByRole('button', { name: '下载：一只猫' }))
-    await waitFor(() => { expect(click).toHaveBeenCalled() })
-    expect(anchor.getAttribute('download')).toBe('a.png')
-    create.mockRestore()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const loadImage = vi.fn(async () => 'blob:full')
+      show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })], loadImage }))
+      fireEvent.click(await screen.findByRole('button', { name: '下载：一只猫' }))
+      await waitFor(() => { expect(click).toHaveBeenCalled() })
+      const anchor = click.mock.instances[0] as HTMLAnchorElement
+      expect(anchor.getAttribute('download')).toBe('a.png')
+    } finally {
+      click.mockRestore()
+    }
   })
 
   it('leaves the history open when Escape closes the picture on top of it', async () => {
@@ -280,14 +303,18 @@ describe('Image2HistoryDialog', () => {
     expect(screen.getByText('一只猫')).toBeTruthy()
   })
 
-  it('passes row item.sessionId to loadImage', async () => {
+  it('reads another session\'s run through the dialog read scope, tiles and lightbox', async () => {
     const loadImage = vi.fn(async () => 'blob:scoped')
     show(verbsOf({
       listHistory: async () => [row({ jobId: 'j1' as Image2JobId, sessionId: 's-custom' as Image2HistoryItem['sessionId'] })],
       loadImage,
     }))
     await waitFor(() => {
-      expect(loadImage).toHaveBeenCalledWith(image('a'), 'display', 's-custom')
+      expect(loadImage).toHaveBeenCalledWith(image('a'), 'display')
+    })
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：一只猫' }))
+    await waitFor(() => {
+      expect(loadImage).toHaveBeenCalledWith(image('a'), 'original')
     })
   })
 

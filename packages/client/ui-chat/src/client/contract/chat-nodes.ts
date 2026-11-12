@@ -3,6 +3,7 @@ import type {
   ConversationLocation, ConversationViewNode, ModelRetryNode, RunningToolCall,
   ToolCallBlock,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ChatGroupTree } from './group-tree.ts'
 
 /** Final Chat render unit produced by a Chat business Definition. */
 export interface ChatConversationViewNode extends ConversationViewNode {
@@ -10,6 +11,13 @@ export interface ChatConversationViewNode extends ConversationViewNode {
   readonly anchorSeq: number
   readonly location: ConversationLocation
   readonly visibility: 'visible' | 'hidden'
+  /**
+   * Group-tree position, visible or hidden; absence joins the surrounding step
+   * run. An `exchange` Node's Turn and every later Turn before the next opening
+   * Turn form one exchange; the latest loaded exchange starts at the last loaded
+   * opening Turn, or at the first loaded Turn when none is loaded.
+   */
+  readonly groupTree?: ChatGroupTree | undefined
 }
 
 /** Merge-extensible payload registry keyed by final Chat renderer kind. */
@@ -95,7 +103,9 @@ export interface TurnTailChatData {
   readonly tokenUsage?: TurnTokenUsage
 }
 
+// Chat node data and the Definition spec mirror one Turn; each stays its own contract so either side can change without moving the other.
 /** Turn-level process disclosure projected before the finalized answer. */
+/* jscpd:ignore-start */
 export interface TurnProcessChatData {
   readonly turn: number
   readonly controlAnchorSeq: number
@@ -106,7 +116,12 @@ export interface TurnProcessChatData {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  /** Active rate-limit recovery, cleared when the provider returns visible progress or the Turn ends. */
+  readonly rateLimitRetry?: { readonly retry: number; readonly phase: 'waiting' | 'requesting' }
+  /** Host time the open model request was sent while nothing has streamed back yet. */
+  readonly awaitingModelSince?: number
 }
+/* jscpd:ignore-end */
 
 /**
  * Test whether a Tool root has settled.

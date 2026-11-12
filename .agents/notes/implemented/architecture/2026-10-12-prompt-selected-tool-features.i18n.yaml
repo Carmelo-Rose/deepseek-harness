@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-10-12-prompt-selected-tool-features.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-12-prompt-selected-tool-features.md
+/agent-note-prompt-selected-tool-features:
+  en: b9fcb6db757b8564
+  zh: 4e9509a4a67c2ed5
+/agent-note-prompt-selected-tool-features/problem:
+  en: 986d3a0f894acb9a
+  zh: 1ded6212374ab6fd
+/agent-note-prompt-selected-tool-features/decision:
+  en: df1caa423e6635a1
+  zh: 56b37f010b1d2c06
+/agent-note-prompt-selected-tool-features/alternatives-considered:
+  en: 74445651371fff2e
+  zh: a7c16890688a0502
+/agent-note-prompt-selected-tool-features/consequences:
+  en: 86503e455601fcc3
+  zh: ceba87d930ef6a8f
+/agent-note-prompt-selected-tool-features/testing:
+  en: 2b9f30625efdb82e
+  zh: b820d85b74a8a3cd

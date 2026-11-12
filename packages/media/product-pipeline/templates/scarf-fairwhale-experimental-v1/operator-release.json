@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "workflowId": "scarf-fairwhale-experimental-v1",
+  "channel": "beta",
+  "authorization": "用户确认马克华菲帽子上线、围巾放入实验组",
+  "authorizedDate": "2026-10-19",
+  "sourceCandidate": "scarf-fairwhale-v1",
+  "model": "gpt-image-2",
+  "realPipelineSamplesRerun": false
+}

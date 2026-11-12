@@ -1,58 +1,41 @@
-# LAN 受管工作区
+# 局域网托管工作区
 
 [English](lan-managed-workspaces.md) | 中文
 
-本文供仓库中 Windows LAN 网关的运维人员查阅。网关为每个登录用户提供一棵受管目录树，并以该目录树启动一个绑定回环地址的 `dsh web` 后端。浏览器请求新建 Workspace、采用候选目录或 scratch Session；它绝不选择任意服务机路径。
+## 概要
 
-## 目录布局
+本参考介绍独立 Baoluo 部署使用的 DSH 组件。Baoluo Gateway 验证业务用户，并从固定安装产物为每个租户启动一个仅绑定回环地址的 `dsh web` profile。独立 Console 验证管理员，并通过网关的回环管理 API 运维 Gateway。网关部署代码和配置归 `baoluo-gateway` 项目维护。
 
-对于用户 `<user>`，`gateway/src/supervisor.ts` 在配置的租户根目录下创建以下目录，并把其绝对路径传给后端：
+## 目录
 
-```text
-<tenantRoot>/<user>/
-  workspaces/                 registered Workspace directories
-  scratch/<session-hash>/     persistent ungrouped Session directories
-  retired-workspaces/
-    .journal/<workspaceId>.json
-    <workspaceId>/workspace/  administrator-retained deleted directory
-```
+- [租户组合](#tenant-composition)
+- [DSH 组件](#dsh-components)
+- [账号与管理路由](#account-and-administration-routes)
+- [部署限制](#deployment-limits)
 
-受管 Provider 要求三个根目录互不重叠，并要求活动根与保留根位于同一文件系统。已注册 Workspace 的规范路径必须是 `workspaces` 下的真实一级子目录，否则会被拒绝。嵌套 Workspace、符号链接、根目录本身以及根目录之外的路径均无效。
+<a id="tenant-composition"></a>
+## 租户组合
 
-## 浏览器行为
+租户的 web profile 包含 base、web 和 `baoluo-deployment-bundle`，后者通过固定依赖让部署业务插件进入正式 profile 解析器。Gateway 按顺序通过 patch 文件应用共享业务组合、角色 overlay、生成权限和管理员策略。部署 bundle 和 overlay 归 Baoluo 维护；DSH 源码 checkout 不作为运行依赖。
 
-租户 overlay 禁用 `directory-picker-auto`，并挂载 `managed-workspaces-local` 与 `ui-workspace-managed`。**新建空白工作区**会把显示名称转换为 slug 并创建一个一级子目录；非空名称无法生成 slug 时，其目录使用确定性的 ASCII 摘要片段，同时 Workspace 保留该显示名称作为标题。**添加已有目录**只列出未注册的真实一级目录；通过此 UI 新建的 Workspace 会立即注册，因此不会再次作为候选出现。它把不透明候选 id 发回 Host。**不使用工作区**会创建 cwd 指向自身持久 scratch 目录的 Session。UI 不展示盘符、可编辑路径、服务机面包屑或操作系统文件夹对话框。
+托管工作区 provider 在每个租户的 DSH home 下使用独立的 `workspaces`、`scratch` 和 `retired-workspaces` 根目录。浏览器请求创建或接纳工作区，不选择服务机上的任意路径。已有 home、Session、凭据和用户 profile 层保留在部署数据目录中。
 
-## 删除与恢复
+<a id="dsh-components"></a>
+## DSH 组件
 
-只要账本内任一 Session 存在运行中的 Agent，删除就以 `workspace-in-use` 失败；停止该 Agent 后重试。成功操作会写入 pending manifest，把目录重命名到管理员保留树，归档账本内的 Session，移除 Workspace 记录，再把 manifest 标记为 completed。
+- [managed-workspaces-local](../packages/workspace/managed-workspaces-local/README.zh.md) 负责租户目录创建、接纳、scratch 目录和保留式删除。
+- [ui-workspace-managed](../packages/client/ui-workspace-managed/README.zh.md) 提供托管工作区操作界面。
+- [ui-gateway-account](../packages/client/ui-gateway-account/README.zh.md) 显示网关身份和账号菜单。
+- [entitlement-policy](../packages/interaction/entitlement-policy/README.zh.md) 应用角色配置的选项和每日限额。
 
-后端启动时，Provider 会读取每个 pending manifest。源目录仍存在时继续完成重命名；目标目录已存在时继续退役注册表记录；源和目标均不存在时，启动失败并等待管理员检查。目标冲突同样会失败。注册表退役前发生普通失败时，Provider 会尝试恢复源目录，但绝不会覆盖任一路径。
+<a id="account-and-administration-routes"></a>
+## 账号与管理路由
 
-手工恢复时，先停止租户后端并检查 manifest，确认没有活动 Workspace 记录使用目标位置，再把 `<workspaceId>/workspace` 移回 manifest 记录的 `sourcePath`，最后决定是否通过 UI 重新创建 Workspace。不要通过编辑 pending manifest 来掩盖冲突。系统不提供自动过期或清理；管理员负责保留区与 scratch 存储的生命周期。
+账号 Client 读取 `GET /__gw/whoami`，响应为 `{ name, displayName, role, console }`，其中业务 `role` 由服务端解析，并通过 `POST /__gw/logout` 退出登录。其管理入口在新标签页打开 `/__gw/admin`；独立 Gateway 将该入口重定向到 Console。业务管理员角色不会创建 Console 管理员或管理会话。
 
-## 启动审计
+Gateway 独占业务用户、登录链接、生成角色 overlay、设置和业务管理审计。Console 在本地 SQLite 中独占管理员账号、可撤销会话和运维历史。其服务端为发往 `127.0.0.1:9091/internal/admin/v1` 的请求签名；浏览器不能获得服务凭据。Gateway 管理租户进程，ConsoleAgent 管理 Gateway 服务。
 
-每次后端启动都会审计 Workspace 注册表。越界记录会中止受管 Provider，并列出每个 Workspace id 与路径。后端停止期间修正记录或文件系统位置，然后重新启动。网关不迁移旧版租户目录布局。
+<a id="deployment-limits"></a>
+## 部署限制
 
-## 管理台
-
-持有 `admin.roles`（默认为 `admin`）中所列角色的人可以打开 `/__gw/admin`，在这里管理人员、角色、权益、后端状态与后端日志，无需在服务机上编辑文件。其他所有人访问该路径（包括其下的 API）都会得到 404，因此从租户会话里无法发现管理台的存在。管理员身份在每个请求上从 `users.yaml` 重新读取，而不是随登录 Cookie 携带，因此提权或降权在下一个请求即生效。
-
-权益修改写入的是每个角色的生成 overlay `<admin.overlayDir>/<role>.cordis.patch.yml`，在 `gateway/roles/` 下的手写 overlay 之后应用。管理台永不编辑手写文件——那些文件的注释记录着每一行为什么要收紧它所收紧的东西。`admin.overlayDir` 默认为空，此时管理台是只读的；设置它即表示该部署主动开启写权限。允许的取值以复选框形式从 `docs/entitlement-catalog.json` 提供，超出该目录的取值会被拒绝，因为一个拼错的模型名会把那条轴收紧到空集，而不是显式失败。该目录缺失时，管理台保持只读并明确提示。
-
-有两条限制既显示在页面上，也在此重申。保存对已经登录的人不会立即生效：租户的组装只在该后端启动时发生一次，因此管理台提供按租户重启，并指名谁需要重启。重置密码不会结束该用户已有的会话，因为网关没有服务端会话存储；轮换 `gateway/.secret` 并重启网关是唯一的批量失效手段。
-
-管理台会拒绝任何导致无人持有管理员角色的改动，拒绝管理员卸下自己的角色，也拒绝删除仍被 `admin.roles` 指名、仍是 `harness.defaultRole`、或仍有人持有的角色。这里没有重新进入的引导路径，因此第一个管理员——以及将来万一需要的恢复路径——从命令行创建：
-
-```
-node --import tsx/esm gateway/src/bin.ts adduser <name> --role admin
-```
-
-## 安全限制
-
-管理台治理的是产品给租户提供什么。它不是隔离机制，也不改变下面的任何一条。
-
-受管 API 能阻止浏览器提交其他租户的绝对路径。它们不是操作系统安全边界：租户后端与 Agent 仍在同一个 Windows 账号下运行，因此其他路径发现与文件访问能力拥有该账号的权限。需要租户相互隔离时，应使用独立账号、受限 ACL、容器或 VM。
-
-除非运维人员在前方配置 TLS 终止，否则 LAN 网关使用明文 HTTP。没有 TLS 时，密码、Cookie、提示词与响应都可被网络读取。在同时提供传输保护和操作系统级隔离之前，不得把该部署描述为安全多租户。
+Windows 部署仍在同一个 Windows 账号下使用独立租户进程和目录，这种安排不提供操作系统账号隔离。独立 Baoluo 项目负责传输配置、部署流程、不可变发布产物、备份和回滚；DSH 提供已安装的 CLI、profile 和插件。

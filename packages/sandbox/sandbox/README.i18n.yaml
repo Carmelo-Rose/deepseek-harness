@@ -1,6 +1,91 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/sandbox/sandbox/README.md
-README.md: fb10019eb8de9c0f625363dbddcf82c64145ba96
-README.zh.md: 50c2bdf64945bc4a04ad03729950a574c45f6fcc
+/:
+  en: 4308065a46738364
+  zh: 2eb6ab7314e74976
+/deepseek-ai-dsh-sandbox:
+  en: 3d3312b2261f0a60
+  zh: 47741e2a3d90da70
+/deepseek-ai-dsh-sandbox/summary:
+  en: be0473ca1d2dbb6c
+  zh: 8c6b097438d2c2af
+/deepseek-ai-dsh-sandbox/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-sandbox/use-this-package:
+  en: 5fbf0b48effb1143
+  zh: 5c570dcc1a17e0ad
+/deepseek-ai-dsh-sandbox/use-this-package/when-to-choose-it:
+  en: 4ddc504d2626fe3e
+  zh: ceb3dd93fb3835db
+/deepseek-ai-dsh-sandbox/use-this-package/confining-a-command:
+  en: 76c3d0ad478a0ef9
+  zh: bf3ecb39b3e55c0b
+/deepseek-ai-dsh-sandbox/use-this-package/modes-and-enforcement:
+  en: eb25720383573c23
+  zh: 81dc64a862cd0af4
+/deepseek-ai-dsh-sandbox/use-this-package/denied-calls-and-escalation:
+  en: fcaee99b3a1b9395
+  zh: 11c6f0478349c0d4
+/deepseek-ai-dsh-sandbox/use-this-package/fail-closed-behavior:
+  en: b3d36b28566cadd4
+  zh: 22cf905bf574865a
+/deepseek-ai-dsh-sandbox/understand-the-implementation:
+  en: 7e13d669ecc96d59
+  zh: b5fe7ae65812d926
+/deepseek-ai-dsh-sandbox/understand-the-implementation/design-philosophy:
+  en: 0fc96495c192b513
+  zh: 38b51b9b3c208012
+/deepseek-ai-dsh-sandbox/understand-the-implementation/source-map:
+  en: 4d534d944eac13ce
+  zh: 2797c536279dd0f2
+/deepseek-ai-dsh-sandbox/understand-the-implementation/escalation-choreography:
+  en: 1b418d41f571ab3d
+  zh: 62b289cdd6f4d272
+/deepseek-ai-dsh-sandbox/understand-the-implementation/writable-roots:
+  en: 9553c26d47ee6627
+  zh: ddb0d945462d9769
+/deepseek-ai-dsh-sandbox/further-exploration:
+  en: 33d09277fb15d59f
+  zh: 920ffe66671b56f3
+/deepseek-ai-dsh-sandbox/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-sandbox/model-experience/confinement-error-indirectly:
+  en: 35e1ea00601f4003
+  zh: 08152430b840ea05
+/deepseek-ai-dsh-sandbox/model-experience/confinement-error-indirectly/what-the-model-sees:
+  en: 15bcb0abf4a06983
+  zh: 801c506e47f8b063
+/deepseek-ai-dsh-sandbox/model-experience/confinement-error-indirectly/what-the-model-sees/exact-error:
+  en: e8b03df128b832a6
+  zh: dc89500c436a39cf
+/deepseek-ai-dsh-sandbox/model-experience/confinement-error-indirectly/token-effect:
+  en: 8f514efe94edfa8a
+  zh: a46f9f4cd4527f4e
+/deepseek-ai-dsh-sandbox/model-experience/confinement-error-indirectly/kv-cache-effect:
+  en: 2fbf2175168e8244
+  zh: f681f89596f500f5
+/deepseek-ai-dsh-sandbox/model-experience/escalation-request-and-outcome:
+  en: 67c621ef55ec8320
+  zh: ae4bb9162a49e9fb
+/deepseek-ai-dsh-sandbox/model-experience/escalation-request-and-outcome/what-the-model-sees:
+  en: c20128fa8f79c491
+  zh: 96173408d176b9e6
+/deepseek-ai-dsh-sandbox/model-experience/escalation-request-and-outcome/token-effect:
+  en: 1a7b54d68b045beb
+  zh: 5dc6e824110c8fd8
+/deepseek-ai-dsh-sandbox/model-experience/escalation-request-and-outcome/kv-cache-effect:
+  en: ea21ed3a768ed4b8
+  zh: 8e2f396a6875420e
+/deepseek-ai-dsh-sandbox/known-limitations-and-deferred-work:
+  en: d2f02296e0bc787d
+  zh: f416e5d4ebee6cb7
+/deepseek-ai-dsh-sandbox/known-limitations-and-deferred-work/dev-note:
+  en: cc273320f6a1beaf
+  zh: 5c57a312ddc50651
+/deepseek-ai-dsh-sandbox/known-limitations-and-deferred-work/dev-note/future-consumers-and-environments:
+  en: f5fb77e6f7fd03ed
+  zh: fc4e28f6c04198ea

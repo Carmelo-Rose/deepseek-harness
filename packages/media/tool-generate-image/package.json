@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-generate-image",
   "description": "Model-facing generate_image tool: image generation through the shared image-generation kernel over the MONO_IMAGE vendor",
-  "version": "0.1.7-rc.1",
+  "version": "0.2.2-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -19,11 +19,16 @@
       "default": "./lib/index.js"
     },
     "./src/*": "./src/*",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dependencies": {
@@ -32,7 +37,6 @@
   "peerDependencies": {
     "@deepseek-ai/dsh-attachment": "workspace:*",
     "@deepseek-ai/dsh-image-generation": "workspace:*",
-    "@deepseek-ai/dsh-invariants": "workspace:*",
     "@deepseek-ai/dsh-llm": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
@@ -41,11 +45,11 @@
   "devDependencies": {
     "@deepseek-ai/dsh-attachment": "workspace:*",
     "@deepseek-ai/dsh-image-generation": "workspace:*",
-    "@deepseek-ai/dsh-invariants": "workspace:*",
     "@deepseek-ai/dsh-llm": "workspace:*",
     "@deepseek-ai/dsh-system-prompt": "workspace:*",
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-entitlement-policy": "workspace:*"
+    "@deepseek-ai/dsh-entitlement-policy": "workspace:*",
+    "@deepseek-ai/dsh-tool-testkit": "workspace:*"
   }
 }

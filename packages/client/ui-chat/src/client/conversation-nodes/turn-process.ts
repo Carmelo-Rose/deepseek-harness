@@ -4,7 +4,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
-import type {} from '@deepseek-ai/dsh-tools/types'
+import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import type { AssistantChatData, ChatNode, FinalAssistantChatData } from '../contract/chat-nodes.ts'
 import {
@@ -37,6 +37,8 @@ interface TurnProcessState {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  readonly rateLimitRetry: { readonly retry: number; readonly phase: 'waiting' | 'requesting' } | undefined
+  readonly awaitingModelSince: number | undefined
 }
 
 type ConversationEvent = Parameters<ConversationNodeDefinition['match']>[0]
@@ -89,6 +91,46 @@ function processEvidence(event: ConversationEvent): ProcessEvidence | undefined 
   return undefined
 }
 
+/** Turn of one Step that recorded durable process evidence. */
+export interface ProcessEvidenceState {
+  readonly turn: number
+}
+
+function durableEvidenceStep(event: ConversationEvent): { readonly turn: number; readonly step: number } | undefined {
+  if (processEvidence(event) === undefined) return undefined
+  switch (event.type) {
+    case 'assistant/message':
+    case 'tool/call':
+    case 'tool/result':
+    case 'llm/retry':
+      return { turn: event.data.turn, step: event.data.step }
+    default:
+      return undefined
+  }
+}
+
+/**
+ * State-only record of each Step whose durable events include process evidence, keyed by Turn and Step.
+ * An input follows its Turn's process control exactly when its Turn recorded evidence before it, so an
+ * input reads the nearest earlier record through `reader.previous`. A Step's evidence is logged before
+ * a later Step admits input, so the record a later input reads no longer changes; transient live chunks
+ * are not needed because a Step's durable settlement precedes the next Step's input.
+ */
+export const processEvidenceDefinition: ConversationNodeDefinition<ProcessEvidenceState> = {
+  kind: 'process-evidence',
+  match: (event) => {
+    const coordinates = durableEvidenceStep(event)
+    return coordinates === undefined ? null : { id: `${coordinates.turn}:${coordinates.step}`, role: 'start' }
+  },
+  start: (_context, match) => {
+    const coordinates = durableEvidenceStep(match.event)
+    if (coordinates === undefined) throw new Error('process-evidence start requires durable process evidence')
+    return { turn: coordinates.turn }
+  },
+  update: context => context.state,
+  publication: () => 'none',
+}
+
 function turnLocation(context: ConversationNodeContext<TurnProcessState>): TurnLocation | undefined {
   const location: ConversationLocation | undefined = context.start?.location ?? context.matches.at(-1)?.location
   return location?.kind === 'turn' || location?.kind === 'step' ? location.turn : undefined
@@ -104,6 +146,8 @@ function fallbackState(context: ConversationNodeContext<TurnProcessState>): Turn
     messageCount: 0,
     toolCallCount: 0,
     subagentCount: 0,
+    rateLimitRetry: undefined,
+    awaitingModelSince: undefined,
   }
   for (const match of context.matches) state = updateProcessState(state, match.event)
   return state
@@ -144,6 +188,8 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
       answerStep: null,
       inlineReasoning: false,
       ...counts,
+      ...state.rateLimitRetry === undefined ? {} : { rateLimitRetry: state.rateLimitRetry },
+      ...state.awaitingModelSince === undefined ? {} : { awaitingModelSince: state.awaitingModelSince },
     }
   }
   const inlineReasoning = answer.blocks.some(block => block.kind === 'reasoning' && block.text.trim() !== '')
@@ -165,11 +211,54 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
     answerStep: answer.step,
     inlineReasoning,
     ...counts,
+    ...state.rateLimitRetry === undefined ? {} : { rateLimitRetry: state.rateLimitRetry },
+    ...state.awaitingModelSince === undefined ? {} : { awaitingModelSince: state.awaitingModelSince },
   }
+}
+
+function sameRateLimitRetry(
+  left: TurnProcessState['rateLimitRetry'] | TurnProcessSpec['rateLimitRetry'],
+  right: TurnProcessState['rateLimitRetry'] | TurnProcessSpec['rateLimitRetry'],
+): boolean {
+  return left?.retry === right?.retry && left?.phase === right?.phase
+}
+
+/**
+ * Track how long the open model request has gone without any response bytes. Any streamed
+ * chunk counts — reasoning included — so a model that is thinking never reads as stalled.
+ */
+function updateAwaitingModel(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
+  let since = state.awaitingModelSince
+  if (event.type === 'step/start' || event.type === 'llm/retry-started') since = event.time
+  else if ((event.type === 'assistant/live-chunk' && event.data.chunk.type !== 'usage')
+    || event.type === 'assistant/message'
+    || event.type === 'tool/call'
+    || event.type === 'llm/retry'
+    || event.type === 'step/end'
+    || event.type === 'turn/end') since = undefined
+  return since === state.awaitingModelSince ? state : { ...state, awaitingModelSince: since }
 }
 
 function updateProcessState(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
   let current = state
+  if (event.type === 'turn/end' || event.type === 'step/start') {
+    current = { ...current, rateLimitRetry: undefined }
+  }
+  if (event.type === 'llm/retry') {
+    current = {
+      ...current,
+      rateLimitRetry: event.data.failure.code === 'RATE_LIMIT'
+        ? { retry: event.data.retry, phase: 'waiting' }
+        : undefined,
+    }
+  }
+  if (event.type === 'llm/retry-started' && current.rateLimitRetry?.retry === event.data.retry) {
+    current = { ...current, rateLimitRetry: { ...current.rateLimitRetry, phase: 'requesting' } }
+  }
+  if (visibleAssistantEvent(event) || event.type === 'tool/call') {
+    current = { ...current, rateLimitRetry: undefined }
+  }
+  current = updateAwaitingModel(current, event)
   if (event.type === 'assistant/message'
     && event.surfaceOp === 'append'
     && hasAssistantReplyContent(toAssistantBlocks(event.data.message.content))) {
@@ -219,6 +308,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       || event.type === 'tool/call'
       || event.type === 'tool/result'
       || event.type === 'llm/retry'
+      || event.type === 'llm/retry-started'
       || event.type === 'step/start'
       || event.type === 'step/end'
       || event.type === 'turn/end') {
@@ -235,6 +325,8 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       messageCount: 0,
       toolCallCount: 0,
       subagentCount: 0,
+      rateLimitRetry: undefined,
+      awaitingModelSince: undefined,
     }
   },
   update: (context, match) => updateProcessState(context.state, match.event),
@@ -253,6 +345,8 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     if (turn === undefined) return null
     const current = context.current.get('chat') as ChatNode | null | undefined
     const latestStep = turn.steps.at(-1)
+    // The durable-node and view-node guards re-check the same currency facts; each branch owns its own return value.
+    /* jscpd:ignore-start */
     if (previous?.kind === 'turn'
       && previous.key === 'turn-process'
       && current?.kind === 'turn-process'
@@ -261,8 +355,11 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       && current.data.messageCount === state.messageCount
       && current.data.toolCallCount === state.toolCallCount
       && current.data.subagentCount === state.subagentCount
+      && sameRateLimitRetry(current.data.rateLimitRetry, state.rateLimitRetry)
+      && current.data.awaitingModelSince === state.awaitingModelSince
       && turn.status !== 'closed'
       && latestStep?.status !== 'closed') return previous
+    /* jscpd:ignore-end */
     const spec = processSpec(state, turn)
     if (spec === null) return null
     if (previous?.kind === 'turn'
@@ -289,6 +386,8 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       && current.data.messageCount === state.messageCount
       && current.data.toolCallCount === state.toolCallCount
       && current.data.subagentCount === state.subagentCount
+      && sameRateLimitRetry(current.data.rateLimitRetry, state.rateLimitRetry)
+      && current.data.awaitingModelSince === state.awaitingModelSince
       && turn.status !== 'closed'
       && turn.steps.at(-1)?.status !== 'closed'
       && current.location === (context.start?.location ?? context.matches[0]?.location)) return current
@@ -297,14 +396,40 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       'turn-process',
       data.controlAnchorSeq + CHAT_SYNTHETIC_SEQ_OFFSETS.processControl,
       data,
+      { groupTree: 'turn' },
     )
   },
 }
 
 /**
- * Register the Turn-scoped process disclosure projection.
+ * Register the Turn-scoped process disclosure projection and its per-Step evidence record.
  * @param ctx - owning UI Conversation context.
  */
 export function registerTurnProcess(ctx: Context): void {
-  ctx.uiConversation.events.register(turnProcessDefinition)
+  const match = turnProcessDefinition.match.bind(turnProcessDefinition)
+  ctx.uiConversation.events.register({
+    ...turnProcessDefinition,
+    match: {
+      'turn/start': match,
+      'assistant/live-chunk': match,
+      'assistant/message': match,
+      'tool/call': match,
+      'tool/result': match,
+      'llm/retry': match,
+      'llm/retry-started': match,
+      'step/start': match,
+      'step/end': match,
+      'turn/end': match,
+    },
+  })
+  const evidence = processEvidenceDefinition.match.bind(processEvidenceDefinition)
+  ctx.uiConversation.events.register({
+    ...processEvidenceDefinition,
+    match: {
+      'assistant/message': evidence,
+      'tool/call': evidence,
+      'tool/result': evidence,
+      'llm/retry': evidence,
+    },
+  })
 }

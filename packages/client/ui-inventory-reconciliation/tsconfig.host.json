@@ -1,0 +1,19 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": ["src/index.ts", "src/command.ts", "src/config.ts", "src/types.ts"],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../core/session" },
+    { "path": "../../host/webserver" },
+    { "path": "../../interaction/commands" },
+    { "path": "../../session/session-projection-cache" },
+    { "path": "../../session/session-title" },
+    { "path": "../../util/brand" }
+  ]
+}

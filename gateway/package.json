@@ -1,8 +1,0 @@
-{
-  "name": "dsh-lan-gateway",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "description": "Deliberately outside the pnpm workspace: a deployment artifact, not a product package. Run from source with `node --import tsx/esm gateway/src/bin.ts`.",
-  "dependencies": {}
-}

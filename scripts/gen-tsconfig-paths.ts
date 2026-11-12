@@ -2,10 +2,9 @@
  * Expand the workspace path aliases that a wildcard would otherwise resolve by
  * probing every package group in turn.
  *
- * `tsconfig.base.json` is the resolution facade for the whole repository, and
- * two of its aliases used one key per *group* rather than per package:
- * `@deepseek-ai/dsh-*` listed 49 candidate globs and `@deepseek-ai/dsh-*\/invariant`
- * listed 45. TypeScript and tsx try those candidates in order, so a specifier
+ * `tsconfig.base.json` is the resolution facade for the whole repository. A
+ * `@deepseek-ai/dsh-*` wildcard would list one candidate glob per package
+ * group. TypeScript and tsx try those candidates in order, so a specifier
  * whose package sits late in the list pays for every earlier miss. Under tsx's
  * ESM hook each miss is an `ERR_MODULE_NOT_FOUND` that Node decorates with a
  * full CommonJS resolution walk, which dominated source-launch boot.
@@ -19,6 +18,7 @@
  * @module scripts/gen-tsconfig-paths
  */
 
+import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,8 +37,12 @@ interface PackageAlias {
   readonly specifier: string
   /** Repository-relative source directory, e.g. `./packages/session/session/src`. */
   readonly source: string
-  /** Whether the package carries `src/invariant.ts`, which earns a second alias. */
-  readonly hasInvariant: boolean
+  /**
+   * Whether a git-tracked `src/index.js` sits beside `src/index.ts`, so the alias
+   * must name `index.ts` explicitly. Ignored local emit under `src/` must not
+   * flip this — otherwise a dirty worktree rewrites the committed catalog.
+   */
+  readonly preferSourceIndex: boolean
 }
 
 /**
@@ -87,6 +91,49 @@ function workspacePackages(): WorkspacePackage[] {
 }
 
 /**
+ * Decide whether an alias must point at `src/index.ts` instead of the directory.
+ *
+ * Only a git-tracked sibling `index.js` counts. A gitignored local emit beside
+ * `index.ts` is ordinary developer residue and must not change the committed
+ * `tsconfig.base.json` catalog.
+ *
+ * @param packagePath - repository-relative package directory, e.g. `packages/core/session`.
+ * @param trackedIndexJs - repository-relative paths of tracked `src/index.js` files.
+ * @returns True when the package carries a tracked `src/index.js`.
+ */
+export function preferSourceIndexFor(
+  packagePath: string,
+  trackedIndexJs: ReadonlySet<string>,
+): boolean {
+  return trackedIndexJs.has(`${packagePath}/src/index.js`)
+}
+
+/**
+ * List every git-tracked `packages/<group>/<pkg>/src/index.js`.
+ *
+ * A missing or unusable git index yields an empty set so a dirty worktree of
+ * ignored emit cannot rewrite the catalog; the generator still walks the tree
+ * for packages that need aliases.
+ *
+ * @param root - repository root used as `git -C` cwd.
+ * @returns Repository-relative tracked paths.
+ */
+export function trackedSourceIndexJs(root: string = ROOT): Set<string> {
+  try {
+    const stdout = execFileSync(
+      'git',
+      ['-C', root, 'ls-files', '-z', '--', 'packages'],
+      { encoding: 'utf8', maxBuffer: 1 << 26 },
+    )
+    return new Set(
+      stdout.split('\0').filter(path => /\/src\/index\.js$/.test(path)),
+    )
+  } catch (_gitUnavailable) {
+    return new Set()
+  }
+}
+
+/**
  * Collect every package the removed wildcards could resolve.
  *
  * A wildcard substituted the specifier's suffix into `packages/<group>/<suffix>/src`,
@@ -99,8 +146,9 @@ function workspacePackages(): WorkspacePackage[] {
  * wildcards resolved by group order and an explicit map cannot express.
  */
 export function collectPackageAliases(): PackageAlias[] {
+  const trackedIndexJs = trackedSourceIndexJs()
   const bySpecifier = new Map<string, PackageAlias & { directory: string }>()
-  for (const { group, directory, packageDir, name } of workspacePackages()) {
+  for (const { group, directory, name } of workspacePackages()) {
     if (name !== `${PREFIX}${directory}`) continue
     const previous = bySpecifier.get(name)
     if (previous !== undefined) {
@@ -109,15 +157,16 @@ export function collectPackageAliases(): PackageAlias[] {
         + 'an explicit alias cannot express the group-order tiebreak the wildcard used.',
       )
     }
+    const packagePath = `packages/${group}/${directory}`
     bySpecifier.set(name, {
       specifier: name,
-      source: `./packages/${group}/${directory}/src`,
-      hasInvariant: existsSync(join(packageDir, 'src', 'invariant.ts')),
+      source: `./${packagePath}/src`,
+      preferSourceIndex: preferSourceIndexFor(packagePath, trackedIndexJs),
       directory: `${group}/${directory}`,
     })
   }
   return [...bySpecifier.values()]
-    .map(({ specifier, source, hasInvariant }) => ({ specifier, source, hasInvariant }))
+    .map(({ specifier, source, preferSourceIndex }) => ({ specifier, source, preferSourceIndex }))
     .sort((left, right) => left.specifier.localeCompare(right.specifier))
 }
 
@@ -180,11 +229,8 @@ export function renderAliases(aliases: readonly PackageAlias[], handWritten: Rea
   const lines: string[] = []
   for (const alias of aliases) {
     if (!handWritten.has(alias.specifier)) {
-      lines.push(`      ${JSON.stringify(alias.specifier)}: [${JSON.stringify(alias.source)}]`)
-    }
-    const invariant = `${alias.specifier}/invariant`
-    if (alias.hasInvariant && !handWritten.has(invariant)) {
-      lines.push(`      ${JSON.stringify(invariant)}: [${JSON.stringify(`${alias.source}/invariant.ts`)}]`)
+      const source = alias.preferSourceIndex ? `${alias.source}/index.ts` : alias.source
+      lines.push(`      ${JSON.stringify(alias.specifier)}: [${JSON.stringify(source)}]`)
     }
   }
   // The region closes `paths`, so the last member carries no trailing comma.

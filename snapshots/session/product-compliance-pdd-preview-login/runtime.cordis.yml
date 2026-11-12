@@ -1,0 +1,13 @@
+- id: compliance-vision-fixture
+  disabled: true
+- id: product-compliance
+  name: '@deepseek-ai/dsh-product-compliance'
+  config:
+    visionBaseUrl: https://product-compliance.snapshot.invalid/v1
+    visionModel: compliance-fixture
+    visionApiKeyEnv: COMPLIANCE_SNAPSHOT_VISION_KEY
+    pddPreviewTimeoutMs: 30000
+    browserProfileDir: !!js process.cwd() + '/.dsh/pdd-browser'
+- insert:
+    - id: pdd-preview-login-external-fixture
+      name: './fixture.mjs'

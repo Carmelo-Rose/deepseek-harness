@@ -15,7 +15,6 @@
     "vendor/**",
     "native/**",
     "**/*.js",
-    "**/*.mjs",
     "**/*.config.ts",
     "packages/client/tsdown.client.ts"
   ]

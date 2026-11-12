@@ -1,6 +1,31 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-22-composer-click-attach.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-22-composer-click-attach.md
-2026-08-22-composer-click-attach.md: 5b1e224dcd23dd019878c11a539fb18ce08ba8d8
-2026-08-22-composer-click-attach.zh.md: a2968faa39b75ee2bb89829370f489eb7ba3f764
+/agent-note-composer-click-attachment-for-images-and-plain-text-files:
+  en: d6b9e8a4fcb9ca78
+  zh: 940beddd554b3f87
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/problem:
+  en: a6f746d6525737d3
+  zh: 31ded2c3da57da14
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/decision:
+  en: 9de3cafb294044da
+  zh: cd56606651eb31fa
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/decision/content-model:
+  en: d4d3c379ffe0a942
+  zh: 22d3c7f1e0f2a6b4
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/decision/command-behavior:
+  en: afbc71c771cfb604
+  zh: 63932fe9679ef8ea
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/alternatives-considered:
+  en: fb8c016ad27aca92
+  zh: 7646ee1d93037dc2
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/consequences:
+  en: ab5c2ebde524fb07
+  zh: 3176abee8ad18370
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/verification:
+  en: 94a6476accc5814a
+  zh: 6a3bfbce830ec19d
+/agent-note-composer-click-attachment-for-images-and-plain-text-files/related-work:
+  en: 84d773f21e6de8d2
+  zh: 55e85b0447d43dac

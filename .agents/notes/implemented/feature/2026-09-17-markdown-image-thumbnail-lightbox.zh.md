@@ -12,7 +12,7 @@ Status: implemented
 
 `MarkdownText` 把所有允许的图片收成有界缩略图（长边上限 160px），点击后用同一源 URL 打开共享的 `ImageLightbox`。`MarkdownLabels.image` 承载打开提示/无障碍文案与 lightbox 字符串，由各 owner 的 locale seat 注入。嵌在 markdown 链接里的图片仍是普通 `<img>`，避免按钮套进锚点。
 
-远程白名单、本地路径词表与失败回退仍归 [远程 Web Markdown 图片](2026-07-30-web-remote-markdown-images.zh.md) 与 [会话正文本地媒体](2026-09-07-session-prose-local-media-display.zh.md)；本笔记只管缩略尺寸与预览。
+远程白名单、本地路径词表与失败回退仍归 [远程 Web Markdown 图片](../../archived/feature/2026-07-30-web-remote-markdown-images.md) 与 [会话正文本地媒体](../../archived/feature/2026-09-07-session-prose-local-media-display.md)；本笔记只管缩略尺寸与预览。
 
 ## 考虑过的替代方案
 

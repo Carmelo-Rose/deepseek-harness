@@ -119,14 +119,6 @@ export interface WorkspaceCreateRequest {
   readonly path: string
 }
 
-/** Names chosen by the first-use Client before default Workspace initialization. */
-export interface WorkspaceInitializeDefaultRequest {
-  /** Host rejects blank names, separators, colon, NUL, surrounding whitespace, and trailing dots; OS filename restrictions also apply. */
-  readonly directoryName: string
-  /** Initial display title, retained across language changes. */
-  readonly title: string
-}
-
 /** Created or previously registered Workspace. */
 export interface WorkspaceCreateValue {
   readonly workspace: WorkspaceView
@@ -193,6 +185,33 @@ export interface WorkspaceInsertSessionBeforeRequest {
   readonly beforeSessionId?: SessionId
 }
 
+/**
+ * Manual filing of a Session under a Workspace, DOM-insertBefore-like. The
+ * Session's stored header and real working directory do not change; only the
+ * Workspace grouping does.
+ */
+export interface WorkspaceMoveSessionRequest {
+  /** Workspace the Session is filed under. */
+  readonly workspaceId: WorkspaceId
+  readonly sessionId: SessionId
+  /** Anchor Session in the target Workspace to land before; omitted appends. */
+  readonly beforeSessionId?: SessionId
+}
+
+/** Every Workspace whose Session list changed: the target first, then each Workspace the Session left. */
+export interface WorkspaceMoveSessionValue {
+  readonly workspaces: readonly WorkspaceView[]
+}
+
+/**
+ * Manual filing of a Session under no Workspace. Like the move, only grouping
+ * changes; the reply is a {@link WorkspaceMoveSessionValue} listing each
+ * Workspace the Session left.
+ */
+export interface WorkspaceUngroupSessionRequest {
+  readonly sessionId: SessionId
+}
+
 /** Session requested for archival from Workspace grouping surfaces. */
 export interface WorkspaceArchiveSessionRequest {
   readonly sessionId: SessionId
@@ -239,8 +258,13 @@ export interface WorkspaceBaseline {
   readonly pinnedSessionIds: readonly SessionId[]
 }
 
-/** One ordered Workspace change after a generation's baseline. */
+/**
+ * One ordered Workspace change after a generation's baseline. `replace`
+ * carries the complete state that supersedes everything delivered before it
+ * in the generation; it is a change, not a new generation's opening frame.
+ */
 export type WorkspaceFollowIncrement =
+  | { readonly type: 'replace'; readonly value: WorkspaceBaseline }
   | { readonly type: 'upsert'; readonly workspace: WorkspaceView }
   | { readonly type: 'remove'; readonly workspaceId: WorkspaceId }
   | { readonly type: 'order'; readonly workspaceIds: readonly WorkspaceId[] }

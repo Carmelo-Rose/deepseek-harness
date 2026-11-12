@@ -72,12 +72,16 @@ export type ImageGenerationErrorSource = SlotFailureSource
  * instead of a ratio tag: they reject ratio tags like `3:4` / `9:16` and want a
  * `WIDTHxHEIGHT` string. `gpt-image-2-vip` has no `imageSize` field;
  * `gpt-image-2.5-flare` / `-sunburst` ignore it. The kernel drops `imageSize`
- * for all three. Verified against the live MONO_IMAGE vendor on 2026-09-09.
+ * for all of them. Verified against the live MONO_IMAGE vendor on 2026-09-09;
+ * `gpt-image-2.6-flare` / `-sunburst` follow the vendor doc's "Group B" rule
+ * (1K–4K pixel values, ratio strings rejected), added 2026-11-08.
  */
 const PIXEL_DIMENSION_MODELS: ReadonlySet<string> = new Set([
   'gpt-image-2-vip',
   'gpt-image-2.5-flare',
   'gpt-image-2.5-sunburst',
+  'gpt-image-2.6-flare',
+  'gpt-image-2.6-sunburst',
 ])
 
 /**
@@ -98,12 +102,6 @@ export const MAX_REFERENCE_IMAGES = 6
 
 /** Maximum prompt length in UTF-16 code units. */
 export const MAX_PROMPT_LENGTH = 8000
-
-/**
- * Polling budget for one vendor attempt, in milliseconds. Fixed by the
- * upstream MONO_IMAGE contract, not deployment-tunable.
- */
-const POLL_BUDGET_MS = 120_000
 
 /** Persist retries per slot; persistence failures never re-bill the vendor. */
 const PERSIST_ATTEMPTS = 3
@@ -135,6 +133,8 @@ export const DEFAULT_MODEL = 'gpt-image-2.5'
 const DEFAULT_TIMEOUT_MS = 180_000
 /** Default poll interval in milliseconds. */
 const DEFAULT_POLL_INTERVAL_MS = 3_000
+/** Default maximum interval after transient result-poll failures. */
+const DEFAULT_POLL_BACKOFF_MAX_MS = 30_000
 /** Default vendor attempts per slot. */
 const DEFAULT_MAX_ATTEMPTS = 3
 
@@ -169,6 +169,8 @@ export interface Config {
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
   pollIntervalMs?: number
+  /** Maximum interval after transient poll failures in milliseconds. Defaults to 30000; never shorter than pollIntervalMs. */
+  pollBackoffMaxMs?: number
   /** Vendor attempts per slot. Defaults to 3. */
   maxAttempts?: number
 }
@@ -184,6 +186,7 @@ export const Config: Schema<Config> = z.object({
   replyType: z.union([...REPLY_TYPES]).default(DEFAULT_REPLY_TYPE).description('Vendor replyType: json (synchronous, default) or async (task id + polling).'),
   timeoutMs: z.number().default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds.'),
   pollIntervalMs: z.number().default(DEFAULT_POLL_INTERVAL_MS).description('Interval between vendor result polls in milliseconds.'),
+  pollBackoffMaxMs: z.number().min(1).default(DEFAULT_POLL_BACKOFF_MAX_MS).description('Maximum interval after transient result-poll failures, never shorter than pollIntervalMs.'),
   maxAttempts: z.number().step(1).min(1).max(10).default(DEFAULT_MAX_ATTEMPTS).description('Vendor attempts per slot.'),
 })
 
@@ -198,6 +201,7 @@ export interface ResolvedConfig {
   readonly replyType: ReplyType
   readonly timeoutMs: number
   readonly pollIntervalMs: number
+  readonly pollBackoffMaxMs: number
   readonly maxAttempts: number
 }
 
@@ -225,9 +229,13 @@ export interface ImageGenerationRequest {
   readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[]
   /** Vendor model override; defaults to the service config's `model`. */
   readonly model?: string
+  /** Vendor reply mode for this request; omitted uses the service configuration. */
+  readonly replyType?: ReplyType
+  /** Maximum submissions per slot; omitted uses the service configuration. Accepted tasks are never re-submitted. */
+  readonly maxAttempts?: number
   /**
-   * High-definition output size. A standard-quality request omits it, which is
-   * what selects the vendor's default resolution. `gpt-image-2-vip` has no
+   * High-definition output size. Omission selects the vendor default except
+   * for Nano Banana 2.1, which defaults to 2K. `gpt-image-2-vip` has no
    * `imageSize` field, so the kernel converts this plus `aspectRatio` into that
    * model's required `WIDTHxHEIGHT` string; every other HD model receives
    * `imageSize` in the body directly.
@@ -262,6 +270,20 @@ export interface ImageGenerationSlot {
   errorSource?: ImageGenerationErrorSource
   /** The vendor's own raw rejection text, present only when its response body carried one. */
   errorDetail?: string
+  /**
+   * The vendor's raw failure response body as JSON, truncated to 2000 UTF-16 code units;
+   * present only when the vendor answered with a JSON body.
+   */
+  errorRaw?: string
+  /** Machine-readable failure identity; an unknown submission must not be automatically re-submitted. */
+  errorCode?: ImageGenerationErrorCode
+  /**
+   * Vendor async task id of the attempt in flight, present from the moment the
+   * vendor accepted it until the image is committed. Failed slots retain it. A consumer that
+   * checkpoints it can hand it to {@link ImageGenerationService.resume} after a
+   * process restart instead of re-billing a fresh generate.
+   */
+  taskId?: string
 }
 
 /** Immutable progress view of one whole run. */
@@ -277,7 +299,7 @@ export interface ImageGenerationSnapshot {
   /** Model actually sent to the vendor. */
   readonly model: string
   /**
-   * High-definition output size the request carried, echoed for the UI and
+   * Effective high-definition output size, echoed for the UI and
    * history. The vendor body may encode it differently: `gpt-image-2-vip`
    * sends pixel dimensions in `aspectRatio` and no `imageSize`.
    */
@@ -294,6 +316,45 @@ export interface ImageGenerationRunOptions {
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
   readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void
+  /**
+   * Absolute epoch-millisecond deadline for generation and resume polling.
+   * After expiry, resume makes one result query and bounds any image download
+   * by a fresh configured timeout. Omission uses the run budget.
+   */
+  readonly deadline?: number
+  /**
+   * Awaited after acceptance and before polling or downloading. A rejection
+   * retains taskId and stops this slot without another submission.
+   */
+  readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>
+}
+
+/** Facts a durable consumer must commit before collecting an accepted task. */
+export interface ImageGenerationTaskCheckpoint {
+  /** Zero-based variant slot. */
+  readonly slotIndex: number
+  /** Vendor-assigned task identifier. */
+  readonly taskId: string
+  /** Model used for this task. */
+  readonly model: string
+  /**
+   * Original epoch-millisecond collection deadline. After expiry, resume
+   * makes one result query and bounds any image download by a fresh configured
+   * timeout.
+   */
+  readonly deadline: number
+}
+
+/** Failure identities callers use to choose collection, manual retry, or termination. */
+export type ImageGenerationErrorCode = 'submission-outcome-unknown' | 'task-checkpoint-failed'
+  | 'vendor-rejected' | 'vendor-task-failed' | 'query-auth-failed' | 'deadline-exceeded' | 'persistence-failed'
+
+/** One vendor task a previous process submitted and never collected. */
+export interface ImageGenerationResumeRequest {
+  /** Vendor async task id the earlier attempt checkpointed. */
+  readonly taskId: string
+  /** Model that task was submitted with, echoed on the snapshot. */
+  readonly model: string
 }
 
 /** Handle over one started run. */
@@ -314,6 +375,17 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     imageGeneration: ImageGenerationService
   }
+  interface Events {
+    /**
+     * Admit a new generation before reference-image loading or vendor submission.
+     * A rejected admission sends no generation request; resume is unaffected.
+     * @mode waterfall
+     * @param model - resolved vendor model name.
+     * @param baseUrl - configured vendor base URL.
+     * @param next - delegates admission to remaining listeners.
+     */
+    'image-generation/admit': (model: string, baseUrl: string, next: () => Promise<void>) => Promise<void>
+  }
 }
 
 /** A slot whose fields the run mutates before freezing each snapshot copy. */
@@ -327,6 +399,8 @@ interface SlotRun {
   /** Vendor `images` body value for each slot, indexed like the run's variants. */
   readonly slotImages: readonly (readonly string[])[]
   readonly model: string
+  readonly replyType: ReplyType
+  readonly maxAttempts: number
   /** Vendor `imageSize` body value; `undefined` when the size is encoded in `aspectRatio` or the run is standard. */
   readonly imageSize: ImageSize | undefined
   /** Vendor `quality` body value; `undefined` sends no `quality` field. */
@@ -337,9 +411,14 @@ interface SlotRun {
   readonly baseUrl: string
   readonly deadline: number
   readonly signal: AbortSignal | undefined
+  readonly transportSignal: AbortSignal
   readonly cancelRequested: () => boolean
   readonly notify: () => void
+  readonly onTaskAccepted: ImageGenerationRunOptions['onTaskAccepted']
 }
+
+/** The vendor endpoint and budget facts result polling needs. */
+type PollRun = Pick<SlotRun, 'apiKey' | 'baseUrl' | 'deadline' | 'signal' | 'transportSignal'>
 
 /**
  * Vendor `aspectRatio` and `imageSize` body fields for one model. Most models
@@ -385,10 +464,32 @@ function callerAbortError(signal: AbortSignal): Error {
  */
 class VendorFailure extends Error {
   readonly detail?: string
-  constructor(message: string, detail?: string) {
+  readonly raw?: string
+  constructor(message: string, detail?: string, readonly code: ImageGenerationErrorCode = 'vendor-rejected', raw?: string) {
     super(message)
     this.name = 'VendorFailure'
     if (detail !== undefined) this.detail = detail
+    if (raw !== undefined) this.raw = raw
+  }
+}
+
+/** A durable acceptance checkpoint failed; the accepted task remains collectible. */
+class TaskCheckpointFailure extends Error {
+  constructor(cause: unknown) {
+    super('图片任务已接单，但任务记录保存失败；请恢复已有任务', { cause })
+  }
+}
+
+/** Bound every vendor request and response body to the run's original deadline. */
+function deadlineSignal(deadline: number, caller: AbortSignal | undefined): { signal: AbortSignal; dispose: () => void } {
+  const controller = new AbortController()
+  const expire = (): void => { controller.abort(new VendorFailure('图片生成任务超时', undefined, 'deadline-exceeded')) }
+  const remaining = deadline - Date.now()
+  const timer = remaining > 0 ? setTimeout(expire, remaining) : undefined
+  if (remaining <= 0) expire()
+  return {
+    signal: caller === undefined ? controller.signal : AbortSignal.any([caller, controller.signal]),
+    dispose: (): void => { if (timer !== undefined) clearTimeout(timer) },
   }
 }
 
@@ -397,6 +498,8 @@ interface ClassifiedFailure {
   readonly message: string
   readonly source: ImageGenerationErrorSource
   readonly detail?: string
+  readonly raw?: string
+  readonly code?: ImageGenerationErrorCode
 }
 
 /**
@@ -409,8 +512,13 @@ interface ClassifiedFailure {
  */
 function classifyFailure(error: unknown): ClassifiedFailure {
   if (error instanceof VendorFailure) {
-    return { message: error.message, source: 'vendor', ...error.detail === undefined ? {} : { detail: error.detail } }
+    return {
+      message: error.message, source: 'vendor', code: error.code,
+      ...error.detail === undefined ? {} : { detail: error.detail },
+      ...error.raw === undefined ? {} : { raw: error.raw },
+    }
   }
+  if (error instanceof TaskCheckpointFailure) return { message: error.message, source: 'local', code: 'task-checkpoint-failed' }
   return { message: error instanceof Error ? error.message : String(error), source: 'local' }
 }
 
@@ -494,12 +602,26 @@ function extractImageUrl(data: Record<string, unknown>): string | undefined {
 
 /** Extract the async task id from one vendor generate response. */
 function extractTaskId(data: Record<string, unknown>): string | undefined {
-  return stringAt(data, 'id') ?? stringAt(data, 'task_id') ?? nestedString(data, 'data', 'id')
+  const value = stringAt(data, 'id') ?? stringAt(data, 'task_id') ?? nestedString(data, 'data', 'id')
+  return value === undefined || value.trim().length === 0 ? undefined : value
 }
 
 /** Extract the vendor's own rejection text from an error response body, across its documented field spellings. */
 function extractVendorErrorMessage(data: Record<string, unknown>): string | undefined {
   return stringAt(data, 'error') ?? stringAt(data, 'message') ?? nestedString(data, 'error', 'message')
+}
+
+/** Longest raw vendor failure body kept on a slot, in UTF-16 code units. */
+const RAW_FAILURE_LIMIT = 2000
+
+/**
+ * Keep one vendor failure response body verbatim for diagnosis, bounded in size.
+ * @param data - parsed JSON object the vendor answered with.
+ * @returns its JSON text, cut at 2000 UTF-16 code units with a trailing `…` when longer.
+ */
+function rawVendorBody(data: Record<string, unknown>): string {
+  const text = JSON.stringify(data)
+  return text.length <= RAW_FAILURE_LIMIT ? text : `${text.slice(0, RAW_FAILURE_LIMIT)}…`
 }
 
 /** Substrings that mark a vendor rejection as a content-safety block, matched case-insensitively. */
@@ -574,6 +696,13 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
   if (request.model !== undefined && (typeof request.model !== 'string' || request.model.length === 0)) {
     throw new Error('image-generation: model must be a non-empty string when provided')
   }
+  if (request.replyType !== undefined && !(REPLY_TYPES as readonly string[]).includes(request.replyType)) {
+    throw new Error('image-generation: replyType must be json or async')
+  }
+  if (request.maxAttempts !== undefined
+    && (!Number.isInteger(request.maxAttempts) || request.maxAttempts < 1 || request.maxAttempts > 10)) {
+    throw new Error('image-generation: maxAttempts must be an integer from 1 to 10')
+  }
   if (request.imageSize !== undefined && !(IMAGE_SIZES as readonly string[]).includes(request.imageSize)) {
     throw new Error(`image-generation: imageSize must be one of ${IMAGE_SIZES.join(' / ')}`)
   }
@@ -601,6 +730,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     replyType: config.replyType ?? DEFAULT_REPLY_TYPE,
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     pollIntervalMs: config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+    pollBackoffMaxMs: Math.max(config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS, config.pollBackoffMaxMs ?? DEFAULT_POLL_BACKOFF_MAX_MS),
     maxAttempts: config.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
   }
 }
@@ -631,8 +761,9 @@ export class ImageGenerationService extends Service {
   /**
    * Start one generation run.
    * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
-   * @param options - hard cancellation and progress observation.
+   * @param options - hard cancellation, progress, original deadline, and an awaited durable acceptance checkpoint.
    * @returns a handle: await `result` for the terminal snapshot, call `cancel()` for soft stop.
+   * @throws the result rejects when an admission listener refuses the resolved vendor route, before any vendor submission.
    */
   generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun {
     let cancelRequested = false
@@ -642,6 +773,77 @@ export class ImageGenerationService extends Service {
       cancel: (): void => {
         cancelRequested = true
       },
+    }
+  }
+
+  /**
+   * Collect one vendor task an earlier process submitted but never collected:
+   * poll its result and commit the image, without ever submitting a new
+   * generate. The run has one slot; a task the vendor no longer answers ends
+   * failed when its collection budget runs out. An expired original deadline
+   * permits one bounded result query; a pending task retains its id and fails.
+   * @param request - the checkpointed task id and the model it ran with.
+   * @param options - hard cancellation, progress and the original deadline.
+   *   An expired deadline permits one result query and an image download under
+   *   a fresh configured timeout; no polling follows. Omit deadline to use the
+   *   configured collection budget.
+   * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
+   */
+  resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun {
+    return {
+      result: this.runResume(request, options),
+      cancel: (): void => {},
+    }
+  }
+
+  /** Poll one checkpointed task to a terminal single-slot snapshot. */
+  private async runResume(
+    request: ImageGenerationResumeRequest,
+    options: ImageGenerationRunOptions,
+  ): Promise<ImageGenerationSnapshot> {
+    options.signal?.throwIfAborted()
+    const apiKey = this.resolveApiKey()
+    const baseUrl = this.requireBaseUrl()
+    const expired = options.deadline !== undefined && options.deadline <= Date.now()
+    // A completed accepted task stays collectible after expiry, but polling does not continue.
+    const deadline = expired ? Date.now() + this.resolved.timeoutMs : options.deadline ?? Date.now() + this.resolved.timeoutMs
+    const budget = deadlineSignal(deadline, options.signal)
+    const run: PollRun = {
+      apiKey,
+      baseUrl,
+      deadline,
+      signal: options.signal,
+      transportSignal: budget.signal,
+    }
+    const slot: MutableSlot = { index: 0, status: 'generating', attempt: 1, taskId: request.taskId }
+    const snapshot = (): ImageGenerationSnapshot => {
+      const copy: ImageGenerationSlot = { ...slot }
+      return Object.freeze({
+        slots: Object.freeze([copy]),
+        succeeded: copy.status === 'succeeded' ? 1 : 0,
+        failed: copy.status === 'failed' ? 1 : 0,
+        stopped: false,
+        model: request.model,
+      })
+    }
+    const notify = (): void => {
+      options.onUpdate?.(snapshot())
+    }
+    try {
+      notify()
+      let providerUrl: string
+      try {
+        providerUrl = await this.pollResult(request.taskId, run, expired)
+      } catch (error: unknown) {
+        if (run.signal?.aborted) throw error
+        this.recordSlotFailure(slot, classifyFailure(error))
+        notify()
+        return snapshot()
+      }
+      await this.persistSlot(slot, providerUrl, run, notify)
+      return snapshot()
+    } finally {
+      budget.dispose()
     }
   }
 
@@ -655,10 +857,12 @@ export class ImageGenerationService extends Service {
     const baseUrl = this.requireBaseUrl()
     const apiKey = this.resolveApiKey()
     const model = request.model ?? this.resolved.model
-    const imageSize = request.imageSize
+    await this.ctx.waterfall('image-generation/admit', model, baseUrl, async () => {})
+    const imageSize = request.imageSize ?? (model === 'nano-banana-2.1' ? '2K' : undefined)
     const quality = request.quality
     const background = request.background
     const sizing = vendorSizing(model, request.aspectRatio, imageSize)
+    const deadline = options.deadline ?? Date.now() + this.resolved.timeoutMs
     const slotImages = await this.resolveSlotImages(request, options.signal)
     const slots: MutableSlot[] = Array.from({ length: request.variants }, (_, index): MutableSlot => ({
       index,
@@ -681,24 +885,33 @@ export class ImageGenerationService extends Service {
     const notify = (): void => {
       options.onUpdate?.(snapshot())
     }
+    const budget = deadlineSignal(deadline, options.signal)
     const run: SlotRun = {
       prompt: request.prompt,
       aspectRatio: sizing.aspectRatio,
       slotImages,
       model,
+      replyType: request.replyType ?? this.resolved.replyType,
+      maxAttempts: request.maxAttempts ?? this.resolved.maxAttempts,
       imageSize: sizing.imageSize,
       quality,
       background,
       apiKey,
       baseUrl,
-      deadline: Date.now() + this.resolved.timeoutMs,
+      deadline,
       signal: options.signal,
+      transportSignal: budget.signal,
       cancelRequested,
       notify,
+      onTaskAccepted: options.onTaskAccepted,
     }
-    notify()
-    await Promise.all(slots.map(async slot => this.runSlot(slot, run)))
-    return snapshot()
+    try {
+      notify()
+      await Promise.all(slots.map(async slot => this.runSlot(slot, run)))
+      return snapshot()
+    } finally {
+      budget.dispose()
+    }
   }
 
   /** Clear a slot's prior failure fields before a fresh attempt. */
@@ -706,6 +919,8 @@ export class ImageGenerationService extends Service {
     delete slot.error
     delete slot.errorSource
     delete slot.errorDetail
+    delete slot.errorRaw
+    delete slot.errorCode
   }
 
   /** Record a terminal failure on a slot from one classified failure. */
@@ -713,15 +928,19 @@ export class ImageGenerationService extends Service {
     slot.status = 'failed'
     slot.error = failure.message
     slot.errorSource = failure.source
+    if (failure.code !== undefined) slot.errorCode = failure.code
+    else delete slot.errorCode
     if (failure.detail !== undefined) slot.errorDetail = failure.detail
     else delete slot.errorDetail
+    if (failure.raw !== undefined) slot.errorRaw = failure.raw
+    else delete slot.errorRaw
   }
 
   /** Drive one slot through vendor attempts and persistence to a terminal state. */
   private async runSlot(slot: MutableSlot, run: SlotRun): Promise<void> {
     let lastFailure: ClassifiedFailure = { message: '图片生成失败', source: 'local' }
     let providerUrl: string | undefined
-    for (let attempt = 1; attempt <= this.resolved.maxAttempts; attempt += 1) {
+    for (let attempt = 1; attempt <= run.maxAttempts; attempt += 1) {
       if (run.signal?.aborted) throw callerAbortError(run.signal)
       if (run.cancelRequested()) {
         this.recordSlotFailure(slot, { message: '已停止，未再重试', source: 'local' })
@@ -729,20 +948,30 @@ export class ImageGenerationService extends Service {
         return
       }
       if (Date.now() >= run.deadline) {
-        this.recordSlotFailure(slot, { message: '图片生成任务超时', source: 'vendor' })
+        this.recordSlotFailure(slot, { message: '图片生成任务超时', source: 'vendor', code: 'deadline-exceeded' })
         run.notify()
         return
       }
       slot.status = attempt === 1 ? 'generating' : 'retrying'
       slot.attempt = attempt
+      delete slot.taskId
       this.clearSlotFailure(slot)
       run.notify()
       try {
-        providerUrl = await this.runSingleGeneration(run, slot.index)
+        providerUrl = await this.runSingleGeneration(run, slot.index, async (taskId) => {
+          slot.taskId = taskId
+          run.notify()
+          try {
+            await run.onTaskAccepted?.({ slotIndex: slot.index, taskId, model: run.model, deadline: run.deadline })
+          } catch (error: unknown) {
+            throw new TaskCheckpointFailure(error)
+          }
+        })
         break
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
         lastFailure = classifyFailure(error)
+        if (!this.canResubmit(slot, lastFailure)) break
       }
     }
     if (providerUrl === undefined) {
@@ -750,28 +979,58 @@ export class ImageGenerationService extends Service {
       run.notify()
       return
     }
-    // The vendor call may already be billable: persist failures retry without
-    // ever submitting another image. A persist failure is always this
-    // service's own downstream I/O, never the vendor's.
+    await this.persistSlot(slot, providerUrl, run, run.notify)
+  }
+
+  /** Accepted or uncertain submissions must be collected or reported, never submitted again. */
+  private canResubmit(slot: MutableSlot, failure: ClassifiedFailure): boolean {
+    return slot.taskId === undefined && failure.code !== 'submission-outcome-unknown' && failure.code !== 'deadline-exceeded'
+  }
+
+  /**
+   * Commit one vendor result onto its slot. The vendor call may already be
+   * billable: persist failures retry without ever submitting another image. A
+   * persist failure is always this service's own downstream I/O, never the
+   * vendor's.
+   */
+  private async persistSlot(
+    slot: MutableSlot,
+    providerUrl: string,
+    run: PollRun,
+    notify: () => void,
+  ): Promise<void> {
     let lastPersistMessage = ''
     for (let persistAttempt = 1; persistAttempt <= PERSIST_ATTEMPTS; persistAttempt += 1) {
       try {
-        slot.image = await this.persistImage(providerUrl, run.signal)
+        slot.image = await this.persistImage(providerUrl, run.transportSignal)
         slot.status = 'succeeded'
+        delete slot.taskId
         this.clearSlotFailure(slot)
-        run.notify()
+        notify()
         return
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
+        if (run.transportSignal.aborted) {
+          this.recordSlotFailure(slot, classifyFailure(run.transportSignal.reason))
+          notify()
+          return
+        }
         lastPersistMessage = error instanceof Error ? error.message : String(error)
       }
     }
-    this.recordSlotFailure(slot, { message: `生成成功，但保存失败：${lastPersistMessage}`, source: 'local' })
-    run.notify()
+    this.recordSlotFailure(slot, { message: `生成成功，但保存失败：${lastPersistMessage}`, source: 'local', code: 'persistence-failed' })
+    notify()
   }
 
-  /** One vendor attempt: submit, extract a direct URL or poll the async result. */
-  private async runSingleGeneration(run: SlotRun, slotIndex: number): Promise<string> {
+  /**
+   * One vendor attempt: submit, extract a direct URL or poll the async result.
+   * @param onTask - told the async task id the moment the vendor accepts one, before polling starts.
+   */
+  private async runSingleGeneration(
+    run: SlotRun,
+    slotIndex: number,
+    onTask: (taskId: string) => Promise<void>,
+  ): Promise<string> {
     const generateUrl = endpointUrl(run.baseUrl, this.resolved.generatePath)
     let response: Response
     try {
@@ -790,61 +1049,122 @@ export class ImageGenerationService extends Service {
           ...run.imageSize === undefined ? {} : { imageSize: run.imageSize },
           ...run.quality === undefined ? {} : { quality: run.quality },
           ...run.background === undefined ? {} : { background: run.background },
-          replyType: this.resolved.replyType,
+          replyType: run.replyType,
         }),
-        ...run.signal === undefined ? {} : { signal: run.signal },
+        signal: run.transportSignal,
       })
     } catch (error: unknown) {
+      if (run.signal?.aborted) throw error
+      if (run.replyType === 'async') {
+        throw new VendorFailure('图片请求接单结果未知；请检查已有任务后手动重试', undefined, 'submission-outcome-unknown')
+      }
+      if (run.transportSignal.aborted) throw run.transportSignal.reason
       if (isAbortError(error)) throw error
       throw new VendorFailure(`图片生成请求失败：${String(error)}`)
     }
-    const data = await this.readJson(response)
+    let data: Record<string, unknown> | null
+    try {
+      data = await this.readJson(response)
+    } catch (error: unknown) {
+      if (run.signal?.aborted) throw error
+      if (run.replyType === 'async') throw new VendorFailure('图片请求接单结果未知；供应商响应未能读取', undefined, 'submission-outcome-unknown')
+      throw error
+    }
+    if (response.ok && data === null && run.replyType === 'async') {
+      throw new VendorFailure('图片请求接单结果未知；供应商未返回有效任务记录', undefined, 'submission-outcome-unknown')
+    }
+    if (run.replyType === 'async' && (response.status >= 500 || response.status === 408)) {
+      throw new VendorFailure('图片请求接单结果未知；供应商或代理未能确认接单', undefined, 'submission-outcome-unknown')
+    }
     if (!response.ok || data === null) {
       const vendorMessage = data === null ? undefined : extractVendorErrorMessage(data)
-      throw new VendorFailure(vendorFailureMessage(response.status, vendorMessage), vendorMessage)
+      throw new VendorFailure(vendorFailureMessage(response.status, vendorMessage), vendorMessage, 'vendor-rejected',
+        data === null ? undefined : rawVendorBody(data))
     }
+    const taskId = extractTaskId(data)
+    if (taskId !== undefined) await onTask(taskId)
     const imageUrl = extractImageUrl(data)
     if (imageUrl !== undefined) return imageUrl
-    const taskId = extractTaskId(data)
-    if (taskId === undefined) throw new Error('图片生成服务没有返回图片或任务 ID')
+    if (taskId === undefined) {
+      if (run.replyType === 'async') throw new VendorFailure('图片请求接单结果未知；供应商未返回图片或任务 ID', undefined, 'submission-outcome-unknown')
+      throw new Error('图片生成服务没有返回图片或任务 ID')
+    }
     return await this.pollResult(taskId, run)
   }
 
-  /** Poll the vendor result endpoint until a URL appears or the budget ends. */
-  private async pollResult(taskId: string, run: SlotRun): Promise<string> {
+  /** Poll until a URL appears or the budget ends; expired resumes make one final query. */
+  private async pollResult(taskId: string, run: PollRun, once = false): Promise<string> {
     const resultEndpoint = endpointUrl(run.baseUrl, this.resolved.resultPath)
-    const pollDeadline = Math.min(Date.now() + POLL_BUDGET_MS, run.deadline)
+    const pollDeadline = run.deadline
+    let failures = 0
+    let queryAuthStatus: number | undefined
     while (Date.now() < pollDeadline) {
-      await wait(this.resolved.pollIntervalMs, run.signal)
+      const interval = Math.min(this.resolved.pollBackoffMaxMs, this.resolved.pollIntervalMs * 2 ** failures)
+      if (!once) {
+        try {
+          await wait(Math.min(interval, pollDeadline - Date.now()), run.transportSignal)
+        } catch (error: unknown) {
+          if (run.signal?.aborted) throw error
+          if (run.transportSignal.aborted && Date.now() >= pollDeadline) break
+          throw error
+        }
+      }
       if (Date.now() >= pollDeadline) break
       const pollUrl = new URL(resultEndpoint)
       pollUrl.searchParams.set('id', taskId)
       let response: Response
       try {
         response = await fetch(pollUrl, {
-          headers: { authorization: `Bearer ${run.apiKey}` },
+          headers: { authorization: `Bearer ${this.resolveApiKey()}` },
           redirect: 'error',
-          ...run.signal === undefined ? {} : { signal: run.signal },
+          signal: run.transportSignal,
         })
       } catch (error: unknown) {
         // A transient poll failure never re-submits generate; keep polling.
+        if (run.transportSignal.aborted) throw run.transportSignal.reason
         if (isAbortError(error)) throw error
+        if (once) break
+        failures += 1
         continue
       }
       const result = await this.readJson(response)
-      if (!response.ok || result === null) continue
+      if (response.status === 401 || response.status === 403) {
+        queryAuthStatus = response.status
+        if (once) break
+        failures += 1
+        continue
+      }
+      if (response.ok && result?.status === 'failed') {
+        const detail = extractVendorErrorMessage(result)
+        throw new VendorFailure(detail ?? '图片生成任务失败', detail, 'vendor-task-failed', rawVendorBody(result))
+      }
+      if (!response.ok || result === null) {
+        if (once) break
+        failures += 1
+        continue
+      }
+      failures = 0
+      queryAuthStatus = undefined
       const url = extractImageUrl(result)
       if (url !== undefined) return url
+      if (once) break
     }
-    throw new VendorFailure('图片生成任务超时')
+    if (queryAuthStatus !== undefined) {
+      throw new VendorFailure(`云端任务查询鉴权失败（HTTP ${String(queryAuthStatus)}），已到原收取时限；接单任务未确认失败，请修复凭据后核查原任务，勿重复提交`, undefined, 'query-auth-failed')
+    }
+    const message = once
+      ? '原收取时限已过；最后一次查询未返回图片，接单任务仍可能执行，请核查原任务，勿重复提交'
+      : '云端任务已到原收取时限，结果尚未收取；接单任务仍可能执行，请核查原任务，勿重复提交'
+    throw new VendorFailure(message, undefined, 'deadline-exceeded')
   }
 
   /** Decode one JSON body; non-JSON and aborts map to `null` and rethrow respectively. */
   private async readJson(response: Response): Promise<Record<string, unknown> | null> {
     try {
-      return await response.json() as Record<string, unknown>
+      const data: unknown = await response.json()
+      return typeof data === 'object' && data !== null && !Array.isArray(data) ? data as Record<string, unknown> : null
     } catch (error: unknown) {
-      if (isAbortError(error)) throw error
+      if (isAbortError(error) || error instanceof VendorFailure) throw error
       return null
     }
   }

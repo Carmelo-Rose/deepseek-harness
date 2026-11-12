@@ -253,7 +253,7 @@ export class ProductFolderGate {
 
   /**
    * Run one folder job: wait for an earlier same-key job, then a global slot.
-   * @param folderKey - `relativePath` of the product folder.
+   * @param folderKey - canonical output folder of the product (one key per published directory).
    * @param work - the whole product-set body.
    * @param signal - cancellation.
    * @returns the completed product-set result after exclusive folder execution.

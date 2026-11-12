@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-05-release-skill-keeps-deployed-artifact-names-verbatim.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-11-05-release-skill-keeps-deployed-artifact-names-verbatim.md
+/agent-note-the-release-skill-keeps-deployed-artifact-names-verbatim:
+  en: c7c32fa74997ba95
+  zh: 23a94ab48e35abbc
+/agent-note-the-release-skill-keeps-deployed-artifact-names-verbatim/problem:
+  en: 6e0f59ba6dfa6852
+  zh: f2be35c8f9ee1c71
+/agent-note-the-release-skill-keeps-deployed-artifact-names-verbatim/decision:
+  en: 9d6cda7f1de935b9
+  zh: 3e545d2b4af059ad
+/agent-note-the-release-skill-keeps-deployed-artifact-names-verbatim/verification:
+  en: 63ee44e0b39116b0
+  zh: 08f5c90742f9e979
+/agent-note-the-release-skill-keeps-deployed-artifact-names-verbatim/alternatives-considered:
+  en: ac4a8e2a4798116d
+  zh: 950affc53857d5ea
+/agent-note-the-release-skill-keeps-deployed-artifact-names-verbatim/consequences:
+  en: 603945882aaf9d59
+  zh: c79985322482c2ee

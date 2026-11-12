@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-31-product-pipeline-whitefield-rgbmax-and-9997-gold.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-31-product-pipeline-whitefield-rgbmax-and-9997-gold.md
-2026-08-31-product-pipeline-whitefield-rgbmax-and-9997-gold.md: 877b28a22a9ec59e50d62e8a0d06cb79410b2564
-2026-08-31-product-pipeline-whitefield-rgbmax-and-9997-gold.zh.md: b978c8960b08058550efb636c56efe3d6166d584
+/agent-note-whitefield-rgbmax-ceiling-and-329a9997-slot3-gold-standard:
+  en: 6a3b31f93d618e2a
+  zh: d9046d60ea124878
+/agent-note-whitefield-rgbmax-ceiling-and-329a9997-slot3-gold-standard/problem:
+  en: 7be373060452b0e4
+  zh: 2f8ca9a4ac06e64d
+/agent-note-whitefield-rgbmax-ceiling-and-329a9997-slot3-gold-standard/decision:
+  en: 3283682939b4e7e7
+  zh: 2228bb39d7bd0786
+/agent-note-whitefield-rgbmax-ceiling-and-329a9997-slot3-gold-standard/surfaces:
+  en: 6f90c214be1fdac6
+  zh: 254ee445dffc93bd
+/agent-note-whitefield-rgbmax-ceiling-and-329a9997-slot3-gold-standard/alternatives-considered:
+  en: cae61113b336f708
+  zh: c6c5217848191834
+/agent-note-whitefield-rgbmax-ceiling-and-329a9997-slot3-gold-standard/consequences:
+  en: 478d389e5d2ae469
+  zh: 409611786a5f8a39

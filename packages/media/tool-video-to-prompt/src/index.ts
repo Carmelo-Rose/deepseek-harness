@@ -16,10 +16,10 @@ import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-media-upload'
 import type {} from '@deepseek-ai/dsh-video-resolve'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { requestReversePrompt, resolveReversePromptApiKey } from '@deepseek-ai/dsh-prompt-reverse'
-import { instruction } from './prompt.ts'
+import { BASE64_OVERHEAD_RATIO, VideoPromptAnalysisService } from './analysis-service.ts'
 import { parseVideoPrompt, type VideoPromptMeta } from './parse.ts'
 
+export { BASE64_OVERHEAD_RATIO, VideoPromptAnalysisService } from './analysis-service.ts'
 export { VIDEO_OMNI_PROMPT, instruction } from './prompt.ts'
 export {
   MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, parseVideoPrompt,
@@ -55,13 +55,6 @@ export const UPLOAD_URL_GRACE_SECONDS = 300
  */
 export const DEFAULT_MAX_INLINE_BASE64_BYTES = 10_000_000
 
-/**
- * Base64 inflates payload bytes by 4/3 plus padding and the `data:` preamble.
- * The ratio is a property of the encoding, not of a deployment, so it stays a
- * module constant while the gateway ceiling it is compared against is Config.
- */
-export const BASE64_OVERHEAD_RATIO = 1.37
-
 /** Container extension to media type for a locally read video. */
 const EXTENSION_MIME: Record<string, string> = {
   mp4: 'video/mp4',
@@ -73,6 +66,8 @@ const EXTENSION_MIME: Record<string, string> = {
 
 /** Plugin config for the `video_to_prompt` tool. */
 export interface Config {
+  /** Prompt feature that exposes this tool only to its requesting Agent turn. Omission registers normally. */
+  toolFeature?: string
   /** OpenAI-compatible omni endpoint base URL; `/chat/completions` is appended. Defaults to the DashScope compatible-mode endpoint. */
   baseUrl?: string
   /**
@@ -99,10 +94,13 @@ export interface Config {
   maxTokens?: number
   /** Whole-call budget in milliseconds; attached as the tool's `timeoutMs`. Defaults to 180000. */
   timeoutMs?: number
+  /** False for visual-only models: audio sections must be marked unanalysed. */
+  supportsAudio?: boolean
 }
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: Schema<Config> = z.object({
+  toolFeature: z.string().min(1).description('Prompt feature required to expose this tool; omission registers normally.'),
   baseUrl: z.string().default(DEFAULT_VIDEO_BASE_URL).description('OpenAI-compatible omni endpoint base URL; /chat/completions is appended.'),
   apiKey: z.string().description('Literal video-analysis API key. Non-empty wins over apiKeyEnv. Omit to use the environment variable.'),
   apiKeyEnv: z.string().default('VIDEO_VISION_API_KEY').description('Environment variable holding the video-analysis API key.'),
@@ -112,10 +110,12 @@ export const Config: Schema<Config> = z.object({
   maxUploadBytes: z.number().default(100 * 1024 * 1024).description('Cap (bytes) on a video handed to the mediaUpload seam.'),
   maxTokens: z.number().default(4096).description('Completion cap (tokens) for the bilingual answer.'),
   timeoutMs: z.number().default(180_000).description('Whole-call budget in milliseconds.'),
+  supportsAudio: z.boolean().default(true).description('Whether the configured model can understand the video audio track.'),
 })
 
 /** Config after schemastery applies field defaults; `apiKey` stays omitted when unset. */
 type ResolvedConfig = {
+  toolFeature?: string
   baseUrl: string
   apiKey?: string
   apiKeyEnv: string
@@ -125,6 +125,7 @@ type ResolvedConfig = {
   maxUploadBytes: number
   maxTokens: number
   timeoutMs: number
+  supportsAudio: boolean
 }
 
 /** `video_to_prompt` tool arguments; exactly one source field is required. */
@@ -380,57 +381,20 @@ async function resolveVideoUrl(
 }
 
 /**
- * Send the reverse-engineering request to the configured omni endpoint and
- * return the trimmed bilingual answer. Non-2xx status, an unprocessable or
- * invalid-JSON body, and an empty completion all throw (the tool registry
- * turns a throw into `isError: true`). An abort is rethrown unchanged so the
- * caller still sees cancellation rather than a vendor outage.
- *
- * The request is a bare `fetch` on purpose: the `video_url` content block is
- * not part of the `@ai-sdk/openai-compatible` message model.
- * @param config - resolved plugin configuration (every field defaulted).
- * @param apiKey - API key from {@link resolveReversePromptApiKey}.
- * @param videoUrl - the URL the vendor fetches or decodes.
- * @param focus - optional emphasis appended to the instruction.
- * @param signal - cooperative cancellation signal from the caller.
- * @returns the complete bilingual analysis text.
- */
-async function callVideoApi(
-  config: ResolvedConfig,
-  apiKey: string,
-  videoUrl: string,
-  focus: string | undefined,
-  signal: AbortSignal,
-): Promise<string> {
-  return requestReversePrompt({
-    baseUrl: config.baseUrl,
-    apiKey,
-    model: config.model,
-    maxTokens: config.maxTokens,
-    toolName: 'video_to_prompt',
-    vendorLabel: 'video',
-    instruction: instruction(focus),
-    mediaUrl: videoUrl,
-    userContent: url => [{ type: 'video_url', video_url: { url } }],
-    signal,
-  })
-}
-
-/**
  * Register `video_to_prompt` into `ctx.tools`.
  * @param ctx - Cordis context carrying the tool registry.
  * @param config - plugin configuration; schemastery has already filled every defaulted field.
  */
 export function apply(ctx: Context, config: Config): void {
   const resolved = config as ResolvedConfig
+  const analysis = new VideoPromptAnalysisService(ctx, resolved)
   ctx.tools.register(defineTool({
     name: 'video_to_prompt',
     description: '把视频反推成逐镜头拉片表、风格总结和可复用的 AI 视频生成提示词（中英双语）。'
       + '用户给了 http(s) 视频链接（包括抖音等平台的分享链接）时传 videoUrl；'
       + '用户给了本地视频文件路径时传 videoPath；两者恰好二选一。'
       + '不要向用户索取 URL，不要编造 URL，不要改用 bash 抽帧或转码，也不要自己编造拉片内容。'
-      + '成功后拉片表、总结和提示词已在界面卡片里完整展示给用户：只回复一句话（例如共几个镜头、整体风格一句概括），'
-      + '不要复述拉片表、总结或提示词。'
+      + '成功后拉片表、总结和提示词已直接展示并可复制，当前轮次自动结束，无需再整理回复。'
       + '失败时把错误原文转述给用户并停下，不要改用 web_fetch、curl 或 pwsh 自己去抓页面。',
     parameters: {
       videoUrl: {
@@ -488,10 +452,10 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
     async execute(args, exec) {
-      const apiKey = resolveReversePromptApiKey(resolved, 'video_to_prompt', 'video-analysis')
       const videoUrl = await resolveVideoUrl(ctx, resolved, args, exec.signal)
-      const analysis = await callVideoApi(resolved, apiKey, videoUrl, args.focus, exec.signal)
-      return { video: compactVideoRef(args), analysis }
+      const text = await analysis.analyze(videoUrl, args.focus, exec.signal)
+      exec.concludeTurn()
+      return { video: compactVideoRef(args), analysis: text }
     },
-  }))
+  }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }

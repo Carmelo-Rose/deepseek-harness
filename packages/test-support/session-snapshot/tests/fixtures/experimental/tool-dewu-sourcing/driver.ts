@@ -7,6 +7,7 @@
  * `./dewu-sourcing-loader-report.json` for the package spec's inspect step.
  */
 
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,13 +38,13 @@ try {
   }
   const assembly = await ctx.systemPrompt.assemble()
 
-  const categories = await ctx.tools.execute({
+  const categories = await executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-alibaba-catalog-categories'),
     name: 'alibaba_catalog',
     arguments: { url: 'https://sale.1688.com/factory/card.html?memberId=b2b-loader' },
   })
-  const offers = await ctx.tools.execute({
+  const offers = await executeToolFixture(ctx, {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-alibaba-catalog-offers'),
     name: 'alibaba_catalog',

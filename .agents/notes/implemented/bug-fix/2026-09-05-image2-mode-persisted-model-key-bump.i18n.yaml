@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-05-image2-mode-persisted-model-key-bump.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-05-image2-mode-persisted-model-key-bump.md
-2026-09-05-image2-mode-persisted-model-key-bump.md: d03e541c1979e6eaedf7ab44ca1e22f7ab5fbd53
-2026-09-05-image2-mode-persisted-model-key-bump.zh.md: 8ea0304a3880928540dcece00bf46fe2214f2db2
+/agent-note-image2-mode-store-retires-its-persist-key-when-the-shape-gains-a-field:
+  en: 72c60432b16e28f2
+  zh: a38ba40d7a92853b
+/agent-note-image2-mode-store-retires-its-persist-key-when-the-shape-gains-a-field/problem:
+  en: 1b5829a049b6b9ae
+  zh: 2dbe2baa6832b99b
+/agent-note-image2-mode-store-retires-its-persist-key-when-the-shape-gains-a-field/decision:
+  en: 01a67a73b949c6ce
+  zh: 974ec32837fad1c3
+/agent-note-image2-mode-store-retires-its-persist-key-when-the-shape-gains-a-field/alternatives-considered:
+  en: e91f774989a9445b
+  zh: c61992f439e13129
+/agent-note-image2-mode-store-retires-its-persist-key-when-the-shape-gains-a-field/consequences:
+  en: 48c6c077203891bd
+  zh: 298b20669985ffbc

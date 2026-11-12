@@ -1,0 +1,10 @@
+version: 1
+scenario: image-to-prompt-success
+profile: headless
+composition: image-to-prompt
+recording: authored
+header:
+  class: image-to-prompt
+  pin: true
+  systemPromptSource: image-to-prompt-success
+  toolSchemasSource: image-to-prompt-success

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.1/wecom-recipient-list/guide.md
+/:
+  en: b6a7640a2f5fac37
+  zh: 3243c05827fb58fc
+/wecom-forwarding-no-longer-inserts-a-recipient:
+  en: b15be61d2510ff64
+  zh: 4b1f91a167a1dd63
+/wecom-forwarding-no-longer-inserts-a-recipient/change:
+  en: 1b8628663a450886
+  zh: ab299a0c48ee9859
+/wecom-forwarding-no-longer-inserts-a-recipient/migration:
+  en: d7066693adfa6ddc
+  zh: d2e72d6a99bed6c7

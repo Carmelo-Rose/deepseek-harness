@@ -13,7 +13,7 @@ import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-clien
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import type { Image2JobSlot, Image2PanelBox, Image2SplitId } from '@deepseek-ai/dsh-image2-mode/types'
 // Export discipline: packages/client/AGENTS.md.
@@ -55,13 +55,16 @@ const unused = (): never => {
 const standard: StandardPropsOf<'conversation.chat.node'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
   inputActions: {
     captureInsertion: (): TokenSpan => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
+    insertQuote: () => false,
     setDraft: () => undefined,
+    persistDraft: () => undefined,
     addAttachments: () => true,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,
@@ -75,6 +78,10 @@ const standard: StandardPropsOf<'conversation.chat.node'> = {
   useTrajectory: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** A promise the test settles by hand, to hold one step open. */
@@ -693,14 +700,12 @@ describe('Image2SplitNode', () => {
       anchorSeq: 2, location: { kind: 'unresolved' }, visibility: 'visible',
       data: { splitId: 'split-1' as Image2SplitId, source: image('sha256:src'), panels },
     },
-    openSkill: () => undefined,
     openFile: () => undefined,
     inspectCall: undefined,
     forkAt: () => undefined,
-    renderMessageImages: () => null,
-    fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
+    useGroupAction: () => { throw new Error('unused group action') },
     loadImage: vi.fn(async () => 'blob:panel'),
     useAsReference: vi.fn(async () => undefined),
     split: { detectPanels: vi.fn(async () => []), splitPanels: vi.fn(async () => undefined) },

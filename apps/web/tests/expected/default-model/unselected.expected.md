@@ -1,0 +1,8 @@
+- textbox "描述你想要构建的内容, / 调用指令, @ 文件或对话"
+- button "添加"
+- button "打开生成图片模式": 图片生成
+- button "打开图片反推": 图片反推
+- button "打开视频反推": 视频反推
+- button "更多"
+- button "请选择模型"
+- button "发送消息" [disabled]

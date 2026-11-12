@@ -80,7 +80,28 @@ describe('file-reference grammar', () => {
       quoted: true,
     })
     expect(activeAtToken('mail a@b.test', 13)).toBeUndefined()
+    expect(activeAtToken('a@"b.test', 9)).toBeUndefined()
     expect(activeAtToken('done @src/x" next', 17)).toBeUndefined()
+  })
+
+  it('opens after CJK text and punctuation, and stays dead inside a URL path', () => {
+    expect(activeAtToken('画一张@红色帽子', 8))
+      .toEqual({ prefix: '@红色帽子', query: '红色帽子', quoted: false })
+    expect(activeAtToken('画一张，@红色帽子', 9))
+      .toEqual({ prefix: '@红色帽子', query: '红色帽子', quoted: false })
+    expect(activeAtToken('画@"红色 帽子', 8))
+      .toEqual({ prefix: '@"红色 帽子', query: '红色 帽子', quoted: true })
+    expect(activeAtToken('https://x.com/@user', 19)).toBeUndefined()
+    expect(activeAtToken('见 /@src', 7)).toEqual({ prefix: '@src', query: 'src', quoted: false })
+    expect(activeAtToken('/@src', 5)).toEqual({ prefix: '@src', query: 'src', quoted: false })
+  })
+
+  it('takes the nearest live @ when an unspaced run holds several', () => {
+    expect(activeAtToken('参考@图一的风格画@', 10)).toEqual({ prefix: '@', query: '', quoted: false })
+    expect(activeAtToken('把a@b改成红色，画@猫', 12)).toEqual({ prefix: '@猫', query: '猫', quoted: false })
+    expect(activeAtToken('@node_modules/@types', 20))
+      .toEqual({ prefix: '@node_modules/@types', query: 'node_modules/@types', quoted: false })
+    expect(activeAtToken('画a@b', 4)).toBeUndefined()
   })
 
   it('formats files, directories, quotes, and rejects unsafe editor values', () => {

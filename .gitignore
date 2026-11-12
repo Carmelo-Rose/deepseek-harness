@@ -37,11 +37,14 @@ python/**/__pycache__/
 python/**/.pytest_cache/
 packages/**/__pycache__/
 apps/web/dist/
+apps/cli/docs/
 .artifacts/
 .dsh-build/
 # Local-only opt-in overlay for running the experimental dewu-sourcing packages
 # in the Web app; the bundle does not ship experimental packages.
 .dsh-dewu.patch.yml
+.dsh-report/
+.ui-review/
 .playwright-mcp/
 .orig
 .worktrees/
@@ -81,6 +84,7 @@ gateway/*.log
 packages/**/src/**/*.js
 packages/**/src/**/*.js.map
 packages/**/src/**/*.d.ts
+!packages/**/src/css-modules.d.ts
 packages/**/src/**/*.d.ts.map
 
 # Local llama-swap / gateway operation scripts and logs
@@ -109,5 +113,10 @@ gateway/tenants/
 # ARE committed — the console never writes those.
 gateway/console-state.yaml
 gateway/audit.jsonl
+gateway/login-links.json
+gateway/console-settings.yaml
 gateway/roles/generated/
 native/system/test/bin/
+
+# Generated company-signed CUA release record.
+/packages/experimental/cua-macos/cua-helper.json

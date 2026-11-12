@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconRefreshOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -61,6 +61,17 @@ export function Image2JobNode({
   const revealed = useRef(false)
   const [rerolling, setRerolling] = useState(false)
   const [saving, setSaving] = useState(false)
+  // The last in-place action refusal (a deleted history row, an expired
+  // Session); without it a retry or re-roll that the Host refused does nothing.
+  const [actionError, setActionError] = useState<string | null>(null)
+  const runAction = (action: Promise<void>): Promise<void> => {
+    setActionError(null)
+    return action.catch((error: unknown) => {
+      setActionError(error instanceof Error ? error.message : String(error))
+    })
+  }
+  const retry = (index: number, selection?: Image2ModelSelection): Promise<void> =>
+    runAction(selection === undefined ? retrySlot(jobId, index) : retrySlot(jobId, index, selection))
   const gallery = galleryFromSnapshot(snapshot, aspectRatio)
   const reading = status === 'running' ? 'running'
     : snapshot.stopped ? 'stopped'
@@ -96,8 +107,13 @@ export function Image2JobNode({
   // appearing.
   const reroll = (): void => {
     setRerolling(true)
-    void regenerate(jobId).finally(() => { setRerolling(false) })
+    void runAction(regenerate(jobId)).finally(() => { setRerolling(false) })
   }
+  // Stable continue-create callback so the gallery selection host does not
+  // re-register on every render beside a tool-card gallery.
+  const continueAsReference = useCallback((images: readonly ImageAttachmentRef[]) => {
+    void useAsReference(images)
+  }, [useAsReference])
 
   // A run the reader just started must be watchable. The Chat scrollport reads
   // an unrecorded scroll as reader input, so landing at the floor hands follow
@@ -115,7 +131,7 @@ export function Image2JobNode({
       // Keep the card compact for a lone primary tile; once reference models
       // join, unlock the full 960px width so their 4-column row can match the
       // main gallery instead of sitting in a 560px strip with empty space.
-      data-single={(variants === 1 && snapshot.referenceModels === undefined) || undefined}
+      data-single={(variants === 1 && !snapshot.referenceModels?.length) || undefined}
       data-image2-job={jobId}
       data-state={reading}
     >
@@ -164,28 +180,29 @@ export function Image2JobNode({
           // First settle unlocks slot actions; they stay through an in-place
           // retry so a sibling failure remains actionable while one slot runs.
           onRetry={slotActionsReady
-            ? (index: number) => { void retrySlot(jobId, index) }
+            ? (index: number) => { void retry(index) }
             : undefined}
           onRegenerate={slotActionsReady
-            ? (index: number) => { void retrySlot(jobId, index) }
+            ? (index: number) => { void retry(index) }
             : undefined}
-          onUseAsReference={(images) => { void useAsReference(images) }}
+          onUseAsReference={continueAsReference}
           split={split}
           selectionScope={jobId}
           jobModel={jobModel}
           onDowngrade={slotActionsReady
             ? (indices: readonly number[], selection: Image2ModelSelection) => {
-              void Promise.all(indices.map(async index => retrySlot(jobId, index, selection)))
+              void Promise.all(indices.map(async index => retry(index, selection)))
             }
             : undefined}
           t={t}
         />
       )}
-      {snapshot.referenceModels !== undefined && (
+      {actionError !== null && <p className={jobCss.error} role="alert">{actionError}</p>}
+      {snapshot.referenceModels !== undefined && snapshot.referenceModels.length > 0 && (
         <ReferenceModelResults
           models={snapshot.referenceModels}
           loadImage={loadImage}
-          onUseAsReference={(images) => { void useAsReference(images) }}
+          onUseAsReference={continueAsReference}
           t={t}
         />
       )}

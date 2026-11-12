@@ -3,14 +3,16 @@ import type {
   ComposerAttachment, ComposerAttachmentPresentation, ComposerAttachmentsProps, ComposerImageAttachment,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconCloseFillRegular, ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  IconCloseFillRegular, IconRefreshOutlineRegular, IconWarningOutlineRegular, ImageLightbox, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { AttachmentRail } from '../AttachmentRail.tsx'
 import type { AttachmentRailItem } from '../AttachmentRail.tsx'
 import { DropOverlay } from '../DropOverlay.tsx'
 import { FileCard } from '../FileCard.tsx'
 import { attachmentRailLabels, dropOverlayLabels, fileCardLabels, lightboxLabels } from './labels.ts'
 import { installDocumentDropEvents } from './drop-events.ts'
+import type { FactoryComponentPropsOf, InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './ComposerAttachments.module.css'
 
 /** Rail item retaining its browser-owned attachment for callbacks. */
@@ -18,51 +20,62 @@ interface ComposerRailItem extends AttachmentRailItem {
   attachment: ComposerAttachment
 }
 
-/** Injected source: the per-session attachment presentation (rail vs structured). */
-interface ComposerAttachmentsInjected {
+/** File transfer lookup and per-session attachment presentation (rail vs structured) injected by this attachment implementation. */
+export interface ComposerAttachmentsInjected {
+  readonly readFileDrag: (transfer: DataTransfer) => File | undefined
   hooks: { presentation: ObservableSnapshot<ComposerAttachmentPresentation> }
 }
 
-/** Draft attachments, document drop target, and Image2 structured-slot entry. */
+/** The owner share and locale seat the attachment rail reads from its slot props. */
+type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
+  | 'attachments' | 'canAcceptDrop' | 'canSubmit' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
+  | 'uploadFailureText' | 'dropLimits' | 't' | 'renderSlot' | 'renderSlotChain' | 'renderFactorySlot' | 'sessionId'>
+
+/**
+ * Install document intake and render the elected draft-attachment presentation.
+ * @param props - drafts, upload state, attachment actions, and framework presentation seats.
+ * @returns the mode presentation or default rail, with its shared drop overlay.
+ */
 export function ComposerAttachments({
-  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, dropLimits, t,
-  usePresentation, renderSlot,
-}: ComposerAttachmentsProps & InjectFace<ComposerAttachmentsInjected>) {
+  attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText,
+  dropLimits, t, readFileDrag,
+  usePresentation, renderSlot, renderSlotChain, renderFactorySlot, sessionId,
+}: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const structured = usePresentation(p => p.kind === 'structured')
-  const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
+  useEffect(() => {
+    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive, readFileDrag)
+  }, [canAcceptDrop, onAddFiles, readFileDrag])
+  const owner = {
+    attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
+  }
+  if (structured) return renderSlot('conversation.input.attachments.structured', owner)
+  return <>
+    {dragActive && <DropOverlay disabled={!canAcceptDrop} labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)} />}
+    {renderSlotChain('conversation.input.attachments.presentation', owner, {
+      fallback: renderFactorySlot('conversation.attachments.rail', owner), fallbackOnly: sessionId === undefined,
+    })}
+  </>
+}
+
+type ComposerRailProps = Pick<FactoryComponentPropsOf<'conversation.attachments.rail'>,
+  'attachments' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile' | 'uploadFailureText' | 't'>
+
+/**
+ * Render a reusable attachment rail without installing document-level intake.
+ * @param props - ordered drafts, upload state, localized labels, and attachment actions.
+ * @returns file cards, image thumbnails, and an optional original preview.
+ */
+export function ComposerAttachmentRail({ attachments, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, t }: ComposerRailProps) {
+  const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const closePreview = useCallback(() => { setPreview(null) }, [])
   useEffect(() => {
     if (preview !== null && !attachments.some(attachment => attachment.id === preview.id)) setPreview(null)
   }, [attachments, preview])
-
-  useEffect(() => {
-    return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive)
-  }, [canAcceptDrop, onAddFiles])
-
-  const railItems = useMemo<ComposerRailItem[]>(() => attachments.map(attachment => ({
-    id: attachment.id,
-    attachment,
-  })), [attachments])
-
-  // A composer mode (Image2 structured templates) owns the hole: hand off to
-  // its labeled multi-slot renderer instead of the rail. Unfilled, this
-  // renders nothing and the mode is responsible for its own intake.
-  if (structured) {
-    return renderSlot('conversation.input.attachments.structured', {
-      attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, dropLimits,
-    })
-  }
-
+  const railItems = useMemo<ComposerRailItem[]>(() => attachments.map(attachment => ({ id: attachment.id, attachment })), [attachments])
   return (
     <>
-      {dragActive && (
-        <DropOverlay
-          disabled={!canAcceptDrop}
-          labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)}
-        />
-      )}
       {railItems.length > 0 && (
         <div className={css.rail}>
           <AttachmentRail
@@ -76,9 +89,11 @@ export function ComposerAttachments({
                   <FileCard
                     name={attachment.file.name || t('file.label')}
                     bytes={attachment.file.size}
-                    state={upload === undefined || upload.status === 'uploading'
-                      ? 'uploading'
-                      : upload.status === 'ready' ? 'ready' : 'error'}
+                    state={upload === undefined && attachment.uploadPolicy === 'manual'
+                      ? 'ready'
+                      : upload === undefined || upload.status === 'uploading'
+                        ? 'uploading'
+                        : upload.status === 'ready' ? 'ready' : 'error'}
                     {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
                       ? { progress: upload.loaded / upload.total }
                       : {}}
@@ -88,20 +103,68 @@ export function ComposerAttachments({
                   />
                 )
               }
+              // An uploading image shows its progress; a failed upload turns the thumbnail into its retry
+              // control, except one the Host refused, which explains why and leaves removal as the way out.
+              // The refusal is the only explanation of its warning, so a tap or click also pins it.
+              const upload = uploads[attachment.id]
+              const name = attachment.file.name || t('image.pending')
+              const refusal = upload?.status === 'error' && upload.reason !== undefined
+                ? uploadFailureText(upload.reason)
+                : undefined
               return (
                 <div className={css.imageItem}>
-                  <button
-                    type="button"
-                    className={css.thumbnail}
-                    title={t('image.openOriginal')}
-                    onClick={() => { setPreview(attachment) }}
-                  >
-                    <img src={attachment.previewUrl} alt={attachment.file.name || t('image.pending')} />
-                  </button>
+                  {refusal !== undefined
+                    ? (
+                      <Tooltip label={refusal} side="top" delayMs={300} portal openOnClick>
+                        <button
+                          type="button"
+                          className={`${css.thumbnail} ${css.thumbnailFailed} ${css.thumbnailRefused}`}
+                          aria-label={refusal}
+                        >
+                          <img src={attachment.previewUrl} alt="" />
+                          <span className={css.failureGlyph} aria-hidden><IconWarningOutlineRegular size={16} /></span>
+                        </button>
+                      </Tooltip>
+                    )
+                    : upload?.status === 'error'
+                      ? (
+                        <Tooltip label={t('file.uploadFailed')} side="top" delayMs={300} portal>
+                          <button
+                            type="button"
+                            className={`${css.thumbnail} ${css.thumbnailFailed}`}
+                            aria-label={t('file.retry', { name })}
+                            onClick={() => { onRetryFile(attachment.id) }}
+                          >
+                            <img src={attachment.previewUrl} alt="" />
+                            <span className={css.failureGlyph} aria-hidden><IconRefreshOutlineRegular size={16} /></span>
+                          </button>
+                        </Tooltip>
+                      )
+                      : (
+                        <button
+                          type="button"
+                          className={css.thumbnail}
+                          title={t('image.openOriginal')}
+                          aria-busy={upload?.status === 'uploading'}
+                          onClick={() => { setPreview(attachment) }}
+                        >
+                          <img src={attachment.previewUrl} alt={name} />
+                        </button>
+                      )}
+                  {upload?.status === 'uploading' && (
+                    <span className={css.progressTrack} aria-hidden>
+                      <span
+                        className={css.progressBar}
+                        style={upload.total === undefined || upload.total <= 0
+                          ? undefined
+                          : { width: `${String(Math.min(1, upload.loaded / upload.total) * 100)}%` }}
+                      />
+                    </span>
+                  )}
                   <button
                     type="button"
                     className={css.remove}
-                    aria-label={t('image.remove', { name: attachment.file.name })}
+                    aria-label={t('image.remove', { name })}
                     onClick={() => { onRemoveAttachment(attachment.id) }}
                   >
                     <IconCloseFillRegular size={12} />

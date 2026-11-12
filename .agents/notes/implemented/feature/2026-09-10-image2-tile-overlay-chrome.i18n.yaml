@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-10-image2-tile-overlay-chrome.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-10-image2-tile-overlay-chrome.md
-2026-09-10-image2-tile-overlay-chrome.md: d7dd7b104404932cd298adb6564574ea48f86302
-2026-09-10-image2-tile-overlay-chrome.zh.md: f5286f56ccc3d28bd431f826958092b9bcbcce30
+/agent-note-image2-tile-overlay-chrome-no-under-tile-action-bar:
+  en: 5f725ec198ea30b0
+  zh: 157736c94656eb9e
+/agent-note-image2-tile-overlay-chrome-no-under-tile-action-bar/problem:
+  en: 6e31e3b1aa4903ee
+  zh: f7df566c77aa73e6
+/agent-note-image2-tile-overlay-chrome-no-under-tile-action-bar/decision:
+  en: 718b1d2158d2e9db
+  zh: fec66d3732789a5a
+/agent-note-image2-tile-overlay-chrome-no-under-tile-action-bar/alternatives-considered:
+  en: e5c1683962871fba
+  zh: e4ed27efda4e0970
+/agent-note-image2-tile-overlay-chrome-no-under-tile-action-bar/consequences:
+  en: 9e4cb1833bce52fe
+  zh: 7b8e8294d437e037

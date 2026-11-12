@@ -1,6 +1,22 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-08-21-image-to-prompt-dialog-reply.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-08-21-image-to-prompt-dialog-reply.md
-2026-08-21-image-to-prompt-dialog-reply.md: 07838e7ceb0e5db3867bcbccbd4864e1a72d1d79
-2026-08-21-image-to-prompt-dialog-reply.zh.md: 0a5e7534ee076284c6e19d87d24a98a9c04b619f
+/agent-note-image-to-prompt-continues-the-turn-so-the-dialog-can-reply:
+  en: a2d7450ad5adfaaf
+  zh: a297c304e528c217
+/agent-note-image-to-prompt-continues-the-turn-so-the-dialog-can-reply/problem:
+  en: 8a20385c56e5c45a
+  zh: 12f1da73dd6394c2
+/agent-note-image-to-prompt-continues-the-turn-so-the-dialog-can-reply/decision:
+  en: 640253ac1102b70b
+  zh: 55c6ac56edaea69d
+/agent-note-image-to-prompt-continues-the-turn-so-the-dialog-can-reply/alternatives-considered:
+  en: 70670426438d6e3b
+  zh: b99582b2540be021
+/agent-note-image-to-prompt-continues-the-turn-so-the-dialog-can-reply/consequences:
+  en: ec721b1f73a129aa
+  zh: 862b18a896bf01d6
+/agent-note-image-to-prompt-continues-the-turn-so-the-dialog-can-reply/testing:
+  en: e1036ef3b5880322
+  zh: ce3e7b01e3619ba7

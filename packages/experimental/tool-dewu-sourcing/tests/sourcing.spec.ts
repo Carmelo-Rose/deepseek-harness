@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { warmUpAdbServer } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import { Context } from '@deepseek-ai/cordis'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -29,6 +30,13 @@ import {
   sourcingRunSlug,
 } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 import type { ResolvedSourcingConfig, SourcingRow } from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
+
+vi.mock('@deepseek-ai/dsh-experimental-tool-dewu-bridge', async () => {
+  const bridge = await vi.importActual<typeof import('@deepseek-ai/dsh-experimental-tool-dewu-bridge')>(
+    '@deepseek-ai/dsh-experimental-tool-dewu-bridge',
+  )
+  return { ...bridge, warmUpAdbServer: vi.fn(async () => {}) }
+})
 
 const fakeCatalog = fileURLToPath(new URL('./fixtures/fake-catalog.mjs', import.meta.url))
 const fakeBridge = fileURLToPath(new URL('./fixtures/fake-bridge.py', import.meta.url))
@@ -89,8 +97,9 @@ beforeEach(async () => {
   setBridgeScenario({ mode: 'success' })
   judgeReplies = []
   judgeCalls = 0
+  vi.mocked(warmUpAdbServer).mockClear()
   stubJudge()
-  vi.stubEnv('ARK_API_KEY', 'test-ark-key')
+  vi.stubEnv('DEEPSEEK_API_KEY', 'test-ark-key')
   ctx = new Context()
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -237,9 +246,9 @@ describe('runSourcing risk control', () => {
     await expect(screen()).rejects.toThrow(/没有可解析的 JSON 结果行/)
   })
 
-  it('fails loud when the Ark key is unset', async () => {
-    vi.stubEnv('ARK_API_KEY', '')
-    await expect(screen()).rejects.toThrow(/ARK_API_KEY/)
+  it('fails loud when the judge key is unset', async () => {
+    vi.stubEnv('DEEPSEEK_API_KEY', '')
+    await expect(screen()).rejects.toThrow(/DEEPSEEK_API_KEY/)
   })
 })
 
@@ -381,9 +390,9 @@ describe('runSourcing device pool', () => {
   })
 
   it('confirms on every other phone up to qualifiedRechecks, capped by the pool', async () => {
-    await screenOn(['PHONEA', 'PHONEB', 'PHONEC'], 1, 5)
-    expect(judgeCalls).toBe(3)
-    expect(stateRow('90001')?.note).toContain('3 台手机复核均无同款')
+    await screenOn(['PHONEA', 'PHONEB', 'PHONEC', 'PHONED', 'PHONEE'], 1, 8)
+    expect(judgeCalls).toBe(5)
+    expect(stateRow('90001')?.note).toContain('5 台手机复核均无同款')
   })
 
   it('skips rechecks when qualifiedRechecks is 0', async () => {
@@ -408,19 +417,13 @@ describe('runSourcing device pool', () => {
     expect(resolveDeviceSerials(undefined)).toEqual([])
   })
 
-  it('runs two serials in overlapping workers', async () => {
-    setBridgeScenario({ mode: 'success', holdMs: 200 })
-    const result = await runSourcing(
-      ctx,
-      withDevices(['PHONEA', 'PHONEB']),
-      { url: SOURCE_URL, category: CATEGORY, limit: 2 },
-      new AbortController().signal,
-    )
-    expect(result.tally.total).toBe(2)
+  it.each([2, 4])('runs %i serials in overlapping workers', async (count) => {
+    const serials = Array.from({ length: count }, (_, index) => `PHONE${index + 1}`)
+    setBridgeScenario({ mode: 'success', waitForWorkers: count })
+    const result = await screenOn(serials, count, 0)
+    expect(result.tally).toEqual({ qualified: count, matched: 0, failed: 0, total: count })
     expect(result.stoppedReason).toBeUndefined()
-    expect(readFileSync(join(bridgeRoot, 'peak-inflight'), 'utf8').trim()).toBe('2')
-    const argv = JSON.parse(readFileSync(join(bridgeRoot, 'last-argv.json'), 'utf8')) as string[]
-    expect(argv).toContain('--serial')
+    expect(warmUpAdbServer).toHaveBeenCalledOnce()
   })
 
   it('stops only the blocked serial and lets the other finish remaining offers', async () => {

@@ -49,7 +49,7 @@ export class WorkspaceUnknownSessionError extends Error {
    * @param sessionId - The unknown session id.
    * @param verb - The registry operation that named the session.
    */
-  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin') {
+  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin' | 'move' | 'ungroup') {
     super(`cannot ${verb} session '${sessionId}': live sessions and session persistence hold no such session`)
     this.name = 'WorkspaceUnknownSessionError'
   }
@@ -79,6 +79,17 @@ export class WorkspaceArchivedSessionPinError extends Error {
   constructor(readonly sessionId: SessionId) {
     super(`cannot pin session '${sessionId}': the session is archived`)
     this.name = 'WorkspaceArchivedSessionPinError'
+  }
+}
+
+/** A manual session placement named a target workspace the registry does not hold. */
+export class WorkspaceMoveTargetError extends Error {
+  /**
+   * @param workspaceId - The unknown target workspace id.
+   */
+  constructor(readonly workspaceId: WorkspaceId) {
+    super(`cannot move a session into unknown workspace '${workspaceId}'`)
+    this.name = 'WorkspaceMoveTargetError'
   }
 }
 
@@ -145,6 +156,22 @@ declare module '@deepseek-ai/cordis' {
      * @mode parallel
      */
     'workspace/session-stop'(request: SessionActivityRequest): Promise<void> | void
+    /**
+     * Admit optional follow-up work after durable archival and any stop requests.
+     * Dispatched inside the registry's write queue: a listener registers its work
+     * and returns, and runs the work and any unbounded I/O afterwards. Listener
+     * failures are logged without undoing archival. Listeners own and drain their background work.
+     * @param request - newly archived Session; repeated archive requests do not dispatch.
+     * @mode parallel
+     */
+    'workspace/session-archived'(request: SessionActivityRequest): Promise<void> | void
+    /**
+     * Cancel or settle archive follow-up work before making a Session available again.
+     * A rejection retains the archived state.
+     * @param request - Session about to leave the archive set.
+     * @mode parallel
+     */
+    'workspace/session-unarchiving'(request: SessionActivityRequest): Promise<void> | void
   }
 }
 
@@ -176,15 +203,25 @@ export class WorkspaceRegistry extends Service {
   private readonly entities = new Map<WorkspaceId, WorkspaceEntity>()
   private readonly headers = new Map<SessionId, SessionHeader>()
   private readonly sessionPaths = new Map<SessionId, string>()
+  private readonly missingSessionPaths = new Set<SessionId>()
   private readonly invalidSessionPaths = new Map<SessionId, string>()
   private operationTail: Promise<void> = Promise.resolve()
 
   private readonly host: WorkspaceEntityHost = {
     table: () => this.requireTable(),
-    sessionPath: id => this.sessionPaths.get(id),
+    candidateMatches: (id, path) => {
+      // A session filed under no workspace belongs to none, whatever its cwd says.
+      if (this.state?.ungroupedSessionIds?.includes(id) === true) return false
+      // A manual placement overrides the header cwd: the session belongs to
+      // the workspace it was filed under and to no other.
+      const placed = this.placementPath(id)
+      if (placed !== undefined) return placed === path
+      return this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id)
+    },
     readSessionHeader: id => this.readSessionHeader(id),
     rememberSessionPath: (id, path) => {
       this.sessionPaths.set(id, path)
+      this.missingSessionPaths.delete(id)
       this.invalidSessionPaths.delete(id)
     },
   }
@@ -207,13 +244,17 @@ export class WorkspaceRegistry extends Service {
       const headers = await this.listStoredHeaders()
       await this.replaceHeaderIndex(headers)
       await this.bootstrap(headers)
-    } else if (this.table.size > 0) {
+    } else if (this.table.size > 0 || ungroupedOf(this.requireState()).length > 0) {
+      // An empty workspace table still needs persisted headers when ungrouped
+      // marks exist. Otherwise reconcile would treat every non-live session as
+      // gone and delete its mark.
       await this.replaceHeaderIndex(await this.listStoredHeaders())
     }
 
     await this.indexLiveSessions()
     this.validateStoredState(this.requireState())
     this.rebuildEntities()
+    await this.reconcilePlacements()
     this.reportFilteredCandidates()
   }
 
@@ -245,13 +286,15 @@ export class WorkspaceRegistry extends Service {
    * Initialize the default Workspace only while both the registry and Session
    * history are empty. Repeated requests reuse its durable identity; deleting
    * that registration permanently disables automatic creation.
-   * @param resolveDirectory - resolve the absolute directory and initial title;
-   * called only for eligible creation, inside the registry mutation queue.
-   * Missing directories are created recursively before registration.
+   * @param resolveDirectory - resolve the absolute directory; called only for
+   * eligible creation, inside the registry mutation queue. Missing directories
+   * are created recursively before registration, and the initial title is the
+   * requested directory's own final segment — not the canonical one, so a
+   * symlink at that path does not retitle the Workspace after its target.
    * After resolution, caller cancellation does not roll back creation or registration.
    * @returns the initialized Workspace, or undefined when automatic creation is ineligible.
    */
-  initializeDefault(resolveDirectory: () => Promise<{ path: string; title: string }>): Promise<Workspace | undefined> {
+  initializeDefault(resolveDirectory: () => Promise<string>): Promise<Workspace | undefined> {
     return this.enqueueOperation(async () => {
       const state = this.requireState()
       if (state.defaultWorkspaceId !== undefined) return this.entities.get(state.defaultWorkspaceId)
@@ -260,13 +303,13 @@ export class WorkspaceRegistry extends Service {
       if (state.workspaceIds.length > 0 || state.archivedSessionIds.length > 0
         || sessions.list().length > 0 || (await this.listStoredHeaders()).length > 0) return undefined
 
-      const { path, title } = await resolveDirectory()
+      const path = await resolveDirectory()
       if (!fullyQualifiedWorkspacePath(path)) throw new TypeError(`Workspace path is not fully qualified: '${path}'`)
       await mkdir(path, { recursive: true })
       const canonical = await realpathNormalize(path)
       // A Session can start outside the registry queue while directory preparation awaits I/O.
       if ((await this.listStoredHeaders()).length > 0 || sessions.list().length > 0) return undefined
-      return this.createCanonical(canonical, title, true)
+      return this.createCanonical(canonical, defaultWorkspaceTitle(path), true)
     })
   }
 
@@ -390,7 +433,7 @@ export class WorkspaceRegistry extends Service {
    * resolves without writing, asking, or stopping.
    * @param sessionId - The session to archive.
    * @param options - Whether running work is stopped instead of refusing.
-   * @returns resolution after durability and, with `stopActivity`, after every stop request was issued.
+   * @returns resolution after durability, any stop requests, and follow-up admission.
    */
   archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promise<void> {
     return this.enqueueOperation(async () => {
@@ -413,6 +456,11 @@ export class WorkspaceRegistry extends Service {
         pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
       })
       if (options.stopActivity === true) await this.stopSessionActivity(sessionId)
+      try {
+        await this.ctx.parallel('workspace/session-archived', { sessionId })
+      } catch (error) {
+        this.ctx.logger.warn('Session archived, but archive follow-up admission failed: %s', error)
+      }
     })
   }
 
@@ -432,6 +480,7 @@ export class WorkspaceRegistry extends Service {
       // check-then-write pair cannot interleave with a concurrent archive.
       const state = this.requireState()
       if (!state.archivedSessionIds.includes(sessionId)) return
+      await this.ctx.parallel('workspace/session-unarchiving', { sessionId })
       await this.setState({
         ...state,
         archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
@@ -493,6 +542,139 @@ export class WorkspaceRegistry extends Service {
         pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
       })
     })
+  }
+
+  /**
+   * The registry-global manual placement map: sessions shown under a
+   * workspace other than the one their header cwd resolves to.
+   * @returns a detached copy keyed by session id.
+   */
+  get placements(): Readonly<Record<string, WorkspaceId>> {
+    return { ...placementsOf(this.requireState()) }
+  }
+
+  /**
+   * File one session under a workspace by hand, DOM-insertBefore-like: with an
+   * anchor it lands before it, without one it appends. This re-files the
+   * session for grouping only. The stored header, the session log and the
+   * session's real working directory are never touched, so the sandbox
+   * boundary and file tree keep following the original cwd, and the session
+   * may be live. Filing a session under the workspace its cwd already resolves
+   * to removes the placement instead of adding one.
+   *
+   * The placement is committed first and the records follow, so a crash
+   * between the writes leaves a placement the next startup completes
+   * rather than a half-moved account.
+   * @param sessionId - The session to file; live or in session persistence.
+   * @param workspaceId - Target workspace.
+   * @param beforeSessionId - Accounted anchor in the target to land before; omitted appends.
+   * @returns resolution after durability.
+   */
+  moveSession(sessionId: SessionId, workspaceId: WorkspaceId, beforeSessionId?: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      const target = this.entities.get(workspaceId)
+      if (target === undefined) throw new WorkspaceMoveTargetError(workspaceId)
+      if (!(await this.sessionKnown(sessionId))) {
+        throw new WorkspaceUnknownSessionError(sessionId, 'move')
+      }
+      const state = this.requireState()
+      const { [sessionId]: _placed, ...unplaced } = placementsOf(state)
+      const placements = this.sessionPaths.get(sessionId) === target.path
+        ? unplaced
+        : { ...unplaced, [sessionId]: workspaceId }
+      const ungrouped = ungroupedOf(state).filter(id => id !== sessionId)
+      if (!samePlacements(placementsOf(state), placements) || ungrouped.length !== ungroupedOf(state).length) {
+        await this.setState(withUngrouped(withPlacements(state, placements), ungrouped))
+      }
+      await target.adoptSession(sessionId, beforeSessionId)
+      await this.detachFromOthers(sessionId, workspaceId)
+    })
+  }
+
+  /**
+   * The registry-global set of sessions filed under no workspace by hand, in
+   * the order they were ungrouped.
+   * @returns a detached copy.
+   */
+  get ungroupedSessionIds(): readonly SessionId[] {
+    return [...ungroupedOf(this.requireState())]
+  }
+
+  /**
+   * File one session under no workspace by hand, so it shows under Ungrouped
+   * even when its cwd resolves to a registered workspace. Like
+   * {@link moveSession} this re-files the session for grouping only: the stored
+   * header, the session log and the real working directory are untouched and
+   * the session may be live. A later `moveSession` into any workspace lifts the
+   * mark. Ungrouping an already ungrouped session resolves without writing.
+   *
+   * The mark is committed first and the records follow, so a crash between the
+   * writes leaves a mark the next startup completes.
+   * @param sessionId - The session to ungroup; live or in session persistence.
+   * @returns resolution after durability.
+   */
+  ungroupSession(sessionId: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      if (!(await this.sessionKnown(sessionId))) {
+        throw new WorkspaceUnknownSessionError(sessionId, 'ungroup')
+      }
+      const state = this.requireState()
+      const { [sessionId]: _placed, ...unplaced } = placementsOf(state)
+      const ungrouped = ungroupedOf(state).includes(sessionId) ? ungroupedOf(state) : [...ungroupedOf(state), sessionId]
+      if (!samePlacements(placementsOf(state), unplaced) || ungrouped.length !== ungroupedOf(state).length) {
+        await this.setState(withUngrouped(withPlacements(state, unplaced), ungrouped))
+      }
+      await this.detachFromOthers(sessionId)
+    })
+  }
+
+  /** The canonical path of the workspace a session was manually filed under, when that workspace still exists. */
+  private placementPath(id: SessionId): string | undefined {
+    const placed = this.state?.placements?.[id]
+    return placed === undefined ? undefined : this.entities.get(placed)?.path
+  }
+
+  /** Drop a session's slot from every workspace record except `keep`, when one is given. */
+  private async detachFromOthers(sessionId: SessionId, keep?: WorkspaceId): Promise<void> {
+    for (const entity of this.entities.values()) {
+      if (entity.id === keep) continue
+      const record = this.requireTable().get(entity.id) as WorkspaceRecord
+      if (record.sessionIds.includes(sessionId)) await entity.detachSession(sessionId)
+    }
+  }
+
+  /**
+   * Make the records agree with the placement map and the ungrouped set after
+   * startup: drop a placement whose workspace or session is gone, drop an
+   * ungrouped mark whose session is gone, finish any move that crashed
+   * between its placement write and its record writes, and detach every
+   * session the ungrouped set named, including one left in several records.
+   */
+  private async reconcilePlacements(): Promise<void> {
+    const state = this.requireState()
+    const kept: Record<string, WorkspaceId> = {}
+    for (const [sessionId, workspaceId] of Object.entries(placementsOf(state))) {
+      if (this.entities.has(workspaceId) && this.headers.has(sessionId as SessionId)) {
+        kept[sessionId] = workspaceId
+      }
+    }
+    const listedUngrouped = ungroupedOf(state)
+    const keptUngrouped = listedUngrouped.filter(id => this.headers.has(id))
+    if (!samePlacements(placementsOf(state), kept) || keptUngrouped.length !== listedUngrouped.length) {
+      await this.setState(withUngrouped(withPlacements(state, kept), keptUngrouped))
+    }
+    // Detach the original set, not only the marks that survive. A vanished
+    // session loses its mark above; its leftover slots must still go, or the
+    // next startup sees duplicate accounts and no mark to exempt them.
+    for (const id of listedUngrouped) await this.detachFromOthers(id)
+    for (const [sessionId, workspaceId] of Object.entries(kept)) {
+      const id = sessionId as SessionId
+      const target = this.entities.get(workspaceId) as WorkspaceEntity
+      if (!(this.requireTable().get(workspaceId) as WorkspaceRecord).sessionIds.includes(id)) {
+        await target.adoptSession(id)
+      }
+      await this.detachFromOthers(id, workspaceId)
+    }
   }
 
   /**
@@ -619,13 +801,17 @@ export class WorkspaceRegistry extends Service {
     const entity = this.entities.get(id)
     if (entity === undefined) return false
     const state = this.requireState()
-    const nextState = {
+    // Sessions filed under the deleted workspace lose their placement and fall
+    // back to ungrouped like every other session it accounted.
+    const nextState = withPlacements({
       ...state,
       pendingMutation: undefined,
       initialized: true,
       workspaceIds: state.workspaceIds.filter(workspaceId => workspaceId !== id),
       archivedSessionIds,
-    }
+    }, Object.fromEntries(
+      Object.entries(placementsOf(state)).filter(([, placedId]) => placedId !== id),
+    ))
     await this.setState({
       ...nextState,
       pendingMutation: { operation: 'delete', workspaceId: id },
@@ -765,6 +951,8 @@ export class WorkspaceRegistry extends Service {
         workspaceIds,
         archivedSessionIds: state.archivedSessionIds,
         pinnedSessionIds: state.pinnedSessionIds,
+        ...(state.placements === undefined ? {} : { placements: state.placements }),
+        ...(state.ungroupedSessionIds === undefined ? {} : { ungroupedSessionIds: state.ungroupedSessionIds }),
       })
     }
     await this.setState({
@@ -772,6 +960,8 @@ export class WorkspaceRegistry extends Service {
       workspaceIds,
       archivedSessionIds: state.archivedSessionIds,
       pinnedSessionIds: state.pinnedSessionIds,
+      ...(state.placements === undefined ? {} : { placements: state.placements }),
+      ...(state.ungroupedSessionIds === undefined ? {} : { ungroupedSessionIds: state.ungroupedSessionIds }),
     })
   }
 
@@ -796,6 +986,10 @@ export class WorkspaceRegistry extends Service {
 
     const paths = new Map<string, WorkspaceId>()
     const accounted = new Map<SessionId, WorkspaceId>()
+    // Ungroup writes the mark before detaching records, so a crash can leave
+    // the id in one or more records. Those slots are not owners; startup
+    // detaches them after this check.
+    const ungrouped = new Set(ungroupedOf(state))
     for (const [id, record] of table.entries()) {
       const pathHolder = paths.get(record.path)
       if (pathHolder !== undefined) {
@@ -806,6 +1000,11 @@ export class WorkspaceRegistry extends Service {
       }
       paths.set(record.path, id)
       for (const sessionId of record.sessionIds) {
+        if (ungrouped.has(sessionId)) continue
+        // A slot another workspace holds under a manual placement is stale: a
+        // move that crashed before detaching it. reconcilePlacements removes it.
+        const placed = placementsOf(state)[sessionId]
+        if (placed !== undefined && placed !== id && table.get(placed) !== undefined) continue
         const holder = accounted.get(sessionId)
         if (holder !== undefined) {
           throw new Error(
@@ -829,6 +1028,7 @@ export class WorkspaceRegistry extends Service {
   private async replaceHeaderIndex(headers: readonly SessionHeader[]): Promise<void> {
     this.headers.clear()
     this.sessionPaths.clear()
+    this.missingSessionPaths.clear()
     this.invalidSessionPaths.clear()
     await this.indexHeaders(headers)
   }
@@ -840,6 +1040,7 @@ export class WorkspaceRegistry extends Service {
   private async indexHeader(header: SessionHeader): Promise<void> {
     this.headers.set(header.id, header)
     this.sessionPaths.delete(header.id)
+    this.missingSessionPaths.delete(header.id)
     if (header.cwd === undefined) {
       this.invalidSessionPaths.set(header.id, 'header has no cwd')
       return
@@ -852,7 +1053,11 @@ export class WorkspaceRegistry extends Service {
       }
       this.sessionPaths.set(header.id, path)
       this.invalidSessionPaths.delete(header.id)
-    } catch {
+    } catch (error) {
+      if (fullyQualifiedWorkspacePath(header.cwd)
+        && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        this.missingSessionPaths.add(header.id)
+      }
       this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' does not resolve`)
     }
   }
@@ -873,8 +1078,8 @@ export class WorkspaceRegistry extends Service {
     for (const entity of this.entities.values()) {
       const record = this.requireTable().get(entity.id) as WorkspaceRecord
       for (const sessionId of record.sessionIds) {
+        if (this.host.candidateMatches(sessionId, record.path)) continue
         const path = this.sessionPaths.get(sessionId)
-        if (path === record.path) continue
         const reason = this.invalidSessionPaths.get(sessionId)
           ?? (this.headers.has(sessionId)
             ? `canonical cwd '${path}' differs from workspace path '${record.path}'`
@@ -933,5 +1138,39 @@ export class WorkspaceRegistry extends Service {
 
 const sameSessionIds = (left: readonly SessionId[], right: readonly SessionId[]): boolean =>
   left.length === right.length && left.every((id, index) => id === right[index])
+
+/** The state's placement map, empty when the field was never written. */
+const placementsOf = (state: WorkspaceDomainState): Readonly<Record<string, WorkspaceId>> =>
+  state.placements ?? {}
+
+/** `state` carrying `placements`, with the field omitted while the map is empty so unused media stays unchanged. */
+function withPlacements(
+  state: WorkspaceDomainState,
+  placements: Readonly<Record<string, WorkspaceId>>,
+): WorkspaceDomainState {
+  const { placements: _previous, ...rest } = state
+  return Object.keys(placements).length === 0 ? rest : { ...rest, placements: { ...placements } }
+}
+
+/** The state's ungrouped set, empty when the field was never written. */
+const ungroupedOf = (state: WorkspaceDomainState): readonly SessionId[] =>
+  state.ungroupedSessionIds ?? []
+
+/** `state` carrying `ungrouped`, with the field omitted while the set is empty so unused media stays unchanged. */
+function withUngrouped(
+  state: WorkspaceDomainState,
+  ungrouped: readonly SessionId[],
+): WorkspaceDomainState {
+  const { ungroupedSessionIds: _previous, ...rest } = state
+  return ungrouped.length === 0 ? rest : { ...rest, ungroupedSessionIds: [...ungrouped] }
+}
+
+const samePlacements = (
+  left: Readonly<Record<string, WorkspaceId>>,
+  right: Readonly<Record<string, WorkspaceId>>,
+): boolean => {
+  const keys = Object.keys(left)
+  return keys.length === Object.keys(right).length && keys.every(key => left[key] === right[key])
+}
 
 export default WorkspaceRegistry

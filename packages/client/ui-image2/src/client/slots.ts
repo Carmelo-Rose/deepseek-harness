@@ -1,6 +1,7 @@
 /**
  * Injected share of the `generate_image` toolview entry: the session-scoped
- * image resolver from the conversation service, closed over the apply ctx.
+ * image resolver and continue-create handoff from the conversation service,
+ * closed over the apply ctx.
  */
 export interface GenerateImageFace {
   /**
@@ -13,4 +14,12 @@ export interface GenerateImageFace {
     attachment: import('@deepseek-ai/dsh-attachment').ImageAttachmentRef,
     variant: import('@deepseek-ai/dsh-attachment').ImageDisplayVariant,
   ) => Promise<string>
+  /**
+   * Attach one or more committed images to the composer as references and
+   * focus Image2 — same handoff the job and split cards use.
+   * @param images - durable image references from the tool-result gallery.
+   */
+  useAsReference: (
+    images: readonly import('@deepseek-ai/dsh-attachment').ImageAttachmentRef[],
+  ) => Promise<void>
 }

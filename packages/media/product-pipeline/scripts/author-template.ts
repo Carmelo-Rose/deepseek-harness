@@ -3,7 +3,9 @@
  *
  * `--hash <bundle>` rewrites `manifest.json` from the files on disk and then
  * loads the bundle the way the runtime does, so a hand-edited `template.json`
- * fails here rather than at the operator's first run.
+ * fails here rather than at the operator's first run. It refuses a
+ * `template.json` that holds CRLF: Git commits that file as LF, so a digest of
+ * the CRLF bytes is already stale in the commit that records it.
  *
  * `--from-published <images>` reads a finished detail set — the sets under
  * `<detailRoot>\【备份】\<货号>-<风格>\images` are the reference styles — and
@@ -12,7 +14,7 @@
  * emitted bundle is deliberately not hashed; run `--hash` once they are filled in.
  *
  * Usage:
- *   tsx scripts/author-template.ts --hash templates/hat-closeup-v1
+ *   tsx scripts/author-template.ts --hash templates/hat-closeup-ulzzang-v1
  *   tsx scripts/author-template.ts --from-published "Z:/型麦-得物-品牌/【详情页】-待审/【备份】/62608205-彩虹型麦/images" \
  *     --out templates/scarf-shomarne-v1 --fixed 02 --care-tiled 09 --detail 10
  */

@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-06-video-to-prompt-migration.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-09-06-video-to-prompt-migration.md
-2026-09-06-video-to-prompt-migration.md: 29fbeb8355941936297fe7eaa8e8f7c5ddbf77ec
-2026-09-06-video-to-prompt-migration.zh.md: eae0b25e6973a0752790b657672000088705f4e6
+/agent-note-video-reverse-prompting-migrated-from-mono:
+  en: 0ea2b8d78c40b35a
+  zh: 1f4b7c29ff4a5bf6
+/agent-note-video-reverse-prompting-migrated-from-mono/problem:
+  en: f936073818a45dfd
+  zh: a1c9a8361b8336d3
+/agent-note-video-reverse-prompting-migrated-from-mono/decision:
+  en: 96fe34baeefdea73
+  zh: 51148233fe6e7af8
+/agent-note-video-reverse-prompting-migrated-from-mono/alternatives-considered:
+  en: d23301f6ff9c7714
+  zh: ad432094ae0cdb83
+/agent-note-video-reverse-prompting-migrated-from-mono/consequences:
+  en: ec1e1867df5db2d5
+  zh: add9a13a8a4a0eaf

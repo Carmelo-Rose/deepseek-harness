@@ -5,8 +5,6 @@ import { Rolldown, type TsdownPlugin, type UserConfig } from 'tsdown'
 import { clientBundle } from '../tsdown.client.ts'
 import { PDF_PAYLOAD_FILE } from './src/pdf-payload-path.ts'
 
-const PACKAGE = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'
-
 /** PDF.js 6 BinaryDataFactory request kinds, as the directories holding each kind's files. */
 const ASSET_DIRECTORIES = [
   ['cMapUrl', 'cmaps'],
@@ -108,7 +106,7 @@ const pdfPayload: TsdownPlugin = {
   },
 }
 
-const bundle = clientBundle(PACKAGE, ['lib/types/index.js'], {
+const bundle = clientBundle(import.meta.dirname, ['lib/types/index.js'], {
   lib: { plugins: [pdfPayload] },
   clientBanner: fileName => fileName.endsWith('client.pdf.js') ? pdfLicenseBanner()
     : fileName.endsWith('client.excel.js') ? excelLicenseBanner() : undefined,

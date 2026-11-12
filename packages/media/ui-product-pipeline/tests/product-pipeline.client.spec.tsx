@@ -1,36 +1,46 @@
 // @vitest-environment jsdom
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('@deepseek-ai/dsh-product-pipeline/remote', () => ({ default: {} }))
-
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   ComposerTool, InputActions, InputState,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineRange, ProductTemplateChoice,
+  ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
+  ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
+import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ProductPipelineChip, type ProductPipelineChipProps } from '../src/client/ProductPipelineChip.tsx'
-import { apply, inject } from '../src/client/index.ts'
-import { zh } from '../src/client/locales.ts'
+import { inject, mountProductPipeline } from '../src/client/mount.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { productSetUserMessage } from '../src/client/prompt.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
+
+const CONTRIBUTION: TypertRemoteContribution = { package: '@deepseek-ai/dsh-ui-product-pipeline', descriptors: [] }
 
 // Any translate key resolves here, so a shared common-vocabulary key falls
 // through to its echo the way the locale service's lookup chain does.
 const templates: Readonly<Record<string, string>> = zh
 
-/** Locale mock resolving the zh dictionary, with parameter interpolation. */
-const t: TranslateNS<'productPipeline'> = (key, params = {}) => {
-  let text = templates[key] ?? key
-  for (const [name, value] of Object.entries(params)) {
-    text = text.replace(`{${name}}`, String(value))
+/**
+ * Locale mock resolving one dictionary, with parameter interpolation.
+ * @param dictionary - strings to resolve against.
+ * @returns the translate function a bench binds.
+ */
+function translator(dictionary: Readonly<Record<string, string>>): TranslateNS<'productPipeline'> {
+  return (key, params = {}) => {
+    let text = dictionary[key] ?? key
+    for (const [name, value] of Object.entries(params)) {
+      text = text.replace(`{${name}}`, String(value))
+    }
+    return text
   }
-  return text
 }
+
+const t = translator(templates)
 
 const TOOLS: readonly ComposerTool[] = [{ id: 'product-pipeline', label: '商品套图' }]
 
@@ -40,6 +50,7 @@ const CANDIDATES: readonly ProductPipelineCandidate[] = [
   { relativePath: '123', hasPublishedOutput: false },
   { relativePath: 'brand/456', hasPublishedOutput: true },
 ]
+const CATALOG: ProductPipelineListCandidatesValue = { browseFolders: [], candidates: CANDIDATES }
 
 const BRAND = { id: 'shomarne', zh: '型麦', en: 'SHOMARNE', order: 0 }
 const CAP = { id: 'cap', zh: '棒球帽', en: 'Baseball cap', order: 0 }
@@ -47,11 +58,11 @@ const SCARF = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
 const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
 
 const TEMPLATES: readonly ProductTemplateChoice[] = [
-  { workflowId: 'hat-closeup-v1', name: { zh: '商品近景', en: 'Close-up' }, description: { zh: '浅灰棚景', en: 'Grey studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
-  { workflowId: 'hat-lookbook-v1', name: { zh: '极简品牌画册', en: 'Lookbook' }, description: { zh: '米白柔光', en: 'Ivory studio' }, brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', paidCount: 7, informationCount: 3 },
-  { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
-  { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
-  { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', paidCount: 12, informationCount: 1 },
+  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
+  { workflowId: 'hat-rainbow-v1', name: { zh: '彩虹型麦', en: 'Rainbow' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/jpeg;base64,Qc=='], paidCount: 7, informationCount: 3 },
+  { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
 ]
 
 /** Framework seats this chip never reads; a surface that starts reading one fails loudly. */
@@ -64,7 +75,9 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
   return {
     captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
     insertText: () => false,
+    insertQuote: () => false,
     setDraft: onDraft,
+    persistDraft: () => undefined,
     addAttachments: () => false,
     removeAttachment: () => undefined,
     pruneAttachments: () => undefined,
@@ -80,6 +93,7 @@ function makeInputState(draft: string): InputState {
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
 const standard = {
   sessionId: SessionId('product-pipeline-chip'),
+  useContextMenu: contextMenuHook(),
   useSession: unused,
   useProjection: unused,
   useConversation: unused,
@@ -92,6 +106,10 @@ const standard = {
   usePanelInfo: unused,
   useWorkspaces: unused,
   useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
 }
 
 /** Everything one bench may override; the rest comes from the fixtures above. */
@@ -101,10 +119,17 @@ interface ChipOverrides {
   roster?: readonly ComposerTool[]
   draft?: string
   /** Confirmed selection to start from, as a previous session would have left it. */
-  seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null }
-  listCandidates?: (force?: boolean) => Promise<readonly ProductPipelineCandidate[]>
+  seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null; mainBackend?: ProductMainBackend | null }
+  listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  parameterHistory?: ProductPipelineChipProps['parameterHistory']
+  saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
-  getCachedCandidates?: () => readonly ProductPipelineCandidate[] | null
+  /** Dictionary the bench resolves strings against; defaults to zh. */
+  dictionary?: Readonly<Record<string, string>>
+  getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
+  /** Defaults to a Host that never answers, which keeps the drive-only panel. */
+  capabilities?: ProductPipelineChipProps['capabilities']
+  uploadOriginals?: ProductPipelineChipProps['uploadOriginals']
 }
 
 /**
@@ -121,14 +146,20 @@ function renderChip(over: ChipOverrides = {}) {
     roster = TOOLS,
     draft: initialDraft = '',
     seed,
-    listCandidates = vi.fn(async () => CANDIDATES),
+    listCandidates = vi.fn(async () => CATALOG),
     listTemplates = vi.fn(async () => TEMPLATES),
-    getCachedCandidates = () => CANDIDATES,
+    dictionary,
+    getCachedCandidates = () => CATALOG,
+    parameterHistory = vi.fn(async () => []),
+    saveParameters = vi.fn(),
+    capabilities = vi.fn(() => new Promise<never>(() => undefined)),
+    uploadOriginals = vi.fn(async () => { throw new Error('uploads are not enabled') }),
   } = over
   const store = createProductPipelineStore().create(scope)
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
   if (seed?.range !== undefined) store.actions.setRange(seed.range)
   if (seed?.workflowId !== undefined) store.actions.setTemplate(seed.workflowId)
+  if (seed?.mainBackend !== undefined) store.actions.setMainBackend(seed.mainBackend)
   const setFocus = vi.fn<(id: string | null) => void>()
   const setDraft = vi.fn<(text: string) => void>()
   const submit = vi.fn<() => void>()
@@ -158,11 +189,16 @@ function renderChip(over: ChipOverrides = {}) {
       listCandidates,
       listTemplates,
       getCachedCandidates,
+      parameterHistory,
+      saveParameters,
+      capabilities,
+      uploadOriginals,
       setFocus: (id: string | null) => {
         setFocus(id)
         setFocusedId(id)
       },
-      t,
+      registerActivation: () => () => undefined,
+      t: dictionary === undefined ? t : translator(dictionary),
     } satisfies ProductPipelineChipProps
     return <ProductPipelineChip {...props} />
   }
@@ -210,6 +246,7 @@ describe('ProductPipelineChip', () => {
 
     expect(setFocus).toHaveBeenCalledWith('product-pipeline')
     expect(panel()).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '创建模板' })).toBeNull()
     expect(radio('123')).toBeTruthy()
     expect(screen.getByText('请选择货号')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', true)
@@ -254,14 +291,224 @@ describe('ProductPipelineChip', () => {
     renderChip()
     openPanel()
 
-    fireEvent.change(screen.getByRole('searchbox', { name: '筛选货号' }), { target: { value: 'brand' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'brand' } })
 
     expect(screen.queryByRole('radio', { name: /^123/ })).toBeNull()
     expect(radio('brand/456')).toBeTruthy()
   })
 
+  it('opens configured brand and business folders before selecting a product code', () => {
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders: ['IT-GZO-品牌/【IT-帽子】', '型麦-得物-品牌/【详情页】-待审', '型麦-得物-品牌/【原图】-待制作'],
+      candidates: [
+        { relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false },
+        { relativePath: '型麦-得物-品牌/【原图】-待制作/123', hasPublishedOutput: true },
+      ],
+    }
+    const { setDraft, store } = renderChip({
+      getCachedCandidates: () => catalog,
+      listCandidates: vi.fn(async () => catalog),
+    })
+    openPanel()
+
+    expect(screen.getByRole('navigation', { name: '选择目录' })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^N4K0019/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '【IT-帽子】' }))
+    fireEvent.click(screen.getByRole('button', { name: '【IT-帽子】' }))
+    expect(radio('N4K0019')).toBeTruthy()
+    expect(document.activeElement).toBe(radio('N4K0019'))
+    expect(screen.queryByRole('radio', { name: /^123/ })).toBeNull()
+
+    fireEvent.click(radio('N4K0019'))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：IT-GZO-品牌/【IT-帽子】/N4K0019\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
+  })
+
+  it('reopens inside the confirmed product\'s business folder so it can be confirmed again', () => {
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders: ['IT-GZO-品牌/【IT-帽子】', '型麦-得物-品牌/【原图】-待制作'],
+      candidates: [{ relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false }],
+    }
+    const { setDraft } = renderChip({ getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog) })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    fireEvent.click(screen.getByRole('button', { name: '【IT-帽子】' }))
+    fireEvent.click(radio('N4K0019'))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    expect(radio('N4K0019')).toHaveProperty('checked', true)
+    expect(document.activeElement).toBe(panel())
+    expect(fill()).toHaveProperty('disabled', false)
+  })
+
+  it('keeps configured folders visible when their product-code list is empty', () => {
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders: ['型麦-得物-品牌/【详情页】-待审', '型麦-得物-品牌/【原图】-待制作'],
+      candidates: [{ relativePath: '型麦-得物-品牌/【原图】-待制作/123', hasPublishedOutput: false }],
+    }
+    renderChip({ getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog) })
+    openPanel()
+
+    fireEvent.click(screen.getByRole('button', { name: '型麦-得物-品牌' }))
+    fireEvent.click(screen.getByRole('button', { name: '【详情页】-待审' }))
+    expect(screen.getByText(zh['picker.empty'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '【原图】-待制作' }))
+    expect(radio('123')).toBeTruthy()
+  })
+
+  it('keeps navigation usable during scans and ignores a late result from a previous folder', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const root: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let finishA: (value: ProductPipelineListCandidatesValue) => void = () => undefined
+    let finishB: (value: ProductPipelineListCandidatesValue) => void = () => undefined
+    const a = new Promise<ProductPipelineListCandidatesValue>((resolve) => { finishA = resolve })
+    const b = new Promise<ProductPipelineListCandidatesValue>((resolve) => { finishB = resolve })
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => folder === 'brand/A' ? a : folder === 'brand/B' ? b : root)
+    renderChip({ getCachedCandidates: folder => folder === undefined ? root : null, listCandidates })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'brand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'A' }))
+    expect(screen.getByText(zh['picker.loading'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: 'B' }))
+    await act(async () => { finishB({ browseFolders, candidates: [{ relativePath: 'brand/B/sku-b', hasPublishedOutput: false }] }) })
+    expect(radio('sku-b')).toBeTruthy()
+    await act(async () => { finishA({ browseFolders, candidates: [{ relativePath: 'brand/A/sku-a', hasPublishedOutput: false }] }) })
+    expect(radio('sku-b')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^sku-a/ })).toBeNull()
+    expect(listCandidates).toHaveBeenCalledWith(false, 'brand/A')
+    expect(listCandidates).toHaveBeenCalledWith(false, 'brand/B')
+  })
+
+  it('finds a product code in any business folder from a search typed in the folder tree', async () => {
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】', '名创优品-待审/【原图】']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    const byFolder: Record<string, ProductPipelineListCandidatesValue> = {
+      [browseFolders[0] ?? '']: { browseFolders, candidates: [{ relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false }] },
+      [browseFolders[1] ?? '']: { browseFolders, candidates: [{ relativePath: '名创优品-待审/【原图】/62511107', hasPublishedOutput: false }] },
+    }
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => folder === undefined ? nav : byFolder[folder] ?? nav)
+    const { setDraft, store } = renderChip({ getCachedCandidates: folder => folder === undefined ? nav : null, listCandidates })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: '62511107' } })
+
+    const hit = await screen.findByRole('radio', { name: /62511107/ })
+    expect(listCandidates).toHaveBeenCalledWith(false, browseFolders[0])
+    expect(listCandidates).toHaveBeenCalledWith(false, browseFolders[1])
+    expect(screen.queryByRole('radio', { name: /N4K0019/ })).toBeNull()
+    fireEvent.click(hit)
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：名创优品-待审/【原图】/62511107\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('名创优品-待审/【原图】/62511107')
+  })
+
+  it('offers a search across all folders when a code is missing from the open folder', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => ({
+      browseFolders,
+      candidates: folder === 'brand/B' ? [{ relativePath: 'brand/B/sku-b', hasPublishedOutput: false }]
+        : folder === 'brand/A' ? [{ relativePath: 'brand/A/sku-a', hasPublishedOutput: false }] : [],
+    }))
+    renderChip({ getCachedCandidates: folder => folder === undefined ? nav : null, listCandidates })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'brand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'A' }))
+    expect(await screen.findByRole('radio', { name: /^sku-a/ })).toBeTruthy()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'sku-b' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['picker.searchAll.action'] }))
+
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-b/ })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /sku-a/ })).toBeNull()
+  })
+
+  it('reports a failed all-folder search and retries it', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let down = true
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => {
+      if (folder === 'brand/B' && down) throw new Error('drive down')
+      return folder === undefined ? nav
+        : { browseFolders, candidates: [{ relativePath: `${folder}/sku-1`, hasPublishedOutput: false }] }
+    })
+    renderChip({ getCachedCandidates: folder => folder === undefined ? nav : null, listCandidates })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'sku' } })
+    expect(await screen.findByText('加载货号列表失败：drive down')).toBeTruthy()
+
+    down = false
+    fireEvent.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-1/ })).toBeTruthy()
+    expect(listCandidates).toHaveBeenCalledWith(true, 'brand/B')
+  })
+
+  it('forces a rescan of every business folder from the header refresh control during a global search', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    const listCandidates = vi.fn(async (force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => {
+      if (folder === undefined) return nav
+      const code = force === true ? 'sku-fresh' : 'sku-cached'
+      return { browseFolders, candidates: [{ relativePath: `${folder}/${code}`, hasPublishedOutput: false }] }
+    })
+    renderChip({ getCachedCandidates: () => nav, listCandidates })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'sku' } })
+    expect(await screen.findByRole('radio', { name: /brand\/A\/sku-cached/ })).toBeTruthy()
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-cached/ })).toBeTruthy()
+    await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新货号列表' }))
+
+    expect(await screen.findByRole('radio', { name: /brand\/A\/sku-fresh/ })).toBeTruthy()
+    expect(await screen.findByRole('radio', { name: /brand\/B\/sku-fresh/ })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /sku-cached/ })).toBeNull()
+    expect(listCandidates.mock.calls.filter(([force]) => force === true)).toEqual([
+      [true, 'brand/A'],
+      [true, 'brand/B'],
+    ])
+  })
+
+  it('reports a failed scan inside a business folder but keeps the folder tree through a nav-level failure', async () => {
+    const browseFolders = ['brand/A', 'brand/B']
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let navFails = false
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => {
+      if (folder === 'brand/A') throw new Error('scan down')
+      if (navFails) throw new Error('nav down')
+      return nav
+    })
+    renderChip({ getCachedCandidates: () => nav, listCandidates })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'brand' }))
+    fireEvent.click(screen.getByRole('button', { name: 'A' }))
+
+    expect(await screen.findByText('加载货号列表失败：scan down')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
+    navFails = true
+    fireEvent.click(screen.getByRole('button', { name: '刷新货号列表' }))
+
+    await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'A' })).toBeTruthy()
+  })
+
   it('paints the cached listing without waiting for the fetch', () => {
-    const listCandidates = vi.fn(() => new Promise<readonly ProductPipelineCandidate[]>(() => undefined))
+    const listCandidates = vi.fn(() => new Promise<ProductPipelineListCandidatesValue>(() => undefined))
     renderChip({ listCandidates })
 
     openPanel()
@@ -272,7 +519,9 @@ describe('ProductPipelineChip', () => {
 
   it('refetches the product-code list from the panel refresh control', async () => {
     const listCandidates = vi.fn(async (force?: boolean) =>
-      force === true ? [{ relativePath: 'fresh-sku', hasPublishedOutput: true }] : CANDIDATES)
+      force === true
+        ? { browseFolders: [], candidates: [{ relativePath: 'fresh-sku', hasPublishedOutput: true }] }
+        : CATALOG)
     renderChip({ listCandidates })
     openPanel()
     await waitFor(() => { expect(screen.getByRole('button', { name: '刷新货号列表' })).toHaveProperty('disabled', false) })
@@ -286,7 +535,7 @@ describe('ProductPipelineChip', () => {
   it('retries a failed product-code listing from inside the panel', async () => {
     const listCandidates = vi.fn()
       .mockRejectedValueOnce(new Error('sourceRoot is not configured'))
-      .mockResolvedValue([{ relativePath: 'fresh-sku', hasPublishedOutput: true }])
+      .mockResolvedValue({ browseFolders: [], candidates: [{ relativePath: 'fresh-sku', hasPublishedOutput: true }] })
     renderChip({ getCachedCandidates: () => null, listCandidates })
     openPanel()
 
@@ -297,7 +546,7 @@ describe('ProductPipelineChip', () => {
   })
 
   it('reports an empty drive and a query that matched nothing', async () => {
-    renderChip({ getCachedCandidates: () => null, listCandidates: vi.fn(async () => []) })
+    renderChip({ getCachedCandidates: () => null, listCandidates: vi.fn(async () => ({ browseFolders: [], candidates: [] })) })
     openPanel()
 
     expect(await screen.findByText(zh['picker.empty'])).toBeTruthy()
@@ -305,7 +554,7 @@ describe('ProductPipelineChip', () => {
     cleanup()
     renderChip()
     openPanel()
-    fireEvent.change(screen.getByRole('searchbox', { name: '筛选货号' }), { target: { value: 'zzz' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'zzz' } })
 
     expect(screen.getByText('没有匹配「zzz」的货号。')).toBeTruthy()
   })
@@ -316,19 +565,57 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
     fireEvent.click(fill())
 
     expect(setDraft).toHaveBeenCalledWith(
-      '请制作商品套图：123\n生成范围：详情图（range=images）\n详情模板：极简品牌画册（workflowId=hat-lookbook-v1）',
+      '请制作商品套图：123\n生成范围：详情图（range=images）\n详情模板：彩虹型麦（workflowId=hat-rainbow-v1）',
     )
     expect(submit).not.toHaveBeenCalled()
     expect(store.getSnapshot()).toMatchObject({
-      selectedPath: '123', range: 'images', workflowId: 'hat-lookbook-v1',
+      selectedPath: '123', range: 'images', workflowId: 'hat-rainbow-v1',
     })
     // The panel is done; the chip now carries the confirmed summary.
     expect(screen.queryByRole('dialog', { name: '商品套图设置' })).toBeNull()
     expect(screen.getByRole('button', { name: '当前选择：123 · 详情图' })).toBeTruthy()
+  })
+
+  it('shows the stable template and folds beta choices until opened', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('详情图'))
+
+    expect(await screen.findByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+    expect(screen.getByText('型麦-IT棒球帽')).toBeTruthy()
+    const beta = screen.getByText('Beta 实验模板（4）').closest('details')
+    expect(beta).toHaveProperty('open', false)
+    fireEvent.click(screen.getByText('Beta 实验模板（4）'))
+    expect(beta).toHaveProperty('open', true)
+    expect(screen.getByRole('radio', { name: /^彩虹型麦/ })).toBeTruthy()
+    fireEvent.click(radio('整套'))
+    expect(radio('年轻人群25-40')).toHaveProperty('disabled', false)
+  })
+
+  it('headlines a renamed shelf in Chinese only and leaves the other shelves composed', async () => {
+    const renamed = TEMPLATES.map(template => template.category.id === 'it-cap'
+      ? { ...template, shelfName: { zh: '型麦-IT街头帽' } } : template)
+    const chinese = renderChip({ listTemplates: vi.fn(async () => renamed) })
+    openPanel()
+    fireEvent.click(radio('详情图'))
+
+    expect(await screen.findByText('型麦-IT街头帽')).toBeTruthy()
+    // The original composed heading is replaced, not shown beside the override.
+    expect(screen.queryByText('型麦-IT棒球帽')).toBeNull()
+    expect(screen.getByText('型麦-围巾')).toBeTruthy()
+    chinese.view.unmount()
+
+    renderChip({ listTemplates: vi.fn(async () => renamed), dictionary: en })
+    fireEvent.click(screen.getByRole('button', { name: en['chip.open.aria'] }))
+    fireEvent.click(radio(en['range.images']))
+
+    expect(await screen.findByText('SHOMARNE IT baseball cap')).toBeTruthy()
+    expect(screen.queryByText('型麦-IT街头帽')).toBeNull()
   })
 
   it('keeps 主图＋SKU template-free and never asks for the catalog', () => {
@@ -336,7 +623,7 @@ describe('ProductPipelineChip', () => {
     openPanel()
 
     fireEvent.click(radio('123'))
-    expect(screen.queryByRole('radio', { name: /^极简品牌画册/ })).toBeNull()
+    expect(screen.queryByRole('radio', { name: /^彩虹型麦/ })).toBeNull()
     // The section holds its place with a guide rather than unmounting.
     expect(screen.getByText('无需选择模板')).toBeTruthy()
     fireEvent.click(fill())
@@ -351,12 +638,13 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
 
     expect(radio('整套')).toHaveProperty('checked', true)
     fireEvent.click(fill())
     expect(setDraft).toHaveBeenLastCalledWith(
-      '请制作商品套图：123\n生成范围：整套（range=all）\n详情模板：极简品牌画册（workflowId=hat-lookbook-v1）',
+      '请制作商品套图：123\n生成范围：整套（range=all）\n详情模板：彩虹型麦（workflowId=hat-rainbow-v1）',
     )
   })
 
@@ -366,11 +654,12 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     await waitFor(() => { expect(radio('围巾·原模特')).toHaveProperty('disabled', true) })
     expect(radio('围巾·新模特')).toHaveProperty('disabled', true)
     expect(radio('围巾·甜美同模特（实验）')).toHaveProperty('disabled', true)
     expect(screen.getAllByText('不适用于「整套」')).toHaveLength(3)
-    expect(radio('极简品牌画册')).toHaveProperty('disabled', false)
+    expect(radio('彩虹型麦')).toHaveProperty('disabled', false)
 
     fireEvent.click(radio('详情图'))
 
@@ -386,6 +675,7 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
     fireEvent.click(radio('整套'))
 
@@ -420,10 +710,11 @@ describe('ProductPipelineChip', () => {
     await waitFor(() => { expect(screen.getByText('请选择详情模板')).toBeTruthy() })
     expect(fill()).toHaveProperty('disabled', true)
 
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
     expect(screen.queryByText('请选择详情模板')).toBeNull()
     // With nothing missing, the footer reads the pending selection back.
-    expect(screen.getByText('123 · 整套 · 极简品牌画册')).toBeTruthy()
+    expect(screen.getByText('123 · 整套 · 彩虹型麦')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', false)
   })
 
@@ -457,7 +748,8 @@ describe('ProductPipelineChip', () => {
     expect(fill()).toHaveProperty('disabled', true)
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    fireEvent.click(await screen.findByRole('radio', { name: /^极简品牌画册/ }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
 
     expect(fill()).toHaveProperty('disabled', false)
   })
@@ -468,7 +760,8 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
-    fireEvent.click(await screen.findByRole('button', { name: '放大预览：极简品牌画册' }))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    fireEvent.click(await screen.findByRole('button', { name: '放大预览：彩虹型麦' }))
 
     expect(screen.getByRole('dialog', { name: '模板预览' })).toBeTruthy()
     expect(panel()).toBeTruthy()
@@ -476,6 +769,62 @@ describe('ProductPipelineChip', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
     expect(panel()).toBeTruthy()
+  })
+
+  it('pages every sample of a template and leaves a single sample without paging controls', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+
+    fireEvent.click(await screen.findByRole('button', { name: '放大预览：年轻人群25-40' }))
+    const single = screen.getByRole('dialog', { name: '模板预览' })
+    expect(within(single).getByRole('img', { name: '年轻人群25-40' })).toHaveProperty('src', 'data:image/jpeg;base64,AA==')
+    expect(within(single).queryByRole('button', { name: '上一张' })).toBeNull()
+    expect(within(single).queryByRole('button', { name: '下一张' })).toBeNull()
+    expect(within(single).queryByText('第 1 / 共 1 张')).toBeNull()
+    fireEvent.click(within(single).getByRole('button', { name: '关闭预览' }))
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    expect(panel()).toBeTruthy()
+
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    const card = screen.getByRole('button', { name: '放大预览：彩虹型麦' })
+    expect(within(card).getByRole('img')).toHaveProperty('src', 'data:image/jpeg;base64,AA==')
+    fireEvent.click(card)
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    const shown = (): HTMLElement => within(dialog).getByRole('img', { name: '彩虹型麦' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,QQ==')
+    expect(within(dialog).getByText('第 1 / 共 3 张')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一张' }))
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qg==')
+    expect(within(dialog).getByText('第 2 / 共 3 张')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '第 3 张' }))
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qc==')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qg==')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,QQ==')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qc==')
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,QQ==')
+    fireEvent.click(within(dialog).getByRole('button', { name: '上一张' }))
+    expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,Qc==')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    expect(panel()).toBeTruthy()
+  })
+
+  it('enlarges the card image when a template has no sample list', async () => {
+    const [single] = TEMPLATES
+    renderChip({ listTemplates: async () => [{ ...single!, previews: [] }] })
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByRole('button', { name: '放大预览：年轻人群25-40' }))
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    expect(within(dialog).getByRole('img', { name: '年轻人群25-40' })).toHaveProperty('src', 'data:image/jpeg;base64,AA==')
+    expect(within(dialog).queryByRole('button', { name: '上一张' })).toBeNull()
   })
 
   it('discards pending edits on cancel and reopens on the confirmed selection', async () => {
@@ -529,6 +878,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(fill())
     expect(setDraft).not.toHaveBeenCalled()
 
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
     fireEvent.click(fill())
     act(() => { composer.type('更新后的要求') })
@@ -547,6 +897,7 @@ describe('ProductPipelineChip', () => {
     openPanel()
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
     fireEvent.click(fill())
     fireEvent.click(screen.getByRole('button', { name: '刷新模板' }))
@@ -605,13 +956,13 @@ describe('product-pipeline store', () => {
     const store = createProductPipelineStore()
     expect(store.spec.persist).toBe('dsh.product-pipeline.mode')
     const instance = store.create('untouched-session')
-    expect(instance.getSnapshot()).toEqual({ selectedPath: null, range: 'main-sku', workflowId: null })
+    expect(instance.getSnapshot()).toEqual({ selectedPath: null, range: 'main-sku', workflowId: null, mainBackend: null })
   })
 })
 
 describe('product-pipeline client entry', () => {
   it('declares the expected inject list', () => {
-    expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale', 'conversation'])
+    expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation'])
   })
 
   it('waits for the Remote mount before registering the composer tool chip', async () => {
@@ -642,34 +993,37 @@ describe('product-pipeline client entry', () => {
       },
       sessions: {},
     }
-    const loading = apply(ctx as never)
+    const loading = mountProductPipeline(ctx as never, CONTRIBUTION)
     expect(ctx.remote.$mount).toHaveBeenCalled()
     expect(registers).toEqual([])
 
     resolveMount()
     await loading
     expect(registers).toEqual([
+      { name: 'conversation.chat.node' },
       { name: 'conversation.input.left', id: 'product-pipeline' },
     ])
   })
 
   it('caches listCandidates Remote results across calls and routes focus requests', async () => {
     let injected: {
-      listCandidates?: (force?: boolean) => Promise<readonly { relativePath: string; hasPublishedOutput: boolean }[]>
-      getCachedCandidates?: () => readonly { relativePath: string; hasPublishedOutput: boolean }[] | null
+      listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+      getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
+      listTemplates?: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
       setFocus?: (id: string | null) => void
     } | undefined
     const remoteList = vi.fn(async () => ({
       ok: true as const,
       value: {
         ok: true as const,
-        value: { candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
+        value: { browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }] },
       },
     }))
     const setToolFocus = vi.fn()
+    const remoteTemplates = vi.fn(async () => ({ ok: true, value: { ok: true, value: { templates: [] } } }))
     const ctx = {
       remote: { $mount: vi.fn() },
-      get: vi.fn(() => ({ listCandidates: remoteList })),
+      get: vi.fn(() => ({ listCandidates: remoteList, listTemplates: remoteTemplates })),
       effect: vi.fn(),
       locale: { register: vi.fn(), bind: () => t },
       slots: {
@@ -696,20 +1050,557 @@ describe('product-pipeline client entry', () => {
       },
       sessions: {},
     }
-    await apply(ctx as never)
-    await expect(injected?.listCandidates?.()).resolves.toEqual([
-      { relativePath: 'sku-1', hasPublishedOutput: false },
-    ])
-    await expect(injected?.listCandidates?.()).resolves.toEqual([
-      { relativePath: 'sku-1', hasPublishedOutput: false },
-    ])
+    await mountProductPipeline(ctx as never, CONTRIBUTION)
+    await expect(injected?.listCandidates?.()).resolves.toEqual({
+      browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
+    })
+    await expect(injected?.listCandidates?.()).resolves.toEqual({
+      browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
+    })
     expect(remoteList).toHaveBeenCalledOnce()
-    expect(injected?.getCachedCandidates?.()).toEqual([
-      { relativePath: 'sku-1', hasPublishedOutput: false },
-    ])
+    expect(injected?.getCachedCandidates?.()).toEqual({
+      browseFolders: [], candidates: [{ relativePath: 'sku-1', hasPublishedOutput: false }],
+    })
     expect(ctx.get).toHaveBeenCalledWith('remote.productPipeline')
+    await Promise.all([injected?.listCandidates?.(false, 'brand/A'), injected?.listCandidates?.(false, 'brand/A')])
+    expect(remoteList).toHaveBeenCalledTimes(2)
+    expect(remoteList).toHaveBeenLastCalledWith({ browseFolder: 'brand/A' })
+    await injected?.listCandidates?.(false, 'brand/B')
+    expect(remoteList).toHaveBeenCalledTimes(3)
+    await injected?.listCandidates?.(false, 'brand/A')
+    expect(remoteList).toHaveBeenCalledTimes(3)
+    await injected?.listCandidates?.(true, 'brand/A')
+    expect(remoteList).toHaveBeenCalledTimes(4)
+    await Promise.all([injected?.listTemplates?.(), injected?.listTemplates?.()])
+    expect(remoteTemplates).toHaveBeenCalledOnce()
+    await injected?.listTemplates?.()
+    expect(remoteTemplates).toHaveBeenCalledOnce()
+    await injected?.listTemplates?.(true)
+    expect(remoteTemplates).toHaveBeenCalledTimes(2)
 
     injected?.setFocus?.('product-pipeline')
     expect(setToolFocus).toHaveBeenCalledWith('session-1', 'product-pipeline')
+  })
+
+  it('surfaces both template catalog Remote failures and refetches once they clear', async () => {
+    let injected: {
+      listTemplates?: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
+    } | undefined
+    const responses = [
+      { ok: false as const, error: { message: 'remote offline' } },
+      { ok: true as const, value: { ok: false as const, error: { message: 'no verified template' } } },
+      { ok: true as const, value: { ok: true as const, value: { templates: [] } } },
+    ]
+    let call = 0
+    const remoteTemplates = vi.fn(async () => {
+      const response = responses[Math.min(call, responses.length - 1)]
+      call += 1
+      return response
+    })
+    const remoteList = vi.fn(async () => ({
+      ok: true as const,
+      value: { ok: true as const, value: { browseFolders: [], candidates: [] } },
+    }))
+    const ctx = {
+      remote: { $mount: vi.fn() },
+      get: vi.fn(() => ({
+        listTemplates: remoteTemplates,
+        listCandidates: remoteList,
+      })),
+      effect: vi.fn(),
+      locale: { register: vi.fn(), bind: () => t },
+      slots: {
+        inject: (_name: string, factory: () => unknown) => {
+          factory()
+          return () => undefined
+        },
+        register: (spec: {
+          name: string
+          inject?: (sessionId: string) => typeof injected
+        }, _component: unknown) => {
+          if (spec.name === 'conversation.input.left') {
+            injected = spec.inject?.('session-1')
+          }
+          return () => undefined
+        },
+      },
+      conversation: {
+        toolFocus: {
+          set: vi.fn(),
+          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+        },
+        composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
+      },
+      sessions: {},
+    }
+    await mountProductPipeline(ctx as never, CONTRIBUTION)
+
+    await expect(injected?.listTemplates?.()).rejects.toThrow('remote offline')
+    await expect(injected?.listTemplates?.()).rejects.toThrow('no verified template')
+    await expect(injected?.listTemplates?.()).resolves.toEqual([])
+    await expect(injected?.listTemplates?.()).resolves.toEqual([])
+    expect(remoteTemplates).toHaveBeenCalledTimes(3)
+  })
+})
+
+
+const PARAMETER_TEMPLATES: readonly ProductTemplateChoice[] = [{
+  ...TEMPLATES[0]!, workflowId: 'hat-closeup-ulzzang-v2', parameterPage: { width: 790, height: 681 },
+}]
+const REQUIRED_PARAMETER_TEMPLATE: ProductTemplateChoice = {
+  ...TEMPLATES[2]!, workflowId: 'scarf-universal-v1',
+  name: { zh: '围巾通用模板', en: 'Universal scarf' },
+  parameterPage: { width: 790, height: 730, alwaysPresent: true,
+    layout: { left: 470, top: 245, width: 240, rowHeight: 43, fontSize: 28 } },
+}
+const SMALL_REQUIRED_PARAMETER_TEMPLATE: ProductTemplateChoice = {
+  ...REQUIRED_PARAMETER_TEMPLATE, parameterPage: { width: 790, height: 150, alwaysPresent: true },
+}
+const EMPTY_PARAMETERS: ProductParameters = { code: '', brand: '', name: '', material: '', size: '' }
+const REVISION_ID = '00000000-0000-4000-8000-000000000001' as ProductParameterVersionId
+const parameterSeed = { relativePath: '123', range: 'images' as const, workflowId: 'hat-closeup-ulzzang-v2' }
+
+async function openParameterEditor(): Promise<void> {
+  openPanel()
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+}
+
+it('saves exactly the confirmed five facts before filling the draft; empty fields remain explicit', async () => {
+  const parameters = { ...EMPTY_PARAMETERS, code: '123', material: '主面料100%棉\n里料100%聚酯纤维' }
+  const saved = Promise.withResolvers<{ id: ProductParameterVersionId; confirmedAt: number; parameters: ProductParameters }>()
+  const saveParameters = vi.fn(() => saved.promise)
+  const { setDraft } = renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters })
+  await openParameterEditor()
+  const code = await screen.findByLabelText<HTMLInputElement>('商品编号')
+  await waitFor(() =>{  expect((code).disabled).toBe(false) })
+  fireEvent.change(code, { target: { value: ' 123 ' } })
+  fireEvent.change(screen.getByLabelText<HTMLTextAreaElement>('商品材质'), { target: { value: parameters.material } })
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await waitFor(() =>{  expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters }) })
+  expect(setDraft).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '关闭设置面板' }).hasAttribute('disabled')).toBe(true)
+  await act(async () => { saved.resolve({ id: REVISION_ID, confirmedAt: 1, parameters }) })
+  await waitFor(() =>{  expect(setDraft).toHaveBeenCalled() })
+  expect(setDraft.mock.calls[0]?.[0]).toContain('产品参数（parameters）：' + JSON.stringify(parameters))
+})
+
+it('retains edits after a failed save and cancels without saving them', async () => {
+  const saveParameters = vi.fn().mockRejectedValueOnce(new Error('disk full')).mockResolvedValue({ id: REVISION_ID, confirmedAt: 1, parameters: EMPTY_PARAMETERS })
+  const { setDraft } = renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters })
+  await openParameterEditor()
+  const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  await waitFor(() =>{  expect((material).disabled).toBe(false) })
+  fireEvent.change(material, { target: { value: '棉' } })
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await screen.findByText(zh['parameters.save.failed'])
+  expect((screen.getByLabelText<HTMLTextAreaElement>('商品材质')).value).toBe('棉')
+  expect(setDraft).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await waitFor(() =>{  expect(saveParameters).toHaveBeenCalledTimes(2) })
+  await waitFor(() =>{  expect(setDraft).toHaveBeenCalled() })
+  cleanup()
+  const cancelled = vi.fn()
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters: cancelled })
+  await openParameterEditor()
+  await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
+  expect(cancelled).not.toHaveBeenCalled()
+})
+
+it('copies a different product while preserving this product code and restores a historical revision as pending edits', async () => {
+  const current = { ...EMPTY_PARAMETERS, code: '123', material: '棉' }
+  const previous = { ...current, material: '羊毛' }
+  const other = { ...EMPTY_PARAMETERS, code: '456', brand: '名创优品', material: '聚酯纤维' }
+  const parameterHistory = vi.fn(async ({ relativePath }: ProductParameterHistoryRequest) => relativePath === undefined
+    ? [{ relativePath: 'brand/456', versions: [{ id: REVISION_ID, confirmedAt: 2, parameters: other }] }]
+    : [{ relativePath, versions: [{ id: REVISION_ID, confirmedAt: 2, parameters: current },
+      { id: '00000000-0000-4000-8000-000000000002' as ProductParameterVersionId, confirmedAt: 1, parameters: previous }] }])
+  const saveParameters = vi.fn()
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, parameterHistory, saveParameters })
+  await openParameterEditor()
+  await waitFor(() =>{  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('123') })
+  fireEvent.click(screen.getByRole('button', { name: '复用其他货号' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'brand/456' }))
+  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('123')
+  expect((screen.getByLabelText<HTMLInputElement>('商品品牌')).value).toBe('名创优品')
+  fireEvent.click(screen.getByRole('button', { name: '历史版本' }))
+  fireEvent.click(screen.getAllByRole('button', { name: '恢复到表单' })[1]!)
+  expect((screen.getByLabelText<HTMLTextAreaElement>('商品材质')).value).toBe('羊毛')
+  expect(saveParameters).not.toHaveBeenCalled()
+})
+
+it('does not apply an older history response after switching the product', async () => {
+  const first = Promise.withResolvers<Awaited<ReturnType<ProductPipelineChipProps['parameterHistory']>>>()
+  const parameterHistory = vi.fn(({ relativePath }: ProductParameterHistoryRequest) => relativePath === '123' ? first.promise
+    : Promise.resolve([{ relativePath: 'brand/456', versions: [{
+      id: REVISION_ID, confirmedAt: 1, parameters: { ...EMPTY_PARAMETERS, code: '456' },
+    }] }]))
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, parameterHistory })
+  await openParameterEditor()
+  await waitFor(() =>{  expect(parameterHistory).toHaveBeenCalledWith({ relativePath: '123' }) })
+  fireEvent.click(screen.getByRole('radio', { name: /brand\/456/u }))
+  await waitFor(() =>{  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('456') })
+  await act(async () => { first.resolve([{ relativePath: '123', versions: [{ id: REVISION_ID, confirmedAt: 1, parameters: { ...EMPTY_PARAMETERS, code: '123' } }] }]) })
+  expect((screen.getByLabelText<HTMLInputElement>('商品编号')).value).toBe('456')
+})
+
+it('blocks text that cannot fit the parameter page and confirms an empty snapshot', async () => {
+  const saveParameters = vi.fn(async () => ({ id: REVISION_ID, confirmedAt: 1, parameters: EMPTY_PARAMETERS }))
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters })
+  await openParameterEditor()
+  const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  await waitFor(() =>{  expect((material).disabled).toBe(false) })
+  fireEvent.change(material, { target: { value: '棉'.repeat(1000) } })
+  expect(screen.getByRole('button', { name: '填入输入框' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.change(material, { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await waitFor(() =>{  expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters: EMPTY_PARAMETERS }) })
+})
+
+it('includes a required blank page and sends its empty parameter snapshot', async () => {
+  const saveParameters = vi.fn(async () => ({ id: REVISION_ID, confirmedAt: 1, parameters: EMPTY_PARAMETERS }))
+  const { setDraft } = renderChip({
+    seed: { ...parameterSeed, workflowId: REQUIRED_PARAMETER_TEMPLATE.workflowId },
+    listTemplates: async () => [REQUIRED_PARAMETER_TEMPLATE],
+    saveParameters,
+  })
+  openPanel()
+
+  await screen.findByRole('button', { name: '编辑参数' })
+  expect(screen.getByRole('tab', { name: '产品参数' })).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: '产品参数（可选）' })).toBeNull()
+  expect(await screen.findByText('空白参数页仍会生成。')).toBeTruthy()
+  expect(screen.getByText('含参数页')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑参数' }))
+  const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  await waitFor(() => { expect(toggle.checked).toBe(true) })
+  expect(toggle.disabled).toBe(true)
+  const material = screen.getByLabelText<HTMLTextAreaElement>('商品材质')
+  expect(material.value).toBe('')
+  expect(material.disabled).toBe(false)
+  expect(screen.getByText('五项标签始终保留，未填写的值留空；全部留空也会生成参数页。')).toBeTruthy()
+
+  fireEvent.click(fill())
+  await waitFor(() => { expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters: EMPTY_PARAMETERS }) })
+  await waitFor(() => { expect(setDraft).toHaveBeenCalled() })
+  expect(setDraft.mock.calls[0]?.[0]).toContain('产品参数（parameters）：' + JSON.stringify(EMPTY_PARAMETERS))
+})
+
+it('reserves blank rows when checking a required page against its template capacity', async () => {
+  renderChip({
+    seed: { ...parameterSeed, workflowId: SMALL_REQUIRED_PARAMETER_TEMPLATE.workflowId },
+    listTemplates: async () => [SMALL_REQUIRED_PARAMETER_TEMPLATE],
+  })
+  openPanel()
+  await screen.findByRole('button', { name: '编辑参数' })
+
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', '「商品编号」内容超出参数页容量，请缩短填写内容')
+  expect(fill().hasAttribute('disabled')).toBe(true)
+})
+
+it('keeps entered facts inside the template artwork rows before allowing submission', async () => {
+  renderChip({ seed: { ...parameterSeed, workflowId: REQUIRED_PARAMETER_TEMPLATE.workflowId },
+    listTemplates: async () => [REQUIRED_PARAMETER_TEMPLATE] })
+  await openParameterEditor()
+  const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
+  await waitFor(() => { expect(material.disabled).toBe(false) })
+  for (const value of ['棉\n聚酯纤维', '棉'.repeat(20)]) {
+    fireEvent.change(material, { target: { value } })
+    await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(true) })
+    expect(screen.getByRole('alert').textContent).toContain('商品材质')
+  }
+  fireEvent.change(material, { target: { value: '100%聚酯纤维' } })
+  await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(false) })
+})
+
+it('keeps an optional page disabled when switching through a required template', async () => {
+  const parameters = { ...EMPTY_PARAMETERS, code: '123', material: '棉' }
+  const saveParameters = vi.fn(async () => ({ id: REVISION_ID, confirmedAt: 1, parameters }))
+  const templates = [PARAMETER_TEMPLATES[0]!, REQUIRED_PARAMETER_TEMPLATE]
+  const { setDraft } = renderChip({
+    seed: parameterSeed,
+    listTemplates: async () => templates,
+    parameterHistory: async ({ relativePath }) => relativePath === undefined ? [] : [{
+      relativePath,
+      versions: [{ id: REVISION_ID, confirmedAt: 1, parameters }],
+    }],
+    saveParameters,
+  })
+  await openParameterEditor()
+  const optionalToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  await waitFor(() => { expect(optionalToggle.disabled).toBe(false) })
+  fireEvent.click(optionalToggle)
+  fireEvent.click(fill())
+  await waitFor(() => { expect(setDraft).toHaveBeenCalled() })
+  expect(setDraft.mock.calls[0]?.[0]).not.toContain('产品参数（parameters）')
+
+  fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+  fireEvent.click(radio('围巾通用模板'))
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  const requiredToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  await waitFor(() => { expect(requiredToggle.checked).toBe(true) })
+  expect(requiredToggle.disabled).toBe(true)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('商品材质').value).toBe('棉')
+
+  fireEvent.click(screen.getByRole('button', { name: '返回生成设置' }))
+  fireEvent.click(radio('年轻人群25-40'))
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  const restoredToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
+  expect(restoredToggle.checked).toBe(false)
+  expect(restoredToggle.disabled).toBe(false)
+  expect(screen.queryByRole('textbox', { name: '商品材质' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: '返回生成设置' }))
+  fireEvent.click(radio('围巾通用模板'))
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  fireEvent.click(fill())
+  await waitFor(() => { expect(setDraft).toHaveBeenCalledTimes(2) })
+  expect(setDraft.mock.calls[1]?.[0]).toContain('产品参数（parameters）：' + JSON.stringify(parameters))
+})
+
+it('opens with a parameter summary and retains edits across views and product switches', async () => {
+  renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES })
+  openPanel()
+  expect(screen.getByRole('tabpanel', { name: '生成设置' })).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: '商品编号' })).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  const material = screen.getByRole('textbox', { name: '商品材质' })
+  await waitFor(() => { expect(material.hasAttribute('disabled')).toBe(false) })
+  fireEvent.change(material, { target: { value: '水洗棉' } })
+  fireEvent.click(screen.getByRole('button', { name: '返回生成设置' }))
+  expect(within(screen.getByRole('tabpanel', { name: '生成设置' })).getByText('水洗棉')).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: '产品参数（可选）' }))
+  fireEvent.click(radio('brand/456'))
+  await waitFor(() => { expect(screen.getByRole('textbox', { name: '商品材质' }).hasAttribute('disabled')).toBe(false) })
+  fireEvent.change(screen.getByRole('textbox', { name: '商品材质' }), { target: { value: '羊毛' } })
+  fireEvent.click(radio('123'))
+  await waitFor(() => { expect(screen.getByRole('textbox', { name: '商品材质' }).getAttribute('aria-invalid')).not.toBe('true') })
+  expect(screen.getByLabelText<HTMLTextAreaElement>('商品材质').value).toBe('水洗棉')
+})
+
+it('omits a disabled parameter page from the draft while saving and retaining its facts', async () => {
+  const parameters = { ...EMPTY_PARAMETERS, code: '123', material: '棉' }
+  const saveParameters = vi.fn(async () => ({ id: REVISION_ID, confirmedAt: 1, parameters }))
+  const parameterHistory = vi.fn(async () => [{ relativePath: '123', versions: [{ id: REVISION_ID, confirmedAt: 1, parameters }] }])
+  const { setDraft } = renderChip({ seed: parameterSeed, listTemplates: async () => PARAMETER_TEMPLATES, saveParameters, parameterHistory })
+  await openParameterEditor()
+  const toggle = screen.getByRole('checkbox', { name: '本次生成参数页' })
+  await waitFor(() => { expect(toggle.hasAttribute('disabled')).toBe(false) })
+  fireEvent.click(toggle)
+  expect(screen.queryByRole('textbox', { name: '商品材质' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '填入输入框' }))
+  await waitFor(() => { expect(setDraft).toHaveBeenCalled() })
+  expect(saveParameters).toHaveBeenCalledWith({ relativePath: '123', parameters })
+  expect(setDraft.mock.calls[0]?.[0]).not.toContain('产品参数（parameters）')
+  fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+  fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
+  await waitFor(() => { expect(screen.getByRole('checkbox', { name: '本次生成参数页' }).hasAttribute('disabled')).toBe(false) })
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' }).checked).toBe(false)
+  fireEvent.click(screen.getByRole('checkbox', { name: '本次生成参数页' }))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('商品材质').value).toBe('棉')
+})
+
+it('requests copy history for the selected brand and clears the selected product when browsing another brand', async () => {
+  const relativePath = '型麦-得物-品牌/原图/123'
+  const catalog: ProductPipelineListCandidatesValue = {
+    browseFolders: ['型麦-得物-品牌/原图', 'IT-GZO-品牌/原图'],
+    candidates: [{ relativePath, hasPublishedOutput: false }],
+  }
+  const parameterHistory = vi.fn(async () => [])
+  renderChip({ seed: { ...parameterSeed, relativePath }, listTemplates: async () => PARAMETER_TEMPLATES,
+    getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog), parameterHistory })
+  await openParameterEditor()
+  await waitFor(() => { expect(screen.getByRole('button', { name: '复用其他货号' }).hasAttribute('disabled')).toBe(false) })
+  expect(parameterHistory).toHaveBeenCalledWith({ relativePath, brandFolder: '型麦-得物-品牌' })
+  fireEvent.click(screen.getByRole('button', { name: '复用其他货号' }))
+  await waitFor(() => { expect(parameterHistory).toHaveBeenCalledWith({ brandFolder: '型麦-得物-品牌' }) })
+  expect(screen.queryByRole('textbox', { name: '商品编号' })).toBeNull()
+  expect(within(screen.getByRole('tabpanel', { name: '产品参数（可选）' })).getByText('历史范围：型麦-得物-品牌')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+  fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+  fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+  await waitFor(() => { expect(screen.queryByRole('button', { name: '历史版本' })).toBeNull() })
+  expect(screen.getByRole('button', { name: '填入输入框' }).hasAttribute('disabled')).toBe(true)
+})
+
+describe('product-pipeline upload Hosts', () => {
+  afterEach(() => { cleanup() })
+
+  const UPLOAD_FOLDER = '上传/商品'
+  const UPLOAD_HOST = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
+    upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 1024 * 1024, maxFiles: 2 },
+    downloadRoute: 'api/product-pipeline/download',
+  }
+
+  it('uploads originals into the upload folder and selects the new product', async () => {
+    const before: ProductPipelineListCandidatesValue = {
+      browseFolders: [UPLOAD_FOLDER],
+      candidates: [{ relativePath: `${UPLOAD_FOLDER}/old`, hasPublishedOutput: true }],
+    }
+    const after: ProductPipelineListCandidatesValue = {
+      browseFolders: [UPLOAD_FOLDER],
+      candidates: [...before.candidates, { relativePath: `${UPLOAD_FOLDER}/p9`, hasPublishedOutput: false }],
+    }
+    const listCandidates = vi.fn(async (force?: boolean) => force === true ? after : before)
+    const uploadOriginals = vi.fn<ProductPipelineChipProps['uploadOriginals']>(async (_code, files, onProgress) => {
+      onProgress(files.length, files.length)
+      return `${UPLOAD_FOLDER}/p9`
+    })
+    renderChip({ getCachedCandidates: () => before, listCandidates, capabilities: async () => UPLOAD_HOST, uploadOriginals })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: '上传' }))
+    fireEvent.click(await screen.findByRole('button', { name: '商品' }))
+
+    const box = await screen.findByRole('group', { name: '上传原图' })
+    const submit = within(box).getByRole('button', { name: '上传' })
+    expect(submit).toHaveProperty('disabled', true)
+    fireEvent.change(within(box).getByRole('textbox', { name: '货号' }), { target: { value: 'p9' } })
+    const image = new File(['img'], 'a.jpg', { type: 'image/jpeg' })
+    const ignored = new File(['txt'], 'notes.txt', { type: 'text/plain' })
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [image, ignored] } })
+    expect(within(box).getByText('已选 1 张')).toBeTruthy()
+    fireEvent.click(submit)
+
+    await waitFor(() => { expect(radio('p9')).toHaveProperty('checked', true) })
+    expect(uploadOriginals).toHaveBeenCalledWith('p9', [image], expect.any(Function))
+    expect(listCandidates).toHaveBeenCalledWith(true, UPLOAD_FOLDER)
+    expect(within(box).getByText('已上传 1 张原图')).toBeTruthy()
+  })
+
+  it('drops the cached all-folder search after a new product is uploaded', async () => {
+    const other = 'brand/A'
+    const browseFolders = [UPLOAD_FOLDER, other]
+    const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
+    let uploaded = false
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => {
+      if (folder === undefined) return nav
+      const cached = folder === UPLOAD_FOLDER
+        ? [{ relativePath: `${UPLOAD_FOLDER}/old`, hasPublishedOutput: false }]
+        : [{ relativePath: `${other}/old-b`, hasPublishedOutput: false }]
+      const candidates = uploaded && folder === UPLOAD_FOLDER
+        ? [...cached, { relativePath: `${UPLOAD_FOLDER}/p9`, hasPublishedOutput: false }]
+        : cached
+      return { browseFolders, candidates }
+    })
+    const uploadOriginals = vi.fn<ProductPipelineChipProps['uploadOriginals']>(async () => {
+      uploaded = true
+      return `${UPLOAD_FOLDER}/p9`
+    })
+    renderChip({ getCachedCandidates: () => nav, listCandidates, capabilities: async () => UPLOAD_HOST, uploadOriginals })
+    openPanel()
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'old' } })
+    expect(await screen.findByRole('radio', { name: /上传\/商品\/old/ })).toBeTruthy()
+    expect(listCandidates).toHaveBeenCalledWith(false, UPLOAD_FOLDER)
+    expect(listCandidates).toHaveBeenCalledWith(false, other)
+
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '上传' }))
+    fireEvent.click(await screen.findByRole('button', { name: '商品' }))
+    const box = await screen.findByRole('group', { name: '上传原图' })
+    fireEvent.change(within(box).getByRole('textbox', { name: '货号' }), { target: { value: 'p9' } })
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [new File(['img'], 'a.jpg', { type: 'image/jpeg' })] } })
+    fireEvent.click(within(box).getByRole('button', { name: '上传' }))
+    await waitFor(() => { expect(radio('p9')).toHaveProperty('checked', true) })
+
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    const callsBeforeSecondSearch = listCandidates.mock.calls.length
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'p9' } })
+
+    expect(await screen.findByRole('radio', { name: /上传\/商品\/p9/ })).toBeTruthy()
+    expect(listCandidates.mock.calls.slice(callsBeforeSecondSearch)).toEqual([
+      [false, UPLOAD_FOLDER],
+      [false, other],
+    ])
+  })
+
+  it('names what blocks an upload and reports a failed batch', async () => {
+    const catalog: ProductPipelineListCandidatesValue = { browseFolders: [UPLOAD_FOLDER], candidates: [] }
+    const uploadOriginals = vi.fn<ProductPipelineChipProps['uploadOriginals']>(async () => { throw new Error('upload batch exceeds 2 files') })
+    renderChip({
+      getCachedCandidates: () => catalog,
+      listCandidates: vi.fn(async () => catalog),
+      capabilities: async () => UPLOAD_HOST,
+      uploadOriginals,
+    })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: '上传' }))
+    fireEvent.click(await screen.findByRole('button', { name: '商品' }))
+    const box = await screen.findByRole('group', { name: '上传原图' })
+
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [new File(['x'.repeat(1024 * 1024 + 1)], 'big.png')] } })
+    expect(within(box).getByText('请先填写货号')).toBeTruthy()
+    fireEvent.change(within(box).getByRole('textbox', { name: '货号' }), { target: { value: 'p1' } })
+    expect(within(box).getByText('「big.png」超过单张 1 MB 上限')).toBeTruthy()
+
+    fireEvent.change(within(box).getByLabelText('选择图片'), { target: { files: [new File(['x'], 'a.png')] } })
+    fireEvent.click(within(box).getByRole('button', { name: '上传' }))
+    expect(await within(box).findByRole('alert')).toHaveProperty('textContent', '上传失败：upload batch exceeds 2 files')
+  })
+
+  it('keeps the upload box off drive Hosts and links each published product to its ZIP', async () => {
+    renderChip({ capabilities: async () => ({ mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5', upload: null, downloadRoute: 'api/product-pipeline/download' }) })
+    openPanel()
+    const link = await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })
+    expect(link.getAttribute('href')).toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: 'brand/456' }).toString()}`)
+    expect(link.hasAttribute('download')).toBe(true)
+    expect(screen.queryByRole('link', { name: /123/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: '上传原图' })).toBeNull()
+  })
+})
+
+describe('product-set generation settings', () => {
+  const cloudCapabilities = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
+    upload: null,
+    downloadRoute: 'api/product-pipeline/download',
+  }
+
+  it.each(['cloud', 'comfyui'] as const)('offers three ranges with no renderer controls for a %s Host', async (mainBackend) => {
+    const capabilities = vi.fn(async () => ({ ...cloudCapabilities, mainBackend }))
+    renderChip({ capabilities })
+    openPanel()
+    await waitFor(() => { expect(capabilities).toHaveBeenCalledOnce() })
+    const ranges = within(screen.getByRole('radiogroup', { name: '生成范围' }))
+    expect(ranges.getAllByRole('radio').map(input => input.closest('label')?.textContent)).toEqual([
+      '主图＋SKU仅主图、SKU 图', '详情图仅详情图', '整套主图＋SKU＋详情图',
+    ])
+    expect(screen.queryByRole('radiogroup', { name: '主图来源' })).toBeNull()
+    expect(screen.queryByText(/云端模型|SKU 使用本地服务|本地主图需要/)).toBeNull()
+    expect(screen.getByText('无需选择模板')).toBeTruthy()
+  })
+
+  it.each(['main', 'sku'] as const)('restores a saved %s range to Main + SKU and clears the hidden renderer on confirmation', (range) => {
+    const { store, setDraft, listTemplates } = renderChip({
+      seed: { relativePath: '123', range, mainBackend: 'comfyui', workflowId: 'hat-rainbow-v1' },
+    })
+    openPanel()
+    expect(radio('主图＋SKU')).toHaveProperty('checked', true)
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(store.getSnapshot()).toMatchObject({ range, mainBackend: 'comfyui' })
+    expect(setDraft).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+    expect(store.getSnapshot()).toMatchObject({ range: 'main-sku', mainBackend: null, workflowId: 'hat-rainbow-v1' })
+    expect(listTemplates).not.toHaveBeenCalled()
+  })
+
+  it('keeps generation usable when optional upload and download configuration fails, and retries on reopening', async () => {
+    const capabilities = vi.fn<ProductPipelineChipProps['capabilities']>()
+      .mockRejectedValueOnce(new Error('connection lost')).mockResolvedValue(cloudCapabilities)
+    const { setDraft } = renderChip({ capabilities, seed: { relativePath: '123' } })
+    openPanel()
+    await waitFor(() => { expect(capabilities).toHaveBeenCalledOnce() })
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+    fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+    expect(await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })).toBeTruthy()
+    expect(capabilities).toHaveBeenCalledTimes(2)
   })
 })

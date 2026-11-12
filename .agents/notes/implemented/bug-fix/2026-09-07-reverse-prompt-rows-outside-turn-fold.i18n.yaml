@@ -1,6 +1,19 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for 2026-09-07-reverse-prompt-rows-outside-turn-fold.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-09-07-reverse-prompt-rows-outside-turn-fold.md
-2026-09-07-reverse-prompt-rows-outside-turn-fold.md: 5876ce1253eb30d3874b52f5858222c2b29c2b43
-2026-09-07-reverse-prompt-rows-outside-turn-fold.zh.md: e64cc8efebb7e5a10a2f53e009986a39fcbabd09
+/agent-note-reverse-prompt-tool-rows-stay-outside-the-turn-fold:
+  en: d31986afec724c99
+  zh: 156f2d7901e1db97
+/agent-note-reverse-prompt-tool-rows-stay-outside-the-turn-fold/problem:
+  en: 0a45b5fdb85058d5
+  zh: bb1dbfe87ea522ae
+/agent-note-reverse-prompt-tool-rows-stay-outside-the-turn-fold/decision:
+  en: 204a79f89425627f
+  zh: 57729727ec8d1ae8
+/agent-note-reverse-prompt-tool-rows-stay-outside-the-turn-fold/alternatives-considered:
+  en: 68074f56e9300fee
+  zh: 00db4b2686db0041
+/agent-note-reverse-prompt-tool-rows-stay-outside-the-turn-fold/consequences:
+  en: 2bd24a0a9e2ba141
+  zh: 66888a258f715765

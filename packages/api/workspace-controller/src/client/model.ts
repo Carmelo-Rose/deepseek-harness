@@ -13,11 +13,13 @@ import type {
   WorkspaceCreateValue,
   WorkspaceDeleteValue,
   WorkspaceInsertSessionBeforeRequest,
-  WorkspaceInitializeDefaultRequest,
+  WorkspaceMoveSessionRequest,
+  WorkspaceMoveSessionValue,
   WorkspaceOrderValue,
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceUnarchiveSessionRequest,
+  WorkspaceUngroupSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
   WorkspaceId,
@@ -137,14 +139,11 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
 
   /**
    * Initialize the default Workspace and merge its authoritative row.
-   * @param request - initial directory name and title.
    * @param signal - caller lifetime.
    * @returns generated Remote result.
    */
-  async initializeDefault(
-    request: WorkspaceInitializeDefaultRequest, signal?: AbortSignal,
-  ): Promise<RemoteResult<WorkspaceValue | undefined>> {
-    const result = await this.remote.initializeDefault(request, signal)
+  async initializeDefault(signal?: AbortSignal): Promise<RemoteResult<WorkspaceValue | undefined>> {
+    const result = await this.remote.initializeDefault(signal)
     if (result.ok && result.value !== undefined) this.upsert(result.value.workspace)
     return result
   }
@@ -215,6 +214,41 @@ export class ClientWorkspaceModel implements WorkspaceFollowSink {
       ...beforeSessionId === undefined ? {} : { beforeSessionId },
     })
     if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * File a Session under a Workspace and merge every returned row, so the
+   * Session leaves its previous group in the same step it joins the new one.
+   * @param workspaceId - target Workspace.
+   * @param sessionId - Session to file.
+   * @param beforeSessionId - anchor in the target; omitted appends.
+   * @returns generated Remote result.
+   */
+  async moveSession(
+    workspaceId: WorkspaceMoveSessionRequest['workspaceId'],
+    sessionId: WorkspaceMoveSessionRequest['sessionId'],
+    beforeSessionId?: WorkspaceMoveSessionRequest['beforeSessionId'],
+  ): Promise<RemoteResult<WorkspaceMoveSessionValue>> {
+    const result = await this.remote.moveSession({
+      workspaceId,
+      sessionId,
+      ...beforeSessionId === undefined ? {} : { beforeSessionId },
+    })
+    if (result.ok) for (const workspace of result.value.workspaces) this.upsert(workspace)
+    return result
+  }
+
+  /**
+   * File one Session under no Workspace and install every Workspace it left.
+   * @param sessionId - Session to ungroup.
+   * @returns generated Remote result.
+   */
+  async ungroupSession(
+    sessionId: WorkspaceUngroupSessionRequest['sessionId'],
+  ): Promise<RemoteResult<WorkspaceMoveSessionValue>> {
+    const result = await this.remote.ungroupSession({ sessionId })
+    if (result.ok) for (const workspace of result.value.workspaces) this.upsert(workspace)
     return result
   }
 

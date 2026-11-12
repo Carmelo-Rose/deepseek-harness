@@ -1,0 +1,292 @@
+{
+  "libraryFileId": "libfile_1b6492ba24c481919ebffadf6ce29923",
+  "fileId": "file_0000000066dc81fdbc442bc1ec5dc39f",
+  "file": "平面AI模版提示词库(1).xlsx",
+  "zipSha256": "4cd8be599163bc5d77265a9a14f235153e2a273a5e271c3c6bd2e98309870bad",
+  "sheet": "周强",
+  "row": 2,
+  "drawingPart": "xl/drawings/drawing1.xml",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageCell": "D2",
+      "promptCell": "E2",
+      "originalPrompt": "高端秋冬男士配饰商业广告大片，轮廓立体英俊的欧美年轻男模居中入镜，留着蓬松深棕色短卷发，佩戴细黑边方框眼镜，眼神平和正视镜头，带着浅淡温和的微笑；内搭纯白色基础圆领T恤，外穿美拉德焦糖棕色竖坑纹宽松针织开衫，颈间自然围裹厚实软糯的黑灰渐变千鸟格纹羊绒围巾，围巾绕颈交叠，末端带细腻短流苏自然垂坠在胸前，清晰呈现羊绒面料的柔和绒感；采用胸像中景构图，画面左上角预留干净的黑色衬线英文排版位置（小字“new arrival”、其下小字“autumn/winter”），右上角预留品牌标识位置（红色方形旋转P形logo，其下黑色粗体小写英文“pierre cardin”，再下方黑色小字“皮尔·卡丹”），背景为哑光纯净浅燕麦灰色纯色摄影棚背景，无多余杂物；光影使用柔和均匀的专业影室柔光，明暗过渡细腻自然，带极淡的轮廓阴影，细致凸显羊绒围巾的绒面肌理、针织开衫的毛线织纹质感；整体为低饱和沉稳暖调配色，咖棕、黑灰、米白搭配雅致高级，使用85mm定焦人像镜头拍摄，超清分辨率，皮肤质感真实通透，杂志级精致商业修图，画面干净利落，传递成熟绅士通勤穿搭的温暖秋冬氛围，充满轻奢男装品牌的高级质感。",
+      "promptSha256": "05be8e515eaff02924c98336223f60b228ce4ed501a6d05c1cc1266bc9fdedd4",
+      "layers": [
+        {
+          "drawingIndex": 13,
+          "relationshipId": "rId14",
+          "mediaPart": "xl/media/image14.jpeg",
+          "asset": "source-01-bottom.jpeg",
+          "sha256": "29f201bcff269153c4edee01b2368707315b995209220598523b73e2d34165d6",
+          "width": 790,
+          "height": 1331
+        },
+        {
+          "drawingIndex": 14,
+          "relationshipId": "rId15",
+          "mediaPart": "xl/media/image15.jpeg",
+          "asset": "source-01-top.jpeg",
+          "sha256": "651b5840f0a6d08dd594239a049c500910fb8f53ab2c3d084c4053ac5a3fe33e",
+          "width": 790,
+          "height": 1116
+        }
+      ],
+      "outputSizeFrom": "source-01-top.jpeg"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageCell": "F2",
+      "promptCell": "G2",
+      "originalPrompt": "竖版服饰面料电商详情宣传海报，微距高清拍摄，整幅画面铺满高品质炭黑色抗起球针织抓绒面料，面料中心形成自然松弛的螺旋状扭结褶皱，表面覆盖细密蓬松的柔软短绒，褶皱凸起处泛着细腻的银灰色丝绒柔光，绒面零星散落自然虚化的浅灰色柔光斑点，面料平整顺滑无毛球毛粒，视觉上软糯厚实；画面顶部居中排布清晰纯白色文字，最上方是带细白矩形边框的英文小字“NO PILLING”，下方是粗体纯白色大号主标题“科学抗起球工艺”，再下方是纤细纯白色副标题“经过多道工艺针织而成”，画面底部横向等距排列三个带白色对勾图标的卖点，从左至右依次为“舒适保暖”“柔软亲肤”“时尚百搭”；采用柔和漫射侧光照明，光影过渡自然顺滑，暗部沉实无生硬阴影，整体为高级炭黑暗灰调性，黑白灰层次细腻丰富，8K超高清写实质感，绒面纤维纹理清晰可辨，对焦精准，氛围简约高级，画面干净无多余冗余元素。",
+      "promptSha256": "2ecb1d8bd07c2b1b28652bd2abc48950004c6f22fff3c215ec5cfb43acbd15d2",
+      "layers": [
+        {
+          "drawingIndex": 9,
+          "relationshipId": "rId10",
+          "mediaPart": "xl/media/image10.jpeg",
+          "asset": "source-02-bottom.jpeg",
+          "sha256": "05541c082a92e41d9ea01436c21dae57192b59a9a891681f2d30301daaad4b15",
+          "width": 790,
+          "height": 1074
+        },
+        {
+          "drawingIndex": 10,
+          "relationshipId": "rId11",
+          "mediaPart": "xl/media/image11.jpeg",
+          "asset": "source-02-top.jpeg",
+          "sha256": "b6d0c3abee7a0bc2970261c522dec661e9ca8858ecf0cdcc4a7134bbbd07837d",
+          "width": 790,
+          "height": 1177
+        }
+      ],
+      "outputSizeFrom": "source-02-top.jpeg"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageCell": "H2",
+      "promptCell": "I2",
+      "originalPrompt": "竖版电商商务男士保暖围巾产品海报，干净匀净的浅冷灰白色纯色背景，最顶端保留一条纯白细边；画面上方预留充足文字排版区，居中排布黑色文字，最上方是带细黑矩形边框的英文小字“NO PILLING”，其下是超大加粗黑色主标题，左右两组大字“亲肤柔软”“保暖围巾”之间留有宽字距，再下方是纤细黑色副标题“柔软舒适羊毛混纺”；画面中下位置居中展示一条自然绕圈搭放的黑灰色羊毛混纺围巾，围巾分段呈现纯黑底细碎小波点、麻灰色千鸟格纹样，围巾末端带整齐的短款毛边流苏，面料绒面细腻蓬松，视觉上亲肤柔软、厚实保暖，风格沉稳大气；采用摄影棚柔和均匀漫射柔光，围巾下方带极淡自然投影，无生硬阴影，低饱和高级黑灰色调，高清商业静物摄影质感，织物纹理细节锐利清晰，材质质感真实自然，画面简洁无多余杂物。",
+      "promptSha256": "756a7527da4d9e9db8bfc9ec61db30d8606384d2d8900a9192b901e178fd20f6",
+      "layers": [
+        {
+          "drawingIndex": 0,
+          "relationshipId": "rId1",
+          "mediaPart": "xl/media/image1.jpeg",
+          "asset": "source-03-bottom.jpeg",
+          "sha256": "1ba71666ba43fcddb71cbdb2711260dbbf57bca7b609cfa86cde3bacfd76d922",
+          "width": 790,
+          "height": 1393
+        },
+        {
+          "drawingIndex": 1,
+          "relationshipId": "rId2",
+          "mediaPart": "xl/media/image2.jpeg",
+          "asset": "source-03-top.jpeg",
+          "sha256": "9a81555b5fe09d64abf26bca867d91bbff5f8a70d5ffd90c2dab99794d3dd886",
+          "width": 790,
+          "height": 1206
+        }
+      ],
+      "outputSizeFrom": "source-03-top.jpeg"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageCell": "J2",
+      "promptCell": "K2",
+      "originalPrompt": "竖版商业男装配饰广告摄影，画面顶部预留通栏白色标题区，左上角印粗黑汉字“模特展示”，右上角印黑色手写花体英文品牌签名“Pierre Cardin”；标题区下方为胸部以上近景人像，英俊儒雅的欧美中年男性模特居中，留利落深棕短卷发，深邃棕褐色眼眸，面带温和内敛的浅笑，神态从容自信，双臂自然交叉抱于身前，身着质感柔软软糯的藏蓝色圆领针织毛衣，脖颈处围着加厚保暖的黑灰渐变千鸟格羊绒围巾，围巾采用绕颈交叉搭法，分段呈现纯黑底小波点与麻灰千鸟格纹样，绒面丰盈细腻，垂坠的巾身末端带短流苏；背景是纯净哑光浅灰色无影摄影背景，影棚柔和对称布光，光线通透干净，无生硬阴影，肤质真实自然带细微皮肤纹理，毛衣针织纹理、羊绒围巾的绒感与千鸟格纹路清晰锐利，整体色调沉稳低饱和，藏蓝与黑灰搭配成熟商务，8K超高清，写实对焦精准，氛围温暖大气，呈现高端秋冬男士配饰的高级质感。",
+      "promptSha256": "590ce8ccb54e0438c4f584147753f30fabd9b99d3d59de414118bc68f97fb999",
+      "layers": [
+        {
+          "drawingIndex": 15,
+          "relationshipId": "rId16",
+          "mediaPart": "xl/media/image16.jpeg",
+          "asset": "source-04-bottom.jpeg",
+          "sha256": "f7f8d546726dbdb2c2283b1d46eeb79d333a159a1499aeb3b0108845013b4330",
+          "width": 790,
+          "height": 1590
+        },
+        {
+          "drawingIndex": 16,
+          "relationshipId": "rId17",
+          "mediaPart": "xl/media/image17.jpeg",
+          "asset": "source-04-top.jpeg",
+          "sha256": "9591e786fb5f364c4e5712a624f3e5b26edccd2ed5b88b46f4e5013535bf3ea7",
+          "width": 790,
+          "height": 1274
+        }
+      ],
+      "outputSizeFrom": "source-04-top.jpeg"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageCell": "L2",
+      "promptCell": "M2",
+      "originalPrompt": "高端男士配饰商业人像摄影，胸像中近景构图，人物端正居中，画面主体为面容英俊立体的年轻白人男性，留利落蓬松深棕色短发，佩戴细黑框方形哑光眼镜，面带温和内敛的浅笑正视镜头，身着软糯质感雾霾蓝色圆领针织毛衣，领口露出极窄一截白色内搭边；脖颈间围裹厚款保暖羊毛围巾，围巾为黑灰配色，拼接千鸟格暗纹、点状提花与纯黑块面，自然绕颈后两端垂在胸前，底端带有细腻短流苏，绒面质感丰厚；背景为纯净无杂物的哑光浅灰色摄影棚背景，顶部保留一条纯白细边；光影为专业棚拍柔和漫射柔光，侧前方主光搭配补光，明暗过渡自然舒缓，无生硬阴影，光线在面料肌理上形成柔和光泽；整体为低饱和沉稳冷色调，配色雅致成熟，使用85mm定焦人像镜头拍摄，f2.8光圈，焦内锐利清晰，超高分辨率，细节纤毫毕现，精准还原针织毛衣的编织纹理、羊毛围巾的蓬松绒感、眼镜框的细腻质感与皮肤自然肌理，画面干净通透无畸变，营造沉稳儒雅的都市精英男士日常休闲氛围，专业电商宣传大片质感。",
+      "promptSha256": "45b5006c7d835b6d1dcd50ab3ea74bdaeeea08266a95a00ee8ebfe88b5b8d7c7",
+      "layers": [
+        {
+          "drawingIndex": 17,
+          "relationshipId": "rId18",
+          "mediaPart": "xl/media/image18.jpeg",
+          "asset": "source-05-bottom.jpeg",
+          "sha256": "c863609962e09c10d28f95961f8de7fd63996f7a0e93f8498b865db6dbd9ebd9",
+          "width": 790,
+          "height": 1107
+        },
+        {
+          "drawingIndex": 18,
+          "relationshipId": "rId19",
+          "mediaPart": "xl/media/image19.jpeg",
+          "asset": "source-05-top.jpeg",
+          "sha256": "c060c91c211e98db22497e0709e26c24cfa14d58cdbde9c32e4ae892be55a30b",
+          "width": 790,
+          "height": 1106
+        }
+      ],
+      "outputSizeFrom": "source-05-top.jpeg"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageCell": "N2",
+      "promptCell": "O2",
+      "originalPrompt": "高端男士冬季服饰商业人像摄影，竖幅中景构图，人物居中占据画面主体，画面中心是一位五官立体深邃的英俊成熟男性，深棕黑色短发打理得整齐有型（背头微蓬），面带温和克制的淡笑正视镜头，双手自然插在毛衣下摆处；身着软糯厚实的深蓝色圆领长袖羊毛针织毛衣，脖颈间围裹着质感蓬松柔软的黑灰千鸟格拼接纯黑块羊绒围巾，围巾交叉绕颈一圈后两段自然垂落胸前，千鸟格与点状提花纹样分段排布，尾端带细腻短流苏；背景为纯净哑光、无多余杂物的浅灰色摄影棚背景，最顶端保留一条纯白细边；布光为专业棚拍柔和漫射柔光，光线均匀通透，在人物身侧投下极淡自然阴影，细腻勾勒羊毛针织的编织纹理与羊绒围巾的绒面肌理，无生硬明暗反差；整体色调沉稳高级，藏蓝色衣物质感醇厚，黑灰经典纹样大气内敛，人物肤色自然健康；使用85mm专业定焦人像镜头拍摄，光圈f/4，超高分辨率，画质细腻锐利，材质纹理真实可触，皮肤质感自然不假滑，画面无畸变，氛围沉稳雅致，尽显成熟男士冬季通勤穿搭的高级质感。",
+      "promptSha256": "82c47ec0be547f4bf063b368e709460160a7f2621605e86d1a6f40f1a8dc0e8f",
+      "layers": [
+        {
+          "drawingIndex": 2,
+          "relationshipId": "rId3",
+          "mediaPart": "xl/media/image3.jpeg",
+          "asset": "source-06-bottom.jpeg",
+          "sha256": "7ab4d0788bf0b7ebba5339f39b638d487c13e53fda3c888a00cbf04b35497d22",
+          "width": 790,
+          "height": 1335
+        },
+        {
+          "drawingIndex": 3,
+          "relationshipId": "rId4",
+          "mediaPart": "xl/media/image4.jpeg",
+          "asset": "source-06-top.jpeg",
+          "sha256": "d4d39b2c042157d5850203b0a8b3e7b747fda3659af083939a6d86f2da6be722",
+          "width": 790,
+          "height": 1125
+        }
+      ],
+      "outputSizeFrom": "source-06-top.jpeg"
+    },
+    {
+      "slot": "07",
+      "detail": 7,
+      "imageCell": "P2",
+      "promptCell": "Q2",
+      "originalPrompt": "竖版高端电商配饰产品微距摄影，画面顶部预留通栏纯白色标题区，标题区左上角印粗黑汉字“细节展示”，右上角印黑色手写花体英文签名“Pierre Cardin”；标题区下方为产品主体：一条高档男士厚款羊毛围巾自然折叠出三层柔和卷筒状褶皱，从画面左下斜向延伸铺陈在纯白色哑光平整背景上，围巾正面以纯黑色为底，布满规则矩阵排列的炭麻灰色柔边小方块提花纹样，翻折露出的围巾反面是纯净黑色细密短绒磨毛质感，布面边缘锁边工整厚实，绒面软糯致密，可观察到细羊毛纤维的温润绒感；布光采用影棚柔和均匀的软质侧光，在褶皱下方投下淡而通透的浅灰色自然阴影，无刺眼硬反光，整体为低饱和度沉稳黑灰配色，高级商务质感，构图舒展留白充足，焦点清晰落在前景的围巾提花纹理处，极浅景深轻微柔化后层褶皱，85mm专业商用定焦镜头拍摄，8K超高清分辨率，写实质感真实细腻，干净简约的产品细节展示风格。",
+      "promptSha256": "340654430beb7bcdc44a5f6476d8efd836a62e1899046109f8e0d93afeb710e2",
+      "layers": [
+        {
+          "drawingIndex": 4,
+          "relationshipId": "rId5",
+          "mediaPart": "xl/media/image5.jpeg",
+          "asset": "source-07-bottom.jpeg",
+          "sha256": "c81a13d19c2f6bb598954bc3255f74587bb291f9d45b8b1c6f7b059784c1fc9e",
+          "width": 790,
+          "height": 1424
+        },
+        {
+          "drawingIndex": 5,
+          "relationshipId": "rId6",
+          "mediaPart": "xl/media/image6.jpeg",
+          "asset": "source-07-top.jpeg",
+          "sha256": "7fb0eaadb67ce96c6b37cbcee01fb7796f67b94862e9556d4fba17380aac4b7e",
+          "width": 790,
+          "height": 985
+        }
+      ],
+      "outputSizeFrom": "source-07-top.jpeg"
+    },
+    {
+      "slot": "08",
+      "detail": 8,
+      "imageCell": "R2",
+      "promptCell": "S2",
+      "originalPrompt": "超写实商业面料微距摄影，满幅特写炭黑色加厚摇粒绒布料，布料在画面中心自然拧绕收拢，形成蓬松柔缓、无尖锐折角的自然褶皱，布料表面遍布哑光银灰色圆形点状提花，花纹随褶皱拉扯受力顺势变形，褶皱两侧的圆点被拉长晕染成朦胧斑驳的灰调絮状块面；面料表层覆盖浓密细腻的短绒肌理，带着绒面特有的细微细碎晶闪颗粒，采用柔和侧上方漫射柔光打光，褶皱凹陷处呈现沉厚的深炭黑阴影，凸起的绒面与银灰花纹反射柔和雾状绒光，全程无生硬镜面反光；整体为低饱和黑灰哑光色调，构图聚焦中心拧褶节点，中心区域纹理锐利清晰，外围绒面带自然柔化虚感，微距定焦镜头拍摄，材质质感真实蓬松，视觉上柔软厚实，画面顶部留一条极窄平直白边，画面内无其余多余物体，8K超高清，纤毫毕现。",
+      "promptSha256": "b349d5e8dd2df0f88559f7c676dc6ad75ad637b76a6b31b5575216403b54cf62",
+      "layers": [
+        {
+          "drawingIndex": 11,
+          "relationshipId": "rId12",
+          "mediaPart": "xl/media/image12.jpeg",
+          "asset": "source-08-bottom.jpeg",
+          "sha256": "23b3cf57ad46c9bd9e4af4cf0dc2f8aba7e73a0d00fd488db8db79f964a9abfd",
+          "width": 790,
+          "height": 927
+        },
+        {
+          "drawingIndex": 12,
+          "relationshipId": "rId13",
+          "mediaPart": "xl/media/image13.jpeg",
+          "asset": "source-08-top.jpeg",
+          "sha256": "6f5df0bbb08a6328ea41b832feff5a7c3701776f50a161477f2fb08b27270a8c",
+          "width": 790,
+          "height": 843
+        }
+      ],
+      "outputSizeFrom": "source-08-top.jpeg"
+    },
+    {
+      "slot": "09",
+      "detail": 9,
+      "imageCell": "T2",
+      "promptCell": "U2",
+      "originalPrompt": "高端商务男士秋冬季加厚保暖围巾静物产品摄影，围巾自然松弛地盘绕交叠，上端松松挽出围戴式的柔暖圈状，两条长巾身自然斜向垂落展开，底端带着整齐密实的黑色短流苏边；围巾为纯黑色软糯致密的羊绒混纺面料，绒面细腻柔和有厚实感，表面不对称分布哑光炭灰色暗提花纹样，部分区域排布细碎小波点，部分区域是渐变千鸟格纹路，间隔搭配宽幅纯黑无纹饰条，图案低调沉隐；斜向居中构图，高角度俯拍，纯白色无影纯色背景，画面无多余杂物，影棚柔和均匀的漫射顶侧柔光，巾身边缘带极淡自然的浅灰投影，无生硬阴影无过曝反光，低饱和高级黑灰色调，中焦定焦镜头拍摄，8K超高清画质，商业配饰写实质感，色彩还原精准，绒面肌理真实自然，边缘干净利落，整体沉稳大气的高级男装配饰质感。",
+      "promptSha256": "084ea1f8989c2f71d508ac7c373b8f1168a702a2e321f0fec03d7d2e3b59248c",
+      "layers": [
+        {
+          "drawingIndex": 6,
+          "relationshipId": "rId7",
+          "mediaPart": "xl/media/image7.jpeg",
+          "asset": "source-09-bottom.jpeg",
+          "sha256": "c0102322855ab522d9765d0c251c2afecc5ca7ec0412fa17a7348e2f92b49cae",
+          "width": 790,
+          "height": 1682
+        },
+        {
+          "drawingIndex": 7,
+          "relationshipId": "rId8",
+          "mediaPart": "xl/media/image8.jpeg",
+          "asset": "source-09-top.jpeg",
+          "sha256": "6e50a26c36a3d8e16917f1f940fd64e3cd363cce876168842d3bcf6bcc8945d7",
+          "width": 790,
+          "height": 839
+        }
+      ],
+      "outputSizeFrom": "source-09-top.jpeg"
+    },
+    {
+      "slot": "10",
+      "detail": 10,
+      "imageCell": "V2",
+      "promptCell": "W2",
+      "originalPrompt": "",
+      "layers": [
+        {
+          "drawingIndex": 8,
+          "relationshipId": "rId9",
+          "mediaPart": "xl/media/image9.jpeg",
+          "asset": "source-10.jpeg",
+          "sha256": "fa81517476ff7be71912a4e07a3ff5e6cad0acc6303e593785cb0b5bd5057a9b",
+          "width": 790,
+          "height": 730
+        }
+      ],
+      "outputSizeFrom": "source-10.jpeg"
+    }
+  ],
+  "usage": "Pages 01–09 each have two stacked images at one drawing anchor. The later relationship is the visible black/grey scarf sample and determines page size. Page 10 has one sample parameter image. All 19 images are archival only and never generation references. Workbook prompts are preserved verbatim; actual product photos and confirmed fields govern product facts."
+}

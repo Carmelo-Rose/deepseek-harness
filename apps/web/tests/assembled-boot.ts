@@ -11,7 +11,7 @@ import { globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { act, cleanup } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { bootInjections, orderByModuleGraph } from '@deepseek-ai/dsh-client-modules'
 import type { ClientModuleLoaderTarget, WebBootEntry, WebBootGraph } from '@deepseek-ai/dsh-client-modules/client'
@@ -20,6 +20,13 @@ import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
 import {
   createAssembledRemote, type AssembledRemote, type AssembledRemoteOptions,
 } from './assembled-remote.ts'
+import { BUNDLED_LATEST_CONFIRMED_ID } from './release-notes-latest-id.ts'
+
+// Mirror the Client key so this Host test does not pull its project into its build graph.
+// The seen id is read from the bundled notes file: a stale id lets the release dialog open and fails the
+// assembled snapshots, and a hand-written copy goes stale with every release entry.
+// import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
+const RELEASE_NOTES_BROWSER_SEEN_KEY = 'dsh.release-notes.seen.v1'
 
 interface AssembledPlugin extends WebBootEntry {
   /** Absolute path to the built client artifact declared by this package. */
@@ -179,6 +186,7 @@ interface FixtureWindow extends Window {
   __DSH_BOOT__?: WebBootGraph
   __ModuleLoader__?: ClientModuleLoaderTarget
   __DSH_TRANSPORT__?: { readonly rpc: RemoteMock['rpc'] }
+  __DSH_FILE_UPLOAD__?: { readonly fetch: AssembledRemote['fileUpload'] }
 }
 
 class ResizeObserverStub {
@@ -195,13 +203,34 @@ class EventSourceStub {
 const win = window as FixtureWindow
 let unmount: (() => Promise<void>) | undefined
 let mountedRemote: RemoteMock | undefined
+/** Boot audit warnings of the current test; the product boot tolerates inactive optional entries, this lane does not. */
+let bootWarnings: string[] = []
+
+/**
+ * Answer the Gateway identity probes the way a standalone Web app does: no `__gw` routes exist, so the
+ * conversation's developer-only controls (Trajectory, Settings tools) stay available. Without an answer
+ * the probe throws, the controls fail closed, and every scenario that opens one cannot find it.
+ * @param delegate - the fetch every other request still goes through.
+ * @returns a fetch that answers the two identity routes with 404.
+ */
+function standaloneGatewayFetch(delegate: typeof fetch | undefined): typeof fetch {
+  return (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (/(^|\/)__gw\/(whoami|status)$/u.test(url)) {
+      return Promise.resolve(new Response('Not Found', { status: 404 }))
+    }
+    if (delegate === undefined) return Promise.reject(new TypeError(`assembled boot: no fetch for ${url}`))
+    return delegate(input, init)
+  }
+}
 
 /**
  * Register the per-test jsdom setup and teardown the assembled boot needs:
  * English pinned before boot so role/text locators stay deterministic across
  * localized component migrations (the newEnglishPage e2e convention), the
  * observers, font events, and frame callbacks jsdom lacks, and a full reset of the document,
- * the boot globals, and the injected plugin styles afterwards.
+ * the boot globals, and the injected plugin styles afterwards. A boot audit warning about an
+ * inactive entry fails the test at teardown: every assembled composition must activate completely.
  */
 export function installAssembledBootEnv(): void {
   // jsdom implements no scroll geometry: the trigger menu reveals its
@@ -218,10 +247,19 @@ export function installAssembledBootEnv(): void {
     })
   }
   let fontsDescriptor: PropertyDescriptor | undefined
+  let restoreWarn: (() => void) | undefined
   beforeEach(() => {
+    bootWarnings = []
+    const warn = console.warn.bind(console)
+    const spy = vi.spyOn(console, 'warn').mockImplementation((message?: unknown, ...rest: unknown[]) => {
+      if (typeof message === 'string' && message.startsWith('web boot: warning')) bootWarnings.push(message)
+      warn(message, ...rest)
+    })
+    restoreWarn = () => { spy.mockRestore() }
     fontsDescriptor = Object.getOwnPropertyDescriptor(document, 'fonts')
     Object.defineProperty(document, 'fonts', { configurable: true, value: new EventTarget() })
     localStorage.clear()
+    localStorage.setItem(RELEASE_NOTES_BROWSER_SEEN_KEY, BUNDLED_LATEST_CONFIRMED_ID)
     // The locale service derives its provisional locale from the browser and
     // takes an explicit choice only from Host settings. This scenario serves no
     // locale setting, so pinning the navigator selects English.
@@ -230,6 +268,7 @@ export function installAssembledBootEnv(): void {
     document.title = 'DeepSeek Harness'
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     vi.stubGlobal('EventSource', EventSourceStub)
+    vi.stubGlobal('fetch', standaloneGatewayFetch(typeof fetch === 'function' ? fetch : undefined))
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
       setTimeout(() => { callback(0) }, 0) as unknown as number)
     vi.stubGlobal('cancelAnimationFrame', (id: number) => { clearTimeout(id) })
@@ -253,6 +292,7 @@ export function installAssembledBootEnv(): void {
     delete win.__DSH_BOOT__
     delete win.__ModuleLoader__
     delete win.__DSH_TRANSPORT__
+    delete win.__DSH_FILE_UPLOAD__
     document.body.innerHTML = ''
     document.head.querySelectorAll('style[data-plugin]').forEach((style) => { style.remove() })
     document.title = ''
@@ -265,6 +305,9 @@ export function installAssembledBootEnv(): void {
     vi.unstubAllGlobals()
     if (fontsDescriptor === undefined) Reflect.deleteProperty(document, 'fonts')
     else Object.defineProperty(document, 'fonts', fontsDescriptor)
+    restoreWarn?.()
+    restoreWarn = undefined
+    if (bootWarnings.length > 0) failures.push(new Error(`assembled boot: every entry must activate\n${bootWarnings.join('\n')}`))
     if (failures.length > 0) throw new AggregateError(failures, 'assembled boot teardown failed')
   })
 }
@@ -281,6 +324,7 @@ export function mountAssembledApp(options: AssembledBootOptions = {}): Assembled
   const remote = createAssembledRemote(options.remote)
   mountedRemote = remote.mock
   win.__DSH_TRANSPORT__ = { rpc: remote.mock.rpc }
+  win.__DSH_FILE_UPLOAD__ = { fetch: remote.fileUpload }
   history.replaceState(null, '', '/')
   const root = document.createElement('div')
   root.id = 'root'
@@ -308,6 +352,29 @@ export function mountAssembledApp(options: AssembledBootOptions = {}): Assembled
     unmount = () => entry.dispose()
   })
   return remote
+}
+
+/**
+ * Create a fixture Session through the sidebar and wait for its own composer to mount.
+ * @param remote - fixture transport returned by mountAssembledApp.
+ * @returns composer inside the Session named by this creation's reply.
+ */
+export async function createAssembledSessionComposer(remote: AssembledRemote): Promise<HTMLElement> {
+  const tree = await screen.findByRole('tree', { name: 'Sessions' }, { timeout: 10_000 })
+  const start = tree.querySelector<HTMLButtonElement>('button[aria-label="New session in fixture"]')
+  if (start === null) throw new Error('fixture Workspace new-session action missing')
+  const previousCalls = remote.mock.log.calls('session/create').length
+  fireEvent.click(start)
+  return await waitFor(() => {
+    const creation = remote.mock.log.calls('session/create')[previousCalls]
+    if (creation?.state !== 'answered') throw new Error('fixture Session creation has not completed')
+    const { value: { sessionId } } = creation.result as { value: { sessionId: string } }
+    const conversation = [...document.querySelectorAll<HTMLElement>('[data-conversation-session]')]
+      .find(element => element.getAttribute('data-conversation-session') === sessionId)
+    const composer = conversation?.querySelector<HTMLElement>('[data-composer-input][contenteditable="true"]')
+    if (composer === undefined || composer === null) throw new Error(`composer for Session ${sessionId} has not mounted`)
+    return composer
+  }, { timeout: 10_000 })
 }
 
 /**

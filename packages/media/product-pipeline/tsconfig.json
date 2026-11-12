@@ -8,6 +8,7 @@
     "src"
   ],
   "references": [
+    { "path": "../../util/values" },
     {
       "path": "../../../vendor/cosmokit"
     },
@@ -40,6 +41,24 @@
     },
     {
       "path": "../../typert/protocol"
+    },
+    {
+      "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../jobs/jobs"
+    },
+    {
+      "path": "../../session/session-projection"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../workspace/workspace"
+    },
+    {
+      "path": "../../credentials/credentials"
     }
   ]
 }

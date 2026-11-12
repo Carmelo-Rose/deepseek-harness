@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { LAUNCHER_FAILURE_EXIT } from '@deepseek-ai/node-addon-system/landlock-run'
-import { SANDBOX_UNAVAILABLE, SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
+import { SANDBOX_UNAVAILABLE, SandboxUnavailableError, programRoots, programRootsStrictlyInside } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
 import {
   LocalSandboxProvider,
@@ -94,6 +94,34 @@ describe('profile dialects', () => {
     expect(landlockProfileArgs(WW)).toEqual(['--ro', '/', '--rw', '/dev/null', '--rw', '/tmp', '--rw', '/ws'])
   })
 
+  it('bwrap workspace-write binds each explicit extra root beside the workspace', () => {
+    const ws = mkdtempSync(join(tmpdir(), 'dsh-ws-'))
+    const extra = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-extra-')))
+    tempDirs.push(ws, extra)
+    const realWs = realpathSync.native(ws)
+    const realExtra = realpathSync.native(extra)
+    expect(bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: ws, additionalWritableRoots: [extra] })).toEqual([
+      '--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent',
+      '--tmpfs', '/tmp', '--bind', realWs, realWs, '--bind', realExtra, realExtra,
+    ])
+  })
+
+  it('landlock workspace-write adds each explicit extra root to the writable list', () => {
+    const ws = mkdtempSync(join(tmpdir(), 'dsh-ws-'))
+    const extra = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-extra-')))
+    tempDirs.push(ws, extra)
+    expect(landlockProfileArgs({ mode: 'workspace-write', workspaceRoot: ws, additionalWritableRoots: [extra] })).toEqual([
+      '--ro', '/', '--rw', '/dev/null', '--rw', '/tmp', '--rw', realpathSync.native(ws), '--rw', realpathSync.native(extra),
+    ])
+  })
+
+  it('read-only ignores extra roots in every backend dialect', () => {
+    const policy: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws', additionalWritableRoots: ['/extra'] }
+    expect(bwrapProfileArgs(policy)).not.toContain('--bind')
+    expect(landlockProfileArgs(policy)).toEqual(['--ro', '/', '--rw', '/dev/null'])
+    expect(seatbeltProfileArgs(policy)).toEqual(['-p', SEATBELT_RO_PROFILE])
+  })
+
   it('seatbelt read-only: allow-default with every file write denied except the /dev/null literal', () => {
     expect(seatbeltProfileArgs(RO)).toEqual(['-p', SEATBELT_RO_PROFILE])
   })
@@ -109,13 +137,69 @@ describe('profile dialects', () => {
     expect(seatbeltProfileArgs(WW)).toEqual(['-p', `${SEATBELT_RO_PROFILE} ${allow}`])
   })
 
+  it('seatbelt workspace-write grants every explicit extra root', () => {
+    const ws = mkdtempSync(join(tmpdir(), 'dsh-ws-'))
+    const extra = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-extra-')))
+    tempDirs.push(ws, extra)
+    const profile = seatbeltProfileArgs({
+      mode: 'workspace-write',
+      workspaceRoot: ws,
+      additionalWritableRoots: [extra],
+    })[1] as string
+    expect(profile).toContain(`(subpath "${realpathSync.native(extra)}")`)
+  })
+
   it('seatbelt workspace-write dedups a workspace root that already IS the temp dir', () => {
     const profile = seatbeltProfileArgs({ mode: 'workspace-write', workspaceRoot: tmpdir() })[1] as string
     const grant = `(subpath "${realpathSync(tmpdir())}")`
     expect(profile).toContain(grant)
     expect(profile.split(grant)).toHaveLength(2)
   })
+
+  it('refuses the program directory in every workspace-write profile', () => {
+    const program = programRoots()[0]
+    if (program === undefined) throw new Error('program directory was not discovered')
+    const inside = bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: program })
+    expect(inside).toContain('--tmpfs')
+    expect(inside).not.toContain('--bind')
+
+    const ancestor = '/'
+    const widened = bwrapProfileArgs({ mode: 'workspace-write', workspaceRoot: ancestor })
+    expect(hasRun(widened, ['--bind', ancestor, ancestor])).toBe(true)
+    for (const root of programRootsStrictlyInside(ancestor)) {
+      expect(hasRun(widened, ['--ro-bind', root, root])).toBe(true)
+    }
+
+    const landlockInside = rwTargets(landlockProfileArgs({ mode: 'workspace-write', workspaceRoot: program }))
+    expect(landlockInside).not.toContain(program)
+    const landlockAncestor = rwTargets(landlockProfileArgs({ mode: 'workspace-write', workspaceRoot: ancestor }))
+    expect(landlockAncestor).not.toContain(ancestor)
+    for (const root of programRoots()) expect(landlockAncestor).not.toContain(root)
+
+    const seatbelt = seatbeltProfileArgs({ mode: 'workspace-write', workspaceRoot: ancestor })[1] as string
+    expect(seatbelt).toContain('(deny file-write*')
+    for (const root of programRootsStrictlyInside(ancestor)) {
+      expect(seatbelt).toContain(`(subpath "${root}")`)
+    }
+  })
+
+  it('landlock grants a repeated root once', () => {
+    const grants = landlockProfileArgs({ mode: 'workspace-write', workspaceRoot: '/dev/null' })
+    expect(grants.filter(arg => arg === '/dev/null')).toHaveLength(1)
+  })
 })
+
+function hasRun(args: readonly string[], expected: readonly string[]): boolean {
+  return args.some((_, index) => expected.every((part, offset) => args[index + offset] === part))
+}
+
+function rwTargets(args: readonly string[]): string[] {
+  const targets: string[] = []
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--rw') targets.push(args[index + 1] ?? '')
+  }
+  return targets
+}
 
 describe('runnerCommand config', () => {
   it('a non-empty runnerCommand skips the chain: runner argv + bwrap-shaped profile + -- + caller argv, asserted full', async () => {
@@ -390,6 +474,25 @@ describe('the default seatbelt probe (sandbox-exec contract)', () => {
 })
 
 describe('the windows-acl probe (runner invocation contract)', () => {
+  it.each([RO, WW])('ignores extra directory grants in $mode runner arguments', async (policy) => {
+    const { ctx, sandbox } = await setup({}, {
+      chain: ['windows-acl'],
+      probeWindowsAcl: () => true,
+      windowsAclRunnerArgs: ['node', 'windows-acl-runner.js'],
+    })
+    const extra = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-extra-acl-')))
+    tempDirs.push(extra)
+    const file = join(extra, 'file.txt')
+    writeFileSync(file, 'file')
+    try {
+      const original = await sandbox.confine(['true'], policy)
+      await expect(sandbox.confine(['true'], {
+        ...policy, additionalWritableRoots: [extra, join(extra, 'missing'), file],
+      })).resolves.toEqual(original)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
   // The product chain reaches windows-acl only unprobed (win32's sole
   // candidate), so the probe case and the runner-entry resolution are pinned
   // through the chain seam, mirroring the seatbelt default-probe contract.
