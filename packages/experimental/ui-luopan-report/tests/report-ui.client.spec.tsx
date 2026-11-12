@@ -401,7 +401,7 @@ describe('Luopan report sidebar', () => {
   })
 
   it('names the ask action and keeps it reachable by keyboard in both layouts', async () => {
-    const prefill = vi.fn(() => 'filled' as const)
+    const prefill = vi.fn((_sessionId: string, _text: string) => 'filled' as const)
     const address = `dsh-resource://luopan-report/${SESSION_ID}/1`
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
       return this.getAttribute('aria-label') === '异动明细' ? 600 : 0
