@@ -1,11 +1,11 @@
-/** Report reading with board chips, scroll-loaded rows, lane candidates, and contract-shaped follow-ups. */
+/** Report reading with category chips, scroll-loaded rows, and one report-level follow-up. */
 import { useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ImageLightbox, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { LuopanCandidateInput, ReportMetaReply, ReportAccessRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
+import type { ReportMetaReply, ReportAccessRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { parseReportAddress, webUrl, type Candidate, type ReportApi, type ReportRow } from './api.ts'
+import { parseReportAddress, webUrl, type ReportApi, type ReportRow } from './api.ts'
 import type { ReportKey } from './locales.ts'
 import css from './report.module.css'
 import { beijingTimestamp } from './report-time.ts'
@@ -18,8 +18,9 @@ const EVENT_TYPES = ['NEW_ENTRY', 'RANK_UP_50', 'RANK_UP_100', 'RANK_UP_150'] as
 const GRID_COLUMNS = 3
 /** Browser-local key of the reader's list/grid choice, shared by every report. */
 const LAYOUT_STORAGE_KEY = 'dsh.luopanReport.layout'
+/** Category chips kept in the toolbar; the rest open from 全部品类. */
+const VISIBLE_CATEGORY_LIMIT = 3
 
-type Product = ReportRow | Candidate
 type View = 'events' | 'board'
 type Sort = 'delta' | 'rank'
 type Layout = 'list' | 'grid'
@@ -99,20 +100,22 @@ function isEventType(value: string): value is typeof EVENT_TYPES[number] {
   return (EVENT_TYPES as readonly string[]).includes(value)
 }
 
-/** The product fields a candidate keeps, read from whichever row it was picked on. */
-function candidateInput(row: ReportRow): LuopanCandidateInput {
-  const rank = 'rank' in row ? row.rank : row.rankCurrent
-  return {
-    productId: row.productId, scopeKey: row.scopeKey, title: row.title, shop: row.shop,
-    category: row.leafCategory || row.category, url: row.url, image: row.image,
-    ...rank === undefined ? {} : { rank },
-    payAmount: row.payAmount, price: 'priceRange' in row ? row.priceRange : row.price,
-  }
-}
-
-/** One spreadsheet cell: tabs and line breaks would split the pasted table. */
-function cell(value: string): string {
-  return value.replace(/[\t\r\n]+/g, ' ')
+/**
+ * Categories kept as toolbar chips: the largest frozen event counts, plus the
+ * current selection when it falls outside that set.
+ * @param scopes - boards in collector order.
+ * @param counts - frozen event count of each board.
+ * @param selected - current board, or `''` for every board.
+ * @returns board keys to render beside 全部 and 全部品类.
+ */
+function visibleCategories(scopes: readonly string[], counts: Record<string, number>, selected: string): string[] {
+  const ranked = scopes
+    .map((scope, index) => ({ scope, index, count: counts[scope] ?? 0 }))
+    .sort((left, right) => right.count - left.count || left.index - right.index)
+    .slice(0, VISIBLE_CATEGORY_LIMIT)
+    .map(item => item.scope)
+  if (selected !== '' && scopes.includes(selected) && !ranked.includes(selected)) ranked.push(selected)
+  return ranked
 }
 
 /**
@@ -143,14 +146,29 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const [layout, setLayout] = useState<Layout>(storedLayout)
   // The search field stays collapsed behind its icon until the reader opens it or has typed a query.
   const [searchOpen, setSearchOpen] = useState(false)
-  // `null` means this backend keeps no candidates; the controls then stay hidden.
-  const [candidates, setCandidates] = useState<Candidate[] | null>(null)
-  const [pending, setPending] = useState<ReadonlySet<string>>(new Set())
-  const [manage, setManage] = useState(false)
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const [toast, setToast] = useState<{ seq: number; text: string; tone?: 'success' } | null>(null)
   // The row image the reader enlarged, or `null` while no preview is open.
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
   const toastSeq = useRef(0)
+  const catalogRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!catalogOpen) return
+    const close = (event: PointerEvent): void => {
+      const target = event.target
+      if (target instanceof Node && catalogRef.current?.contains(target) === true) return
+      setCatalogOpen(false)
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setCatalogOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [catalogOpen])
   useEffect(() => {
     const controller = new AbortController()
     setError(false)
@@ -161,15 +179,6 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
     })
     return () => { controller.abort() }
   }, [api, sessionId, reportId, retry])
-  useEffect(() => {
-    const controller = new AbortController()
-    void api.candidates({ sessionId, reportId }, controller.signal).then((value) => {
-      if (!controller.signal.aborted) setCandidates(value.candidates)
-    }).catch(() => {
-      if (!controller.signal.aborted) setCandidates(null)
-    })
-    return () => { controller.abort() }
-  }, [api, sessionId, reportId])
   useEffect(() => {
     const timer = setTimeout(() => { setSearch(searchInput.trim()) }, 300)
     return () => { clearTimeout(timer) }
@@ -183,9 +192,9 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const showToast = (text: string, tone?: 'success'): void => {
     setToast({ seq: ++toastSeq.current, text, ...tone === undefined ? {} : { tone } })
   }
-  const insert = (question: string, format: 'format.product' | 'format.list'): void => {
+  const insert = (question: string): void => {
     const text = t('prompt', {
-      reportId, date: meta.date, time: time.slice(11), question, format: t(format, { rules: t('format.rules') }),
+      reportId, date: meta.date, time: time.slice(11), question, format: t('format.list', { rules: t('format.rules') }),
     })
     try {
       if (props.prefill(sessionId, text) === 'occupied') showToast(t('draftOccupied'))
@@ -193,81 +202,13 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
       showToast(t('prefillFailed'))
     }
   }
-  const askReport = (): void => { insert(t('reportQuestion'), 'format.list') }
-  const askProduct = (product: Product): void => {
-    const direction: ReportKey = 'change' in product && product.change === 'down'
-      ? 'productQuestion.down'
-      : ('eventType' in product && product.eventType === 'NEW_ENTRY') || ('change' in product && product.change === 'new')
-        ? 'productQuestion.new'
-        : 'productQuestion.trend'
-    insert(t('productQuestion', {
-      title: product.title || product.productId, productId: product.productId, scopeKey: product.scopeKey, question: t(direction),
-    }), 'format.product')
-  }
-  const askCandidates = (): void => {
-    if (candidates === null || candidates.length === 0) return
-    const list = candidates.map(item => t('candidateLine', {
-      title: item.title || item.productId, productId: item.productId, scopeKey: item.scopeKey,
-    })).join('\n')
-    insert(t('candidatesQuestion', { count: candidates.length, list }), 'format.list')
-  }
-  const busy = (productId: string, on: boolean): void => {
-    setPending((values) => {
-      const next = new Set(values)
-      if (on) next.add(productId)
-      else next.delete(productId)
-      return next
-    })
-  }
-  const toggleCandidate = async (row: ReportRow): Promise<void> => {
-    if (candidates === null || pending.has(row.productId)) return
-    const present = candidates.some(item => item.productId === row.productId)
-    busy(row.productId, true)
-    try {
-      const signal = new AbortController().signal
-      if (present) {
-        await api.removeCandidate({ sessionId, reportId, productId: row.productId }, signal)
-        setCandidates(values => values?.filter(item => item.productId !== row.productId) ?? values)
-      } else {
-        const { candidate } = await api.addCandidate({ sessionId, reportId, candidate: candidateInput(row) }, signal)
-        setCandidates(values => values === null ? values : [candidate, ...values.filter(item => item.productId !== candidate.productId)])
-      }
-      showToast(t(present ? 'candidateRemoved' : 'candidateAdded'), 'success')
-    } catch (_error) {
-      showToast(t('candidateSaveFailed'))
-    } finally {
-      busy(row.productId, false)
-    }
-  }
-  const removeCandidate = async (item: Candidate): Promise<void> => {
-    busy(item.productId, true)
-    try {
-      await api.removeCandidate({ sessionId, reportId, productId: item.productId }, new AbortController().signal)
-      setCandidates(values => values?.filter(value => value.productId !== item.productId) ?? values)
-    } catch (_error) {
-      showToast(t('candidateSaveFailed'))
-    } finally {
-      busy(item.productId, false)
-    }
-  }
-  const copyText = async (text: string, done: ReportKey): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(text)
-      showToast(t(done), 'success')
-    } catch (_error) {
-      showToast(t('copyFailed'))
-    }
-  }
-  const copyTable = (): void => {
-    if (candidates === null) return
-    const lines = candidates.map(item => [
-      item.title || item.productId, item.productId, board(item.scopeKey),
-      item.rank === undefined ? '' : `#${item.rank}`, item.payAmount, item.price, item.source.date, item.url,
-    ].map(cell).join('\t'))
-    void copyText([t('tableHeader'), ...lines].join('\n'), 'tableCopied')
+  const askReport = (): void => { insert(t('reportQuestion')) }
+  const chooseScope = (scope: string): void => {
+    setScopeKey(scope)
+    setCatalogOpen(false)
   }
   const switchView = (next: View): void => {
-    setView(next); setRunId('')
+    setView(next); setRunId(''); setCatalogOpen(false)
   }
   const switchLayout = (next: Layout): void => {
     setLayout(next); storeLayout(next)
@@ -280,22 +221,12 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
       : meta.runIds.map(id => [id === latest ? '' : id, roundLabel(id)])
     : [['', t('latestRound', { round: latest === undefined ? '—' : roundLabel(latest) })],
       ...meta.runIds.filter(id => id !== latest).map(id => [id, roundLabel(id)])]
-  const firstRound = meta.runIds[0]
-  const backlog = meta.includesBacklog
-    ? meta.runIds.length > 1 && firstRound !== undefined
-      ? t('rounds', { count: meta.runIds.length, from: roundLabel(firstRound) })
-      : t('backlog')
-    : undefined
-  const picked = new Set(candidates?.map(item => item.productId) ?? [])
+  const shownCategories = visibleCategories(meta.scopes, meta.scopeCounts, scopeKey)
 
   return <section className={css.panel}>
     <header className={css.header}>
       <div>
         <h2 title={meta.date} aria-label={`${meta.laneLabel} · ${shortDate(meta.date)}`}>{meta.laneLabel}<span className={css.date}> · {shortDate(meta.date)}</span></h2>
-        <p>{t('headline.events', { events: meta.eventCount })}
-          {' · '}{t('headline.categories', { categories: meta.categoriesCollected })}
-          {meta.failedCount > 0 && <>{' · '}<span className={css.failWarn}>{t('headline.failed', { failed: meta.failedCount })}</span></>}
-          {' · '}{t('headline.finished', { time: time.slice(11) })}{backlog === undefined ? '' : ` · ${backlog}`}</p>
       </div>
       <div className={css.headerActions}>
         {roundOptions.length > 1 && <label className={css.roundPill} title={t('round')}>
@@ -304,7 +235,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
             {roundOptions.map(([value = '', label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>}
-        <button className={css.primary} onClick={askReport}><AskIcon />{t('ask')}</button>
+        <button className={css.primary} title={t('ask')} onClick={askReport}><AskIcon />{t('ask')}</button>
       </div>
     </header>
 
@@ -314,14 +245,21 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
           <button key={value} aria-pressed={view === value} onClick={() => { switchView(value) }}>{t(value)}</button>
         ))}
       </div>
-      {meta.scopes.length > 1 && <div className={css.boards} role="group" aria-label={t('scope')}>
-        <button aria-pressed={scopeKey === ''} onClick={() => { setScopeKey('') }}>
-          {t('allBoards')}{view === 'events' && <b>{meta.eventCount}</b>}
-        </button>
-        {meta.scopes.map(scope => <button key={scope} aria-pressed={scopeKey === scope} title={board(scope)}
-          onClick={() => { setScopeKey(scope) }}>
-          <span className={css.boardName}>{board(scope)}</span>{view === 'events' && <b>{meta.scopeCounts[scope] ?? 0}</b>}
+      {meta.scopes.length > 1 && <div className={css.boards} role="group" aria-label={t('categories')}>
+        <button type="button" aria-pressed={scopeKey === ''} onClick={() => { chooseScope('') }}>{t('allBoards')}</button>
+        {shownCategories.map(scope => <button type="button" key={scope} aria-pressed={scopeKey === scope} title={board(scope)}
+          onClick={() => { chooseScope(scope) }}>
+          <span className={css.boardName}>{board(scope)}</span>
         </button>)}
+        <div className={css.catalogAnchor} ref={catalogRef}>
+          <button type="button" aria-expanded={catalogOpen} aria-haspopup="listbox"
+            onClick={() => { setCatalogOpen(open => !open) }}>{t('allCategories')}</button>
+          {catalogOpen && <div className={css.catalog} role="listbox" aria-label={t('allCategories')}>
+            <button type="button" role="option" aria-selected={scopeKey === ''} onClick={() => { chooseScope('') }}>{t('allBoards')}</button>
+            {meta.scopes.map(scope => <button type="button" role="option" key={scope} aria-selected={scopeKey === scope}
+              onClick={() => { chooseScope(scope) }}>{board(scope)}</button>)}
+          </div>}
+        </div>
       </div>}
       {view === 'events' && (eventType === ''
         ? <label className={css.ghostChip}>
@@ -359,22 +297,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
     </div>
 
     <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters} layout={layout}
-      picked={candidates === null ? null : picked} pending={pending}
-      onToggle={(row) => { void toggleCandidate(row) }} onAsk={askProduct} onZoom={setPreview} t={t} />
-
-    {candidates !== null && candidates.length > 0 && <div className={css.dock}>
-      {manage && <ul className={css.dockList}>{candidates.map(item => <li key={item.productId}>
-        <span>{item.title || item.productId}<small>{board(item.scopeKey)} · {t('addedOn', { date: item.source.date })}</small></span>
-        <button onClick={() => { askProduct(item) }}>{t('askProduct')}</button>
-        <button disabled={pending.has(item.productId)} onClick={() => { void removeCandidate(item) }}>{t('remove')}</button>
-      </li>)}</ul>}
-      <div className={css.dockBar}>
-        <span className={css.dockCount}><b>{t('candidates', { count: candidates.length })}</b><small>{t('candidatesHint')}</small></span>
-        <button aria-expanded={manage} onClick={() => { setManage(value => !value) }}>{t(manage ? 'collapse' : 'manage')}</button>
-        <button onClick={copyTable}>{t('copyTable')}</button>
-        <button className={css.primary} onClick={askCandidates}>{t('askCandidates', { count: candidates.length })}</button>
-      </div>
-    </div>}
+      onZoom={setPreview} t={t} />
 
     {preview !== null && <ImageLightbox src={preview.src} alt={preview.alt}
       labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
@@ -399,11 +322,6 @@ interface ReportRowsProps {
   view: View
   filters: Filters
   layout: Layout
-  /** Picked product ids, or `null` when this backend keeps no candidates. */
-  picked: ReadonlySet<string> | null
-  pending: ReadonlySet<string>
-  onToggle: (row: ReportRow) => void
-  onAsk: (row: ReportRow) => void
   onZoom: (preview: { src: string; alt: string }) => void
 }
 
@@ -505,29 +423,43 @@ function movementOf(row: ReportRow, t: Copy['t']) {
   return { rank, move, path }
 }
 
-/** Product fields both layouts display, compacted for scanning. */
-function factsOf(row: ReportRow, t: Copy['t']) {
-  const band = (key: ReportKey, value: string) => value === '' ? [] : [{ key, text: t(key, { value: compactBand(value) }) }]
+/** Image, title, and price shown on every product; shop and payment stay in the detail. */
+function factsOf(row: ReportRow) {
   const price = 'priceRange' in row ? row.priceRange : row.price
   return {
     title: row.title || row.productId,
     url: webUrl(row.url),
     image: webUrl(row.image),
     price: price === '' ? '—' : compactPrice(price),
-    pay: band('metric.pay', row.payAmount),
-    extra: 'priceRange' in row ? [...band('metric.clicks', row.clicks), ...band('metric.orders', row.cardOrderCount)] : [],
   }
+}
+
+/** Shop, payment band, and the board's extra counts, folded behind one control. */
+function ProductDetails(props: { row: ReportRow; t: Copy['t'] }) {
+  const { row, t } = props
+  const [open, setOpen] = useState(false)
+  const category = row.leafCategory || row.category
+  const extras: Array<[ReportKey, string]> = 'priceRange' in row
+    ? [['detail.clicks', row.clicks], ['detail.orders', row.cardOrderCount]]
+    : []
+  return <div className={css.detail}>
+    <button type="button" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>{t('details')}</button>
+    {open && <dl>
+      <div><dt>{t('detail.shop')}</dt><dd>{row.shop === '' ? '—' : row.shop}</dd></div>
+      <div><dt>{t('detail.pay')}</dt><dd>{row.payAmount === '' ? '—' : compactBand(row.payAmount)}</dd></div>
+      {category !== '' && <div><dt>{t('detail.category')}</dt><dd>{category}</dd></div>}
+      {extras.map(([key, value]) => value === '' ? null : <div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>)}
+    </dl>}
+  </div>
 }
 
 type ItemProps = ReportRowsProps & Copy & { row: ReportRow; emphasis: Sort }
 
 function Row(props: ItemProps & { index: number; style: { transform: string }; measure: (element: Element | null) => void }) {
-  const { row, t, picked } = props
-  const { title, url, image, price, pay, extra } = factsOf(row, t)
+  const { row, t } = props
+  const { title, url, image, price } = factsOf(row)
   const { rank, move, path } = movementOf(row, t)
-  const selected = picked?.has(row.productId) === true
-  const category = row.leafCategory || row.category
-  return <article data-index={props.index} ref={props.measure} className={selected ? `${css.row} ${css.picked}` : css.row} style={props.style}>
+  return <article data-index={props.index} ref={props.measure} className={css.row} style={props.style}>
     {image === undefined ? <span className={css.noImage} aria-hidden="true" /> : <button type="button" className={css.thumb}
       title={t('image.open')} aria-label={t('image.openNamed', { title })}
       onClick={() => { props.onZoom({ src: image, alt: t('image.alt', { title }) }) }}>
@@ -537,41 +469,27 @@ function Row(props: ItemProps & { index: number; style: { transform: string }; m
       <div className={css.title} title={title}>
         {url === undefined ? <strong>{title}</strong> : <a href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
       </div>
-      <div className={css.sub}>
-        {category !== '' && <span className={css.tag}>{category}</span>}
-        {row.shop !== '' && <span className={css.shop}>{row.shop}</span>}
-      </div>
       <div className={css.metrics}>
         <strong className={css.price} title={t('metric.price')}>{price}</strong>
-        {[...pay, ...extra].map(({ key, text }) => <span key={key} className={css.pill}>{text}</span>)}
       </div>
+      <ProductDetails row={row} t={t} />
     </div>
     <div className={css.side}>
       {props.emphasis === 'delta'
         ? <><strong className={`${css.lead} ${move.tone}`}>{move.text}</strong><small className={css.follow}>{path}</small></>
         : <><strong className={css.lead}>{rank}</strong><small className={`${css.follow} ${move.tone}`}>{move.text}</small></>}
-      <div className={css.actions}>
-        <div className={css.ops}>
-          <button type="button" title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
-        </div>
-        {picked !== null && <button className={css.pick} aria-pressed={selected} disabled={props.pending.has(row.productId)}
-          aria-label={t(selected ? 'removeCandidate' : 'addCandidate')} onClick={() => { props.onToggle(row) }}>
-          {t(selected ? 'picked' : 'pick')}
-        </button>}
-      </div>
     </div>
   </article>
 }
 
 function Tile(props: ItemProps) {
-  const { row, t, picked } = props
-  const { title, url, image, price, pay } = factsOf(row, t)
+  const { row, t } = props
+  const { title, url, image, price } = factsOf(row)
   const { rank, move } = movementOf(row, t)
-  const selected = picked?.has(row.productId) === true
   const [lead, follow] = props.emphasis === 'delta'
     ? [<b key="lead" className={move.tone}>{move.text}</b>, <span key="follow">{rank}</span>]
     : [<b key="lead">{rank}</b>, <span key="follow" className={move.tone}>{move.text}</span>]
-  return <article className={selected ? `${css.tile} ${css.picked}` : css.tile}>
+  return <article className={css.tile}>
     <div className={css.media}>
       {image === undefined ? <span className={css.noImage} aria-hidden="true" /> : <button type="button" className={css.cover}
         title={t('image.open')} aria-label={t('image.openNamed', { title })}
@@ -579,20 +497,14 @@ function Tile(props: ItemProps) {
         <img src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
       </button>}
       <span className={css.tileBadge}>{lead}{follow}</span>
-      <div className={css.ops}>
-        <button type="button" title={t('askProduct')} aria-label={t('askProduct')} onClick={() => { props.onAsk(row) }}><AskIcon /></button>
-      </div>
-      {picked !== null && <button className={css.tilePick} aria-pressed={selected} disabled={props.pending.has(row.productId)}
-        title={t(selected ? 'removeCandidate' : 'addCandidate')} aria-label={t(selected ? 'removeCandidate' : 'addCandidate')}
-        onClick={() => { props.onToggle(row) }}>{selected ? <CheckIcon /> : <PlusIcon />}</button>}
     </div>
     <div className={css.title} title={title}>
       {url === undefined ? <strong>{title}</strong> : <a href={url} target="_blank" rel="noopener noreferrer">{title}</a>}
     </div>
     <div className={css.tileMeta}>
       <strong className={css.price} title={t('metric.price')}>{price}</strong>
-      {pay.map(({ key, text }) => <span key={key}>{text}</span>)}
     </div>
+    <ProductDetails row={row} t={t} />
   </article>
 }
 
@@ -614,12 +526,4 @@ function ListIcon() {
 
 function GridIcon() {
   return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></svg>
-}
-
-function PlusIcon() {
-  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" strokeLinecap="round" /></svg>
-}
-
-function CheckIcon() {
-  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" /></svg>
 }
