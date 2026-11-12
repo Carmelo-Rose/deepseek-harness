@@ -1,13 +1,13 @@
 - heading "大盘 · 09-22" [level=2]
-- paragraph: 3 条异动 · 4 个类目 · 失败 1 · {{clock}} 完成 · 含此前积压
 - button "追问报告"
 - group "罗盘报告":
   - button "异动明细" [pressed]
   - button "榜单快照"
-- group "榜单":
-  - button "全部 3"
-  - button "帽子 1" [pressed]
-  - button "配饰 2"
+- group "品类":
+  - button "全部"
+  - button "配饰"
+  - button "帽子" [pressed]
+  - button "全部品类"
 - text: 异动类型
 - combobox "异动类型":
   - option "筛选" [selected]
@@ -24,20 +24,8 @@
   - button "网格"
 - article:
   - strong: 示例商品 3
-  - text: 配饰 示例店铺
   - strong: ¥99
-  - text: 支付 2.5k–5k
+  - button "详情"
   - strong: ↑50
   - text: "#53 → #3"
-  - button "追问"
-  - button "移出候选" [pressed]: ✓ 已候选
 - status: 已加载 1 / 1
-- list:
-  - listitem:
-    - text: 示例商品 3 帽子 · 2026-09-22 加入
-    - button "追问"
-    - button "移除"
-- text: 1 件候选 按商品保存，跨报告保留
-- button "收起" [expanded]
-- button "复制表格"
-- button "追问 1 件"
