@@ -1,7 +1,7 @@
 /** Same-origin, cancellable reads of tenant-authorized report pages. */
 import { z } from 'zod'
 import type {
-  CandidatesPutRequest, CandidatesRemoveRequest, ReportAccessRequest, ReportBoardRequest, ReportEventsRequest,
+  ReportAccessRequest, ReportBoardRequest, ReportEventsRequest,
 } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 
 const product = z.object({
@@ -21,18 +21,10 @@ const meta = z.object({
   includesBacklog: z.boolean(), scopePrefixes: z.array(z.string()), scopes: z.array(z.string()), eventTypes: z.array(z.string()),
   scopeCounts: z.record(z.string(), z.number()),
 })
-const candidate = z.object({
-  lane: z.string(), productId: z.string(), scopeKey: z.string(), title: z.string(), shop: z.string(), category: z.string(),
-  url: z.string(), image: z.string(), rank: z.number().optional(), payAmount: z.string(), price: z.string(), addedAt: z.number(),
-  source: z.object({ sessionId: z.string(), reportId: z.string(), date: z.string() }),
-})
 const page = { total: z.number().int().nonnegative(), nextCursor: z.string().nullable() }
 
 /** One event or board row as the report endpoints return it. */
 export type ReportRow = z.infer<typeof event> | z.infer<typeof board>
-
-/** One saved candidate of the report's lane. */
-export type Candidate = z.infer<typeof candidate>
 
 async function request<T>(path: string, body: object, schema: z.ZodType<T>, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, {
@@ -48,9 +40,6 @@ export const reportApi = {
   meta: (body: ReportAccessRequest, signal: AbortSignal) => request('/__luopan/report/meta', body, meta, signal),
   events: (body: ReportEventsRequest, signal: AbortSignal) => request('/__luopan/report/events', body, z.object({ ...page, rows: z.array(event) }), signal),
   board: (body: ReportBoardRequest, signal: AbortSignal) => request('/__luopan/report/board', body, z.object({ ...page, rows: z.array(board), runId: z.string() }), signal),
-  candidates: (body: ReportAccessRequest, signal: AbortSignal) => request('/__luopan/candidates/list', body, z.object({ candidates: z.array(candidate) }), signal),
-  addCandidate: (body: CandidatesPutRequest, signal: AbortSignal) => request('/__luopan/candidates/put', body, z.object({ candidate }), signal),
-  removeCandidate: (body: CandidatesRemoveRequest, signal: AbortSignal) => request('/__luopan/candidates/remove', body, z.object({ removed: z.boolean() }), signal),
 }
 
 /** Plain query functions injected into components. */
