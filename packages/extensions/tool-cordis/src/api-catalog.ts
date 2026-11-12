@@ -8279,7 +8279,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2JobSlot',
-    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly model?: Image2ModelSelection;\n    readonly taskId?: string;\n}',
+    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\' | \'quota\';\n    readonly errorDetail?: string;\n    readonly model?: Image2ModelSelection;\n    readonly taskId?: string;\n}',
   },
   {
     name: 'Image2JobSnapshot',
@@ -8331,7 +8331,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2ReferenceModelResult',
-    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\';\n    readonly errorDetail?: string;\n    readonly taskId?: string;\n}',
+    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\' | \'quota\';\n    readonly errorDetail?: string;\n    readonly taskId?: string;\n}',
   },
   {
     name: 'Image2RegenerateRequest',

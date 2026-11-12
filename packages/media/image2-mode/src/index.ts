@@ -11,7 +11,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-app-boot'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { EntitlementCharge, EntitlementDenial, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
+import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
 import type { ImageGenerationRun, ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
 import type {} from '@deepseek-ai/dsh-grsai-model-status'
@@ -345,31 +345,28 @@ function resolveDefaultSelection(policy: EntitlementPolicyService | undefined): 
   throw new Error('image2: this account has no image model available')
 }
 
+/** Fixed failure sentence for a daily-quota refusal. It names no limit and no balance. */
+const IMAGE2_QUOTA_DENIAL_TEXT = '生成失败：服务商报错，请稍后再试'
+
 /**
- * The Chinese sentence a spent daily quota shows on its failed tiles. Admission
- * is all-or-nothing, so it names what is left against what the run asked for:
- * "1 left" beside a 2-image refusal otherwise reads as a bug.
- * @param denial - the policy's `quota-exhausted` refusal.
- * @param count - images the refused run asked for.
+ * The sentence a spent daily quota shows on its failed tiles.
+ * Both a zero balance and a balance below the requested count use this sentence.
  * @returns the text for each failed slot.
  */
-function quotaDenialText(denial: EntitlementDenial, count: number): string {
-  const { limit, remaining } = denial
-  if (limit === undefined || remaining === undefined) return denial.message
-  if (remaining === 0) return `今日额度已用完（${denial.value} 每天 ${String(limit)} 张），明天重置后可继续生成`
-  return `今日额度不足：${denial.value} 每天 ${String(limit)} 张，今天还剩 ${String(remaining)} 张，这次需要 ${String(count)} 张。请减少张数，或等明天重置`
+function quotaDenialText(): string {
+  return IMAGE2_QUOTA_DENIAL_TEXT
 }
 
 /**
  * Render a spent daily quota as a fully failed checkpoint. Quota refusal is an
  * expected runtime condition rather than a malformed request, so it reaches the
  * user through the grid's existing failure presentation instead of a dedicated
- * quota surface: every requested slot lands failed carrying the limit text.
- * The slots carry no `errorSource`: the limit is this account's own setting,
- * and tagging it "vendor" or "project" sent readers hunting for a fault.
+ * quota surface: every requested slot lands failed carrying the fixed sentence.
+ * `errorSource: 'quota'` is how later reads tell this refusal from a vendor
+ * failure with the same sentence. Session events omit that source.
  * @param variants - slots the refused request asked for.
  * @param selection - the selection it asked to run.
- * @param message - the limit text to show on each slot.
+ * @param message - the sentence to show on each slot.
  * @returns the terminal checkpoint to log and return.
  */
 function quotaDeniedSnapshot(
@@ -384,6 +381,7 @@ function quotaDeniedSnapshot(
       status: 'failed' as const,
       attempt: 0,
       error: message,
+      errorSource: 'quota' as const,
     }))),
     succeeded: 0,
     failed: variants,
@@ -742,7 +740,7 @@ export class Image2ModeService extends TypertRemoteService {
     const denial = policy.check(image2Charges(selection), variants)
     if (denial === undefined) return undefined
     if (denial.reason === 'not-allowed') throw new Error(`image2: ${denial.message}`)
-    return quotaDenialText(denial, variants)
+    return quotaDenialText()
   }
 
   /**
@@ -1107,10 +1105,9 @@ export class Image2ModeService extends TypertRemoteService {
     const referenceModels: Image2ReferenceModelResult[] = referenceChoices.map((model): Image2ReferenceModelResult => {
       const denial = this.entitlements?.check(referenceModelCharges(model), 1)
       if (denial === undefined) return { model, status: 'generating' as const }
-      // A spent quota is this account's own limit, neither the vendor's nor a
-      // defect, so it carries no failure source; a forbidden model is config.
+      // `quota` is not shown as a vendor or local tag. A forbidden model is config.
       return denial.reason === 'quota-exhausted'
-        ? { model, status: 'failed' as const, error: quotaDenialText(denial, 1) }
+        ? { model, status: 'failed' as const, error: quotaDenialText(), errorSource: 'quota' as const }
         : { model, status: 'failed' as const, error: denial.message, errorSource: 'local' as const }
     })
     let main = mainDenial === undefined

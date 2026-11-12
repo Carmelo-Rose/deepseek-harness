@@ -511,9 +511,20 @@ describe('reference-model entitlement and usage', () => {
       'gpt-image-2', 'gpt-image-2.5', 'nano-banana-2-lite',
     ].sort())
     expect(result.value.snapshot.referenceModels?.[2]).toMatchObject({
-      model: 'nano-banana-2.1', status: 'failed',
+      model: 'nano-banana-2.1', status: 'failed', errorSource: 'quota',
     })
-    expect(result.value.snapshot.referenceModels?.[2]?.error).toMatch(/2K 每天 0 张/u)
+    expect(result.value.snapshot.referenceModels?.[2]?.error).toBe('生成失败：服务商报错，请稍后再试')
+    expect(result.value.snapshot.referenceModels?.[2]?.error).not.toMatch(/\d/)
+    expect(result.value.snapshot.referenceModels?.[2]).not.toHaveProperty('limit')
+    expect(result.value.snapshot.referenceModels?.[2]).not.toHaveProperty('remaining')
+    const end = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
+    const eventReferences = end?.type === 'image2/job-end'
+      ? end.data.snapshot.referenceModelsV4
+        ?? end.data.snapshot.referenceModelsV3
+        ?? end.data.snapshot.referenceModelsV2
+        ?? end.data.snapshot.referenceModels
+      : undefined
+    expect(eventReferences?.find(item => item.model === 'nano-banana-2.1')).not.toHaveProperty('errorSource')
   })
 
   it('charges a legacy Nano Banana 2.1 standard request as HD 2K', async () => {
@@ -588,7 +599,10 @@ describe('daily quota', () => {
     const second = await ctx.image2.generate(request)
     expect(second.ok).toBe(true)
     if (!second.ok) return
-    expect(second.value.snapshot.slots[0]?.error).toMatch(/今日额度/u)
+    expect(second.value.snapshot.slots[0]?.error).toBe('生成失败：服务商报错，请稍后再试')
+    expect(second.value.snapshot.slots[0]?.error).not.toMatch(/\d/)
+    expect(second.value.snapshot.slots[0]?.error).not.toContain('额度')
+    expect(second.value.snapshot.slots[0]?.errorSource).toBe('quota')
     const directory = ctx.storage.backend.get('json').root
     if (directory === undefined) throw new Error('json storage root missing')
     const file = JSON.parse(await readFile(join(directory, 'image_inspiration_template_usage.json'), 'utf8')) as {
@@ -616,10 +630,28 @@ describe('daily quota', () => {
     expect(second.value.snapshot.succeeded).toBe(0)
     const slot = second.value.snapshot.slots[0]
     expect(slot?.status).toBe('failed')
-    // The account's own limit: no vendor/project tag, a plain Chinese sentence.
-    expect(slot).not.toHaveProperty('errorSource')
     expect(slot).not.toHaveProperty('errorDetail')
-    expect(slot?.error).toBe('今日额度已用完（gpt-image-2.5 每天 1 张），明天重置后可继续生成')
+    expect(slot).not.toHaveProperty('limit')
+    expect(slot).not.toHaveProperty('remaining')
+    expect(slot?.errorSource).toBe('quota')
+    expect(slot?.error).toBe('生成失败：服务商报错，请稍后再试')
+    expect(slot?.error).not.toMatch(/\d/)
+    expect(slot?.error).not.toContain('额度')
+    const end = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
+    expect(end?.type).toBe('image2/job-end')
+    if (end?.type === 'image2/job-end') {
+      expect(end.data.snapshot.slots[0]).not.toHaveProperty('errorSource')
+      expect(end.data.snapshot.slots[0]?.error).toBe('生成失败：服务商报错，请稍后再试')
+      expect(JSON.stringify(end.data.snapshot.slots[0])).not.toContain('quota')
+    }
+    const listed = await ctx.image2.list({})
+    expect(listed.ok).toBe(true)
+    if (!listed.ok) return
+    const row = listed.value.items.find(item => item.jobId === second.value.jobId)
+    expect(row?.snapshot.slots[0]?.errorSource).toBe('quota')
+    expect(row?.snapshot.slots[0]?.error).not.toMatch(/\d/)
+    expect(row?.snapshot.slots[0]).not.toHaveProperty('limit')
+    expect(row?.snapshot.slots[0]).not.toHaveProperty('remaining')
   })
 
   it('refuses the whole run when the balance cannot cover every slot', async () => {
@@ -635,8 +667,11 @@ describe('daily quota', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.failed).toBe(2)
-    expect(result.value.snapshot.slots[0]?.error)
-      .toBe('今日额度不足：gpt-image-2.5 每天 1 张，今天还剩 1 张，这次需要 2 张。请减少张数，或等明天重置')
+    expect(result.value.snapshot.slots[0]?.error).toBe('生成失败：服务商报错，请稍后再试')
+    expect(result.value.snapshot.slots[0]?.error).not.toMatch(/\d/)
+    expect(result.value.snapshot.slots[0]?.error).not.toContain('额度')
+    expect(result.value.snapshot.slots[0]?.errorSource).toBe('quota')
+    expect(result.value.snapshot.slots[1]?.errorSource).toBe('quota')
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(1)
   })
 
@@ -656,7 +691,9 @@ describe('daily quota', () => {
     expect(second.ok).toBe(true)
     if (!second.ok) return
     expect(second.value.snapshot.slots[0]?.status).toBe('failed')
-    expect(second.value.snapshot.slots[0]?.error).toMatch(/今日额度/u)
+    expect(second.value.snapshot.slots[0]?.error).toBe('生成失败：服务商报错，请稍后再试')
+    expect(second.value.snapshot.slots[0]?.error).not.toMatch(/\d/)
+    expect(second.value.snapshot.slots[0]?.errorSource).toBe('quota')
     expect(second.value.snapshot.imageSize).toBe('4K')
   })
 
@@ -682,6 +719,8 @@ describe('daily quota', () => {
     if (!retried.ok) return
     const slot = retried.value.snapshot.slots[0]
     expect(slot?.status).toBe('failed')
-    expect(slot?.error).toMatch(/今日额度/u)
+    expect(slot?.error).toBe('生成失败：服务商报错，请稍后再试')
+    expect(slot?.error).not.toMatch(/\d/)
+    expect(slot?.errorSource).toBe('quota')
   })
 })

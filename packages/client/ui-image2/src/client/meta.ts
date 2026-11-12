@@ -104,7 +104,8 @@ export function galleryFromSnapshot(
   for (const slot of snapshot.slots) {
     if (slot.image !== undefined) images.push(slot.image)
     else if (slot.status === 'failed' && slot.error !== undefined) {
-      failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error, slot.errorSource, slot.errorDetail))
+      const source = slot.errorSource === 'vendor' || slot.errorSource === 'local' ? slot.errorSource : undefined
+      failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error, source, slot.errorDetail))
     }
   }
   if (images.length === 0 && failedSlots.length === 0) return null
