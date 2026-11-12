@@ -92,7 +92,7 @@ export function AccountAction({ wide, openSettings, t }: AccountActionProps) {
 
   if (account === undefined) {
     return (
-      <button type="button" className={clsx(css.trigger, !wide && css.rail)} aria-haspopup="dialog" onClick={openSettings}>
+      <button type="button" className={clsx(css.trigger, !wide && css.rail)} aria-haspopup="dialog" onClick={() => openSettings()}>
         <IconSettingsOutlineMedium size={wide ? 16 : 18} />
         {wide && <span className={css.label}>{t('settings')}</span>}
       </button>
