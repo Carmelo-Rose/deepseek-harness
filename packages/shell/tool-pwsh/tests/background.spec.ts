@@ -380,7 +380,7 @@ describe('foreground commands as jobs (pwsh)', () => {
     }))
     const pending = call(ctx, { command: 'Get-ChildItem', description: 'test command' })
     await vi.waitFor(() => { expect(ctx.jobs.list()).toHaveLength(1) })
-    ctx.jobs.kill(ctx.jobs.list()[0]!.id, undefined, 'cancelled by the user')
+    void ctx.jobs.kill(ctx.jobs.list()[0]!.id, undefined, 'cancelled by the user')
     const result = await pending
     expect(result.isError).toBe(true)
     expect((result.content[0] as { text: string }).text).toBe('Error: preparation stopped; cancelled by the user')

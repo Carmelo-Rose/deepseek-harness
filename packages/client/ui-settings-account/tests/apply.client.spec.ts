@@ -643,6 +643,7 @@ it('applies API-key defaults through the desktop slot and shared configuration o
 
 
 it('ignores a delayed iterator rejection after the account plugin has unloaded', async ({ start }) => {
+  vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const entered = Promise.withResolvers<undefined>()
   const failed = Promise.withResolvers<undefined>()

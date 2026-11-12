@@ -103,13 +103,13 @@ function NoteItems({ note, language, t }: {
       {GROUPS.map(group => note[group].length === 0
         ? null
         : (
-            <div key={group} className={css.item}>
-              <Tag tone={groupTone(group)}>{t(`group.${group}`)}</Tag>
-              {note[group].map((item, index) => (
-                <p key={index} className={css.sentence}>{noteText(item, language)}</p>
-              ))}
-            </div>
-          ))}
+          <div key={group} className={css.item}>
+            <Tag tone={groupTone(group)}>{t(`group.${group}`)}</Tag>
+            {note[group].map((item, index) => (
+              <p key={index} className={css.sentence}>{noteText(item, language)}</p>
+            ))}
+          </div>
+        ))}
     </div>
   )
 }

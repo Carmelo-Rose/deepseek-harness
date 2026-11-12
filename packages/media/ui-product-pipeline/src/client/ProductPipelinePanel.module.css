@@ -512,7 +512,7 @@
   padding: 0;
   border: none;
   border-right: 0.5px solid var(--dsw-alias-border-l2);
-  background: #fff;
+  background: var(--dsw-alias-bg-layer-1);
   cursor: zoom-in;
   overflow: hidden;
 }
@@ -523,7 +523,7 @@
 
 /* A detail page is a tall composite, so the thumbnail sits beside the name
  * rather than above it: the card keeps the page's own proportions without
- * growing to them, and the white backing hides any residual letterbox. The
+ * growing to them, and the surface backing hides any residual letterbox. The
  * lightbox still carries the full page. */
 .preview {
   display: block;
