@@ -211,7 +211,7 @@ export class LogoRemovalService {
       if (request.method === 'GET' && op === 'file') {
         return await this.file(requireId(url, 'batch'), requireId(url, 'item'), url.searchParams.get('kind') ?? '')
       }
-      if (request.method === 'GET' && op === 'zip') return await this.zip(requireId(url, 'batch'), url.searchParams.get('ids') ?? '', request.signal)
+      if (request.method === 'GET' && op === 'zip') return this.zip(requireId(url, 'batch'), url.searchParams.get('ids') ?? '', request.signal)
       if (request.method === 'POST' && op === 'image2') return jsonOk(await this.handToImage2(requireId(url, 'batch'), request))
       return jsonError(new LogoRemovalError('product-pipeline: unknown logo removal operation', 400, 'invalid-request'))
     } catch (error: unknown) {
@@ -367,7 +367,7 @@ export class LogoRemovalService {
   private async handToImage2(batchId: string, request: Request): Promise<{ readonly count: number }> {
     const batch = this.batch(batchId)
     const body = parseJson(z.object({ ids: z.array(z.string().regex(ID_PATTERN)).min(1) }).strict(), await readText(request, 256 * 1024))
-    const ready = body.ids.filter(id => {
+    const ready = body.ids.filter((id) => {
       const item = batch.items.find(entry => entry.id === id)
       return item !== undefined && (item.status === 'done' || item.status === 'skipped')
     })
@@ -395,7 +395,7 @@ export class LogoRemovalService {
     return new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': type, 'cache-control': 'no-store' } })
   }
 
-  private async zip(batchId: string, ids: string, signal: AbortSignal): Promise<Response> {
+  private zip(batchId: string, ids: string, signal: AbortSignal): Response {
     const batch = this.batch(batchId)
     const wanted = new Set(ids.split(',').map(id => id.trim()).filter(id => ID_PATTERN.test(id)))
     const files: ProductDeliverableFile[] = []
@@ -471,9 +471,7 @@ export class LogoRemovalService {
   }
 
   private get inpaint(): LogoCropInpainter {
-    return this.options.inpaint ?? (async () => {
-      throw new Error('product-pipeline: comfyUrl is not configured')
-    })
+    return this.options.inpaint ?? (() => Promise.reject(new Error('product-pipeline: comfyUrl is not configured')))
   }
 
   private view(batch: BatchRecord): LogoRemovalBatchView {
@@ -572,7 +570,7 @@ function imageKind(bytes: Uint8Array): 'png' | 'jpeg' | null {
 
 function fileName(name: string): string {
   const parts = name.split(/[/\\]/u)
-  const base = parts[parts.length - 1]!.trim()
+  const base = (parts[parts.length - 1] as string).trim()
   if (base === '' || base.length > 200 || base === '.' || base === '..') {
     throw new LogoRemovalError('product-pipeline: file name is not usable', 400, 'invalid-request')
   }
@@ -601,7 +599,7 @@ function uniqueZipName(name: string, used: Set<string>): string {
 function safeReason(error: unknown): string {
   const message = error instanceof Error ? error.message : 'logo removal failed'
   if (message.includes('comfyUrl') || message.includes('not configured')) return 'ComfyUI is not configured for logo removal'
-  const line = message.split('\n')[0]!
+  const line = message.split('\n')[0] as string
   if (line.startsWith('product-pipeline:')) return line
   return 'logo removal failed'
 }

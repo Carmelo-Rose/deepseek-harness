@@ -957,7 +957,7 @@ export class ProductPipeline extends Service {
         path: LOGO_REMOVAL_PATH,
         methods: ['GET', 'HEAD', 'POST'],
         requestBody: 'streaming',
-        fetch: request => {
+        fetch: (request) => {
           const service = this.openLogoRemoval()
           if (service === undefined) {
             return Promise.resolve(new Response('product-pipeline: logo removal storage is not configured', { status: 503 }))

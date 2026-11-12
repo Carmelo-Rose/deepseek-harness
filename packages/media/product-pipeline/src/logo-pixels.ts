@@ -149,11 +149,11 @@ export function detectLogo(rgba: Uint8Array, width: number, height: number): Log
       tail += 1
       let count = 0
       let minX = x
-      let minY = y
+      const minY = y
       let maxX = x
       let maxY = y
       while (head < tail) {
-        const current = queue[head]!
+        const current = queue[head] as number
         head += 1
         const cx = current % searchW
         const cy = Math.floor(current / searchW)
@@ -164,8 +164,8 @@ export function detectLogo(rgba: Uint8Array, width: number, height: number): Log
         if (cy > maxY) maxY = cy
         const neighbors = [cx - 1, cy, cx + 1, cy, cx, cy - 1, cx, cy + 1]
         for (let index = 0; index < neighbors.length; index += 2) {
-          const nx = neighbors[index]!
-          const ny = neighbors[index + 1]!
+          const nx = neighbors[index] as number
+          const ny = neighbors[index + 1] as number
           if (nx < 0 || ny < 0 || nx >= searchW || ny >= searchH) continue
           const next = ny * searchW + nx
           if (visited[next] === 1 || !redAt(rgba, width, nx, ny)) continue
@@ -249,7 +249,7 @@ export async function decodeLogoRaster(bytes: Uint8Array): Promise<LogoRaster> {
     throw new Error('product-pipeline: logo removal accepts PNG and JPEG only')
   }
   /* v8 ignore start -- sharp metadata for a decoded PNG or JPEG includes both edges */
-  if (meta.width === undefined || meta.height === undefined || meta.width < 1 || meta.height < 1) {
+  if (meta.width < 1 || meta.height < 1) {
     throw new Error('product-pipeline: logo removal could not read the image size')
   }
   /* v8 ignore stop */
@@ -384,7 +384,7 @@ export function outsideRgbDiff(
   }
   const sorted = [...diffs].sort((left, right) => left - right)
   const rank = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * 0.99) - 1))
-  return { count: diffs.length, mean: sum / diffs.length, p99: sorted[rank]!, max }
+  return { count: diffs.length, mean: sum / diffs.length, p99: sorted[rank] as number, max }
 }
 
 function redAt(rgba: Uint8Array, width: number, x: number, y: number): boolean {
@@ -470,7 +470,14 @@ function fillCoons(output: Uint8Array, width: number, box: LogoPixelBox): void {
     for (let x = box.x; x < box.x + box.width; x += 1) {
       const u = box.width === 1 ? 0 : (x - box.x) / (box.width - 1)
       const v = box.height === 1 ? 0 : (y - box.y) / (box.height - 1)
-      const color = coons(sample(top, u), sample(bottom, u), sample(left, v), sample(right, v), top[0]!, top[top.length - 1]!, bottom[0]!, bottom[bottom.length - 1]!, u, v)
+      const topLeftCorner = top[0] as Rgb
+      const topRightCorner = top[top.length - 1] as Rgb
+      const bottomLeftCorner = bottom[0] as Rgb
+      const bottomRightCorner = bottom[bottom.length - 1] as Rgb
+      const color = coons(
+        sample(top, u), sample(bottom, u), sample(left, v), sample(right, v),
+        topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner, u, v,
+      )
       writeRgb(output, width, x, y, color)
     }
   }
@@ -595,12 +602,12 @@ function edgeRow(
 }
 
 function sample(colors: readonly Rgb[], unit: number): Rgb {
-  if (colors.length === 1) return colors[0]!
+  if (colors.length === 1) return colors[0] as Rgb
   const scaled = Math.max(0, Math.min(1, unit)) * (colors.length - 1)
   const index = Math.floor(scaled)
   const fraction = scaled - index
-  const left = colors[index]!
-  const right = colors[Math.min(colors.length - 1, index + 1)]!
+  const left = colors[index] as Rgb
+  const right = colors[Math.min(colors.length - 1, index + 1)] as Rgb
   return [
     left[0] * (1 - fraction) + right[0] * fraction,
     left[1] * (1 - fraction) + right[1] * fraction,
@@ -634,7 +641,7 @@ function at(values: Uint8Array, index: number): number {
 }
 
 function rgb(color: Rgb, index: 0 | 1 | 2): number {
-  return color[index]!
+  return color[index]
 }
 
 function clampChannel(value: number): number {
