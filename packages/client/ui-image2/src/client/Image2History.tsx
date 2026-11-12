@@ -9,7 +9,6 @@ import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   filterImage2History, groupImage2History, IMAGE2_HISTORY_PAGE, image2HistoryImages,
 } from './history-view.ts'
@@ -30,8 +29,8 @@ export interface Image2HistoryVerbs {
   deleteJob: (jobId: Image2JobId) => Promise<void>
   /** Put images back on the composer rail as references. */
   attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
-  /** Session-authorized loader for a stored image. */
-  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant, sessionId?: SessionId) => Promise<string>
+  /** Load a stored image version through the current Session's read scope. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
   /** Keep one row's prompt as an inspiration template. */
   saveTemplate: (input: Image2SaveTemplateDraft & { title: string }) => Promise<void>
 }
@@ -52,10 +51,9 @@ function downloadUrl(src: string, filename: string): void {
 }
 
 /** One stored image of a history row: the picture, and its download action. */
-function HistoryThumb({ image, label, sessionId, loadImage, onOpen, t }: {
+function HistoryThumb({ image, label, loadImage, onOpen, t }: {
   image: ImageAttachmentRef
   label: string
-  sessionId?: SessionId
   loadImage: Image2HistoryVerbs['loadImage']
   onOpen: () => void
   t: TranslateNS<'image2'>
@@ -67,7 +65,7 @@ function HistoryThumb({ image, label, sessionId, loadImage, onOpen, t }: {
   const load = useCallback(() => {
     let live = true
     setFailed(false)
-    void loadImage(image, 'display', sessionId).then((url) => {
+    void loadImage(image, 'display').then((url) => {
       if (live) {
         setSrc(url)
         setFailed(false)
@@ -78,7 +76,7 @@ function HistoryThumb({ image, label, sessionId, loadImage, onOpen, t }: {
       }
     })
     return () => { live = false }
-  }, [image, loadImage, sessionId])
+  }, [image, loadImage])
 
   useEffect(() => {
     if (!reached) return
@@ -86,7 +84,7 @@ function HistoryThumb({ image, label, sessionId, loadImage, onOpen, t }: {
   }, [reached, load])
 
   const download = (): void => {
-    void loadImage(image, 'original', sessionId).then((url) => {
+    void loadImage(image, 'original').then((url) => {
       downloadUrl(url, image.name ?? `${t('gallery.image')}.png`)
     }, () => {
       // Same as above: a failed read leaves the thumbnail as it is.
@@ -137,17 +135,13 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
   verbs: Image2HistoryVerbs
   onRestore: (item: Image2HistoryItem) => void
   onSaveTemplate: (item: Image2HistoryItem) => void
-  onOpenImage: (images: readonly ImageAttachmentRef[], index: number, sessionId?: SessionId) => void
+  onOpenImage: (images: readonly ImageAttachmentRef[], index: number) => void
   onChanged: () => void
   t: TranslateNS<'image2'>
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState(false)
   const images = image2HistoryImages(item)
-  const loadReferenceImage = useCallback(
-    (image: ImageAttachmentRef, variant: ImageDisplayVariant) => verbs.loadImage(image, variant, item.sessionId),
-    [verbs.loadImage, item.sessionId],
-  )
   // `split` always yields a first element, so the fallback is unreachable; it
   // exists because the index read is typed as possibly absent.
   /* v8 ignore next */
@@ -221,9 +215,8 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
               key={image.attachmentId + String(index)}
               image={image}
               label={title}
-              sessionId={item.sessionId}
               loadImage={verbs.loadImage}
-              onOpen={() => { onOpenImage(images, index, item.sessionId) }}
+              onOpen={() => { onOpenImage(images, index) }}
               t={t}
             />
           ))}
@@ -232,7 +225,7 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
       {item.snapshot.referenceModels !== undefined && (
         <ReferenceModelResults
           models={item.snapshot.referenceModels}
-          loadImage={loadReferenceImage}
+          loadImage={verbs.loadImage}
           onUseAsReference={(images) => { void verbs.attachImages(images) }}
           t={t}
         />
@@ -301,7 +294,6 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
   const [viewing, setViewing] = useState<{
     images: readonly ImageAttachmentRef[]
     index: number
-    sessionId?: SessionId
   } | null>(null)
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const [saving, setSaving] = useState<Image2HistoryItem | null>(null)
@@ -332,7 +324,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
       return
     }
     let live = true
-    void verbs.loadImage(target, 'original', viewing.sessionId).then((url) => { if (live) setLightboxSrc(url) }, () => {
+    void verbs.loadImage(target, 'original').then((url) => { if (live) setLightboxSrc(url) }, () => {
       if (live) setViewing(null)
     })
     return () => { live = false }
@@ -433,8 +425,8 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
                   verbs={verbs}
                   onRestore={onRestore}
                   onSaveTemplate={(row) => { setSaving(row) }}
-                  onOpenImage={(images, index, sessionId) => {
-                    setViewing({ images, index, ...(sessionId === undefined ? {} : { sessionId }) })
+                  onOpenImage={(images, index) => {
+                    setViewing({ images, index })
                   }}
                   onChanged={refresh}
                   t={t}
@@ -463,7 +455,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
       <SaveTemplateDialog
         open={saving !== null}
         draft={savingDraft}
-        loadImage={(ref, variant) => verbs.loadImage(ref, variant, saving?.sessionId)}
+        loadImage={verbs.loadImage}
         onSave={async (title: string) => {
           /* v8 ignore next -- the dialog is open only while a row is being saved */
           if (savingDraft === null) return

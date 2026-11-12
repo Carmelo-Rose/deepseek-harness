@@ -303,14 +303,18 @@ describe('Image2HistoryDialog', () => {
     expect(screen.getByText('一只猫')).toBeTruthy()
   })
 
-  it('passes row item.sessionId to loadImage', async () => {
+  it('reads another session\'s run through the dialog read scope, tiles and lightbox', async () => {
     const loadImage = vi.fn(async () => 'blob:scoped')
     show(verbsOf({
       listHistory: async () => [row({ jobId: 'j1' as Image2JobId, sessionId: 's-custom' as Image2HistoryItem['sessionId'] })],
       loadImage,
     }))
     await waitFor(() => {
-      expect(loadImage).toHaveBeenCalledWith(image('a'), 'display', 's-custom')
+      expect(loadImage).toHaveBeenCalledWith(image('a'), 'display')
+    })
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：一只猫' }))
+    await waitFor(() => {
+      expect(loadImage).toHaveBeenCalledWith(image('a'), 'original')
     })
   })
 

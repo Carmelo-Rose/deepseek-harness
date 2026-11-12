@@ -5,7 +5,6 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_TOOL_ID } from './constants.ts'
 import { Image2HistoryDialog, type Image2HistoryVerbs } from './Image2History.tsx'
 import { Image2TemplatesDialog, Image2TemplateTrack, type Image2TemplateVerbs } from './Image2Templates.tsx'
@@ -25,8 +24,8 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
   listReferences: () => readonly ComposerImageAttachment[]
   /** This Session's newest successful generations, for the subject panel. */
   listSubjectHistory: () => Promise<readonly Image2HistoryPick[]>
-  /** Session-authorized loader for a durable image version. */
-  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant, sessionId?: SessionId) => Promise<string>
+  /** Load a durable image version through the current Session's read scope. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
   /** Create one Session subject from the panel's pick. */
   createSubject: (name: string, pick: Image2SubjectPick) => void
   /** Close the subject creation panel. */
