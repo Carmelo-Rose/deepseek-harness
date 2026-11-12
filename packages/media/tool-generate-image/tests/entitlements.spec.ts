@@ -154,7 +154,24 @@ describe('generate_image entitlement admission', () => {
     const out = await call(ctx, { prompt: '一只猫', variants: 2 })
     expect(out.isError).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toMatch(/daily limit reached/)
+    const text = out.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(text).toContain('Generation failed: the provider returned an error. Please try again later.')
+    expect(text).not.toMatch(/\d/)
+    expect(text).not.toMatch(/daily limit|per day|left/i)
+  })
+
+  it('uses the same sentence when the balance is already zero', async () => {
+    const ctx = await mount({ dailyLimits: { 'generateImage.images': { default: 1 } } })
+    stubVendorSuccess()
+    const first = await call(ctx, { prompt: '一只猫' })
+    expect(first.isError).toBe(false)
+    const fetchMock = stubVendorSuccess()
+    const out = await call(ctx, { prompt: '一只猫' })
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    const text = out.content.map(b => (b.type === 'text' ? b.text : '')).join('')
+    expect(text).toContain('Generation failed: the provider returned an error. Please try again later.')
+    expect(text).not.toMatch(/\d/)
   })
 
   it('admits a call within the configured allowance', async () => {

@@ -72,11 +72,11 @@ function FailureDetailToggle({ detail, t }: { detail: string; t: TranslateNS<'im
 
 /** One failure's source tag and, when the vendor left one, its raw-text disclosure. */
 function FailureExtras({ errorSource, errorDetail, t }: {
-  errorSource?: 'vendor' | 'local' | undefined
+  errorSource?: Image2JobSlot['errorSource']
   errorDetail?: string | undefined
   t: TranslateNS<'image2'>
 }) {
-  if (errorSource === undefined) return null
+  if (errorSource !== 'vendor' && errorSource !== 'local') return null
   return (
     <>
       <span className={css.failureSourceTag} data-source={errorSource}>

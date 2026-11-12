@@ -89,20 +89,25 @@ const markerSchema = z.object({
   version: z.literal(1),
 }).strict()
 
-const QUOTA_MARK = '今日额度'
+/** Substring of quota refusals stored before `errorSource: 'quota'` existed. */
+const LEGACY_QUOTA_MARK = '今日额度'
 
 /**
  * Whether this checkpoint shows a generation that was sent to the kernel.
- * A quota refusal is failed on attempt 0 with no error source and the quota sentence.
+ * A quota refusal is `errorSource: 'quota'`, or an older row whose error
+ * contains `今日额度` and has no vendor or local source. The current refusal
+ * sentence is shared with vendor failures, so the sentence alone is not a refusal.
  * @param snapshot - slots and optional reference results from a history row.
  * @returns true when any slot or reference result left the quota-refusal checkpoint.
  */
 export function inspirationSnapshotWasDispatched(snapshot: InspirationUsageHistoryJob['snapshot']): boolean {
   const probes = [...snapshot.slots, ...(snapshot.referenceModels ?? [])]
   return probes.some((probe) => {
+    if (probe.image !== undefined || probe.taskId !== undefined) return true
+    if (probe.errorSource === 'quota') return false
     if (probe.status !== 'failed' || (probe.attempt ?? 0) > 0) return true
-    if (probe.image !== undefined || probe.taskId !== undefined || probe.errorSource !== undefined) return true
-    return probe.error !== undefined && !probe.error.includes(QUOTA_MARK)
+    if (probe.errorSource !== undefined) return true
+    return probe.error !== undefined && !probe.error.includes(LEGACY_QUOTA_MARK)
   })
 }
 

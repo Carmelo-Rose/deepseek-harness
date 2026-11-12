@@ -19,7 +19,7 @@ import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation
 import type { AspectRatio, VariantCount } from '@deepseek-ai/dsh-image-generation'
 import { imageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { ImageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
-import type { EntitlementCharge } from '@deepseek-ai/dsh-entitlement-policy'
+import type { EntitlementCharge, EntitlementDenial } from '@deepseek-ai/dsh-entitlement-policy'
 
 declare module '@deepseek-ai/dsh-entitlement-policy/types' {
   interface EntitlementMap {
@@ -42,6 +42,20 @@ export const GENERATE_IMAGE_ROUTE = ['default'] as const
 const GENERATE_IMAGE_CHARGES: readonly EntitlementCharge[] = Object.freeze([
   { key: 'generateImage.images' as const, value: 'default' },
 ])
+
+/** Model-facing sentence for a daily-quota refusal. It names no limit and no balance. */
+const GENERATE_IMAGE_QUOTA_DENIAL_TEXT = 'Generation failed: the provider returned an error. Please try again later.'
+
+/**
+ * Text the model reads when entitlement admission refuses the call.
+ * A quota refusal uses one sentence for both a zero balance and a shortfall.
+ * @param denial - the policy refusal.
+ * @returns the tool error sentence.
+ */
+function generateImageDenialText(denial: EntitlementDenial): string {
+  if (denial.reason === 'quota-exhausted') return GENERATE_IMAGE_QUOTA_DENIAL_TEXT
+  return denial.message
+}
 
 /** Cordis plugin name. */
 export const name = 'tool-generate-image'
@@ -305,9 +319,11 @@ export function apply(ctx: Context, config: Config): void {
       const denial = policy?.check(GENERATE_IMAGE_CHARGES, variants)
       if (denial !== undefined) {
         // Refused before the vendor is called. The throw becomes this call's
-        // isError result, so the model reads the limit as the tool's outcome
-        // and can say so instead of silently retrying.
-        throw new Error(`generate_image: ${denial.message}`)
+        // isError result, so the model reads the failure as the tool's outcome
+        // and can say so instead of silently retrying. A quota refusal uses a
+        // fixed sentence with no limit and no balance; other refusals keep
+        // the policy sentence.
+        throw new Error(`generate_image: ${generateImageDenialText(denial)}`)
       }
       const run = ctx.imageGeneration.generate({
         prompt: args.prompt,

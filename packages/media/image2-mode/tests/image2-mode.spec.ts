@@ -2423,6 +2423,28 @@ describe('inspiration template usage', () => {
         succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
       },
     })
+    const quotaMarked = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000096',
+      snapshot: {
+        slots: [{
+          index: 0, status: 'failed', attempt: 0,
+          error: '生成失败：服务商报错，请稍后再试', errorSource: 'quota',
+        }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+    })
+    const providerText = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000097',
+      snapshot: {
+        slots: [{
+          index: 0, status: 'failed', attempt: 1,
+          error: '生成失败：服务商报错，请稍后再试', errorSource: 'vendor',
+        }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+    })
     const template = image2SavedTemplateSchema.parse({
       id: '00000000-0000-4000-8000-000000000094', createdAt: 2,
       title: '我的棚拍', prompt: '只属于这个模板的提示词',
@@ -2437,6 +2459,8 @@ describe('inspiration template usage', () => {
     await history.table('jobs').put(dispatched.jobId, dispatched)
     await history.table('jobs').put(unnamed.jobId, unnamed)
     await history.table('jobs').put(quota.jobId, quota)
+    await history.table('jobs').put(quotaMarked.jobId, quotaMarked)
+    await history.table('jobs').put(providerText.jobId, providerText)
     await templates.table('templates').put(template.id, template)
     await history.table('jobs').put(fromSaved.jobId, fromSaved)
     await rm(join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE), { force: true })
@@ -2444,7 +2468,7 @@ describe('inspiration template usage', () => {
     image2Fiber = await ctx.plugin(Image2ModeService)
     const file = await usage()
     expect(file.entries).toEqual([
-      expect.objectContaining({ id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页', count: 1 }),
+      expect.objectContaining({ id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页', count: 2 }),
       expect.objectContaining({ id: template.id, origin: 'saved', name: '我的棚拍', count: 1 }),
     ])
   })

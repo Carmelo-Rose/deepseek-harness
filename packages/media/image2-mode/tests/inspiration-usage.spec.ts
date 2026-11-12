@@ -62,19 +62,32 @@ describe('inspirationDispatchUse', () => {
 
 describe('inspirationSnapshotWasDispatched', () => {
   it('treats a quota refusal as not sent and any other checkpoint as sent', () => {
-    const quota = '今日额度已用完（gpt-image-2.5 每天 1 张），明天重置后可继续生成'
+    const legacy = '今日额度已用完（gpt-image-2.5 每天 1 张），明天重置后可继续生成'
+    const current = '生成失败：服务商报错，请稍后再试'
+    expect(current).not.toMatch(/\d/)
+    expect(current).not.toContain('额度')
     expect(inspirationSnapshotWasDispatched({ slots: [] })).toBe(false)
-    expect(inspirationSnapshotWasDispatched({ slots: [slot({ error: quota })] })).toBe(false)
-    expect(inspirationSnapshotWasDispatched({ slots: [{ status: 'failed', error: quota }] })).toBe(false)
+    expect(inspirationSnapshotWasDispatched({ slots: [slot({ error: legacy })] })).toBe(false)
+    expect(inspirationSnapshotWasDispatched({ slots: [{ status: 'failed', error: legacy }] })).toBe(false)
+    expect(inspirationSnapshotWasDispatched({ slots: [slot({ error: '今日额度不足：还剩 1 张' })] })).toBe(false)
+    expect(inspirationSnapshotWasDispatched({ slots: [slot({ error: current, errorSource: 'quota' })] })).toBe(false)
+    expect(inspirationSnapshotWasDispatched({
+      slots: [slot({ error: current, errorSource: 'quota' })],
+      referenceModels: [{ status: 'failed', error: current, errorSource: 'quota' }],
+    })).toBe(false)
     expect(inspirationSnapshotWasDispatched({ slots: [slot()] })).toBe(false)
     expect(inspirationSnapshotWasDispatched({ slots: [slot({ status: 'generating' })] })).toBe(true)
     expect(inspirationSnapshotWasDispatched({ slots: [slot({ attempt: 2 })] })).toBe(true)
     expect(inspirationSnapshotWasDispatched({ slots: [slot({ image: { attachmentId: 'a' } })] })).toBe(true)
     expect(inspirationSnapshotWasDispatched({ slots: [slot({ taskId: 'task-1' })] })).toBe(true)
     expect(inspirationSnapshotWasDispatched({ slots: [slot({ errorSource: 'vendor', error: 'boom' })] })).toBe(true)
+    expect(inspirationSnapshotWasDispatched({ slots: [slot({ errorSource: 'vendor', error: current })] })).toBe(true)
+    expect(inspirationSnapshotWasDispatched({ slots: [slot({ errorSource: 'local', error: current })] })).toBe(true)
+    expect(inspirationSnapshotWasDispatched({ slots: [slot({ error: current })] })).toBe(true)
     expect(inspirationSnapshotWasDispatched({ slots: [slot({ error: 'vendor exploded' })] })).toBe(true)
+    expect(inspirationSnapshotWasDispatched({ slots: [slot({ errorSource: 'vendor', error: legacy })] })).toBe(true)
     expect(inspirationSnapshotWasDispatched({
-      slots: [slot({ error: quota })],
+      slots: [slot({ error: legacy })],
       referenceModels: [{ status: 'generating' }],
     })).toBe(true)
     expect(inspirationSnapshotWasDispatched({

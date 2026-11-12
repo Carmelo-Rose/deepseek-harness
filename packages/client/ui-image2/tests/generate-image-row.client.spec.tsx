@@ -497,4 +497,20 @@ describe('galleryFromSnapshot', () => {
     }, '1:1')
     expect(gallery?.failedSlots).toEqual([{ index: 0, error: '503' }])
   })
+
+  it('keeps a local source and drops a quota marker from the gallery row', () => {
+    const gallery = galleryFromSnapshot({
+      slots: [
+        { index: 0, status: 'failed', attempt: 1, error: '下载失败', errorSource: 'local' },
+        { index: 1, status: 'failed', attempt: 0, error: '生成失败：服务商报错，请稍后再试', errorSource: 'quota' },
+      ],
+      succeeded: 0, failed: 2, stopped: false, model: 'gpt-image-2.5',
+    }, '1:1')
+    expect(gallery?.failedSlots).toEqual([
+      { index: 0, error: '下载失败', errorSource: 'local' },
+      { index: 1, error: '生成失败：服务商报错，请稍后再试' },
+    ])
+    expect(gallery?.failedSlots[1]?.error).not.toMatch(/\d/)
+    expect(gallery?.failedSlots[1]?.error).not.toContain('额度')
+  })
 })

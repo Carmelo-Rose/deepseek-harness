@@ -420,8 +420,11 @@ export interface Image2JobSlot {
   readonly image?: ImageAttachmentRef
   /** Last failure reason of this slot. */
   readonly error?: string
-  /** Whether {@link error} traces to the vendor's own response or to this service's own code/config/I-O. */
-  readonly errorSource?: 'vendor' | 'local'
+  /**
+   * `vendor` or `local` for a kernel failure. `quota` marks a daily-quota
+   * refusal. Session events omit `quota`; it carries no limit and no balance.
+   */
+  readonly errorSource?: 'vendor' | 'local' | 'quota'
   /** The vendor's own raw rejection text, present only when its response body carried one. */
   readonly errorDetail?: string
   /**
@@ -458,11 +461,12 @@ export interface Image2JobSnapshot {
 }
 
 /**
- * Slot model fields stored in an Image2 job event. `model` and `modelV2` keep
- * their original literal sets; `modelV3` carries Nano Banana 2.1, `modelV4`
- * carries GPT Image 2.6, and `modelV5` carries GPT Image 2.6 Flare and Sunburst.
+ * Slot stored on an Image2 session event. Model generations stay on their
+ * original fields. `errorSource: 'quota'` is omitted so the event keeps
+ * `vendor` | `local`.
  */
-export type Image2JobEventSlot = Omit<Image2JobSlot, 'model'> & {
+export type Image2JobEventSlot = Omit<Image2JobSlot, 'model' | 'errorSource'> & {
+  readonly errorSource?: 'vendor' | 'local'
   readonly model?: Image2JobEventModelV1
   readonly modelV2?: Image2JobEventModelV2
   readonly modelV3?: Image2JobEventModelV3
@@ -480,7 +484,7 @@ export type Image2JobEventSnapshot = Omit<Image2JobSnapshot, 'slots' | 'referenc
   /** Reference results including Nano Banana 2.1 and excluding GPT Image 2.6. */
   readonly referenceModelsV3?: readonly Image2ReferenceModelResultV3[]
   /** Reference results including GPT Image 2.6. Older readers ignore this field. */
-  readonly referenceModelsV4?: readonly Image2ReferenceModelResult[]
+  readonly referenceModelsV4?: readonly Image2ReferenceModelEventResult[]
 }
 
 /** Reference-model ids accepted by `referenceModelsV2`. */
@@ -494,13 +498,18 @@ type Image2ReferenceModelChoiceV2 =
 /** Reference-model ids accepted by the original `referenceModels` field. */
 type Image2ReferenceModelChoiceV1 = Exclude<Image2ReferenceModelChoiceV2, 'gpt-image-2.5'>
 
+/** Reference result on a session event. `quota` is omitted, as on job slots. */
+type Image2ReferenceModelEventResult = Omit<Image2ReferenceModelResult, 'errorSource'> & {
+  readonly errorSource?: 'vendor' | 'local'
+}
+
 /** Reference result models accepted by the original persisted field. */
-type Image2ReferenceModelResultV1 = Omit<Image2ReferenceModelResult, 'model'> & {
+type Image2ReferenceModelResultV1 = Omit<Image2ReferenceModelEventResult, 'model'> & {
   readonly model: Image2ReferenceModelChoiceV1
 }
 
 /** Reference result models accepted by `referenceModelsV2`. */
-type Image2ReferenceModelResultV2 = Omit<Image2ReferenceModelResult, 'model'> & {
+type Image2ReferenceModelResultV2 = Omit<Image2ReferenceModelEventResult, 'model'> & {
   readonly model: Image2ReferenceModelChoiceV2
 }
 
@@ -514,7 +523,7 @@ type Image2ReferenceModelChoiceV3 =
   | 'nano-banana-2.1'
 
 /** Reference result models accepted by `referenceModelsV3`. */
-type Image2ReferenceModelResultV3 = Omit<Image2ReferenceModelResult, 'model'> & {
+type Image2ReferenceModelResultV3 = Omit<Image2ReferenceModelEventResult, 'model'> & {
   readonly model: Image2ReferenceModelChoiceV3
 }
 
@@ -524,7 +533,8 @@ export interface Image2ReferenceModelResult {
   readonly status: 'generating' | 'succeeded' | 'failed'
   readonly image?: ImageAttachmentRef
   readonly error?: string
-  readonly errorSource?: 'vendor' | 'local'
+  /** `vendor` or `local` for a kernel failure. `quota` marks a daily-quota refusal and is omitted from session events. */
+  readonly errorSource?: 'vendor' | 'local' | 'quota'
   readonly errorDetail?: string
   /** Vendor async task id while `generating`; see {@link Image2JobSlot.taskId}. */
   readonly taskId?: string
@@ -582,8 +592,12 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
   const { model, snapshot, ...fields } = value
   const { referenceModels, ...snapshotFields } = snapshot
   const slots = snapshot.slots.map((slot) => {
-    const { model: slotModel, ...slotFields } = slot
-    return Object.freeze({ ...slotFields, ...jobEventModelFields(slotModel) })
+    const { model: slotModel, errorSource, ...slotFields } = slot
+    return Object.freeze({
+      ...slotFields,
+      ...errorSource === undefined || errorSource === 'quota' ? {} : { errorSource },
+      ...jobEventModelFields(slotModel),
+    })
   })
   return Object.freeze({
     ...fields,
@@ -633,20 +647,27 @@ export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventV
   })
 }
 
+/** Drop `errorSource: 'quota'` so a session event stays within `vendor` | `local`. */
+function eventReferenceOf(result: Image2ReferenceModelResult): Image2ReferenceModelEventResult {
+  const { errorSource, ...rest } = result
+  if (errorSource === undefined || errorSource === 'quota') return Object.freeze(rest)
+  return Object.freeze({ ...rest, errorSource })
+}
+
 /** True when one reference result still fits the original `referenceModels` field. */
-function isReferenceResultV1(result: Image2ReferenceModelResult): result is Image2ReferenceModelResultV1 {
+function isReferenceResultV1(result: Image2ReferenceModelEventResult): result is Image2ReferenceModelResultV1 {
   return result.model !== 'gpt-image-2.5'
     && result.model !== 'nano-banana-2.1'
     && result.model !== 'gpt-image-2.6'
 }
 
 /** True when one reference result still fits `referenceModelsV2`. */
-function isReferenceResultV2(result: Image2ReferenceModelResult): result is Image2ReferenceModelResultV2 {
+function isReferenceResultV2(result: Image2ReferenceModelEventResult): result is Image2ReferenceModelResultV2 {
   return result.model !== 'nano-banana-2.1' && result.model !== 'gpt-image-2.6'
 }
 
 /** True when one reference result still fits `referenceModelsV3`. */
-function isReferenceResultV3(result: Image2ReferenceModelResult): result is Image2ReferenceModelResultV3 {
+function isReferenceResultV3(result: Image2ReferenceModelEventResult): result is Image2ReferenceModelResultV3 {
   return result.model !== 'gpt-image-2.6'
 }
 
@@ -660,10 +681,11 @@ function jobEventReferenceFields(
   referenceModels: readonly Image2ReferenceModelResult[] | undefined,
 ): Pick<Image2JobEventSnapshot, 'referenceModels' | 'referenceModelsV2' | 'referenceModelsV3' | 'referenceModelsV4'> {
   if (referenceModels === undefined) return {}
-  if (referenceModels.every(isReferenceResultV1)) return { referenceModels }
-  if (referenceModels.every(isReferenceResultV2)) return { referenceModelsV2: referenceModels }
-  if (referenceModels.every(isReferenceResultV3)) return { referenceModelsV3: referenceModels }
-  return { referenceModelsV4: referenceModels }
+  const results = referenceModels.map(eventReferenceOf)
+  if (results.every(isReferenceResultV1)) return { referenceModels: results }
+  if (results.every(isReferenceResultV2)) return { referenceModelsV2: results }
+  if (results.every(isReferenceResultV3)) return { referenceModelsV3: results }
+  return { referenceModelsV4: results }
 }
 
 /** True when this selection is stored in `modelV5`. */

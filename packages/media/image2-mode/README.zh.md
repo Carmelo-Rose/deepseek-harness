@@ -52,7 +52,7 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 
 历史行在任务第一次写入检查点时打开。它把进行中的厂商 `taskId` 保存到会话进度，因此重启恢复会对已检查点的任务调用 `ImageGenerationService.resume`，而不是再次提交 generate 请求；没有检查点的槽位会以本地重启失败结算，并仍可重试。
 
-每个槽位结束时若带 `error`，还会带一个 `errorSource: 'vendor' | 'local'`——`vendor` 表示 MONO_IMAGE 厂商自己返回的 HTTP 级拒绝、连不上厂商端点、或处理超时；`local` 表示这个服务自己的配置、代码或下游 I/O（落盘结果图）出了问题——以及厂商响应体里带了原始拒绝文本时才有的 `errorDetail`。分类由内核（`@deepseek-ai/dsh-image-generation`）做出，Remote 原样透传。
+每个槽位结束时若带 `error`，还会带一个 `errorSource: 'vendor' | 'local' | 'quota'`——`vendor` 表示 MONO_IMAGE 厂商自己返回的 HTTP 级拒绝、连不上厂商端点、或处理超时；`local` 表示这个服务自己的配置、代码或下游 I/O（落盘结果图）出了问题；`quota` 表示每日额度拒绝——以及厂商响应体里带了原始拒绝文本时才有的 `errorDetail`。厂商失败和本地失败的分类由内核（`@deepseek-ai/dsh-image-generation`）做出，Remote 原样透传。额度拒绝不论余额为零还是不够本次张数，都把每个失败槽位的 `error` 设为 `生成失败：服务商报错，请稍后再试`，并把 `errorSource` 设为 `quota`。这句话不含上限，也不含剩余次数。会话事件省略 `errorSource: 'quota'`。历史行保留它，这样灵感模板计数才能把这次拒绝和一句相同的厂商失败区分开。更早的历史行如果 `error` 含有 `今日额度` 且没有 `errorSource`，仍然算拒绝。
 
 `prompt` 是用户写下的内容，也是任务卡和历史展示的内容；`generationPrompt` 是厂商实际收到的内容（Image2 UI 在调用前把 `@主体` chip 编译成 `参考图N（名称）`）。两者相同时省略它。`model` 是 UI 上的模型 + 清晰度组合，不是厂商模型 id；每个模型只接受其能力表开放的清晰度档位：
 

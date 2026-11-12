@@ -74,7 +74,7 @@ const modelSelectionSchema = z.union(
 const resultFields = {
   image: imageRefSchema.optional(),
   error: z.string().optional(),
-  errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
+  errorSource: z.union([z.literal('vendor'), z.literal('local'), z.literal('quota')]).optional(),
   errorDetail: z.string().optional(),
   taskId: z.string().optional(),
 }
@@ -198,6 +198,9 @@ export const image2HistoryDomainSpec = defineDomain({
   // quality arms stay on their own capability lists, so a 1K size on those
   // models still fails the row schema. A later in-place widening accepts optional
   // `inspiration` (template id, origin, and display name). Older rows stay legal.
+  // A later in-place widening accepts `errorSource: 'quota'` on a slot or
+  // reference result. Older rows stay legal. The value marks a daily-quota
+  // refusal and carries no limit or balance.
   // Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
