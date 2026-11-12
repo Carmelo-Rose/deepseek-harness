@@ -48,6 +48,8 @@ kind: "package-reference"
 
 已安装的 `managed-*` 模板包及其验收记录仍可读取。选择器列出 `.managed-active.json` 指定的版本；保留的旧版本仍可由运行中任务按 `workflowId` 加载。托管 PNG 模板校验已验收的模型、提示词哈希、素材哈希与固定像素；已有 JPEG 模板沿用原格式。更换模型、提示词或素材后，需要重新通过实际运行样张与视觉验收，才能安装新版本。直接生图样张不代表商品套图流程已经通过验收。
 
+`GET|POST /api/product-pipeline/logo-removal` 是左上角固定 logo 的批量页面。租户在第一张上框出 logo，其余图片按各自宽高的比例套用同一框。红色连通域在左上 50% 内查找，只保留起点落在左上 30% 的最大一块。框外 6 像素如果是纯色，就在本进程里用框的四边做 Coons 插值；若更外一圈（28–48 像素）是另一种纯色浅底，则用那一圈的颜色填充，并只在框内做 8 像素羽化。有纹理的周围裁成大约 3 倍框大小，走 `workflows/logo-inpaint.json`（`InpaintCrop`、使用 `big-lama.pt` 的 `LaMaInpaint`、`InpaintStitch`），贴回时只写框内。PNG 框外像素保持一致；JPEG 结果为质量 95、色度采样 4:4:4。无 logo 的图片按字节复制。`Thumbs.db` 和其他非图片会被忽略。去水印只保留入口，标为预留、待定。可选的「送去 Image2」只记下已完成的文件，不调用出图模型。正式批量前，先核对服务器上 `LaMaInpaint` 的输入名，并用样图跑通一张。
+
 Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
 
 云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2-vip`，`cloudMainImageSize` 2K 档）请求一张 1:1 图，保存为 `cloudMainOutputSize`（默认 1440×1440）PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
@@ -125,6 +127,10 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 | `skuVisionMaxImages` | `60` | 一次比较的原图上限；超限时拒绝，不截取部分原图。 |
 | `comfyUrl` | 省略 | ComfyUI 基础 URL。 |
 | `comfyTimeoutMs` | `600000` | 单次 ComfyUI 任务预算（毫秒）。 |
+| `logoStoreDir` | 已设置 `detailRoot` 时为 `<detailRoot>/.dsh-logo-removal` | 批量去 logo 的原图和结果目录，必须是绝对路径。文件按上传字节保存，不经过附件库压缩。未配置该目录且没有 `detailRoot` 时，页面返回 503。 |
+| `logoRemovalConcurrency` | `1` | 本进程内同时进行的去 logo 修补数，上限 4。默认串行，因为 LaMa 工作流与正式出图共用同一台 ComfyUI GPU。 |
+| `logoSecondsPerImage` | `1` | 本批还没有完成图片时，用来估算耗时的每张秒数。本批已有完成图片后改用实测平均。 |
+| `logoMaxImages` | `500` | 一批最多接受的图片张数。超出的图片会被拒绝，页面提示分批上传。 |
 | `workflowsDir` | 包内 `workflows/` | ComfyUI 工作流 JSON 目录。运行时读该路径，绝不使用 `process.cwd()`。 |
 | `gatewayUrl` | 省略 | Toolbox 网关上 `product_cutout` 的基础 URL。 |
 | `gatewayTokenEnv` | `TOOLBOX_TOKEN` | 持有 Toolbox 网关 token 的环境变量。 |
@@ -188,7 +194,8 @@ SKU 分款通过冻结的原图视觉分类器比较整组商品原图。帽体�
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
 - **用户挂载的输出盘** — Host 进程必须处于能访问该盘的 Windows 登录会话。客户端卸载后，列举或发布会失败；客户端缓存目录不能替代输出根目录。
 - **共用一个上传目录** — 上传 Host 的所有操作者都写入同一个 `uploadFolder`，上传已有货号会替换所有人看到的原图，与共享盘一致。上传的原图和已发布成品不会自动清理。
-- **GPU 独占只在本 Host 内** — 「WhiteField 先等抠图让路」的锁在本进程内。两个 Host 共用一套 ComfyUI 与抠图网关（例如局域网 Host 加经隧道的云端 Host）时互相看不见，可能在同一张 GPU 上重叠。
+- **GPU 独占只在本 Host 内** — 「WhiteField 先等抠图让路」的锁在本进程内。两个 Host 共用一套 ComfyUI 与抠图网关（例如局域网 Host 加经隧道的云端 Host）时互相看不见，可能在同一张 GPU 上重叠。去 logo 使用同一台 ComfyUI，只受自己的 `logoRemovalConcurrency`（默认 1）约束，不占用 WhiteField 锁。
+- **去水印尚未实现** — 页面保留去水印入口并标明预留，不会识别或擦除水印。
 - **后台工具是独立 Consumer** — 只有组合了 `tool-product-pipeline` 与 `jobs` / `tool-jobs` 时，长任务才进入 agent loop；Remote `start`/`cancel` 仍是非模型路径。
 - **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版，或被 `identityFrom` 指定的付费人物页，都可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
