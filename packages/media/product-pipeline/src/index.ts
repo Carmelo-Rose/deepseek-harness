@@ -28,6 +28,7 @@ import { callerAbortError, mergeTimeout } from './abort.ts'
 import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
 import { handleProductDownloadHttp, PRODUCT_DOWNLOAD_PATH } from './download.ts'
 import { resolveComfyClient } from './comfyui.ts'
+import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService } from './logo-removal.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
@@ -134,6 +135,12 @@ const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.
 const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
 /** Suffix appended to every flat output folder name below `detailRoot`. */
 const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
+/** Logo repairs in flight. 1 shares the production GPU without overlapping it. */
+const DEFAULT_LOGO_REMOVAL_CONCURRENCY = 1
+/** Sampled CPU cost of one small logo repair, used until a batch has its own timings. */
+const DEFAULT_LOGO_SECONDS_PER_IMAGE = 1
+/** Images accepted in one logo-removal batch. */
+const DEFAULT_LOGO_MAX_IMAGES = 500
 
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
@@ -209,6 +216,19 @@ export interface Config {
   comfyUrl?: string
   /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
   comfyTimeoutMs?: number
+  /**
+   * Absolute directory for logo-removal originals and results. Omitted uses
+   * `<detailRoot>/.dsh-logo-removal` when `detailRoot` is set, and the page
+   * answers 503 until one of those roots exists. Files are stored as uploaded,
+   * not through attachment normalization.
+   */
+  logoStoreDir?: string
+  /** Logo repairs in flight in this process. Defaults to 1; ceiling 4. */
+  logoRemovalConcurrency?: number
+  /** Seconds used to estimate a batch before any image in it has finished. Defaults to 1. */
+  logoSecondsPerImage?: number
+  /** Image files accepted in one logo batch. Defaults to 500; ceiling 500. */
+  logoMaxImages?: number
   /**
    * Directory of ComfyUI workflow JSON files. Defaults to the packaged
    * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
@@ -325,6 +345,10 @@ export const Config: Schema<Config> = z.object({
   maxUploadFiles: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_FILES).description('Originals accepted for one uploaded product code.'),
   comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
   comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
+  logoStoreDir: z.string().description('Absolute directory for logo-removal originals and results. Omitted uses <detailRoot>/.dsh-logo-removal when detailRoot is set.'),
+  logoRemovalConcurrency: z.number().step(1).min(1).max(4).default(DEFAULT_LOGO_REMOVAL_CONCURRENCY).description('Logo repairs in flight in this process. Default 1, ceiling 4, so the shared ComfyUI GPU stays serial or low-concurrency.'),
+  logoSecondsPerImage: z.number().min(0.2).max(60).default(DEFAULT_LOGO_SECONDS_PER_IMAGE).description('Seconds used to estimate a logo batch before any image in it has finished.'),
+  logoMaxImages: z.number().step(1).min(1).max(DEFAULT_LOGO_MAX_IMAGES).default(DEFAULT_LOGO_MAX_IMAGES).description('Image files accepted in one logo batch. Ceiling 500.'),
   workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
   gatewayUrl: z.string().description('Toolbox gateway base URL for product_cutout. No default: unset loads fine and later cutout calls fail loud.'),
   gatewayTokenEnv: z.string().default(DEFAULT_GATEWAY_TOKEN_ENV).description('Environment variable holding the Toolbox gateway token.'),
@@ -376,6 +400,10 @@ export interface ResolvedConfig {
   readonly upload: ProductUploadLimits
   readonly comfyUrl: string | undefined
   readonly comfyTimeoutMs: number
+  readonly logoStoreDir: string | undefined
+  readonly logoRemovalConcurrency: number
+  readonly logoSecondsPerImage: number
+  readonly logoMaxImages: number
   readonly workflowsDir: string
   readonly gatewayUrl: string | undefined
   readonly gatewayTokenEnv: string
@@ -470,6 +498,9 @@ function resolveConfig(config: Config): ResolvedConfig {
   if (config.templateNamesFile !== undefined && !path.isAbsolute(config.templateNamesFile)) {
     throw new Error('product-pipeline: templateNamesFile must be an absolute path')
   }
+  if (config.logoStoreDir !== undefined && !path.isAbsolute(config.logoStoreDir)) {
+    throw new Error('product-pipeline: logoStoreDir must be an absolute path')
+  }
   const cloudMainModel = config.cloudMainModel ?? 'gpt-image-2-vip'
   // gpt-image-2-vip is pixel-dimension only: it needs a size tier and accepts only the medium compute tier.
   const vipDefaults = cloudMainModel === 'gpt-image-2-vip'
@@ -509,6 +540,10 @@ function resolveConfig(config: Config): ResolvedConfig {
     },
     comfyUrl: config.comfyUrl,
     comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
+    logoStoreDir: config.logoStoreDir,
+    logoRemovalConcurrency: config.logoRemovalConcurrency ?? DEFAULT_LOGO_REMOVAL_CONCURRENCY,
+    logoSecondsPerImage: config.logoSecondsPerImage ?? DEFAULT_LOGO_SECONDS_PER_IMAGE,
+    logoMaxImages: config.logoMaxImages ?? DEFAULT_LOGO_MAX_IMAGES,
     workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
     gatewayUrl: config.gatewayUrl,
     gatewayTokenEnv: config.gatewayTokenEnv ?? DEFAULT_GATEWAY_TOKEN_ENV,
@@ -738,6 +773,8 @@ export class ProductPipeline extends Service {
   private reviewLedger: Promise<TemplateReviewLedger> | undefined
   private storageTail: Promise<void> = Promise.resolve()
   private storageClosed = false
+  /** Created on the first logo-removal request so plugin load does not create the store. */
+  private logoRuntime: LogoRemovalService | undefined
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -914,6 +951,50 @@ export class ProductPipeline extends Service {
         }, request),
       }), 'productPipeline.uploadRoute')
     })
+    this.ctx.inject(['connection'], (scope) => {
+      const connection = Reflect.get(scope, 'connection') as ProductPipelineConnection
+      scope.effect(() => connection.fetch.register({
+        path: LOGO_REMOVAL_PATH,
+        methods: ['GET', 'HEAD', 'POST'],
+        requestBody: 'streaming',
+        fetch: request => {
+          const service = this.openLogoRemoval()
+          if (service === undefined) {
+            return Promise.resolve(new Response('product-pipeline: logo removal storage is not configured', { status: 503 }))
+          }
+          return service.fetch(request)
+        },
+      }), 'productPipeline.logoRemovalRoute')
+    })
+  }
+
+  /**
+   * Open the logo-removal queue on first use.
+   * @returns the queue, or undefined until `logoStoreDir` or `detailRoot` is set.
+   */
+  private openLogoRemoval(): LogoRemovalService | undefined {
+    if (this.logoRuntime !== undefined) return this.logoRuntime
+    const storeDir = this.resolved.logoStoreDir
+      ?? (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0
+        ? undefined
+        : path.join(this.resolved.detailRoot, '.dsh-logo-removal'))
+    if (storeDir === undefined) return undefined
+    const comfyUrl = this.resolved.comfyUrl
+    const service = new LogoRemovalService({
+      storeDir,
+      concurrency: this.resolved.logoRemovalConcurrency,
+      secondsPerImage: this.resolved.logoSecondsPerImage,
+      maxImages: this.resolved.logoMaxImages,
+      maxFileBytes: this.resolved.upload.maxFileBytes,
+      ...(comfyUrl === undefined || comfyUrl.length === 0 ? {} : {
+        inpaint: comfyLogoInpainter(resolveComfyClient({
+          comfyUrl, timeoutMs: this.resolved.comfyTimeoutMs,
+        }), this.resolved.workflowsDir),
+      }),
+    })
+    this.logoRuntime = service
+    this.ctx.effect(() => () => service.close(), 'productPipeline.logoRemoval')
+    return service
   }
 
   /**
