@@ -21,6 +21,8 @@ export interface ComplianceSelection {
  * @returns whether the compliance folder picker owns this deferred original.
  */
 export function isComplianceFolderMaterial(material: ComplianceMaterial): boolean {
+  // Logo removal sets this on its own folder drafts so this rail does not claim them.
+  if (Reflect.get(material.attachment.file, 'dshLogoRemovalDraft') === true) return false
   return material.attachment.kind === 'file' && material.attachment.uploadPolicy === 'manual'
     && (material.attachment.file.webkitRelativePath || '').includes('/')
 }

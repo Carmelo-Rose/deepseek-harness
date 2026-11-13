@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ComposerAttachment, DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComplianceMaterialGroup } from '@deepseek-ai/dsh-product-compliance/types'
-import { complianceMaterials, suggestedComplianceGroups } from '../src/client/grouping.ts'
+import { complianceMaterials, isComplianceFolderMaterial, suggestedComplianceGroups } from '../src/client/grouping.ts'
 import { MaterialOrganizer } from '../src/client/MaterialOrganizer.tsx'
 import { t } from './fixtures.client.ts'
 
@@ -32,6 +32,16 @@ describe('product grouping suggestions', () => {
     expect(suggestedComplianceGroups(files, undefined, '文案商品').every(group => group.name !== '')).toBe(true)
     const screenshots = [material('image.png'), material('image.png')].map(attachment => ({ ...attachment, kind: 'image' as const, previewUrl: 'blob:screen' }))
     expect(complianceMaterials(screenshots).map(file => file.relativePath)).toEqual(['material-1/image.png', 'material-2/image.png'])
+  })
+
+  it('does not claim folder drafts marked for logo removal', () => {
+    const marked = material('photo.png', '甲/photo.png')
+    Object.defineProperty(marked.file, 'dshLogoRemovalDraft', { value: true })
+    marked.uploadPolicy = 'manual'
+    const owned = material('photo.png', '乙/photo.png')
+    owned.uploadPolicy = 'manual'
+    expect(isComplianceFolderMaterial({ attachment: marked, relativePath: '甲/photo.png' })).toBe(false)
+    expect(isComplianceFolderMaterial({ attachment: owned, relativePath: '乙/photo.png' })).toBe(true)
   })
 })
 
