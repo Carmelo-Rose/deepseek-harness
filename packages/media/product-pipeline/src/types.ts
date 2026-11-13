@@ -390,6 +390,35 @@ export interface ProductPipelineMainOutcome {
   readonly failed: readonly ProductPipelineMainFailure[]
 }
 
+/** One logo-removal image as the conversation card lists it. */
+export interface LogoRemovalPublicationItem {
+  readonly id: string
+  readonly name: string
+  readonly verdict: 'has-logo' | 'needs-confirm' | 'no-logo' | 'ignored'
+  readonly status: 'pending' | 'queued' | 'processing' | 'done' | 'failed' | 'skipped'
+  readonly ignored: boolean
+  readonly error?: string
+}
+
+/**
+ * Conversation snapshot of one logo-removal batch.
+ * It is not a model input. `needs-confirm` items are not repaired by auto-submit.
+ */
+export interface LogoRemovalPublication {
+  readonly id: string
+  readonly phase: 'draft' | 'running' | 'done'
+  /** Host directory `logoStoreDir/<batchId>` or `<detailRoot>/.dsh-logo-removal/<batchId>`. */
+  readonly outputDir: string
+  readonly processCount: number
+  readonly estimateMinutes: number
+  readonly completedCount: number
+  readonly totalCount: number
+  readonly remainingMinutes: number
+  readonly concurrency: number
+  readonly secondsPerImage: number
+  readonly items: readonly LogoRemovalPublicationItem[]
+}
+
 /** Independent branch settlement without changing historical job-end interpretation. */
 export interface ProductPipelineJobSettledEventData {
   readonly jobId: ProductPipelineJobId
@@ -421,5 +450,10 @@ declare module '@deepseek-ai/dsh-session/types' {
     'productPipeline/sku-input': ProductPipelineSkuInputEventData
     /** Records independent deliverable outcomes. @param data - branch states and published files. */
     'productPipeline/job-settled': ProductPipelineJobSettledEventData
+    /**
+     * Records one composer logo-removal batch. Not model-visible.
+     * @param data - verdicts, item status, and the host output directory.
+     */
+    'productPipeline/logo-removal': LogoRemovalPublication
   }
 }

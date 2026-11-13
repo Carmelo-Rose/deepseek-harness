@@ -1,0 +1,33 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:productPipeline/logo-removal","kind":"event","event":"productPipeline/logo-removal","surface":false,"digest":"b6bb53444d27bd05a239715a86041dcbd62eed39fe72f935312472e6668f651e"}
+  ],
+  "types": [],
+  "nodes": {
+    "034149836bbf4382": {"kind":"literal","value":"ignored"},
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "08618cc80377e095": {"kind":"literal","value":"needs-confirm"},
+    "140b94001d936530": {"kind":"literal","value":"productPipeline/logo-removal"},
+    "234142ee4f996f38": {"kind":"literal","value":"pending"},
+    "2c56042cb68e8000": {"kind":"union","types":["4715b8fc59c83251","7fbce53969f0cd65","c6e4fa548c431804"]},
+    "4715b8fc59c83251": {"kind":"literal","value":"draft"},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "639e40fb32248a3b": {"kind":"union","types":["034149836bbf4382","08618cc80377e095","641880a0907b59ad","c5bad5421bb4a748"]},
+    "641880a0907b59ad": {"kind":"literal","value":"has-logo"},
+    "6d1deb4c0f399e73": {"kind":"array","element":"78ba8a1bdcf87a8a"},
+    "78ba8a1bdcf87a8a": {"kind":"object","properties":[{"name":"error","type":"4cd48f3e5108bd6e","optional":true},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"ignored","type":"aa93010d0e521ad7","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":false},{"name":"status","type":"ba35f33de2057e80","optional":false},{"name":"verdict","type":"639e40fb32248a3b","optional":false}],"indices":[]},
+    "7fbce53969f0cd65": {"kind":"literal","value":"done"},
+    "aa93010d0e521ad7": {"kind":"primitive","type":"boolean"},
+    "b57a2889408de36e": {"kind":"literal","value":"failed"},
+    "b6bb53444d27bd05": {"kind":"object","properties":[{"name":"data","type":"c2b8a66402d53721","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"140b94001d936530","optional":false}],"indices":[]},
+    "ba35f33de2057e80": {"kind":"union","types":["234142ee4f996f38","7fbce53969f0cd65","b57a2889408de36e","d0286e47d92697f1","dd16e743389c8839","f2511d79be05bc19"]},
+    "c2b8a66402d53721": {"kind":"object","properties":[{"name":"completedCount","type":"0657d3ca5ac4e7bf","optional":false},{"name":"concurrency","type":"0657d3ca5ac4e7bf","optional":false},{"name":"estimateMinutes","type":"0657d3ca5ac4e7bf","optional":false},{"name":"id","type":"4cd48f3e5108bd6e","optional":false},{"name":"items","type":"6d1deb4c0f399e73","optional":false},{"name":"outputDir","type":"4cd48f3e5108bd6e","optional":false},{"name":"phase","type":"2c56042cb68e8000","optional":false},{"name":"processCount","type":"0657d3ca5ac4e7bf","optional":false},{"name":"remainingMinutes","type":"0657d3ca5ac4e7bf","optional":false},{"name":"secondsPerImage","type":"0657d3ca5ac4e7bf","optional":false},{"name":"totalCount","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
+    "c5bad5421bb4a748": {"kind":"literal","value":"no-logo"},
+    "c6e4fa548c431804": {"kind":"literal","value":"running"},
+    "d0286e47d92697f1": {"kind":"literal","value":"processing"},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "dd16e743389c8839": {"kind":"literal","value":"queued"},
+    "f2511d79be05bc19": {"kind":"literal","value":"skipped"}
+  }
+}

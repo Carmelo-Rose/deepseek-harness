@@ -64,6 +64,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:productPipeline/job-end` | event | `625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462` | [`{ type: "productPipeline/job-end" }`](#persistence-type-sha256-625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462) |
 | `event:productPipeline/job-settled` | event | `ef0dbed420a55f0c426ad1e10f21c75d06ad59ac173146b32301253c17fdcfb4` | [`{ type: "productPipeline/job-settled" }`](#persistence-type-sha256-ef0dbed420a55f0c426ad1e10f21c75d06ad59ac173146b32301253c17fdcfb4) |
 | `event:productPipeline/job-start` | event | `0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d` | [`{ type: "productPipeline/job-start" }`](#persistence-type-sha256-0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d) |
+| `event:productPipeline/logo-removal` | event | `b6bb53444d27bd05a239715a86041dcbd62eed39fe72f935312472e6668f651e` | [`{ type: "productPipeline/logo-removal" }`](#persistence-type-sha256-b6bb53444d27bd05a239715a86041dcbd62eed39fe72f935312472e6668f651e) |
 | `event:productPipeline/main-plan` | event | `bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005` | [`{ type: "productPipeline/main-plan" }`](#persistence-type-sha256-bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005) |
 | `event:productPipeline/sku-input` | event | `e12ae8fee25c5495dba0c96926bf95d1aa38f779f3ba4c554ba9e8dd11604816` | [`{ type: "productPipeline/sku-input" }`](#persistence-type-sha256-e12ae8fee25c5495dba0c96926bf95d1aa38f779f3ba4c554ba9e8dd11604816) |
 | `event:request/context` | event | `37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf` | [`{ type: "request/context" }`](#persistence-type-sha256-37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf) |
@@ -900,7 +901,7 @@ Source: [`packages/media/product-compliance/src/types.ts:417`](../packages/media
 'productPipeline/cloud-input': ProductPipelineCloudInputEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:417`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:446`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-end--log-only"></a>
 
@@ -911,7 +912,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:417`](../packages/media/p
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:415`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:444`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-settled--log-only"></a>
 
@@ -922,7 +923,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:415`](../packages/media/p
 'productPipeline/job-settled': ProductPipelineJobSettledEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:423`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:452`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -933,7 +934,21 @@ Source: [`packages/media/product-pipeline/src/types.ts:423`](../packages/media/p
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:413`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:442`](../packages/media/product-pipeline/src/types.ts)
+
+<a id="productpipelinelogo-removal--log-only"></a>
+
+#### `productPipeline/logo-removal` — log-only
+
+```ts persistence-catalog
+/**
+ * Records one composer logo-removal batch. Not model-visible.
+ * @param data - verdicts, item status, and the host output directory.
+ */
+'productPipeline/logo-removal': LogoRemovalPublication
+```
+
+Source: [`packages/media/product-pipeline/src/types.ts:457`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinemain-plan--log-only"></a>
 
@@ -944,7 +959,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:413`](../packages/media/p
 'productPipeline/main-plan': ProductPipelineMainPlanEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:419`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:448`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinesku-input--log-only"></a>
 
@@ -955,7 +970,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:419`](../packages/media/p
 'productPipeline/sku-input': ProductPipelineSkuInputEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:421`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:450`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -2220,6 +2235,22 @@ SHA-256: `b38f206d59bad891fa58c89f97a0036987b3defe7685acbd318fa55eb85f9751`
 
 `"disposed"`
 
+<a id="persistence-type-sha256-7fbce53969f0cd65cc65ccf70a55b93742346e35a935bb9bca2958c89a6e2fb7"></a>
+
+### `"done"`
+
+SHA-256: `7fbce53969f0cd65cc65ccf70a55b93742346e35a935bb9bca2958c89a6e2fb7`
+
+`"done"`
+
+<a id="persistence-type-sha256-4715b8fc59c832514a51bb510c4912f8c1d3e9b7359dad86866b428d2e76fa9a"></a>
+
+### `"draft"`
+
+SHA-256: `4715b8fc59c832514a51bb510c4912f8c1d3e9b7359dad86866b428d2e76fa9a`
+
+`"draft"`
+
 <a id="persistence-type-sha256-23af3759678a30de1d11d946772da8c051c63caa67997c5da05d30d7a9fe8a97"></a>
 
 ### `"dsh-session-title-llm"`
@@ -2436,6 +2467,14 @@ SHA-256: `dd20636e80f813cae3ebfca7489fa34221997f62860172e4bb79388965050299`
 
 `"gpt-image-2.6-sunburst"`
 
+<a id="persistence-type-sha256-641880a0907b59adfb5f31eb99d5a22d4ed6207d3bf018433eb99e40b7c5be14"></a>
+
+### `"has-logo"`
+
+SHA-256: `641880a0907b59adfb5f31eb99d5a22d4ed6207d3bf018433eb99e40b7c5be14`
+
+`"has-logo"`
+
 <a id="persistence-type-sha256-a8975f3d5914143b103e08d25be1bf3be8e64a348874641e8a15e46efbc8fc5c"></a>
 
 ### `"hat-reference-v1"`
@@ -2499,6 +2538,14 @@ SHA-256: `a9059a81430b320792bbb7c2ee1f8f6c77ff71e40ee44c18aec72e157c522694`
 SHA-256: `bb94f3217aa56c8876bbff0b8460d6a73cbead545659abb29e76cd0cf2cb92d6`
 
 `"hooks-codex"`
+
+<a id="persistence-type-sha256-034149836bbf438230e9a5e34fe0cd2d662928e664f382a1a2e2115e8f64e0af"></a>
+
+### `"ignored"`
+
+SHA-256: `034149836bbf438230e9a5e34fe0cd2d662928e664f382a1a2e2115e8f64e0af`
+
+`"ignored"`
 
 <a id="persistence-type-sha256-fb8b6a2e53cb9cf44c551176de0fb77d1ddc60037b99a891ff8a860b6d5c29a0"></a>
 
@@ -2898,6 +2945,14 @@ SHA-256: `9a9803f97b62c8fe9d5de7f642698780991b22e5b8676becafc398111f1e1998`
 
 `"nano-banana-fast"`
 
+<a id="persistence-type-sha256-08618cc80377e095c52a9ca14ca6f671cecc5217b0c19611daf62d3995312012"></a>
+
+### `"needs-confirm"`
+
+SHA-256: `08618cc80377e095c52a9ca14ca6f671cecc5217b0c19611daf62d3995312012`
+
+`"needs-confirm"`
+
 <a id="persistence-type-sha256-b1f62380f6746fedd629e71065e3583cef83334875b499ac9665c2eb87acfbf5"></a>
 
 ### `"negative"`
@@ -2929,6 +2984,14 @@ SHA-256: `3e2ece4967cfebe95f450a93f45523dff99d6749f6269f2f60f84dfecfcf3693`
 SHA-256: `62ecb62dc0fe1b5e70217f8a80c39256a40ee3a1917be14e5ca899d20c35f7fd`
 
 `"next-turn"`
+
+<a id="persistence-type-sha256-c5bad5421bb4a74898ffd5d3978e0912821d65bc7bc607b780005f44dd8158f8"></a>
+
+### `"no-logo"`
+
+SHA-256: `c5bad5421bb4a74898ffd5d3978e0912821d65bc7bc607b780005f44dd8158f8`
+
+`"no-logo"`
 
 <a id="persistence-type-sha256-da2d19e1ee4eb30c3f92cef1f96cb9e6cb4a227ad80ad0e8ee7795c4ada3de92"></a>
 
@@ -3090,6 +3153,14 @@ SHA-256: `21dbbe7d4980883fb1e0b1ed5163306641b581e04d823a524161cd410e7625af`
 
 `"preparing"`
 
+<a id="persistence-type-sha256-d0286e47d92697f127c385ea1f430435bafb9da083743dc8176a419cffab638d"></a>
+
+### `"processing"`
+
+SHA-256: `d0286e47d92697f127c385ea1f430435bafb9da083743dc8176a419cffab638d`
+
+`"processing"`
+
 <a id="persistence-type-sha256-6cf082d0fb6034dea61636787ff0ddf43b6e59aad71e644435a479bc9b83ad65"></a>
 
 ### `"producer"`
@@ -3169,6 +3240,14 @@ SHA-256: `68eee19da4bbde536244b66ec624b48fb8c7886ddfc9af3b628b47a2f524c6b6`
 SHA-256: `a064236d3f818b0dbb7607e54e18478972d8d0f0afb40fcd2449d50136f45a4f`
 
 `"productPipeline/job-start"`
+
+<a id="persistence-type-sha256-140b94001d9365303c455fa75b216166174f26bb63fda7c082979ad52ef64370"></a>
+
+### `"productPipeline/logo-removal"`
+
+SHA-256: `140b94001d9365303c455fa75b216166174f26bb63fda7c082979ad52ef64370`
+
+`"productPipeline/logo-removal"`
 
 <a id="persistence-type-sha256-b7b9d4ae19b354cfd0fa37df587d4f0c0ec110651b224c600817593e2b53316b"></a>
 
@@ -3545,6 +3624,14 @@ SHA-256: `6ebcc2dbec9f2dabca9f668ae6d39e877899b180740570f453409db339221df3`
 SHA-256: `1922cd79a70806c17758185a6ef0458bc1fb3900363906733421c16414da2509`
 
 `"skill-invocation"`
+
+<a id="persistence-type-sha256-f2511d79be05bc19fa8c960ef480056a2bbc8b7cf4911dca388173d51ea0d63f"></a>
+
+### `"skipped"`
+
+SHA-256: `f2511d79be05bc19fa8c960ef480056a2bbc8b7cf4911dca388173d51ea0d63f`
+
+`"skipped"`
 
 <a id="persistence-type-sha256-a1ce2ed1cfd93ac063f1247d43c9d81ed772804fc027e496c3398495d22e45d7"></a>
 
@@ -5953,6 +6040,61 @@ Sources: [`packages/llm/llm-retry/src/types.ts:43`](../packages/llm/llm-retry/sr
 | `step` | required | `number` |
 | `turn` | required | `number` |
 
+<a id="persistence-type-sha256-c2b8a66402d537215bb6019823d6931f0043441d4b86c00199197e239f340a80"></a>
+
+<a id="persistence-type-logoremovalpublication"></a>
+
+<a id="persistence-type-packagesmediaproduct-pipelinesrctypestslogoremovalpublication"></a>
+
+### `LogoRemovalPublication`
+
+SHA-256: `c2b8a66402d537215bb6019823d6931f0043441d4b86c00199197e239f340a80`
+
+Sources: [`packages/media/product-pipeline/src/types.ts:407`](../packages/media/product-pipeline/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `completedCount` | required | `number` |
+| `concurrency` | required | `number` |
+| `estimateMinutes` | required | `number` |
+| `id` | required | `string` |
+| `items` | required | [`LogoRemovalPublicationItem[]`](#persistence-type-sha256-6d1deb4c0f399e7308d7d942a223c4587dea22730f086f8902e76d3823e968d9) |
+| `outputDir` | required | `string` |
+| `phase` | required | [`union (3 variants)`](#persistence-type-sha256-2c56042cb68e80004c083a0b127b3dc0406f7b22206cacd39d71767e40b92f55) |
+| `processCount` | required | `number` |
+| `remainingMinutes` | required | `number` |
+| `secondsPerImage` | required | `number` |
+| `totalCount` | required | `number` |
+
+<a id="persistence-type-sha256-78ba8a1bdcf87a8aebffdb1941003f65d0c79c7530ea921fece68e54321043fa"></a>
+
+<a id="persistence-type-logoremovalpublicationitem"></a>
+
+<a id="persistence-type-packagesmediaproduct-pipelinesrctypestslogoremovalpublicationitem"></a>
+
+### `LogoRemovalPublicationItem`
+
+SHA-256: `78ba8a1bdcf87a8aebffdb1941003f65d0c79c7530ea921fece68e54321043fa`
+
+Sources: [`packages/media/product-pipeline/src/types.ts:394`](../packages/media/product-pipeline/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `error` | optional | `string` |
+| `id` | required | `string` |
+| `ignored` | required | `boolean` |
+| `name` | required | `string` |
+| `status` | required | [`union (6 variants)`](#persistence-type-sha256-ba35f33de2057e803026373af314d7789fc6e8f7d36e2a962a73e5d6e44fe468) |
+| `verdict` | required | [`union (4 variants)`](#persistence-type-sha256-639e40fb32248a3bb9b36b793eba424f84e25f00d49b5d54dc3e774c669e01fb) |
+
+<a id="persistence-type-sha256-6d1deb4c0f399e7308d7d942a223c4587dea22730f086f8902e76d3823e968d9"></a>
+
+### `LogoRemovalPublicationItem[]`
+
+SHA-256: `6d1deb4c0f399e7308d7d942a223c4587dea22730f086f8902e76d3823e968d9`
+
+Array of [`LogoRemovalPublicationItem`](#persistence-type-sha256-78ba8a1bdcf87a8aebffdb1941003f65d0c79c7530ea921fece68e54321043fa).
+
 <a id="persistence-type-sha256-0c7da99f6785001068c80a51416c49ab822f75be0d2c4861bb3f9c380a4f4c63"></a>
 
 <a id="persistence-type-luopanreportpublished"></a>
@@ -6429,7 +6571,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:335`](../packages/media/
 
 SHA-256: `ab24621b97c78aac8ae430c0370ae9e8fbf8b2d2abb702ed0666b38ea4553d8c`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:394`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:423`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8093,6 +8235,18 @@ One of:
 - `"main"`
 - `"sku"`
 
+<a id="persistence-type-sha256-2c56042cb68e80004c083a0b127b3dc0406f7b22206cacd39d71767e40b92f55"></a>
+
+### `union (3 variants)`
+
+SHA-256: `2c56042cb68e80004c083a0b127b3dc0406f7b22206cacd39d71767e40b92f55`
+
+One of:
+
+- `"done"`
+- `"draft"`
+- `"running"`
+
 <a id="persistence-type-sha256-38ee620918e7a7d92b3bcdaa5178a33d588897c4e0fece0eba54d7d3a012307d"></a>
 
 ### `union (3 variants)`
@@ -8179,6 +8333,19 @@ One of:
 - `"restart"`
 - `"timeout"`
 - `"user"`
+
+<a id="persistence-type-sha256-639e40fb32248a3bb9b36b793eba424f84e25f00d49b5d54dc3e774c669e01fb"></a>
+
+### `union (4 variants)`
+
+SHA-256: `639e40fb32248a3bb9b36b793eba424f84e25f00d49b5d54dc3e774c669e01fb`
+
+One of:
+
+- `"has-logo"`
+- `"ignored"`
+- `"needs-confirm"`
+- `"no-logo"`
 
 <a id="persistence-type-sha256-71976f4627bb0b765369db3a24147fadc79723655610df41c3df084399405b50"></a>
 
@@ -8278,6 +8445,21 @@ One of:
 - `"max"`
 - `"medium"`
 - `"xhigh"`
+
+<a id="persistence-type-sha256-ba35f33de2057e803026373af314d7789fc6e8f7d36e2a962a73e5d6e44fe468"></a>
+
+### `union (6 variants)`
+
+SHA-256: `ba35f33de2057e803026373af314d7789fc6e8f7d36e2a962a73e5d6e44fe468`
+
+One of:
+
+- `"done"`
+- `"failed"`
+- `"pending"`
+- `"processing"`
+- `"queued"`
+- `"skipped"`
 
 <a id="persistence-type-sha256-bdfe8b56c834ee2556b1f293579ed1593f8d89fa823ed02e36d25ea621afdab8"></a>
 
@@ -8658,7 +8840,7 @@ Array of [`{ box, file, mediaType }`](#persistence-type-sha256-6652af3bbbafc7805
 
 SHA-256: `893797e8f698f9cac2d9e8844749498b365b22f6d211d7f448506211d120c90f`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:399`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:428`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -11817,6 +11999,22 @@ SHA-256: `0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d`
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"productPipeline/job-start"` |
+
+<a id="persistence-type-sha256-b6bb53444d27bd05a239715a86041dcbd62eed39fe72f935312472e6668f651e"></a>
+
+<a id="persistence-type-eventproductpipelinelogo-removal"></a>
+
+### `{ type: "productPipeline/logo-removal" }`
+
+SHA-256: `b6bb53444d27bd05a239715a86041dcbd62eed39fe72f935312472e6668f651e`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`LogoRemovalPublication`](#persistence-type-sha256-c2b8a66402d537215bb6019823d6931f0043441d4b86c00199197e239f340a80) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"productPipeline/logo-removal"` |
 
 <a id="persistence-type-sha256-bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005"></a>
 

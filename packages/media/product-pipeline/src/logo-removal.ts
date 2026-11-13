@@ -5,6 +5,8 @@
  * injected inpainter, which production wires to the LaMa workflow.
  * One configurable concurrency limit is shared by every batch in this process,
  * so logo repair does not pile onto the same ComfyUI GPU as product images.
+ * Upload names keep relative paths. `op=submit` still queues every boxed image,
+ * including `needs-confirm`. `op=auto-submit` queues only confident `has-logo`.
  * @module @deepseek-ai/dsh-product-pipeline/logo-removal
  */
 
@@ -14,10 +16,12 @@ import path from 'node:path'
 import { z } from 'zod'
 import sharp from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import { SessionId, type SessionId as SessionIdBrand } from '@deepseek-ai/dsh-session/types'
 import type { ComfyClient } from './comfyui.ts'
 import { runLogoInpaint } from './comfyui.ts'
 import { streamProductDeliverablesZip, type ProductDeliverableFile } from './download.ts'
 import { logoRemovalPageHtml } from './logo-page.ts'
+import type { LogoRemovalPublication, LogoRemovalPublicationItem } from './types.ts'
 import {
   boxesDisagree, countLogoRed, decodeLogoRaster, detectLogo, encodeLogoMask, encodeLogoRaster,
   pixelFromRelative, repairLogo,
@@ -109,6 +113,8 @@ export interface LogoRemovalBatchView {
   readonly watermark: 'reserved'
   readonly concurrency: number
   readonly secondsPerImage: number
+  /** Host directory for this batch: originals, results, and `batch.json`. */
+  readonly outputDir: string
 }
 
 /** A rejected logo-removal request. */
@@ -193,7 +199,16 @@ export class LogoRemovalService {
     const url = new URL(request.url)
     const op = url.searchParams.get('op') ?? 'page'
     try {
-      if (request.method === 'HEAD' && op === 'page') return new Response(null, { status: 200, headers: htmlHeaders() })
+      if (request.method === 'HEAD' && op === 'page') {
+        return new Response(null, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+            'x-dsh-logo-max-images': String(this.options.maxImages),
+          },
+        })
+      }
       if (request.method === 'GET' && op === 'page') {
         return new Response(logoRemovalPageHtml(LOGO_REMOVAL_PATH), { status: 200, headers: htmlHeaders() })
       }
@@ -206,6 +221,7 @@ export class LogoRemovalService {
         return jsonOk(await this.update(requireId(url, 'batch'), requireId(url, 'item'), request))
       }
       if (request.method === 'POST' && op === 'submit') return jsonOk(await this.submit(requireId(url, 'batch')))
+      if (request.method === 'POST' && op === 'auto-submit') return jsonOk(await this.submitAuto(requireId(url, 'batch')))
       if (request.method === 'GET' && op === 'status') return jsonOk(this.view(this.batch(requireId(url, 'batch'))))
       if (request.method === 'POST' && op === 'retry') return jsonOk(await this.retry(requireId(url, 'batch'), requireId(url, 'item')))
       if (request.method === 'GET' && op === 'file') {
@@ -328,12 +344,43 @@ export class LogoRemovalService {
     return this.view(batch)
   }
 
+  /**
+   * Queue every boxed image, including `needs-confirm`. The standalone page uses this.
+   * @param batchId - draft batch.
+   * @returns the batch after queueing, or the current view when it was already submitted.
+   */
   private async submit(batchId: string): Promise<LogoRemovalBatchView> {
     const batch = this.batch(batchId)
     if (batch.phase !== 'draft') return this.view(batch)
     for (const item of batch.items) {
       if (item.ignored) continue
       if (item.verdict === 'no-logo' || item.box === null) {
+        await copyFile(this.originalPath(batch.id, item.id), await this.resultFile(batch.id, item.id))
+        item.status = 'skipped'
+        item.durationMs = 0
+        continue
+      }
+      item.status = 'queued'
+      item.error = undefined
+    }
+    batch.phase = batch.items.some(entry => entry.status === 'queued') ? 'running' : 'done'
+    await this.persist(batch)
+    this.kick()
+    return this.view(batch)
+  }
+
+  /**
+   * Queue only confident `has-logo` images. `needs-confirm` stays pending.
+   * `no-logo` images are copied and marked skipped.
+   * @param batchId - draft batch from the composer path.
+   * @returns the batch after that split, or the current view when it was already submitted.
+   */
+  private async submitAuto(batchId: string): Promise<LogoRemovalBatchView> {
+    const batch = this.batch(batchId)
+    if (batch.phase !== 'draft') return this.view(batch)
+    for (const item of batch.items) {
+      if (item.ignored || item.verdict === 'needs-confirm') continue
+      if (item.verdict !== 'has-logo' || item.box === null) {
         await copyFile(this.originalPath(batch.id, item.id), await this.resultFile(batch.id, item.id))
         item.status = 'skipped'
         item.durationMs = 0
@@ -497,6 +544,7 @@ export class LogoRemovalService {
       watermark: 'reserved',
       concurrency: this.options.concurrency,
       secondsPerImage: this.options.secondsPerImage,
+      outputDir: path.join(this.options.storeDir, batch.id),
     }
   }
 
@@ -568,13 +616,20 @@ function imageKind(bytes: Uint8Array): 'png' | 'jpeg' | null {
   return null
 }
 
+const MAX_RELATIVE_PATH = 500
+const MAX_NAME_SEGMENT = 200
+
+/** Keep a browser relative path. Reject absolute paths, `..`, and empty segments. */
 function fileName(name: string): string {
-  const parts = name.split(/[/\\]/u)
-  const base = (parts[parts.length - 1] as string).trim()
-  if (base === '' || base.length > 200 || base === '.' || base === '..') {
+  const normalized = name.replaceAll('\\', '/').replace(/^\/+/u, '')
+  if (normalized.length === 0 || normalized.length > MAX_RELATIVE_PATH || /^[a-zA-Z]:/u.test(normalized)) {
     throw new LogoRemovalError('product-pipeline: file name is not usable', 400, 'invalid-request')
   }
-  return base
+  const segments = normalized.split('/').map(segment => segment.trim())
+  if (segments.some(segment => segment.length === 0 || segment === '.' || segment === '..' || segment.length > MAX_NAME_SEGMENT)) {
+    throw new LogoRemovalError('product-pipeline: file name is not usable', 400, 'invalid-request')
+  }
+  return segments.join('/')
 }
 
 function requireId(url: URL, key: string): string {
@@ -584,12 +639,17 @@ function requireId(url: URL, key: string): string {
 }
 
 function uniqueZipName(name: string, used: Set<string>): string {
-  const cleaned = name.replace(/[\\/]/gu, '_')
+  const cleaned = name.replaceAll('\\', '/')
   let candidate = cleaned
   let suffix = 2
   while (used.has(candidate)) {
-    const dot = cleaned.lastIndexOf('.')
-    candidate = dot > 0 ? `${cleaned.slice(0, dot)}-${String(suffix)}${cleaned.slice(dot)}` : `${cleaned}-${String(suffix)}`
+    const slash = cleaned.lastIndexOf('/')
+    const dir = slash >= 0 ? cleaned.slice(0, slash + 1) : ''
+    const base = slash >= 0 ? cleaned.slice(slash + 1) : cleaned
+    const dot = base.lastIndexOf('.')
+    candidate = dot > 0
+      ? `${dir}${base.slice(0, dot)}-${String(suffix)}${base.slice(dot)}`
+      : `${dir}${base}-${String(suffix)}`
     suffix += 1
   }
   used.add(candidate)
@@ -671,4 +731,107 @@ function jsonError(error: LogoRemovalError): Response {
 
 function htmlHeaders(): HeadersInit {
   return { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
+}
+
+const PUBLICATION_VERDICTS = ['has-logo', 'needs-confirm', 'no-logo', 'ignored'] as const
+const PUBLICATION_STATUSES = ['pending', 'queued', 'processing', 'done', 'failed', 'skipped'] as const
+const PUBLICATION_PHASES = ['draft', 'running', 'done'] as const
+
+/** A session log that can receive the logo-removal conversation event. */
+export interface LogoRemovalSessionLog {
+  /**
+   * @param id - session named by the auto-submit request.
+   * @returns the session, or undefined when it is not open.
+   */
+  get(id: SessionIdBrand): {
+    /**
+     * @param type - logo-removal event name.
+     * @param data - card snapshot.
+     */
+    append(type: 'productPipeline/logo-removal', data: LogoRemovalPublication): void
+  } | undefined
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
+  return typeof value === 'string' && allowed.some(item => item === value)
+}
+
+function finiteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+/**
+ * Read an auto-submit JSON body into the conversation snapshot.
+ * @param payload - parsed `{ ok, value }` body.
+ * @returns the snapshot, or undefined when the body is not that snapshot.
+ */
+export function readLogoRemovalPublication(payload: unknown): LogoRemovalPublication | undefined {
+  if (!isRecord(payload) || !isRecord(payload.value)) return undefined
+  const value = payload.value
+  if (typeof value.id !== 'string' || value.id.length === 0 || !isOneOf(value.phase, PUBLICATION_PHASES)) return undefined
+  if (typeof value.outputDir !== 'string' || value.outputDir.length === 0) return undefined
+  if (!finiteNumber(value.processCount) || !finiteNumber(value.estimateMinutes) || !finiteNumber(value.completedCount)
+    || !finiteNumber(value.totalCount) || !finiteNumber(value.remainingMinutes) || !finiteNumber(value.concurrency)
+    || !finiteNumber(value.secondsPerImage) || !Array.isArray(value.items)) return undefined
+  const items: LogoRemovalPublicationItem[] = []
+  for (const item of value.items) {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string' || typeof item.ignored !== 'boolean') return undefined
+    if (!isOneOf(item.verdict, PUBLICATION_VERDICTS) || !isOneOf(item.status, PUBLICATION_STATUSES)) return undefined
+    if (item.error !== undefined && typeof item.error !== 'string') return undefined
+    items.push({
+      id: item.id, name: item.name, verdict: item.verdict, status: item.status, ignored: item.ignored,
+      ...(typeof item.error === 'string' ? { error: item.error } : {}),
+    })
+  }
+  return {
+    id: value.id, phase: value.phase, outputDir: value.outputDir, processCount: value.processCount,
+    estimateMinutes: value.estimateMinutes, completedCount: value.completedCount, totalCount: value.totalCount,
+    remainingMinutes: value.remainingMinutes, concurrency: value.concurrency, secondsPerImage: value.secondsPerImage,
+    items,
+  }
+}
+
+/**
+ * Append `productPipeline/logo-removal` after a successful composer auto-submit.
+ * Other operations, a missing session, and a body that is not the snapshot do not append.
+ * @param request - the route request. Only `POST` `op=auto-submit` with `session` is recorded.
+ * @param response - the service response. The body is cloned and left readable.
+ * @param sessions - open sessions.
+ * @param log - host log for a missing session or a body that cannot be recorded.
+ * @returns after the event is appended or the request is skipped.
+ */
+export async function publishLogoRemovalResult(
+  request: Request,
+  response: Response,
+  sessions: LogoRemovalSessionLog,
+  log: { warn(message: string): void; error(message: string, cause?: unknown): void },
+): Promise<void> {
+  if (response.status !== 200 || request.method !== 'POST') return
+  const url = new URL(request.url)
+  if (url.searchParams.get('op') !== 'auto-submit') return
+  const sessionId = url.searchParams.get('session')
+  if (sessionId === null || sessionId.length === 0) return
+  let payload: unknown
+  try {
+    payload = await response.clone().json()
+  } catch (error: unknown) {
+    // A non-JSON success body is not a card snapshot.
+    log.error('Logo removal auto-submit did not return JSON', error)
+    return
+  }
+  const publication = readLogoRemovalPublication(payload)
+  if (publication === undefined) {
+    log.error('Logo removal auto-submit JSON did not match the result card')
+    return
+  }
+  const session = sessions.get(SessionId(sessionId))
+  if (session === undefined) {
+    log.warn(`Logo removal batch ${publication.id} has no session`)
+    return
+  }
+  session.append('productPipeline/logo-removal', publication)
 }
