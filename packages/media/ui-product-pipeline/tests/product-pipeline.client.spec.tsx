@@ -966,7 +966,7 @@ describe('product-pipeline client entry', () => {
   })
 
   it('waits for the Remote mount before registering the composer tool chip', async () => {
-    const registers: { name: string; id?: string }[] = []
+    const registers: { name: string; id?: string; key?: string }[] = []
     let resolveMount!: () => void
     const mount = new Promise<void>((resolve) => { resolveMount = resolve })
     const ctx = {
@@ -979,10 +979,11 @@ describe('product-pipeline client entry', () => {
           factory()
           return () => undefined
         },
-        register: (spec: { name: string; id?: string }, _component: unknown) => {
+        register: (spec: { name: string; id?: string; key?: string }, _component: unknown) => {
           registers.push({
             name: spec.name,
             ...(spec.id === undefined ? {} : { id: spec.id }),
+            ...(spec.key === undefined ? {} : { key: spec.key }),
           })
           return () => undefined
         },
@@ -1000,8 +1001,9 @@ describe('product-pipeline client entry', () => {
     resolveMount()
     await loading
     expect(registers).toEqual([
-      { name: 'conversation.chat.node' },
+      { name: 'conversation.chat.node', key: 'product-pipeline-result' },
       { name: 'conversation.input.left', id: 'product-pipeline' },
+      { name: 'conversation.chat.node', key: 'logo-removal-result' },
     ])
   })
 

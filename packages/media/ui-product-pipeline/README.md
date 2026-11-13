@@ -1,5 +1,5 @@
 ---
-description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution and adds a composer tool chip whose configuration panel fills the composer with a product-set prompt for the agent to send."
+description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution, adds a product-set composer chip, and, when logo storage is configured for the signed-in owner, a batch logo-removal chip that sends folders to the host."
 kind: "package-reference"
 ---
 
@@ -10,6 +10,8 @@ English | [中文](README.zh.md)
 ## Summary
 
 Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template in one panel. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Persistent result cards distinguish complete, partial, failed, and cancelled jobs and offer a draft for retrying safe failed main images.
+
+Signed-in owners with logo storage get Batch logo removal on the composer. Sending folders repairs only confirmed logos and shows a result card; the standalone page still edits uncertain boxes.
 
 ## Table of Contents
 
@@ -34,11 +36,11 @@ The dialog keeps the same size across folder levels, ranges, and template counts
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this UI package contributes no model-facing schema or result; its configuration and retry actions only write composer drafts, while those surfaces belong to `@deepseek-ai/dsh-tool-product-pipeline`.
+None, as this UI package contributes no model-facing schema or result. Product-set configuration and retry actions only write composer drafts, while those surfaces belong to `@deepseek-ai/dsh-tool-product-pipeline`. Batch logo removal does not write a composer draft or a user message, so sending it does not start a model turn.
 
 #### KV Cache effect
 
-No direct effect. After the operator sends, the user message enters the next model request like any other human turn.
+No direct effect. After the operator sends a product-set draft, that user message enters the next model request like any other human turn. Batch logo removal does not append a user message.
 
 ## Known Limitations and Deferred Work
 
@@ -48,6 +50,7 @@ No direct effect. After the operator sends, the user message enters the next mod
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under each configured business folder (or `sourceRoot` when no folders are configured) and skips hidden directory names; very deep trees may omit products.
 - **Listing cache** — brand and business navigation loads without scanning the drive; entering a business folder scans only that folder. The browser caches successful listings per business folder and the template catalog for the page lifetime; the panel refresh controls reread the current folder or templates after changes.
 - **Retry selection** — result cards prepare safe failed main sources; arbitrary source or detail-page selection still happens through follow-up conversation with the agent tool.
+- **Logo confirmation** — the composer path does not repair needs-confirm images and does not describe the Image2 handoff as image generation. Box edits, retry, and before/after comparison stay on `/api/product-pipeline/logo-removal`.
 
 <a id="dev-note"></a>
 ### Dev Note

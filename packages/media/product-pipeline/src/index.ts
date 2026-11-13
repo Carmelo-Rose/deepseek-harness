@@ -28,7 +28,7 @@ import { callerAbortError, mergeTimeout } from './abort.ts'
 import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
 import { handleProductDownloadHttp, PRODUCT_DOWNLOAD_PATH } from './download.ts'
 import { resolveComfyClient } from './comfyui.ts'
-import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService } from './logo-removal.ts'
+import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService, publishLogoRemovalResult } from './logo-removal.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
@@ -957,12 +957,14 @@ export class ProductPipeline extends Service {
         path: LOGO_REMOVAL_PATH,
         methods: ['GET', 'HEAD', 'POST'],
         requestBody: 'streaming',
-        fetch: (request) => {
+        fetch: async (request) => {
           const service = this.openLogoRemoval()
           if (service === undefined) {
-            return Promise.resolve(new Response('product-pipeline: logo removal storage is not configured', { status: 503 }))
+            return new Response('product-pipeline: logo removal storage is not configured', { status: 503 })
           }
-          return service.fetch(request)
+          const response = await service.fetch(request)
+          await publishLogoRemovalResult(request, response, this.ctx.sessions, this.ctx.logger('productPipeline'))
+          return response
         },
       }), 'productPipeline.logoRemovalRoute')
     })

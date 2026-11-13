@@ -1,5 +1,5 @@
 ---
-description: "面向 product-pipeline 主机内核的浏览器入口：它挂载内核的 remote contribution，并在输入框工具行加一个商品套图 chip，其配置面板把商品套图提示填入输入框供 agent 发送。"
+description: "面向 product-pipeline 主机内核的浏览器入口：它挂载内核的 remote contribution，在输入框工具行加一个商品套图 chip；当已登录所有者配置了去 logo 存储时，再加一个把文件夹直接发给 Host 的批量去 logo chip。"
 kind: "package-reference"
 ---
 
@@ -10,6 +10,8 @@ kind: "package-reference"
 ## 概述
 
 先浏览已配置的品牌和业务文件夹，再在一个面板中选择货号、生成范围和详情模板，支持放大预览后再选择。确认后填入输入框，供检查并发送。取消保留原有选择与草稿，替换已编辑的草稿需要确认。持久结果卡区分全部完成、部分成功、失败和取消，并可填入能够安全重试的失败主图请求。
+
+已登录所有者配置了去 logo 存储时，输入框会出现「批量去 logo」。发送文件夹只修复已确认的 logo，并显示结果卡；独立页面仍可改不确定的框。
 
 ## 目录
 
@@ -34,11 +36,11 @@ kind: "package-reference"
 <a id="model-experience"></a>
 ## 模型体验
 
-本 UI 包无模型面。配置和重试操作只把提示写入输入框；模型 schema 与结果由 `@deepseek-ai/dsh-tool-product-pipeline` 提供。
+本 UI 包无模型面。商品套图的配置和重试只把提示写入输入框；模型 schema 与结果由 `@deepseek-ai/dsh-tool-product-pipeline` 提供。批量去 logo 不写输入草稿，也不写用户消息，因此发送不会开始模型回合。
 
 #### KV Cache 影响
 
-无直接效果。用户发送后的消息与其他人工回合一样进入下一次模型请求。
+无直接效果。用户发送商品套图草稿后，该用户消息与其他人工回合一样进入下一次模型请求。批量去 logo 不追加用户消息。
 
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与延期工作
@@ -47,6 +49,7 @@ kind: "package-reference"
 - **候选列举深度** — `listCandidates` 在各个已配置的业务文件夹下有界遍历（未配置时在 `sourceRoot` 下遍历）并跳过隐藏目录名；过深树可能遗漏货号。
 - **列表缓存** — 品牌和业务导航无需扫描网络盘；进入业务目录后只扫描该目录。浏览器在本页生命周期内按业务目录缓存成功的货号列表，并缓存模板目录；内容变化后，通过面板刷新按钮重新读取当前目录或模板。
 - **重试选择** — 结果卡可填入能够安全重试的失败主图；任意源图或详情页的选择仍通过后续对话让 agent 调工具完成。
+- **去 logo 确认** — 输入框这条路径不修复需要确认的图片，也不把交给 Image2 说成自动出图。改框、重试和前后对比仍在 `/api/product-pipeline/logo-removal`。
 
 <a id="dev-note"></a>
 ### 开发备注

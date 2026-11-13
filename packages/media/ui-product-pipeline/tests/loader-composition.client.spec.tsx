@@ -153,6 +153,8 @@ interface Bench {
 
 /** Boot the real client entry after test-only services declare the conversation input slots. */
 async function loadComposition(toolFocus: string | null = null): Promise<Bench> {
+  // Logo removal stays unregistered unless the host answers HEAD 200. This suite does not boot that route.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })))
   root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-ui-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
@@ -256,6 +258,7 @@ function entry(ctx: Context, slot: 'conversation.input.left'): StoredEntry {
 
 afterEach(async () => {
   cleanup()
+  vi.unstubAllGlobals()
   await context?.fiber.dispose()
   context = undefined
   if (root !== undefined) await rm(root, { recursive: true, force: true })

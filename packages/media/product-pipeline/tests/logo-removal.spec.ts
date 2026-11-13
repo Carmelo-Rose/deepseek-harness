@@ -5,11 +5,14 @@ import { unzipSync } from 'fflate'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { readFileSync } from 'node:fs'
 import ProductPipeline, { Config } from '../src/index.ts'
 import { logoInpaintWorkflowTemplate, resolveComfyClient, runLogoInpaint } from '../src/comfyui.ts'
 import { logoPageCopy, logoRemovalPageHtml } from '../src/logo-page.ts'
-import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService } from '../src/logo-removal.ts'
+import {
+  comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService, publishLogoRemovalResult, readLogoRemovalPublication,
+} from '../src/logo-removal.ts'
 import {
   countLogoRed, decodeLogoRaster, detectLogo, outsideRgbDiff, repairLogo,
   type LogoCrop, type LogoCropInpainter, type LogoPixelBox,
@@ -216,6 +219,9 @@ describe('logo removal page', () => {
     expect(html).toContain('送去 Image2')
     expect(html).toContain('Send to Image2')
     expect(html).toContain(LOGO_REMOVAL_PATH)
+    expect(html).toContain("URLSearchParams(location.search).get('batch')")
+    expect(html).toContain("call('op=submit&batch='")
+    expect(html).not.toContain('auto-submit')
   })
 
   it('matches the packaged LaMa workflow', () => {
@@ -583,7 +589,8 @@ describe('logo removal batch', () => {
     const ready = done.value.items.filter(item => item.status === 'done' || item.status === 'skipped').map(item => item.id)
     const zip = await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${ready.join(',')}`))
     const names = Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer())))
-    expect(names).toContain('a-2.png')
+    expect(names).toContain('nested/a.png')
+    expect(names).toContain('a.png')
     expect(names).toContain('photo-2')
     expect((await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}`))).status).toBe(404)
     expect((await post(resumed, `op=submit&batch=${id}`)).status).toBe(200)
@@ -644,6 +651,155 @@ describe('logo removal batch', () => {
     expect(view.json.value?.estimateMinutes).toBe(0)
     await post(clean, `op=submit&batch=${cleanId}`)
     await waitUntil(clean, cleanId)
+  })
+
+  it('keeps the same filename in two folders distinct', async () => {
+    const batch = await open(async () => { throw new Error('plain images are not repaired') })
+    const head = await batch.fetch(new Request(PATH, { method: 'HEAD' }))
+    expect(head.status).toBe(200)
+    expect(head.headers.get('x-dsh-logo-max-images')).toBe('500')
+    const created = await post(batch, 'op=create')
+    const id = String(created.json.value?.id)
+    const plain = await rasterFile(32, 32, 'png', () => {})
+    await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder-a/photo.png')}`, new Uint8Array(plain))
+    await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder-b/photo.png')}`, new Uint8Array(plain))
+    await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder\\nested\\photo.png')}`, new Uint8Array(plain))
+    expect((await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('C:/photo.png')}`, new Uint8Array(plain))).status).toBe(400)
+    expect((await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder/../photo.png')}`, new Uint8Array(plain))).status).toBe(400)
+    expect((await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent(`${'a'.repeat(201)}.png`)}`, new Uint8Array(plain))).status).toBe(400)
+    const prepared = await post(batch, `op=prepare&batch=${id}`)
+    const names = (prepared.json.value?.items as Array<{ name: string }>).map(item => item.name)
+    expect(names).toEqual(['folder-a/photo.png', 'folder-b/photo.png', 'folder/nested/photo.png'])
+    expect(String(prepared.json.value?.outputDir)).toContain(id)
+    await post(batch, `op=submit&batch=${id}`)
+    await waitUntil(batch, id)
+    const status = await (await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as {
+      value: { items: Array<{ id: string; status: string }> }
+    }
+    const ready = status.value.items.map(item => item.id)
+    const zip = await batch.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${ready.join(',')}`))
+    expect(Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer()))).sort()).toEqual([
+      'folder-a/photo.png', 'folder-b/photo.png', 'folder/nested/photo.png',
+    ])
+  })
+
+  it('auto-submits only confident has-logo images and leaves needs-confirm pending', async () => {
+    let calls = 0
+    const batch = await open(async (crop) => {
+      calls += 1
+      return flatFill(crop)
+    })
+    const created = await post(batch, 'op=create')
+    const id = String(created.json.value?.id)
+    const first = await rasterFile(200, 160, 'png', (rgba) => { fill(rgba, 200, 20, 16, 36, 28, [210, 15, 20]) })
+    const second = await rasterFile(200, 160, 'png', (rgba) => {
+      for (let y = 0; y < 160; y += 1) {
+        for (let x = 0; x < 200; x += 1) {
+          const index = (y * 200 + x) * 4
+          const noisy = ((x * 13 + y * 7) % 5) * 40
+          rgba[index] = noisy
+          rgba[index + 1] = 255 - noisy
+          rgba[index + 2] = (noisy * 3) % 255
+          rgba[index + 3] = 255
+        }
+      }
+      fill(rgba, 200, 48, 40, 20, 16, [220, 10, 20])
+    })
+    const plain = await rasterFile(40, 40, 'png', () => {})
+    await post(batch, `op=upload&batch=${id}&name=a.png`, new Uint8Array(first))
+    await post(batch, `op=upload&batch=${id}&name=b.png`, new Uint8Array(second))
+    await post(batch, `op=upload&batch=${id}&name=plain.png`, new Uint8Array(plain))
+    const prepared = await post(batch, `op=prepare&batch=${id}`)
+    const preparedItems = prepared.json.value?.items as Array<{ name: string; verdict: string }>
+    expect(preparedItems.find(item => item.name === 'a.png')?.verdict).toBe('has-logo')
+    expect(preparedItems.find(item => item.name === 'b.png')?.verdict).toBe('needs-confirm')
+    expect(preparedItems.find(item => item.name === 'plain.png')?.verdict).toBe('no-logo')
+    await post(batch, `op=auto-submit&batch=${id}`)
+    await waitUntil(batch, id)
+    const finished = await (await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as {
+      value: { phase: string; items: Array<{ id: string; name: string; status: string }> }
+    }
+    const byName = (name: string) => finished.value.items.find(item => item.name === name)
+    expect(finished.value.phase).toBe('done')
+    expect(byName('a.png')?.status).toBe('done')
+    expect(byName('b.png')?.status).toBe('pending')
+    expect(byName('plain.png')?.status).toBe('skipped')
+    expect(calls).toBe(0)
+    const confirmId = byName('b.png')?.id ?? ''
+    expect((await batch.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${confirmId}&kind=result`))).status).toBe(404)
+    const plainId = byName('plain.png')?.id ?? ''
+    const originalPlain = await fileBytes(batch, id, plainId, 'original')
+    const copiedPlain = await fileBytes(batch, id, plainId, 'result')
+    expect(Buffer.from(copiedPlain)).toEqual(Buffer.from(originalPlain))
+    expect((await post(batch, `op=auto-submit&batch=${id}`)).status).toBe(200)
+    const again = await (await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as {
+      value: { items: Array<{ name: string; status: string }> }
+    }
+    expect(again.value.items.find(item => item.name === 'b.png')?.status).toBe('pending')
+
+    const manual = await open(async crop => flatFill(crop))
+    const manualId = String((await post(manual, 'op=create')).json.value?.id)
+    await post(manual, `op=upload&batch=${manualId}&name=a.png`, new Uint8Array(first))
+    await post(manual, `op=upload&batch=${manualId}&name=b.png`, new Uint8Array(second))
+    await post(manual, `op=prepare&batch=${manualId}`)
+    await post(manual, `op=submit&batch=${manualId}`)
+    const queued = await (await manual.fetch(new Request(`${PATH}?op=status&batch=${manualId}`))).json() as {
+      value: { items: Array<{ name: string; status: string }> }
+    }
+    expect(queued.value.items.find(item => item.name === 'b.png')?.status).not.toBe('pending')
+    await waitUntil(manual, manualId)
+  })
+})
+
+describe('logo removal publication', () => {
+  it('records a session event only for a matching auto-submit body', async () => {
+    const appended: unknown[] = []
+    const warnings: string[] = []
+    const errors: string[] = []
+    const sessions = {
+      get(id: ReturnType<typeof SessionId>) {
+        if (id !== SessionId('owner-session')) return undefined
+        return { append: (_type: 'productPipeline/logo-removal', data: unknown) => { appended.push(data) } }
+      },
+    }
+    const log = {
+      warn: (message: string) => { warnings.push(message) },
+      error: (message: string) => { errors.push(message) },
+    }
+    const snapshot = {
+      id: 'batch-1', phase: 'running', outputDir: '/store/batch-1', processCount: 1, estimateMinutes: 1,
+      completedCount: 0, totalCount: 2, remainingMinutes: 1, concurrency: 1, secondsPerImage: 1,
+      items: [{ id: 'item-1', name: 'folder-a/a.png', verdict: 'has-logo', status: 'queued', ignored: false }],
+    }
+    const ok = new Response(JSON.stringify({ ok: true, value: snapshot }), { status: 200 })
+    await publishLogoRemovalResult(new Request(`${PATH}?op=auto-submit&batch=batch-1&session=owner-session`, { method: 'POST' }), ok, sessions, log)
+    expect(appended).toEqual([snapshot])
+    expect(readLogoRemovalPublication({ ok: true })).toBeUndefined()
+    expect(readLogoRemovalPublication({ ok: true, value: { ...snapshot, items: [{ id: 1 }] } })).toBeUndefined()
+    await publishLogoRemovalResult(new Request(`${PATH}?op=status`, { method: 'GET' }), ok, sessions, log)
+    await publishLogoRemovalResult(new Request(`${PATH}?op=create`, { method: 'POST' }), ok, sessions, log)
+    await publishLogoRemovalResult(new Request(`${PATH}?op=auto-submit`, { method: 'POST' }), ok, sessions, log)
+    await publishLogoRemovalResult(
+      new Request(`${PATH}?op=auto-submit&session=missing`, { method: 'POST' }),
+      new Response(JSON.stringify({ ok: true, value: snapshot }), { status: 200 }),
+      sessions, log,
+    )
+    await publishLogoRemovalResult(
+      new Request(`${PATH}?op=auto-submit&session=owner-session`, { method: 'POST' }),
+      new Response('not-json', { status: 200, headers: { 'content-type': 'text/plain' } }),
+      sessions, log,
+    )
+    await publishLogoRemovalResult(
+      new Request(`${PATH}?op=auto-submit&session=owner-session`, { method: 'POST' }),
+      new Response(JSON.stringify({ ok: true, value: { id: 'batch-1' } }), { status: 200 }),
+      sessions, log,
+    )
+    expect(appended).toHaveLength(1)
+    expect(warnings).toEqual(['Logo removal batch batch-1 has no session'])
+    expect(errors).toEqual([
+      'Logo removal auto-submit did not return JSON',
+      'Logo removal auto-submit JSON did not match the result card',
+    ])
   })
 })
 
@@ -728,6 +884,62 @@ describe('logo removal route', () => {
     await emptyRoot.plugin(ConnectionStub)
     fiber = await emptyRoot.plugin(ProductPipeline, { detailRoot: '' })
     expect((await routes.get(LOGO_REMOVAL_PATH)?.(new Request(PATH)))?.status).toBe(503)
+  })
+
+  it('appends the conversation event when auto-submit names an open session', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'dsh-logo-route-'))
+    const routes = new Map<string, (request: Request) => Promise<Response>>()
+    const appended: Array<{
+      type: string
+      data: { outputDir?: string; items?: Array<{ name: string; verdict: string; status: string }> }
+    }> = []
+    class Attachments extends Service { constructor(ctx: Context) { super(ctx, 'attachments') } }
+    class Images extends Service { constructor(ctx: Context) { super(ctx, 'imageGeneration') } }
+    class Sessions extends Service {
+      constructor(ctx: Context) { super(ctx, 'sessions') }
+      get(id: ReturnType<typeof SessionId>) {
+        if (id !== SessionId('owner-session')) return undefined
+        return {
+          append: (type: string, data: { outputDir?: string; items?: Array<{ name: string; verdict: string; status: string }> }) => {
+            appended.push({ type, data })
+          },
+        }
+      }
+    }
+    class ConnectionStub extends Service {
+      constructor(ctx: Context) { super(ctx, 'connection') }
+      readonly fetch = {
+        register: (route: { path: string; fetch: (request: Request) => Promise<Response> }): (() => Promise<void>) => {
+          routes.set(route.path, route.fetch)
+          return async () => { routes.delete(route.path) }
+        },
+      }
+    }
+    const ctx = new Context()
+    await ctx.plugin(Attachments)
+    await ctx.plugin(Images)
+    await ctx.plugin(Sessions)
+    await ctx.plugin(ConnectionStub)
+    fiber = await ctx.plugin(ProductPipeline, { logoStoreDir: directory })
+    const fetchRoute = routes.get(LOGO_REMOVAL_PATH)
+    if (fetchRoute === undefined) throw new Error('expected the logo route')
+    const created = await fetchRoute(new Request(`${PATH}?op=create`, { method: 'POST' }))
+    const createdBody = await created.json() as { value: { id: string } }
+    const id = createdBody.value.id
+    const plain = await rasterFile(32, 32, 'png', () => {})
+    await fetchRoute(new Request(`${PATH}?op=upload&batch=${id}&name=${encodeURIComponent('folder-a/photo.png')}`, {
+      method: 'POST', body: new Uint8Array(plain),
+    }))
+    await fetchRoute(new Request(`${PATH}?op=prepare&batch=${id}`, { method: 'POST' }))
+    const submitted = await fetchRoute(new Request(`${PATH}?op=auto-submit&batch=${id}&session=owner-session`, { method: 'POST' }))
+    expect(submitted.status).toBe(200)
+    expect(appended).toHaveLength(1)
+    expect(appended[0]?.type).toBe('productPipeline/logo-removal')
+    expect(appended[0]?.data.outputDir).toBe(join(directory, id))
+    expect(appended[0]?.data.items?.[0]).toMatchObject({ name: 'folder-a/photo.png', verdict: 'no-logo', status: 'skipped' })
+    const missing = await fetchRoute(new Request(`${PATH}?op=auto-submit&batch=${id}&session=other`, { method: 'POST' }))
+    expect(missing.status).toBe(200)
+    expect(appended).toHaveLength(1)
   })
 })
 

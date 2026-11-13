@@ -15,6 +15,7 @@ import {
   type ProductPipelineCandidateListing,
 } from './ProductPipelineChip.tsx'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
+import { startLogoRemoval } from './logo-entry.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
 import { uploadOriginals } from './upload.ts'
@@ -185,4 +186,5 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
     }),
   }, ProductPipelineChip))
+  void startLogoRemoval(ctx, t)
 }
