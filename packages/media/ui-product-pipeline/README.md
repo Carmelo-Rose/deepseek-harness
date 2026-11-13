@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template in one panel. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Persistent result cards distinguish complete, partial, failed, and cancelled jobs and offer a draft for retrying safe failed main images.
 
-When the signed-in owner has logo removal storage configured, Batch logo removal appears on the left of the composer. Choosing one or more folders and sending uploads them to the host, which prepares verdicts and repairs only confident has-logo images. The conversation then shows a result card with separate counts for has-logo, needs-confirm, and no-logo, the output directory, a ZIP link, and a link to the standalone page for box edits and retry.
+Signed-in owners with logo storage get Batch logo removal on the composer. Sending folders repairs only confirmed logos and shows a result card; the standalone page still edits uncertain boxes.
 
 ## Table of Contents
 

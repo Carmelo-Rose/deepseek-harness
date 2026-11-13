@@ -2,13 +2,20 @@
 /** Product assignments remain explicit and preserve the original upload paths. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ComposerAttachment, DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerAttachment, ComposerFileAttachment, DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComplianceMaterialGroup } from '@deepseek-ai/dsh-product-compliance/types'
 import { complianceMaterials, isComplianceFolderMaterial, suggestedComplianceGroups } from '../src/client/grouping.ts'
 import { MaterialOrganizer } from '../src/client/MaterialOrganizer.tsx'
 import { t } from './fixtures.client.ts'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+function folderDraft(path: string): ComposerFileAttachment {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const file = new File(['content'], name)
+  Object.defineProperty(file, 'webkitRelativePath', { value: path })
+  return { id: path as DraftAttachmentId, kind: 'file', file, uploadPolicy: 'manual' }
+}
 
 function material(name: string, path?: string): ComposerAttachment {
   const file = new File(['content'], name)
@@ -35,11 +42,9 @@ describe('product grouping suggestions', () => {
   })
 
   it('does not claim folder drafts marked for logo removal', () => {
-    const marked = material('photo.png', '甲/photo.png')
+    const marked = folderDraft('甲/photo.png')
     Object.defineProperty(marked.file, 'dshLogoRemovalDraft', { value: true })
-    marked.uploadPolicy = 'manual'
-    const owned = material('photo.png', '乙/photo.png')
-    owned.uploadPolicy = 'manual'
+    const owned = folderDraft('乙/photo.png')
     expect(isComplianceFolderMaterial({ attachment: marked, relativePath: '甲/photo.png' })).toBe(false)
     expect(isComplianceFolderMaterial({ attachment: owned, relativePath: '乙/photo.png' })).toBe(true)
   })

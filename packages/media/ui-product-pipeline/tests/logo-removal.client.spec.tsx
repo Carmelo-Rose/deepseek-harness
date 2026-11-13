@@ -127,7 +127,7 @@ function chipHarness(options: {
   attachmentIds?: readonly DraftAttachmentId[]
 } = {}): ChipHarness {
   let focus = options.focus ?? null
-  const input: InputState = {
+  const input: Omit<InputState, 'attachmentIds'> & { attachmentIds: DraftAttachmentId[] } = {
     draft: '', attachmentIds: [...(options.attachmentIds ?? [])], draftRev: 0, phase: 'plain', occurrences: [], queue: [],
   }
   const originals = new Map<DraftAttachmentId, File>()
@@ -168,6 +168,7 @@ function chipHarness(options: {
     useInput: <S,>(select: (state: InputState) => S) => select(input),
     useToolFocus: <S,>(select: (id: string | null) => S) => select(focus),
     registerActivation: () => () => undefined,
+    pickAttachments: () => undefined,
     t,
   } satisfies LogoRemovalChipProps
   return {
@@ -229,7 +230,7 @@ describe('logo removal probe and upload', () => {
   })
 
   it('blocks more than the ceiling before any request and uploads relative paths then auto-submits', async () => {
-    const post = vi.fn(async () => accepted())
+    const post = vi.fn<typeof fetch>(async () => accepted())
     const signal = new AbortController().signal
     const tooMany = await runLogoRemoval({
       files: [material('甲/a.png', FIRST), material('乙/a.png', SECOND)], sessionId: SESSION, maxImages: 1, signal, post,
@@ -475,7 +476,8 @@ describe('logo removal chip', () => {
     await expect(h.interceptor()(send({ composerFocus: { id: LOGO_REMOVAL_TOOL_ID, direct: true } }))).resolves.toEqual({
       kind: 'error', text: '正在处理上一批，请稍候',
     })
-    await expect(h.interceptor()(send({ composerFocus: undefined }))).resolves.toBeNull()
+    const { composerFocus: _focus, ...unfocused } = send()
+    await expect(h.interceptor()(unfocused)).resolves.toBeNull()
   })
 })
 
@@ -575,7 +577,7 @@ describe('logo result card', () => {
       phase: 'done', completedCount: 1, totalCount: 1, remainingMinutes: 0, processCount: 1,
       items: [{ id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'done', ignored: false }],
     })
-    const readStatus = vi.fn(async () => repaired)
+    const readStatus = vi.fn(async (): Promise<LogoRemovalPublication | undefined> => repaired)
     const view = render(<LogoResultCard node={node(repaired)} readStatus={readStatus} t={t} />)
     expect(await screen.findByRole('heading', { name: '已去除确认含 logo 的图片' })).toBeTruthy()
     expect(screen.getByText('需要确认，未自动修复 0 张')).toBeTruthy()
@@ -673,7 +675,9 @@ describe('logo removal registration', () => {
     const chip = shown.inner.slots.entries('conversation.input.left').find(entry => entry.options.id === LOGO_REMOVAL_TOOL_ID)
     if (chip === undefined) throw new Error('expected the logo chip')
     expect(chip.options.order).toBe(LOGO_REMOVAL_ORDER)
-    expect(chip.options.label?.()).toBe('批量去 logo')
+    const label = chip.options.label
+    if (typeof label !== 'function') throw new Error('expected a label function')
+    expect(label()).toBe('批量去 logo')
     const face = injected(chip)
     expect(face.maxImages).toBe(12)
     face.setFocus(LOGO_REMOVAL_TOOL_ID)
@@ -738,18 +742,12 @@ describe('logo removal registration', () => {
     const ctx = new Context()
     await ctx.plugin(SlotRegistry).await()
     provideLogo(ctx, [], () => [], vi.fn(), vi.fn())
-    let chips = 0
-    const register = ctx.slots.register.bind(ctx.slots)
-    ctx.slots.register = ((options: { name: string; id?: string }, component: never) => {
-      if (options.name === 'conversation.input.left' && options.id === LOGO_REMOVAL_TOOL_ID) chips += 1
-      return register(options, component)
-    }) as typeof ctx.slots.register
     const pending = startLogoRemoval(ctx, t, (_input, init) => new Promise((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')) })
     }))
+    expect(ctx.slots.entries('conversation.input.left')).toHaveLength(0)
     await ctx.fiber.dispose()
     await pending
-    expect(chips).toBe(0)
   })
 })
 
