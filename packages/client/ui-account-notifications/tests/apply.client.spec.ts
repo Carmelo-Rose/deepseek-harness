@@ -26,7 +26,11 @@ function notificationOperations(c: TestClient): AccountNotificationsInjected {
   const injected: object = c.ctx.slots.entries('settings.launcher.notifications')[0]!.inject!()
   return injected as AccountNotificationsInjected
 }
-beforeEach(() => { vi.stubEnv('DSH_CLIENT_VERSION', '0.0.0-test') })
+beforeEach(() => {
+  vi.stubEnv('DSH_CLIENT_VERSION', '0.0.0-test')
+  // The account UI service, which notifications mount with, exists only in the Desktop renderer.
+  vi.stubGlobal('dshDesktop', {})
+})
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 it('reads the unnotified bonus in the active locale and acknowledges only after the card renders', async ({ start }) => {

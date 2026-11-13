@@ -3592,7 +3592,7 @@ export interface ComplianceBox {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:139`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:146`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3669,6 +3669,19 @@ export interface Config {
   comfyUrl?: string
   /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
   comfyTimeoutMs?: number
+  /**
+   * Absolute directory for logo-removal originals and results. Omitted uses
+   * `<detailRoot>/.dsh-logo-removal` when `detailRoot` is set, and the page
+   * answers 503 until one of those roots exists. Files are stored as uploaded,
+   * not through attachment normalization.
+   */
+  logoStoreDir?: string
+  /** Logo repairs in flight in this process. Defaults to 1; ceiling 4. */
+  logoRemovalConcurrency?: number
+  /** Seconds used to estimate a batch before any image in it has finished. Defaults to 1. */
+  logoSecondsPerImage?: number
+  /** Image files accepted in one logo batch. Defaults to 500; ceiling 500. */
+  logoMaxImages?: number
   /**
    * Directory of ComfyUI workflow JSON files. Defaults to the packaged
    * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
@@ -5256,7 +5269,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-image`
 
 - `inject`: `tools` · `imageGeneration`
-- `source`: [`packages/media/tool-generate-image/src/index.ts:57`](../packages/media/tool-generate-image/src/index.ts)
+- `source`: [`packages/media/tool-generate-image/src/index.ts:71`](../packages/media/tool-generate-image/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the `generate_image` tool. */

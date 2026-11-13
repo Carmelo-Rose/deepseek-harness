@@ -117,7 +117,7 @@ describe('QuoteNode composer lifecycle', () => {
       .read(() => $nodesOfType(QuoteNode).map(node => node.getQuoteSummary()))).toEqual([undefined])
 
     shell.submit('queue')
-    expect(sink).toHaveBeenCalledWith('> selected source text', [], 'queue', expect.any(AbortSignal), expect.any(Function))
+    expect(sink).toHaveBeenCalledWith('> selected source text', [], 'queue', expect.any(AbortSignal), expect.any(Object), expect.any(Function))
     await vi.waitFor(() => { expect(shell.snapshot.draft).toBe('') })
   })
 

@@ -1,7 +1,7 @@
 /** Report reading with category chips, scroll-loaded rows, and one report-level follow-up. */
 import { useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ImageLightbox, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ImageLightbox, MenuSurface, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ReportMetaReply, ReportAccessRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -254,11 +254,11 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
         <div className={css.catalogAnchor} ref={catalogRef}>
           <button type="button" aria-expanded={catalogOpen} aria-haspopup="listbox"
             onClick={() => { setCatalogOpen(open => !open) }}>{t('allCategories')}</button>
-          {catalogOpen && <div className={css.catalog} role="listbox" aria-label={t('allCategories')}>
-            <button type="button" role="option" aria-selected={scopeKey === ''} onClick={() => { chooseScope('') }}>{t('allBoards')}</button>
-            {meta.scopes.map(scope => <button type="button" role="option" key={scope} aria-selected={scopeKey === scope}
+          {catalogOpen && <MenuSurface className={css.catalog} role="listbox" aria-label={t('allCategories')}>
+            <button type="button" className={css.catalogOption} role="option" aria-selected={scopeKey === ''} onClick={() => { chooseScope('') }}>{t('allBoards')}</button>
+            {meta.scopes.map(scope => <button type="button" className={css.catalogOption} role="option" key={scope} aria-selected={scopeKey === scope}
               onClick={() => { chooseScope(scope) }}>{board(scope)}</button>)}
-          </div>}
+          </MenuSurface>}
         </div>
       </div>}
       {view === 'events' && (eventType === ''
