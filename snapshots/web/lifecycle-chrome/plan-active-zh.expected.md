@@ -20,7 +20,7 @@
 - text: [homepage headline] 预览版
 - button "选择工作区": workspace
 - button "标准模式"
-- textbox "描述你想要构建的内容, / 调用指令, @ 文件或对话"
+- textbox "告诉我你想做什么，比如：帮我把这张商品图换成白底"
 - button "添加"
 - button "计划模式已开启，按下关闭": 计划
 - button "打开生成图片模式": 图片生成

@@ -50,7 +50,7 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 | `tool.call.toolview`（key `generate_image`） | keyed | 接管 `generate_image` 调用的通用工具行：running/ok/partial/failed/error/stopped 行状态、与 job 卡相同的可选中画廊续作与单图参考图交接（参考图进栏并回到 Image2 焦点）、失败槽位列表。空 JSON 或无非空 `prompt` 的参数回退到本地化行标题，不展示原始 `{}`。 |
 | `conversation.input.left` | list | 组图工具 chip，基于共享的 `ModeChip` 原语：空闲时是单段；聚焦时带模板目标段、模型段、清晰度段，以及比例与张数段，与共享退出控件，全部在 composer 工具行内。未组合本嵌套插件时不存在（Host 未挂 `image2`）。 |
 | `conversation.input.dock` | list | 模板卡片轨（UI 默认比例 `9:16`）、管理模板与生图历史弹窗、主体创建面板，在本工具持有输入框焦点期间显示。 |
-| `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；否则走默认轨。 |
+| `conversation.input.attachments` | chain | `owner.presentation.kind` 为 `structured` 时的结构化双槽；声明了 `requiresImage` 的内置模板在商品图不够时显示上传位置并禁用发送；否则走默认轨。 |
 | `conversation.chat.node`（key `image2-job`） | keyed | 进行中/已结束的 Image2 任务：提示词批次标题、可选中画廊、一个默认收起的参考模型结果区、图上叠放的圆形直接操作 FAB，结束之后还有整批重新生成与存为灵感模板。 |
 | `conversation.chat.node`（key `image2-split`） | keyed | 一次已提交的分镜拆分：分镜以普通画廊图块呈现，带与生成结果相同的下载、多选与「作为参考图继续生成」操作。 |
 | `tool.call.imagePrompt.actions` | list | 「用它生图」：写入 composer 草稿并打开模式；不回填原图。 |

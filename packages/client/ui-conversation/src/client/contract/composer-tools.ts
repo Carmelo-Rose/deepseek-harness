@@ -10,6 +10,8 @@ export type { ComposerToolFocus, ComposerToolFocusOptions } from '../composer/to
 export { ComposerToolFocusRegistry } from '../composer/tool-focus.ts'
 export type { ComposerToolPlaceholder } from '../composer/tool-placeholder.ts'
 export { ComposerToolPlaceholderRegistry } from '../composer/tool-placeholder.ts'
+export type { ComposerSendHold } from '../composer/send-hold.ts'
+export { ComposerSendHoldRegistry } from '../composer/send-hold.ts'
 export type { ComposerTool } from '../composer/tool-roster.ts'
 export { composerToolRoster } from '../composer/tool-roster.ts'
 export type { ToolPreferencesNotice, ToolPreferencesSnapshot } from '../composer/tool-preferences.ts'

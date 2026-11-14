@@ -42,6 +42,7 @@ export function ComposerAttachments({
   usePresentation, renderSlot, renderSlotChain, renderFactorySlot, sessionId,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const structured = usePresentation(p => p.kind === 'structured')
+  const product = usePresentation(p => p.kind === 'product')
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
   useEffect(() => {
@@ -51,6 +52,7 @@ export function ComposerAttachments({
     attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
   }
   if (structured) return renderSlot('conversation.input.attachments.structured', owner)
+  if (product) return renderSlot('conversation.input.attachments.product', owner)
   return <>
     {dragActive && <DropOverlay disabled={!canAcceptDrop} labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)} />}
     {renderSlotChain('conversation.input.attachments.presentation', owner, {

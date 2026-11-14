@@ -37,6 +37,7 @@ import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
 import { Image2JobNode } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
+import { ProductImagePrompt } from './ProductImagePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
 import { image2SplitDefinition } from './image2-split-definition.ts'
@@ -603,6 +604,7 @@ export function apply(ctx: Context): void {
           ctx.conversation.resolveImage(sessionId, ref, variant),
         setFocus: (id: string | null) => { focusImage2(sessionId, id) },
         setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
+        setSendHold: (text: string | null) => { ctx.conversation.sendHold.set(sessionId, text) },
         setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
           ctx.conversation.attachmentPresentation.set(sessionId, presentation)
         },
@@ -679,6 +681,10 @@ export function apply(ctx: Context): void {
     locale: NS,
     store: image2Store,
   }, StructuredAttachments))
+  ctx.slots.inject('conversation.input.attachments.product', () => ctx.slots.register({
+    name: 'conversation.input.attachments.product',
+    locale: NS,
+  }, ProductImagePrompt))
 
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',

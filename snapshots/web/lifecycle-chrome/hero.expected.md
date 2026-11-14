@@ -20,7 +20,7 @@
 - text: [homepage headline] Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Describe what you want to build, / commands, @ files or sessions"
+- textbox "Tell me what you want to do, for example: turn this product photo into a white background"
 - button "Add"
 - button "Turn on generate-image mode": Generate image
 - button "Open reverse prompt": Reverse prompt

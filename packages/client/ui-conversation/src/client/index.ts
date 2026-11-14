@@ -115,6 +115,7 @@ export type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftQuote, DraftRefer
 export type { ComposerBlock, ComposerBlocks } from './contract/composer-blocks.ts'
 export type { ComposerToolFocus, ComposerToolFocusOptions } from './composer/tool-focus.ts'
 export type { ComposerToolPlaceholder } from './composer/tool-placeholder.ts'
+export type { ComposerSendHold } from './composer/send-hold.ts'
 export type { ComposerTool } from './composer/tool-roster.ts'
 export type { ComposerToolChipInjected } from './contract/composer-tools.ts'
 // Export discipline: packages/client/AGENTS.md.

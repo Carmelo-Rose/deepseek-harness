@@ -3,7 +3,7 @@
 - text: [homepage headline] Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Describe what you want to build, / commands, @ files or sessions":
+- textbox "Tell me what you want to do, for example: turn this product photo into a white background":
   - paragraph: "Use the bash tool to run exactly: echo WEB_E2E_OK. Then reply with the single word DONE and stop."
 - button "Add"
 - button "Turn on generate-image mode": Generate image

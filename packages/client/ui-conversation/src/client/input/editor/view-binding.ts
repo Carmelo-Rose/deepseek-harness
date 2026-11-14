@@ -38,6 +38,8 @@ interface DraftViewGate {
   uploadsPending: boolean
   /** Toast text explaining why pending uploads hold the send. */
   uploadsHeldText: string
+  /** Localized reason Send is held, or null when Enter may submit. */
+  sendHold: string | null
   showToast: (text: string) => void
   canAcceptDrop: boolean
 }
@@ -148,6 +150,10 @@ export function installDraftKeymap(
       }
       if (g.uploadsPending) {
         g.showToast(g.uploadsHeldText)
+        return
+      }
+      if (g.sendHold !== null) {
+        g.showToast(g.sendHold)
         return
       }
       keyboard.submit(resolveSubmitMode(

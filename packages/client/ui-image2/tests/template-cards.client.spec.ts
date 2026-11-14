@@ -11,7 +11,7 @@ import { zh } from '../src/client/locales.ts'
 import {
   image2TemplateCard, image2TemplateCards, moveImage2TemplateCard, placeImage2TemplateFirst,
 } from '../src/client/template-cards.ts'
-import { IMAGE2_TEMPLATE_IDS, IMAGE2_TEMPLATES } from '../src/client/templates.ts'
+import { IMAGE2_TEMPLATE_IDS, IMAGE2_TEMPLATES, image2RequiredImageCount, image2Template } from '../src/client/templates.ts'
 
 const t = makeTranslate(zh)
 
@@ -31,7 +31,13 @@ describe('built-in inspiration catalog', () => {
       const builtin = IMAGE2_BUILTIN_INSPIRATION.find(item => item.id === template.id)
       expect(builtin?.prompt).toBe(template.prompt)
       expect(builtin?.name).toBe(titles[`template.${template.id}.title`])
+      expect(template.requiresImage).toBe(true)
     }
+    expect(image2RequiredImageCount(undefined)).toBe(0)
+    expect(image2RequiredImageCount(image2Template('tpl-ecommerce'))).toBe(1)
+    expect(image2RequiredImageCount(image2Template('tpl-viral-hero'))).toBe(1)
+    expect(image2RequiredImageCount(image2Template('tpl-replace-product'))).toBe(2)
+    expect(image2RequiredImageCount({})).toBe(0)
   })
 })
 
@@ -41,6 +47,8 @@ describe('image2TemplateCards', () => {
     expect(cards.map(card => card.id)).toEqual([...IMAGE2_TEMPLATE_IDS, 's1'])
     expect(cards[0]).toMatchObject({ kind: 'builtin', title: '电商详情页' })
     expect(cards.at(-1)).toMatchObject({ kind: 'saved', title: '我的一号', prompt: '我的一号 的提示词' })
+    expect(cards[0]).toMatchObject({ requiresImage: true })
+    expect(cards.at(-1)).not.toHaveProperty('requiresImage')
   })
 
   it('puts the arranged cards first and keeps the rest in their natural order', () => {

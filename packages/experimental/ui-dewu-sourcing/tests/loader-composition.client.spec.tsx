@@ -52,6 +52,7 @@ async function loadComposition(): Promise<Context> {
           storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
         },
         toolPlaceholder: { set: vi.fn() },
+        sendHold: { set: vi.fn() },
         registerSubmitInterceptor: vi.fn(() => () => undefined),
         composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
       })

@@ -417,6 +417,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ComposerAttachmentsOwnerProps
     }
+    /**
+     * Single product-image prompt that replaces the rail while a composer mode
+     * still needs a source image. Unfilled, the rail renders as usual.
+     */
+    'conversation.input.attachments.product': {
+      kind: 'single'
+      scope: 'session'
+      owner: ComposerAttachmentsOwnerProps
+    }
     /** Mode-owned attachment presentation; no match retains the ordinary rail. */
     'conversation.input.attachments.presentation': {
       kind: 'chain'
@@ -552,7 +561,11 @@ export interface ConversationInjected {
   /** Connect and open a blank Session in the selected Workspace. */
   selectWorkspace: (workspaceId: WorkspaceId) => Promise<void>
   /** Session-addressed composer block source, or the stable absent source. */
-  hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
+  hooks: {
+    composerBlock: ObservableSnapshot<ComposerBlock | undefined>
+    /** Composer tool that owns the row, or null while the home actions may show. */
+    toolFocus: ObservableSnapshot<string | null>
+  }
 }
 
 /** Business callbacks injected into the strict Session body. */
@@ -712,6 +725,11 @@ export interface ComposerBarInjected {
      * the hint (ordinary chat / task copy applies).
      */
     toolPlaceholder: ObservableSnapshot<string | null>
+    /**
+     * Localized reason Send stays disabled, or null when the draft may send.
+     * A focused composer tool publishes it; the bar does not import that tool.
+     */
+    sendHold: ObservableSnapshot<string | null>
   }
 }
 
@@ -828,7 +846,11 @@ export type ConversationSessionHeaderSlotProps =
 /** Full props of the draft-attachment renderer. */
 export type ComposerAttachmentsProps =
   PropsRuntime<'conversation.input.attachments'>
-  & PropsRenderSlots<'conversation.input.attachments.structured' | 'conversation.input.attachments.presentation'>
+  & PropsRenderSlots<
+    'conversation.input.attachments.structured'
+    | 'conversation.input.attachments.product'
+    | 'conversation.input.attachments.presentation'
+  >
   & PropsRenderFactories
   & PropsLocale<'conversation'>
 

@@ -339,6 +339,7 @@ function mount(
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           useModelSeatHidden={bindSnapshotSelector(createSnapshotStore(false))}
           useToolPlaceholder={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
+          useSendHold={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           stop={stop}
           t={t}
           renderSlot={((key: string, seatOwner: object) => {
@@ -387,6 +388,7 @@ function mount(
       ...allowAllAccess,
       useProjection: (() => undefined),
       useComposerBlock: select => select(options.composerBlock),
+      useToolFocus: select => select(null),
       useInput,
       inputActions,
       renderSlot,
@@ -462,8 +464,11 @@ describe('Hero chrome', () => {
   })
 
   it('restores the original homepage placeholder in both locales', () => {
-    expect(zh['placeholder.hero']).toBe('描述你想要构建的内容, / 调用指令, @ 文件或对话')
-    expect(en['placeholder.hero']).toBe('Describe what you want to build, / commands, @ files or sessions')
+    expect(zh['placeholder.hero']).toBe('告诉我你想做什么，比如：帮我把这张商品图换成白底')
+    expect(en['placeholder.hero']).toBe('Tell me what you want to do, for example: turn this product photo into a white background')
+    expect(zh['placeholder.hero'].startsWith('构建')).toBe(false)
+    expect(zh['placeholder.hero'].includes('/')).toBe(false)
+    expect(zh['placeholder.hero'].includes('@')).toBe(false)
   })
 })
 
