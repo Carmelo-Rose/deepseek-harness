@@ -316,6 +316,7 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 
 function HarnessChatNode({
   standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
+  turnErrorOffer,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
@@ -325,6 +326,11 @@ function HarnessChatNode({
   readonly fallback: React.ReactNode
   readonly renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot']
   readonly renderUserChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
+  readonly turnErrorOffer?: (failure: { code?: string }) => Promise<{
+    kind: 'switch' | 'restore'
+    name: string
+    run: () => Promise<void>
+  } | null>
 }) {
   const hooks = useMemo(() => ({
     useTurnData: CHAT_NODE_INJECT.hooks.turnData(standard, hookContext),
@@ -351,7 +357,13 @@ function HarnessChatNode({
     case 'model-retry':
       return <RetryNodeView {...nodeProps} node={owner.node} />
     case 'turn-error':
-      return <TurnErrorNodeView {...nodeProps} node={owner.node} />
+      return (
+        <TurnErrorNodeView
+          {...nodeProps}
+          node={owner.node}
+          {...turnErrorOffer === undefined ? {} : { offer: turnErrorOffer }}
+        />
+      )
     case 'turn-max-tokens':
       return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} />
     case 'turn-process':
@@ -463,6 +475,7 @@ function makeHarness(
   const usePerformanceUsage = bindSnapshotSelector(performanceUsage)
   const useOriginRenderer = bindSnapshotSelector(originRenderer)
   let nodeSlotOverride: NodeRenderer | undefined
+  let turnErrorOffer: React.ComponentProps<typeof HarnessChatNode>['turnErrorOffer']
   let imageSlotOverride: ImageRenderer | undefined
   const renderImages = (name: string, owner: object, options?: { fallback?: React.ReactNode }) => {
     if ((name !== 'conversation.chat.user.images' && name !== 'conversation.chat.message.images') || !isImageOwner(owner)) {
@@ -477,7 +490,7 @@ function makeHarness(
     return <HarnessChatNode standard={props} owner={owner}
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
-      renderUserChain={renderUserChain} />
+      renderUserChain={renderUserChain} {...turnErrorOffer === undefined ? {} : { turnErrorOffer }} />
   }
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
@@ -602,6 +615,7 @@ function makeHarness(
   }
   return {
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
+    setTurnErrorOffer: (offer: typeof turnErrorOffer) => { turnErrorOffer = offer },
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
@@ -2696,14 +2710,70 @@ describe('ChatView', () => {
     ] })
     const view = render(<h.ChatView {...h.props} />)
     const status = view.getByRole('status')
-    expect(status.textContent).toContain('模型提供方暂时限制了请求，请稍后重试或降低请求频率')
+    expect(status.textContent).toContain('这个模型现在太忙了，换一个模型再试一次吧')
+    expect(view.getByText('这个模型现在太忙了，换一个模型再试一次吧').textContent)
+      .toBe('这个模型现在太忙了，换一个模型再试一次吧')
 
     const details = status.querySelector('details')
     expect(details?.open).toBe(false)
     const diagnostic = within(details as HTMLElement).getByText('HTTP 429: requests are limited')
     expect(diagnostic.closest('details')?.open).toBe(false)
-    fireEvent.click(within(details as HTMLElement).getByText('提供方错误详情'))
+    fireEvent.click(within(details as HTMLElement).getByText('技术详情'))
     expect(diagnostic.closest('details')?.open).toBe(true)
+  })
+
+  it('folds an upstream 503 body and offers another model', async () => {
+    const run = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const raw = '503 {"error":{"message":"openrouter Worker exceeded resource limits","code":1102}}'
+    const h = makeHarness({ nodes: [
+      user(1, '你好'), { ...turnError(2, 'SERVER'), message: raw },
+    ] })
+    h.setTurnErrorOffer(() => Promise.resolve({ kind: 'switch', name: 'DeepSeek-V4.1-Flash', run }))
+    const view = render(<h.ChatView {...h.props} />)
+    const status = view.getByRole('status')
+    expect(view.getByText('这个模型现在太忙了，换一个模型再试一次吧').textContent)
+      .toBe('这个模型现在太忙了，换一个模型再试一次吧')
+    const details = status.querySelector('details')
+    expect(details?.open).toBe(false)
+    expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
+    const button = await view.findByRole('button', { name: '换用 DeepSeek-V4.1-Flash 重试' })
+    expect(button.textContent).toBe('换模型重试')
+    fireEvent.click(button)
+    await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
+  })
+
+  it('offers to restore the previous model after a failed switch and keeps the provider text collapsed', async () => {
+    const run = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const raw = 'MODEL_SWITCH_COMPACTION_FAILED: reserves 235929 completion + 65536 headroom of a 262144 window'
+    const h = makeHarness({ nodes: [
+      user(1, '继续'), { ...turnError(2, 'MODEL_SWITCH_COMPACTION_FAILED'), message: raw },
+    ] })
+    h.setTurnErrorOffer(() => Promise.resolve({ kind: 'restore', name: 'Gemma 4 31B', run }))
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('没能换成这个模型，可以恢复原来的模型再继续').textContent)
+      .toBe('没能换成这个模型，可以恢复原来的模型再继续')
+    expect(view.getByText(raw).closest('details')?.open).toBe(false)
+    const button = await view.findByRole('button', { name: '恢复 Gemma 4 31B' })
+    expect(button.textContent).toBe('恢复原模型')
+    fireEvent.click(button)
+    await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
+  })
+
+  it('keeps a rate-limit retry\'s provider JSON inside collapsed technical details', () => {
+    const h = makeHarness({ nodes: [user(1, 'try'), {
+      ...retry(2), failure: { code: 'RATE_LIMIT', message: '429 {"error":"upstream_provider_shared_pool"}' },
+    }] }, { running: true })
+    const view = render(<h.ChatView {...h.props} />)
+    const disclosure = view.container.querySelector('details') as HTMLDetailsElement
+    expect(disclosure.open).toBe(false)
+    fireEvent.click(disclosure.querySelector('summary') as HTMLElement)
+    expect(disclosure.open).toBe(true)
+    const raw = view.getByText('429 {"error":"upstream_provider_shared_pool"}')
+    const technical = raw.closest('details')
+    expect(technical).not.toBe(disclosure)
+    expect(technical?.open).toBe(false)
+    expect(technical?.querySelector('summary')?.textContent).toBe('技术详情')
+    expect(within(disclosure).getByText('这个模型现在太忙了，换一个模型再试一次吧')).toBeTruthy()
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

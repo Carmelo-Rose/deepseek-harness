@@ -15,6 +15,8 @@ import { SystemPromptNodeView } from './SystemPromptRow.tsx'
 import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
 import { TurnTailNodeView } from './TurnTailNodeView.tsx'
 import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
+import { offerTurnErrorRecovery, type RememberedRoute } from './turn-error-recovery.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /**
  * Register this package's business renderers behind the keyed Chat Node seat.
@@ -79,8 +81,20 @@ export function registerChatNodeRenderers(
     { name: 'conversation.chat.node', key: 'compaction', locale: NS }, CompactionNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'model-retry', locale: NS }, RetryNodeView))
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-error', locale: NS }, TurnErrorNodeView))
+  const remembered = new Map<string, RememberedRoute>()
+  const stops = new Set<() => void>()
+  ctx.effect(() => () => {
+    for (const stop of stops) stop()
+    stops.clear()
+  })
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: 'turn-error',
+    locale: NS,
+    inject: (sessionId: SessionId) => ({
+      offer: (failure: { code?: string }) => offerTurnErrorRecovery(ctx, sessionId, failure.code, remembered, stops),
+    }),
+  }, TurnErrorNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'turn-max-tokens', locale: NS }, TurnMaxTokensNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
