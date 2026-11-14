@@ -320,10 +320,16 @@
   display: none;
 }
 
-.turnErrorAction {
+.turnErrorActions {
   grid-column: 2 / -1;
-  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   margin-top: 4px;
+}
+
+.turnErrorAction {
+  justify-self: start;
   padding: 0;
   border: 0;
   background: transparent;

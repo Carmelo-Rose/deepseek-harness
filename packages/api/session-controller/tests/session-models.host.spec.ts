@@ -708,6 +708,46 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('resets a reused blank Session onto the catalog default', async () => {
+    const { ctx, agent: template } = await harness()
+    onTestFinished(() => ctx.fiber.dispose())
+    ctx.llm.registerAdapter(['openrouter'], new CatalogAdapter('OpenRouter', [
+      { provider: 'openrouter', id: 'google/gemma-4-31b-it:free', name: 'Gemma 4 31B (free)' },
+    ]))
+    ctx.provide('workspaceRegistry', { list: () => [], archivedSessionIds: [] } as never)
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
+      cwd: '/tmp',
+    })
+    ctx.agents.setFactory({
+      async createAgent(ownerCtx, options) {
+        const cwd = options.meta?.cwd
+        const session = ctx.sessions.create(options.sessionId, cwd === undefined ? {} : { meta: { cwd } })
+        const agentOptions = options.agentOptions ?? {}
+        const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
+        const model = new AgentModel(() => projection.stateOf(session), session, agentOptions)
+        const agent: Agent = { ...template, id: session.id, session, ctx: ownerCtx, options: agentOptions, model }
+        await options.setup?.(ownerCtx, agent)
+        await ctx.agents.register(agent)
+        return { agent, dispose: () => Promise.resolve() }
+      },
+      resume: () => Promise.reject(new Error('unexpected resume')),
+    })
+    const created = expectValue(await remote.create({ cwd: '/tmp' }))
+    expectValue(await remote.modelCatalog())
+    expectValue(await remote.selectModel({
+      sessionId: created.sessionId,
+      provider: 'openrouter',
+      model: 'google/gemma-4-31b-it:free',
+    }))
+    const reopened = expectValue(await remote.create({ cwd: '/tmp', sessionId: created.sessionId }))
+    expect(reopened.sessionId).toBe(created.sessionId)
+    expect(ctx.agents.get(created.sessionId)?.model.current()).toMatchObject({
+      provider: 'deepseek-official',
+      model: 'deepseek-chat',
+    })
+  })
+
   it('follows default changes until an explicit selection through the Web create entrypoint', async () => {
     const { ctx, agent: template } = await harness()
     onTestFinished(() => ctx.fiber.dispose())

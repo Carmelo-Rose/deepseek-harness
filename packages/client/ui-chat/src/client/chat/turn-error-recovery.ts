@@ -1,7 +1,9 @@
 /**
  * Model actions offered from a terminal turn failure.
- * Rate-limit and upstream server failures recommend another model.
- * A failed switch or an unavailable model restores the previous route.
+ * Rate-limit, upstream server, and credential failures recommend another model
+ * that has not failed in this Session. After the Session has changed models,
+ * those failures also restore the previous route, as do a failed switch and
+ * an unavailable model.
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -43,28 +45,40 @@ export interface RememberedRoute {
   previous?: RecoveryRoute
   lastUsed?: RecoveryRoute
   watched?: boolean
+  /** Models that already failed in this Session. */
+  unusableModels?: RecoveryRoute[]
+  /** Providers whose credential failed in this Session. */
+  unusableProviders?: string[]
 }
+
+const RECOVERABLE_FAILURES: ReadonlySet<string> = new Set([
+  'RATE_LIMIT', 'SERVER', 'AUTH', 'MODEL_UNAVAILABLE', 'MODEL_SWITCH_COMPACTION_FAILED',
+])
 
 /**
  * Classify a failure that can change the model from the turn-error row.
  * @param code - recorded failure code, when the turn ended with one.
- * @returns the action family, or null when this row keeps its existing recovery.
+ * @returns whether the row may offer a switch, a restore, or neither.
  */
 export function recoveryKind(code: string | undefined): 'switch' | 'restore' | null {
-  if (code === 'RATE_LIMIT' || code === 'SERVER') return 'switch'
+  if (code === 'RATE_LIMIT' || code === 'SERVER' || code === 'AUTH') return 'switch'
   if (code === 'MODEL_SWITCH_COMPACTION_FAILED' || code === 'MODEL_UNAVAILABLE') return 'restore'
   return null
 }
 
 /**
  * Pick another listed model, preferring one outside the shared free pool.
+ * The route that just failed, models that already failed in this Session, and
+ * providers whose credential failed are omitted. No remaining model means no button.
  * @param groups - catalog groups in provider order before this ranking.
  * @param current - route that just failed, when known.
- * @returns the recommended model, or null when no other model is listed.
+ * @param blocked - models and providers already known to be unusable.
+ * @returns the recommended model, or null when no other usable model is listed.
  */
 export function recommendSwitch(
   groups: readonly RecoveryGroup[],
   current: { readonly provider: string; readonly model: string } | undefined,
+  blocked: Pick<RememberedRoute, 'unusableModels' | 'unusableProviders'> = {},
 ): RecoveryModel | null {
   const ordered = [...groups].sort((left, right) => providerRank(left.id) - providerRank(right.id))
   const models = ordered.flatMap(group => group.models.map(model => ({
@@ -72,7 +86,7 @@ export function recommendSwitch(
     model: model.id,
     name: model.name,
   })))
-  const others = models.filter(model => model.provider !== current?.provider || model.model !== current.model)
+  const others = models.filter(model => !blockedRoute(model, current, blocked))
   return others.find(model => !model.model.endsWith(':free')) ?? others[0] ?? null
 }
 
@@ -99,37 +113,41 @@ export function restoreTarget(
 }
 
 /**
- * Build the turn-error action for one failure code.
+ * Build the turn-error actions for one failure code.
+ * A credential failure blocks that provider. Any recoverable failure blocks
+ * the model that just failed. Both buttons appear when each has a target.
  * @param input - catalog, remembered routes, and the select-then-continue operations.
- * @returns the button action, or null when no other model or previous route applies.
+ * @returns the button actions, empty when this failure has no model action.
  */
-export function loadTurnErrorOffer(input: {
+export function loadTurnErrorOffers(input: {
   code: string | undefined
   groups: readonly RecoveryGroup[]
   remembered: RememberedRoute | undefined
   current: RecoveryRoute | undefined
   select: (route: RecoveryRoute) => Promise<boolean>
   retry: () => Promise<void>
-}): TurnErrorAction | null {
-  const kind = recoveryKind(input.code)
-  if (kind === null) return null
-  if (kind === 'restore') {
-    const target = restoreTarget(input.remembered, input.current)
-    if (target !== null) {
-      return {
-        kind: 'restore',
-        name: modelName(input.groups, target) ?? target.model,
-        run: () => selectAndRetry(input.select, input.retry, target),
-      }
-    }
+}): readonly TurnErrorAction[] {
+  if (input.code === undefined || !RECOVERABLE_FAILURES.has(input.code)) return []
+  const remembered = input.remembered ?? {}
+  noteUnusable(remembered, input.code, input.current)
+  const actions: TurnErrorAction[] = []
+  const next = recommendSwitch(input.groups, input.current, remembered)
+  if (next !== null) {
+    actions.push({
+      kind: 'switch',
+      name: next.name,
+      run: () => selectAndRetry(input.select, input.retry, next),
+    })
   }
-  const next = recommendSwitch(input.groups, input.current)
-  if (next === null) return null
-  return {
-    kind: 'switch',
-    name: next.name,
-    run: () => selectAndRetry(input.select, input.retry, next),
+  const target = restoreTarget(remembered, input.current)
+  if (target !== null) {
+    actions.push({
+      kind: 'restore',
+      name: modelName(input.groups, target) ?? target.model,
+      run: () => selectAndRetry(input.select, input.retry, target),
+    })
   }
+  return actions
 }
 
 /**
@@ -139,7 +157,7 @@ export function loadTurnErrorOffer(input: {
  * @param code - recorded failure code.
  * @param remembered - per-Session routes captured across selection changes.
  * @param stops - projection subscriptions released with the Chat plugin.
- * @returns the button action, or null when none applies or the catalog cannot be read.
+ * @returns the button actions, empty when none apply or the catalog cannot be read.
  */
 export async function offerTurnErrorRecovery(
   ctx: Context,
@@ -147,14 +165,15 @@ export async function offerTurnErrorRecovery(
   code: string | undefined,
   remembered: Map<string, RememberedRoute>,
   stops: Set<() => void>,
-): Promise<TurnErrorAction | null> {
-  if (recoveryKind(code) === null) return null
+): Promise<readonly TurnErrorAction[]> {
+  if (code === undefined || !RECOVERABLE_FAILURES.has(code)) return []
   watchSelection(ctx, sessionId, remembered, stops)
   const response = await ctx.remote.session.modelCatalog()
-  if (!response.ok) return null
-  const entry = remembered.get(sessionId)
-  const current = entry?.current ?? entry?.lastUsed
-  return loadTurnErrorOffer({
+  if (!response.ok) return []
+  const entry = remembered.get(sessionId) ?? {}
+  if (!remembered.has(sessionId)) remembered.set(sessionId, entry)
+  const current = entry.current ?? entry.lastUsed
+  return loadTurnErrorOffers({
     code,
     groups: response.value.groups,
     remembered: entry,
@@ -175,6 +194,31 @@ export async function offerTurnErrorRecovery(
       await binding.session.prompt(content, 'queue')
     },
   })
+}
+
+function noteUnusable(
+  entry: RememberedRoute,
+  code: string,
+  current: RecoveryRoute | undefined,
+): void {
+  if (current === undefined) return
+  const models = entry.unusableModels ?? []
+  if (!models.some(model => sameRoute(model, current))) {
+    entry.unusableModels = [...models, { provider: current.provider, model: current.model }]
+  }
+  if (code !== 'AUTH') return
+  const providers = entry.unusableProviders ?? []
+  if (!providers.includes(current.provider)) entry.unusableProviders = [...providers, current.provider]
+}
+
+function blockedRoute(
+  model: { readonly provider: string; readonly model: string },
+  current: { readonly provider: string; readonly model: string } | undefined,
+  blocked: Pick<RememberedRoute, 'unusableModels' | 'unusableProviders'>,
+): boolean {
+  if (current !== undefined && sameRoute(model, current)) return true
+  if (blocked.unusableProviders?.includes(model.provider) === true) return true
+  return blocked.unusableModels?.some(item => sameRoute(item, model)) === true
 }
 
 function providerRank(id: string): number {

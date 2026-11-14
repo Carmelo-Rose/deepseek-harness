@@ -1,16 +1,20 @@
 /** Model actions chosen from a terminal turn failure. */
 import { expect, it, vi } from 'vitest'
-import { loadTurnErrorOffer, recommendSwitch, restoreTarget } from '../src/client/chat/turn-error-recovery.ts'
+import { loadTurnErrorOffers, recommendSwitch, restoreTarget } from '../src/client/chat/turn-error-recovery.ts'
 
 const gemma = { provider: 'openrouter', model: 'google/gemma-4-31b-it:free' }
 const nemotron = { provider: 'openrouter', model: 'nvidia/nemotron-3-super-120b-a12b:free' }
 const flash = { provider: 'deepseek-official', model: 'deepseek-v4-flash' }
+const pro = { provider: 'deepseek-official', model: 'deepseek-v4-pro' }
 const groups = [
   { id: 'openrouter', models: [
     { id: gemma.model, name: 'Gemma 4 31B (free)' },
     { id: nemotron.model, name: 'Nemotron 3 Super (free)' },
   ] },
-  { id: 'deepseek-official', models: [{ id: flash.model, name: 'DeepSeek-V4.1-Flash' }] },
+  { id: 'deepseek-official', models: [
+    { id: flash.model, name: 'DeepSeek-V4.1-Flash' },
+    { id: pro.model, name: 'DeepSeek-V4-Pro' },
+  ] },
 ]
 
 it('recommends a non-free model other than the one that failed', () => {
@@ -21,7 +25,12 @@ it('recommends a non-free model other than the one that failed', () => {
   expect(recommendSwitch([openrouter], gemma)).toEqual({
     ...nemotron, name: 'Nemotron 3 Super (free)',
   })
-  expect(recommendSwitch([deepseek], flash)).toBeNull()
+  expect(recommendSwitch([deepseek], flash)).toEqual({ ...pro, name: 'DeepSeek-V4-Pro' })
+  expect(recommendSwitch(groups, flash, { unusableProviders: ['deepseek-official'] })).toEqual({
+    ...gemma, name: 'Gemma 4 31B (free)',
+  })
+  expect(recommendSwitch([deepseek], flash, { unusableProviders: ['deepseek-official'] })).toBeNull()
+  expect(recommendSwitch(groups, gemma, { unusableModels: [flash] })).toEqual({ ...pro, name: 'DeepSeek-V4-Pro' })
 })
 
 it('restores the route captured before the switch, then the unused last request', () => {
@@ -34,7 +43,7 @@ it('restores the route captured before the switch, then the unused last request'
 it('switches after a rate limit or upstream failure and retries only after the selection is accepted', async () => {
   const selected: string[] = []
   let retried = 0
-  const offer = loadTurnErrorOffer({
+  const offers = loadTurnErrorOffers({
     code: 'SERVER',
     groups,
     remembered: { current: gemma },
@@ -42,14 +51,14 @@ it('switches after a rate limit or upstream failure and retries only after the s
     select: (route) => { selected.push(route.model); return Promise.resolve(true) },
     retry: () => { retried += 1; return Promise.resolve() },
   })
-  expect(offer).toMatchObject({ kind: 'switch', name: 'DeepSeek-V4.1-Flash' })
-  await offer?.run()
+  expect(offers).toMatchObject([{ kind: 'switch', name: 'DeepSeek-V4.1-Flash' }])
+  await offers[0]?.run()
   expect(selected).toEqual([flash.model])
   expect(retried).toBe(1)
 
   const refused = vi.fn<(route: { model: string }) => Promise<boolean>>().mockResolvedValue(false)
   const retry = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
-  const blocked = loadTurnErrorOffer({
+  const blocked = loadTurnErrorOffers({
     code: 'RATE_LIMIT',
     groups,
     remembered: { current: gemma },
@@ -57,13 +66,70 @@ it('switches after a rate limit or upstream failure and retries only after the s
     select: refused,
     retry,
   })
-  await blocked?.run()
+  await blocked[0]?.run()
   expect(retry).not.toHaveBeenCalled()
+})
+
+it('offers a switch after an invalid API key and skips that provider', async () => {
+  const remembered = { current: flash }
+  const offers = loadTurnErrorOffers({
+    code: 'AUTH',
+    groups,
+    remembered,
+    current: flash,
+    select: () => Promise.resolve(true),
+    retry: () => Promise.resolve(),
+  })
+  expect(offers.map(action => action.kind)).toEqual(['switch'])
+  expect(offers[0]).toMatchObject({ name: 'Gemma 4 31B (free)' })
+  expect(remembered).toMatchObject({ unusableProviders: ['deepseek-official'] })
+})
+
+it('restores the previous model after any later failure once the Session has switched', async () => {
+  const selected: string[] = []
+  const offers = loadTurnErrorOffers({
+    code: 'RATE_LIMIT',
+    groups,
+    remembered: { previous: flash, current: gemma, unusableProviders: ['deepseek-official'] },
+    current: gemma,
+    select: (route) => { selected.push(`${route.provider}/${route.model}`); return Promise.resolve(true) },
+    retry: () => Promise.resolve(),
+  })
+  expect(offers.map(action => action.kind)).toEqual(['switch', 'restore'])
+  expect(offers[0]).toMatchObject({ name: 'Nemotron 3 Super (free)' })
+  expect(offers[1]).toMatchObject({ name: 'DeepSeek-V4.1-Flash' })
+  await offers[1]?.run()
+  expect(selected).toEqual([`${flash.provider}/${flash.model}`])
+
+  const auth = loadTurnErrorOffers({
+    code: 'AUTH',
+    groups,
+    remembered: { previous: gemma, current: flash },
+    current: flash,
+    select: () => Promise.resolve(true),
+    retry: () => Promise.resolve(),
+  })
+  expect(auth.map(action => action.kind)).toEqual(['switch', 'restore'])
+  expect(auth[1]).toMatchObject({ name: 'Gemma 4 31B (free)' })
+})
+
+it('hides the switch when every other listed model is already unusable', () => {
+  const deepseek = groups[1]
+  if (deepseek === undefined) throw new Error('fixture groups')
+  const offers = loadTurnErrorOffers({
+    code: 'SERVER',
+    groups: [deepseek],
+    remembered: { previous: gemma, current: flash, unusableProviders: ['deepseek-official'] },
+    current: flash,
+    select: () => Promise.resolve(true),
+    retry: () => Promise.resolve(),
+  })
+  expect(offers.map(action => action.kind)).toEqual(['restore'])
 })
 
 it('restores the previous model after a failed switch or an unavailable model', async () => {
   const selected: string[] = []
-  const offer = loadTurnErrorOffer({
+  const offers = loadTurnErrorOffers({
     code: 'MODEL_SWITCH_COMPACTION_FAILED',
     groups,
     remembered: { previous: gemma, current: nemotron, lastUsed: gemma },
@@ -71,11 +137,11 @@ it('restores the previous model after a failed switch or an unavailable model', 
     select: (route) => { selected.push(route.model); return Promise.resolve(true) },
     retry: () => Promise.resolve(),
   })
-  expect(offer).toMatchObject({ kind: 'restore', name: 'Gemma 4 31B (free)' })
-  await offer?.run()
+  expect(offers.find(action => action.kind === 'restore')).toMatchObject({ name: 'Gemma 4 31B (free)' })
+  await offers.find(action => action.kind === 'restore')?.run()
   expect(selected).toEqual([gemma.model])
 
-  const unavailable = loadTurnErrorOffer({
+  const unavailable = loadTurnErrorOffers({
     code: 'MODEL_UNAVAILABLE',
     groups,
     remembered: { lastUsed: gemma, current: nemotron },
@@ -83,5 +149,5 @@ it('restores the previous model after a failed switch or an unavailable model', 
     select: () => Promise.resolve(true),
     retry: () => Promise.resolve(),
   })
-  expect(unavailable).toMatchObject({ kind: 'restore', name: 'Gemma 4 31B (free)' })
+  expect(unavailable.find(action => action.kind === 'restore')).toMatchObject({ name: 'Gemma 4 31B (free)' })
 })

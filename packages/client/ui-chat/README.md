@@ -67,7 +67,7 @@ Text and reasoning contribute to Assistant visibility only when they contain a n
 <a id="command-and-failure-rows"></a>
 ## Command and failure rows
 
-Rate-limit recovery displays a waiting or retrying status until assistant output resumes. Final rate-limit and upstream server errors show one localized next step, with the provider text collapsed under technical details. A failed model switch or an unavailable model offers restoration of the previous model, and its provider text stays collapsed the same way. Expanding a rate-limit retry keeps the provider text inside that same collapsed technical detail.
+Rate-limit recovery displays a waiting or retrying status until assistant output resumes. Final rate-limit, upstream server, and invalid-key errors show one localized next step, with the provider text collapsed under technical details. The row offers another usable model when one remains, and restores the previous model after this Session has changed models. A failed model switch or an unavailable model offers the same restoration, and its provider text stays collapsed the same way. Expanding a rate-limit retry keeps the provider text inside that same collapsed technical detail.
 
 Subagent result notices use the Users icon and show only the localized execution outcome in their heading, without a task description or child ID. Completed means that execution ended normally, not that its output passed validation. Historical notices without a readable outcome retain the generic title; unfamiliar outcomes display “Subagent run ended unexpectedly”. Expanded notices preserve their original model-facing body.
 

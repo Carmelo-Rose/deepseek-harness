@@ -326,11 +326,11 @@ function HarnessChatNode({
   readonly fallback: React.ReactNode
   readonly renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot']
   readonly renderUserChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
-  readonly turnErrorOffer?: (failure: { code?: string }) => Promise<{
+  readonly turnErrorOffer?: (failure: { code?: string }) => Promise<readonly {
     kind: 'switch' | 'restore'
     name: string
     run: () => Promise<void>
-  } | null>
+  }[]>
 }) {
   const hooks = useMemo(() => ({
     useTurnData: CHAT_NODE_INJECT.hooks.turnData(standard, hookContext),
@@ -2691,7 +2691,7 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const statuses = view.getAllByRole('status')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '本轮运行失败API 密钥无效AUTH',
+      '本轮运行失败API 密钥无效AUTH技术详情API key is invalid',
       '本轮运行失败plugin exploded',
       '本轮运行失败当前请求的额度已用尽QUOTA',
       '本轮运行失败当前请求的额度已用尽ACCOUNT_QUOTA',
@@ -2699,6 +2699,9 @@ describe('ChatView', () => {
     ])
     // The transient notice is the frame-wide host's job; the failure row keeps
     // neither a recharge affordance nor a toast of its own.
+    const auth = statuses[0]
+    if (auth === undefined) throw new Error('missing status')
+    expect(auth.querySelector('details')?.open).toBe(false)
     expect(view.queryByRole('alert')).toBeNull()
     expect(view.queryByRole('dialog')).toBeNull()
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
@@ -2728,7 +2731,7 @@ describe('ChatView', () => {
     const h = makeHarness({ nodes: [
       user(1, '你好'), { ...turnError(2, 'SERVER'), message: raw },
     ] })
-    h.setTurnErrorOffer(() => Promise.resolve({ kind: 'switch', name: 'DeepSeek-V4.1-Flash', run }))
+    h.setTurnErrorOffer(() => Promise.resolve([{ kind: 'switch', name: 'DeepSeek-V4.1-Flash', run }]))
     const view = render(<h.ChatView {...h.props} />)
     const status = view.getByRole('status')
     expect(view.getByText('这个模型现在太忙了，换一个模型再试一次吧').textContent)
@@ -2742,13 +2745,33 @@ describe('ChatView', () => {
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
   })
 
+  it('offers a model switch after an invalid API key and keeps the provider text collapsed', async () => {
+    const run = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const raw = '401 {"error":{"message":"invalid api key"}}'
+    const h = makeHarness({ nodes: [
+      user(1, '你好'), { ...turnError(2, 'AUTH'), message: raw },
+    ] })
+    h.setTurnErrorOffer(() => Promise.resolve([
+      { kind: 'switch', name: 'Gemma 4 31B (free)', run },
+      { kind: 'restore', name: 'DeepSeek-V4.1-Flash', run },
+    ]))
+    const view = render(<h.ChatView {...h.props} />)
+    const status = view.getByRole('status')
+    expect(view.getByText('API 密钥无效').textContent).toBe('API 密钥无效')
+    const details = status.querySelector('details')
+    expect(details?.open).toBe(false)
+    expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
+    expect((await view.findByRole('button', { name: '换用 Gemma 4 31B (free) 重试' })).textContent).toBe('换模型重试')
+    expect((await view.findByRole('button', { name: '恢复 DeepSeek-V4.1-Flash' })).textContent).toBe('恢复原模型')
+  })
+
   it('offers to restore the previous model after a failed switch and keeps the provider text collapsed', async () => {
     const run = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
     const raw = 'MODEL_SWITCH_COMPACTION_FAILED: reserves 235929 completion + 65536 headroom of a 262144 window'
     const h = makeHarness({ nodes: [
       user(1, '继续'), { ...turnError(2, 'MODEL_SWITCH_COMPACTION_FAILED'), message: raw },
     ] })
-    h.setTurnErrorOffer(() => Promise.resolve({ kind: 'restore', name: 'Gemma 4 31B', run }))
+    h.setTurnErrorOffer(() => Promise.resolve([{ kind: 'restore', name: 'Gemma 4 31B', run }]))
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByText('没能换成这个模型，可以恢复原来的模型再继续').textContent)
       .toBe('没能换成这个模型，可以恢复原来的模型再继续')

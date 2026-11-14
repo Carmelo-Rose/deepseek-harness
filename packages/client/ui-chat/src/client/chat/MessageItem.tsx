@@ -15,7 +15,7 @@ import css from './MessageItem.module.css'
 import type { TurnErrorAction } from './turn-error-recovery.ts'
 
 const TECHNICAL_FAILURES: ReadonlySet<string> = new Set([
-  'RATE_LIMIT', 'SERVER', 'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE',
+  'RATE_LIMIT', 'SERVER', 'AUTH', 'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE',
 ])
 
 const EMPTY_TEXT_FACTS: Readonly<Partial<UserTextFacts>> = {}
@@ -152,29 +152,24 @@ function ModelRetryItem({ node, active, t }: {
 function TurnErrorItem({ node, t, offer }: {
   node: TurnErrorNode
   t: ChatViewSlotProps['t']
-  offer?: (failure: { code?: string }) => Promise<TurnErrorAction | null>
+  offer?: (failure: { code?: string }) => Promise<readonly TurnErrorAction[]>
 }) {
-  const [action, setAction] = useState<TurnErrorAction | null>(null)
+  const [actions, setActions] = useState<readonly TurnErrorAction[]>([])
   const [pending, setPending] = useState(false)
   useEffect(() => {
     if (offer === undefined) return undefined
     let cancelled = false
     void offer({ ...(node.code === undefined ? {} : { code: node.code }) }).then((next) => {
-      if (!cancelled) setAction(next)
+      if (!cancelled) setActions(next)
     }, () => {
       // A failed catalog read leaves the localized sentence without a model action.
-      if (!cancelled) setAction(null)
+      if (!cancelled) setActions([])
     })
     return () => {
       cancelled = true
-      setAction(null)
+      setActions([])
     }
   }, [offer, node.code, node.seq])
-  const label = action?.kind === 'restore' ? t('message.failure.restoreModel') : t('message.failure.switchModel')
-  const aria = action === null ? undefined : t(
-    action.kind === 'restore' ? 'message.failure.restoreModelAria' : 'message.failure.switchModelAria',
-    { name: action.name },
-  )
   return (
     <div className={css.turnErrorRow} role="status">
       <StateDot state="error" className={css.turnErrorDot} />
@@ -183,19 +178,31 @@ function TurnErrorItem({ node, t, offer }: {
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
       </div>
       {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
-      {action !== null && (
-        <button
-          type="button"
-          className={css.turnErrorAction}
-          aria-label={aria}
-          disabled={pending}
-          onClick={() => {
-            setPending(true)
-            void action.run().finally(() => { setPending(false) })
-          }}
-        >
-          {label}
-        </button>
+      {actions.length > 0 && (
+        <div className={css.turnErrorActions}>
+          {actions.map((action) => {
+            const label = action.kind === 'restore' ? t('message.failure.restoreModel') : t('message.failure.switchModel')
+            const aria = t(
+              action.kind === 'restore' ? 'message.failure.restoreModelAria' : 'message.failure.switchModelAria',
+              { name: action.name },
+            )
+            return (
+              <button
+                key={action.kind}
+                type="button"
+                className={css.turnErrorAction}
+                aria-label={aria}
+                disabled={pending}
+                onClick={() => {
+                  setPending(true)
+                  void action.run().finally(() => { setPending(false) })
+                }}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
       )}
       {showTechnical(node.message, node.code, t) && (
         <details className={css.turnErrorDetails}>
@@ -452,7 +459,7 @@ export const RetryNodeView = memo(function RetryNodeView({ node, t }: ChatNodeVi
 export const TurnErrorNodeView = memo(function TurnErrorNodeView({
   node, t, offer,
 }: ChatNodeViewProps<'turn-error'> & {
-  offer?: (failure: { code?: string }) => Promise<TurnErrorAction | null>
+  offer?: (failure: { code?: string }) => Promise<readonly TurnErrorAction[]>
 }) {
   return <TurnErrorItem node={node.data} t={t} {...offer === undefined ? {} : { offer }} />
 })

@@ -8,7 +8,7 @@ import { z } from 'zod'
 // Explicit manual requests use a fixed product policy, independent of automatic retry configuration.
 const CONTINUABLE_FAILURES: ReadonlySet<string> = new Set([
   'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED',
-  'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE',
+  'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE', 'AUTH',
 ])
 
 // These two fail inside request preparation, before the loop records an attempt.
@@ -31,11 +31,13 @@ const EMPTY: ContinuationState = { admitted: false, failedAttempt: false, ending
 /**
  * Eligibility requires admitted human work and a failed settlement in the last
  * request step. A model-switch compaction failure or an unavailable model stays
- * eligible when that request ends before the attempt is recorded.
+ * eligible when that request ends before the attempt is recorded. A later
+ * `model/selection` leaves that eligibility in place, so the empty composer
+ * can still continue after the model changes.
  */
 export const continuationProjectionDefinition = {
   key: 'conversationContinuation',
-  stateVersion: 5,
+  stateVersion: 6,
   stateSchema,
   init: (): ContinuationState => EMPTY,
   apply: (state, event) => {

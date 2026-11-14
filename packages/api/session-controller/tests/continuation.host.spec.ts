@@ -17,12 +17,12 @@ function fold(events: readonly SessionEvent[]) {
 const events = (reason: TurnEndReason) => turn(reason).map(entry => entry.event)
 
 it.each(['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED',
-  'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE'])(
+  'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE', 'AUTH'])(
   'offers a manual new turn after %s independently of automatic retries', (code) => {
     expect(definition.wire.view(fold(events(failed(code))))).toBe(5)
   },
 )
-it.each(['AUTH', 'QUOTA', 'ACCOUNT_QUOTA', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'UNKNOWN_MODEL',
+it.each(['QUOTA', 'ACCOUNT_QUOTA', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'UNKNOWN_MODEL',
   'INVALID_REQUEST', 'CONTEXT_WINDOW_EXCEEDED', 'TOOL_ACTIVATION_FAILED', 'MALFORMED_RESPONSE', 'PI_AI_ERROR', 'UNKNOWN'])(
   'leaves %s to its own recovery action', (code) => {
     expect(definition.wire.view(fold(events(failed(code))))).toBeNull()
@@ -33,6 +33,15 @@ it.each<TurnEndReason>([
   { kind: 'interrupted' }, { kind: 'forked' }, { kind: 'aborted', reason: { kind: 'user' } },
 ])('leaves a $kind turn unchanged', (reason) => {
   expect(definition.wire.view(fold(events(reason)))).toBeNull()
+})
+
+it('keeps a continuable failure available after the model changes', () => {
+  const base = events(failed('AUTH'))
+  const selected: SessionEvent<'model/selection'> = {
+    type: 'model/selection', seq: SessionSeq(6), time: 0,
+    data: { provider: 'openrouter', model: 'google/gemma-4-31b-it:free' },
+  }
+  expect(fold([...base, selected]).ending).toBe(5)
 })
 
 it('keeps a model switch or unavailable model continuable before a request attempt is recorded', () => {
@@ -120,7 +129,7 @@ it('publishes a complete-log result independently of the visible page and releas
   expect(ctx.sessionProjections.snapshot(session).values.conversationContinuation).toBe(ending)
   expect(changed.mock.calls.map(([, key, value]) => [key, value])).toEqual([['conversationContinuation', null], ['conversationContinuation', ending]])
   expect(ctx.sessionProjections.checkpoint(session).conversationContinuation)
-    .toEqual({ ver: 5, seq: ending, val: { admitted: false, failedAttempt: false, ending } })
+    .toEqual({ ver: 6, seq: ending, val: { admitted: false, failedAttempt: false, ending } })
   session.append('turn/start', { turn: 2 })
   expect(ctx.sessionProjections.snapshot(session).values.conversationContinuation).toBeNull()
   expect(changed).toHaveBeenCalledTimes(3)
@@ -136,12 +145,12 @@ it('restores valid, absent and outdated checkpoints through the registry', async
   await ctx.sessionProjections.register(definition)
   const session = ctx.sessions.create(SessionId('restored'))
   const log = events(failed('SERVER'))
-  const checkpoint = { conversationContinuation: { ver: 5, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
+  const checkpoint = { conversationContinuation: { ver: 6, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
   const restore = (rows: typeof checkpoint | Record<string, never>, tail: readonly SessionEvent[], base: number) =>
     ctx.sessionProjections.restore(rows, tail, SessionLogOffset(base), session.header, session.inheritedEventCount)
   expect(restore(checkpoint, log.slice(3), 3).snapshot.values.conversationContinuation).toBe(5)
   expect(restore({}, log, 0).snapshot.values.conversationContinuation).toBe(5)
-  const outdated = { conversationContinuation: { ...checkpoint.conversationContinuation, ver: 4 } }
+  const outdated = { conversationContinuation: { ...checkpoint.conversationContinuation, ver: 5 } }
   expect(restore(outdated, log, 0).snapshot.values.conversationContinuation).toBe(5)
   expect(() => restore(outdated, log.slice(3), 3)).toThrow('re-read from seq 0')
   expect(() => restore({}, log.slice(3), 3)).toThrow('re-read from seq 0')
