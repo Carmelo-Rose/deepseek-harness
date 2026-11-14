@@ -12,7 +12,7 @@ import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ArbitrateKey, ArbitrateOutcome, DraftQuote, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
+import type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftQuote, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
 import type { ComposerSubmitFocus } from './submit-interceptors.ts'
 
@@ -192,8 +192,12 @@ export interface SessionInput extends InputTarget {
    */
   insertQuote(text: string, summary?: QuoteSummary): boolean
 
-  /** Replace the whole draft with plain text, removing inline reference chips. */
-  setDraft(text: string): void
+  /**
+   * Replace the whole draft.
+   * A string is plain text and drops inline chips. A snapshot restores its text, chips, and quotes.
+   * @param text - plain text or the complete semantic document.
+   */
+  setDraft(text: DraftInput): void
   /**
    * Drop every reference chip the predicate accepts. The owner of a
    * reference calls this when what the chip stands for stopped existing (an
@@ -288,8 +292,12 @@ export interface InputActions {
    * @returns false when the draft changed or submission locked the editor.
    */
   insertText(text: string, span: TokenSpan): boolean
-  /** Replace the whole draft with plain text, removing inline reference chips. */
-  setDraft(text: string): void
+  /**
+   * Replace the whole draft.
+   * A string is plain text and drops inline chips. A snapshot restores its text, chips, and quotes.
+   * @param text - plain text or the complete semantic document.
+   */
+  setDraft(text: DraftInput): void
   /** Write the current semantic document through the mounted persistence callback. */
   persistDraft(): void
   /** Append ordered browser-owned attachment ids; busy admission phases refuse. */
