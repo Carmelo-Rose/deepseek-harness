@@ -277,30 +277,39 @@ describe('draft documents in the input shell', () => {
       thumbnailUrl: 'blob:cup',
       clipboardText: '@测试杯',
     }
-    const shell = makeShell()
-    shell.setDraft(documentOf(insert))
-    let inserted!: ReferenceChipNode
-    shell.editor.update(() => {
-      inserted = new ReferenceChipNode(insert)
-    }, { discrete: true })
-    const stored = parseStoredDraft(JSON.parse(JSON.stringify(shell.draftSnapshot)))
+    const restoredShell = makeShell()
+    restoredShell.setDraft(documentOf(insert))
+    const stored = parseStoredDraft(JSON.parse(JSON.stringify(restoredShell.draftSnapshot)))
     expect(stored?.references[0]).toMatchObject({
       source: insert.source, ref: insert.ref, label: insert.label, thumbnailUrl: insert.thumbnailUrl,
     })
-    shell.editor.getEditorState().read(() => {
-      const restored = $nodesOfType(ReferenceChipNode)[0]
-      expect(restored).toBeDefined()
-      if (restored === undefined) return
-      expect(restored.getThumbnailUrl()).toBe(insert.thumbnailUrl)
-      expect(restored.getLabel()).toBe(insert.label)
-      expect(restored.getSource()).toBe(insert.source)
-      expect(restored.getTextContent()).toBe(insert.clipboardText)
-      const restoredView = render(restored.decorate())
-      const insertedView = render(inserted.decorate())
-      expect(restoredView.container.querySelector('img')?.getAttribute('src')).toBe('blob:cup')
-      expect(restoredView.container.querySelector('img')?.className).toBe(insertedView.container.querySelector('img')?.className)
-      expect(restoredView.container.innerHTML).toBe(insertedView.container.innerHTML)
+    const insertedShell = makeShell()
+    insertedShell.setDraft(insert.clipboardText)
+    expect(insertedShell.insertReference(insert, {
+      start: 0, end: insert.clipboardText.length, draftRev: insertedShell.snapshot.draftRev,
+    })).toBe(true)
+    const face = (shell: SessionInputShell) => shell.editor.read(() => {
+      const node = $nodesOfType(ReferenceChipNode)[0]
+      if (node === undefined) throw new Error('Expected a reference chip')
+      return {
+        thumbnailUrl: node.getThumbnailUrl(),
+        label: node.getLabel(),
+        source: node.getSource(),
+        text: node.getTextContent(),
+        element: node.decorate(),
+      }
     })
+    const restored = face(restoredShell)
+    const inserted = face(insertedShell)
+    expect(restored.thumbnailUrl).toBe(insert.thumbnailUrl)
+    expect(restored.label).toBe(inserted.label)
+    expect(restored.source).toBe(inserted.source)
+    expect(restored.text).toBe(inserted.text)
+    const restoredView = render(restored.element)
+    const insertedView = render(inserted.element)
+    expect(restoredView.container.querySelector('img')?.getAttribute('src')).toBe('blob:cup')
+    expect(restoredView.container.querySelector('img')?.className).toBe(insertedView.container.querySelector('img')?.className)
+    expect(restoredView.container.innerHTML).toBe(insertedView.container.innerHTML)
     cleanup()
   })
 
