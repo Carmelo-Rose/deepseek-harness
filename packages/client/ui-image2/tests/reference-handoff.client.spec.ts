@@ -7,7 +7,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_TOOL_ID } from '../src/client/constants.ts'
 import {
-  attachImagesAsReferences, focusImage2Composer, useImagesAsReferences,
+  attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences,
 } from '../src/client/reference-handoff.ts'
 
 afterEach(() => {
@@ -103,5 +103,28 @@ describe('reference-handoff', () => {
     await useImagesAsReferences(ctx, SID, [ref('sha256:c')])
     expect(addAttachments).toHaveBeenCalled()
     expect(setFocus).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects one reference the rail cannot take, and a missing session', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      blob: async () => new Blob([new Uint8Array([7])], { type: 'image/png' }),
+    })))
+    const rejected = makeCtx({
+      addAttachments: vi.fn(() => false),
+      createDrafts: vi.fn(() => [{ kind: 'image', id: 'd-one' }]),
+    })
+    await expect(attachImageAsReference(rejected.ctx, SID, ref('sha256:one'))).rejects.toThrow(/not admitted/u)
+    expect(rejected.releaseDraftAttachments).toHaveBeenCalledWith([{ kind: 'image', id: 'd-one' }])
+
+    const unnamed = makeCtx({
+      createDrafts: vi.fn(() => [{ kind: 'text', id: 'not-image' }]),
+    })
+    await expect(attachImageAsReference(unnamed.ctx, SID, ref('sha256:text'))).rejects.toThrow(/not admitted/u)
+
+    const missing = makeCtx({ scope: vi.fn(() => undefined) })
+    await expect(attachImageAsReference(missing.ctx, SID, ref('sha256:gone'))).rejects.toThrow(/session scope is gone/u)
+
+    const broken = makeCtx({ resolveImage: vi.fn(async () => { throw new Error('deleted') }) })
+    await expect(attachImageAsReference(broken.ctx, SID, ref('sha256:deleted'))).rejects.toThrow('deleted')
   })
 })

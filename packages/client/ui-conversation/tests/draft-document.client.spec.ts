@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Structured draft import, persistence, and reference restoration through the real input shell. */
 import { setImmediate } from 'node:timers/promises'
+import { cleanup, render } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { $getRoot, $nodesOfType, REDO_COMMAND, UNDO_COMMAND } from 'lexical'
@@ -266,6 +267,38 @@ describe('draft documents in the input shell', () => {
       appearance: reference.appearance, clipboardText: reference.clipboardText, invalid: reference.invalid ?? false,
     })))
     expect(new Set(shell.snapshot.occurrences.map(occurrence => occurrence.occurrenceId)).size).toBe(5)
+  })
+
+  it('restores an @subject chip with the same thumbnail face as an inserted chip', () => {
+    const insert = {
+      source: 'image2-subject',
+      ref: 'image2-subject-1',
+      label: '测试杯',
+      thumbnailUrl: 'blob:cup',
+      clipboardText: '@测试杯',
+    }
+    const shell = makeShell()
+    shell.setDraft(documentOf(insert))
+    const inserted = new ReferenceChipNode(insert)
+    const stored = parseStoredDraft(JSON.parse(JSON.stringify(shell.draftSnapshot)))
+    expect(stored?.references[0]).toMatchObject({
+      source: insert.source, ref: insert.ref, label: insert.label, thumbnailUrl: insert.thumbnailUrl,
+    })
+    shell.editor.getEditorState().read(() => {
+      const restored = $nodesOfType(ReferenceChipNode)[0]
+      expect(restored).toBeDefined()
+      if (restored === undefined) return
+      expect(restored.getThumbnailUrl()).toBe(insert.thumbnailUrl)
+      expect(restored.getLabel()).toBe(insert.label)
+      expect(restored.getSource()).toBe(insert.source)
+      expect(restored.getTextContent()).toBe(insert.clipboardText)
+      const restoredView = render(restored.decorate())
+      const insertedView = render(inserted.decorate())
+      expect(restoredView.container.querySelector('img')?.getAttribute('src')).toBe('blob:cup')
+      expect(restoredView.container.querySelector('img')?.className).toBe(insertedView.container.querySelector('img')?.className)
+      expect(restoredView.container.innerHTML).toBe(insertedView.container.innerHTML)
+    })
+    cleanup()
   })
 
   it('restores semantic references after JSON persistence into another shell', () => {

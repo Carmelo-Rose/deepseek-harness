@@ -28,8 +28,8 @@ import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-inp
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
-  Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2InspirationUse, Image2ModelSelection, Image2PanelBox,
-  Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
+  Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
+  Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
@@ -44,10 +44,11 @@ import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import { planImage2Submission } from './prompt.ts'
-import { attachImagesAsReferences, useImagesAsReferences } from './reference-handoff.ts'
+import { attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences } from './reference-handoff.ts'
+import { refillImage2Composer, type Image2ReeditResult, type Image2RefillSettings } from './reedit.ts'
 import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
-import type { Image2EdgeMode } from './templates.ts'
+import { image2Template, type Image2EdgeMode } from './templates.ts'
 import { createImage2SavedTemplatesStore } from './saved-templates.ts'
 import { createImage2TemplateSaveNotice } from './template-save-notice.ts'
 import { placeImage2TemplateFirst } from './template-cards.ts'
@@ -532,6 +533,100 @@ export function apply(ctx: Context): void {
     ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: true })
   }
 
+  // The dock registers the renderer's mode-store restore. Edit again on a job
+  // card has no store props of its own, so it writes through this binding.
+  const refillBindings = new Map<SessionId, (next: Image2RefillSettings) => void>()
+
+  /** Show one notice above this session's composer. A missing scope drops it. */
+  const report = (sessionId: SessionId, text: string): void => {
+    const actx = ctx.sessions.scope(sessionId)
+    if (actx === undefined) return
+    ctx.conversation.input.for(actx).notify('info', text)
+  }
+
+  /**
+   * Fill the composer from one history row. Job cards and history reuse share it.
+   * @param sessionId - session whose composer receives the row.
+   * @param jobId - history row to load.
+   * @param options - `replace` overwrites an occupied composer.
+   * @returns whether the composer was filled, must be confirmed, or the read failed.
+   */
+  const reedit = async (
+    sessionId: SessionId,
+    jobId: Image2JobId,
+    options?: { readonly replace?: boolean },
+  ): Promise<Image2ReeditResult> => {
+    const restore = refillBindings.get(sessionId)
+    if (restore === undefined) {
+      const message = 'image2 composer is not ready'
+      report(sessionId, message)
+      return { kind: 'failed', message }
+    }
+    let item: Image2HistoryItem | undefined
+    try {
+      const result = await ctx.remote.image2.list({})
+      if (!result.ok) throw new Error('image2.list failed')
+      item = result.value.value.items.find(row => row.jobId === jobId)
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error)
+      report(sessionId, message)
+      return { kind: 'failed', message }
+    }
+    const inputOf = () => {
+      const actx = ctx.sessions.scope(sessionId)
+      return actx === undefined ? undefined : ctx.conversation.input.for(actx)
+    }
+    return refillImage2Composer(jobId, {
+      loadItem: () => item,
+      readComposer: () => {
+        const state = inputOf()?.state.getSnapshot()
+        return {
+          draft: state?.draft ?? '',
+          attachmentIds: state?.attachmentIds ?? [],
+          toolFocus: ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot(),
+        }
+      },
+      clearComposer: () => {
+        const input = inputOf()
+        if (input === undefined) return
+        const ids = [...input.state.getSnapshot().attachmentIds]
+        input.setDraft('')
+        for (const id of ids) input.removeAttachment(id)
+      },
+      setDraft: (draft) => { inputOf()?.setDraft(draft) },
+      restore,
+      attachReference: ref => attachImageAsReference(ctx, sessionId, ref),
+      focus: () => {
+        focusImage2Composer(ctx, sessionId)
+        const input = inputOf()
+        if (input === undefined) return
+        queueMicrotask(() => { input.focus() })
+      },
+      templateAvailable: async (use) => {
+        if (use.origin === 'builtin') return image2Template(use.id) !== undefined
+        try {
+          await refreshTemplates()
+        } catch (error: unknown) {
+          // A failed reread leaves the last cache; a missing id is not selected.
+          void error
+        }
+        return savedTemplates.getSnapshot().items.some(saved => saved.id === use.id)
+      },
+      subjectNamed: (name) => {
+        const subject = registryOf(sessionId)?.getSnapshot().find(item => item.name === name)
+        if (subject === undefined) return undefined
+        return { id: subject.id, name: subject.name, thumbnailUrl: subject.thumbnailUrl }
+      },
+      notify: (notice) => {
+        report(sessionId, notice.kind === 'missing'
+          ? t('reedit.missing')
+          : notice.kind === 'subjects'
+            ? t('reedit.subjects', { count: notice.count })
+            : t('reedit.skipped', { count: notice.count }))
+      },
+    }, options)
+  }
+
   /**
    * Panel-split verbs for one Session: propose the panels of a stored image,
    * then commit the boxes the reader confirmed. Both failures a caller can
@@ -671,6 +766,13 @@ export function apply(ctx: Context): void {
         ctx.conversation.resolveImage(sessionId, ref, variant),
       createSubject: (name: string, pick: Image2SubjectPick) => { createSubject(sessionId, name, pick) },
       closeSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(false) },
+      reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
+      bindRefill: (restore: (next: Image2RefillSettings) => void) => {
+        refillBindings.set(sessionId, restore)
+        return () => {
+          if (refillBindings.get(sessionId) === restore) refillBindings.delete(sessionId)
+        }
+      },
     }),
   }, Image2Dock))
 
@@ -705,6 +807,7 @@ export function apply(ctx: Context): void {
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
+      reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
     }),
   }, Image2JobNode))
 

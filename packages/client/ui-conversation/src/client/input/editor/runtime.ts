@@ -483,6 +483,7 @@ export class DraftEditorRuntime {
           ref: reference.ref,
           label: reference.label,
           ...(reference.appearance === undefined ? {} : { appearance: reference.appearance }),
+          ...(reference.thumbnailUrl === undefined ? {} : { thumbnailUrl: reference.thumbnailUrl }),
           clipboardText: reference.clipboardText,
         }, reference.invalid === true))
         cursor = occurrence.offset + occurrence.length

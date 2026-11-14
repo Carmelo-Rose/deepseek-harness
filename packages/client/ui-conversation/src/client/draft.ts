@@ -11,6 +11,7 @@ const referenceSchema = z.object({
   length: z.number().int().positive(),
   label: z.string(),
   appearance: z.enum(['session', 'file', 'folder']).optional(),
+  thumbnailUrl: z.string().optional(),
   clipboardText: z.string(),
   invalid: z.boolean().optional(),
 })
@@ -85,9 +86,10 @@ export function parseStoredDraft(value: unknown): DraftSnapshot | undefined {
   return {
     text: parsed.data.text,
     ...parsed.data.quotes === undefined ? {} : { quotes: parsed.data.quotes },
-    references: parsed.data.references.map(({ appearance, invalid, ...reference }) => ({
+    references: parsed.data.references.map(({ appearance, invalid, thumbnailUrl, ...reference }) => ({
       ...reference,
       ...(appearance === undefined ? {} : { appearance }),
+      ...(thumbnailUrl === undefined ? {} : { thumbnailUrl }),
       ...(invalid === undefined ? {} : { invalid }),
     })),
     ...(parsed.data.command === undefined ? {} : { command: { token: parsed.data.command.token } }),
@@ -122,6 +124,7 @@ function copyReference(reference: DraftReference): DraftReference {
     label: reference.label,
     clipboardText: reference.clipboardText,
     ...(reference.appearance === undefined ? {} : { appearance: reference.appearance }),
+    ...(reference.thumbnailUrl === undefined ? {} : { thumbnailUrl: reference.thumbnailUrl }),
     ...(reference.invalid === undefined ? {} : { invalid: reference.invalid }),
   }
 }
