@@ -8,6 +8,7 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice, Image2ReferenceModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
+import type { Image2Key } from './locales.ts'
 import { image2SelectionForNewRun, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
@@ -33,6 +34,16 @@ import {
   applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template,
 } from './templates.ts'
 import css from './Image2Chip.module.css'
+
+const COMPACT_MODEL: Record<Image2ModelChoice, Image2Key> = {
+  'gpt-image-2': 'model.compact.gpt-image-2',
+  'gpt-image-2.5': 'model.compact.gpt-image-2.5',
+  'gpt-image-2.5-sunburst': 'model.compact.gpt-image-2.5-sunburst',
+  'gpt-image-2.6': 'model.compact.gpt-image-2.6',
+  'gpt-image-2.6-flare': 'model.compact.gpt-image-2.6-flare',
+  'gpt-image-2.6-sunburst': 'model.compact.gpt-image-2.6-sunburst',
+  'nano-banana-2.1': 'model.compact.nano-banana-2.1',
+}
 
 /** Injected face of the Image2 composer chip. */
 export interface Image2ChipInjected {
@@ -188,6 +199,7 @@ export function Image2Chip({
     [saved.items, saved.order, t],
   )
   const [open, setOpen] = useState<OpenMenu>(null)
+  const [paramsOpen, setParamsOpen] = useState(false)
   const statusOf = (selection: Image2ModeState['model']) => {
     if (vendorStatus === null) return undefined
     if (vendorStatus.unknown) return 'unknown'
@@ -329,6 +341,7 @@ export function Image2Chip({
           kind="identity"
           label={t('chip.off.aria')}
           icon={<IconImageOutlineRegular size={14} />}
+          compact={t('chip.compact')}
           onClick={activate}
         >
           {t('chip.label')}
@@ -393,6 +406,22 @@ export function Image2Chip({
           </ModeChip.Segment>
         )}
       />
+      <span className={css.params}>
+      <span className={css.summary} data-image2-param-summary>
+        <ModeChip.Segment
+          kind="param"
+          label={t('param.summary.aria')}
+          expanded={paramsOpen}
+          onClick={() => { setParamsOpen(current => !current) }}
+        >
+          {t('param.summary', {
+            model: t(COMPACT_MODEL[model.model]),
+            ratio: lockedAspect ?? aspectRatio,
+            count: t('control.variants.value', { count: lockedVariants ?? variants }),
+          })}
+        </ModeChip.Segment>
+      </span>
+      <span className={css.paramCluster} data-open={paramsOpen || undefined}>
       <span className={css.modelChipWrap}>
         <Menu
           open={open === 'model'}
@@ -581,10 +610,13 @@ export function Image2Chip({
           {t('control.variants.value', { count: lockedVariants })}
         </ModeChip.Segment>
       )}
+      </span>
+      </span>
       <ModeChip.Exit
         label={t('chip.on.aria')}
         onClick={() => {
           setOpen(null)
+          setParamsOpen(false)
           setFocus(null)
         }}
       />
@@ -606,6 +638,13 @@ function QuickMenu({
   onOpenChange: (open: boolean) => void
   onSelect: (id: string) => void
 }): ReactNode {
+  if (items.length <= 1) {
+    return (
+      <ModeChip.Segment kind="param" label={label} icon={icon} labelOnly>
+        {value}
+      </ModeChip.Segment>
+    )
+  }
   return (
     <Menu
       open={open}

@@ -17,6 +17,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { VideoModelSnapshot } from '../src/client/model-support.ts'
 import { VideoToPromptChip, type VideoToPromptChipProps } from '../src/client/VideoToPromptChip.tsx'
 import * as VideoToPromptClient from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
@@ -73,6 +74,11 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
 function inputSelector(draft: string) {
   const state = { draft } as InputState
   return <S,>(select: (input: InputState) => S): S => select(state)
+}
+
+/** Directory hook. Absent modalities leave the chip available. */
+function directoryHook(snapshot: VideoModelSnapshot = { current: null, groups: [] }): VideoToPromptChipProps['useModelDirectory'] {
+  return <S,>(select: (state: VideoModelSnapshot) => S): S => select(snapshot)
 }
 
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
@@ -134,6 +140,14 @@ async function loadComposition(): Promise<Context> {
           },
         }),
       })
+      ctx.provide('modelDirectories', {
+        directoryFor: () => ({
+          store: {
+            getSnapshot: () => ({ current: null, groups: [] }),
+            subscribe: () => () => undefined,
+          },
+        }),
+      })
       const declare = () => ctx.slots.register({
         name: 'root',
         children: {
@@ -190,7 +204,7 @@ afterEach(async () => {
 })
 
 /** Render the chip with mocked composer wiring and report the spies. */
-function mountChip(): {
+function mountChip(directory?: VideoModelSnapshot): {
   setDraft: ReturnType<typeof vi.fn>
   submit: ReturnType<typeof vi.fn>
   setFocus: ReturnType<typeof vi.fn>
@@ -210,6 +224,7 @@ function mountChip(): {
       pickAttachments,
       useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
       useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
+      useModelDirectory: directoryHook(directory),
       setFocus: (id: string | null) => {
         setFocus(id)
         setFocusedId(id)
@@ -238,6 +253,8 @@ describe('VideoToPromptChip', () => {
     expect(submit).not.toHaveBeenCalled()
     expect(screen.getByText('粘贴分享链接')).toBeTruthy()
     expect(screen.getByText('选择本地文件')).toBeTruthy()
+    expect(document.querySelector('[data-anchor-side="top"]')).toBeNull()
+    expect(document.querySelector('[data-anchor-side="bottom"]')).toBeTruthy()
     expect(screen.getByRole('button', { name: '退出视频反推' })).toBeTruthy()
   })
 
@@ -278,6 +295,43 @@ describe('VideoToPromptChip', () => {
     fireEvent.click(screen.getByText('用这个链接'))
 
     expect(setDraft).not.toHaveBeenCalled()
+  })
+
+  it('keeps the full and short labels mounted on the idle chip', () => {
+    mountChip()
+    const chip = screen.getByRole('button', { name: '打开视频反推' })
+    expect(chip.textContent).toContain('视频反推')
+  })
+
+  it('stays visible and refuses activation when the selected model is text-only', () => {
+    const { setFocus, activate } = mountChip({
+      current: { provider: 'openrouter', model: 'nemotron' },
+      groups: [{
+        id: 'openrouter',
+        models: [{ id: 'nemotron', inputModalities: ['text'] }],
+      }],
+    })
+
+    const chip = screen.getByRole('button', { name: zh['chip.unavailable'] })
+    expect(chip.getAttribute('aria-disabled')).toBe('true')
+    expect(chip.textContent).toContain('视频反推')
+    fireEvent.click(chip)
+    act(() => { activate() })
+
+    expect(setFocus).not.toHaveBeenCalled()
+    expect(screen.queryByText('粘贴分享链接')).toBeNull()
+  })
+
+  it('stays available when the selected model accepts images', () => {
+    mountChip({
+      current: { provider: 'openrouter', model: 'vision' },
+      groups: [{
+        id: 'openrouter',
+        models: [{ id: 'vision', inputModalities: ['text', 'image'] }],
+      }],
+    })
+
+    expect(screen.getByRole('button', { name: '打开视频反推' }).hasAttribute('aria-disabled')).toBe(false)
   })
 
   it('stays inert until the chip is activated', () => {
@@ -325,6 +379,7 @@ describe('VideoToPromptChip exit', () => {
         pickAttachments: (callback?: (picked: PickedAttachments) => void) => { onPicked = callback },
         useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
         useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(TOOLS),
+        useModelDirectory: directoryHook(),
         setFocus: (id: string | null) => {
           setFocus(id)
           setFocusedId(id)

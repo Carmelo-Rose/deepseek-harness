@@ -21,6 +21,9 @@
       "path": "../../client/ui-conversation/tsconfig.client.json"
     },
     {
+      "path": "../../client/ui-model-selection"
+    },
+    {
       "path": "../../client/ui-primitives"
     },
     {

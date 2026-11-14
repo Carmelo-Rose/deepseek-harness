@@ -240,6 +240,16 @@ export const zh = {
   'template.tpl-transparent.description': '抠图/贴纸/商品 PNG，透明背景',
   'template.tpl-scarf-fold.title': '围巾标准摆拍',
   'template.tpl-scarf-fold.description': '一次四摆法各一：环扣横压、环扣盘绕、卷领垂幅、环扣结；可选有流苏或无流苏母版',
+  'chip.compact': '生图',
+  'param.summary': '{model} · {ratio} · {count}',
+  'param.summary.aria': '调整生图参数',
+  'model.compact.gpt-image-2': 'GPT 2',
+  'model.compact.gpt-image-2.5': 'GPT 2.5',
+  'model.compact.gpt-image-2.5-sunburst': 'GPT 2.5 Sunburst',
+  'model.compact.gpt-image-2.6': 'GPT 2.6',
+  'model.compact.gpt-image-2.6-flare': 'GPT 2.6 Flare',
+  'model.compact.gpt-image-2.6-sunburst': 'GPT 2.6 Sunburst',
+  'model.compact.nano-banana-2.1': 'Banana 2.1',
 } satisfies Record<string, string>
 
 /** The image2 namespace key union. */
@@ -492,6 +502,16 @@ export const en = {
   'template.tpl-transparent.description': 'Cutout / sticker / product PNG, alpha background',
   'template.tpl-scarf-fold.title': 'Scarf studio fold',
   'template.tpl-scarf-fold.description': 'Four fixed poses in one send: loop press, coil band, roll collar, knot; fringed or fringe-free masters',
+  'chip.compact': 'Image',
+  'param.summary': '{model} · {ratio} · {count}',
+  'param.summary.aria': 'Adjust image settings',
+  'model.compact.gpt-image-2': 'GPT 2',
+  'model.compact.gpt-image-2.5': 'GPT 2.5',
+  'model.compact.gpt-image-2.5-sunburst': 'GPT 2.5 Sunburst',
+  'model.compact.gpt-image-2.6': 'GPT 2.6',
+  'model.compact.gpt-image-2.6-flare': 'GPT 2.6 Flare',
+  'model.compact.gpt-image-2.6-sunburst': 'GPT 2.6 Sunburst',
+  'model.compact.nano-banana-2.1': 'Banana 2.1',
 } satisfies Record<typeof zh extends Record<infer K, string> ? K : never, string>
 
 /** English fallback for Japanese until a translation lands. */
