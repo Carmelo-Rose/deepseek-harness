@@ -962,7 +962,7 @@ describe('product-pipeline store', () => {
 
 describe('product-pipeline client entry', () => {
   it('declares the expected inject list', () => {
-    expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation', 'uiWorkspace'])
+    expect(inject).toEqual(['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation', 'uiWorkspace', 'workspaces'])
   })
 
   it('waits for the Remote mount before registering the composer tool chip', async () => {

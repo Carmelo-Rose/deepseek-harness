@@ -354,6 +354,7 @@
       "@deepseek-ai/dsh-client-ui-settings-web-search": ["./packages/client/ui-settings-web-search/src"],
       "@deepseek-ai/dsh-client-ui-jobs": ["./packages/client/ui-jobs/src"],
       "@deepseek-ai/dsh-client-ui-image2": ["./packages/client/ui-image2/src"],
+      "@deepseek-ai/dsh-client-ui-image2/src/*": ["./packages/client/ui-image2/src/*"],
       "@deepseek-ai/dsh-client-ui-generate-video": ["./packages/client/ui-generate-video/src"],
       "@deepseek-ai/dsh-client-ui-inventory-reconciliation": ["./packages/client/ui-inventory-reconciliation/src"],
       "@deepseek-ai/dsh-client-ui-inventory-reconciliation/client": ["./packages/client/ui-inventory-reconciliation/src/client"],

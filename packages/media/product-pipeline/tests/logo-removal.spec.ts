@@ -219,9 +219,16 @@ describe('logo removal page', () => {
     expect(html).toContain('<progress')
     expect(html).toContain(logoPageCopy.zh.empty)
     expect(html).toContain(logoPageCopy.en.empty)
+    expect(html).toContain(logoPageCopy.zh.unfinished)
+    expect(html).toContain('dsh.logo-page.lang')
+    expect(html).toContain('dsh.locale.preference')
+    expect(html).toContain('dsh.sessions.current')
+    expect(html).not.toContain('成品路径')
+    expect(html).not.toContain('Output path')
     expect(html).toContain(LOGO_REMOVAL_PATH)
     expect(html).toContain("URLSearchParams(location.search).get('batch')")
     expect(html).toContain('?op=status&batch=')
+    for (const removed of ['op=retry', 'op=file', 'op=archive']) expect(html).not.toContain(removed)
     for (const removed of ['op=submit', 'op=upload', 'op=zip', 'op=box', 'op=image2', 'type="file"']) {
       expect(html).not.toContain(removed)
     }

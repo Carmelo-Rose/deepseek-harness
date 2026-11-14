@@ -45,20 +45,22 @@ async function referenceFile(
  * @param ctx - client context with conversation drafts and the input facade.
  * @param sessionId - session whose composer receives the drafts.
  * @param files - files in rail order.
- * @returns nothing. A missing session scope or an empty list leaves the rail unchanged.
+ * @returns whether the rail accepted the drafts. A missing session scope, an empty list, or a rejected rail leaves focus unchanged.
  */
 function addReferenceFiles(
   ctx: Context,
   sessionId: SessionId,
   files: readonly File[],
-): void {
+): boolean {
   const actx = ctx.sessions.scope(sessionId)
-  if (actx === undefined) return
-  if (files.length === 0) return
+  if (actx === undefined || files.length === 0) return false
   const drafts = ctx.conversation.createDrafts(sessionId, [...files]).filter(isImageDraft)
+  if (drafts.length === 0) return false
   if (!ctx.conversation.input.for(actx).addAttachments(drafts.map(draft => draft.id))) {
     ctx.conversation.releaseDraftAttachments(drafts)
+    return false
   }
+  return true
 }
 
 /**
@@ -128,4 +130,23 @@ export async function useImagesAsReferences(
   // Continue-from-this-image only reads as one gesture if the composer
   // comes back in Image2 mode with the reference already staged.
   focusImage2Composer(ctx, sessionId)
+}
+
+/**
+ * Stage local image files on the composer and focus Image2.
+ * Does not start a generation. Returns false when the rail does not take the files,
+ * and then leaves the composer focus unchanged.
+ * @param ctx - client context with conversation and sessions.
+ * @param sessionId - session whose composer receives the drafts.
+ * @param files - image files in rail order.
+ * @returns whether the files were added and Image2 was focused.
+ */
+export function useFilesAsReferences(
+  ctx: Context,
+  sessionId: SessionId,
+  files: readonly File[],
+): boolean {
+  if (!addReferenceFiles(ctx, sessionId, files)) return false
+  focusImage2Composer(ctx, sessionId)
+  return true
 }

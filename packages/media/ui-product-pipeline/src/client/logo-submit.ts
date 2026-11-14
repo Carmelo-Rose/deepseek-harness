@@ -15,6 +15,7 @@ export type LogoRunResult =
   | { readonly ok: false; readonly reason: 'unopened' }
   | { readonly ok: false; readonly reason: 'transport' }
   | { readonly ok: false; readonly reason: 'failed'; readonly detail: string }
+  | { readonly ok: false; readonly reason: 'coded'; readonly code: string; readonly limit?: number }
 
 /** Upload and detection progress before the host accepts a background batch. */
 export interface LogoSubmitProgress {
@@ -23,26 +24,35 @@ export interface LogoSubmitProgress {
   readonly total: number
 }
 
-type LogoRequestFailure = Extract<LogoRunResult, { readonly reason: 'failed' | 'http' | 'rejected' | 'transport' }>
+type LogoPostFailure = Extract<LogoRunResult, { readonly reason: 'failed' | 'http' | 'rejected' | 'transport' | 'coded' }>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-async function hostDetail(response: Response): Promise<string | undefined> {
+async function hostError(response: Response): Promise<{ readonly code?: string; readonly message?: string; readonly limit?: number } | undefined> {
   try {
     const payload: unknown = await response.json()
-    if (isRecord(payload) && isRecord(payload.error) && typeof payload.error.message === 'string') return payload.error.message
+    if (!isRecord(payload) || !isRecord(payload.error)) return undefined
+    const code = typeof payload.error.code === 'string' ? payload.error.code : undefined
+    const message = typeof payload.error.message === 'string' ? payload.error.message : undefined
+    const limit = typeof payload.error.limit === 'number' ? payload.error.limit : undefined
+    if (code === undefined && message === undefined) return undefined
+    return {
+      ...(code === undefined ? {} : { code }),
+      ...(message === undefined ? {} : { message }),
+      ...(limit === undefined ? {} : { limit }),
+    }
   } catch (error: unknown) {
     // A non-JSON body has no host message; the caller reports the status.
     void error
+    return undefined
   }
-  return undefined
 }
 
 async function post(
   fetchImpl: typeof fetch, query: string, signal: AbortSignal, body?: BodyInit,
-): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly failure: LogoRequestFailure }> {
+): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly failure: LogoPostFailure }> {
   let response: Response
   try {
     response = await fetchImpl(`${LOGO_REMOVAL_PATH}?${query}`, {
@@ -55,12 +65,21 @@ async function post(
     return { ok: false, failure: { ok: false, reason: 'transport' } }
   }
   if (!response.ok) {
-    const detail = await hostDetail(response)
+    const detail = await hostError(response)
+    if (detail?.code !== undefined) {
+      return {
+        ok: false,
+        failure: {
+          ok: false, reason: 'coded', code: detail.code,
+          ...(detail.limit === undefined ? {} : { limit: detail.limit }),
+        },
+      }
+    }
     return {
       ok: false,
-      failure: detail === undefined
+      failure: detail?.message === undefined
         ? { ok: false, reason: 'http', status: response.status }
-        : { ok: false, reason: 'failed', detail },
+        : { ok: false, reason: 'failed', detail: detail.message },
     }
   }
   let payload: unknown

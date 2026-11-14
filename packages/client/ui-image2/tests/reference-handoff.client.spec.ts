@@ -7,7 +7,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_TOOL_ID } from '../src/client/constants.ts'
 import {
-  attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences,
+  attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useFilesAsReferences, useImagesAsReferences,
 } from '../src/client/reference-handoff.ts'
 
 afterEach(() => {
@@ -103,6 +103,28 @@ describe('reference-handoff', () => {
     await useImagesAsReferences(ctx, SID, [ref('sha256:c')])
     expect(addAttachments).toHaveBeenCalled()
     expect(setFocus).toHaveBeenCalledTimes(2)
+  })
+
+  it('stages local files and focuses Image2 without starting a job', () => {
+    const { ctx, createDrafts, addAttachments, setFocus } = makeCtx({
+      createDrafts: vi.fn(() => [{ kind: 'image', id: 'local-draft' }]),
+    })
+    const file = new File([new Uint8Array([1])], 'done.png', { type: 'image/png' })
+    expect(useFilesAsReferences(ctx, SID, [file])).toBe(true)
+    expect(createDrafts.mock.calls[0]?.[1]).toEqual([file])
+    expect(addAttachments).toHaveBeenCalledWith(['local-draft'])
+    expect(setFocus).toHaveBeenCalledWith(SID, IMAGE2_TOOL_ID, { hidesModelSeat: true })
+    expect(ctx).not.toHaveProperty('remote')
+
+    const rejected = makeCtx({ addAttachments: vi.fn(() => false), createDrafts: vi.fn(() => [{ kind: 'image', id: 'nope' }]) })
+    expect(useFilesAsReferences(rejected.ctx, SID, [file])).toBe(false)
+    expect(rejected.setFocus).not.toHaveBeenCalled()
+    expect(rejected.releaseDraftAttachments).toHaveBeenCalled()
+
+    const empty = makeCtx({ createDrafts: vi.fn(() => []) })
+    expect(useFilesAsReferences(empty.ctx, SID, [])).toBe(false)
+    expect(useFilesAsReferences(empty.ctx, SID, [file])).toBe(false)
+    expect(empty.setFocus).not.toHaveBeenCalled()
   })
 
   it('rejects one reference the rail cannot take, and a missing session', async () => {
