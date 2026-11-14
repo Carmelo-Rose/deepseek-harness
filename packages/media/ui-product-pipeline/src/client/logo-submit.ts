@@ -16,6 +16,13 @@ export type LogoRunResult =
   | { readonly ok: false; readonly reason: 'transport' }
   | { readonly ok: false; readonly reason: 'failed'; readonly detail: string }
 
+/** Upload and detection progress before the host accepts a background batch. */
+export interface LogoSubmitProgress {
+  readonly stage: 'uploading' | 'preparing'
+  readonly completed: number
+  readonly total: number
+}
+
 type LogoRequestFailure = Extract<LogoRunResult, { readonly reason: 'failed' | 'http' | 'rejected' | 'transport' }>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,14 +86,17 @@ export async function runLogoRemoval(options: {
   readonly maxImages: number
   readonly signal: AbortSignal
   readonly post: typeof fetch
+  readonly onProgress?: (progress: LogoSubmitProgress) => void
 }): Promise<LogoRunResult> {
   const images = options.files.filter(file => isLogoImage(file.file))
   if (images.length === 0) return { ok: false, reason: 'empty' }
   if (images.length > options.maxImages) return { ok: false, reason: 'too-many', max: options.maxImages }
+  options.onProgress?.({ stage: 'uploading', completed: 0, total: images.length })
   const created = await post(options.post, 'op=create', options.signal)
   if (!created.ok) return created.failure
   const batchId = isRecord(created.value) && typeof created.value.id === 'string' ? created.value.id : ''
   if (batchId.length === 0) return { ok: false, reason: 'unopened' }
+  let completed = 0
   for (const image of images) {
     const uploaded = await post(
       options.post,
@@ -95,7 +105,10 @@ export async function runLogoRemoval(options: {
       image.file,
     )
     if (!uploaded.ok) return uploaded.failure
+    completed += 1
+    options.onProgress?.({ stage: 'uploading', completed, total: images.length })
   }
+  options.onProgress?.({ stage: 'preparing', completed, total: images.length })
   const prepared = await post(options.post, `op=prepare&batch=${encodeURIComponent(batchId)}`, options.signal)
   if (!prepared.ok) return prepared.failure
   const submitted = await post(

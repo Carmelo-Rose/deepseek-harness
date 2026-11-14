@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** Composer logo removal: gating, folder send, and the conversation result card. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ISessions, SessionReference, SessionRetainOptions, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerAttachment, ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   ConversationNodeAssembler, type ConversationViewDefinition, type ConversationViewNode,
@@ -11,16 +12,17 @@ import {
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId, SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session/types'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { LogoRemovalPublication } from '@deepseek-ai/dsh-product-pipeline/types'
 import { LogoFolderAttachments, type LogoFolderAttachmentsProps } from '../src/client/LogoFolderAttachments.tsx'
 import { LogoRemovalChip, type LogoRemovalChipProps } from '../src/client/LogoRemovalChip.tsx'
 import { LogoResultCard } from '../src/client/LogoResultCard.tsx'
 import { LOGO_REMOVAL_ORDER, LOGO_REMOVAL_TOOL_ID } from '../src/client/constants.ts'
 import { isLogoImage, logoFolders, logoRelativePath, type LogoMaterial } from '../src/client/logo-files.ts'
-import { LOGO_MAX_IMAGES, LOGO_REMOVAL_PATH, isLogoRemovalDraft, markLogoRemovalDraft, probeLogoRemoval } from '../src/client/logo-api.ts'
+import { LOGO_MAX_IMAGES, isLogoRemovalDraft, markLogoRemovalDraft, probeLogoRemoval } from '../src/client/logo-api.ts'
 import { logoResultDefinition } from '../src/client/logo-result-definition.ts'
 import { fetchLogoRemovalStatus, readLogoRemovalStatus } from '../src/client/logo-status.ts'
-import { runLogoRemoval } from '../src/client/logo-submit.ts'
+import { runLogoRemoval, type LogoSubmitProgress } from '../src/client/logo-submit.ts'
 import { startLogoRemoval } from '../src/client/logo-entry.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -35,6 +37,7 @@ const t: TranslateNS<'productPipeline'> = (key, params) => {
 }
 
 const SESSION = SessionId('logo-session')
+const LOGO_SESSION = SessionId('new-logo-session')
 const FIRST = 'folder-a' as DraftAttachmentId
 const SECOND = 'folder-b' as DraftAttachmentId
 
@@ -109,7 +112,7 @@ function folderInput(): HTMLInputElement {
 interface ChipHarness {
   readonly props: LogoRemovalChipProps
   readonly run: ReturnType<typeof vi.fn>
-  readonly setRun: (next: (files: readonly LogoMaterial[], signal: AbortSignal) => Promise<{ kind: 'success' | 'error'; text?: string }>) => void
+  readonly setRun: (next: LogoRemovalChipProps['run']) => void
   readonly setFocus: ReturnType<typeof vi.fn>
   readonly createDrafts: ReturnType<typeof vi.fn>
   readonly releaseDrafts: ReturnType<typeof vi.fn>
@@ -135,10 +138,8 @@ function chipHarness(options: {
   const setFocus = vi.fn((id: string | null) => { focus = id })
   const removeAttachment = vi.fn()
   const releaseDrafts = vi.fn()
-  let behavior = async (
-    _files: readonly LogoMaterial[], _signal: AbortSignal,
-  ): Promise<{ kind: 'success' | 'error'; text?: string }> => ({ kind: 'success' })
-  const run = vi.fn((files: readonly LogoMaterial[], signal: AbortSignal) => behavior(files, signal))
+  let behavior: LogoRemovalChipProps['run'] = async () => ({ kind: 'success' })
+  const run = vi.fn<LogoRemovalChipProps['run']>((files, signal, onProgress) => behavior(files, signal, onProgress))
   const createDrafts = vi.fn((files: readonly File[]) => files.map((file, index) => {
     const id = `picked-${String(index)}-${file.name}` as DraftAttachmentId
     originals.set(id, file)
@@ -242,11 +243,18 @@ describe('logo removal probe and upload', () => {
       files: [{ id: FIRST, file: text, relativePath: '甲/notes.txt' }], sessionId: SESSION, maxImages: 2, signal, post,
     })).toEqual({ ok: false, reason: 'empty' })
     post.mockResolvedValueOnce(accepted({ id: 'batch-9' }))
+    const onProgress = vi.fn<(progress: LogoSubmitProgress) => void>()
     const done = await runLogoRemoval({
       files: [material('folder-a/photo.png', FIRST), material('folder-b/photo.png', SECOND)],
-      sessionId: SESSION, maxImages: 2, signal, post,
+      sessionId: SESSION, maxImages: 2, signal, post, onProgress,
     })
     expect(done).toEqual({ ok: true })
+    expect(onProgress.mock.calls).toEqual([
+      [{ stage: 'uploading', completed: 0, total: 2 }],
+      [{ stage: 'uploading', completed: 1, total: 2 }],
+      [{ stage: 'uploading', completed: 2, total: 2 }],
+      [{ stage: 'preparing', completed: 2, total: 2 }],
+    ])
     const ops = post.mock.calls.map(([url]) => new URL(calledUrl(url), 'http://local').searchParams.get('op'))
     expect(ops).toEqual(['create', 'upload', 'upload', 'prepare', 'auto-submit'])
     const names = post.mock.calls.map(([url]) => new URL(calledUrl(url), 'http://local').searchParams.get('name'))
@@ -399,16 +407,22 @@ describe('logo removal chip', () => {
 
   it('shows a host failure and a busy send without falling through', async () => {
     const h = chipHarness({ focus: LOGO_REMOVAL_TOOL_ID })
-    let releaseRun: (outcome: { kind: 'success' }) => void = () => undefined
-    h.setRun(() => new Promise((resolve) => { releaseRun = resolve }))
+    const pending = Promise.withResolvers<Awaited<ReturnType<LogoRemovalChipProps['run']>>>()
+    h.setRun(() => pending.promise)
     const view = render(<LogoRemovalChip {...h.props} />)
     fireEvent.change(folderInput(), { target: { files: [imageFile('甲/photo.png')] } })
     const ids = h.createDrafts.mock.results[0]?.value as DraftAttachmentId[]
     h.setAttachmentIds(ids)
     view.rerender(<LogoRemovalChip {...h.props} />)
     const first = h.interceptor()(send({ attachmentIds: ids }))
-    await expect(h.interceptor()(send({ attachmentIds: ids }))).resolves.toEqual({ kind: 'error', text: '正在处理上一批，请稍候' })
-    releaseRun({ kind: 'success' })
+    try {
+      await expect(h.interceptor()(send({ attachmentIds: ids }))).resolves.toEqual({ kind: 'error', text: '正在处理上一批，请稍候' })
+    } finally {
+      await act(async () => {
+        pending.resolve({ kind: 'success' })
+        await first
+      })
+    }
     await expect(first).resolves.toEqual({ kind: 'success' })
     h.setFocusValue(LOGO_REMOVAL_TOOL_ID)
     view.rerender(<LogoRemovalChip {...h.props} />)
@@ -420,12 +434,76 @@ describe('logo removal chip', () => {
     await act(async () => { missing = await h.interceptor()(send({ attachmentIds: ids })) })
     expect(missing).toEqual({ kind: 'error', text: '去 logo 没有完成：' })
     expect(screen.getByRole('status').textContent).toBe('去 logo 没有完成：')
-    const controller = new AbortController()
-    h.setRun(() => {
-      controller.abort()
-      return Promise.resolve({ kind: 'success' })
+  })
+
+  it('shows upload and detection progress until the host accepts', async () => {
+    const h = chipHarness({ focus: LOGO_REMOVAL_TOOL_ID, attachmentIds: [FIRST, SECOND] })
+    h.remember(FIRST, imageFile('甲/a.png'))
+    h.remember(SECOND, imageFile('乙/b.png'))
+    const pending = Promise.withResolvers<Awaited<ReturnType<LogoRemovalChipProps['run']>>>()
+    let report: (progress: LogoSubmitProgress) => void = unused
+    h.setRun((_files, _signal, onProgress) => {
+      if (onProgress === undefined) throw new Error('expected progress callback')
+      report = onProgress
+      onProgress({ stage: 'uploading', completed: 0, total: 2 })
+      return pending.promise
     })
-    await expect(h.interceptor()(send({ attachmentIds: ids, signal: controller.signal }))).resolves.toEqual({ kind: 'error' })
+    render(<LogoRemovalChip {...h.props} />)
+    let submission: ReturnType<ComposerSubmitInterceptor> | undefined
+    act(() => { submission = h.interceptor()(send({ attachmentIds: [FIRST, SECOND] })) })
+    try {
+      expect(screen.getByRole('status').textContent).toBe('正在上传 0/2 张')
+      expect(screen.getByRole('progressbar').getAttribute('value')).toBe('0')
+      expect(screen.getByRole('progressbar').getAttribute('max')).toBe('2')
+      act(() => { report({ stage: 'uploading', completed: 1, total: 2 }) })
+      expect(screen.getByRole('status').textContent).toBe('正在上传 1/2 张')
+      expect(screen.getByRole('progressbar').getAttribute('value')).toBe('1')
+      act(() => { report({ stage: 'preparing', completed: 2, total: 2 }) })
+      expect(screen.getByRole('status').textContent).toBe('正在识别 logo')
+      expect(screen.getByRole('progressbar').hasAttribute('value')).toBe(false)
+      expect(h.releaseDrafts).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => {
+        pending.resolve({ kind: 'success' })
+        await submission
+      })
+    }
+    await expect(submission).resolves.toEqual({ kind: 'success' })
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(h.releaseDrafts).toHaveBeenCalledWith([FIRST, SECOND])
+  })
+
+  it.each(['rejected', 'accepted'] as const)('handles an aborted signal after the host %s the batch', async (outcome) => {
+    const h = chipHarness({ focus: LOGO_REMOVAL_TOOL_ID, attachmentIds: [FIRST] })
+    const file = imageFile('甲/a.png')
+    h.remember(FIRST, file)
+    const controller = new AbortController()
+    h.setRun((_files, signal, onProgress) => {
+      expect(signal).toBe(controller.signal)
+      onProgress?.({ stage: 'preparing', completed: 1, total: 1 })
+      controller.abort()
+      return Promise.resolve(outcome === 'accepted' ? { kind: 'success' } : { kind: 'error', text: '请求已取消，后端未接受' })
+    })
+    render(<LogoRemovalChip {...h.props} />)
+    await act(async () => {
+      const result = await h.interceptor()(send({ attachmentIds: [FIRST], signal: controller.signal }))
+      expect(result).toEqual(outcome === 'accepted' ? { kind: 'success' } : { kind: 'error', text: '请求已取消，后端未接受' })
+    })
+    expect(controller.signal.aborted).toBe(true)
+    expect(h.run).toHaveBeenCalledWith([{ id: FIRST, file, relativePath: '甲/a.png' }], controller.signal, expect.any(Function))
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    if (outcome === 'accepted') {
+      expect(h.removeAttachment).toHaveBeenCalledWith(FIRST)
+      expect(h.releaseDrafts).toHaveBeenCalledWith([FIRST])
+      expect(h.setFocus).toHaveBeenCalledWith(null)
+      expect(screen.queryByRole('status')).toBeNull()
+    } else {
+      expect(h.removeAttachment).not.toHaveBeenCalled()
+      expect(h.releaseDrafts).not.toHaveBeenCalled()
+      expect(h.setFocus).not.toHaveBeenCalled()
+      expect(screen.getByRole('status').textContent).toBe('请求已取消，后端未接受')
+    }
   })
 
   it('drops a refused draft, a read failure, and a folder that could not be walked', async () => {
@@ -541,92 +619,164 @@ describe('logo result card', () => {
     }
   }
 
-  it('lists repaired, unconfirmed, and unchanged images apart and links the fallback page', async () => {
-    const readStatus = vi.fn(async () => undefined)
-    render(<LogoResultCard node={node(snapshot())} readStatus={readStatus} t={t} />)
-    expect(screen.getByRole('heading', { name: '并非全部图片都已去除 logo' })).toBeTruthy()
-    expect(screen.queryByText('全部成功')).toBeNull()
-    expect(screen.queryByText('全部完成')).toBeNull()
-    expect(screen.queryByText(/image2/iu)).toBeNull()
-    expect(screen.getByText('含 logo，已自动处理 1 张')).toBeTruthy()
-    expect(screen.getByText('需要确认，未自动修复 1 张')).toBeTruthy()
-    expect(screen.getByText('无 logo，未修改 1 张')).toBeTruthy()
-    expect(screen.getByText('folder-a/photo.png')).toBeTruthy()
-    expect(screen.getByText('folder-b/photo.png')).toBeTruthy()
-    expect(screen.getByText('排队')).toBeTruthy()
-    expect(screen.getByText('待处理')).toBeTruthy()
-    expect(screen.getByText('已跳过')).toBeTruthy()
-    expect(screen.getByText('阶段 处理中')).toBeTruthy()
-    expect(screen.getByText('已完成 0/3，剩余约 1 分钟')).toBeTruthy()
-    expect(screen.getByText('按 2 张含框图片估算约 1 分钟（需要确认的图片不进入本路径的修复队列）')).toBeTruthy()
-    expect(screen.getByText('并发 1')).toBeTruthy()
-    expect(screen.getByText('输出目录 /store/batch-1')).toBeTruthy()
-    const zip = screen.getByRole('link', { name: '下载 ZIP' }).getAttribute('href') ?? ''
-    expect(zip).toContain(`${LOGO_REMOVAL_PATH}?op=zip`)
-    expect(zip).toContain('batch=batch-1')
-    expect(zip).toContain('ids=none')
-    expect(zip).not.toContain('confirm')
-    const page = screen.getByRole('link', { name: '在去 logo 页面调整框选' })
-    expect(page.getAttribute('href')).toBe(`${LOGO_REMOVAL_PATH}?batch=batch-1`)
-    expect(page.getAttribute('target')).toBe('_blank')
+  function expectCompactCard(): void {
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+    expect(screen.queryByText(/ZIP|框选|并发|估算|剩余|image2/iu)).toBeNull()
+    expect(screen.queryByText(/folder-a\/|folder-b\/|甲\/|gpu/u)).toBeNull()
+  }
+
+  it('shows only simple progress while running, without claiming saved output', async () => {
+    const running = snapshot({ completedCount: 1 })
+    const readStatus = vi.fn(async () => running)
+    const view = render(<LogoResultCard node={node(running)} readStatus={readStatus} t={t} />)
+    await act(async () => { await readStatus.mock.results[0]?.value })
+    expect(screen.getByRole('heading').textContent).toBe('正在去除 logo')
+    expect(screen.getByText('已处理 1/3 张')).toBeTruthy()
+    const progress = screen.getByRole('progressbar', { name: '批量去 logo' })
+    expect(progress.getAttribute('aria-valuenow')).toBe('1')
+    expect(progress.getAttribute('aria-valuemax')).toBe('3')
+    expect(screen.queryByText(/未完成|无法确认|已保存到/u)).toBeNull()
+    expect(view.container.textContent).toBe('正在去除 logo已处理 1/3 张')
+    expectCompactCard()
     expect(readStatus).toHaveBeenCalledWith('batch-1', expect.any(AbortSignal))
   })
 
-  it('does not call a pure has-logo batch unfinished, and keeps a failed image visible', async () => {
-    const repaired = snapshot({
-      phase: 'done', completedCount: 1, totalCount: 1, remainingMinutes: 0, processCount: 1,
-      items: [{ id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'done', ignored: false }],
-    })
-    const readStatus = vi.fn(async (): Promise<LogoRemovalPublication | undefined> => repaired)
-    const view = render(<LogoResultCard node={node(repaired)} readStatus={readStatus} t={t} />)
-    expect(await screen.findByRole('heading', { name: '已去除确认含 logo 的图片' })).toBeTruthy()
-    expect(screen.getByText('需要确认，未自动修复 0 张')).toBeTruthy()
-    expect(screen.getByText('无 logo，未修改 0 张')).toBeTruthy()
-    expect(screen.queryByText('已忽略非图片 0 个')).toBeNull()
-    const running = snapshot({
-      items: [{ id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'processing', ignored: false }],
-      totalCount: 1, processCount: 1,
-    })
-    readStatus.mockResolvedValue(running)
-    view.rerender(<LogoResultCard node={node(running)} readStatus={readStatus} t={t} />)
-    expect(await screen.findByRole('heading', { name: '正在去除 logo' })).toBeTruthy()
-    expect(screen.getByText('处理中')).toBeTruthy()
-    const failed = snapshot({
-      phase: 'done',
-      items: [
-        { id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'failed', ignored: false, error: 'gpu' },
-        { id: 'note', name: '甲/notes.txt', verdict: 'ignored', status: 'skipped', ignored: true },
-      ],
-    })
-    readStatus.mockResolvedValue(undefined)
-    view.rerender(<LogoResultCard node={node(failed)} readStatus={readStatus} t={t} />)
-    expect(await screen.findByRole('heading', { name: '并非全部图片都已去除 logo' })).toBeTruthy()
-    expect(screen.getByText('失败原因 gpu')).toBeTruthy()
-    expect(screen.getByText('已忽略非图片 1 个')).toBeTruthy()
-    expect(screen.getByText('失败')).toBeTruthy()
+  it.each(['repaired', 'no-logo', 'mixed'] as const)('treats a completed %s batch as success', async (kind) => {
+    const items: LogoRemovalPublication['items'] = [
+      ...kind === 'no-logo' ? [] : [{ id: 'has', name: '甲/photo.png', verdict: 'has-logo' as const, status: 'done' as const, ignored: false }],
+      ...kind === 'repaired' ? [] : [{ id: 'none', name: '甲/plain.png', verdict: 'no-logo' as const, status: 'skipped' as const, ignored: false }],
+    ]
+    const done = snapshot({ phase: 'done', completedCount: items.length, totalCount: items.length, remainingMinutes: 0, items })
+    const readStatus = vi.fn(async () => done)
+    render(<LogoResultCard node={node(done)} readStatus={readStatus} t={t} />)
+    await act(async () => { await readStatus.mock.results[0]?.value })
+    expect(screen.getByRole('heading').textContent).toBe('去 logo 完成')
+    expect(screen.getByText(`已处理 ${String(items.length)}/${String(items.length)} 张`)).toBeTruthy()
+    expect(screen.getByText('已保存到 /store/batch-1')).toBeTruthy()
+    expect(screen.queryByText(/未完成|无法确认/u)).toBeNull()
+    expectCompactCard()
   })
 
-  it('polls while the batch is running and keeps the last snapshot when a read fails', async () => {
+  it.each([false, true])('reports incomplete counts and shows a path only with saved images: %s', async (saved) => {
+    const done = snapshot({
+      phase: 'done', completedCount: saved ? 1 : 0, totalCount: saved ? 3 : 2,
+      items: [
+        { id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'failed', ignored: false, error: 'gpu' },
+        { id: 'confirm', name: '甲/uncertain.png', verdict: 'needs-confirm', status: 'pending', ignored: false },
+        { id: 'note', name: '甲/notes.txt', verdict: 'ignored', status: 'skipped', ignored: true },
+        ...saved ? [{ id: 'done', name: '甲/done.png', verdict: 'has-logo' as const, status: 'done' as const, ignored: false }] : [],
+      ],
+    })
+    const readStatus = vi.fn(async () => done)
+    render(<LogoResultCard node={node(done)} readStatus={readStatus} t={t} />)
+    await act(async () => { await readStatus.mock.results[0]?.value })
+    expect(screen.getByRole('heading').textContent).toBe('处理结束，有图片未完成')
+    expect(screen.queryByRole('heading', { name: '去 logo 完成' })).toBeNull()
+    expect(screen.getByText('2 张未完成，原图已保留')).toBeTruthy()
+    expect(screen.getByText('1 张无法确认 logo，未修改')).toBeTruthy()
+    expect(screen.queryByText('已保存到 /store/batch-1') !== null).toBe(saved)
+    expectCompactCard()
+  })
+
+  it('copies the export directory from the saved card', async () => {
+    const writeText = vi.fn(async () => {})
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    onTestFinished(() => {
+      if (original === undefined) Reflect.deleteProperty(navigator, 'clipboard')
+      else Object.defineProperty(navigator, 'clipboard', original)
+    })
+    const done = snapshot({
+      phase: 'done', completedCount: 1, totalCount: 1, remainingMinutes: 0,
+      items: [{ id: 'done', name: '甲/done.png', verdict: 'has-logo', status: 'done', ignored: false }],
+    })
+    const readStatus = vi.fn(async () => done)
+    render(<LogoResultCard node={node(done)} readStatus={readStatus} t={t} />)
+    await act(async () => { await readStatus.mock.results[0]?.value })
+    fireEvent.click(screen.getByText('复制路径'))
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(writeText).toHaveBeenCalledWith('/store/batch-1')
+    expect(screen.getByText('已复制')).toBeTruthy()
+  })
+
+  it.each(['rejected', 'undefined'] as const)('continues polling after one %s read and clears the reconnect notice on recovery', async (failure) => {
     vi.useFakeTimers()
     const initial = snapshot()
-    const later = snapshot({ completedCount: 1, items: [
-      { id: 'has', name: 'folder-a/photo.png', verdict: 'has-logo', status: 'done', ignored: false },
-      { id: 'confirm', name: 'folder-b/photo.png', verdict: 'needs-confirm', status: 'pending', ignored: false },
-      { id: 'none', name: 'folder-a/plain.png', verdict: 'no-logo', status: 'skipped', ignored: false },
-    ] })
-    const readStatus = vi.fn<() => Promise<LogoRemovalPublication | undefined>>()
+    const later = snapshot({ completedCount: 1 })
+    const done = snapshot({ phase: 'done', completedCount: 3 })
+    const readStatus = vi.fn<Parameters<typeof LogoResultCard>[0]['readStatus']>()
       .mockResolvedValueOnce(later)
-      .mockResolvedValueOnce(later)
+    if (failure === 'rejected') readStatus.mockRejectedValueOnce(new Error('offline'))
+    else readStatus.mockResolvedValueOnce(undefined)
+    readStatus.mockResolvedValueOnce(done)
     const view = render(<LogoResultCard node={node(initial)} readStatus={readStatus} t={t} />)
-    await act(async () => { await Promise.resolve() })
-    expect(screen.getByText('已完成 1/3，剩余约 1 分钟')).toBeTruthy()
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
-    expect(readStatus).toHaveBeenCalledTimes(2)
-    readStatus.mockRejectedValueOnce(new Error('closed'))
-    view.rerender(<LogoResultCard node={node({ ...later, id: 'batch-2' })} readStatus={readStatus} t={t} />)
-    await act(async () => { await Promise.resolve() })
-    expect(screen.getByText('已完成 1/3，剩余约 1 分钟')).toBeTruthy()
-    view.unmount()
+    try {
+      await act(async () => { await readStatus.mock.results[0]?.value })
+      expect(screen.getByText('已处理 1/3 张')).toBeTruthy()
+      expect(screen.queryByRole('status')).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      expect(readStatus).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('已处理 1/3 张')).toBeTruthy()
+      expect(screen.getByRole('status').textContent).toBe('进度暂时无法更新，正在重新连接')
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      expect(readStatus).toHaveBeenCalledTimes(3)
+      expect(screen.getByText('已处理 3/3 张')).toBeTruthy()
+      expect(screen.queryByRole('status')).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+      expect(readStatus).toHaveBeenCalledTimes(3)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels a scheduled poll on unmount', async () => {
+    vi.useFakeTimers()
+    const initial = snapshot()
+    const readStatus = vi.fn<Parameters<typeof LogoResultCard>[0]['readStatus']>(async () => initial)
+    const view = render(<LogoResultCard node={node(initial)} readStatus={readStatus} t={t} />)
+    try {
+      await act(async () => { await readStatus.mock.results[0]?.value })
+      const signal = readStatus.mock.calls[0]?.[1]
+      expect(signal?.aborted).toBe(false)
+      expect(vi.getTimerCount()).toBe(1)
+      view.unmount()
+      expect(signal?.aborted).toBe(true)
+      expect(vi.getTimerCount()).toBe(0)
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+      expect(readStatus).toHaveBeenCalledOnce()
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['resolve', 'reject'] as const)('ignores an in-flight read that %ss after unmount', async (settlement) => {
+    vi.useFakeTimers()
+    const pending = Promise.withResolvers<LogoRemovalPublication | undefined>()
+    const readStatus = vi.fn<Parameters<typeof LogoResultCard>[0]['readStatus']>(() => pending.promise)
+    const view = render(<LogoResultCard node={node(snapshot())} readStatus={readStatus} t={t} />)
+    try {
+      const signal = readStatus.mock.calls[0]?.[1]
+      expect(signal?.aborted).toBe(false)
+      view.unmount()
+      expect(signal?.aborted).toBe(true)
+      await act(async () => {
+        if (settlement === 'resolve') pending.resolve(snapshot({ completedCount: 2 }))
+        else pending.reject(new Error('closed'))
+        await pending.promise.catch(() => undefined)
+      })
+      expect(vi.getTimerCount()).toBe(0)
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+      expect(readStatus).toHaveBeenCalledOnce()
+      expect(view.container.textContent).toBe('')
+    } finally {
+      view.unmount()
+      pending.resolve(undefined)
+      await act(async () => { await pending.promise.catch(() => undefined) })
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -738,8 +888,165 @@ describe('logo removal registration', () => {
     expect(shown.registered).toEqual([])
   })
 
+  it('retains a new dated session through rename and submission, navigating only after acceptance', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 0, 5, 12).getTime())
+    const host = await openLogoHost(async () => new Response(null, { status: 200 }))
+    const face = registeredLogoFace(host)
+    const services = host.sessionServices
+    const renameStarted = Promise.withResolvers<undefined>()
+    const renamed = Promise.withResolvers<Awaited<ReturnType<typeof services.rename>>>()
+    const uploadStarted = Promise.withResolvers<undefined>()
+    const uploaded = Promise.withResolvers<Response>()
+    const submitStarted = Promise.withResolvers<undefined>()
+    const submitted = Promise.withResolvers<Response>()
+    services.rename.mockImplementation(() => {
+      renameStarted.resolve(undefined)
+      return renamed.promise
+    })
+    const retainedDuringRequests: number[] = []
+    const post = vi.fn<typeof fetch>((input) => {
+      retainedDuringRequests.push(services.referenceCount)
+      const op = new URL(calledUrl(input), 'http://local').searchParams.get('op')
+      if (op === 'upload') {
+        uploadStarted.resolve(undefined)
+        return uploaded.promise
+      }
+      if (op === 'auto-submit') {
+        submitStarted.resolve(undefined)
+        return submitted.promise
+      }
+      return Promise.resolve(accepted())
+    })
+    vi.stubGlobal('fetch', post)
+    const controller = new AbortController()
+    const retainedOnOpen: number[] = []
+    services.openSession.mockImplementation(() => {
+      retainedOnOpen.push(services.referenceCount)
+      controller.abort()
+    })
+    const onProgress = vi.fn<(progress: LogoSubmitProgress) => void>()
+    const run = face.run([material('甲/a.png')], controller.signal, onProgress)
+    try {
+      await renameStarted.promise
+      expect(services.create).toHaveBeenCalledExactlyOnceWith({})
+      expect(services.retain).toHaveBeenCalledExactlyOnceWith(LOGO_SESSION, { source: 'controllerOperation' })
+      expect(services.rename).toHaveBeenCalledExactlyOnceWith('去logo-0105')
+      expect(services.referenceCount).toBe(1)
+      expect(post).not.toHaveBeenCalled()
+      expect(services.openSession).not.toHaveBeenCalled()
+      renamed.resolve({ ok: true, value: { title: '去logo-0105', seq: SessionSeq(1) } })
+      await uploadStarted.promise
+      expect(services.referenceCount).toBe(1)
+      expect(services.releaseReference).not.toHaveBeenCalled()
+      expect(services.openSession).not.toHaveBeenCalled()
+      expect(onProgress.mock.calls).toEqual([[{ stage: 'uploading', completed: 0, total: 1 }]])
+      uploaded.resolve(accepted())
+      await submitStarted.promise
+      expect(services.referenceCount).toBe(1)
+      expect(services.openSession).not.toHaveBeenCalled()
+      expect(controller.signal.aborted).toBe(false)
+      const url = new URL(calledUrl(post.mock.calls.at(-1)?.[0]), 'http://local')
+      expect(url.searchParams.get('session')).toBe(LOGO_SESSION)
+      expect(url.searchParams.get('session')).not.toBe(SESSION)
+      expect(onProgress.mock.calls).toEqual([
+        [{ stage: 'uploading', completed: 0, total: 1 }],
+        [{ stage: 'uploading', completed: 1, total: 1 }],
+        [{ stage: 'preparing', completed: 1, total: 1 }],
+      ])
+      submitted.resolve(accepted())
+      await expect(run).resolves.toEqual({ kind: 'success' })
+      expect(services.openSession).toHaveBeenCalledExactlyOnceWith(LOGO_SESSION)
+      expect(controller.signal.aborted).toBe(true)
+      expect(retainedDuringRequests).toEqual([1, 1, 1, 1])
+      expect(retainedOnOpen).toEqual([1])
+      expect(services.referenceCount).toBe(0)
+      expect(services.releaseReference).toHaveBeenCalledExactlyOnceWith(LOGO_SESSION)
+    } finally {
+      renamed.resolve({ ok: true, value: { title: '去logo-0105', seq: SessionSeq(1) } })
+      uploaded.resolve(accepted())
+      submitted.resolve(accepted())
+      await run
+    }
+  })
+
+  it.each(['empty', 'too-many', 'pre-cancelled'] as const)('does not create a session for %s input', async (reason) => {
+    const host = await openLogoHost(async () => new Response(null, { status: 200, headers: { 'x-dsh-logo-max-images': '2' } }))
+    const face = registeredLogoFace(host)
+    const services = host.sessionServices
+    const post = vi.fn<typeof fetch>(async () => accepted())
+    vi.stubGlobal('fetch', post)
+    const controller = new AbortController()
+    if (reason === 'pre-cancelled') controller.abort(new Error('cancelled before send'))
+    const files = reason === 'empty' ? [] : reason === 'too-many'
+      ? [material('甲/a.png'), material('甲/b.png'), material('甲/c.png')] : [material('甲/a.png')]
+    const onProgress = vi.fn<(progress: LogoSubmitProgress) => void>()
+    await expect(face.run(files, controller.signal, onProgress)).resolves.toEqual({
+      kind: 'error',
+      text: reason === 'empty' ? '请选择包含 JPG 或 PNG 的文件夹' : reason === 'too-many'
+        ? '图片超过 2 张，请拆成多批再发送' : '去 logo 没有完成：cancelled before send',
+    })
+    expect(services.create).not.toHaveBeenCalled()
+    expect(services.retain).not.toHaveBeenCalled()
+    expect(services.rename).not.toHaveBeenCalled()
+    expect(services.openSession).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalled()
+    expect(onProgress).not.toHaveBeenCalled()
+  })
+
+  it('does not upload when renaming the new session rejects and releases its reference', async () => {
+    const host = await openLogoHost(async () => new Response(null, { status: 200 }))
+    const services = host.sessionServices
+    services.rename.mockRejectedValueOnce(new Error('rename unavailable'))
+    const post = vi.fn<typeof fetch>(async () => accepted())
+    vi.stubGlobal('fetch', post)
+    const onProgress = vi.fn<(progress: LogoSubmitProgress) => void>()
+    await expect(registeredLogoFace(host).run([material('甲/a.png')], new AbortController().signal, onProgress)).resolves.toEqual({
+      kind: 'error', text: '去 logo 没有完成：rename unavailable',
+    })
+    expect(services.create).toHaveBeenCalledExactlyOnceWith({})
+    expect(services.retain).toHaveBeenCalledExactlyOnceWith(LOGO_SESSION, { source: 'controllerOperation' })
+    expect(post).not.toHaveBeenCalled()
+    expect(onProgress).not.toHaveBeenCalled()
+    expect(services.openSession).not.toHaveBeenCalled()
+    expect(services.referenceCount).toBe(0)
+    expect(services.releaseReference).toHaveBeenCalledExactlyOnceWith(LOGO_SESSION)
+  })
+
+  it('does not upload when the rename request returns a remote error', async () => {
+    const host = await openLogoHost(async () => new Response(null, { status: 200 }))
+    host.sessionServices.rename.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'rename refused', {}) })
+    const post = vi.fn<typeof fetch>(async () => accepted())
+    vi.stubGlobal('fetch', post)
+    await expect(registeredLogoFace(host).run([material('甲/a.png')], new AbortController().signal)).resolves.toEqual({
+      kind: 'error', text: '去 logo 没有完成：rename refused',
+    })
+    expect(post).not.toHaveBeenCalled()
+    expect(host.sessionServices.openSession).not.toHaveBeenCalled()
+  })
+
+  it.each(['upload', 'auto-submit'] as const)('stays in the original conversation when the host refuses %s', async (refused) => {
+    const host = await openLogoHost(async () => new Response(null, { status: 200 }))
+    const services = host.sessionServices
+    const post = vi.fn<typeof fetch>(async (input) => {
+      const op = new URL(calledUrl(input), 'http://local').searchParams.get('op')
+      return op === refused ? jsonResponse({ ok: false, error: { message: 'not accepted' } }, 409) : accepted()
+    })
+    vi.stubGlobal('fetch', post)
+    const onProgress = vi.fn<(progress: LogoSubmitProgress) => void>()
+    await expect(registeredLogoFace(host).run([material('甲/a.png')], new AbortController().signal, onProgress)).resolves.toEqual({
+      kind: 'error', text: '去 logo 没有完成：not accepted',
+    })
+    const ops = post.mock.calls.map(([input]) => new URL(calledUrl(input), 'http://local').searchParams.get('op'))
+    expect(ops).toEqual(refused === 'upload' ? ['create', 'upload'] : ['create', 'upload', 'prepare', 'auto-submit'])
+    if (refused === 'upload') expect(onProgress.mock.calls).toEqual([[{ stage: 'uploading', completed: 0, total: 1 }]])
+    expect(services.openSession).not.toHaveBeenCalled()
+    expect(services.referenceCount).toBe(0)
+    expect(services.releaseReference).toHaveBeenCalledExactlyOnceWith(LOGO_SESSION)
+  })
+
   it('leaves the chip unregistered when the probe is cancelled', async () => {
     const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
     await ctx.plugin(SlotRegistry).await()
     provideLogo(ctx, [], () => [], vi.fn(), vi.fn())
     const pending = startLogoRemoval(ctx, t, (_input, init) => new Promise((_resolve, reject) => {
@@ -805,7 +1112,13 @@ interface LogoFace {
   readonly setFocus: (id: string | null) => void
   readonly materials: (ids: readonly DraftAttachmentId[]) => readonly LogoMaterial[]
   readonly createDrafts: (files: readonly File[]) => readonly DraftAttachmentId[]
-  readonly run: (files: readonly LogoMaterial[], signal: AbortSignal) => Promise<{ kind: 'success' | 'error'; text?: string }>
+  readonly run: LogoRemovalChipProps['run']
+}
+
+function registeredLogoFace(host: LogoHost): LogoFace {
+  const entry = host.inner.slots.entries('conversation.input.left').find(candidate => candidate.options.id === LOGO_REMOVAL_TOOL_ID)
+  if (entry === undefined) throw new Error('expected the logo chip')
+  return injected(entry)
 }
 
 function injected(entry: StoredEntry): LogoFace {
@@ -821,7 +1134,41 @@ interface LogoHost {
   readonly set: ReturnType<typeof vi.fn>
   readonly release: ReturnType<typeof vi.fn>
   readonly registered: string[]
+  readonly sessionServices: ReturnType<typeof logoSessionServices>
   attachments: ComposerAttachment[]
+}
+
+type LogoRenameReference = {
+  readonly binding: { readonly session: Pick<SessionReference['binding']['session'], 'rename'> }
+}
+
+function logoSessionServices() {
+  let referenceCount = 0
+  const create = vi.fn<ISessions['create']>(async () => LOGO_SESSION)
+  const rename = vi.fn<LogoRenameReference['binding']['session']['rename']>(async title => ({
+    ok: true, value: { title, seq: SessionSeq(1) },
+  }))
+  const retain = vi.fn<(target: SessionTarget, options: SessionRetainOptions) => void>()
+  const releaseReference = vi.fn()
+  const sessions = {
+    create,
+    async using<T>(
+      target: SessionTarget, options: SessionRetainOptions,
+      operation: (reference: LogoRenameReference) => T | Promise<T>,
+    ): Promise<T> {
+      retain(target, options)
+      referenceCount += 1
+      try {
+        return await operation({ binding: { session: { rename } } })
+      } finally {
+        referenceCount -= 1
+        releaseReference(target)
+      }
+    },
+  }
+  const openSession = vi.fn<Context['uiWorkspace']['openSession']>()
+  const uiWorkspace = { openSession } satisfies Pick<Context['uiWorkspace'], 'openSession'>
+  return { sessions, uiWorkspace, create, rename, retain, releaseReference, openSession, get referenceCount() { return referenceCount } }
 }
 
 function provideLogo(
@@ -830,7 +1177,10 @@ function provideLogo(
   attachments: () => ComposerAttachment[],
   set: ReturnType<typeof vi.fn>,
   release: ReturnType<typeof vi.fn>,
-): void {
+): ReturnType<typeof logoSessionServices> {
+  const sessionServices = logoSessionServices()
+  child.provide('sessions', sessionServices.sessions)
+  child.provide('uiWorkspace', sessionServices.uiWorkspace)
   child.provide('uiConversation', { events: { register: (definition: { kind: string }) => {
     registered.push(definition.kind)
     return () => {
@@ -853,16 +1203,18 @@ function provideLogo(
       'conversation.input.attachments.presentation': { kind: 'chain', scope: 'session' },
     },
   } as never, (() => null) as never)
+  return sessionServices
 }
 
 async function openLogoHost(fetchImpl: typeof fetch): Promise<LogoHost> {
   const ctx = new Context()
+  onTestFinished(async () => { await ctx.fiber.dispose() })
   await ctx.plugin(SlotRegistry).await()
   const registered: string[] = []
   const attachments: ComposerAttachment[] = []
   const set = vi.fn()
   const release = vi.fn()
-  provideLogo(ctx, registered, () => attachments, set, release)
+  const sessionServices = provideLogo(ctx, registered, () => attachments, set, release)
   await startLogoRemoval(ctx, t, fetchImpl)
-  return { ctx, inner: ctx, set, release, registered, attachments }
+  return { ctx, inner: ctx, set, release, registered, attachments, sessionServices }
 }

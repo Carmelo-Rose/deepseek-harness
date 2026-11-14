@@ -27,7 +27,7 @@ import { prefillProductRetry } from './retry.ts'
 const NS = 'productPipeline'
 
 /** Services required by the browser product-pipeline entry. */
-export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation']
+export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation', 'uiWorkspace']
 
 /**
  * Mount the experimental Remote and register the product-set composer chip.

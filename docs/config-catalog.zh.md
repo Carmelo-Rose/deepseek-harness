@@ -3678,6 +3678,12 @@ export interface Config {
    * not through attachment normalization.
    */
   logoStoreDir?: string
+  /**
+   * Absolute root that receives finished logo-removal results as
+   * `<logoOutputDir>/<batch id>/<relative upload name>`. Omitted keeps results
+   * only under `logoStoreDir`.
+   */
+  logoOutputDir?: string
   /** Logo repairs in flight in this process. Defaults to 1; ceiling 4. */
   logoRemovalConcurrency?: number
   /** Seconds used to estimate a batch before any image in it has finished. Defaults to 1. */

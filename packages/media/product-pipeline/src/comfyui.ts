@@ -468,9 +468,7 @@ export const LOGO_INPAINT_WORKFLOW_KIND = 'logo-inpaint'
  * InpaintStitch writes the crop back with blend 0 so unmasked pixels stay put.
  * The caller still copies only the original box onto the source raster.
  *
- * The installed LaMaInpaint node must accept `image`, `mask`, and `model`.
- * Confirm that against the server before the first production batch: Art
- * Venture's node of the same name uses `device_mode` and has no model input.
+ * Requires `LoadLaMaModel(model_name)` and `LaMaInpaint(image, mask, lama_model)`.
  * @returns the workflow template. `{{INPUT_IMAGE}}` and `{{MASK_IMAGE}}` are filled by {@link loadComfyWorkflow}.
  */
 export function logoInpaintWorkflowTemplate(): Record<string, unknown> {
@@ -503,8 +501,9 @@ export function logoInpaintWorkflowTemplate(): Record<string, unknown> {
     },
     '5': {
       class_type: 'LaMaInpaint',
-      inputs: { image: ['4', 1], mask: ['4', 2], model: 'big-lama.pt' },
+      inputs: { image: ['4', 1], mask: ['4', 2], lama_model: ['8', 0] },
     },
+    '8': { class_type: 'LoadLaMaModel', inputs: { model_name: 'big-lama.pt' } },
     '6': {
       class_type: 'InpaintStitch',
       inputs: { stitch: ['4', 0], inpainted_image: ['5', 0], rescale_algorithm: 'bicubic' },

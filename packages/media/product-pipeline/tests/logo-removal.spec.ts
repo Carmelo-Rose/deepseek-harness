@@ -1,7 +1,6 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { unzipSync } from 'fflate'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -95,10 +94,15 @@ function flatFill(crop: LogoCrop): Uint8Array {
   return out
 }
 
-function service(storeDir: string, inpaint?: LogoCropInpainter, secondsPerImage = 1): LogoRemovalService {
-  return new LogoRemovalService({
-    storeDir, concurrency: 1, secondsPerImage, maxImages: 500, maxFileBytes: 2 * 1024 * 1024,
-    ...(inpaint === undefined ? {} : { inpaint }),
+async function texturedLogo(): Promise<Buffer> {
+  return await rasterFile(120, 100, 'png', (rgba) => {
+    for (let index = 0; index < rgba.length; index += 4) {
+      const gray = (index * 17) % 200
+      rgba[index] = gray
+      rgba[index + 1] = gray
+      rgba[index + 2] = gray
+    }
+    fill(rgba, 120, 8, 8, 24, 20, [220, 20, 30])
   })
 }
 
@@ -209,19 +213,19 @@ describe('logo removal pixels', () => {
 })
 
 describe('logo removal page', () => {
-  it('pairs Chinese and English and keeps watermark removal reserved', () => {
+  it('pairs Chinese and English on a read-only progress page', () => {
     expect(Object.keys(logoPageCopy.zh).sort()).toEqual(Object.keys(logoPageCopy.en).sort())
-    expect(logoPageCopy.zh.watermarkState).toBe('预留，待定')
-    expect(logoPageCopy.en.watermarkState).toBe('Reserved, not decided')
     const html = logoRemovalPageHtml(LOGO_REMOVAL_PATH)
-    expect(html).toContain('预留，待定')
-    expect(html).toContain('Reserved, not decided')
-    expect(html).toContain('送去 Image2')
-    expect(html).toContain('Send to Image2')
+    expect(html).toContain('<progress')
+    expect(html).toContain(logoPageCopy.zh.empty)
+    expect(html).toContain(logoPageCopy.en.empty)
     expect(html).toContain(LOGO_REMOVAL_PATH)
     expect(html).toContain("URLSearchParams(location.search).get('batch')")
-    expect(html).toContain("call('op=submit&batch='")
-    expect(html).not.toContain('auto-submit')
+    expect(html).toContain('?op=status&batch=')
+    for (const removed of ['op=submit', 'op=upload', 'op=zip', 'op=box', 'op=image2', 'type="file"']) {
+      expect(html).not.toContain(removed)
+    }
+    expect(logoRemovalPageHtml('</script>')).not.toContain('const PATH = "</script>"')
   })
 
   it('matches the packaged LaMa workflow', () => {
@@ -237,17 +241,33 @@ describe('logo removal page', () => {
 describe('logo removal batch', () => {
   let directory: string | undefined
   const running: LogoRemovalService[] = []
+  const directories: string[] = []
+  const releases: Array<() => void> = []
 
   afterEach(async () => {
-    await Promise.all(running.splice(0).map(item => item.close()))
-    if (directory !== undefined) await rm(directory, { recursive: true, force: true })
-    directory = undefined
-    vi.unstubAllGlobals()
+    for (const release of releases.splice(0)) release()
+    try {
+      const closed = await Promise.allSettled(running.splice(0).map(item => item.close()))
+      const failed = closed.find(result => result.status === 'rejected')
+      if (failed?.status === 'rejected') throw failed.reason
+    } finally {
+      await Promise.all(directories.splice(0).map(root => rm(root, { recursive: true, force: true })))
+      directory = undefined
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    }
   })
 
-  async function open(inpaint?: LogoCropInpainter, secondsPerImage = 1): Promise<LogoRemovalService> {
+  async function open(
+    inpaint?: LogoCropInpainter, secondsPerImage = 1, options: { concurrency?: number; export?: boolean } = {},
+  ): Promise<LogoRemovalService> {
     directory = await mkdtemp(join(tmpdir(), 'dsh-logo-removal-'))
-    const batch = service(directory, inpaint, secondsPerImage)
+    directories.push(directory)
+    const batch = new LogoRemovalService({
+      storeDir: directory, concurrency: options.concurrency ?? 1, secondsPerImage, maxImages: 500, maxFileBytes: 2 * 1024 * 1024,
+      ...(inpaint === undefined ? {} : { inpaint }),
+      ...(options.export === true ? { outputDir: join(directory, 'exports') } : {}),
+    })
     running.push(batch)
     return batch
   }
@@ -347,15 +367,9 @@ describe('logo removal batch', () => {
     expect(after.rgba[center]).toBeGreaterThan(245)
   })
 
-  it('flags a mismatched box, retries one failure, and zips the selected result', async () => {
-    let fail = true
-    const batch = await open(async (crop) => {
-      if (fail) {
-        fail = false
-        throw new Error('forced failure')
-      }
-      return flatFill(crop)
-    }, 60)
+  it('leaves a mismatched logo untouched and hands only a finished image to Image2', async () => {
+    const inpaint = vi.fn(async (crop: LogoCrop) => flatFill(crop))
+    const batch = await open(inpaint, 60)
     const created = await post(batch, 'op=create')
     const id = String(created.json.value?.id)
     const first = await rasterFile(200, 160, 'png', (rgba) => { fill(rgba, 200, 20, 16, 36, 28, [210, 15, 20]) })
@@ -378,7 +392,7 @@ describe('logo removal batch', () => {
     const items = prepared.json.value?.items as Array<{ id: string; name: string; verdict: string }>
     expect(items.map(item => item.verdict)).toContain('needs-confirm')
     expect(items[0]?.verdict).toBe('needs-confirm')
-    expect(prepared.json.value?.estimateMinutes).toBe(2)
+    expect(prepared.json.value?.estimateMinutes).toBe(1)
     await post(batch, `op=submit&batch=${id}`)
     await waitUntil(batch, id)
     const midway = await (await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as {
@@ -386,26 +400,33 @@ describe('logo removal batch', () => {
     }
     const failed = midway.value.items.find(item => item.status === 'failed')
     expect(failed).toBeDefined()
-    await post(batch, `op=retry&batch=${id}&item=${failed!.id}`)
-    await waitUntil(batch, id)
+    expect(failed?.error).toBe('Logo location is uncertain; image was not changed')
+    const retry = await post(batch, `op=retry&batch=${id}&item=${failed!.id}`)
+    expect(retry.status).toBe(400)
+    expect(retry.json.error?.code).toBe('needs-confirm')
     const finished = await (await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as {
-      value: { phase: string; remainingMinutes: number; items: Array<{ id: string; name: string; status: string }> }
+      value: {
+        phase: string
+        completedCount: number
+        totalCount: number
+        remainingMinutes: number
+        items: Array<{ id: string; name: string; status: string }>
+      }
     }
     expect(finished.value.phase).toBe('done')
     expect(finished.value.remainingMinutes).toBe(0)
-    expect(finished.value.items.every(item => item.status === 'done')).toBe(true)
-    const kept = finished.value.items[0]!.id
-    const zip = await batch.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${kept}`))
-    expect(zip.status).toBe(200)
-    expect(zip.headers.get('content-type')).toContain('application/zip')
-    const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()))
-    expect(Object.keys(entries)).toHaveLength(1)
-    const handed = await post(batch, `op=image2&batch=${id}`, JSON.stringify({ ids: [kept] }), { 'content-type': 'application/json' })
+    expect(finished.value.completedCount).toBe(finished.value.totalCount)
+    expect(inpaint).not.toHaveBeenCalled()
+    expect(Buffer.from(await fileBytes(batch, id, failed!.id, 'original'))).toEqual(second)
+    const kept = finished.value.items.find(item => item.status === 'done')!.id
+    expect((await batch.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${kept}`))).status).toBe(400)
+    const handed = await post(batch, `op=image2&batch=${id}`, JSON.stringify({ ids: [kept, failed!.id] }), { 'content-type': 'application/json' })
     expect(handed.json.value).toEqual({ count: 1 })
   })
 
   it('refuses a sixth image when the ceiling is two, and ignores a damaged store folder', async () => {
     directory = await mkdtemp(join(tmpdir(), 'dsh-logo-limit-'))
+    directories.push(directory)
     await writeFile(join(directory, 'not-a-batch'), 'x')
     const bad = join(directory, 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
     await mkdir(bad)
@@ -460,6 +481,7 @@ describe('logo removal batch', () => {
 
   it('downloads a same-size LaMa crop and rejects a resized one', async () => {
     const workflows = await mkdtemp(join(tmpdir(), 'dsh-logo-workflow-'))
+    directories.push(workflows)
     await writeFile(join(workflows, 'logo-inpaint.json'), JSON.stringify(logoInpaintWorkflowTemplate()))
     const png = await rasterFile(8, 8, 'png', () => {})
     const other = await rasterFile(4, 4, 'png', () => {})
@@ -492,31 +514,33 @@ describe('logo removal batch', () => {
     await rm(workflows, { recursive: true, force: true })
   })
 
-  it('covers overrides, skips, retries, and a batch restored after a stop', async () => {
+  it('waits for aborted workers before closing and restores queued images without manual-box operations', async () => {
     directory = await mkdtemp(join(tmpdir(), 'dsh-logo-edges-'))
-    const pending: Array<() => void> = []
+    directories.push(directory)
+    const started = Promise.withResolvers<undefined>()
+    const aborted = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    releases.push(() => { release.resolve(undefined) })
     const slow = new LogoRemovalService({
-      storeDir: directory, concurrency: 8, secondsPerImage: 1, maxImages: 10, maxFileBytes: 100_000,
-      inpaint: crop => new Promise((resolve) => { pending.push(() => { resolve(flatFill(crop)) }) }),
+      storeDir: directory, concurrency: 4, secondsPerImage: 1, maxImages: 10, maxFileBytes: 100_000,
+      inpaint: async (crop, signal) => {
+        signal.addEventListener('abort', () => { aborted.resolve(undefined) }, { once: true })
+        started.resolve(undefined)
+        await release.promise
+        return flatFill(crop)
+      },
     })
     running.push(slow)
     const created = await post(slow, 'op=create')
     const id = String(created.json.value?.id)
-    const logo = await rasterFile(120, 100, 'png', (rgba) => {
-      for (let index = 0; index < rgba.length; index += 4) {
-        rgba[index] = (index * 13) % 255
-        rgba[index + 1] = (index * 5) % 255
-        rgba[index + 2] = (index * 9) % 200
-      }
-      fill(rgba, 120, 8, 8, 24, 20, [220, 20, 30])
-    })
+    const logo = await texturedLogo()
     const plain = await rasterFile(40, 40, 'png', () => {})
     const broken = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x11])
     await post(slow, `op=upload&batch=${id}&name=${encodeURIComponent('nested/a.png')}`, new Uint8Array(logo))
     await post(slow, `op=upload&batch=${id}&name=a.png`, new Uint8Array(logo))
     await post(slow, `op=upload&batch=${id}&name=plain.png`, new Uint8Array(plain))
     await post(slow, `op=upload&batch=${id}&name=photo`, new Uint8Array(logo))
-    await post(slow, `op=upload&batch=${id}&name=photo`, new Uint8Array(logo))
+    expect((await post(slow, `op=upload&batch=${id}&name=photo`, new Uint8Array(logo))).status).toBe(409)
     await post(slow, `op=upload&batch=${id}&name=broken.jpg`, broken)
     const unnamed = await post(slow, `op=upload&batch=${id}`)
     expect(unnamed.status).toBe(400)
@@ -530,15 +554,10 @@ describe('logo removal batch', () => {
     const first = items.find(item => item.name === 'a.png' && item.verdict !== 'ignored')
     const skipped = items.find(item => item.name === 'plain.png')
     expect(first).toBeDefined()
-    const updated = await post(slow, `op=update&batch=${id}&item=${skipped!.id}`, JSON.stringify({ verdict: 'no-logo' }), { 'content-type': 'application/json' })
-    expect(updated.status).toBe(200)
     const boxed = await post(slow, `op=update&batch=${id}&item=${first!.id}`, JSON.stringify({ verdict: 'has-logo', box: { x: 0.05, y: 0.05, width: 0.3, height: 0.3 } }), { 'content-type': 'application/json' })
-    expect(boxed.status).toBe(200)
-    expect((await post(slow, `op=update&batch=${id}&item=${first!.id}`, JSON.stringify({ verdict: 'has-logo', box: null }), { 'content-type': 'application/json' })).status).toBe(200)
-    expect((await post(slow, `op=update&batch=${id}&item=${skipped!.id}`, JSON.stringify({ verdict: 'has-logo' }), { 'content-type': 'application/json' })).status).toBe(400)
-    expect((await slow.fetch(new Request(`${PATH}?op=update&batch=${id}&item=${first!.id}`, { method: 'POST' }))).status).toBe(400)
+    expect(boxed.status).toBe(400)
+    expect(boxed.json.error?.code).toBe('invalid-request')
     const ignored = items.find(item => item.name === 'broken.jpg')
-    expect((await post(slow, `op=update&batch=${id}&item=${ignored!.id}`, JSON.stringify({ verdict: 'no-logo' }), { 'content-type': 'application/json' })).status).toBe(400)
     const preview = await slow.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${first!.id}&kind=preview`))
     expect(preview.headers.get('content-type')).toContain('image/jpeg')
     expect((await slow.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${first!.id}&kind=result`))).status).toBe(404)
@@ -551,18 +570,22 @@ describe('logo removal batch', () => {
     expect((await post(slow, `op=image2&batch=${id}`, JSON.stringify({ ids: [first!.id] }), { 'content-type': 'application/json' })).status).toBe(400)
     expect((await post(slow, `op=image2&batch=${id}`, JSON.stringify({ ids: [] }), { 'content-type': 'application/json' })).status).toBe(400)
     await post(slow, `op=submit&batch=${id}`)
-    for (let attempt = 0; attempt < 50 && pending.length === 0; attempt += 1) {
-      await new Promise((resolve) => { setTimeout(resolve, 10) })
-    }
-    expect(pending.length).toBeGreaterThan(0)
+    await started.promise
     const processing = items.filter(item => item.name === 'photo')[0]
     expect((await post(slow, `op=retry&batch=${id}&item=${processing!.id}`)).status).toBe(200)
     expect((await post(slow, `op=upload&batch=${id}&name=late.png`, new Uint8Array(logo))).status).toBe(409)
     expect((await post(slow, `op=prepare&batch=${id}`)).status).toBe(200)
-    await slow.close()
-    for (const finish of pending) finish()
-    await new Promise((resolve) => { setTimeout(resolve, 30) })
+    let closed = false
+    const closing = slow.close().then(() => { closed = true })
+    await aborted.promise
+    expect(closed).toBe(false)
+    release.resolve(undefined)
+    await closing
+    const stopped = JSON.parse(await readFile(join(directory, id, 'batch.json'), 'utf8')) as { items: StatusItem[] }
+    expect(stopped.items.some(item => item.status === 'processing')).toBe(false)
+    expect(stopped.items.some(item => item.status === 'queued')).toBe(true)
     expect((await slow.fetch(new Request(`${PATH}?op=status&batch=${id}`))).status).toBe(409)
+    running.splice(running.indexOf(slow), 1)
     const heldBatch = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
     const heldItem = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
     await mkdir(join(directory, heldBatch, 'original'), { recursive: true })
@@ -586,16 +609,11 @@ describe('logo removal batch', () => {
     }
     expect(done.value.phase).toBe('done')
     await waitUntil(resumed, heldBatch)
-    const ready = done.value.items.filter(item => item.status === 'done' || item.status === 'skipped').map(item => item.id)
-    const zip = await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${ready.join(',')}`))
-    const names = Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer())))
-    expect(names).toContain('nested/a.png')
-    expect(names).toContain('a.png')
-    expect(names).toContain('photo-2')
-    expect((await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}`))).status).toBe(404)
+    expect(done.value.items.filter(item => item.status === 'done').map(item => item.name)).toEqual(expect.arrayContaining(['nested/a.png', 'a.png', 'photo']))
+    expect((await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}`))).status).toBe(400)
     expect((await post(resumed, `op=submit&batch=${id}`)).status).toBe(200)
     expect((await post(resumed, `op=retry&batch=${id}&item=${skipped!.id}`)).status).toBe(400)
-    expect((await post(resumed, `op=update&batch=${id}&item=${first!.id}`, JSON.stringify({ verdict: 'no-logo' }), { 'content-type': 'application/json' })).status).toBe(409)
+    expect((await post(resumed, `op=update&batch=${id}&item=${first!.id}`, JSON.stringify({ verdict: 'no-logo' }), { 'content-type': 'application/json' })).status).toBe(400)
     await rm(join(directory, id, 'original', first!.id))
     expect((await resumed.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${first!.id}&kind=preview`))).status).toBe(500)
   })
@@ -604,14 +622,7 @@ describe('logo removal batch', () => {
     const red = await open(async crop => crop.rgba)
     const created = await post(red, 'op=create')
     const id = String(created.json.value?.id)
-    const logo = await rasterFile(120, 100, 'png', (rgba) => {
-      for (let index = 0; index < rgba.length; index += 4) {
-        rgba[index] = (index * 13) % 255
-        rgba[index + 1] = (index * 5) % 255
-        rgba[index + 2] = (index * 9) % 200
-      }
-      fill(rgba, 120, 8, 8, 24, 20, [220, 20, 30])
-    })
+    const logo = await texturedLogo()
     await post(red, `op=upload&batch=${id}&name=red.png`, new Uint8Array(logo))
     await post(red, `op=prepare&batch=${id}`)
     await post(red, `op=submit&batch=${id}`)
@@ -620,8 +631,6 @@ describe('logo removal batch', () => {
       value: { items: Array<{ status: string; error?: string }> }
     }
     expect(failed.value.items[0]?.error).toContain('logo red remains')
-    const failedId = (await (await red.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as { value: { items: Array<{ id: string }> } }).value.items[0]?.id
-    expect((await red.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${failedId}`))).status).toBe(404)
     const odd = await open(async () => { throw new Error('disk full') })
     const oddId = String((await post(odd, 'op=create')).json.value?.id)
     await post(odd, `op=upload&batch=${oddId}&name=odd.png`, new Uint8Array(logo))
@@ -653,8 +662,47 @@ describe('logo removal batch', () => {
     await waitUntil(clean, cleanId)
   })
 
-  it('keeps the same filename in two folders distinct', async () => {
-    const batch = await open(async () => { throw new Error('plain images are not repaired') })
+  it('stops the queue and reports untrusted state when a batch cannot be saved', async () => {
+    const batch = await open()
+    const id = String((await post(batch, 'op=create')).json.value?.id)
+    await rm(join(directory!, id), { recursive: true, force: true })
+    await writeFile(join(directory!, id), 'not a directory')
+    const prepared = await post(batch, `op=prepare&batch=${id}`)
+    expect(prepared.status).toBe(500)
+    expect(prepared.json.error?.code).toBe('storage-failed')
+    const status = await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))
+    expect(status.status).toBe(500)
+    expect(((await status.json()) as { error?: { code?: string } }).error?.code).toBe('storage-failed')
+    await expect(batch.close()).rejects.toThrow('state could not be saved')
+    running.splice(running.indexOf(batch), 1)
+  })
+
+  it('restores a submitted batch with uncertain images failed instead of pending', async () => {
+    const store = await mkdtemp(join(tmpdir(), 'dsh-logo-restore-'))
+    directories.push(store)
+    const batchId = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'
+    const itemId = 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+    await mkdir(join(store, batchId), { recursive: true })
+    await writeFile(join(store, batchId, 'batch.json'), JSON.stringify({
+      id: batchId, phase: 'running', image2Ids: [],
+      items: [{
+        id: itemId, name: 'uncertain.png', index: 0, ignored: false, uncertain: true, manual: false,
+        verdict: 'needs-confirm', box: null, width: 40, height: 40, format: 'png', status: 'pending',
+      }],
+    }))
+    const restored = new LogoRemovalService({
+      storeDir: store, concurrency: 1, secondsPerImage: 1, maxImages: 10, maxFileBytes: 1024,
+    })
+    running.push(restored)
+    const status = await statusOf(restored, batchId)
+    expect(status.phase).toBe('done')
+    expect(status.items[0]).toMatchObject({
+      status: 'failed', error: 'Logo location is uncertain; image was not changed',
+    })
+  })
+
+  it('exports relative upload paths flat under the export root', async () => {
+    const batch = await open(async () => { throw new Error('plain images are not repaired') }, 1, { export: true })
     const head = await batch.fetch(new Request(PATH, { method: 'HEAD' }))
     expect(head.status).toBe(200)
     expect(head.headers.get('x-dsh-logo-max-images')).toBe('500')
@@ -664,26 +712,106 @@ describe('logo removal batch', () => {
     await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder-a/photo.png')}`, new Uint8Array(plain))
     await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder-b/photo.png')}`, new Uint8Array(plain))
     await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder\\nested\\photo.png')}`, new Uint8Array(plain))
-    expect((await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('C:/photo.png')}`, new Uint8Array(plain))).status).toBe(400)
+    for (const invalid of ['C:/photo.png', '/photo.png', '\\\\server\\photo.png']) {
+      expect((await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent(invalid)}`, new Uint8Array(plain))).status).toBe(400)
+    }
     expect((await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent('folder/../photo.png')}`, new Uint8Array(plain))).status).toBe(400)
     expect((await post(batch, `op=upload&batch=${id}&name=${encodeURIComponent(`${'a'.repeat(201)}.png`)}`, new Uint8Array(plain))).status).toBe(400)
     const prepared = await post(batch, `op=prepare&batch=${id}`)
     const names = (prepared.json.value?.items as Array<{ name: string }>).map(item => item.name)
     expect(names).toEqual(['folder-a/photo.png', 'folder-b/photo.png', 'folder/nested/photo.png'])
-    expect(String(prepared.json.value?.outputDir)).toContain(id)
+    expect(String(prepared.json.value?.outputDir)).toBe(join(directory!, 'exports'))
     await post(batch, `op=submit&batch=${id}`)
     await waitUntil(batch, id)
-    const status = await (await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as {
-      value: { items: Array<{ id: string; status: string }> }
-    }
-    const ready = status.value.items.map(item => item.id)
-    const zip = await batch.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${ready.join(',')}`))
-    expect(Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer()))).sort()).toEqual([
-      'folder-a/photo.png', 'folder-b/photo.png', 'folder/nested/photo.png',
-    ])
+    const status = await statusOf(batch, id)
+    expect(status.outputDir).toBe(join(directory!, 'exports'))
+    expect(status.completedCount).toBe(3)
+    for (const name of names) expect(await readFile(join(status.outputDir, name))).toEqual(plain)
+
+    const other = String((await post(batch, 'op=create')).json.value?.id)
+    const different = await rasterFile(32, 32, 'png', (rgba) => { fill(rgba, 32, 0, 0, 32, 32, [100, 100, 100]) })
+    await post(batch, `op=upload&batch=${other}&name=${encodeURIComponent(names[0]!)}`, new Uint8Array(different))
+    await post(batch, `op=auto-submit&batch=${other}`)
+    await waitUntil(batch, other)
+    expect(await readFile(join(directory!, 'exports', names[0]!))).toEqual(different)
   })
 
-  it('auto-submits only confident has-logo images and leaves needs-confirm pending', async () => {
+  it('serializes concurrent uploads and enforces the image ceiling once', async () => {
+    const batch = await open(undefined, 1, { concurrency: 4 })
+    const id = String((await post(batch, 'op=create')).json.value?.id)
+    const plain = await rasterFile(32, 32, 'png', () => {})
+    const names = ['a.png', 'b.png', 'a.png']
+    const uploads = await Promise.all(names.map(name =>
+      post(batch, `op=upload&batch=${id}&name=${name}`, new Uint8Array(plain))))
+    expect(uploads.map(upload => upload.status)).toEqual([200, 200, 409])
+    const status = await statusOf(batch, id)
+    expect(status.totalCount).toBe(2)
+    expect(new Set(status.items.map(item => item.index)).size).toBe(2)
+  })
+
+  it('bounds concurrent repairs across batches', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    releases.push(() => { release.resolve(undefined) })
+    let active = 0
+    let peak = 0
+    let calls = 0
+    const batch = await open(async (crop) => {
+      calls += 1
+      active += 1
+      peak = Math.max(peak, active)
+      if (calls === 2) entered.resolve(undefined)
+      await release.promise
+      active -= 1
+      return flatFill(crop)
+    }, 1, { concurrency: 2, export: true })
+    const logo = await texturedLogo()
+    const ids: string[] = []
+    for (const name of ['first', 'second']) {
+      const id = String((await post(batch, 'op=create')).json.value?.id)
+      ids.push(id)
+      await post(batch, `op=upload&batch=${id}&name=${name}.png`, new Uint8Array(logo))
+      await post(batch, `op=auto-submit&batch=${id}`)
+    }
+    try {
+      await entered.promise
+      expect(peak).toBe(2)
+      expect((await statusOf(batch, ids[0]!)).completedCount).toBe(0)
+    } finally { release.resolve(undefined) }
+    for (const id of ids) await waitUntil(batch, id)
+    expect(peak).toBe(2)
+    expect(calls).toBe(2)
+  })
+
+  it('retries a failed export without inpainting again', async () => {
+    let calls = 0
+    const batch = await open(async (crop) => {
+      calls += 1
+      return flatFill(crop)
+    }, 1, { export: true })
+    const id = String((await post(batch, 'op=create')).json.value?.id)
+    const exportDir = join(directory!, 'exports')
+    const blocked = join(exportDir, 'photo.png')
+    await mkdir(blocked, { recursive: true })
+    const logo = await texturedLogo()
+    await post(batch, `op=upload&batch=${id}&name=photo.png`, new Uint8Array(logo))
+    await post(batch, `op=auto-submit&batch=${id}`)
+    await waitUntil(batch, id)
+    const failed = (await statusOf(batch, id)).items[0]!
+    expect(failed.status).toBe('failed')
+    expect(failed.error).toContain('Could not export')
+    expect(calls).toBe(1)
+    await rm(blocked, { recursive: true })
+    const retry = await post(batch, `op=retry&batch=${id}&item=${failed.id}`)
+    expect(retry.status).toBe(200)
+    await waitUntil(batch, id)
+    const done = (await statusOf(batch, id)).items[0]!
+    expect(done.status).toBe('done')
+    expect(calls).toBe(1)
+    expect((await readFile(join(exportDir, 'photo.png'))).byteLength).toBeGreaterThan(0)
+  })
+
+  it('completes uncertain images as failures through both submission operations', async () => {
     let calls = 0
     const batch = await open(async (crop) => {
       calls += 1
@@ -722,7 +850,7 @@ describe('logo removal batch', () => {
     const byName = (name: string) => finished.value.items.find(item => item.name === name)
     expect(finished.value.phase).toBe('done')
     expect(byName('a.png')?.status).toBe('done')
-    expect(byName('b.png')?.status).toBe('pending')
+    expect(byName('b.png')?.status).toBe('failed')
     expect(byName('plain.png')?.status).toBe('skipped')
     expect(calls).toBe(0)
     const confirmId = byName('b.png')?.id ?? ''
@@ -735,7 +863,7 @@ describe('logo removal batch', () => {
     const again = await (await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as {
       value: { items: Array<{ name: string; status: string }> }
     }
-    expect(again.value.items.find(item => item.name === 'b.png')?.status).toBe('pending')
+    expect(again.value.items.find(item => item.name === 'b.png')?.status).toBe('failed')
 
     const manual = await open(async crop => flatFill(crop))
     const manualId = String((await post(manual, 'op=create')).json.value?.id)
@@ -936,7 +1064,15 @@ describe('logo removal route', () => {
     expect(appended).toHaveLength(1)
     expect(appended[0]?.type).toBe('productPipeline/logo-removal')
     expect(appended[0]?.data.outputDir).toBe(join(directory, id))
-    expect(appended[0]?.data.items?.[0]).toMatchObject({ name: 'folder-a/photo.png', verdict: 'no-logo', status: 'skipped' })
+    expect(appended[0]?.data.items?.[0]).toMatchObject({ name: 'folder-a/photo.png', verdict: 'no-logo' })
+    let copied: { status: string } | undefined
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const res = await fetchRoute(new Request(`${PATH}?op=status&batch=${id}`))
+      const body = await res.json() as { value: { phase: string; items: Array<{ status: string }> } }
+      if (body.value.phase === 'done') { copied = body.value.items[0]; break }
+      await new Promise((resolve) => { setTimeout(resolve, 20) })
+    }
+    expect(copied?.status).toBe('skipped')
     const missing = await fetchRoute(new Request(`${PATH}?op=auto-submit&batch=${id}&session=other`, { method: 'POST' }))
     expect(missing.status).toBe(200)
     expect(appended).toHaveLength(1)
@@ -951,6 +1087,26 @@ async function waitUntil(batch: LogoRemovalService, id: string): Promise<void> {
     await new Promise((resolve) => { setTimeout(resolve, 20) })
   }
   throw new Error('logo batch did not finish')
+}
+
+async function statusOf(batch: LogoRemovalService, id: string): Promise<{
+  phase: string
+  outputDir: string
+  completedCount: number
+  totalCount: number
+  items: Array<{ id: string; name: string; index: number; status: string; error?: string }>
+}> {
+  const response = await batch.fetch(new Request(`${PATH}?op=status&batch=${id}`))
+  const body = await response.json() as {
+    value: {
+      phase: string
+      outputDir: string
+      completedCount: number
+      totalCount: number
+      items: Array<{ id: string; name: string; index: number; status: string; error?: string }>
+    }
+  }
+  return body.value
 }
 
 async function fileBytes(batch: LogoRemovalService, id: string, item: string, kind: string): Promise<Uint8Array> {

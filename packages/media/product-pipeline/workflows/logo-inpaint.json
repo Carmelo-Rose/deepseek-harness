@@ -46,7 +46,13 @@
     "inputs": {
       "image": ["4", 1],
       "mask": ["4", 2],
-      "model": "big-lama.pt"
+      "lama_model": ["8", 0]
+    }
+  },
+  "8": {
+    "class_type": "LoadLaMaModel",
+    "inputs": {
+      "model_name": "big-lama.pt"
     }
   },
   "6": {

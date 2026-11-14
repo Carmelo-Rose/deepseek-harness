@@ -407,7 +407,7 @@ export interface LogoRemovalPublicationItem {
 export interface LogoRemovalPublication {
   readonly id: string
   readonly phase: 'draft' | 'running' | 'done'
-  /** Host directory `logoStoreDir/<batchId>` or `<detailRoot>/.dsh-logo-removal/<batchId>`. */
+  /** Batch export directory under `logoOutputDir`, or the batch store when export is not configured. */
   readonly outputDir: string
   readonly processCount: number
   readonly estimateMinutes: number

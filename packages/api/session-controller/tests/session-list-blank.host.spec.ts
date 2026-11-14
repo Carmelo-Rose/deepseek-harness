@@ -272,6 +272,27 @@ describe('summary blank = no conversation or accepted standalone activity', () =
       vi.useRealTimers()
     }
   })
+
+  it('a logo-removal publication clears blank so the dated title lists and the session is not reused', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(1_000))
+      const { ctx, remote, attach } = await harness()
+      const session = ctx.sessions.create()
+      await attach(session)
+      vi.setSystemTime(new Date(2_000))
+      session.append('productPipeline/logo-removal', {} as never)
+
+      const response = await remote.list({})
+      if (!response.ok) throw new Error('list failed')
+      expect(response.value.items.find(item => item.sessionId === session.id)).toMatchObject({
+        blank: false,
+        updatedAt: 2_000,
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 /**

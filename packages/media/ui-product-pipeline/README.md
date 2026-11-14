@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template in one panel. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Persistent result cards distinguish complete, partial, failed, and cancelled jobs and offer a draft for retrying safe failed main images.
 
-Signed-in owners with logo storage get Batch logo removal on the composer. Sending folders repairs only confirmed logos and shows a result card; the standalone page still edits uncertain boxes.
+With logo storage, the composer offers Batch logo removal: sending folders opens a `去logo-MMDD` session with upload-to-export progress. Result cards name incomplete images and the export path; ZIP and box editing are unavailable.
 
 ## Table of Contents
 
@@ -50,7 +50,7 @@ No direct effect. After the operator sends a product-set draft, that user messag
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under each configured business folder (or `sourceRoot` when no folders are configured) and skips hidden directory names; very deep trees may omit products.
 - **Listing cache** — brand and business navigation loads without scanning the drive; entering a business folder scans only that folder. The browser caches successful listings per business folder and the template catalog for the page lifetime; the panel refresh controls reread the current folder or templates after changes.
 - **Retry selection** — result cards prepare safe failed main sources; arbitrary source or detail-page selection still happens through follow-up conversation with the agent tool.
-- **Logo confirmation** — the composer path does not repair needs-confirm images and does not describe the Image2 handoff as image generation. Box edits, retry, and before/after comparison stay on `/api/product-pipeline/logo-removal`.
+- **Uncertain logos** — automatic repair leaves uncertain detections unchanged and reports them as incomplete; there is no manual box editor. `/api/product-pipeline/logo-removal?batch=` is a read-only progress page for an existing batch.
 
 <a id="dev-note"></a>
 ### Dev Note

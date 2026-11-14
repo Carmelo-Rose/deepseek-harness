@@ -194,6 +194,7 @@ async function loadComposition(toolFocus: string | null = null): Promise<Bench> 
         start: starts,
       })
       ctx.provide('sessions', { scope: () => ({ sessionId: SESSION }) })
+      ctx.provide('uiWorkspace', { openSession: vi.fn() })
       ctx.provide('uiConversation', { events: { register: (definition: { kind: string }) => {
         definitions.set(definition.kind, definition)
         return () => { definitions.delete(definition.kind) }

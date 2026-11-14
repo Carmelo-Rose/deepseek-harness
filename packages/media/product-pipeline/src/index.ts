@@ -223,6 +223,12 @@ export interface Config {
    * not through attachment normalization.
    */
   logoStoreDir?: string
+  /**
+   * Absolute root that receives finished logo-removal results as
+   * `<logoOutputDir>/<batch id>/<relative upload name>`. Omitted keeps results
+   * only under `logoStoreDir`.
+   */
+  logoOutputDir?: string
   /** Logo repairs in flight in this process. Defaults to 1; ceiling 4. */
   logoRemovalConcurrency?: number
   /** Seconds used to estimate a batch before any image in it has finished. Defaults to 1. */
@@ -346,6 +352,7 @@ export const Config: Schema<Config> = z.object({
   comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
   comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
   logoStoreDir: z.string().description('Absolute directory for logo-removal originals and results. Omitted uses <detailRoot>/.dsh-logo-removal when detailRoot is set.'),
+  logoOutputDir: z.string().description('Absolute root that receives finished logo-removal results as <logoOutputDir>/<batch id>/<relative upload name>. Omitted keeps results only under logoStoreDir.'),
   logoRemovalConcurrency: z.number().step(1).min(1).max(4).default(DEFAULT_LOGO_REMOVAL_CONCURRENCY).description('Logo repairs in flight in this process. Default 1, ceiling 4, so the shared ComfyUI GPU stays serial or low-concurrency.'),
   logoSecondsPerImage: z.number().min(0.2).max(60).default(DEFAULT_LOGO_SECONDS_PER_IMAGE).description('Seconds used to estimate a logo batch before any image in it has finished.'),
   logoMaxImages: z.number().step(1).min(1).max(DEFAULT_LOGO_MAX_IMAGES).default(DEFAULT_LOGO_MAX_IMAGES).description('Image files accepted in one logo batch. Ceiling 500.'),
@@ -401,6 +408,7 @@ export interface ResolvedConfig {
   readonly comfyUrl: string | undefined
   readonly comfyTimeoutMs: number
   readonly logoStoreDir: string | undefined
+  readonly logoOutputDir: string | undefined
   readonly logoRemovalConcurrency: number
   readonly logoSecondsPerImage: number
   readonly logoMaxImages: number
@@ -501,6 +509,9 @@ function resolveConfig(config: Config): ResolvedConfig {
   if (config.logoStoreDir !== undefined && !path.isAbsolute(config.logoStoreDir)) {
     throw new Error('product-pipeline: logoStoreDir must be an absolute path')
   }
+  if (config.logoOutputDir !== undefined && (!path.isAbsolute(config.logoOutputDir) || config.logoOutputDir.trim().length === 0)) {
+    throw new Error('product-pipeline: logoOutputDir must be a non-empty absolute path')
+  }
   const cloudMainModel = config.cloudMainModel ?? 'gpt-image-2-vip'
   // gpt-image-2-vip is pixel-dimension only: it needs a size tier and accepts only the medium compute tier.
   const vipDefaults = cloudMainModel === 'gpt-image-2-vip'
@@ -541,6 +552,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     comfyUrl: config.comfyUrl,
     comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
     logoStoreDir: config.logoStoreDir,
+    logoOutputDir: config.logoOutputDir,
     logoRemovalConcurrency: config.logoRemovalConcurrency ?? DEFAULT_LOGO_REMOVAL_CONCURRENCY,
     logoSecondsPerImage: config.logoSecondsPerImage ?? DEFAULT_LOGO_SECONDS_PER_IMAGE,
     logoMaxImages: config.logoMaxImages ?? DEFAULT_LOGO_MAX_IMAGES,
@@ -984,6 +996,7 @@ export class ProductPipeline extends Service {
     const comfyUrl = this.resolved.comfyUrl
     const service = new LogoRemovalService({
       storeDir,
+      outputDir: this.resolved.logoOutputDir,
       concurrency: this.resolved.logoRemovalConcurrency,
       secondsPerImage: this.resolved.logoSecondsPerImage,
       maxImages: this.resolved.logoMaxImages,

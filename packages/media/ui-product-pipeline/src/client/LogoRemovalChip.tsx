@@ -7,6 +7,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { LOGO_REMOVAL_TOOL_ID } from './constants.ts'
 import { readDroppedFolders } from './drop-folders.ts'
 import { isLogoImage, logoFolders, type LogoMaterial } from './logo-files.ts'
+import type { LogoSubmitProgress } from './logo-submit.ts'
 import css from './logo.module.css'
 
 /** Session-bound actions for the logo-removal chip. */
@@ -17,7 +18,9 @@ export interface LogoRemovalChipInjected {
   readonly materials: (ids: readonly DraftAttachmentId[]) => readonly LogoMaterial[]
   readonly createDrafts: (files: readonly File[]) => readonly DraftAttachmentId[]
   readonly releaseDrafts: (ids: readonly DraftAttachmentId[]) => void
-  readonly run: (files: readonly LogoMaterial[], signal: AbortSignal) => Promise<SubmitOutcome>
+  readonly run: (
+    files: readonly LogoMaterial[], signal: AbortSignal, onProgress?: (progress: LogoSubmitProgress) => void,
+  ) => Promise<SubmitOutcome>
   readonly hooks: { readonly toolFocus: ObservableSnapshot<string | null> }
 }
 
@@ -44,6 +47,7 @@ export function LogoRemovalChip({
   const busy = useRef(false)
   const folderInput = useRef<HTMLInputElement | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [progress, setProgress] = useState<LogoSubmitProgress | null>(null)
   const selected = materials(attachmentIds).filter(material => isLogoImage(material.file))
   const folderCount = logoFolders(selected).length
 
@@ -123,8 +127,7 @@ export function LogoRemovalChip({
     }
     busy.current = true
     try {
-      const outcome = await run(images, request.signal)
-      if (request.signal.aborted) return { kind: 'error' }
+      const outcome = await run(images, request.signal, setProgress)
       if (outcome.kind === 'error') {
         const text = outcome.text ?? t('logo.failed', { reason: '' })
         setProblem(text)
@@ -138,6 +141,7 @@ export function LogoRemovalChip({
       return { kind: 'success' }
     } finally {
       busy.current = false
+      setProgress(null)
     }
   }), [materials, maxImages, registerSubmitInterceptor, releaseDrafts, run, setFocus, t, inputActions])
 
@@ -145,7 +149,7 @@ export function LogoRemovalChip({
   return <>
     <ModeChip focused={active}>
       <ModeChip.Segment kind="identity" label={t('logo.chip')} icon={<IconFolderOpenOutlineRegular size={16} />}
-        {...active ? {} : { tag: t('logo.beta'), onClick: activate }}>{t('logo.chip')}</ModeChip.Segment>
+        {...active ? {} : { onClick: activate }}>{t('logo.chip')}</ModeChip.Segment>
       {active && <>
         <ModeChip.Segment kind="param" label={t('logo.folder')} icon={<IconFolderOpenOutlineRegular size={14} />}
           onClick={() => { folderInput.current?.click() }}>
@@ -159,6 +163,11 @@ export function LogoRemovalChip({
         chooseFolder(Array.from(event.currentTarget.files ?? []))
         event.currentTarget.value = ''
       }} />}
+    {progress !== null && <div className={css.uploadProgress}>
+      <progress className={css.progress} aria-label={t('logo.chip')} max={progress.total}
+        value={progress.stage === 'uploading' ? progress.completed : undefined} />
+      <span role="status">{t(progress.stage === 'uploading' ? 'logo.uploading' : 'logo.preparing', { completed: progress.completed, total: progress.total })}</span>
+    </div>}
     {problem !== null && <span className={css.notice} role="status">{problem}</span>}
   </>
 }

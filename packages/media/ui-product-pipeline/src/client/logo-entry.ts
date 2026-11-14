@@ -4,6 +4,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import { LOGO_REMOVAL_ORDER, LOGO_REMOVAL_TOOL_ID } from './constants.ts'
 import { isLogoRemovalDraft, markLogoRemovalDraft, probeLogoRemoval } from './logo-api.ts'
 import { isLogoImage, logoRelativePath, type LogoMaterial } from './logo-files.ts'
@@ -12,7 +14,13 @@ import { LogoFolderAttachments } from './LogoFolderAttachments.tsx'
 import { LogoRemovalChip } from './LogoRemovalChip.tsx'
 import { LogoResultCard } from './LogoResultCard.tsx'
 import { logoResultDefinition } from './logo-result-definition.ts'
-import { runLogoRemoval } from './logo-submit.ts'
+import { runLogoRemoval, type LogoSubmitProgress } from './logo-submit.ts'
+
+/** Zero-padded month-day of a POSIX timestamp, e.g. 2026-11-13 → `1113`. */
+function monthDay(now: number): string {
+  const date = new Date(now)
+  return `${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`
+}
 
 /**
  * Register the result card immediately, then the composer chip when HEAD returns 200.
@@ -50,7 +58,6 @@ function registerLogoComposer(ctx: Context, t: TranslateNS<'productPipeline'>, m
       order: LOGO_REMOVAL_ORDER,
       locale: 'productPipeline',
       label: () => t('logo.chip'),
-      tag: () => t('logo.beta'),
       inject: (sessionId: SessionId) => ({
         maxImages,
         setFocus: (focused: string | null) => {
@@ -70,10 +77,27 @@ function registerLogoComposer(ctx: Context, t: TranslateNS<'productPipeline'>, m
         releaseDrafts: (ids: readonly DraftAttachmentId[]) => {
           for (const id of ids) ctx.conversation.releaseDraftAttachment(id)
         },
-        run: async (files: readonly LogoMaterial[], signal: AbortSignal) => {
-          const result = await runLogoRemoval({
-            files, sessionId, maxImages, signal, post: globalThis.fetch.bind(globalThis),
-          })
+        run: async (files: readonly LogoMaterial[], signal: AbortSignal, onProgress?: (progress: LogoSubmitProgress) => void) => {
+          const images = files.filter(material => isLogoImage(material.file))
+          if (images.length === 0) return { kind: 'error' as const, text: t('logo.folder.empty') }
+          if (images.length > maxImages) return { kind: 'error' as const, text: t('logo.tooMany', { max: maxImages }) }
+          let result
+          try {
+            signal.throwIfAborted()
+            const target = await ctx.sessions.create({})
+            result = await ctx.sessions.using(target, { source: 'controllerOperation' }, async (reference) => {
+              const renamed = await reference.binding.session.rename(t('logo.sessionTitle', { date: monthDay(Date.now()) }))
+              if (!renamed.ok) return { ok: false, reason: 'failed', detail: renamed.error.message } as const
+              const submitted = await runLogoRemoval({
+                files: images, sessionId: target, maxImages, signal, post: globalThis.fetch.bind(globalThis),
+                ...(onProgress === undefined ? {} : { onProgress }),
+              })
+              if (submitted.ok) ctx.uiWorkspace.openSession(target)
+              return submitted
+            })
+          } catch (error: unknown) {
+            return { kind: 'error' as const, text: t('logo.failed', { reason: error instanceof Error ? error.message : '' }) }
+          }
           if (result.ok) return { kind: 'success' as const }
           if (result.reason === 'too-many') return { kind: 'error' as const, text: t('logo.tooMany', { max: result.max }) }
           if (result.reason === 'empty') return { kind: 'error' as const, text: t('logo.folder.empty') }
