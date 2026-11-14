@@ -209,7 +209,7 @@ describe('refillImage2Composer', () => {
       references: [image('sha256:rail'), image('sha256:cat'), image('sha256:dog')],
     })
     const env = harness(item, { draft: '', attachmentIds: [], toolFocus: null }, {
-      subjectNamed: (name) => name === '猫'
+      subjectNamed: name => name === '猫'
         ? { id: 'sub-cat', name: '猫', thumbnailUrl: 'blob:cat' }
         : undefined,
     })
@@ -249,7 +249,7 @@ describe('refillImage2Composer', () => {
       ],
     })
     const env = harness(item, { draft: '', attachmentIds: [], toolFocus: 'image2' }, {
-      subjectNamed: (name) => name === 'cat'
+      subjectNamed: name => name === 'cat'
         ? { id: 'sub-cat', name: 'cat', thumbnailUrl: 'blob:cat' }
         : undefined,
     })
@@ -392,7 +392,7 @@ describe('composer edit-again verb', () => {
   it('refuses before the dock binds the mode store', async () => {
     const { job, notify, setDraft } = boot({ scope: () => undefined })
     await expect(job?.reedit?.(JOB)).resolves.toEqual({
-      kind: 'failed', message: 'image2 composer is not ready',
+      kind: 'failed', message: '图片输入框还没准备好，无法重新编辑',
     })
     expect(notify).not.toHaveBeenCalled()
     expect(setDraft).not.toHaveBeenCalled()
@@ -463,7 +463,10 @@ describe('composer edit-again verb', () => {
         thumbnailUrl: 'blob:cat',
       })],
     }))
-    expect(env.resolveImage.mock.calls.map(call => call[1]?.attachmentId)).toEqual(['sha256:rail', 'sha256:dog'])
+    const resolved = env.resolveImage.mock.calls.map(
+      (call: [SessionId, ImageAttachmentRef | undefined]) => call[1]?.attachmentId,
+    )
+    expect(resolved).toEqual(['sha256:rail', 'sha256:dog'])
     expect(env.notify).toHaveBeenCalledWith('info', '有 1 个 @ 主体已不存在，已改为普通文字')
     expect(env.generate).not.toHaveBeenCalled()
   })
@@ -530,7 +533,7 @@ describe('composer edit-again verb', () => {
     const unbindCurrent = available.dock?.bindRefill?.((next) => { selected.push(next) })
     unbindCurrent?.()
     await expect(available.job?.reedit?.(JOB)).resolves.toEqual({
-      kind: 'failed', message: 'image2 composer is not ready',
+      kind: 'failed', message: '图片输入框还没准备好，无法重新编辑',
     })
   })
 
