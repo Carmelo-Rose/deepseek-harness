@@ -105,6 +105,11 @@ export interface CommandContribution {
   label?(): string
   /** Localized menu row description; the row shows none when absent. */
   description?(): string
+  /**
+   * Gray token after the title. When it matches the title, the menu shows no token.
+   * @returns the token for the active locale.
+   */
+  alias?(): string
   /** Menu row glyph from the shared icon set. */
   readonly icon?: ComponentType<IconProps>
   /** Capability filter, called with a fresh projection per candidate pass. */

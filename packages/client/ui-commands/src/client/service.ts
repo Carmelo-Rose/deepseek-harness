@@ -254,6 +254,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         name: contribution.name,
         ...(contribution.label === undefined ? {} : { label: contribution.label() }),
         ...(contribution.description === undefined ? {} : { description: contribution.description() }),
+        ...(contribution.alias === undefined ? {} : { alias: contribution.alias() }),
         ...(contribution.icon === undefined ? {} : { icon: contribution.icon }),
       })
     }

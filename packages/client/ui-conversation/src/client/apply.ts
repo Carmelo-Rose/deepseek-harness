@@ -156,6 +156,7 @@ interface FileCommandRegistry {
     name: string
     label(): string
     description(): string
+    alias(): string
     icon: typeof IconPaperclipOutlineRegular
     available(session: { sessionId: SessionId }): boolean
     ui: { kind: 'action'; run(session: { sessionId: SessionId }): void }
@@ -371,6 +372,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       name: 'file',
       label: () => t('input.file'),
       description: () => t('input.fileHelp'),
+      alias: () => t('input.fileAlias'),
       icon: IconPaperclipOutlineRegular,
       available: session => inputHub.canPickFiles(session.sessionId),
       ui: { kind: 'action', run: (session) => { inputHub.pickFiles(session.sessionId) } },

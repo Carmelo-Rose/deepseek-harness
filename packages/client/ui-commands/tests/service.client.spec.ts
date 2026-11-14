@@ -370,6 +370,22 @@ describe('candidates', () => {
     await expect(locked.source.candidates(proj('s1'), req('')).then(rows => rows.map(row => row.name))).resolves.toEqual(['goal'])
   })
 
+  it('keeps a Chinese file alias equal to its title so the menu can drop the English name', async () => {
+    const { command, source } = await bench({ commands: () => Promise.resolve({ commands: [] }) })
+    command.register({
+      name: 'file',
+      label: () => '文件',
+      description: () => '从电脑选文件加到对话里',
+      alias: () => '文件',
+      available: () => true,
+      ui: { kind: 'action', run: () => undefined },
+    })
+    const [row] = await source.candidates(proj('s1'), req(''))
+    expect(row).toMatchObject({
+      name: 'file', label: '文件', alias: '文件', description: '从电脑选文件加到对话里',
+    })
+  })
+
   it('a contribution/host name collision fails loud', async () => {
     const { command, source } = await bench()
     command.register(themeContribution({ name: 'plan' }))

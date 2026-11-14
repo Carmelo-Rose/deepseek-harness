@@ -38,6 +38,7 @@ const untranslatedEnglish = {
   'hero.headline.8': 'A world begins here',
   'hero.title': 'Product images, video, and inventory checks, in one sentence',
   'input.fileHelp': 'Add a file from this computer to the conversation',
+  'input.fileAlias': 'file',
   'header.untitledSession': 'Untitled conversation',
   'header.copySessionId': 'Copy session ID',
   'details.title': 'Details',
@@ -511,6 +512,7 @@ export const zh = {
   'terminal.session': '终端 {sessionId}',
   'hero.title': '商品图、视频、库存核对，一句话交给我',
   'input.fileHelp': '从电脑选文件加到对话里',
+  'input.fileAlias': '文件',
   'header.untitledSession': '未命名对话',
 } satisfies Record<string, string>
 
