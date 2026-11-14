@@ -2,6 +2,7 @@
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 
 import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
+import itemCss from '../src/client/chat/MessageItem.module.css'
 import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import { MessageId } from '@deepseek-ai/dsh-llm/brand'
@@ -316,7 +317,7 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 
 function HarnessChatNode({
   standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
-  turnErrorOffer, memberLock,
+  turnErrorOffer, memberLock, latestTurn,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
@@ -332,6 +333,7 @@ function HarnessChatNode({
     run: () => Promise<void>
   }[]>
   readonly memberLock?: { getSnapshot: () => boolean; subscribe: (listener: () => void) => () => void }
+  readonly latestTurn?: { getSnapshot: () => number | undefined; subscribe: (listener: () => void) => () => void }
 }) {
   const hooks = useMemo(() => ({
     useTurnData: CHAT_NODE_INJECT.hooks.turnData(standard, hookContext),
@@ -364,6 +366,7 @@ function HarnessChatNode({
           node={owner.node}
           {...turnErrorOffer === undefined ? {} : { offer: turnErrorOffer }}
           {...memberLock === undefined ? {} : { memberLock }}
+          {...latestTurn === undefined ? {} : { latestTurn }}
         />
       )
     case 'turn-max-tokens':
@@ -478,10 +481,15 @@ function makeHarness(
   const useOriginRenderer = bindSnapshotSelector(originRenderer)
   let nodeSlotOverride: NodeRenderer | undefined
   let turnErrorOffer: React.ComponentProps<typeof HarnessChatNode>['turnErrorOffer']
+  let latestTurn: React.ComponentProps<typeof HarnessChatNode>['latestTurn']
   let memberLocked = false
+  const memberListeners = new Set<() => void>()
   const memberLock = {
     getSnapshot: () => memberLocked,
-    subscribe: () => () => undefined,
+    subscribe: (listener: () => void) => {
+      memberListeners.add(listener)
+      return () => { memberListeners.delete(listener) }
+    },
   }
   let imageSlotOverride: ImageRenderer | undefined
   const renderImages = (name: string, owner: object, options?: { fallback?: React.ReactNode }) => {
@@ -498,7 +506,8 @@ function makeHarness(
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} memberLock={memberLock}
-      {...turnErrorOffer === undefined ? {} : { turnErrorOffer }} />
+      {...turnErrorOffer === undefined ? {} : { turnErrorOffer }}
+      {...latestTurn === undefined ? {} : { latestTurn }} />
   }
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
@@ -624,7 +633,11 @@ function makeHarness(
   return {
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
     setTurnErrorOffer: (offer: typeof turnErrorOffer) => { turnErrorOffer = offer },
-    setMemberLocked: (locked: boolean) => { memberLocked = locked },
+    setLatestTurn: (source: typeof latestTurn) => { latestTurn = source },
+    setMemberLocked: (locked: boolean) => {
+      memberLocked = locked
+      for (const listener of memberListeners) listener()
+    },
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
@@ -2748,7 +2761,7 @@ describe('ChatView', () => {
     const details = status.querySelector('details')
     expect(details?.open).toBe(false)
     expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
-    const button = await view.findByRole('button', { name: '换用 DeepSeek-V4.1-Flash 重试' })
+    const button = await view.findByRole('button', { name: '换模型重试（DeepSeek-V4.1-Flash）' })
     expect(button.textContent).toBe('换模型重试')
     fireEvent.click(button)
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
@@ -2777,8 +2790,8 @@ describe('ChatView', () => {
     expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
     expect(within(details as HTMLElement).getByText('MISSING_CREDENTIAL').closest('details')?.open).toBe(false)
     const retry = await view.findByRole('button', { name: '重试这一轮' })
-    expect(view.queryByRole('button', { name: '换用 Qwen 重试' })).toBeNull()
-    expect(view.queryByRole('button', { name: '恢复 Gemma' })).toBeNull()
+    expect(view.queryByRole('button', { name: '换模型重试（Qwen）' })).toBeNull()
+    expect(view.queryByRole('button', { name: '恢复原模型（Gemma）' })).toBeNull()
     expect(retry.textContent).toBe('重试')
     fireEvent.click(retry)
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
@@ -2827,8 +2840,86 @@ describe('ChatView', () => {
     const details = status.querySelector('details')
     expect(details?.open).toBe(false)
     expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
-    expect((await view.findByRole('button', { name: '换用 Gemma 4 31B (free) 重试' })).textContent).toBe('换模型重试')
-    expect((await view.findByRole('button', { name: '恢复 DeepSeek-V4.1-Flash' })).textContent).toBe('恢复原模型')
+    expect((await view.findByRole('button', { name: '换模型重试（Gemma 4 31B (free)）' })).textContent).toBe('换模型重试')
+    expect((await view.findByRole('button', { name: '恢复原模型（DeepSeek-V4.1-Flash）' })).textContent).toBe('恢复原模型')
+  })
+
+  it('keeps recovery actions only on the latest failure, including a member retry', async () => {
+    const older = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    let finishSwitch = (): void => {}
+    const current = vi.fn<() => Promise<void>>(() => new Promise((resolve) => {
+      finishSwitch = () => { resolve() }
+    }))
+    const memberRetry = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const latest = createSnapshotStore<number | undefined>(3)
+    const h = makeHarness({ nodes: [
+      { ...turnError(2, 'RATE_LIMIT'), turn: 1, message: 'first' },
+      { ...turnError(4, 'RATE_LIMIT'), turn: 2, message: 'second' },
+      { ...turnError(6, 'RATE_LIMIT'), turn: 3, message: 'latest' },
+    ] })
+    h.setLatestTurn(latest)
+    h.setTurnErrorOffer(() => Promise.resolve([
+      { kind: 'switch', name: 'Flash', run: current },
+      { kind: 'restore', name: 'Pro', run: older },
+      { kind: 'retry', name: '', run: memberRetry },
+    ]))
+    const view = render(<h.ChatView {...h.props} />)
+    const switches = await view.findAllByRole('button', { name: '换模型重试（Flash）' })
+    const restores = view.getAllByRole('button', { name: '恢复原模型（Pro）' })
+    const primaryClass = itemCss.turnErrorActionPrimary
+    if (primaryClass === undefined) throw new Error('turnErrorActionPrimary')
+    const nativeDisabled = (button: Element | undefined): boolean =>
+      (button as HTMLButtonElement | undefined)?.disabled === true
+    expect(switches).toHaveLength(3)
+    expect(nativeDisabled(switches[0])).toBe(true)
+    expect(switches[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
+    expect(nativeDisabled(switches[1])).toBe(true)
+    expect(nativeDisabled(switches[2])).toBe(false)
+    expect(switches[2]?.hasAttribute('title')).toBe(false)
+    expect(switches[2]?.classList.contains(primaryClass)).toBe(true)
+    expect(restores[2]?.classList.contains(primaryClass)).toBe(false)
+    expect(nativeDisabled(restores[0])).toBe(true)
+    expect(restores[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
+    expect(nativeDisabled(restores[2])).toBe(false)
+    fireEvent.click(switches[0]!)
+    fireEvent.click(restores[0]!)
+    expect(older).not.toHaveBeenCalled()
+    expect(current).not.toHaveBeenCalled()
+    fireEvent.click(switches[2]!)
+    expect(current).toHaveBeenCalledOnce()
+    expect(nativeDisabled(switches[2])).toBe(false)
+    expect(switches[2]?.getAttribute('aria-busy')).toBe('true')
+    expect(switches[2]?.getAttribute('aria-disabled')).toBe('true')
+    expect(nativeDisabled(restores[2])).toBe(false)
+    expect(restores[2]?.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(switches[2]!)
+    expect(current).toHaveBeenCalledOnce()
+    await act(async () => { finishSwitch() })
+    expect(switches[2]?.hasAttribute('aria-busy')).toBe(false)
+    const diagnostic = view.getAllByText('技术详情')[0]
+    fireEvent.click(diagnostic!)
+    expect(diagnostic?.closest('details')?.open).toBe(true)
+    act(() => { latest.set(4) })
+    expect(nativeDisabled(switches[2])).toBe(true)
+    expect(switches[2]?.getAttribute('title')).toBe('只能在最新一轮操作')
+    fireEvent.click(switches[2]!)
+    expect(current).toHaveBeenCalledOnce()
+
+    act(() => {
+      latest.set(3)
+      h.setMemberLocked(true)
+    })
+    const retries = await view.findAllByRole('button', { name: '重试这一轮' })
+    expect(view.queryByRole('button', { name: '换模型重试（Flash）' })).toBeNull()
+    expect(nativeDisabled(retries[0])).toBe(true)
+    expect(retries[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
+    expect(nativeDisabled(retries[1])).toBe(true)
+    expect(nativeDisabled(retries[2])).toBe(false)
+    expect(retries[2]?.classList.contains(primaryClass)).toBe(true)
+    fireEvent.click(retries[0]!)
+    expect(memberRetry).not.toHaveBeenCalled()
+    fireEvent.click(retries[2]!)
+    await waitFor(() => { expect(memberRetry).toHaveBeenCalledOnce() })
   })
 
   it('offers to restore the previous model after a failed switch and keeps the provider text collapsed', async () => {
@@ -2842,7 +2933,7 @@ describe('ChatView', () => {
     expect(view.getByText('没能换成这个模型，可以恢复原来的模型再继续').textContent)
       .toBe('没能换成这个模型，可以恢复原来的模型再继续')
     expect(view.getByText(raw).closest('details')?.open).toBe(false)
-    const button = await view.findByRole('button', { name: '恢复 Gemma 4 31B' })
+    const button = await view.findByRole('button', { name: '恢复原模型（Gemma 4 31B）' })
     expect(button.textContent).toBe('恢复原模型')
     fireEvent.click(button)
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })

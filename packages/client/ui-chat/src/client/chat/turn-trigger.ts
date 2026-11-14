@@ -30,9 +30,10 @@ function subagentTitle(reason: unknown): ChatKey {
 /**
  * Describe a waking message using its recorded source.
  * @param node - durable context, including the original notification body.
+ * @param member - whether a gateway member is reading the receipt. A member's empty retry says it is retrying.
  * @returns localized title, source-family icon, and compact presentation for continuation receipts.
  */
-export function turnTriggerDetails(node: ContextMessageNode): {
+export function turnTriggerDetails(node: ContextMessageNode, member = false): {
   title: ChatKey
   icon: TurnTriggerIcon
   compact?: true
@@ -43,7 +44,13 @@ export function turnTriggerDetails(node: ContextMessageNode): {
   let icon: TurnTriggerIcon = 'request'
   switch (kind) {
     case 'retry':
-      if (node.content.length === 0) return { title: 'message.continuation.requested', icon: 'continue', compact: true }
+      if (node.content.length === 0) {
+        return {
+          title: member ? 'message.failure.retrying' : 'message.continuation.requested',
+          icon: 'continue',
+          compact: true,
+        }
+      }
       break
     case 'goal': {
       title = 'message.trigger.goal'

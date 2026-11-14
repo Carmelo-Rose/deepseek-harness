@@ -105,6 +105,7 @@ function mountBar(shell: SessionInputShell, over?: { running?: boolean; disabled
     useMenuLauncher: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
     useModelSeatHidden: bindSnapshotSelector(createSnapshotStore(false)),
     useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
+    useMemberLocked: bindSnapshotSelector(createSnapshotStore(false)),
     renderSlot: (() => null) as InputBarProps['renderSlot'],
     stop: vi.fn(),
     t: makeTranslate(zh, commonZh),

@@ -1,6 +1,9 @@
 /** Model actions chosen from a terminal turn failure. */
 import { expect, it, vi } from 'vitest'
-import { loadTurnErrorOffers, recommendSwitch, restoreTarget } from '../src/client/chat/turn-error-recovery.ts'
+import {
+  failureRecoveryEnabled, loadTurnErrorOffers, noteUnrecordedDefault, observeSelection,
+  previousRouteFromLog, recommendSwitch, restoreTarget, type RememberedRoute,
+} from '../src/client/chat/turn-error-recovery.ts'
 
 const gemma = { provider: 'openrouter', model: 'google/gemma-4-31b-it:free' }
 const nemotron = { provider: 'openrouter', model: 'nvidia/nemotron-3-super-120b-a12b:free' }
@@ -113,7 +116,7 @@ it('restores the previous model after any later failure once the Session has swi
   expect(auth[1]).toMatchObject({ name: 'Gemma 4 31B (free)' })
 })
 
-it('offers a tenant only a resend, including a missing credential', async () => {
+it('offers a member only a continuation of the current turn, including a missing credential', async () => {
   const selected: string[] = []
   let retried = 0
   const offers = loadTurnErrorOffers({
@@ -143,6 +146,68 @@ it('does not recommend a model switch for a missing credential', () => {
   expect(offers).toEqual([])
 })
 
+it('records a manual switch made before the first failure and restores it without sending', async () => {
+  const entry: RememberedRoute = {}
+  observeSelection(entry, undefined)
+  noteUnrecordedDefault(entry, flash)
+  observeSelection(entry, gemma)
+  const selected: string[] = []
+  let retried = 0
+  const offers = loadTurnErrorOffers({
+    code: 'RATE_LIMIT',
+    groups,
+    remembered: entry,
+    current: gemma,
+    select: (route) => { selected.push(route.model); return Promise.resolve(true) },
+    retry: () => { retried += 1; return Promise.resolve() },
+  })
+  const restore = offers.find(action => action.kind === 'restore')
+  expect(restore).toMatchObject({ name: 'DeepSeek-V4.1-Flash' })
+  await restore?.run()
+  expect(selected).toEqual([flash.model])
+  expect(retried).toBe(0)
+})
+
+it('does not invent a previous model when the chat opens on the current selection', () => {
+  const entry: RememberedRoute = {}
+  observeSelection(entry, gemma)
+  noteUnrecordedDefault(entry, flash)
+  expect(entry.previous).toBeUndefined()
+  const late: RememberedRoute = { openedWithoutSelection: true, captureDefaultAsPrevious: true, current: gemma }
+  noteUnrecordedDefault(late, gemma)
+  expect(late.previous).toBeUndefined()
+})
+
+it('folds the closer previous route from the session log', () => {
+  expect(previousRouteFromLog([
+    { type: 'request/header', route: flash },
+    { type: 'model/selection', route: gemma },
+    { type: 'model/selection', route: nemotron },
+    { type: 'request/header', route: nemotron },
+  ], nemotron)).toEqual(gemma)
+  expect(previousRouteFromLog([{ type: 'request/header', route: gemma }], gemma)).toBeNull()
+})
+
+it('enables recovery only while the failure is the latest turn', () => {
+  expect(failureRecoveryEnabled(3, 3)).toBe(true)
+  expect(failureRecoveryEnabled(2, 3)).toBe(false)
+  expect(failureRecoveryEnabled(3, undefined)).toBe(false)
+})
+
+it('hides restore when the previous model is no longer listed', () => {
+  const deepseek = groups[1]
+  if (deepseek === undefined) throw new Error('fixture groups')
+  const offers = loadTurnErrorOffers({
+    code: 'RATE_LIMIT',
+    groups: [deepseek],
+    remembered: { previous: gemma, current: flash },
+    current: flash,
+    select: () => Promise.resolve(true),
+    retry: () => Promise.resolve(),
+  })
+  expect(offers.map(action => action.kind)).toEqual(['switch'])
+})
+
 it('restores the previous model without resending', async () => {
   const selected: string[] = []
   let retried = 0
@@ -161,12 +226,20 @@ it('restores the previous model without resending', async () => {
 })
 
 it('hides the switch when every other listed model is already unusable', () => {
+  const openrouter = groups[0]
   const deepseek = groups[1]
-  if (deepseek === undefined) throw new Error('fixture groups')
+  if (openrouter === undefined || deepseek === undefined) throw new Error('fixture groups')
+  const gemmaOnly = openrouter.models[0]
+  if (gemmaOnly === undefined) throw new Error('fixture groups')
   const offers = loadTurnErrorOffers({
     code: 'SERVER',
-    groups: [deepseek],
-    remembered: { previous: gemma, current: flash, unusableProviders: ['deepseek-official'] },
+    groups: [{ id: openrouter.id, models: [gemmaOnly] }, deepseek],
+    remembered: {
+      previous: gemma,
+      current: flash,
+      unusableProviders: ['deepseek-official'],
+      unusableModels: [gemma],
+    },
     current: flash,
     select: () => Promise.resolve(true),
     retry: () => Promise.resolve(),
