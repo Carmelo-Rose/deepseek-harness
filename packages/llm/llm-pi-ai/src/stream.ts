@@ -56,6 +56,9 @@ function classifyPiAiError(message: string): BuiltinLlmFailureCode {
   if (/\b413\b/.test(statusSource) || /failed to buffer the request body:\s*length limit exceeded|payload too large|request body too large/i.test(message)) return 'INVALID_REQUEST'
   if (/\b400\b/.test(statusSource) || /invalid.?request/i.test(message)) return 'INVALID_REQUEST'
   if (/\b5\d\d\b/.test(statusSource)) return 'SERVER'
+  // A leading 404 means the requested model route is missing. A status quoted
+  // later in the body does not replace the leading status.
+  if (/\b404\b/.test(statusSource)) return 'MODEL_UNAVAILABLE'
   if (/\btime(?:d)?\s*out\b|timeout/i.test(message)) return 'TIMEOUT'
   // A stream truncated before the provider's terminal event: each pi-ai provider
   // throws its own wording when the wire closes mid-response without a terminal

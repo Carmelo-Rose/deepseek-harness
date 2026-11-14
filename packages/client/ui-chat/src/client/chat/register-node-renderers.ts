@@ -15,6 +15,8 @@ import { SystemPromptNodeView } from './SystemPromptRow.tsx'
 import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
 import { TurnTailNodeView } from './TurnTailNodeView.tsx'
 import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
+import { offerTurnErrorRecovery, type RememberedRoute } from './turn-error-recovery.ts'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /**
  * Register this package's business renderers behind the keyed Chat Node seat.
@@ -23,11 +25,13 @@ import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
  * @param ctx - owning UI Conversation context.
  * @param performanceUsage - live statistics detail preference.
  * @param presentation - live presentation policy.
+ * @param memberLocked - true when this gateway process is a non-administrator tenant.
  */
 export function registerChatNodeRenderers(
   ctx: Context,
   performanceUsage: ObservableSnapshot<PerformanceUsageMode>,
   presentation: ObservableSnapshot<ChatPresentationPolicy>,
+  memberLocked: ObservableSnapshot<boolean>,
 ): void {
   ctx.effect(() => ctx.slots.registerFactory({
     name: 'conversation.chat.reasoning.content',
@@ -77,10 +81,29 @@ export function registerChatNodeRenderers(
     { name: 'conversation.chat.node', key: 'manual-compaction', locale: NS }, ManualCompactionNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'compaction', locale: NS }, CompactionNodeView))
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'model-retry', locale: NS }, RetryNodeView))
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-error', locale: NS }, TurnErrorNodeView))
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: 'model-retry',
+    locale: NS,
+    inject: () => ({ memberLock: memberLocked }),
+  }, RetryNodeView))
+  const remembered = new Map<string, RememberedRoute>()
+  const stops = new Set<() => void>()
+  ctx.effect(() => () => {
+    for (const stop of stops) stop()
+    stops.clear()
+  })
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: 'turn-error',
+    locale: NS,
+    inject: (sessionId: SessionId) => ({
+      offer: (failure: { code?: string }) => offerTurnErrorRecovery(
+        ctx, sessionId, failure.code, remembered, stops, memberLocked.getSnapshot(),
+      ),
+      memberLock: memberLocked,
+    }),
+  }, TurnErrorNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'turn-max-tokens', locale: NS }, TurnMaxTokensNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(

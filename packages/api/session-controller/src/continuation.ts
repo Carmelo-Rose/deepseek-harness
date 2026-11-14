@@ -8,6 +8,12 @@ import { z } from 'zod'
 // Explicit manual requests use a fixed product policy, independent of automatic retry configuration.
 const CONTINUABLE_FAILURES: ReadonlySet<string> = new Set([
   'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED',
+  'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE', 'AUTH',
+])
+
+// These two fail inside request preparation, before the loop records an attempt.
+const CONTINUABLE_WITHOUT_ATTEMPT: ReadonlySet<string> = new Set([
+  'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE',
 ])
 
 const endingSchema = z.number().int().nonnegative().transform(brandNumber<SessionSeq>).nullable()
@@ -22,10 +28,16 @@ export type ContinuationState = z.infer<typeof stateSchema>
 
 const EMPTY: ContinuationState = { admitted: false, failedAttempt: false, ending: null }
 
-/** Eligibility requires admitted human work and a failed settlement in the last request step. */
+/**
+ * Eligibility requires admitted human work and a failed settlement in the last
+ * request step. A model-switch compaction failure or an unavailable model stays
+ * eligible when that request ends before the attempt is recorded. A later
+ * `model/selection` leaves that eligibility in place, so the empty composer
+ * can still continue after the model changes.
+ */
 export const continuationProjectionDefinition = {
   key: 'conversationContinuation',
-  stateVersion: 4,
+  stateVersion: 6,
   stateSchema,
   init: (): ContinuationState => EMPTY,
   apply: (state, event) => {
@@ -43,8 +55,10 @@ export const continuationProjectionDefinition = {
       case 'assistant/attempt':
         return state.failedAttempt ? state : { ...state, failedAttempt: true }
       case 'turn/end': {
-        const ending = event.data.reason.kind === 'error' && CONTINUABLE_FAILURES.has(event.data.reason.error.code)
-          && state.admitted && state.failedAttempt ? event.seq : null
+        if (event.data.reason.kind !== 'error') return EMPTY
+        const code = event.data.reason.error.code
+        const settled = state.failedAttempt || CONTINUABLE_WITHOUT_ATTEMPT.has(code)
+        const ending = CONTINUABLE_FAILURES.has(code) && state.admitted && settled ? event.seq : null
         return ending === null ? EMPTY : { ...EMPTY, ending }
       }
       default:

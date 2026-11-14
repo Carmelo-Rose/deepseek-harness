@@ -116,7 +116,7 @@ describe('Chat apply wiring', () => {
     expect(entry).not.toHaveProperty('UserContent')
   })
 
-  it('registers the frame-wide quota notice host and keeps the failure row injection-free', async () => {
+  it('registers the frame-wide quota notice host and a recovery inject on the failure row', async () => {
     const b = await bench()
     try {
       const host = b.runtime.slots.entries('shell.overlay').find(entry => entry.options.id === 'chat.quota-notice')
@@ -130,10 +130,18 @@ describe('Chat apply wiring', () => {
       expect(notice.getSnapshot()).toBeNull()
       ;(face.dismissNotice as QuotaNoticeInjected['dismissNotice'])()
       expect(notice.getSnapshot()).toBeNull()
-      // The turn-error row carries neither a transient notice nor a chain child.
+      // The turn-error row injects recovery actions and carries no chain child.
       const row = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-error')!
-      expect(row.inject).toBeUndefined()
       expect(row.children).toBeUndefined()
+      const recover = row.inject as ((sessionId: SessionId) => {
+        offer: (failure: { code?: string }) => Promise<readonly unknown[]>
+        memberLock: { getSnapshot: () => boolean }
+      }) | undefined
+      if (recover === undefined) throw new Error('turn-error row has no recovery inject')
+      const recovery = recover(SID)
+      expect(typeof recovery.offer).toBe('function')
+      expect(recovery.memberLock.getSnapshot()).toBe(false)
+      expect(recovery).not.toHaveProperty('notice')
     } finally {
       await b.runtime.dispose()
     }

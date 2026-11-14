@@ -67,7 +67,7 @@ Text and reasoning contribute to Assistant visibility only when they contain a n
 <a id="command-and-failure-rows"></a>
 ## Command and failure rows
 
-Rate-limit recovery displays a waiting or retrying status until assistant output resumes. Final rate-limit errors show a localized next action with provider diagnostics collapsed.
+Rate-limit recovery displays a waiting or retrying status until assistant output resumes. Every terminal failure shows one localized sentence. Final rate-limit, upstream server, and invalid-key errors keep their specific next step. A missing credential tells an administrator to add it on the Models page. A gateway member, while `memberGeneralLocked` is set, is told to try again later or contact an administrator, without a configuration hint. Any other code uses a generic localized sentence. The provider text and the error code stay collapsed under technical details, and the main line does not repeat them. An unlocked client offers another usable model when one remains, and restores the previous model after this Session has changed models without sending. A member only resends the same turn. A failed model switch or an unavailable model offers the same restoration. Expanding a rate-limit retry keeps the provider text inside that same collapsed technical detail.
 
 Subagent result notices use the Users icon and show only the localized execution outcome in their heading, without a task description or child ID. Completed means that execution ended normally, not that its output passed validation. Historical notices without a readable outcome retain the generic title; unfamiliar outcomes display “Subagent run ended unexpectedly”. Expanded notices preserve their original model-facing body.
 
