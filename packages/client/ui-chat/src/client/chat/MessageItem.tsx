@@ -231,13 +231,16 @@ function TurnErrorItem({ node, t, offer, member = false, latestTurn }: {
                 action.kind === 'restore' ? 'message.failure.restoreModelAria' : 'message.failure.switchModelAria',
                 { name: action.name },
               )
+            const waiting = actionable && pending
             return (
               <button
                 key={action.kind}
                 type="button"
-                className={css.turnErrorAction}
+                className={action.kind === 'restore' ? css.turnErrorAction : `${css.turnErrorAction} ${css.turnErrorActionPrimary}`}
                 aria-label={aria}
-                disabled={!actionable || pending}
+                disabled={!actionable}
+                {...waiting ? { 'aria-disabled': true, 'aria-busy': true } : {}}
+                {...actionable ? {} : { title: t('message.failure.staleTitle') }}
                 onClick={() => {
                   if (!actionable || pending) return
                   setPending(true)

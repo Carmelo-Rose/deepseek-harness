@@ -2,6 +2,7 @@
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 
 import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
+import itemCss from '../src/client/chat/MessageItem.module.css'
 import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import { MessageId } from '@deepseek-ai/dsh-llm/brand'
@@ -2753,7 +2754,7 @@ describe('ChatView', () => {
     const details = status.querySelector('details')
     expect(details?.open).toBe(false)
     expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
-    const button = await view.findByRole('button', { name: '换用 DeepSeek-V4.1-Flash 重试' })
+    const button = await view.findByRole('button', { name: '换模型重试（DeepSeek-V4.1-Flash）' })
     expect(button.textContent).toBe('换模型重试')
     fireEvent.click(button)
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
@@ -2782,8 +2783,8 @@ describe('ChatView', () => {
     expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
     expect(within(details as HTMLElement).getByText('MISSING_CREDENTIAL').closest('details')?.open).toBe(false)
     const retry = await view.findByRole('button', { name: '重试这一轮' })
-    expect(view.queryByRole('button', { name: '换用 Qwen 重试' })).toBeNull()
-    expect(view.queryByRole('button', { name: '恢复 Gemma' })).toBeNull()
+    expect(view.queryByRole('button', { name: '换模型重试（Qwen）' })).toBeNull()
+    expect(view.queryByRole('button', { name: '恢复原模型（Gemma）' })).toBeNull()
     expect(retry.textContent).toBe('重试')
     fireEvent.click(retry)
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
@@ -2832,13 +2833,16 @@ describe('ChatView', () => {
     const details = status.querySelector('details')
     expect(details?.open).toBe(false)
     expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
-    expect((await view.findByRole('button', { name: '换用 Gemma 4 31B (free) 重试' })).textContent).toBe('换模型重试')
-    expect((await view.findByRole('button', { name: '恢复 DeepSeek-V4.1-Flash' })).textContent).toBe('恢复原模型')
+    expect((await view.findByRole('button', { name: '换模型重试（Gemma 4 31B (free)）' })).textContent).toBe('换模型重试')
+    expect((await view.findByRole('button', { name: '恢复原模型（DeepSeek-V4.1-Flash）' })).textContent).toBe('恢复原模型')
   })
 
   it('keeps recovery actions only on the latest failure, including a member retry', async () => {
     const older = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
-    const current = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    let finishSwitch = (): void => {}
+    const current = vi.fn<() => Promise<void>>(() => new Promise((resolve) => {
+      finishSwitch = () => { resolve() }
+    }))
     const memberRetry = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
     const latest = createSnapshotStore<number | undefined>(3)
     const h = makeHarness({ nodes: [
@@ -2853,25 +2857,40 @@ describe('ChatView', () => {
       { kind: 'retry', name: '', run: memberRetry },
     ]))
     const view = render(<h.ChatView {...h.props} />)
-    const switches = await view.findAllByRole('button', { name: '换用 Flash 重试' })
-    const restores = view.getAllByRole('button', { name: '恢复 Pro' })
+    const switches = await view.findAllByRole('button', { name: '换模型重试（Flash）' })
+    const restores = view.getAllByRole('button', { name: '恢复原模型（Pro）' })
     expect(switches).toHaveLength(3)
     expect(switches[0]).toBeDisabled()
+    expect(switches[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
     expect(switches[1]).toBeDisabled()
     expect(switches[2]).not.toBeDisabled()
+    expect(switches[2]?.hasAttribute('title')).toBe(false)
+    expect(switches[2]?.classList.contains(itemCss.turnErrorActionPrimary)).toBe(true)
+    expect(restores[2]?.classList.contains(itemCss.turnErrorActionPrimary)).toBe(false)
     expect(restores[0]).toBeDisabled()
+    expect(restores[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
     expect(restores[2]).not.toBeDisabled()
     fireEvent.click(switches[0]!)
     fireEvent.click(restores[0]!)
     expect(older).not.toHaveBeenCalled()
     expect(current).not.toHaveBeenCalled()
     fireEvent.click(switches[2]!)
-    await waitFor(() => { expect(current).toHaveBeenCalledOnce() })
+    expect(current).toHaveBeenCalledOnce()
+    expect(switches[2]).not.toBeDisabled()
+    expect(switches[2]?.getAttribute('aria-busy')).toBe('true')
+    expect(switches[2]?.getAttribute('aria-disabled')).toBe('true')
+    expect(restores[2]).not.toBeDisabled()
+    expect(restores[2]?.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(switches[2]!)
+    expect(current).toHaveBeenCalledOnce()
+    await act(async () => { finishSwitch() })
+    expect(switches[2]?.hasAttribute('aria-busy')).toBe(false)
     const diagnostic = view.getAllByText('技术详情')[0]
     fireEvent.click(diagnostic!)
     expect(diagnostic?.closest('details')?.open).toBe(true)
     act(() => { latest.set(4) })
     expect(switches[2]).toBeDisabled()
+    expect(switches[2]?.getAttribute('title')).toBe('只能在最新一轮操作')
     fireEvent.click(switches[2]!)
     expect(current).toHaveBeenCalledOnce()
 
@@ -2879,10 +2898,12 @@ describe('ChatView', () => {
     h.setMemberLocked(true)
     view.rerender(<h.ChatView {...h.props} />)
     const retries = await view.findAllByRole('button', { name: '重试这一轮' })
-    expect(view.queryByRole('button', { name: '换用 Flash 重试' })).toBeNull()
+    expect(view.queryByRole('button', { name: '换模型重试（Flash）' })).toBeNull()
     expect(retries[0]).toBeDisabled()
+    expect(retries[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
     expect(retries[1]).toBeDisabled()
     expect(retries[2]).not.toBeDisabled()
+    expect(retries[2]?.classList.contains(itemCss.turnErrorActionPrimary)).toBe(true)
     fireEvent.click(retries[0]!)
     expect(memberRetry).not.toHaveBeenCalled()
     fireEvent.click(retries[2]!)
@@ -2900,7 +2921,7 @@ describe('ChatView', () => {
     expect(view.getByText('没能换成这个模型，可以恢复原来的模型再继续').textContent)
       .toBe('没能换成这个模型，可以恢复原来的模型再继续')
     expect(view.getByText(raw).closest('details')?.open).toBe(false)
-    const button = await view.findByRole('button', { name: '恢复 Gemma 4 31B' })
+    const button = await view.findByRole('button', { name: '恢复原模型（Gemma 4 31B）' })
     expect(button.textContent).toBe('恢复原模型')
     fireEvent.click(button)
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
