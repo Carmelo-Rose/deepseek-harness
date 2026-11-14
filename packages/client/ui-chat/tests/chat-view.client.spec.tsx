@@ -483,9 +483,13 @@ function makeHarness(
   let turnErrorOffer: React.ComponentProps<typeof HarnessChatNode>['turnErrorOffer']
   let latestTurn: React.ComponentProps<typeof HarnessChatNode>['latestTurn']
   let memberLocked = false
+  const memberListeners = new Set<() => void>()
   const memberLock = {
     getSnapshot: () => memberLocked,
-    subscribe: () => () => undefined,
+    subscribe: (listener: () => void) => {
+      memberListeners.add(listener)
+      return () => { memberListeners.delete(listener) }
+    },
   }
   let imageSlotOverride: ImageRenderer | undefined
   const renderImages = (name: string, owner: object, options?: { fallback?: React.ReactNode }) => {
@@ -630,7 +634,10 @@ function makeHarness(
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
     setTurnErrorOffer: (offer: typeof turnErrorOffer) => { turnErrorOffer = offer },
     setLatestTurn: (source: typeof latestTurn) => { latestTurn = source },
-    setMemberLocked: (locked: boolean) => { memberLocked = locked },
+    setMemberLocked: (locked: boolean) => {
+      memberLocked = locked
+      for (const listener of memberListeners) listener()
+    },
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
@@ -2859,27 +2866,31 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const switches = await view.findAllByRole('button', { name: '换模型重试（Flash）' })
     const restores = view.getAllByRole('button', { name: '恢复原模型（Pro）' })
+    const primaryClass = itemCss.turnErrorActionPrimary
+    if (primaryClass === undefined) throw new Error('turnErrorActionPrimary')
+    const nativeDisabled = (button: Element | undefined): boolean =>
+      (button as HTMLButtonElement | undefined)?.disabled === true
     expect(switches).toHaveLength(3)
-    expect(switches[0]).toBeDisabled()
+    expect(nativeDisabled(switches[0])).toBe(true)
     expect(switches[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
-    expect(switches[1]).toBeDisabled()
-    expect(switches[2]).not.toBeDisabled()
+    expect(nativeDisabled(switches[1])).toBe(true)
+    expect(nativeDisabled(switches[2])).toBe(false)
     expect(switches[2]?.hasAttribute('title')).toBe(false)
-    expect(switches[2]?.classList.contains(itemCss.turnErrorActionPrimary)).toBe(true)
-    expect(restores[2]?.classList.contains(itemCss.turnErrorActionPrimary)).toBe(false)
-    expect(restores[0]).toBeDisabled()
+    expect(switches[2]?.classList.contains(primaryClass)).toBe(true)
+    expect(restores[2]?.classList.contains(primaryClass)).toBe(false)
+    expect(nativeDisabled(restores[0])).toBe(true)
     expect(restores[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
-    expect(restores[2]).not.toBeDisabled()
+    expect(nativeDisabled(restores[2])).toBe(false)
     fireEvent.click(switches[0]!)
     fireEvent.click(restores[0]!)
     expect(older).not.toHaveBeenCalled()
     expect(current).not.toHaveBeenCalled()
     fireEvent.click(switches[2]!)
     expect(current).toHaveBeenCalledOnce()
-    expect(switches[2]).not.toBeDisabled()
+    expect(nativeDisabled(switches[2])).toBe(false)
     expect(switches[2]?.getAttribute('aria-busy')).toBe('true')
     expect(switches[2]?.getAttribute('aria-disabled')).toBe('true')
-    expect(restores[2]).not.toBeDisabled()
+    expect(nativeDisabled(restores[2])).toBe(false)
     expect(restores[2]?.getAttribute('aria-busy')).toBe('true')
     fireEvent.click(switches[2]!)
     expect(current).toHaveBeenCalledOnce()
@@ -2889,21 +2900,22 @@ describe('ChatView', () => {
     fireEvent.click(diagnostic!)
     expect(diagnostic?.closest('details')?.open).toBe(true)
     act(() => { latest.set(4) })
-    expect(switches[2]).toBeDisabled()
+    expect(nativeDisabled(switches[2])).toBe(true)
     expect(switches[2]?.getAttribute('title')).toBe('只能在最新一轮操作')
     fireEvent.click(switches[2]!)
     expect(current).toHaveBeenCalledOnce()
 
-    act(() => { latest.set(3) })
-    h.setMemberLocked(true)
-    view.rerender(<h.ChatView {...h.props} />)
+    act(() => {
+      latest.set(3)
+      h.setMemberLocked(true)
+    })
     const retries = await view.findAllByRole('button', { name: '重试这一轮' })
     expect(view.queryByRole('button', { name: '换模型重试（Flash）' })).toBeNull()
-    expect(retries[0]).toBeDisabled()
+    expect(nativeDisabled(retries[0])).toBe(true)
     expect(retries[0]?.getAttribute('title')).toBe('只能在最新一轮操作')
-    expect(retries[1]).toBeDisabled()
-    expect(retries[2]).not.toBeDisabled()
-    expect(retries[2]?.classList.contains(itemCss.turnErrorActionPrimary)).toBe(true)
+    expect(nativeDisabled(retries[1])).toBe(true)
+    expect(nativeDisabled(retries[2])).toBe(false)
+    expect(retries[2]?.classList.contains(primaryClass)).toBe(true)
     fireEvent.click(retries[0]!)
     expect(memberRetry).not.toHaveBeenCalled()
     fireEvent.click(retries[2]!)

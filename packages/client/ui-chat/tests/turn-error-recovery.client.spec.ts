@@ -226,12 +226,20 @@ it('restores the previous model without resending', async () => {
 })
 
 it('hides the switch when every other listed model is already unusable', () => {
+  const openrouter = groups[0]
   const deepseek = groups[1]
-  if (deepseek === undefined) throw new Error('fixture groups')
+  if (openrouter === undefined || deepseek === undefined) throw new Error('fixture groups')
+  const gemmaOnly = openrouter.models[0]
+  if (gemmaOnly === undefined) throw new Error('fixture groups')
   const offers = loadTurnErrorOffers({
     code: 'SERVER',
-    groups: [deepseek],
-    remembered: { previous: gemma, current: flash, unusableProviders: ['deepseek-official'] },
+    groups: [{ id: openrouter.id, models: [gemmaOnly] }, deepseek],
+    remembered: {
+      previous: gemma,
+      current: flash,
+      unusableProviders: ['deepseek-official'],
+      unusableModels: [gemma],
+    },
     current: flash,
     select: () => Promise.resolve(true),
     retry: () => Promise.resolve(),

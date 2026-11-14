@@ -465,7 +465,7 @@ function readCatalogDefault(ctx: Context): Promise<RecoveryRoute | undefined> {
   return Promise.resolve()
     .then(() => ctx.remote.session.modelCatalog())
     .then(
-      (response) => response.ok ? readRoute(response.value.default) : undefined,
+      response => response.ok ? readRoute(response.value.default) : undefined,
       (error: unknown) => {
         // The catalog only supplies the unrecorded starting model. A missed read leaves restore to recorded changes.
         void error
