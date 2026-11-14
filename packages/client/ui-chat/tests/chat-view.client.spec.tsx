@@ -316,7 +316,7 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 
 function HarnessChatNode({
   standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
-  turnErrorOffer, memberLock,
+  turnErrorOffer, memberLock, latestTurn,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
@@ -332,6 +332,7 @@ function HarnessChatNode({
     run: () => Promise<void>
   }[]>
   readonly memberLock?: { getSnapshot: () => boolean; subscribe: (listener: () => void) => () => void }
+  readonly latestTurn?: { getSnapshot: () => number | undefined; subscribe: (listener: () => void) => () => void }
 }) {
   const hooks = useMemo(() => ({
     useTurnData: CHAT_NODE_INJECT.hooks.turnData(standard, hookContext),
@@ -364,6 +365,7 @@ function HarnessChatNode({
           node={owner.node}
           {...turnErrorOffer === undefined ? {} : { offer: turnErrorOffer }}
           {...memberLock === undefined ? {} : { memberLock }}
+          {...latestTurn === undefined ? {} : { latestTurn }}
         />
       )
     case 'turn-max-tokens':
@@ -478,6 +480,7 @@ function makeHarness(
   const useOriginRenderer = bindSnapshotSelector(originRenderer)
   let nodeSlotOverride: NodeRenderer | undefined
   let turnErrorOffer: React.ComponentProps<typeof HarnessChatNode>['turnErrorOffer']
+  let latestTurn: React.ComponentProps<typeof HarnessChatNode>['latestTurn']
   let memberLocked = false
   const memberLock = {
     getSnapshot: () => memberLocked,
@@ -498,7 +501,8 @@ function makeHarness(
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} memberLock={memberLock}
-      {...turnErrorOffer === undefined ? {} : { turnErrorOffer }} />
+      {...turnErrorOffer === undefined ? {} : { turnErrorOffer }}
+      {...latestTurn === undefined ? {} : { latestTurn }} />
   }
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
@@ -624,6 +628,7 @@ function makeHarness(
   return {
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
     setTurnErrorOffer: (offer: typeof turnErrorOffer) => { turnErrorOffer = offer },
+    setLatestTurn: (source: typeof latestTurn) => { latestTurn = source },
     setMemberLocked: (locked: boolean) => { memberLocked = locked },
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
@@ -2829,6 +2834,59 @@ describe('ChatView', () => {
     expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
     expect((await view.findByRole('button', { name: '换用 Gemma 4 31B (free) 重试' })).textContent).toBe('换模型重试')
     expect((await view.findByRole('button', { name: '恢复 DeepSeek-V4.1-Flash' })).textContent).toBe('恢复原模型')
+  })
+
+  it('keeps recovery actions only on the latest failure, including a member retry', async () => {
+    const older = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const current = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const memberRetry = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const latest = createSnapshotStore<number | undefined>(3)
+    const h = makeHarness({ nodes: [
+      { ...turnError(2, 'RATE_LIMIT'), turn: 1, message: 'first' },
+      { ...turnError(4, 'RATE_LIMIT'), turn: 2, message: 'second' },
+      { ...turnError(6, 'RATE_LIMIT'), turn: 3, message: 'latest' },
+    ] })
+    h.setLatestTurn(latest)
+    h.setTurnErrorOffer(() => Promise.resolve([
+      { kind: 'switch', name: 'Flash', run: current },
+      { kind: 'restore', name: 'Pro', run: older },
+      { kind: 'retry', name: '', run: memberRetry },
+    ]))
+    const view = render(<h.ChatView {...h.props} />)
+    const switches = await view.findAllByRole('button', { name: '换用 Flash 重试' })
+    const restores = view.getAllByRole('button', { name: '恢复 Pro' })
+    expect(switches).toHaveLength(3)
+    expect(switches[0]).toBeDisabled()
+    expect(switches[1]).toBeDisabled()
+    expect(switches[2]).not.toBeDisabled()
+    expect(restores[0]).toBeDisabled()
+    expect(restores[2]).not.toBeDisabled()
+    fireEvent.click(switches[0]!)
+    fireEvent.click(restores[0]!)
+    expect(older).not.toHaveBeenCalled()
+    expect(current).not.toHaveBeenCalled()
+    fireEvent.click(switches[2]!)
+    await waitFor(() => { expect(current).toHaveBeenCalledOnce() })
+    const diagnostic = view.getAllByText('技术详情')[0]
+    fireEvent.click(diagnostic!)
+    expect(diagnostic?.closest('details')?.open).toBe(true)
+    act(() => { latest.set(4) })
+    expect(switches[2]).toBeDisabled()
+    fireEvent.click(switches[2]!)
+    expect(current).toHaveBeenCalledOnce()
+
+    act(() => { latest.set(3) })
+    h.setMemberLocked(true)
+    view.rerender(<h.ChatView {...h.props} />)
+    const retries = await view.findAllByRole('button', { name: '重试这一轮' })
+    expect(view.queryByRole('button', { name: '换用 Flash 重试' })).toBeNull()
+    expect(retries[0]).toBeDisabled()
+    expect(retries[1]).toBeDisabled()
+    expect(retries[2]).not.toBeDisabled()
+    fireEvent.click(retries[0]!)
+    expect(memberRetry).not.toHaveBeenCalled()
+    fireEvent.click(retries[2]!)
+    await waitFor(() => { expect(memberRetry).toHaveBeenCalledOnce() })
   })
 
   it('offers to restore the previous model after a failed switch and keeps the provider text collapsed', async () => {

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { JsonBlock, StateDot, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, JsonBlock, StateDot, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'
@@ -13,7 +13,7 @@ import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import { failureSentence, technicalDetail, type FailureAudience } from './failure-copy.ts'
 import css from './MessageItem.module.css'
-import type { TurnErrorAction } from './turn-error-recovery.ts'
+import { failureRecoveryEnabled, type LatestTurnSource, type TurnErrorAction } from './turn-error-recovery.ts'
 
 /** Live gateway-member lock. Absent means an unlocked client. */
 interface MemberLock {
@@ -34,6 +34,18 @@ function useMember(lock: MemberLock | undefined): boolean {
     lock === undefined ? subscribeNothing : lock.subscribe,
     lock === undefined ? readUnlocked : lock.getSnapshot,
     readUnlocked,
+  )
+}
+
+function readNoTurn(): undefined {
+  return undefined
+}
+
+function useLatestTurn(source: LatestTurnSource | undefined): number | undefined {
+  return useSyncExternalStore(
+    source === undefined ? subscribeNothing : source.subscribe,
+    source === undefined ? readNoTurn : source.getSnapshot,
+    readNoTurn,
   )
 }
 
@@ -170,14 +182,17 @@ function TechnicalBody({ detail }: {
 }
 
 /** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, t, offer, member = false }: {
+function TurnErrorItem({ node, t, offer, member = false, latestTurn }: {
   node: TurnErrorNode
   t: ChatViewSlotProps['t']
   offer?: (failure: { code?: string }) => Promise<readonly TurnErrorAction[]>
   member?: boolean
+  latestTurn?: LatestTurnSource
 }) {
   const [actions, setActions] = useState<readonly TurnErrorAction[]>([])
   const [pending, setPending] = useState(false)
+  const latest = useLatestTurn(latestTurn)
+  const actionable = latestTurn === undefined || failureRecoveryEnabled(node.turn, latest)
   const sentence = sentenceFor(node.code, member ? 'member' : 'admin', t)
   const detail = technicalDetail(node.message, node.code, sentence)
   const shown = actions.filter(action => member ? action.kind === 'retry' : action.kind !== 'retry')
@@ -222,8 +237,9 @@ function TurnErrorItem({ node, t, offer, member = false }: {
                 type="button"
                 className={css.turnErrorAction}
                 aria-label={aria}
-                disabled={pending}
+                disabled={!actionable || pending}
                 onClick={() => {
+                  if (!actionable || pending) return
                   setPending(true)
                   void action.run().finally(() => { setPending(false) })
                 }}
@@ -236,7 +252,10 @@ function TurnErrorItem({ node, t, offer, member = false }: {
       )}
       {detail !== null && (
         <details className={css.turnErrorDetails}>
-          <summary>{t('message.failure.diagnostic')}</summary>
+          <summary>
+            <IconChevronDownOutlineRegular size={12} className={css.turnErrorChevron} />
+            {t('message.failure.diagnostic')}
+          </summary>
           <TechnicalBody detail={detail} />
         </details>
       )}
@@ -492,13 +511,22 @@ export const RetryNodeView = memo(function RetryNodeView({
 
 /** Terminal turn-error keyed Chat renderer. */
 export const TurnErrorNodeView = memo(function TurnErrorNodeView({
-  node, t, offer, memberLock,
+  node, t, offer, memberLock, latestTurn,
 }: ChatNodeViewProps<'turn-error'> & {
   offer?: (failure: { code?: string }) => Promise<readonly TurnErrorAction[]>
   memberLock?: MemberLock
+  latestTurn?: LatestTurnSource
 }) {
   const member = useMember(memberLock)
-  return <TurnErrorItem node={node.data} t={t} member={member} {...offer === undefined ? {} : { offer }} />
+  return (
+    <TurnErrorItem
+      node={node.data}
+      t={t}
+      member={member}
+      {...offer === undefined ? {} : { offer }}
+      {...latestTurn === undefined ? {} : { latestTurn }}
+    />
+  )
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */

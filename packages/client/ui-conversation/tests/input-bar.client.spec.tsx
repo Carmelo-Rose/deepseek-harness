@@ -132,6 +132,8 @@ interface BenchOptions {
   busyEnter?: 'queue' | 'steer'
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   toolPlaceholder?: string | null
+  /** Gateway member. Continue generating stays off while a failure row offers retry. */
+  member?: boolean
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -250,6 +252,7 @@ function bench(over?: BenchOptions) {
     useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(
       over?.toolPlaceholder === undefined ? null : over.toolPlaceholder,
     )),
+    useMemberLocked: bindSnapshotSelector(createSnapshotStore(over?.member === true)),
     stop,
     // Mirrors the real lookup chain (conversation namespace, then common).
     t: over?.t ?? makeTranslate(zh, commonZh),
@@ -281,9 +284,10 @@ function bench(over?: BenchOptions) {
     ? attachment.uploadPolicy !== 'manual' && over?.fileUploads?.[attachment.id]?.status !== 'ready'
     : over?.fileUploads?.[attachment.id] !== undefined && over.fileUploads[attachment.id]?.status !== 'ready')
   const plainMessageDraft = sendableDraft && !uploadsPending && !(over?.draft?.trimStart().startsWith('/') ?? false)
+  const memberOwnsRetry = over?.member === true && over.retryableFailure !== undefined
   const primaryLabel = primaryStops
     ? '停止生成'
-    : over?.retryableFailure !== undefined && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
+    : over?.retryableFailure !== undefined && !memberOwnsRetry && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
       && !(over.nextStep ?? []).some(message => message.source.kind === 'user')
       ? '继续生成'
       : over?.running === true && steeringAvailable && !composerLocked && plainMessageDraft
@@ -313,6 +317,18 @@ it('offers the play action only for an empty, idle composer with an eligible fai
   await vi.waitFor(() => { expect(b.sink).toHaveBeenCalledOnce() })
   expect(b.sink.mock.calls[0]?.[0]).toBe('A new instruction')
   expect(b.retry).toHaveBeenCalledOnce()
+})
+
+it('hides continue generating for a member while the failure row offers retry', () => {
+  const admin = bench({ retryableFailure: 2 as SessionSeq })
+  expect(admin.button.getAttribute('aria-label')).toBe('继续生成')
+  expect(admin.button.disabled).toBe(false)
+  const member = bench({ retryableFailure: 2 as SessionSeq, member: true })
+  expect(member.view.queryByRole('button', { name: '继续生成' })).toBeNull()
+  expect(member.button.getAttribute('aria-label')).toBe('发送消息')
+  expect(member.button.disabled).toBe(true)
+  fireEvent.click(member.button)
+  expect(member.retry).not.toHaveBeenCalled()
 })
 
 it.each([

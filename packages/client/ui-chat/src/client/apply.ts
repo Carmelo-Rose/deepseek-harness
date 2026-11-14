@@ -178,7 +178,7 @@ export function apply(ctx: Context): void {
   const performancePolicy = new PerformanceUsagePolicy(chatSettings, memberLock)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
-  registerChatNodeRenderers(ctx, performanceUsage, presentation, memberLock)
+  const watchFailureSelection = registerChatNodeRenderers(ctx, performanceUsage, presentation, memberLock)
   ctx.slots.registerFactory({
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
     children: { 'conversation.chat.user.attachments': { kind: 'chain', scope: 'session' } },
@@ -238,6 +238,7 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId): ChatFlowDataInjected => {
       const binding = ctx.sessions.binding(sessionId)
       if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
+      watchFailureSelection(sessionId)
       return { ...nodeSources(binding), hooks: { presentation, connectionState } }
     },
   }, ChatFlow))

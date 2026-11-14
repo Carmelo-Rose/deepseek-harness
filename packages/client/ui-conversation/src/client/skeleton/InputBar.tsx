@@ -49,7 +49,7 @@ export const InputBar = memo(function InputBar({
   retryFileUpload, registerFileIntake,
   toggleCommandMenu, stop, retry, t,
   renderSlot, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-  useAccess, useModelSeatHidden, useToolPlaceholder, useProjection, sessionId, variant, occurrence,
+  useAccess, useModelSeatHidden, useToolPlaceholder, useMemberLocked, useProjection, sessionId, variant, occurrence,
   disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
@@ -72,6 +72,7 @@ export const InputBar = memo(function InputBar({
   // submits never consults them, and the chip carries its own model control.
   const modelSeatHidden = useModelSeatHidden(hidden => hidden)
   const toolPlaceholder = useToolPlaceholder(text => text)
+  const memberLocked = useMemberLocked(locked => locked)
   const [activity, setActivity] = useState(false)
   useEffect(() => { setActivity(false) }, [sessionId])
   const promptError = useSession(s => s.promptError) ?? null
@@ -432,7 +433,11 @@ export const InputBar = memo(function InputBar({
   // exposes Stop independently, and so does a running session while a
   // message waits for the Host.
   const primaryStops = running && subagent === null && !sending && (empty || blocked !== undefined)
-  const primaryRetries = !running && subagent === null && empty && retryableFailure !== undefined
+  // A member's failure row already offers Retry, and both controls enqueue the
+  // same empty continuation. Hide Continue generating for that member. An
+  // administrator keeps it, and uses it to start again.
+  const memberOwnsRetry = memberLocked && retryableFailure !== undefined
+  const primaryRetries = !memberOwnsRetry && !running && subagent === null && empty && retryableFailure !== undefined
     && !pendingHumanInput && historyOpen && !submissionPending && !disabled && input.queue.length === 0
     && input.phase === 'plain' && retry !== undefined
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
