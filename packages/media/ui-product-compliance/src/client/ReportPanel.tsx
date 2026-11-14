@@ -484,8 +484,8 @@ function NeutralRow({ result, updating = false, t }: Copy & { readonly result: C
   const hint = ROW_HINTS[result.row.key]
   return <li data-row={result.status}><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(result.row.key)}
     {hint !== undefined && <span className={css.rowHint}>{t(hint)}</span>}</span>
-    <span className={css.rowResult}>{updating ? t('checkUpdating') : result.status === 'ok' ? t('rowOk')
-      : result.status === 'partial' ? t('rowPartial') : result.status === 'not-applicable' ? t('rowNoMain') : t('rowIncomplete')}</span></li>
+  <span className={css.rowResult}>{updating ? t('checkUpdating') : result.status === 'ok' ? t('rowOk')
+    : result.status === 'partial' ? t('rowPartial') : result.status === 'not-applicable' ? t('rowNoMain') : t('rowIncomplete')}</span></li>
 }
 
 /** Running state and checked-content conclusions use different labels. */

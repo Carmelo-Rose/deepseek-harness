@@ -12,9 +12,8 @@ import { REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 afterEach(cleanup)
 
 it('keeps actionable recovery advice in the first expanded check section', () => {
-  const suggestion = '请联系管理员检查商品表格后重试'
-  const product = { ...folderProduct(), retryable: true, findings: [{ ...incompleteRule('master-source'),
-    summary: '无法打开商品表格', suggestion }] }
+  const suggestion = '补查'
+  const product = { ...folderProduct(), retryable: true, findings: [incompleteRule('other-brand')] }
   renderProduct(product)
   const entry = coverageEntries(product, t).find(value => value.key.startsWith('finding:'))
   expect(entry?.suggestion).toBe(suggestion)
