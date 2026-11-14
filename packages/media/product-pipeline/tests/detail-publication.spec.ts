@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import sharp from 'sharp'
 import { openDetailPublication } from '../src/detail-publication.ts'
 import type { DetailPublication } from '../src/detail-publication.ts'
 import { ProductPipelineStateFailure } from '../src/job-state-error.ts'
@@ -15,9 +16,17 @@ async function setup() {
   return { destination: root, workflowId: 'hat-closeup-v1', fingerprint: 'source-and-template', baseName: 'cap', slots: ['01', '02'] }
 }
 
-async function save(state: DetailPublication, slot: string, bytes = Buffer.from(slot)) {
-  await writeFile(join(state.root, 'images', `cap_${slot}.jpg`), bytes)
-  const record = { slot, attempts: 1, qa: 'passed', sha256: createHash('sha256').update(bytes).digest('hex') }
+async function pageImage(slot: string, extension: '.jpg' | '.png' = '.jpg'): Promise<Buffer> {
+  const image = sharp({
+    create: { width: 200, height: 160, channels: 3, background: slot === '01' ? '#808080' : '#404040' },
+  })
+  return extension === '.png' ? await image.png().toBuffer() : await image.jpeg({ quality: 95 }).toBuffer()
+}
+
+async function save(state: DetailPublication, slot: string, bytes?: Buffer) {
+  const image = bytes ?? await pageImage(slot)
+  await writeFile(join(state.root, 'images', `cap_${slot}.jpg`), image)
+  const record = { slot, attempts: 1, qa: 'passed', sha256: createHash('sha256').update(image).digest('hex') }
   await state.save(record)
   return record
 }
@@ -94,6 +103,7 @@ it('reports a blocked recovery record as a fatal state failure and retains every
   await writeFile(join(input.destination, 'images', 'previous.jpg'), 'previous output')
   const state = await openDetailPublication(input)
   const two = await save(state, '02')
+  const keptPage = await readFile(join(state.root, 'images', 'cap_02.jpg'))
   const previousRecord = await readFile(join(state.root, '02.json'))
   const bytes = Buffer.from('new paid photograph')
   await writeFile(join(state.root, 'images', 'cap_01.jpg'), bytes)
@@ -109,7 +119,7 @@ it('reports a blocked recovery record as a fatal state failure and retains every
   expect(failure.operation).toContain('01')
   expect(failure.cause).toBeInstanceOf(Error)
   expect(await readFile(join(state.root, 'images', 'cap_01.jpg'))).toEqual(bytes)
-  expect(await readFile(join(state.root, 'images', 'cap_02.jpg'), 'utf8')).toBe('02')
+  expect(await readFile(join(state.root, 'images', 'cap_02.jpg'))).toEqual(keptPage)
   expect(await readFile(join(state.root, '02.json'))).toEqual(previousRecord)
   expect(await readFile(join(input.destination, 'images', 'previous.jpg'), 'utf8')).toBe('previous output')
   await rm(blocked, { recursive: true })
@@ -181,11 +191,14 @@ it('retains completed images when the destination volume cannot publish', async 
   const records = [await save(first, '01'), await save(first, '02')]
   // An unavailable source fails publication before the previous set is replaced.
   const file = join(first.root, 'images', 'cap_02.jpg')
+  const kept = await readFile(file)
   await rm(file)
   await expect(first.publish(records)).rejects.toThrow()
-  await writeFile(file, Buffer.from('02'))
+  await writeFile(file, kept)
   const recovered = await openDetailPublication(input)
   expect(recovered.completed).toEqual(records)
+  // A failed publish removes its scratch. A leftover file there must not ride into the destination.
+  await mkdir(join(first.root, 'publish'), { recursive: true })
   await writeFile(join(first.root, 'publish', 'obsolete.jpg'), 'stale')
   expect(await recovered.publish(records)).toBe(true)
   expect(await readdir(join(input.destination, 'images'))).not.toContain('obsolete.jpg')
@@ -194,7 +207,7 @@ it('retains completed images when the destination volume cannot publish', async 
 it('recovers and publishes lossless managed pages by their PNG filenames', async () => {
   const input = { ...await setup(), extension: '.png' as const }
   const publication = await openDetailPublication(input)
-  const bytes = Buffer.from('png-page-fixture')
+  const bytes = await pageImage('01', '.png')
   await writeFile(join(publication.root, 'images', 'cap_01.png'), bytes)
   const record = { slot: '01', attempts: 1, qa: 'passed', sha256: createHash('sha256').update(bytes).digest('hex') }
   await publication.save(record)

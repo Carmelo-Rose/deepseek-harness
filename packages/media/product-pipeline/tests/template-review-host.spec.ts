@@ -8,7 +8,9 @@ import { JobId } from '@deepseek-ai/dsh-jobs'
 import { DomainError } from '@deepseek-ai/dsh-storage-domain'
 import { afterEach, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
+import * as watermark from '../src/ai-watermark.ts'
 import ProductPipeline, { type Config } from '../src/index.ts'
+import { ProductFontError } from '../src/product-font.ts'
 import { computeTemplateManifest, loadProductTemplate, type ProductTemplate } from '../src/template.ts'
 import { bootProductJobs, bootProductStorage } from './fixtures/storage-composition.ts'
 import { productJobRecordSchema } from '../src/product-jobs.ts'
@@ -36,8 +38,11 @@ async function fixture() {
   const config: Config = { sourceRoot: join(root, 'source'), detailRoot: join(root, 'detail'), templatesDir: join(root, 'templates'),
     templateReview, anglePrototypeEnabled: false, angleVisionEnabled: false }
   await mkdir(join(root, 'source', 'sku-1', '原图'), { recursive: true })
-  const source = await sharp({ create: { width: 16, height: 20, channels: 4, background: '#808080' } }).png().toBuffer()
-  const mask = await sharp(Buffer.from('<svg width="16" height="20"><rect x="4" y="4" width="8" height="12" fill="white"/></svg>')).png().toBuffer()
+  // The published page has to hold the minimum 「AI 生成」 mark (14 px type, 8 px margin).
+  const pageWidth = 200
+  const pageHeight = 160
+  const source = await sharp({ create: { width: pageWidth, height: pageHeight, channels: 4, background: '#808080' } }).png().toBuffer()
+  const mask = await sharp(Buffer.from(`<svg width="${pageWidth}" height="${pageHeight}"><rect x="40" y="30" width="80" height="100" fill="white"/></svg>`)).png().toBuffer()
   const folder = join(root, 'templates', workflowId)
   await mkdir(folder, { recursive: true })
   for (const name of ['source-01.png', 'master-01.png']) await writeFile(join(folder, name), source)
@@ -50,9 +55,9 @@ async function fixture() {
   const { careAsset: _care, careHeight: _height, ...detail } = base.detail
   const template: ProductTemplate = { ...unsigned, version: workflowId, supportedRanges: ['images'], fixedSlots: {},
     modelSlots: { '01': { framing: '正面商品', master: { asset: 'master-01.png', role: 'pose' },
-      photo: { left: 0, top: 0, width: 16, height: 20, background: '#808080', overlay: 'overlay-01.png' } } },
+      photo: { left: 0, top: 0, width: pageWidth, height: pageHeight, background: '#808080', overlay: 'overlay-01.png' } } },
     detail: { ...detail, listed: false, release: 'beta', outputFormat: 'png', preview: 'preview.jpg',
-      slots: [['01', 16, 20, 'model']], frame: { margin: 0, background: '#808080' } } }
+      slots: [['01', pageWidth, pageHeight, 'model']], frame: { margin: 0, background: '#808080' } } }
   await writeFile(join(folder, 'template.json'), JSON.stringify(template) + '\n')
   await writeFile(join(folder, 'manifest.json'), JSON.stringify(await computeTemplateManifest(folder)) + '\n')
   return { root, config, folder }
@@ -159,7 +164,7 @@ it('uses normal durable start, external adapters and real PNG composition withou
   expect(submissions).toHaveLength(1)
   expect(submissions[0]).toMatchObject({ model: 'gpt-image-2', replyType: 'async' })
   const file = join(f.root, 'detail', 'sku-1', 'images', 'sku-1_01.png')
-  expect(await sharp(file).metadata()).toMatchObject({ format: 'png', width: 16, height: 20 })
+  expect(await sharp(file).metadata()).toMatchObject({ format: 'png', width: 200, height: 160 })
   expect(await readFile(originalPath)).toEqual(original)
   const ledger = ctx.storageDomain.get('product_template_review')
   if (ledger === undefined) throw new Error('expected durable private review ledger')
@@ -168,6 +173,32 @@ it('uses normal durable start, external adapters and real PNG composition withou
   if (!repeated.ok) throw new Error('expected repeated review admission: ' + JSON.stringify(repeated))
   expect((await ctx.jobs.wait(JobId(repeated.value.jobId), 10_000, owner.id)).status).toBe('completed')
   expect(submissions).toHaveLength(1)
+})
+
+it('does not publish a review page when its watermark fails, and a missing font fails the branch', async () => {
+  const f = await fixture()
+  const { config } = await mockPipeline(f)
+  const ctx = await boot(f.root, config, true)
+  const owner = (await ctx.agents.create({ sessionId: SessionId('private-review-owner'), agentOptions: { provider: 'product-test', model: 'idle' } })).agent
+  const page = join(f.root, 'detail', 'sku-1', 'images', 'sku-1_01.png')
+  const spy = vi.spyOn(watermark, 'applyAiWatermark')
+  try {
+    spy.mockRejectedValue(new Error('render exploded'))
+    const rendered = await ctx.productPipeline.start({ sessionId: owner.id, relativePath: 'sku-1', workflowId, range: 'images' })
+    expect(rendered.ok, JSON.stringify(rendered)).toBe(true)
+    if (!rendered.ok) throw new Error('expected review admission')
+    expect((await ctx.jobs.wait(JobId(rendered.value.jobId), 10_000, owner.id)).status).toBe('failed')
+    await expect(readFile(page)).rejects.toMatchObject({ code: 'ENOENT' })
+    spy.mockRejectedValue(new ProductFontError('face missing'))
+    const font = await ctx.productPipeline.start({ sessionId: owner.id, relativePath: 'sku-1', workflowId, range: 'images' })
+    expect(font.ok, JSON.stringify(font)).toBe(true)
+    if (!font.ok) throw new Error('expected review admission')
+    const settled = await ctx.jobs.wait(JobId(font.value.jobId), 10_000, owner.id)
+    expect(settled.status).toBe('failed')
+    await expect(readFile(page)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    spy.mockRestore()
+  }
 })
 
 it('retains the same first and restored review job across domain-open failures until storage is repaired', async () => {
@@ -215,7 +246,7 @@ it('retains the same first and restored review job across domain-open failures u
   expect((await repaired.jobs.wait(id, 10_000, owner.id)).status).toBe('completed')
   expect(repaired.jobs.list(owner.id).map(job => job.id)).toEqual([id])
   expect(submissions).toHaveLength(1)
-  expect(await sharp(join(f.root, 'detail', 'sku-1', 'images', 'sku-1_01.png')).metadata()).toMatchObject({ format: 'png', width: 16, height: 20 })
+  expect(await sharp(join(f.root, 'detail', 'sku-1', 'images', 'sku-1_01.png')).metadata()).toMatchObject({ format: 'png', width: 200, height: 160 })
   expect(await readFile(originalPath)).toEqual(original)
   await expect(stat(retained.stagingRoot)).rejects.toMatchObject({ code: 'ENOENT' })
 })

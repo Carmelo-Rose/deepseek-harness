@@ -16,6 +16,8 @@ import {
 import type { CloudMainCheckpoint, CloudMainRun, CloudMainClassification } from '../src/cloud-main.ts'
 import { ProductPipelineStateFailure } from '../src/job-state-error.ts'
 import type { SourceImage } from '../src/prepare.ts'
+import * as watermark from '../src/ai-watermark.ts'
+import { ProductFontError } from '../src/product-font.ts'
 import { runProductSet } from '../src/pipeline.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from '../src/vision-angle.ts'
 import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from '../src/angle-reference.ts'
@@ -333,6 +335,25 @@ describe('cloud and local branch independence', () => {
     expect(result.failedBranches).toEqual([])
     expect(resolveLocal).not.toHaveBeenCalled()
     await expect(sharp(join(f.root, 'published', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800 })
+  })
+
+  it('keeps a cloud main unpublished when its watermark or packaged font fails', async () => {
+    const f = await fixture()
+    const spy = vi.spyOn(watermark, 'applyAiWatermark')
+    try {
+      spy.mockRejectedValue(new Error('render exploded'))
+      const rendered = await runProductSet({ ...productInput(f), range: 'main' })
+      expect(rendered.mains).toEqual([])
+      expect(rendered.failedBranches).toEqual([])
+      expect(rendered.failedMain[0]?.reason).toContain('render exploded')
+      await expect(readFile(join(f.root, 'published', '主图', 'rear.png'))).rejects.toMatchObject({ code: 'ENOENT' })
+      spy.mockRejectedValue(new ProductFontError('face missing'))
+      const font = await runProductSet({ ...productInput(f), range: 'main' })
+      expect(font.failedMain[0]?.reason).toContain('face missing')
+      expect(font.failedBranches).toEqual([])
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('preserves an existing cloud output when another frozen original changes before publication', async () => {
