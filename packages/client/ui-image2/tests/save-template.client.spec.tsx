@@ -331,6 +331,7 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
     loadImage: async () => 'blob:job',
     retrySlot: async () => undefined,
     regenerate: async () => undefined,
+    reedit: async () => ({ kind: 'filled' as const, skippedReferences: 0 }),
     useAsReference: async () => undefined,
     saveTemplate,
     split: { detectPanels: async () => [], splitPanels: async () => undefined },
@@ -472,6 +473,8 @@ function renderDock(options: {
     setFavorite: async () => undefined,
     deleteJob: async () => undefined,
     attachImages: async () => undefined,
+    reedit: async () => ({ kind: 'filled' as const, skippedReferences: 0 }),
+    bindRefill: () => () => undefined,
     t,
   } as Image2DockProps} />)
   return { store, focus, takeFocus, unmount: view.unmount.bind(view) }

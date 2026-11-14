@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IconRefreshOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconEditOutlineRegular, IconRefreshOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobId, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
@@ -10,6 +10,8 @@ import { Image2SlotGallery } from './ImageGallery.tsx'
 import { ReferenceModelResults } from './ReferenceModelResults.tsx'
 import type { Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { galleryFromSnapshot } from './meta.ts'
+import { Image2ReeditConfirm } from './Image2ReeditConfirm.tsx'
+import type { Image2ReeditResult } from './reedit.ts'
 import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -28,6 +30,11 @@ export interface Image2JobInjected extends GenerateImageFace {
    * their own job card; this one keeps its images.
    */
   regenerate: (jobId: Image2JobId) => Promise<void>
+  /**
+   * Fill the composer from this job's history row and focus Image2.
+   * Does not send. A second call with `replace` overwrites an occupied composer.
+   */
+  reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => Promise<Image2ReeditResult>
   /** Attach one or more results to the composer as references and re-enter the mode. */
   useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
   /** Keep this run's prompt as an inspiration template. */
@@ -44,22 +51,25 @@ export type Image2JobNodeProps =
 
 /**
  * Conversation Node for one Image2 job: prompt-titled batch header, the
- * whole-batch re-roll and save-as-template actions once it settles, and the
- * live slot gallery — every requested slot holds its place from the first
- * frame, so the run is watched here instead of appearing only at the end.
+ * whole-batch re-roll and save-as-template actions once it settles, edit again
+ * once it has settled at least once, and the live slot gallery — every
+ * requested slot holds its place from the first frame, so the run is watched
+ * here instead of appearing only at the end.
  *
  * There is no stop control. A soft stop only blocks slots that have not
  * started, and Image2 opens every slot of a run at once, so the vendor
  * finishes the work either way and the button only claimed otherwise.
  */
 export function Image2JobNode({
-  node, loadImage, retrySlot, regenerate, useAsReference, saveTemplate, split, t,
+  node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
   const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
   const [rerolling, setRerolling] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [confirmReedit, setConfirmReedit] = useState(false)
   const [saving, setSaving] = useState(false)
   // The last in-place action refusal (a deleted history row, an expired
   // Session); without it a retry or re-roll that the Host refused does nothing.
@@ -94,6 +104,10 @@ export function Image2JobNode({
   // while one slot is regenerating in place (status flips back to running).
   const settled = status === 'completed'
   const slotActionsReady = settledOnce
+  // Edit again stays after the first settle, including a failed run and an
+  // in-place retry that flips status back to running. Re-roll stays on the
+  // current settled status.
+  const showReedit = settledOnce
   const firstImage = snapshot.slots.find(slot => slot.image !== undefined)?.image
   const savedRatio = image2AspectRatioOf(aspectRatio)
   const templateDraft = {
@@ -108,6 +122,16 @@ export function Image2JobNode({
   const reroll = (): void => {
     setRerolling(true)
     void runAction(regenerate(jobId)).finally(() => { setRerolling(false) })
+  }
+  // Edit again only fills the composer. An occupied composer asks first.
+  // A deleted row and a list failure are reported above the composer.
+  const editAgain = (replace: boolean): void => {
+    setEditing(true)
+    setConfirmReedit(false)
+    const pending = replace ? reedit(jobId, { replace: true }) : reedit(jobId)
+    void runAction(pending.then((result) => {
+      if (result.kind === 'needs-confirm') setConfirmReedit(true)
+    })).finally(() => { setEditing(false) })
   }
   // Stable continue-create callback so the gallery selection host does not
   // re-register on every render beside a tool-card gallery.
@@ -144,10 +168,10 @@ export function Image2JobNode({
           : reading === 'stopped'
             ? <StateDot state="warning" />
             : <IconSparkleRegular size={14} />}
-        trailing={settled
+        trailing={settled || showReedit
           ? (
             <span className={jobCss.actions}>
-              {firstImage !== undefined && (
+              {settled && firstImage !== undefined && (
                 <button
                   type="button"
                   className={jobCss.action}
@@ -157,16 +181,30 @@ export function Image2JobNode({
                   {t('template.save.action')}
                 </button>
               )}
-              <button
-                type="button"
-                className={jobCss.action}
-                disabled={rerolling}
-                data-image2-regenerate="job"
-                onClick={reroll}
-              >
-                <IconRefreshOutlineRegular />
-                {t('job.regenerate')}
-              </button>
+              {showReedit && (
+                <button
+                  type="button"
+                  className={jobCss.action}
+                  disabled={editing}
+                  data-image2-reedit
+                  onClick={() => { editAgain(false) }}
+                >
+                  <IconEditOutlineRegular />
+                  {t('job.reedit')}
+                </button>
+              )}
+              {settled && (
+                <button
+                  type="button"
+                  className={jobCss.action}
+                  disabled={rerolling}
+                  data-image2-regenerate="job"
+                  onClick={reroll}
+                >
+                  <IconRefreshOutlineRegular />
+                  {t('job.regenerate')}
+                </button>
+              )}
             </span>
           )
           : undefined}
@@ -206,6 +244,12 @@ export function Image2JobNode({
           t={t}
         />
       )}
+      <Image2ReeditConfirm
+        open={confirmReedit}
+        onReplace={() => { editAgain(true) }}
+        onCancel={() => { setConfirmReedit(false) }}
+        t={t}
+      />
       <SaveTemplateDialog
         open={saving}
         draft={templateDraft}

@@ -42,6 +42,7 @@ import type { Image2SavedTemplatesState } from '../src/client/saved-templates.ts
 import type { Image2HistoryPick } from '../src/client/SubjectPanel.tsx'
 import { zh } from '../src/client/locales.ts'
 import type { Image2TemplateReveal } from '../src/client/template-save-notice.ts'
+import { refillImage2Composer } from '../src/client/reedit.ts'
 import { createImage2Store } from '../src/client/stores.ts'
 import { applyImage2Template, image2Template, viralHeroPrompt } from '../src/client/templates.ts'
 
@@ -218,7 +219,7 @@ const standard: StandardPropsOf<'conversation.input.left'> = {
 
 /** The seats an Image2 job render inherits unchanged: framework standard, Chat Node owner, and inject hooks. */
 type JobNodeSeats = Omit<Image2JobNodeProps,
-  'node' | 'loadImage' | 'retrySlot' | 'regenerate' | 'useAsReference' | 'saveTemplate' | 'split' | 't'
+  'node' | 'loadImage' | 'retrySlot' | 'regenerate' | 'reedit' | 'useAsReference' | 'saveTemplate' | 'split' | 't'
 >
 
 const nodeSeats: JobNodeSeats = {
@@ -265,6 +266,7 @@ function jobNodeProps(
     loadImage: vi.fn(async () => 'blob:job'),
     retrySlot: vi.fn(async () => undefined),
     regenerate: vi.fn(async () => undefined),
+    reedit: vi.fn(async () => ({ kind: 'filled' as const, skippedReferences: 0 })),
     useAsReference: vi.fn(async () => undefined),
     saveTemplate: vi.fn(async () => undefined),
     split: { detectPanels: vi.fn(), splitPanels: vi.fn() },
@@ -312,6 +314,8 @@ function dockProps(
     useTemplateReveal: bindSnapshotSelector(createSnapshotStore<Image2TemplateReveal | null>(null)),
     clearTemplateReveal: () => undefined,
     takeFocus: () => undefined,
+    reedit: vi.fn(async () => ({ kind: 'filled' as const, skippedReferences: 0 })),
+    bindRefill: () => () => undefined,
     t,
     ...over,
   }
@@ -745,7 +749,7 @@ describe('Image2Dock', () => {
     const store = makeStore('dock-history')
     store.actions.setHistoryOpen(true)
     const setDraft = vi.fn()
-    const attachImages = vi.fn(async () => undefined)
+    const attachImages = vi.fn(async (_refs: readonly ImageAttachmentRef[]) => undefined)
     const item: Image2HistoryItem = {
       jobId: '00000000-0000-4000-8000-000000000001' as Image2JobId,
       createdAt: 1,
@@ -775,10 +779,25 @@ describe('Image2Dock', () => {
       }],
       favorite: false,
     }
+    const reedit = vi.fn((
+      jobId: Image2JobId,
+      options?: { readonly replace?: boolean },
+    ) => refillImage2Composer(jobId, {
+      loadItem: async () => item,
+      readComposer: () => ({ draft: '', attachmentIds: [], toolFocus: 'image2' }),
+      clearComposer: () => undefined,
+      setDraft,
+      restore: store.actions.restore,
+      attachReference: async (ref) => { await attachImages([ref]) },
+      focus: () => undefined,
+      templateAvailable: () => false,
+      notify: () => undefined,
+    }, options))
     render(<Image2Dock {...dockProps(store, {
       inputActions: { ...inputActions, setDraft },
       listHistory: async () => [item],
       attachImages,
+      reedit,
     })} />)
     fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
     expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
@@ -787,12 +806,51 @@ describe('Image2Dock', () => {
     expect(referenceRegions).toHaveLength(1)
     expect(referenceRegions[0]?.querySelectorAll('[data-image2-reference-model]')).toHaveLength(4)
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
-    expect(setDraft).toHaveBeenCalledWith('历史提示')
+    await waitFor(() => { expect(setDraft).toHaveBeenCalledWith('历史提示') })
     expect(attachImages).toHaveBeenCalledWith(item.references)
+    expect(reedit).toHaveBeenCalledWith(item.jobId)
     expect(store.getState()).toMatchObject({
       aspectRatio: '1:1', variants: 2, includeReferenceModels: true, templateId: null, historyOpen: false,
       model: { model: 'nano-banana-2.1', quality: 'hd', size: '2K' },
     })
+  })
+
+  it('asks before history reuse replaces an occupied composer, and cancel leaves it', async () => {
+    const store = makeStore('dock-reedit-confirm')
+    store.actions.setHistoryOpen(true)
+    const reedit = vi.fn()
+      .mockResolvedValueOnce({ kind: 'needs-confirm' })
+      .mockResolvedValueOnce({ kind: 'needs-confirm' })
+      .mockResolvedValueOnce({ kind: 'filled', skippedReferences: 0 })
+    const item: Image2HistoryItem = {
+      jobId: '00000000-0000-4000-8000-000000000002' as Image2JobId,
+      createdAt: 1,
+      sessionId: 's1' as Image2HistoryItem['sessionId'],
+      prompt: '占着',
+      generationPrompt: '编译后',
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      aspectRatio: '1:1',
+      variants: 1,
+      snapshot,
+      references: [],
+      favorite: false,
+    }
+    render(<Image2Dock {...dockProps(store, {
+      listHistory: async () => [item],
+      reedit,
+    })} />)
+    await waitFor(() => { expect(screen.getByRole('button', { name: '复用参数' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
+    await screen.findByRole('button', { name: '替换当前输入' })
+    expect(store.getState().historyOpen).toBe(true)
+    fireEvent.click(document.querySelector('[data-image2-reedit-cancel]') as HTMLButtonElement)
+    await waitFor(() => { expect(document.querySelector('[data-image2-reedit-replace]')).toBeNull() })
+    expect(reedit).toHaveBeenCalledTimes(1)
+    expect(store.getState().historyOpen).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
+    fireEvent.click(await screen.findByRole('button', { name: '替换当前输入' }))
+    await waitFor(() => { expect(reedit).toHaveBeenLastCalledWith(item.jobId, { replace: true }) })
+    await waitFor(() => { expect(store.getState().historyOpen).toBe(false) })
   })
 })
 
@@ -1631,7 +1689,7 @@ describe('Image2Dock controls and history actions', () => {
 
     const setFavorite = vi.fn(async () => undefined)
     const deleteJob = vi.fn(async () => undefined)
-    const attachImages = vi.fn(async () => undefined)
+    const attachImages = vi.fn(async (_refs: readonly ImageAttachmentRef[]) => undefined)
     const item: Image2HistoryItem = {
       jobId: '00000000-0000-4000-8000-000000000002' as Image2JobId,
       createdAt: 2,
@@ -1646,11 +1704,26 @@ describe('Image2Dock controls and history actions', () => {
       favorite: true,
     }
     store.actions.setHistoryOpen(true)
+    const reedit = (
+      jobId: Image2JobId,
+      options?: { readonly replace?: boolean },
+    ) => refillImage2Composer(jobId, {
+      loadItem: async () => item,
+      readComposer: () => ({ draft: '', attachmentIds: [], toolFocus: 'image2' }),
+      clearComposer: () => undefined,
+      setDraft: () => undefined,
+      restore: store.actions.restore,
+      attachReference: async (ref) => { await attachImages([ref]) },
+      focus: () => undefined,
+      templateAvailable: () => false,
+      notify: () => undefined,
+    }, options)
     rerender(<Image2Dock {...dockProps(store, {
       listHistory: async () => [item],
       setFavorite,
       deleteJob,
       attachImages,
+      reedit,
     })} />)
     await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
     store.actions.setAspectRatio('4:3')
@@ -1665,7 +1738,7 @@ describe('Image2Dock controls and history actions', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
     await waitFor(() => { expect(deleteJob).toHaveBeenCalledWith(item.jobId) })
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
-    expect(store.getState().aspectRatio).toBe('16:9')
+    await waitFor(() => { expect(store.getState().aspectRatio).toBe('16:9') })
     await waitFor(() => {
       expect(attachImages).toHaveBeenCalledWith([snapshot.slots[0]?.image])
     })
@@ -2012,6 +2085,7 @@ describe('Image2JobNode actions', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     // Still running: the job's own retries may yet turn this slot around.
     expect(screen.queryByRole('button', { name: '重试第 1 张' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '重新编辑' })).toBeNull()
     running.unmount()
 
     scrollIntoView.mockClear()
@@ -2032,6 +2106,28 @@ describe('Image2JobNode actions', () => {
     expect(retry.hasAttribute('disabled')).toBe(true)
   })
 
+  it('offers edit again once the job has settled and asks before replacing the composer', async () => {
+    const reedit = vi.fn()
+      .mockResolvedValueOnce({ kind: 'needs-confirm' })
+      .mockResolvedValueOnce({ kind: 'needs-confirm' })
+      .mockResolvedValueOnce({ kind: 'filled', skippedReferences: 0 })
+    renderJob({
+      jobId: 'job-1', prompt: '改', aspectRatio: '1:1', variants: 1,
+      snapshot, status: 'completed', settledOnce: true,
+    }, { reedit })
+    fireEvent.click(screen.getByRole('button', { name: '重新编辑' }))
+    expect(reedit).toHaveBeenCalledWith('job-1')
+    await screen.findByRole('button', { name: '替换当前输入' })
+    fireEvent.click(document.querySelector('[data-image2-reedit-cancel]') as HTMLButtonElement)
+    expect(reedit).toHaveBeenCalledTimes(1)
+    await waitFor(() => { expect(document.querySelector('[data-image2-reedit-replace]')).toBeNull() })
+    fireEvent.click(screen.getByRole('button', { name: '重新编辑' }))
+    fireEvent.click(await screen.findByRole('button', { name: '替换当前输入' }))
+    await waitFor(() => {
+      expect(reedit).toHaveBeenLastCalledWith('job-1', { replace: true })
+    })
+  })
+
   it('keeps sibling slot re-runs while one slot regenerates in place', () => {
     const retrySlot = vi.fn(async () => undefined)
     renderJob({
@@ -2048,6 +2144,7 @@ describe('Image2JobNode actions', () => {
       settledOnce: true,
     }, { retrySlot })
     expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull()
+    expect(screen.getByRole('button', { name: '重新编辑' })).toBeTruthy()
     const siblingRetry = screen.getByRole('button', { name: '重试第 2 张' })
     fireEvent.click(siblingRetry)
     expect(retrySlot).toHaveBeenCalledWith('job-1', 1)
