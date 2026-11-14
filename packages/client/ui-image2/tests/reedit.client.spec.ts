@@ -455,10 +455,12 @@ describe('composer edit-again verb', () => {
     expect(env.setDraft).toHaveBeenCalledWith(expect.objectContaining({
       text: prompt,
       references: [expect.objectContaining({
+        source: 'image2-subject',
         ref: 'image2-subject-1',
         label: '猫',
         offset: prompt.indexOf('@猫'),
         clipboardText: '@猫',
+        thumbnailUrl: 'blob:cat',
       })],
     }))
     expect(env.resolveImage.mock.calls.map(call => call[1]?.attachmentId)).toEqual(['sha256:rail', 'sha256:dog'])
