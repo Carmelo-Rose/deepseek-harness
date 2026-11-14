@@ -39,7 +39,7 @@ const PRODUCT_NAMES = {
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  'menu.openIn': '在应用中打开',
+  'menu.openIn': '用本机应用打开',
   'menu.openInSidebar': '在侧边栏打开',
   'menu.openInFloat': '在浮窗中打开',
   'menu.finder': '在 Finder 中显示',
@@ -74,7 +74,7 @@ export const zh = {
 
 /** English dictionary, key-identical to the Chinese source of truth. */
 export const en: Record<OpenInAppKey, string> = {
-  'menu.openIn': 'Open in',
+  'menu.openIn': 'Open in an app on this computer',
   'menu.openInSidebar': 'Open in sidebar',
   'menu.openInFloat': 'Open in floating panel',
   'menu.finder': 'Show in Finder',

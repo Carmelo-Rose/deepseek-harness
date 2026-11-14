@@ -4,7 +4,7 @@
 // token totals, and click-open dialogs. Settled-node identity prevents
 // stream-delta updates from rerendering the pills.
 
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -120,6 +120,18 @@ export function billedInputTokens(usage: TokenUsageProjection): number {
 }
 
 type Translate = ChatViewSlotProps['t']
+
+/** Unlocked snapshot used when a pill fixture does not pass the member lock. */
+const OPEN_MEMBER = { getSnapshot: () => false, subscribe: () => () => {} }
+
+/** True while ordinary members should not see composer statistics. */
+function useMemberHidden(source: StatPillProps['memberLocked']): boolean {
+  const locked = source ?? OPEN_MEMBER
+  return useSyncExternalStore(
+    useCallback(listener => locked.subscribe(listener), [locked]),
+    useCallback(() => locked.getSnapshot(), [locked]),
+  )
+}
 
 /** Props shared by every composer stats pill: the conversation-snapshot selector plus the projection read seat. */
 export interface StatPillProps extends InjectFace<PerformanceUsageInjected> {
@@ -248,9 +260,11 @@ function DialogPill({ stat, icon, label, text, title, titleValue, children }: Pi
  * Turn and step counts with whole-session speed, opening the time and speed
  * dialog; Compact keeps only the speed reading.
  */
-export const ActivityPill = memo(function ActivityPill({ useChat, useProjection, usePerformanceUsage, t }: StatPillProps) {
+export const ActivityPill = memo(function ActivityPill({ useChat, useProjection, usePerformanceUsage, memberLocked, t }: StatPillProps) {
+  const memberHidden = useMemberHidden(memberLocked)
   const mode = usePerformanceUsage(value => value)
   const stats = useSessionStats(useChat, useProjection)
+  if (memberHidden) return null
   const speed = stats.decodeMs > 0 ? decodeSpeed(stats, t) : null
   const icon = <IconGaugeOutlineRegular />
   if (mode === 'compact') return speed === null ? null : <PlainPill stat="activity" icon={icon} {...reading(speed, null)} />
@@ -294,9 +308,11 @@ export const ActivityPill = memo(function ActivityPill({ useChat, useProjection,
 })
 
 /** Whole-log token total and cache hit; Compact keeps only the cache hit. */
-export const UsagePill = memo(function UsagePill({ useProjection, usePerformanceUsage, t }: StatPillProps) {
+export const UsagePill = memo(function UsagePill({ useProjection, usePerformanceUsage, memberLocked, t }: StatPillProps) {
+  const memberHidden = useMemberHidden(memberLocked)
   const mode = usePerformanceUsage(value => value)
   const usage = useProjection('tokenUsage')
+  if (memberHidden) return null
   // Gated on actual token activity: a session whose steps all settled without
   // billing (e.g. every request failed) shows no usage pill.
   if (usage === undefined || (billedInputTokens(usage) === 0 && usage.outputTokens === 0)) return null

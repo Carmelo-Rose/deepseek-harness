@@ -12,7 +12,7 @@
 export const zh = {
   'provider.account': 'DeepSeek 账号',
   'command.label': '模型',
-  'command.description': '选择本会话使用的模型',
+  'command.description': '选择这次对话用的模型',
   'option.loadError': '目录加载失败：{message}',
   'trigger.fallback': '请选择模型',
   'trigger.loading': '正在加载模型…',
@@ -42,7 +42,7 @@ export type ModelKey = keyof typeof zh
 export const en = {
   'provider.account': 'DeepSeek Account',
   'command.label': 'Model',
-  'command.description': 'Select the model for this conversation',
+  'command.description': 'Choose the model for this conversation',
   'option.loadError': 'Catalog failed to load: {message}',
   'trigger.fallback': 'Select model',
   'trigger.loading': 'Loading models…',

@@ -610,6 +610,8 @@ export interface ConversationSessionHeaderInjected {
     /** Whether `conversation.session.header.views.actions` has registrations. */
     readonly entryActions: ObservableSnapshot<boolean>
   }
+  /** True while this gateway process hides developer chrome from ordinary members. */
+  readonly memberLocked?: ObservableSnapshot<boolean>
   /**
    * Pin or unpin one View tab in every Session; Chat is ignored.
    * @param id - View id.
@@ -713,6 +715,8 @@ export interface ComposerBarInjected {
      */
     toolPlaceholder: ObservableSnapshot<string | null>
   }
+  /** True while this gateway process hides the context meter from ordinary members. */
+  memberLocked?: ObservableSnapshot<boolean>
 }
 
 /** Owner share of the named plan, permission, and model controls. */

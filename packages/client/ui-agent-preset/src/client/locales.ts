@@ -49,16 +49,16 @@ export const en: Record<AgentPresetSettingsKey, string> = {
 
   presetStandardName: 'Standard mode',
   presetStandardDescription:
-    'Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed.',
+    'Handle everyday files and information. Suitable for most tasks.',
   presetPtcName: 'PTC mode',
   presetPtcDescription:
-    'Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results.',
+    'Better when one task handles a lot of material, then filters, organizes, deduplicates, or summarizes the results.',
   presetMinimalName: 'Minimal mode',
   presetMinimalDescription:
-    'The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance.',
+    'Keep only the basic capabilities. Useful for comparing how different approaches perform.',
   presetCordisName: 'Creator mode',
   presetCordisDescription:
-    'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
+    'Add features and screens through conversation, or combine existing capabilities into your own way of working.',
 
   inUse: 'New task default',
 
@@ -93,13 +93,13 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   view: '查看配置',
 
   presetStandardName: '标准模式',
-  presetStandardDescription: '处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。',
+  presetStandardDescription: '日常处理文件和资料，适合大多数任务。',
   presetPtcName: 'PTC 模式',
-  presetPtcDescription: '包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。',
+  presetPtcDescription: '适合一次处理很多内容，并把结果筛选、整理、去重或汇总。',
   presetMinimalName: '极简模式',
-  presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
+  presetMinimalDescription: '只保留最基本的能力，适合对比不同做法的效果。',
   presetCordisName: '创造模式',
-  presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
+  presetCordisDescription: '用对话增加新功能和界面，或组合现有能力做成自己的工作方式。',
 
   inUse: '新任务默认',
 

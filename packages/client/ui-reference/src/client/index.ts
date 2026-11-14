@@ -7,8 +7,8 @@
  *
  * Rows carry only what distinguishes them: a file names its parent directory
  * (nothing at the workspace root), a directory listing names none because its
- * breadcrumb already does, and a session names its workspace only when that
- * workspace is not the current one. A session is dated from the Host session
+ * breadcrumb already does. A session row names the conversation and its age,
+ * not a server path. A session is dated from the Host session
  * list, so the `@` menu and the session list never disagree about its age.
  *
  * @module @deepseek-ai/dsh-client-ui-reference/client
@@ -32,7 +32,7 @@ import type {
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
 import type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/types'
 import type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-reference/types'
-import { abbreviateHomePath, fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type ReferenceKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -102,23 +102,22 @@ export function apply(ctx: ClientContext): void {
       // when there is no header to carry it.
       const withLocation = crumbsFor(query, quoted === true, drilled, t) === undefined
       const now = Date.now()
-      const home = ctx.remote.$host.home
       const listed = sessions.list.getSnapshot().byId
-      const sessionRows = sessionItems.map((candidate) => {
+      const sessionRows = sessionItems.flatMap((candidate) => {
         const summary = listed[candidate.sessionId]
+        if (summary?.blank === true) return []
         const child = summary?.origin === 'subagent' && summary.parentId === session.sessionId
-        return {
+        return [{
           child,
           row: sessionCandidate(
             candidate,
             candidate.displayTitle ?? candidate.label,
             summary?.updatedAt ?? candidate.createdAt,
             now,
-            home,
             t(child ? 'section.subagents' : 'section.sessions'),
             t,
           ),
-        }
+        }]
       })
       return [
         ...fileItems.flatMap(candidate => fileCandidate(candidate, quoted === true, withLocation, t)),
@@ -267,29 +266,39 @@ function sessionCandidate(
   label: string,
   updatedAt: number,
   now: number,
-  home: string | undefined,
   section: string,
   t: Translate,
 ) {
   const { unit, n } = relativeTime(updatedAt, now)
   const age = unit === 'now' ? t('time.now') : t(`time.${unit}`, { n })
-  // Candidates are ranked by workspace affinity, so the location only tells
-  // the user something when it is not the workspace they are already in.
-  const location = candidate.sameWorkspace
-    ? undefined
-    : candidate.cwd === undefined ? t('candidate.noCwd') : abbreviateHomePath(candidate.cwd, home)
+  const untitled = label === '' || label === candidate.sessionId
+  const name = untitled ? t('candidate.untitled', { time: beijingStamp(updatedAt) }) : label
   const value: ReferenceCandidateValue = {
     kind: 'session',
-    label,
+    label: name,
     mention: candidate.mention,
   }
   return {
-    name: label,
-    description: location === undefined ? age : `${location} · ${age}`,
+    name,
+    description: age,
     icon: 'session' as const,
     section,
     value: JSON.stringify(value),
   }
+}
+
+/**
+ * Beijing `MMDD HH:mm`. `hourCycle: 'h23'` can emit `24` at midnight; that hour is `00`.
+ * @param now - POSIX millisecond timestamp.
+ * @returns `MMDD HH:mm` in `Asia/Shanghai`.
+ */
+function beijingStamp(now: number): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(now))
+  const read = (type: Intl.DateTimeFormatPartTypes): string => parts.find(part => part.type === type)?.value ?? '00'
+  const hour = read('hour') === '24' ? '00' : read('hour')
+  return `${read('month')}${read('day')} ${hour}:${read('minute')}`
 }
 
 function parseCandidate(value: string | undefined): ReferenceCandidateValue | undefined {

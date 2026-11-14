@@ -20,12 +20,27 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import css from './MenuView.module.css'
 import type { MenuViewInjected } from './slots.ts'
 import type { MenuKey } from './locales.ts'
+import type { InputTriggerCandidate } from '../types.ts'
 
 /** Full menu props: injected face + the locale seat. */
 export type MenuViewProps = MenuViewInjected & PropsLocale<'slash.menu'>
 
 /** Height cap that fits the two headings and eight built-in command rows. */
 const MAX_HEIGHT = 400
+
+/**
+ * Gray token after the title.
+ * A row with `alias` shows that token when it differs from the title.
+ * A row without `alias` keeps showing `name` when the title differs from it.
+ * @param item - one menu candidate.
+ * @returns the token to show, or undefined when it would repeat the title.
+ */
+function aliasOf(item: InputTriggerCandidate): string | undefined {
+  const title = item.label ?? item.name
+  const token = item.alias ?? (item.label !== undefined && item.label.toLowerCase() !== item.name.toLowerCase() ? item.name : undefined)
+  if (token === undefined || token.toLowerCase() === title.toLowerCase()) return undefined
+  return token
+}
 
 /**
  * Viewport top margin: the conversation header's 76px block (title row plus
@@ -153,6 +168,7 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                 )
                 : group.items.map((item, index) => {
                   const active = highlight !== null && highlight.source === group.source && highlight.index === index
+                  const alias = aliasOf(item)
                   return (
                     <Fragment key={optionId(group.source, index)}>
                       {item.section !== undefined && item.section !== group.items[index - 1]?.section
@@ -190,8 +206,8 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                             </span>
                           )}
                         <span className={css.itemName}>{item.label ?? item.name}</span>
-                        {item.label !== undefined && item.label.toLowerCase() !== item.name.toLowerCase() && (
-                          <span className={css.itemAlias}>{item.name}</span>
+                        {alias !== undefined && (
+                          <span className={css.itemAlias}>{alias}</span>
                         )}
                         {item.description !== undefined && <span className={css.itemDescription}>{item.description}</span>}
                         {item.drill === true && (

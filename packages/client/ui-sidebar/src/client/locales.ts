@@ -10,7 +10,7 @@ export const zh = {
   'toggle.collapse': '收起侧边栏',
   'panels.label': '全局面板',
   'navigation.label': '导航',
-  'panels.more': '更多',
+  'panels.more': '插件市场',
   'version.copied': '版本号复制成功',
 } satisfies Record<string, string>
 
@@ -27,7 +27,7 @@ export const en = {
   'toggle.collapse': 'Collapse sidebar',
   'panels.label': 'Global panels',
   'navigation.label': 'Navigation',
-  'panels.more': 'More',
+  'panels.more': 'Plugin market',
   'version.copied': 'Version copied',
 } satisfies Record<SidebarKey, string>
 

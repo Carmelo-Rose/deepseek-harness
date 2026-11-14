@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { registerWhileAllowed } from './register-while-allowed.ts'
+import { registerWhileUnlocked } from './register-while-unlocked.ts'
 import { UploadPreference, type UploadSettings } from './upload-preference.ts'
 import { UploadRow, UploadToast, type UploadInjected } from './UploadRow.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
@@ -40,9 +41,10 @@ export function apply(ctx: Context): void {
   // and desktop resolve that snapshot to true; a pending or failed read stays false.
   // The registration does not write the saved upload value.
   ctx.effect(() => ctx.configForms.whileServed([namespace], () => ctx.slots.inject('settings.general.item', () =>
-    registerWhileAllowed(ctx.uiConversation.developerAccess, () => ctx.slots.register({
-      name: 'settings.general.item', id: namespace, order: 90, locale, inject: face,
-    }, UploadRow)))))
+    registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () =>
+      registerWhileAllowed(ctx.uiConversation.developerAccess, () => ctx.slots.register({
+        name: 'settings.general.item', id: namespace, order: 90, locale, inject: face,
+      }, UploadRow))))))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'session-log-upload-toast', locale, inject: face,
   }, UploadToast))

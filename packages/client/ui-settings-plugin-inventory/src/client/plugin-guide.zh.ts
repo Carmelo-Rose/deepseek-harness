@@ -71,7 +71,7 @@ const GUIDES: Readonly<Record<string, PluginGuide>> = {
   '@deepseek-ai/dsh-session-turn-outline': g('core', '会话每一轮的目录，方便跳转。', LEAVE),
   '@deepseek-ai/dsh-session-telemetry-otel': g('admin', '把会话记录导出到外部监控系统（OpenTelemetry）。', '需要接监控平台时才配置，平时不用管。'),
   '@deepseek-ai/dsh-session-log-deepseek': g('core', '向 DeepSeek 官方上传会话日志（官方部署用）。', LEAVE),
-  '@deepseek-ai/dsh-session-log-export': g('tool', '把会话日志打包成 ZIP 下载。', '会话标题栏「更多」→ 下载 Session 日志，或输入 /export。排查问题时很有用。'),
+  '@deepseek-ai/dsh-session-log-export': g('tool', '把会话日志打包成 ZIP 下载。', '会话标题栏「更多」→ 导出对话记录，或输入 /export。排查问题时很有用。'),
   '@deepseek-ai/dsh-storage': g('core', '通用存储中心。', LEAVE),
   '@deepseek-ai/dsh-storage-domain': g('core', '带校验的数据存储格式。', LEAVE),
   '@deepseek-ai/dsh-storage-json': g('core', '用 JSON 文件存数据。', LEAVE),

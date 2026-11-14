@@ -42,6 +42,9 @@
       "path": "../ui-slots"
     },
     {
+      "path": "../ui-settings/tsconfig.client.json"
+    },
+    {
       "path": "../../interaction/commands"
     },
     {

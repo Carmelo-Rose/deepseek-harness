@@ -197,7 +197,7 @@ export interface SessionInput extends InputTarget {
    * A string is plain text and drops inline chips. A snapshot restores its text, chips, and quotes.
    * @param text - plain text or the complete semantic document.
    */
-  setDraft(text: DraftInput): void
+  setDraft(text: DraftInput, options?: { readonly openMenu?: boolean }): void
   /**
    * Drop every reference chip the predicate accepts. The owner of a
    * reference calls this when what the chip stands for stopped existing (an
@@ -297,7 +297,7 @@ export interface InputActions {
    * A string is plain text and drops inline chips. A snapshot restores its text, chips, and quotes.
    * @param text - plain text or the complete semantic document.
    */
-  setDraft(text: DraftInput): void
+  setDraft(text: DraftInput, options?: { readonly openMenu?: boolean }): void
   /** Write the current semantic document through the mounted persistence callback. */
   persistDraft(): void
   /** Append ordered browser-owned attachment ids; busy admission phases refuse. */
