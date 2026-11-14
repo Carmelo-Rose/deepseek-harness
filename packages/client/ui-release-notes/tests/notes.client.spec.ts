@@ -29,10 +29,14 @@ it('ships the confirmed release notes', () => {
     confirmed: true,
     features: [
       item('批量去 logo：新增批量去除图片左上角 logo'),
+      item('图片生成：结果卡新增「重新编辑」'),
       item('商品套图：成品右下角加「AI 生成」水印'),
     ],
-    improvements: [item('更新日志：每组只显示一个标签')],
-    fixes: [],
+    improvements: [
+      item('图片生成：额度用完提示不再显示数字'),
+      item('罗盘：报告侧栏更简洁，品类可滚动选择'),
+    ],
+    fixes: [item('图片生成：历史里其他对话的图片不再加载失败')],
   }, {
     id: '2026-11-09',
     confirmed: true,
