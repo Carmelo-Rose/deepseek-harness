@@ -13,6 +13,7 @@
     "src/activity.ts",
     "src/assistant-stream.ts",
     "src/catalog.ts",
+    "src/model-choice.ts",
     "src/commands.ts",
     "src/control.ts",
     "src/file-references.ts",

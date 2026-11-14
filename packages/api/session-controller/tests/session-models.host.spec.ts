@@ -559,6 +559,42 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('does not save a free-pool selection as the default while a non-free model is listed', async () => {
+    const { ctx, sessionId } = await harness()
+    ctx.llm.registerAdapter(['openrouter'], new class extends CatalogAdapter {
+      override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        const tight = model.includes('nemotron')
+        return Promise.resolve({
+          provider, id: model, name: model,
+          context: { contextWindow: tight ? 262_144 : 131_072 },
+          defaultMaxTokens: tight ? 235_929 : 8_192,
+        })
+      }
+    }('openrouter', [
+      { provider: 'openrouter', id: 'google/gemma-4-31b-it:free', name: 'Gemma 4 31B (free)' },
+      { provider: 'openrouter', id: 'nvidia/nemotron-3-super-120b-a12b:free', name: 'Nemotron 3 Super (free)' },
+    ]))
+    const saved: unknown[] = []
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'openrouter', model: 'google/gemma-4-31b-it:free' }),
+      saveDefaultModelSelection: (selection) => { saved.push(selection); return Promise.resolve() },
+      cwd: '/tmp',
+    })
+    const catalog = expectValue(await remote.modelCatalog())
+    expect(catalog.default).toMatchObject({ provider: 'deepseek-official', model: 'deepseek-chat' })
+    expect(catalog.groups.flatMap(group => group.models.map(model => model.id)))
+      .not.toContain('nvidia/nemotron-3-super-120b-a12b:free')
+    expectValue(await remote.selectModel(request({
+      sessionId, provider: 'openrouter', model: 'google/gemma-4-31b-it:free',
+    })))
+    expect(saved).toEqual([])
+    expectValue(await remote.selectModel(request({
+      sessionId, provider: 'deepseek-official', model: 'deepseek-reasoner',
+    })))
+    expect(saved).toEqual([{ provider: 'deepseek-official', model: 'deepseek-reasoner' }])
+    await ctx.fiber.dispose()
+  })
+
   it('preserves optional catalog metadata and string provider failures', async () => {
     const { ctx } = await harness()
     ctx.llm.registerAdapter(['plain'], new CatalogAdapter('Plain', [

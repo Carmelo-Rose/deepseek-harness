@@ -393,8 +393,10 @@ export class SessionController extends TypertRemoteService {
    * @returns provider-grouped models, the deployment default, and isolated provider failures.
    */
   @Remote('modelCatalog')
-  modelCatalog(): Promise<ModelCatalog> {
-    return buildModelCatalog(this.ctx)
+  async modelCatalog(): Promise<ModelCatalog> {
+    const catalog = await buildModelCatalog(this.ctx)
+    this.agents.noteCatalog(catalog)
+    return catalog
   }
 
   /**

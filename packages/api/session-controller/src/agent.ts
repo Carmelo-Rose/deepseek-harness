@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent, AgentOptions, AgentSetup } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -12,9 +12,27 @@ import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import { isSessionListActivity } from './activity.ts'
+import { isSharedFreePoolModel } from './model-choice.ts'
+import type { ModelCatalog, ModelSelection } from './types.ts'
+
+function agentSelection(selection: ModelSelection): AgentModelSelection {
+  const effort = selection.reasoningEffort
+  return {
+    provider: selection.provider,
+    model: selection.model,
+    ...(effort === undefined ? {} : { reasoningEffort: ReasoningEffortId(effort) }),
+  }
+}
+
+function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
+  return left.provider === right.provider
+    && left.model === right.model
+    && left.reasoningEffort === right.reasoningEffort
+}
 
 /** Apply a deployment selection once, before each ordinary conversation turn. */
 function installManagedModelSelection(ctx: Context): void {
@@ -165,6 +183,10 @@ export class ApiSessionAgentController {
   private readonly resumes = new Map<SessionId, Promise<Agent>>()
   private readonly claims = new Map<SessionId, Promise<void>>()
   private readonly imageAdmissionChains = new WeakMap<Agent, Promise<void>>()
+  /** Route used when the deployment default is a shared free-pool model and a non-free model is listed. */
+  private stableDefault: AgentModelSelection | undefined
+  /** Whether the last catalog listed a model outside the shared free pool. */
+  private catalogHasNonFree = false
 
   /**
    * @param ctx - Host context carrying Agent, model, persistence, and Typert services.
@@ -501,13 +523,43 @@ export class ApiSessionAgentController {
     })).agent
   }
 
+  /**
+   * Remember the catalog default a Session with no recorded selection should follow.
+   * @param catalog - freshly built model catalog.
+   */
+  noteCatalog(catalog: ModelCatalog): void {
+    const configured = this.ctx.agentDefaultModel.currentSelection()
+    const preferred = catalog.default
+    this.stableDefault = sameRoute(preferred, configured) ? undefined : agentSelection(preferred)
+    this.catalogHasNonFree = catalog.groups.some(group =>
+      group.models.some(model => !isSharedFreePoolModel(model.id)))
+  }
+
+  /**
+   * Report whether a successful selection may replace the process-wide default.
+   * A shared free-pool model stays session-local while a non-free model is listed.
+   * @param modelId - model id the Session just selected.
+   * @returns whether `saveSelection` should run.
+   */
+  shouldPersistDefault(modelId: string): boolean {
+    return !(isSharedFreePoolModel(modelId) && this.catalogHasNonFree)
+  }
+
+  /**
+   * Read the route a Session with no recorded selection follows.
+   * @returns the stable catalog default, or the configured selection when that default is already stable.
+   */
+  effectiveSelection(): AgentModelSelection {
+    return this.stableDefault ?? this.ctx.agentDefaultModel.currentSelection()
+  }
+
   private agentOptions(): AgentOptions {
-    const defaults = this.ctx.agentDefaultModel
-    // A Session that records no selection or request follows default changes.
+    const read = (): AgentModelSelection => this.effectiveSelection()
+    // A Session that records no selection or request follows this route, including a later catalog refresh.
     return {
-      get provider() { return defaults.currentSelection().provider },
-      get model() { return defaults.currentSelection().model },
-      get reasoningEffort() { return defaults.currentSelection().reasoningEffort },
+      get provider() { return read().provider },
+      get model() { return read().model },
+      get reasoningEffort() { return read().reasoningEffort },
     }
   }
 
