@@ -176,7 +176,7 @@ function TechnicalBody({ detail }: {
   return (
     <>
       {detail.raw !== undefined && <div>{detail.raw}</div>}
-      {detail.code !== undefined && <code className={css.turnErrorCode}>{detail.code}</code>}
+      {detail.code !== undefined && <div><code className={css.turnErrorCode}>{detail.code}</code></div>}
     </>
   )
 }

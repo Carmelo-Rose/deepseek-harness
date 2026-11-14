@@ -378,16 +378,16 @@
 }
 
 @media (hover: hover) {
-  .turnErrorAction:hover:not(:disabled) {
+  .turnErrorAction:hover:not(:disabled):not([aria-busy='true']) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 
-  .turnErrorActionPrimary:hover:not(:disabled) {
+  .turnErrorActionPrimary:hover:not(:disabled):not([aria-busy='true']) {
     background: var(--dsw-alias-interactive-bg-active);
   }
 }
 
-.turnErrorAction:active:not(:disabled) {
+.turnErrorAction:active:not(:disabled):not([aria-busy='true']) {
   background: var(--dsw-alias-interactive-bg-active);
 }
 
