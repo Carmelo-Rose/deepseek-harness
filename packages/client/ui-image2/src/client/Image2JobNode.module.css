@@ -36,6 +36,13 @@
   opacity: 0.6;
 }
 
+.billing {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
 .job {
   width: 100%;
   max-width: 960px;

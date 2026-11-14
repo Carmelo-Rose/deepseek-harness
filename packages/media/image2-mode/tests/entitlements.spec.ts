@@ -240,15 +240,26 @@ describe('generate admission', () => {
     })).rejects.toThrow(/image2\.hdSize/)
   })
 
-  it('refuses more parallel slots than this account may open', async () => {
+  it('writes a failure card when this account cannot open that many slots', async () => {
     const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
     const session = ctx.sessions.create(SessionId('e-variants'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 8,
-    })).rejects.toThrow(/8 images per run/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.failed).toBe(8)
+    expect(result.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(JSON.stringify(result.value)).not.toContain('8 images per run')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'not-permitted',
+    )
   })
 
   it('admits a permitted selection', async () => {
@@ -333,15 +344,25 @@ describe('narrowed default', () => {
     expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
-  it('fails loudly when no model is permitted at all', async () => {
+  it('writes a failure card when no model is permitted at all', async () => {
     const ctx = await mount({ allow: { 'image2.model': [] } })
     const session = ctx.sessions.create(SessionId('e-none'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
-    })).rejects.toThrow(/no image model available/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.slots[0]?.error).toBe('当前账号没有可用的生图模型，请联系管理员')
+    expect(session.snapshotEvents().some(event => event.type === 'image2/job-end')).toBe(true)
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'model-unavailable',
+    )
   })
 })
 

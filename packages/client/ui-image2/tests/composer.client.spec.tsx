@@ -1023,7 +1023,7 @@ describe('Image2JobNode', () => {
     render(<Image2JobNode {...jobNode({}, 'running')} />)
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
     expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull()
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByAltText('一只猫 1')).toBeTruthy() })
   })
 
   it('re-rolls the whole settled batch and re-runs one committed slot in place', async () => {
@@ -1032,8 +1032,8 @@ describe('Image2JobNode', () => {
     render(<Image2JobNode {...jobNode({ regenerate, retrySlot }, 'completed')} />)
     fireEvent.click(screen.getByRole('button', { name: '重新生成' }))
     expect(regenerate).toHaveBeenCalledWith('job-1')
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    await waitFor(() => { expect(screen.getByAltText('一只猫 1')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '再来一张' }))
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
   })
 
@@ -1042,10 +1042,10 @@ describe('Image2JobNode', () => {
       .mockRejectedValueOnce(new Error('这组图的记录已被删除，无法重试或重新生成'))
       .mockResolvedValueOnce(undefined)
     render(<Image2JobNode {...jobNode({ retrySlot }, 'completed')} />)
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    await waitFor(() => { expect(screen.getByAltText('一只猫 1')).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '再来一张' }))
     expect((await screen.findByRole('alert')).textContent).toBe('这组图的记录已被删除，无法重试或重新生成')
-    fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
+    fireEvent.click(screen.getByRole('button', { name: '再来一张' }))
     await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
   })
 
@@ -1846,7 +1846,9 @@ describe('Image2JobNode readings', () => {
       status: 'completed',
     })
     expect(failed.container.querySelector('[data-state="failed"]')).not.toBeNull()
-    expect(screen.getByText('超时')).toBeTruthy()
+    expect(screen.getByText('这次没有生成成功')).toBeTruthy()
+    expect(screen.getByText('没有出图，不计费')).toBeTruthy()
+    expect(screen.getByText('生图服务出错了，请稍后重试')).toBeTruthy()
     failed.unmount()
     const partial = renderJob({
       jobId: 'job-1', prompt: '半', aspectRatio: '1:1', variants: 2,
@@ -2028,9 +2030,34 @@ describe('Image2 slot tiles', () => {
       status: 'completed',
     })
     expect(screen.getByText('第 1 张')).toBeTruthy()
-    // A slot that failed with no vendor reason leaves the header reading 'ok';
-    // the tile is what tells the user that slot came back empty.
-    expect(screen.getByText('全部失败')).toBeTruthy()
+    expect(screen.getByText('这次没有生成成功')).toBeTruthy()
+    expect(screen.getByText('没有出图，不计费')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy()
+    expect(screen.getByText('生图服务出错了，请稍后重试')).toBeTruthy()
+  })
+
+  it('bills the successful images of a partial run and shows a stored timeout', () => {
+    renderSlots({
+      jobId: 'job-1', prompt: '半', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          {
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:ok' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+            },
+          },
+          { index: 1, status: 'failed', attempt: 1, error: '等待太久没有结果，请重试' },
+        ],
+        succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+      status: 'completed',
+    })
+    expect(screen.getByText('成功的 1 张正常计费，失败的 1 张不计费')).toBeTruthy()
+    expect(screen.getByText('等待太久没有结果，请重试')).toBeTruthy()
+    expect(screen.queryByText('这次没有生成成功')).toBeNull()
+    expect(screen.getByRole('button', { name: '再来一张' })).toBeTruthy()
   })
 
   it('shows the model + quality badge on a succeeded tile, using the per-slot override when present', async () => {
@@ -2061,7 +2088,7 @@ describe('Image2 slot tiles', () => {
       },
       status: 'completed',
     })
-    await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
+    await waitFor(() => { expect(screen.getAllByAltText(/徽标/)).toHaveLength(2) })
     expect(screen.getByText('GPT Image 2.5 Sunburst · 高清 2K')).toBeTruthy()
     expect(screen.getByText('GPT Image 2.5 · 标准')).toBeTruthy()
   })
@@ -2205,7 +2232,7 @@ describe('Image2JobNode actions', () => {
         jobId: 'job-1', prompt: '溢出', aspectRatio: '9:16', variants: 1,
         snapshot, status: 'completed',
       }, { useAsReference })
-      await screen.findByAltText('生成图片')
+      await screen.findByAltText('溢出 1')
       expect(view.container.querySelector('[data-image2-tile-chrome]')).not.toBeNull()
       expect(view.container.querySelector('[data-image2-tile-overflow]')).toBeNull()
       expect(screen.queryByRole('button', { name: '更多操作：生成图片' })).toBeNull()
@@ -2241,8 +2268,8 @@ describe('Image2JobNode actions', () => {
       },
       status: 'completed',
     })
-    await screen.findByAltText('a.png')
-    await screen.findByAltText('b.png')
+    await screen.findByAltText('多选可见 1')
+    await screen.findByAltText('多选可见 2')
     const tiles = document.querySelectorAll('[data-image2-tile="committed"]')
     expect(tiles).toHaveLength(2)
     expect([...tiles].every(tile => tile.getAttribute('data-selecting') === null)).toBe(true)
@@ -2268,10 +2295,10 @@ describe('Image2JobNode actions', () => {
       },
       status: 'completed',
     })
-    const image = await screen.findByAltText('生成图片')
+    const image = await screen.findByAltText('详情页 1')
     // Long-form tiles keep a scroll frame; the image itself is still the open control.
     expect(image.closest('[class*="tileScroll"]')).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：详情页 1' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
@@ -2283,7 +2310,7 @@ describe('Image2JobNode actions', () => {
     expect(screen.getByText('夜间直闪')).toBeTruthy()
     expect(screen.queryByText('← 相册')).toBeNull()
     expect(screen.queryByRole('button', { name: '组图' })).toBeNull()
-    await screen.findByAltText('生成图片')
+    await screen.findByAltText('夜间直闪\n第二行 1')
     expect(screen.getByRole('button', { name: '作为参考图继续生成：生成图片' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy()
   })
@@ -2315,8 +2342,8 @@ describe('Image2JobNode actions', () => {
         },
         status: 'completed',
       }, { useAsReference })
-      await screen.findByAltText('a.png')
-      await screen.findByAltText('b.png')
+      await screen.findByAltText('多选 1')
+      await screen.findByAltText('多选 2')
       expect(screen.queryByText('作品 1')).toBeNull()
       fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
       fireEvent.click(screen.getByRole('checkbox', { name: '选择：b.png' }))
@@ -2356,8 +2383,8 @@ describe('Image2JobNode actions', () => {
         <Image2JobNode {...jobProps('job-b', 'b.png', 'sha256:b')} />
       </>,
     )
-    await screen.findByAltText('a.png')
-    await screen.findByAltText('b.png')
+    await screen.findByAltText('job-a 1')
+    await screen.findByAltText('job-b 1')
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：a.png' }))
     await waitFor(() => {
       expect(document.querySelectorAll('[data-image2-selection-dock]')).toHaveLength(1)
@@ -2376,8 +2403,8 @@ describe('Image2JobNode actions', () => {
       jobId: 'job-1', prompt: '点图', aspectRatio: '1:1', variants: 1,
       snapshot, status: 'completed',
     })
-    await screen.findByAltText('生成图片')
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    await screen.findByAltText('点图 1')
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：点图 1' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
@@ -2405,7 +2432,7 @@ describe('Image2JobNode actions', () => {
       },
       status: 'completed',
     })
-    await screen.findByAltText('a.png')
+    await screen.findByAltText('灯箱 1')
     fireEvent.click(screen.getAllByRole('button', { name: /查看原图/ })[0]!)
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'a.png' })).toBeTruthy()

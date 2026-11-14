@@ -132,8 +132,22 @@ function useReferenceLightbox(
   }, [cursor, images, loadImage])
 
   const current = cursor === null ? undefined : images[cursor]
+  const download = (): void => {
+    if (current === undefined) return
+    const filename = current.image.name ?? `${t('gallery.image')}.png`
+    void loadImage(current.image, 'original').then((url) => {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      anchor.rel = 'noopener'
+      anchor.click()
+    }, () => {
+      // A failed read leaves the preview open.
+    })
+  }
   const lightbox = <Image2Lightbox src={src} name={current?.image.name} t={t} cursor={cursor}
-    total={images.length} onCursor={setCursor} onClose={close} />
+    total={images.length} onCursor={setCursor} onClose={close}
+    {...current === undefined ? {} : { onDownload: download }} />
 
   return { openAt, lightbox }
 }
