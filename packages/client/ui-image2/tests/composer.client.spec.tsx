@@ -791,6 +791,7 @@ describe('Image2Dock', () => {
       attachReference: async (ref) => { await attachImages([ref]) },
       focus: () => undefined,
       templateAvailable: () => false,
+      subjectNamed: () => undefined,
       notify: () => undefined,
     }, options))
     render(<Image2Dock {...dockProps(store, {
@@ -1716,6 +1717,7 @@ describe('Image2Dock controls and history actions', () => {
       attachReference: async (ref) => { await attachImages([ref]) },
       focus: () => undefined,
       templateAvailable: () => false,
+      subjectNamed: () => undefined,
       notify: () => undefined,
     }, options)
     rerender(<Image2Dock {...dockProps(store, {

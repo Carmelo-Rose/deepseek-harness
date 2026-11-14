@@ -12,8 +12,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { apply as applyComposer } from '../src/client/composer.ts'
 import { zh } from '../src/client/locales.ts'
 import {
-  image2ComposerOccupied, refillImage2Composer, type Image2ComposerOccupancy, type Image2RefillDeps,
-  type Image2RefillSettings,
+  image2ComposerOccupied,   refillImage2Composer, type Image2ComposerOccupancy, type Image2RefillDeps,
+  type Image2RefillDraft, type Image2RefillSettings,
 } from '../src/client/reedit.ts'
 import { createImage2Store } from '../src/client/stores.ts'
 
@@ -54,15 +54,21 @@ interface Harness {
   generate: ReturnType<typeof vi.fn>
   focused: { value: boolean }
   notices: { kind: string; count?: number }[]
+  drafts: (string | Image2RefillDraft)[]
   log: string[]
   composer: Image2ComposerOccupancy
 }
 
-function harness(item: Image2HistoryItem | undefined, composer: Image2ComposerOccupancy): Harness {
+function harness(
+  item: Image2HistoryItem | undefined,
+  composer: Image2ComposerOccupancy,
+  over: { subjectNamed?: Image2RefillDeps['subjectNamed'] } = {},
+): Harness {
   const store = createImage2Store().create(`reedit-${String(Math.random())}`)
   const before = store.getSnapshot()
   const attached: ImageAttachmentRef[] = []
   const notices: { kind: string; count?: number }[] = []
+  const drafts: (string | Image2RefillDraft)[] = []
   const log: string[] = []
   const generate = vi.fn()
   const focused = { value: false }
@@ -73,7 +79,10 @@ function harness(item: Image2HistoryItem | undefined, composer: Image2ComposerOc
     },
     readComposer: () => composer,
     clearComposer: () => { log.push('clear') },
-    setDraft: (prompt) => { log.push(`draft:${prompt}`) },
+    setDraft: (draft) => {
+      drafts.push(draft)
+      log.push(`draft:${typeof draft === 'string' ? draft : draft.text}`)
+    },
     restore: (next) => {
       log.push('restore')
       store.actions.restore(next)
@@ -84,10 +93,11 @@ function harness(item: Image2HistoryItem | undefined, composer: Image2ComposerOc
     },
     focus: () => { focused.value = true },
     templateAvailable: async (use: Image2InspirationUse) => use.id !== 'saved-gone' && use.id !== 'builtin-gone',
+    subjectNamed: over.subjectNamed ?? (() => undefined),
     notify: (notice) => { notices.push(notice) },
   }
   void before
-  return { deps, store, attached, generate, focused, notices, log, composer }
+  return { deps, store, attached, generate, focused, notices, drafts, log, composer }
 }
 
 afterEach(() => {
@@ -190,6 +200,103 @@ describe('refillImage2Composer', () => {
     expect(env.store.getSnapshot().templateId).toBeNull()
     expect(env.attached).toEqual([])
   })
+
+  it('restores a live @subject as a chip and rewrites a deleted one as plain text', async () => {
+    const prompt = '看 @猫 ，再看 @狗'
+    const item = row({
+      prompt,
+      generationPrompt: '看 参考图2（猫） ，再看 参考图3（狗）',
+      references: [image('sha256:rail'), image('sha256:cat'), image('sha256:dog')],
+    })
+    const env = harness(item, { draft: '', attachmentIds: [], toolFocus: null }, {
+      subjectNamed: (name) => name === '猫'
+        ? { id: 'sub-cat', name: '猫', thumbnailUrl: 'blob:cat' }
+        : undefined,
+    })
+    const chip = {
+      source: 'image2-subject',
+      ref: 'sub-cat',
+      offset: prompt.indexOf('@猫'),
+      length: '@猫'.length,
+      label: '猫',
+      clipboardText: '@猫',
+      thumbnailUrl: 'blob:cat',
+    }
+    const again = await refillImage2Composer(JOB, env.deps)
+    const reuse = await refillImage2Composer(JOB, env.deps)
+    expect(again).toEqual({ kind: 'filled', skippedReferences: 0 })
+    expect(reuse).toEqual(again)
+    expect(env.drafts).toEqual([
+      { text: prompt, references: [chip] },
+      { text: prompt, references: [chip] },
+    ])
+    expect(env.attached.map(ref => ref.attachmentId)).toEqual([
+      'sha256:rail', 'sha256:dog', 'sha256:rail', 'sha256:dog',
+    ])
+    expect(env.notices).toEqual([{ kind: 'subjects', count: 1 }, { kind: 'subjects', count: 1 }])
+    expect(prompt.slice(chip.offset, chip.offset + chip.length)).toBe('@猫')
+  })
+
+  it('places an English mention after a per-slot master prefix', async () => {
+    const prompt = '@cat and @dog'
+    const item = row({
+      prompt,
+      generationPrompt: 'reference image 2 (cat) and reference image 3 (dog)',
+      slotMasterCount: 4,
+      references: [
+        image('sha256:m1'), image('sha256:m2'), image('sha256:m3'), image('sha256:m4'),
+        image('sha256:cat'), image('sha256:dog'),
+      ],
+    })
+    const env = harness(item, { draft: '', attachmentIds: [], toolFocus: 'image2' }, {
+      subjectNamed: (name) => name === 'cat'
+        ? { id: 'sub-cat', name: 'cat', thumbnailUrl: 'blob:cat' }
+        : undefined,
+    })
+    await refillImage2Composer(JOB, env.deps)
+    const written = env.drafts[0]
+    expect(written).toMatchObject({
+      text: prompt,
+      references: [{ offset: 0, length: '@cat'.length, ref: 'sub-cat', clipboardText: '@cat' }],
+    })
+    expect(env.attached.map(ref => ref.attachmentId)).toEqual([
+      'sha256:m1', 'sha256:m2', 'sha256:m3', 'sha256:m4', 'sha256:dog',
+    ])
+    expect(env.notices).toEqual([{ kind: 'subjects', count: 1 }])
+  })
+
+  it('keeps ordinary text when a compiled mention does not sit on an @name', async () => {
+    const prompt = '普通文字 @猫'
+    const item = row({
+      prompt,
+      generationPrompt: '参考图1（猫） 参考图9（猫）',
+      references: [image('sha256:rail')],
+    })
+    const env = harness(item, { draft: '', attachmentIds: [], toolFocus: null }, {
+      subjectNamed: () => ({ id: 'sub-cat', name: '猫', thumbnailUrl: 'blob:cat' }),
+    })
+    await refillImage2Composer(JOB, env.deps)
+    expect(env.drafts).toEqual([prompt])
+    expect(env.attached.map(ref => ref.attachmentId)).toEqual(['sha256:rail'])
+    expect(env.notices).toEqual([])
+  })
+
+  it('keeps a chip when the mention number falls outside the reference list', async () => {
+    const prompt = '@猫'
+    const env = harness(row({
+      prompt,
+      generationPrompt: '参考图9（猫）',
+      references: [image('sha256:rail')],
+    }), { draft: '', attachmentIds: [], toolFocus: null }, {
+      subjectNamed: () => ({ id: 'sub-cat', name: '猫', thumbnailUrl: 'blob:cat' }),
+    })
+    await refillImage2Composer(JOB, env.deps)
+    expect(env.drafts[0]).toMatchObject({
+      text: prompt,
+      references: [{ ref: 'sub-cat', offset: 0, clipboardText: '@猫' }],
+    })
+    expect(env.attached.map(ref => ref.attachmentId)).toEqual(['sha256:rail'])
+  })
 })
 
 describe('composer edit-again verb', () => {
@@ -207,6 +314,7 @@ describe('composer edit-again verb', () => {
     list?: ReturnType<typeof vi.fn>
     listTemplates?: ReturnType<typeof vi.fn>
     resolveImage?: ReturnType<typeof vi.fn>
+    createDrafts?: ReturnType<typeof vi.fn>
     draft?: string
     attachmentIds?: string[]
     toolFocus?: string | null
@@ -217,10 +325,12 @@ describe('composer edit-again verb', () => {
     let attachmentIds = [...(over.attachmentIds ?? [])]
     const notify = vi.fn()
     const focus = vi.fn()
-    const setDraft = vi.fn((text: string) => { draft = text })
+    const setDraft = vi.fn((next: string | { text: string }) => {
+      draft = typeof next === 'string' ? next : next.text
+    })
     const removeAttachment = vi.fn((id: string) => { attachmentIds = attachmentIds.filter(item => item !== id) })
     const addAttachments = vi.fn(() => true)
-    const createDrafts = vi.fn(() => [{ kind: 'image' as const, id: 'd1' }])
+    const createDrafts = over.createDrafts ?? vi.fn(() => [{ kind: 'image' as const, id: 'd1' }])
     const resolveImage = over.resolveImage ?? vi.fn(async () => 'blob:ref')
     const generate = vi.fn()
     const list = over.list ?? vi.fn(async () => ({ ok: true, value: { value: { items: [] } } }))
@@ -321,6 +431,39 @@ describe('composer edit-again verb', () => {
     await Promise.resolve()
     expect(env.focus).toHaveBeenCalled()
     expect(env.setToolFocus).toHaveBeenCalledWith(SID, 'image2', { hidesModelSeat: true })
+  })
+
+  it('restores a live subject chip and rewrites a deleted subject through the job verb', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ blob: async () => new Blob(['x']) })))
+    const prompt = '看 @猫 ，再看 @狗'
+    const item = row({
+      prompt,
+      generationPrompt: '看 参考图2（猫） ，再看 参考图3（狗）',
+      references: [image('sha256:rail'), image('sha256:cat'), image('sha256:dog')],
+    })
+    const env = boot({
+      list: vi.fn(async () => ({ ok: true, value: { value: { items: [item] } } })),
+      createDrafts: vi.fn(() => [{ kind: 'image' as const, id: 'd-cat', previewUrl: 'blob:cat' }]),
+    })
+    const dock = env.dock as {
+      bindRefill?: (restore: (next: Image2RefillSettings) => void) => void
+      createSubject?: (name: string, pick: { kind: 'upload'; file: File }) => void
+    }
+    dock.bindRefill?.(() => undefined)
+    dock.createSubject?.('猫', { kind: 'upload', file: new File(['cat'], 'cat.png', { type: 'image/png' }) })
+    await expect(env.job?.reedit?.(JOB)).resolves.toEqual({ kind: 'filled', skippedReferences: 0 })
+    expect(env.setDraft).toHaveBeenCalledWith(expect.objectContaining({
+      text: prompt,
+      references: [expect.objectContaining({
+        ref: 'image2-subject-1',
+        label: '猫',
+        offset: prompt.indexOf('@猫'),
+        clipboardText: '@猫',
+      })],
+    }))
+    expect(env.resolveImage.mock.calls.map(call => call[1]?.attachmentId)).toEqual(['sha256:rail', 'sha256:dog'])
+    expect(env.notify).toHaveBeenCalledWith('info', '有 1 个 @ 主体已不存在，已改为普通文字')
+    expect(env.generate).not.toHaveBeenCalled()
   })
 
   it('asks when the composer is occupied, then replace clears the rail', async () => {

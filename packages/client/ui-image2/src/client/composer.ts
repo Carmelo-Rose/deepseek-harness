@@ -593,7 +593,7 @@ export function apply(ctx: Context): void {
         input.setDraft('')
         for (const id of ids) input.removeAttachment(id)
       },
-      setDraft: (prompt: string) => { inputOf()?.setDraft(prompt) },
+      setDraft: (draft) => { inputOf()?.setDraft(draft) },
       restore,
       attachReference: ref => attachImageAsReference(ctx, sessionId, ref),
       focus: () => {
@@ -612,10 +612,17 @@ export function apply(ctx: Context): void {
         }
         return savedTemplates.getSnapshot().items.some(saved => saved.id === use.id)
       },
+      subjectNamed: (name) => {
+        const subject = registryOf(sessionId)?.getSnapshot().find(item => item.name === name)
+        if (subject === undefined) return undefined
+        return { id: subject.id, name: subject.name, thumbnailUrl: subject.thumbnailUrl }
+      },
       notify: (notice) => {
         report(sessionId, notice.kind === 'missing'
           ? t('reedit.missing')
-          : t('reedit.skipped', { count: notice.count }))
+          : notice.kind === 'subjects'
+            ? t('reedit.subjects', { count: notice.count })
+            : t('reedit.skipped', { count: notice.count }))
       },
     }, options)
   }

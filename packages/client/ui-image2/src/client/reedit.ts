@@ -6,7 +6,7 @@
 
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { Image2HistoryItem, Image2InspirationUse, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_TOOL_ID } from './constants.ts'
+import { IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID } from './constants.ts'
 import type { Image2ModeState } from './stores.ts'
 
 /** Composer facts that count as unsent work. */
@@ -29,6 +29,34 @@ export type Image2RefillSettings = Pick<
 export type Image2RefillNotice =
   | { readonly kind: 'missing' }
   | { readonly kind: 'skipped'; readonly count: number }
+  | { readonly kind: 'subjects'; readonly count: number }
+
+/**
+ * One `@subject` chip restored into the draft. The text at `offset` stays
+ * `@name`, which is the chip's clipboard form.
+ */
+export interface Image2RefillChip {
+  readonly source: typeof IMAGE2_SUBJECT_SOURCE
+  readonly ref: string
+  readonly offset: number
+  readonly length: number
+  readonly label: string
+  readonly clipboardText: string
+  readonly thumbnailUrl: string
+}
+
+/** Draft written when the prompt still contains live `@subject` chips. */
+export interface Image2RefillDraft {
+  readonly text: string
+  readonly references: readonly Image2RefillChip[]
+}
+
+/** A subject the current session library can still turn back into a chip. */
+export interface Image2RefillSubject {
+  readonly id: string
+  readonly name: string
+  readonly thumbnailUrl: string
+}
 
 /** What one refill did to the composer. */
 export type Image2RefillResult =
@@ -52,8 +80,11 @@ export interface Image2RefillDeps {
   readComposer: () => Image2ComposerOccupancy
   /** Drop the draft and every rail attachment. Used only when the reader confirms a replacement. */
   clearComposer: () => void
-  /** Replace the draft with the history row's prompt. */
-  setDraft: (prompt: string) => void
+  /**
+   * Replace the draft. A string is a chip-free prompt. A draft carries
+   * `@subject` chips at the offsets of the original prompt.
+   */
+  setDraft: (draft: string | Image2RefillDraft) => void
   /** Write model, ratio, count, reference models, and template id. */
   restore: (next: Image2RefillSettings) => void
   /**
@@ -65,8 +96,86 @@ export interface Image2RefillDeps {
   focus: () => void
   /** Whether this build can still apply the recorded inspiration template. */
   templateAvailable: (use: Image2InspirationUse) => boolean | Promise<boolean>
-  /** Report a missing row or skipped references. */
+  /**
+   * The live subject with this name, if the session library still has it.
+   * Absent means the mention stays ordinary text.
+   */
+  subjectNamed: (name: string) => Image2RefillSubject | undefined
+  /** Report a missing row, skipped references, or subjects rewritten as text. */
   notify: (notice: Image2RefillNotice) => void
+}
+
+/** One compiled subject mention aligned back onto the reader's prompt. */
+interface SubjectMention {
+  readonly name: string
+  /** 1-based image number written into the compiled prompt. */
+  readonly mentionIndex: number
+  readonly offset: number
+  readonly length: number
+}
+
+/**
+ * Read one compiled subject mention starting at `index`.
+ * Chinese and English are the two forms this client writes.
+ * @param text - compiled prompt.
+ * @param index - index to test.
+ * @returns the mention, or undefined when `index` is ordinary text.
+ */
+function mentionAt(text: string, index: number): { name: string; mentionIndex: number; length: number } | undefined {
+  const slice = text.slice(index)
+  const zh = /^参考图(\d+)（([^）]+)）/u.exec(slice)
+  const match = zh ?? /^reference image (\d+) \(([^)]+)\)/u.exec(slice)
+  if (match === null) return undefined
+  const indexText = match[1]
+  const name = match[2]
+  /* v8 ignore next -- exec of these patterns fills both groups */
+  if (indexText === undefined || name === undefined) return undefined
+  return { name, mentionIndex: Number(indexText), length: match[0].length }
+}
+
+/**
+ * Align `@name` in the reader's prompt with `参考图N（name）` in the compiled prompt.
+ * The two strings share every other character, so a divergence is one subject.
+ * @param prompt - prompt the reader wrote, chips already shown as `@name`.
+ * @param generationPrompt - prompt sent to the vendor.
+ * @returns the mentions in prompt order.
+ */
+function subjectMentions(prompt: string, generationPrompt: string): readonly SubjectMention[] {
+  const mentions: SubjectMention[] = []
+  let promptAt = 0
+  let compiledAt = 0
+  while (promptAt < prompt.length && compiledAt < generationPrompt.length) {
+    if (prompt[promptAt] === generationPrompt[compiledAt]) {
+      promptAt += 1
+      compiledAt += 1
+      continue
+    }
+    const mention = mentionAt(generationPrompt, compiledAt)
+    if (mention === undefined || !prompt.startsWith(`@${mention.name}`, promptAt)) break
+    const token = `@${mention.name}`
+    mentions.push({
+      name: mention.name,
+      mentionIndex: mention.mentionIndex,
+      offset: promptAt,
+      length: token.length,
+    })
+    promptAt += token.length
+    compiledAt += mention.length
+  }
+  return mentions
+}
+
+/**
+ * Index of a compiled mention in the history row's reference list.
+ * One leading template master is already included in the mention number.
+ * A per-slot master set is a longer prefix that the mention number does not repeat.
+ * @param mentionIndex - 1-based number from the compiled prompt.
+ * @param slotMasterCount - per-slot master prefix, when this row recorded one.
+ * @returns the reference index, which may fall outside the list.
+ */
+function referenceIndexOf(mentionIndex: number, slotMasterCount: number | undefined): number {
+  const masters = slotMasterCount ?? 0
+  return masters > 1 ? masters + mentionIndex - 2 : mentionIndex - 1
 }
 
 /**
@@ -117,9 +226,31 @@ export async function refillImage2Composer(
     aspectRatio: item.aspectRatio,
     variants: item.variants,
   })
-  deps.setDraft(item.prompt)
+  const claimed = new Set<number>()
+  const chips: Image2RefillChip[] = []
+  let missingSubjects = 0
+  for (const mention of subjectMentions(item.prompt, item.generationPrompt)) {
+    const subject = deps.subjectNamed(mention.name)
+    const index = referenceIndexOf(mention.mentionIndex, item.slotMasterCount)
+    if (subject === undefined) {
+      missingSubjects += 1
+      continue
+    }
+    if (index < item.references.length) claimed.add(index)
+    chips.push({
+      source: IMAGE2_SUBJECT_SOURCE,
+      ref: subject.id,
+      offset: mention.offset,
+      length: mention.length,
+      label: subject.name,
+      clipboardText: `@${subject.name}`,
+      thumbnailUrl: subject.thumbnailUrl,
+    })
+  }
+  deps.setDraft(chips.length === 0 ? item.prompt : { text: item.prompt, references: chips })
   let skipped = 0
-  for (const ref of item.references) {
+  for (const [index, ref] of item.references.entries()) {
+    if (claimed.has(index)) continue
     try {
       await deps.attachReference(ref)
     } catch (error: unknown) {
@@ -130,5 +261,6 @@ export async function refillImage2Composer(
   }
   deps.focus()
   if (skipped > 0) deps.notify({ kind: 'skipped', count: skipped })
+  if (missingSubjects > 0) deps.notify({ kind: 'subjects', count: missingSubjects })
   return { kind: 'filled', skippedReferences: skipped }
 }
