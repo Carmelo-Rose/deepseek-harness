@@ -316,7 +316,7 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 
 function HarnessChatNode({
   standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
-  turnErrorOffer,
+  turnErrorOffer, memberLock,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
@@ -327,10 +327,11 @@ function HarnessChatNode({
   readonly renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot']
   readonly renderUserChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
   readonly turnErrorOffer?: (failure: { code?: string }) => Promise<readonly {
-    kind: 'switch' | 'restore'
+    kind: 'switch' | 'restore' | 'retry'
     name: string
     run: () => Promise<void>
   }[]>
+  readonly memberLock?: { getSnapshot(): boolean, subscribe(listener: () => void): () => void }
 }) {
   const hooks = useMemo(() => ({
     useTurnData: CHAT_NODE_INJECT.hooks.turnData(standard, hookContext),
@@ -362,6 +363,7 @@ function HarnessChatNode({
           {...nodeProps}
           node={owner.node}
           {...turnErrorOffer === undefined ? {} : { offer: turnErrorOffer }}
+          {...memberLock === undefined ? {} : { memberLock }}
         />
       )
     case 'turn-max-tokens':
@@ -476,6 +478,11 @@ function makeHarness(
   const useOriginRenderer = bindSnapshotSelector(originRenderer)
   let nodeSlotOverride: NodeRenderer | undefined
   let turnErrorOffer: React.ComponentProps<typeof HarnessChatNode>['turnErrorOffer']
+  let memberLocked = false
+  const memberLock = {
+    getSnapshot: () => memberLocked,
+    subscribe: () => () => undefined,
+  }
   let imageSlotOverride: ImageRenderer | undefined
   const renderImages = (name: string, owner: object, options?: { fallback?: React.ReactNode }) => {
     if ((name !== 'conversation.chat.user.images' && name !== 'conversation.chat.message.images') || !isImageOwner(owner)) {
@@ -490,7 +497,8 @@ function makeHarness(
     return <HarnessChatNode standard={props} owner={owner}
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
-      renderUserChain={renderUserChain} {...turnErrorOffer === undefined ? {} : { turnErrorOffer }} />
+      renderUserChain={renderUserChain} memberLock={memberLock}
+      {...turnErrorOffer === undefined ? {} : { turnErrorOffer }} />
   }
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
@@ -616,6 +624,7 @@ function makeHarness(
   return {
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
     setTurnErrorOffer: (offer: typeof turnErrorOffer) => { turnErrorOffer = offer },
+    setMemberLocked: (locked: boolean) => { memberLocked = locked },
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
@@ -2691,11 +2700,11 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const statuses = view.getAllByRole('status')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '本轮运行失败API 密钥无效AUTH技术详情API key is invalid',
-      '本轮运行失败plugin exploded',
-      '本轮运行失败当前请求的额度已用尽QUOTA',
-      '本轮运行失败当前请求的额度已用尽ACCOUNT_QUOTA',
-      '任务已停止DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
+      '本轮运行失败API 密钥无效技术详情API key is invalidAUTH',
+      '本轮运行失败这一轮没有完成，请稍后重试技术详情plugin exploded',
+      '本轮运行失败当前请求的额度已用尽技术详情plugin explodedQUOTA',
+      '本轮运行失败当前请求的额度已用尽技术详情plugin explodedACCOUNT_QUOTA',
+      '任务已停止DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。技术详情plugin explodedINTERRUPTED',
     ])
     // The transient notice is the frame-wide host's job; the failure row keeps
     // neither a recharge affordance nor a toast of its own.
@@ -2743,6 +2752,63 @@ describe('ChatView', () => {
     expect(button.textContent).toBe('换模型重试')
     fireEvent.click(button)
     await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
+  })
+
+  it('shows a member missing credential in Chinese, collapses the provider text, and offers only a resend', async () => {
+    const run = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const raw = 'llm-pi-ai: no credential for provider route "gemma-free-fail"; its profile resolves GW_FAIL_NO_SUCH_KEY, which is not set'
+    const h = makeHarness({ nodes: [
+      user(1, '你好'), { ...turnError(2, 'MISSING_CREDENTIAL'), message: raw },
+    ] })
+    h.setMemberLocked(true)
+    h.setTurnErrorOffer(() => Promise.resolve([
+      { kind: 'switch', name: 'Qwen', run },
+      { kind: 'restore', name: 'Gemma', run },
+      { kind: 'retry', name: '', run },
+    ]))
+    const view = render(<h.ChatView {...h.props} />)
+    const sentence = view.getByText('请稍后重试或联系管理员')
+    expect(sentence.textContent).toBe('请稍后重试或联系管理员')
+    expect(sentence.textContent).not.toContain('gemma-free-fail')
+    expect(sentence.textContent).not.toContain('模型页')
+    const status = view.getByRole('status')
+    const details = status.querySelector('details')
+    expect(details?.open).toBe(false)
+    expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
+    expect(within(details as HTMLElement).getByText('MISSING_CREDENTIAL').closest('details')?.open).toBe(false)
+    const retry = await view.findByRole('button', { name: '重试这一轮' })
+    expect(view.queryByRole('button', { name: '换用 Qwen 重试' })).toBeNull()
+    expect(view.queryByRole('button', { name: '恢复 Gemma' })).toBeNull()
+    expect(retry.textContent).toBe('重试')
+    fireEvent.click(retry)
+    await waitFor(() => { expect(run).toHaveBeenCalledOnce() })
+  })
+
+  it('uses a generic Chinese sentence for an uncovered failure and keeps the provider text collapsed', () => {
+    const raw = 'provider returned an unclassified failure'
+    const h = makeHarness({ nodes: [
+      user(1, '你好'), { ...turnError(2, 'UNKNOWN_MODEL'), message: raw },
+    ] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('这一轮没有完成，请稍后重试').textContent).toBe('这一轮没有完成，请稍后重试')
+    const details = view.getByRole('status').querySelector('details')
+    expect(details?.open).toBe(false)
+    expect(within(details as HTMLElement).getByText(raw).textContent).toBe(raw)
+    expect(within(details as HTMLElement).getByText('UNKNOWN_MODEL').textContent).toBe('UNKNOWN_MODEL')
+  })
+
+  it('tells an administrator to configure a missing credential without putting the provider text on the main line', () => {
+    const raw = 'llm-pi-ai: no credential for provider route "gemma-free-fail"'
+    const h = makeHarness({ nodes: [
+      user(1, '你好'), { ...turnError(2, 'MISSING_CREDENTIAL'), message: raw },
+    ] })
+    const view = render(<h.ChatView {...h.props} />)
+    const sentence = view.getByText('还没有配置这个模型的凭证，请到模型页补上后再试')
+    expect(sentence.textContent).toBe('还没有配置这个模型的凭证，请到模型页补上后再试')
+    expect(sentence.textContent).not.toContain(raw)
+    const details = view.getByRole('status').querySelector('details')
+    expect(details?.open).toBe(false)
+    expect(within(details as HTMLElement).getByText(raw).closest('details')?.open).toBe(false)
   })
 
   it('offers a model switch after an invalid API key and keeps the provider text collapsed', async () => {

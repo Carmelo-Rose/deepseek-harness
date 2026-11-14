@@ -113,6 +113,53 @@ it('restores the previous model after any later failure once the Session has swi
   expect(auth[1]).toMatchObject({ name: 'Gemma 4 31B (free)' })
 })
 
+it('offers a tenant only a resend, including a missing credential', async () => {
+  const selected: string[] = []
+  let retried = 0
+  const offers = loadTurnErrorOffers({
+    code: 'MISSING_CREDENTIAL',
+    audience: 'member',
+    groups,
+    remembered: { previous: flash, current: gemma },
+    current: gemma,
+    select: (route) => { selected.push(route.model); return Promise.resolve(true) },
+    retry: () => { retried += 1; return Promise.resolve() },
+  })
+  expect(offers.map(action => action.kind)).toEqual(['retry'])
+  await offers[0]?.run()
+  expect(retried).toBe(1)
+  expect(selected).toEqual([])
+})
+
+it('does not recommend a model switch for a missing credential', () => {
+  const offers = loadTurnErrorOffers({
+    code: 'MISSING_CREDENTIAL',
+    groups,
+    remembered: { previous: flash, current: gemma },
+    current: gemma,
+    select: () => Promise.resolve(true),
+    retry: () => Promise.resolve(),
+  })
+  expect(offers).toEqual([])
+})
+
+it('restores the previous model without resending', async () => {
+  const selected: string[] = []
+  let retried = 0
+  const offers = loadTurnErrorOffers({
+    code: 'RATE_LIMIT',
+    groups,
+    remembered: { previous: flash, current: gemma },
+    current: gemma,
+    select: (route) => { selected.push(route.model); return Promise.resolve(true) },
+    retry: () => { retried += 1; return Promise.resolve() },
+  })
+  const restore = offers.find(action => action.kind === 'restore')
+  await restore?.run()
+  expect(selected).toEqual([flash.model])
+  expect(retried).toBe(0)
+})
+
 it('hides the switch when every other listed model is already unusable', () => {
   const deepseek = groups[1]
   if (deepseek === undefined) throw new Error('fixture groups')

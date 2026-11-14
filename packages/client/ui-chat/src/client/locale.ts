@@ -196,6 +196,11 @@ export const zh = {
   'message.failure.restoreModelAria': '恢复 {name}',
   'message.failure.unavailable': '这个模型现在不可用，可以恢复原来的模型再继续',
   'message.failure.diagnostic': '技术详情',
+  'message.failure.retry': '重试',
+  'message.failure.retryAria': '重试这一轮',
+  'message.failure.member': '请稍后重试或联系管理员',
+  'message.failure.missingCredential': '还没有配置这个模型的凭证，请到模型页补上后再试',
+  'message.failure.generic': '这一轮没有完成，请稍后重试',
   'message.taskStopped': '任务已停止',
   'message.failure.accountSignedOut': '任务已因退出 DeepSeek 登录而停止。',
   'message.failure.interrupted': 'DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
@@ -425,6 +430,11 @@ export const en = {
   'message.failure.restoreModelAria': 'Restore {name}',
   'message.failure.unavailable': 'This model is unavailable right now. Restore the previous model and continue.',
   'message.failure.diagnostic': 'Technical details',
+  'message.failure.retry': 'Retry',
+  'message.failure.retryAria': 'Retry this turn',
+  'message.failure.member': 'Try again later or contact an administrator',
+  'message.failure.missingCredential': 'This model has no stored credential. Add it on the Models page, then try again.',
+  'message.failure.generic': 'This turn did not finish. Try again later.',
   'message.taskStopped': 'Task stopped',
   'message.failure.accountSignedOut': 'Stopped because you signed out of DeepSeek.',
   'message.failure.interrupted': 'The DSH process exited before this turn finished (for example, it was killed, crashed, or timed out while shutting down), so the turn was closed when DSH restarted. Unfinished tool calls have unknown outcomes.',
@@ -682,6 +692,11 @@ export const ja = {
   'message.failure.restoreModelAria': 'Restore {name}',
   'message.failure.unavailable': 'This model is unavailable right now. Restore the previous model and continue.',
   'message.failure.diagnostic': 'Technical details',
+  'message.failure.retry': 'Retry',
+  'message.failure.retryAria': 'Retry this turn',
+  'message.failure.member': 'Try again later or contact an administrator',
+  'message.failure.missingCredential': 'This model has no stored credential. Add it on the Models page, then try again.',
+  'message.failure.generic': 'This turn did not finish. Try again later.',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -908,6 +923,11 @@ export const es = {
   'message.failure.restoreModelAria': 'Restore {name}',
   'message.failure.unavailable': 'This model is unavailable right now. Restore the previous model and continue.',
   'message.failure.diagnostic': 'Technical details',
+  'message.failure.retry': 'Retry',
+  'message.failure.retryAria': 'Retry this turn',
+  'message.failure.member': 'Try again later or contact an administrator',
+  'message.failure.missingCredential': 'This model has no stored credential. Add it on the Models page, then try again.',
+  'message.failure.generic': 'This turn did not finish. Try again later.',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -1134,6 +1154,11 @@ export const fr = {
   'message.failure.restoreModelAria': 'Restore {name}',
   'message.failure.unavailable': 'This model is unavailable right now. Restore the previous model and continue.',
   'message.failure.diagnostic': 'Technical details',
+  'message.failure.retry': 'Retry',
+  'message.failure.retryAria': 'Retry this turn',
+  'message.failure.member': 'Try again later or contact an administrator',
+  'message.failure.missingCredential': 'This model has no stored credential. Add it on the Models page, then try again.',
+  'message.failure.generic': 'This turn did not finish. Try again later.',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -1360,6 +1385,11 @@ export const de = {
   'message.failure.restoreModelAria': 'Restore {name}',
   'message.failure.unavailable': 'This model is unavailable right now. Restore the previous model and continue.',
   'message.failure.diagnostic': 'Technical details',
+  'message.failure.retry': 'Retry',
+  'message.failure.retryAria': 'Retry this turn',
+  'message.failure.member': 'Try again later or contact an administrator',
+  'message.failure.missingCredential': 'This model has no stored credential. Add it on the Models page, then try again.',
+  'message.failure.generic': 'This turn did not finish. Try again later.',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -1586,6 +1616,11 @@ export const ru = {
   'message.failure.restoreModelAria': 'Restore {name}',
   'message.failure.unavailable': 'This model is unavailable right now. Restore the previous model and continue.',
   'message.failure.diagnostic': 'Technical details',
+  'message.failure.retry': 'Retry',
+  'message.failure.retryAria': 'Retry this turn',
+  'message.failure.member': 'Try again later or contact an administrator',
+  'message.failure.missingCredential': 'This model has no stored credential. Add it on the Models page, then try again.',
+  'message.failure.generic': 'This turn did not finish. Try again later.',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1812,4 +1847,9 @@ export const pt = {
   'message.failure.restoreModelAria': 'Restore {name}',
   'message.failure.unavailable': 'This model is unavailable right now. Restore the previous model and continue.',
   'message.failure.diagnostic': 'Technical details',
+  'message.failure.retry': 'Retry',
+  'message.failure.retryAria': 'Retry this turn',
+  'message.failure.member': 'Try again later or contact an administrator',
+  'message.failure.missingCredential': 'This model has no stored credential. Add it on the Models page, then try again.',
+  'message.failure.generic': 'This turn did not finish. Try again later.',
 } satisfies Record<keyof typeof en, string>

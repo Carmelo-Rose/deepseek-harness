@@ -26,9 +26,12 @@ export interface RecoveryRoute {
   readonly reasoningEffort?: string
 }
 
+/** Who may see model-changing actions. A member can only resend. */
+export type RecoveryAudience = 'admin' | 'member'
+
 /** Button a turn-failure row can run. */
 export interface TurnErrorAction {
-  readonly kind: 'switch' | 'restore'
+  readonly kind: 'switch' | 'restore' | 'retry'
   readonly name: string
   readonly run: () => Promise<void>
 }
@@ -114,9 +117,11 @@ export function restoreTarget(
 
 /**
  * Build the turn-error actions for one failure code.
- * A credential failure blocks that provider. Any recoverable failure blocks
- * the model that just failed. Both buttons appear when each has a target.
- * @param input - catalog, remembered routes, and the select-then-continue operations.
+ * A member only resends the same turn. An administrator still gets a switch
+ * when another usable model remains, and a restore when this Session has a
+ * previous route. `MISSING_CREDENTIAL` is not in that set, so it has no model
+ * button. Restore selects the previous route and does not send.
+ * @param input - catalog, remembered routes, audience, and the select or resend operations.
  * @returns the button actions, empty when this failure has no model action.
  */
 export function loadTurnErrorOffers(input: {
@@ -126,7 +131,11 @@ export function loadTurnErrorOffers(input: {
   current: RecoveryRoute | undefined
   select: (route: RecoveryRoute) => Promise<boolean>
   retry: () => Promise<void>
+  audience?: RecoveryAudience
 }): readonly TurnErrorAction[] {
+  if (input.audience === 'member') {
+    return [{ kind: 'retry', name: '', run: input.retry }]
+  }
   if (input.code === undefined || !RECOVERABLE_FAILURES.has(input.code)) return []
   const remembered = input.remembered ?? {}
   noteUnusable(remembered, input.code, input.current)
@@ -144,7 +153,7 @@ export function loadTurnErrorOffers(input: {
     actions.push({
       kind: 'restore',
       name: modelName(input.groups, target) ?? target.model,
-      run: () => selectAndRetry(input.select, input.retry, target),
+      run: () => input.select(target).then(() => undefined),
     })
   }
   return actions
@@ -157,6 +166,7 @@ export function loadTurnErrorOffers(input: {
  * @param code - recorded failure code.
  * @param remembered - per-Session routes captured across selection changes.
  * @param stops - projection subscriptions released with the Chat plugin.
+ * @param member - whether this process locks general settings for a gateway member.
  * @returns the button actions, empty when none apply or the catalog cannot be read.
  */
 export async function offerTurnErrorRecovery(
@@ -165,7 +175,15 @@ export async function offerTurnErrorRecovery(
   code: string | undefined,
   remembered: Map<string, RememberedRoute>,
   stops: Set<() => void>,
+  member: boolean,
 ): Promise<readonly TurnErrorAction[]> {
+  if (member) {
+    return [{
+      kind: 'retry',
+      name: '',
+      run: () => resend(ctx, sessionId),
+    }]
+  }
   if (code === undefined || !RECOVERABLE_FAILURES.has(code)) return []
   watchSelection(ctx, sessionId, remembered, stops)
   const response = await ctx.remote.session.modelCatalog()
@@ -187,13 +205,15 @@ export async function offerTurnErrorRecovery(
       })
       return selected.ok
     },
-    retry: async () => {
-      const binding = ctx.sessions.binding(sessionId)
-      if (binding === undefined) return
-      const content: PromptContentPart[] = []
-      await binding.session.prompt(content, 'queue')
-    },
+    retry: () => resend(ctx, sessionId),
   })
+}
+
+async function resend(ctx: Context, sessionId: SessionId): Promise<void> {
+  const binding = ctx.sessions.binding(sessionId)
+  if (binding === undefined) return
+  const content: PromptContentPart[] = []
+  await binding.session.prompt(content, 'queue')
 }
 
 function noteUnusable(

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
@@ -11,12 +11,31 @@ import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract
 import { CompactionItem } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { failureSentence, technicalDetail, type FailureAudience } from './failure-copy.ts'
 import css from './MessageItem.module.css'
 import type { TurnErrorAction } from './turn-error-recovery.ts'
 
-const TECHNICAL_FAILURES: ReadonlySet<string> = new Set([
-  'RATE_LIMIT', 'SERVER', 'AUTH', 'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE',
-])
+/** Live gateway-member lock. Absent means an unlocked client. */
+interface MemberLock {
+  getSnapshot(): boolean
+  subscribe(listener: () => void): () => void
+}
+
+function subscribeNothing(): () => void {
+  return () => undefined
+}
+
+function readUnlocked(): boolean {
+  return false
+}
+
+function useMember(lock: MemberLock | undefined): boolean {
+  return useSyncExternalStore(
+    lock === undefined ? subscribeNothing : lock.subscribe,
+    lock === undefined ? readUnlocked : lock.getSnapshot,
+    readUnlocked,
+  )
+}
 
 const EMPTY_TEXT_FACTS: Readonly<Partial<UserTextFacts>> = {}
 
@@ -53,30 +72,19 @@ interface RetryCountdown {
   seconds: number
 }
 
-function failureMessage(
-  message: string,
+function sentenceFor(
   code: unknown,
+  audience: FailureAudience,
   t: ChatViewSlotProps['t'],
 ): string {
-  if (code === 'ACCOUNT_SIGNED_OUT') return t('message.failure.accountSignedOut')
-  if (code === 'INTERRUPTED') return t('message.failure.interrupted')
-  if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
-  if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
-  if (code === 'RATE_LIMIT' || code === 'SERVER') return t('message.failure.rateLimit')
-  if (code === 'MODEL_SWITCH_COMPACTION_FAILED') return t('message.failure.switchFailed')
-  if (code === 'MODEL_UNAVAILABLE') return t('message.failure.unavailable')
-  return code === 'AUTH' ? t('message.failure.auth') : message
+  return failureSentence(code, audience, t)
 }
 
-function showTechnical(message: string, code: unknown, t: ChatViewSlotProps['t']): boolean {
-  return typeof code === 'string' && TECHNICAL_FAILURES.has(code) && message !== ''
-    && message !== failureMessage(message, code, t)
-}
-
-function ModelRetryItem({ node, active, t }: {
+function ModelRetryItem({ node, active, t, member = false }: {
   node: ModelRetryNode
   active: boolean
   t: ChatViewSlotProps['t']
+  member?: boolean
 }) {
   // Anchor the host-scheduled delay to this browser's first render of the
   // retry node. Host event time and Date.now() may belong to different clocks.
@@ -118,6 +126,8 @@ function ModelRetryItem({ node, active, t }: {
         ? t(rateLimited ? 'message.retry.rateLimit.started' : 'message.retry.started')
         : t(rateLimited ? 'message.retry.rateLimit.scheduled' : 'message.retry.scheduled')
   const seconds = active ? remainingSeconds : scheduledSeconds
+  const sentence = sentenceFor(node.failure.code, member ? 'member' : 'admin', t)
+  const detail = technicalDetail(node.failure.message, node.failure.code, sentence)
 
   return (
     <details className={css.retryRow} data-active={active || undefined}>
@@ -135,12 +145,12 @@ function ModelRetryItem({ node, active, t }: {
         </div>
         <div>
           <span className={css.retryDetailLabel}>{t('message.retry.failure')}</span>
-          {failureMessage(node.failure.message, node.failure.code, t)}
+          {sentence}
         </div>
-        {showTechnical(node.failure.message, node.failure.code, t) && (
+        {detail !== null && (
           <details className={css.technicalDetails}>
             <summary>{t('message.failure.diagnostic')}</summary>
-            <div>{node.failure.message}</div>
+            <TechnicalBody detail={detail} />
           </details>
         )}
       </div>
@@ -148,14 +158,29 @@ function ModelRetryItem({ node, active, t }: {
   )
 }
 
+function TechnicalBody({ detail }: {
+  detail: { readonly raw?: string, readonly code?: string }
+}) {
+  return (
+    <>
+      {detail.raw !== undefined && <div>{detail.raw}</div>}
+      {detail.code !== undefined && <code className={css.turnErrorCode}>{detail.code}</code>}
+    </>
+  )
+}
+
 /** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, t, offer }: {
+function TurnErrorItem({ node, t, offer, member = false }: {
   node: TurnErrorNode
   t: ChatViewSlotProps['t']
   offer?: (failure: { code?: string }) => Promise<readonly TurnErrorAction[]>
+  member?: boolean
 }) {
   const [actions, setActions] = useState<readonly TurnErrorAction[]>([])
   const [pending, setPending] = useState(false)
+  const sentence = sentenceFor(node.code, member ? 'member' : 'admin', t)
+  const detail = technicalDetail(node.message, node.code, sentence)
+  const shown = actions.filter(action => member ? action.kind === 'retry' : action.kind !== 'retry')
   useEffect(() => {
     if (offer === undefined) return undefined
     let cancelled = false
@@ -175,17 +200,22 @@ function TurnErrorItem({ node, t, offer }: {
       <StateDot state="error" className={css.turnErrorDot} />
       <div className={css.turnErrorCopy}>
         <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
-        <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
+        <span className={css.turnErrorMessage}>{sentence}</span>
       </div>
-      {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
-      {actions.length > 0 && (
+      {shown.length > 0 && (
         <div className={css.turnErrorActions}>
-          {actions.map((action) => {
-            const label = action.kind === 'restore' ? t('message.failure.restoreModel') : t('message.failure.switchModel')
-            const aria = t(
-              action.kind === 'restore' ? 'message.failure.restoreModelAria' : 'message.failure.switchModelAria',
-              { name: action.name },
-            )
+          {shown.map((action) => {
+            const label = action.kind === 'restore'
+              ? t('message.failure.restoreModel')
+              : action.kind === 'retry'
+                ? t('message.failure.retry')
+                : t('message.failure.switchModel')
+            const aria = action.kind === 'retry'
+              ? t('message.failure.retryAria')
+              : t(
+                action.kind === 'restore' ? 'message.failure.restoreModelAria' : 'message.failure.switchModelAria',
+                { name: action.name },
+              )
             return (
               <button
                 key={action.kind}
@@ -204,10 +234,10 @@ function TurnErrorItem({ node, t, offer }: {
           })}
         </div>
       )}
-      {showTechnical(node.message, node.code, t) && (
+      {detail !== null && (
         <details className={css.turnErrorDetails}>
           <summary>{t('message.failure.diagnostic')}</summary>
-          <div>{node.message}</div>
+          <TechnicalBody detail={detail} />
         </details>
       )}
     </div>
@@ -450,18 +480,25 @@ export const CompactionNodeView = memo(function CompactionNodeView({ node, t }: 
 })
 
 /** Correlated retry-chain keyed Chat renderer. */
-export const RetryNodeView = memo(function RetryNodeView({ node, t }: ChatNodeViewProps<'model-retry'>) {
+export const RetryNodeView = memo(function RetryNodeView({
+  node, t, memberLock,
+}: ChatNodeViewProps<'model-retry'> & {
+  memberLock?: MemberLock
+}) {
   const data = node.data
-  return <ModelRetryItem node={data.current} active={data.current.retryState === 'scheduled'} t={t} />
+  const member = useMember(memberLock)
+  return <ModelRetryItem node={data.current} active={data.current.retryState === 'scheduled'} t={t} member={member} />
 })
 
 /** Terminal turn-error keyed Chat renderer. */
 export const TurnErrorNodeView = memo(function TurnErrorNodeView({
-  node, t, offer,
+  node, t, offer, memberLock,
 }: ChatNodeViewProps<'turn-error'> & {
   offer?: (failure: { code?: string }) => Promise<readonly TurnErrorAction[]>
+  memberLock?: MemberLock
 }) {
-  return <TurnErrorItem node={node.data} t={t} {...offer === undefined ? {} : { offer }} />
+  const member = useMember(memberLock)
+  return <TurnErrorItem node={node.data} t={t} member={member} {...offer === undefined ? {} : { offer }} />
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */
