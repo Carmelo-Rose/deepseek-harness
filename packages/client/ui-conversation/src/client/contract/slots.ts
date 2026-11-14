@@ -708,6 +708,11 @@ export interface ComposerBarInjected {
      */
     modelSeatHidden: ObservableSnapshot<boolean>
     /**
+     * Non-empty while the focused tool requires an attachment before Send.
+     * The string is the tooltip. Null means Send is not held for a missing file.
+     */
+    attachmentHold: ObservableSnapshot<string | null>
+    /**
      * Focused composer-tool draft placeholder, or null while no tool owns
      * the hint (ordinary chat / task copy applies).
      */

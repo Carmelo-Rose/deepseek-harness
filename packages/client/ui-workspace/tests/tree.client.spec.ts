@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   SessionListState, SessionProjectionMap, SessionSummary,
 } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -334,6 +334,28 @@ describe('deriveGroups', () => {
       [workspace('first', [])], noRows, noAttention, view(),
     )
     expect(strayGroups.map(group => group.key)).toEqual(['first'])
+  })
+
+  it('keeps a non-current blank visible when its composer still holds a draft', () => {
+    const backing = new Map<string, string>([
+      [`dsh.conversation.${sid('stale-blank')}`, JSON.stringify({ draft: '反推这张图片' })],
+    ])
+    vi.stubGlobal('localStorage', { getItem: (key: string) => backing.get(key) ?? null })
+    try {
+      const currentBlank = { ...summary('current-blank', 5), blank: true, retainedBy: { mainView: 1 } }
+      const staleBlank = { ...summary('stale-blank', 4), blank: true }
+      const real = summary('shown', 3)
+      const sessions = list(real, currentBlank, staleBlank)
+      const groups = deriveGroups(
+        sessions, [workspace('first', ['shown', 'current-blank', 'stale-blank'])],
+        noRows, noAttention, view(['first']),
+      )
+      expect(groups[0]!.sessions.map(session => session.id)).toEqual([currentBlank.id, staleBlank.id, real.id])
+      expect(groups[0]!.sessionCount).toBe(3)
+      expect(visibleSessionIds(sessions, [], 'default')).toEqual([real.id, currentBlank.id, staleBlank.id])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('projects the completion reminder into session and search rows (absent = false)', () => {

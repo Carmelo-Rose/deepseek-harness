@@ -13,7 +13,7 @@ import type { InventoryRunId } from '../types.ts'
 import { formatInventoryCommand, INVENTORY_COMMAND } from '../command.ts'
 import { Config, INVENTORY_CONFIG_GLOBAL } from '../config.ts'
 import { InventoryActivityCard, InventoryCommandCard, type InventoryActivityInjected } from './ActivityCard.tsx'
-import { InventoryChip, type InventoryChipInjected } from './Chip.tsx'
+import { InventoryChip, InventoryGuide, type InventoryChipInjected, type InventoryGuideInjected } from './Chip.tsx'
 import { createInventoryActivities } from './activity.ts'
 import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 import { inventoryDefinition } from './definition.ts'
@@ -21,6 +21,8 @@ import { inventoryFailure } from './failure.ts'
 import type { InventoryRunResult } from './protocol.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { runInventory } from './run.ts'
+import { inventorySessionTitle } from './session-title.ts'
+import { downloadInventoryTemplate } from './workbook.ts'
 
 const NS = 'inventoryReconciliation'
 
@@ -38,6 +40,7 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   const activities = createInventoryActivities((file, signal) => runInventory(file, config, signal))
   const staged = new Map<SessionIdOf, { id: InventoryRunId; file: File }[]>()
+  const pickers = new Map<SessionIdOf, HTMLInputElement>()
   const findFile = (ref: string) => {
     for (const [sessionId, entries] of staged) {
       const entry = entries.find(item => item.id === ref)
@@ -142,6 +145,15 @@ export function apply(ctx: Context): void {
     }
     if ((outside + request.draftText.slice(cursor)).trim() !== '') return { kind: 'error', text: t('error.extraText') }
     request.signal.throwIfAborted()
+    const session = ctx.sessions.binding(sessionId)?.session
+    if (session !== undefined) {
+      try {
+        await session.rename(inventorySessionTitle(files.map(file => file.name)))
+      } catch (error: unknown) {
+        // A failed title update still leaves the calculation to run.
+        void error
+      }
+    }
     const activity = activities.forSession(sessionId)
     const save = async (args: string) => {
       try {
@@ -201,12 +213,36 @@ export function apply(ctx: Context): void {
     label: () => t('shortcut'),
     inject: (sessionId): InventoryChipInjected => ({
       ...ctx.conversation.composerToolChip(sessionId),
+      setFocus: (id) => {
+        ctx.conversation.toolFocus.set(sessionId, id, id === INVENTORY_TOOL_ID ? { hidesModelSeat: true } : undefined)
+      },
       stage: (file, selection) => { stage(sessionId, file, selection) },
       clear: () => { clear(sessionId) },
+      bindPicker: (node) => {
+        if (node === null) pickers.delete(sessionId)
+        else pickers.set(sessionId, node)
+      },
       registerSubmitInterceptor: interceptor => ctx.conversation.registerSubmitInterceptor(sessionId, interceptor),
       submit: submit(sessionId),
     }),
   }, InventoryChip))
+  ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+    name: 'conversation.composer.dock',
+    id: INVENTORY_TOOL_ID,
+    order: 2,
+    locale: NS,
+    inject: (sessionId): InventoryGuideInjected => ({
+      limits: {
+        maxFileBytes: config.maxFileBytes,
+        maxRowsPerSheet: config.maxRowsPerSheet,
+        maxWorkbooks: config.maxWorkbooks,
+      },
+      chooseFile: () => { pickers.get(sessionId)?.click() },
+      downloadTemplate: () => {
+        void downloadInventoryTemplate().catch((error: unknown) => { void error })
+      },
+    }),
+  }, InventoryGuide))
   const injectActivity = (sessionId: SessionIdOf): InventoryActivityInjected => {
     const { source, download } = activities.forSession(sessionId)
     return { hooks: { inventoryActivity: source }, stage: (file, selection) => { stage(sessionId, file, selection) },

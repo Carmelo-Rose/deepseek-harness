@@ -117,6 +117,8 @@ interface BenchOptions {
   rightItems?: React.ReactNode
   /** A focused composer tool that hides the model + reasoning seats. */
   modelSeatHidden?: boolean
+  /** Hint that holds Send until an attachment is present. */
+  attachmentHint?: string | null
   activityEntry?: (owner: InputActivityOwnerProps) => React.ReactNode
   contextPressure?: ContextPressureProjection
   footer?: React.ReactNode
@@ -233,6 +235,7 @@ function bench(over?: BenchOptions) {
     addFiles: over?.addFiles ?? (() => null),
     useFileUploads: bindSnapshotSelector(createSnapshotStore<DraftFileUploads>(over?.fileUploads ?? {})),
     useModelSeatHidden: bindSnapshotSelector(createSnapshotStore(over?.modelSeatHidden ?? false)),
+    useAttachmentHold: bindSnapshotSelector(createSnapshotStore<string | null>(over?.attachmentHint ?? null)),
     retryFileUpload: undefined,
     registerFileIntake: over?.registerFileIntake ?? createComposerFileIntake(),
     removeAttachment,
@@ -2463,4 +2466,24 @@ it('places context usage below the composer and hides it until the activity clos
   fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
   expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
   expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
+})
+
+it('holds send until the required file is attached and names that button with the hint', () => {
+  const held = bench({ attachmentHint: '先上传一张图片', draft: '反推这张图片' })
+  act(() => { held.shell.focus() })
+  const button = held.view.getByRole('button', { name: '先上传一张图片' })
+  expect(button.hasAttribute('disabled')).toBe(true)
+  fireEvent.keyDown(held.textarea, { key: 'Enter' })
+  expect(held.sink).not.toHaveBeenCalled()
+  held.view.unmount()
+
+  const ready = bench({
+    attachmentHint: '先上传一张图片',
+    draft: '反推这张图片',
+    attachments: [{
+      kind: 'image' as const, id: 'image' as DraftAttachmentId, file: new File([], 'x.png'), previewUrl: 'blob:test',
+    }],
+  })
+  expect(ready.button.hasAttribute('disabled')).toBe(false)
+  expect(ready.view.getByRole('button', { name: '发送消息' })).toBe(ready.button)
 })
