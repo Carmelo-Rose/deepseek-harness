@@ -314,7 +314,9 @@ function JobItem({ job, view, expanded, now, onToggle, kill, t }: {
 }
 
 /**
- * Session-header entry point for this session's background jobs. Mounting it
+ * Session-header entry point for this session's background jobs. A finished
+ * product-compliance job leaves this control; the inspection report is the
+ * result. Other settled jobs stay listed. Mounting it
  * keeps the session's roster stream open; it renders nothing at all until the
  * session can see at least one job. Expanding an observable row (a live job,
  * or a settled one with retained output) starts its observation stream, and
@@ -357,7 +359,7 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
   const rows = useMemo(() => ordered(jobs), [jobs])
   const liveRows = useMemo(() => rows.filter(isLive), [rows])
   const settledRows = useMemo(
-    () => rows.filter(job => !isLive(job) && !clearedKeys.has(String(job.id))),
+    () => rows.filter(job => !isLive(job) && job.kind !== 'product-compliance' && !clearedKeys.has(String(job.id))),
     [rows, clearedKeys],
   )
   const settledExpanded = settledOpen ?? liveRows.length === 0
