@@ -1,4 +1,4 @@
-- textbox "Tell me what you want to do, for example: turn this product photo into a white background":
+- 'textbox "Tell me what you want to do, for example: turn this product photo into a white background"':
   - paragraph: Draft
 - button "Cancel activity"
 - button "Insert result"

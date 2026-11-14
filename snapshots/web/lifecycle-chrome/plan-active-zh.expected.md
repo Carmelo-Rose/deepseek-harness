@@ -29,3 +29,7 @@
 - button "更多"
 - button "选择模型，当前 DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "发送消息" [disabled]
+- group "你可以做这些":
+  - button "生成商品主图 上传一张商品图，生成主图"
+  - button "库存核对 上传库存表，核对往来"
+  - button "生成商品视频 用商品图生成一段视频"

@@ -190,6 +190,7 @@
     "tests/image2-scarf-live.e2e.ts",
     "tests/image2-design-to-photo-live.e2e.ts",
     "tests/image2-design-to-photo.e2e.ts",
+    "tests/image2-product-image-required.e2e.ts",
     "tests/preview-boot.e2e.ts",
     "tests/seeded-history.e2e.ts",
     "tests/stats-paged-history.e2e.ts",

@@ -20,7 +20,7 @@
 - text: [homepage headline] Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Tell me what you want to do, for example: turn this product photo into a white background"
+- 'textbox "Tell me what you want to do, for example: turn this product photo into a white background"'
 - button "Add"
 - button "Plan mode on, press to turn off": Plan
 - button "Turn on generate-image mode": Generate image
@@ -29,3 +29,7 @@
 - button "More"
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
+- group "Things you can do":
+  - button "Generate a product hero Upload one product photo and generate a hero"
+  - button "Reconcile inventory Upload a stock sheet and reconcile it"
+  - button "Generate a product video Turn a product image into a short video"

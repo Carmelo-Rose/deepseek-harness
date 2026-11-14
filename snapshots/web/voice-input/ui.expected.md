@@ -3,7 +3,7 @@
 - text: [homepage headline] Preview
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Tell me what you want to do, for example: turn this product photo into a white background":
+- 'textbox "Tell me what you want to do, for example: turn this product photo into a white background"':
   - paragraph: "Use the bash tool to run exactly: echo WEB_E2E_OK. Then reply with the single word DONE and stop."
 - button "Add"
 - button "Turn on generate-image mode": Generate image
@@ -12,3 +12,7 @@
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Start recording"
 - button "Send message"
+- group "Things you can do":
+  - button "Generate a product hero Upload one product photo and generate a hero"
+  - button "Reconcile inventory Upload a stock sheet and reconcile it"
+  - button "Generate a product video Turn a product image into a short video"
