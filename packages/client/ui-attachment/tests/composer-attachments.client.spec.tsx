@@ -130,6 +130,21 @@ describe('ComposerAttachments', () => {
       expect.objectContaining({ canSubmit: false }))
   })
 
+  it('renders the product upload slot ahead of the rail', () => {
+    const chain = vi.fn()
+    const slot = vi.fn((name: string) => name === 'conversation.input.attachments.product'
+      ? <div data-testid="product">上传商品图</div>
+      : null)
+    const view = render(<ComposerAttachments {...props({})}
+      usePresentation={((select: (presentation: { kind: string }) => boolean) =>
+        select({ kind: 'product' })) as Props['usePresentation']}
+      renderSlot={slot as Props['renderSlot']}
+      renderSlotChain={chain as Props['renderSlotChain']} />)
+    expect(view.getByTestId('product').textContent).toBe('上传商品图')
+    expect(chain).not.toHaveBeenCalled()
+    expect(slot).toHaveBeenCalledWith('conversation.input.attachments.product', expect.anything())
+  })
+
   it('accepts file drops anywhere on the document and keeps non-file drags native', () => {
     const onAddFiles = vi.fn()
     const view = render(<ComposerAttachments {...props({

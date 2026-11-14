@@ -87,10 +87,23 @@ export function StructuredAttachments({
     )
   }
 
+  const promptSlot = images.length === 0 ? input0 : input1
   return (
-    <div className={css.row}>
-      {slot(0, t(keys[0]), input0)}
-      {slot(1, t(keys[1]), input1)}
+    <div className={css.column}>
+      {images.length < 2 && (
+        <button
+          type="button"
+          className={css.productPrompt}
+          disabled={!canAcceptDrop}
+          onClick={() => { promptSlot.current?.click() }}
+        >
+          {t('upload.product')}
+        </button>
+      )}
+      <div className={css.row}>
+        {slot(0, t(keys[0]), input0)}
+        {slot(1, t(keys[1]), input1)}
+      </div>
     </div>
   )
 }

@@ -132,6 +132,8 @@ interface BenchOptions {
   busyEnter?: 'queue' | 'steer'
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   toolPlaceholder?: string | null
+  /** Localized reason that holds Send, or null when the draft may send. */
+  sendHold?: string | null
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -250,6 +252,7 @@ function bench(over?: BenchOptions) {
     useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(
       over?.toolPlaceholder === undefined ? null : over.toolPlaceholder,
     )),
+    useSendHold: bindSnapshotSelector(createSnapshotStore<string | null>(over?.sendHold ?? null)),
     stop,
     // Mirrors the real lookup chain (conversation namespace, then common).
     t: over?.t ?? makeTranslate(zh, commonZh),
@@ -1391,6 +1394,23 @@ describe('running and lock semantics', () => {
     // The attachments slot receives the same localized explanation for its thumbnail.
     const owner = attachmentOwner(bench({ attachments: [image], imageLimits: limits }).slotCalls)
     expect(owner.uploadFailureText('IMAGE_DIMENSION_TOO_LARGE')).toBe(refusal)
+  })
+
+  it('holds Send until a product image is attached and explains why', () => {
+    const held = bench({ draft: '生成这个产品的电商详情页', sendHold: '请先上传商品图' })
+    expect(held.button.disabled).toBe(true)
+    expect(held.button.getAttribute('aria-label')).toBe('发送消息')
+    expect(held.view.getByRole('status').textContent).toBe('请先上传商品图')
+    expect(held.button.closest('[title]')?.getAttribute('title')).toBe('请先上传商品图')
+    fireEvent.click(held.button)
+    fireEvent.keyDown(held.textarea, { key: 'Enter' })
+    expect(held.sink).not.toHaveBeenCalled()
+    expect(held.view.getByRole('alert').textContent).toContain('请先上传商品图')
+    cleanup()
+
+    const ready = bench({ draft: '生成这个产品的电商详情页', sendHold: null })
+    expect(ready.button.disabled).toBe(false)
+    expect(ready.view.queryByRole('status')).toBeNull()
   })
 
   it('idle Send keeps the plain label regardless of the busy-state preference', () => {

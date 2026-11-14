@@ -1,0 +1,13 @@
+- button "上传商品图"
+- textbox "告诉我你想做什么，比如：帮我把这张商品图换成白底":
+  - paragraph: 生成这个产品的电商详情页
+- button "添加"
+- button "生成模板": 电商详情页
+- button "模型": GPT Image 2.5
+- button "清晰度": 标准
+- button "画面比例": 9:16
+- button "生成张数": 1 张
+- button "退出生成图片模式"
+- button "更多"
+- status: 请先上传商品图
+- button "发送消息" [disabled]

@@ -20,7 +20,7 @@
 - text: [homepage headline] 预览版
 - button "选择工作区": workspace
 - button "标准模式"
-- textbox "描述你想要构建的内容, / 调用指令, @ 文件或对话"
+- textbox "告诉我你想做什么，比如：帮我把这张商品图换成白底"
 - button "添加"
 - button "计划模式已开启，按下关闭": 计划
 - button "打开生成图片模式": 图片生成
@@ -29,3 +29,7 @@
 - button "更多"
 - button "选择模型，当前 DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "发送消息" [disabled]
+- group "你可以做这些":
+  - button "生成商品主图 上传一张商品图，生成主图"
+  - button "库存核对 上传库存表，核对往来"
+  - button "生成商品视频 用商品图生成一段视频"

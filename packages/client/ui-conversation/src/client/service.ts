@@ -36,7 +36,8 @@ import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import { ComposerToolFocusRegistry, type ComposerToolFocus } from './contract/composer-tools.ts'
 import {
-  ComposerToolPlaceholderRegistry, type ComposerToolPlaceholder,
+  ComposerSendHoldRegistry, ComposerToolPlaceholderRegistry,
+  type ComposerSendHold, type ComposerToolPlaceholder,
 } from './contract/composer-tools.ts'
 import { composerToolRoster, type ComposerTool } from './contract/composer-tools.ts'
 import type {
@@ -73,6 +74,11 @@ export interface IConversation {
    * importing those plugins.
    */
   readonly toolPlaceholder: ComposerToolPlaceholder
+  /**
+   * Per-session reason that holds Send. A composer tool publishes it; InputBar
+   * reads it without importing that tool.
+   */
+  readonly sendHold: ComposerSendHold
   /**
    * Live {id,label,tag?} roster of the registered `conversation.input.left`
    * entries, for a composer-tool chip's own mode switcher. The InputBar no
@@ -293,6 +299,8 @@ export class ConversationController extends Service implements IConversation {
   readonly toolFocus: ComposerToolFocus
   /** Per-session composer tool draft placeholder. */
   readonly toolPlaceholder: ComposerToolPlaceholder
+  /** Per-session reason that holds Send. */
+  readonly sendHold: ComposerSendHold
   private readonly submitInterceptors: SubmitInterceptorRegistry
   /**
    * Built once on first read; the slot registry is a root singleton. Callers
@@ -336,6 +344,7 @@ export class ConversationController extends Service implements IConversation {
     submitInterceptors?: SubmitInterceptorRegistry
     toolFocus?: ComposerToolFocus
     toolPlaceholder?: ComposerToolPlaceholder
+    sendHold?: ComposerSendHold
     maxConcurrentFileUploads: number
   }) {
     super(ctx, 'conversation')
@@ -348,6 +357,7 @@ export class ConversationController extends Service implements IConversation {
       ?? new ComposerSubmitInterceptorRegistry()
     this.toolFocus = config.toolFocus ?? new ComposerToolFocusRegistry()
     this.toolPlaceholder = config.toolPlaceholder ?? new ComposerToolPlaceholderRegistry()
+    this.sendHold = config.sendHold ?? new ComposerSendHoldRegistry()
     this.maxConcurrentFileUploads = config.maxConcurrentFileUploads
     ctx.effect(() => async () => {
       const operations = [...this.fileUploadOperations.values()]

@@ -94,6 +94,11 @@ export interface Image2Template {
    * set must list the same poses in the same slot order as `baseImages`.
    */
   readonly edgeMasters?: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
+  /**
+   * Send needs at least one product image. Structured templates still need
+   * two, and `minImages` stays the higher floor when it is set.
+   */
+  readonly requiresImage: boolean
 }
 
 /** The fringed scarf masters, in the template's pose order. */
@@ -112,6 +117,7 @@ const SCARF_FOLD_FRINGE_MASTERS: readonly EncodedImageAttachment[] = [
 export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   {
     id: 'tpl-ecommerce',
+    requiresImage: true,
     titleKey: 'template.tpl-ecommerce.title',
     descriptionKey: 'template.tpl-ecommerce.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ecommerce'],
@@ -119,6 +125,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-transparent',
+    requiresImage: true,
     titleKey: 'template.tpl-transparent.title',
     descriptionKey: 'template.tpl-transparent.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
@@ -128,6 +135,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-replace-product',
+    requiresImage: true,
     titleKey: 'template.tpl-replace-product.title',
     descriptionKey: 'template.tpl-replace-product.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-replace-product'],
@@ -137,6 +145,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-design-to-photo',
+    requiresImage: true,
     titleKey: 'template.tpl-design-to-photo.title',
     descriptionKey: 'template.tpl-design-to-photo.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-design-to-photo'],
@@ -146,6 +155,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-ref-gen',
+    requiresImage: true,
     titleKey: 'template.tpl-ref-gen.title',
     descriptionKey: 'template.tpl-ref-gen.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ref-gen'],
@@ -155,6 +165,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-viral-hero',
+    requiresImage: true,
     titleKey: 'template.tpl-viral-hero.title',
     descriptionKey: 'template.tpl-viral-hero.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-viral-hero'],
@@ -164,6 +175,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-night-flash',
+    requiresImage: true,
     titleKey: 'template.tpl-night-flash.title',
     descriptionKey: 'template.tpl-night-flash.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-night-flash'],
@@ -171,6 +183,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-mid-century',
+    requiresImage: true,
     titleKey: 'template.tpl-mid-century.title',
     descriptionKey: 'template.tpl-mid-century.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-mid-century'],
@@ -178,6 +191,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-triptych',
+    requiresImage: true,
     titleKey: 'template.tpl-triptych.title',
     descriptionKey: 'template.tpl-triptych.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-triptych'],
@@ -186,6 +200,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-scarf-fold',
+    requiresImage: true,
     titleKey: 'template.tpl-scarf-fold.title',
     descriptionKey: 'template.tpl-scarf-fold.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-scarf-fold'],
@@ -206,6 +221,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
 ]
 
+
 /**
  * Look up one template by id.
  * @param id - template identifier to resolve.
@@ -213,6 +229,23 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
  */
 export function image2Template(id: string | null | undefined): Image2Template | undefined {
   return IMAGE2_TEMPLATES.find(template => template.id === id)
+}
+
+/**
+ * How many product images Send requires for one template.
+ * Structured templates need two. Otherwise the floor is `minImages`, or one
+ * when the template declares `requiresImage`.
+ * @param template - the selected template, or none.
+ * @returns the image count Send must see. Zero means no image floor.
+ */
+export function image2RequiredImageCount(template: {
+  requiresImage?: boolean
+  minImages?: number
+  structuredMode?: Image2StructuredMode
+} | undefined): number {
+  if (template === undefined) return 0
+  if (template.structuredMode !== undefined) return 2
+  return Math.max(template.minImages ?? 0, template.requiresImage === true ? 1 : 0)
 }
 
 /**

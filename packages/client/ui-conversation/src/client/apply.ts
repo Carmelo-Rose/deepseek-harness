@@ -117,6 +117,8 @@ const ABSENT_TOOL_PLACEHOLDER = {
   getSnapshot: (): string | null => null,
   subscribe: () => () => {},
 }
+const ABSENT_SEND_HOLD = ABSENT_TOOL_PLACEHOLDER
+const ABSENT_TOOL_FOCUS = ABSENT_TOOL_PLACEHOLDER
 const EMPTY_FILE_UPLOADS: DraftFileUploads = {}
 const ABSENT_FILE_UPLOADS = {
   getSnapshot: () => EMPTY_FILE_UPLOADS,
@@ -425,6 +427,9 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
+        toolFocus: sessionId === undefined
+          ? ABSENT_TOOL_FOCUS
+          : concreteConversation(ctx).toolFocus.storeFor(sessionId),
       },
       selectWorkspace: workspaceId => workspaceNavigation.openWorkspace(workspaceId, (nextId) => {
         if (sessionId !== undefined && nextId !== sessionId) {
@@ -562,6 +567,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             menuLauncher: ABSENT_MENU_LAUNCHER,
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
             toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
+            sendHold: ABSENT_SEND_HOLD,
           },
         }
       }
@@ -645,6 +651,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
           toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
+          sendHold: conversation.sendHold.storeFor(sessionId),
         },
       }
     },

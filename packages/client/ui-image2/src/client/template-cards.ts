@@ -29,6 +29,8 @@ export interface Image2TemplateCard {
   readonly variants?: Image2VariantCount
   /** Minimum rail images Send requires; built-in cards only. */
   readonly minImages?: number
+  /** Built-in cards that need a product image before Send. Saved cards omit it. */
+  readonly requiresImage?: boolean
   /** Dual-slot mode; built-in cards only, since the save action never records one. */
   readonly structuredMode?: Image2StructuredMode
   /** Locale keys naming the two structured slots. */
@@ -56,6 +58,7 @@ function builtinCards(t: TranslateNS<'image2'>): readonly Image2TemplateCard[] {
     ...template.model === undefined ? {} : { model: template.model },
     ...template.variants === undefined ? {} : { variants: template.variants },
     ...template.minImages === undefined ? {} : { minImages: template.minImages },
+    requiresImage: template.requiresImage,
     ...template.structuredMode === undefined ? {} : { structuredMode: template.structuredMode },
     ...template.slotKeys === undefined ? {} : { slotKeys: template.slotKeys },
   }))

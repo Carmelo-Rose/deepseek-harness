@@ -43,6 +43,7 @@ export function apply(ctx: ClientContext): void {
     locale: 'conversation',
     children: {
       'conversation.input.attachments.structured': { kind: 'single', scope: 'session' },
+      'conversation.input.attachments.product': { kind: 'single', scope: 'session' },
       'conversation.input.attachments.presentation': { kind: 'chain', scope: 'session' },
     },
     inject: (sessionId: SessionId | undefined): ComposerAttachmentsInjected => ({

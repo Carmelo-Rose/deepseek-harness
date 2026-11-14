@@ -229,6 +229,47 @@
   min-width: 72px;
 }
 
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.starter {
+  display: flex;
+  flex: 1 1 148px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-card-fill);
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.starterTitle {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.starterDetail {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+@media (hover: hover) {
+  .starter:hover {
+    background: var(--dsw-alias-card-fill-hover);
+  }
+}
+
 .modalError {
   margin-top: 8px;
   font-size: 12px;

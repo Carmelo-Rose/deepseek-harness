@@ -30,7 +30,7 @@ import type { Image2SavedTemplatesState } from './saved-templates.ts'
 import { TemplateCardThumb } from './Image2Templates.tsx'
 import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
 import {
-  applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template,
+  applyImage2Template, IMAGE2_EDGE_MODES, image2RequiredImageCount, image2Template, type Image2Template,
 } from './templates.ts'
 import css from './Image2Chip.module.css'
 
@@ -48,6 +48,11 @@ export interface Image2ChipInjected {
    * clear it when the mode releases so chat copy returns.
    */
   setPlaceholder: (text: string | null) => void
+  /**
+   * Hold Send with a localized reason while the selected template still needs
+   * a product image, or clear the hold when the floor is met or the mode ends.
+   */
+  setSendHold: (text: string | null) => void
   /**
    * Publish whether `@subject` may be offered and sent right now. The chip
    * owns that fact: it is the one holding the composer focus and the template.
@@ -121,7 +126,7 @@ const REFERENCE_MODEL_PREFIX = 'reference-model:'
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
+  setPlaceholder, setSendHold, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
   loadImage, useModelStatus, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -206,6 +211,8 @@ export function Image2Chip({
     active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode,
   }
   const structured = template?.structuredMode !== undefined
+  const requiredImages = image2RequiredImageCount(template)
+  const productShort = active && requiredImages > 0 && imageIds.length < requiredImages
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
   const hasEdgeChoice = image2Template(templateId)?.edgeMasters !== undefined
@@ -240,9 +247,14 @@ export function Image2Chip({
   useEffect(() => {
     if (!active) setPresentation({ kind: 'rail' })
     else if (structured) setPresentation({ kind: 'structured' })
+    else if (productShort) setPresentation({ kind: 'product', maxImages: IMAGE2_MAX_IMAGES - baseSlots })
     else setPresentation({ kind: 'rail', maxImages: IMAGE2_MAX_IMAGES - baseSlots })
-    return () => { setPresentation({ kind: 'rail' }) }
-  }, [active, setPresentation, structured, baseSlots])
+    setSendHold(productShort ? t('upload.productRequired') : null)
+    return () => {
+      setPresentation({ kind: 'rail' })
+      setSendHold(null)
+    }
+  }, [active, baseSlots, productShort, setPresentation, setSendHold, structured, t])
 
   useEffect(() => {
     return registerSubmitInterceptor(async (request) => {
@@ -276,6 +288,14 @@ export function Image2Chip({
         }
         if (selected?.structuredMode !== undefined && requestImageIds.length !== 2) {
           return { kind: 'error', text: t('submit.error.structuredImages') }
+        }
+        if (
+          selected?.requiresImage === true
+          && selected.structuredMode === undefined
+          && selected.minImages === undefined
+          && requestImageIds.length < 1
+        ) {
+          return { kind: 'error', text: t('upload.productRequired') }
         }
         if (selected?.minImages !== undefined && requestImageIds.length < selected.minImages) {
           return { kind: 'error', text: t('submit.error.minImages', { count: selected.minImages }) }

@@ -366,6 +366,7 @@ describe('composer nested plugin', () => {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftAttachments: vi.fn(),
@@ -392,6 +393,7 @@ describe('composer nested plugin', () => {
       'conversation.input.left',
       'conversation.input.dock',
       'conversation.input.attachments.structured',
+      'conversation.input.attachments.product',
       'conversation.chat.node',
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
@@ -412,6 +414,7 @@ describe('composer nested plugin', () => {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftAttachments: vi.fn(),
@@ -455,6 +458,7 @@ describe('composer nested plugin', () => {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: setToolFocus, storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: setToolPlaceholder, storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftAttachments: vi.fn(),
@@ -486,7 +490,7 @@ describe('composer nested plugin', () => {
     expect(setToolFocus).toHaveBeenCalledWith('s1', null, { hidesModelSeat: true })
     chip.setPlaceholder('描述下一张图…')
     expect(setToolPlaceholder).toHaveBeenCalledWith('s1', '描述下一张图…')
-    const handoff = calls[5]?.[0].inject?.('s1') as { setFocus: () => void }
+    const handoff = calls.find(([options]) => options.name === 'tool.call.imagePrompt.actions')?.[0].inject?.('s1') as { setFocus: () => void }
     handoff.setFocus()
     expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2', { hidesModelSeat: true })
   })
@@ -654,13 +658,14 @@ describe('Image2Chip', () => {
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
     expect(setPlaceholder).toHaveBeenCalledWith(null)
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
-    await expect(interceptor?.(send({ text: '一只猫', draftText: '一只猫', references: [], attachmentIds: [] })))
-      .resolves.toEqual({ kind: 'success' })
+    await expect(interceptor?.(send({
+      text: '一只猫', draftText: '一只猫', references: [], attachmentIds: ['cat' as DraftAttachmentId],
+    }))).resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith({
       prompt: '一只猫',
       draftText: '一只猫',
       references: [],
-      imageIds: [],
+      imageIds: ['cat'],
       model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' },
       includeReferenceModels: true,
       referenceModels: null,
@@ -1074,6 +1079,7 @@ function chipProps(over: ChipProps): Image2ChipProps {
     registerActivation: () => () => undefined,
     setFocus: () => undefined,
     setPlaceholder: () => undefined,
+    setSendHold: () => undefined,
     setSubjectBlock: () => undefined,
     dropSubjectsOfImage: () => undefined,
     endSubjectSend: () => undefined,
@@ -1508,7 +1514,7 @@ describe('Image2Chip intercept branches', () => {
       kind: 'error', text: 'Image2：结构化模板需要恰好两张参考图',
     })
     store.actions.setTemplateId('tpl-scarf-fold')
-    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 5 }) })
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'product', maxImages: 5 }) })
     await expect(interceptor?.(send({ text: '围巾', attachmentIds: [] }))).resolves.toEqual({
       kind: 'error', text: 'Image2：此模板需要至少 1 张参考图',
     })
@@ -1588,11 +1594,15 @@ describe('Image2Chip intercept branches', () => {
     let interceptor: ComposerSubmitInterceptor | undefined
     const submit = vi.fn(async () => ({ ok: true as const }))
     const setPresentation = vi.fn()
+    const setSendHold = vi.fn()
+    const input = createSnapshotStore({ ...INPUT_STATE })
     render(<Image2Chip {...chipProps({
       useStore: store.useStore,
+      useInput: bindSnapshotSelector(input),
       useProjection: () => undefined,
       actions: store.actions,
       setPresentation,
+      setSendHold,
       registerSubmitInterceptor: (fn) => {
         interceptor = fn
         return () => undefined
@@ -1601,7 +1611,15 @@ describe('Image2Chip intercept branches', () => {
       submit,
       t,
     })} />)
+    await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'product', maxImages: 6 }) })
+    expect(setSendHold).toHaveBeenCalledWith('请先上传商品图')
+    act(() => { input.set({ ...INPUT_STATE, attachmentIds: ['pic' as DraftAttachmentId] }) })
+    await waitFor(() => { expect(setSendHold).toHaveBeenCalledWith(null) })
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+    await expect(interceptor?.(send({ text: '  ', attachmentIds: [] }))).resolves.toEqual({
+      kind: 'error', text: '请先上传商品图',
+    })
+    expect(submit).not.toHaveBeenCalled()
     store.actions.setTemplateId('tpl-replace-product')
     await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'structured' }) })
     await expect(interceptor?.(send({ text: '  ', attachmentIds: ['a' as DraftAttachmentId, 'b' as DraftAttachmentId] }))).resolves.toEqual({ kind: 'success' })
@@ -1715,6 +1733,8 @@ describe('StructuredAttachments filling', () => {
     const store = makeStore('structured-test')
     const { rerender, container } = render(<StructuredAttachments
       {...structuredProps(store, { onAddFiles, onRemoveAttachment })} />)
+    expect(screen.getByRole('button', { name: '上传商品图' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '上传商品图' }))
     fireEvent.click(screen.getByRole('button', { name: '产品图' }))
     const inputs = container.querySelectorAll('input[type="file"]')
     fireEvent.change(inputs[0]!, { target: { files: [file0] } })
@@ -1734,6 +1754,7 @@ describe('StructuredAttachments filling', () => {
       onAddFiles,
       onRemoveAttachment,
     })} />)
+    expect(screen.queryByRole('button', { name: '上传商品图' })).toBeNull()
     fireEvent.click(screen.getAllByRole('button', { name: '移除' })[0]!)
     expect(onRemoveAttachment.mock.calls).toEqual([['d1'], ['d0']])
     onRemoveAttachment.mockClear()
@@ -2521,6 +2542,7 @@ describe('composer inject closures', () => {
         attachmentPresentation: { set },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
         serializeDraftAttachments,
@@ -2712,6 +2734,7 @@ describe('composer inject closures', () => {
         attachmentPresentation: { set },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor,
         serializeDraftAttachments,
@@ -2864,6 +2887,7 @@ describe('composer inject closures', () => {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftAttachments: vi.fn(),
@@ -2910,6 +2934,7 @@ describe('composer inject closures', () => {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: setFocus, storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(),
         serializeDraftAttachments: vi.fn(),
@@ -2953,6 +2978,7 @@ describe('composer inject closures', () => {
         attachmentPresentation: { set: vi.fn() },
         toolFocus: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         toolPlaceholder: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
+        sendHold: { set: vi.fn(), storeFor: () => createSnapshotStore<string | null>(null) },
         composerToolRoster: () => ({ getSnapshot: () => TOOLS, subscribe: () => () => undefined }),
         registerSubmitInterceptor: vi.fn(), serializeDraftAttachments: vi.fn(),
         releaseDraftAttachment: vi.fn(), releaseDraftAttachments: vi.fn(), resolveImage: vi.fn(),
@@ -3094,7 +3120,7 @@ describe('stores and templates', () => {
         },
       })} />)
       await waitFor(() => { expect(interceptor).toBeDefined() })
-      await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 }) })
+      await waitFor(() => { expect(setPresentation).toHaveBeenCalledWith({ kind: 'product', maxImages: 6 }) })
       expect(setPresentation).not.toHaveBeenCalledWith({ kind: 'structured' })
       if (count === 6) {
         const countButton = screen.getByRole<HTMLButtonElement>('button', { name: '生成张数' })
