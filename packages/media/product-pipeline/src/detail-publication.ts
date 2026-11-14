@@ -4,13 +4,15 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cp, mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { z } from 'zod'
+import { AiWatermarkFailure, applyAiWatermark } from './ai-watermark.ts'
 import type { ImageSlotRecord } from './images.ts'
 import { ProductPipelineStateFailure } from './job-state-error.ts'
+import { ProductFontError } from './product-font.ts'
 import { atomicPublish } from './publish.ts'
 
 const execFileAsync = promisify(execFile)
@@ -32,6 +34,29 @@ const recordSchema = z.object({
   warning: z.string().optional(), colorRank: z.number().optional(), colorPresence: z.number().optional(),
 })
 const identitySchema = z.object({ workflowId: z.string(), fingerprint: z.string() })
+
+/**
+ * Mark one recovery page. A font failure stops the set; any other failure is
+ * recorded and that page is left out of the publish copy.
+ * @param file - deliverable file name.
+ * @param bytes - unwatermarked page bytes.
+ * @param failures - pages that could not be marked.
+ * @returns marked bytes, or undefined when this page failed and the set must not publish.
+ */
+async function markedPage(
+  file: string,
+  bytes: Buffer,
+  failures: AiWatermarkFailure[],
+): Promise<Buffer | undefined> {
+  try {
+    return await applyAiWatermark(bytes)
+  } catch (error: unknown) {
+    if (error instanceof ProductFontError) throw error
+    const cause = error instanceof AiWatermarkFailure ? error.cause ?? error : error
+    failures.push(new AiWatermarkFailure([file], cause))
+    return undefined
+  }
+}
 
 async function readOptional(file: string): Promise<Buffer | undefined> {
   try {
@@ -148,12 +173,31 @@ export async function openDetailPublication(input: {
       const stage = path.join(root, 'publish')
       await rm(stage, { recursive: true, force: true })
       await mkdir(stage, { recursive: true })
-      for (const slot of slots) {
-        const file = `${baseName}_${slot}${extension}`
-        await cp(path.join(root, 'images', file), path.join(stage, file))
+      const failures: AiWatermarkFailure[] = []
+      try {
+        for (const slot of slots) {
+          const file = `${baseName}_${slot}${extension}`
+          const source = path.join(root, 'images', file)
+          const bytes = await readFile(source)
+          const publishedPath = path.join(destination, 'images', file)
+          const existing = await readOptional(publishedPath)
+          // A retained page copied back from the published folder is already marked.
+          const marked = existing !== undefined && existing.equals(bytes) ? bytes : await markedPage(file, bytes, failures)
+          if (marked === undefined) continue
+          await writeFileAtomic(path.join(stage, file), marked, { mode: 0o644 })
+        }
+        if (failures.length > 0) {
+          const first = failures[0]
+          /* v8 ignore next -- failures.length > 0 means the first page failure exists */
+          if (first === undefined) throw new Error('product-pipeline: watermark failures were recorded without a page')
+          throw new AiWatermarkFailure(failures.flatMap(failure => [...failure.fileNames]), first.cause)
+        }
+        await writeFileAtomic(path.join(stage, '.dsh-template.json'), JSON.stringify(identity), { mode: 0o644 })
+        await atomicPublish(stage, path.join(destination, 'images'))
+      } catch (error: unknown) {
+        await rm(stage, { recursive: true, force: true })
+        throw error
       }
-      await writeFileAtomic(path.join(stage, '.dsh-template.json'), JSON.stringify(identity), { mode: 0o644 })
-      await atomicPublish(stage, path.join(destination, 'images'))
       await hideOnWindows(path.join(destination, 'images', '.dsh-template.json'))
       await rm(root, { recursive: true, force: true })
       return true

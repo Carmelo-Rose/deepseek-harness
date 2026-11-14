@@ -11,7 +11,7 @@ English | [中文](README.zh.md)
 
 The gateway model policy can independently select the angle classifier; cloud-main whole-product and detail classifiers retain their existing configuration.
 
-Generate product main images from whole-product originals through cloud Image2, while SKU compares the original views for distinct designs before local cutout and WhiteField rendering. Main, SKU, and detail branches publish independently into `detailRoot`. Cloud main requires configured product roots, attachment storage, a vision classifier, and an image vendor; local branches also require ComfyUI and the Toolbox gateway. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) mounts the product tools and picker.
+Cloud Image2 generates main images from whole-product originals, and SKU distinguishes designs before local cutout and WhiteField rendering. Main, SKU, and detail copies publish independently into `detailRoot` with a bottom-right “AI 生成” watermark; `原图/` stays unmarked. The mark is applied once on publish; a failed mark stays unpublished. Cloud main requires product roots, attachment storage, a vision classifier, and an image vendor; local branches also require ComfyUI and the Toolbox gateway. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) mounts the product tools and picker.
 
 ## Table of Contents
 

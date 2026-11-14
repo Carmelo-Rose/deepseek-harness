@@ -8,6 +8,7 @@ import { measureProductImage } from '../src/classify.ts'
 import { resolveComfyClient } from '../src/comfyui.ts'
 import { resolveCutoutClient } from '../src/cutout.ts'
 import { listSourceImages } from '../src/prepare.ts'
+import { applyAiWatermark } from '../src/ai-watermark.ts'
 import { runSkuBranch, restoreCompletedSku } from '../src/sku.ts'
 import { runProductSet } from '../src/pipeline.ts'
 import type { ProductSetRun } from '../src/pipeline.ts'
@@ -93,7 +94,9 @@ describe('SKU output reuse', () => {
     expect(result.skus).toEqual(first)
     expect(resolveLocal).not.toHaveBeenCalled()
     expect(offline).not.toHaveBeenCalled()
-    expect(await readFile(join(f.root, 'published', 'SKU', 'SKU1.png'))).toEqual(output)
+    // The restored staging PNG stays unmarked; the published copy carries one mark.
+    expect(await readFile(join(f.stage, 'SKU', 'SKU1.png'))).toEqual(output)
+    expect(await readFile(join(f.root, 'published', 'SKU', 'SKU1.png'))).toEqual(await applyAiWatermark(output))
   })
 
   it('reuses one completed slot without another Comfy submission or matte request', async () => {
