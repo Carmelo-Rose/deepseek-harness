@@ -558,7 +558,7 @@ export function apply(ctx: Context): void {
   ): Promise<Image2ReeditResult> => {
     const restore = refillBindings.get(sessionId)
     if (restore === undefined) {
-      const message = 'image2 composer is not ready'
+      const message = t('reedit.composerNotReady')
       report(sessionId, message)
       return { kind: 'failed', message }
     }
