@@ -19,6 +19,7 @@ function finiteNumber(value: unknown): value is number {
 }
 
 /**
+ * Read one logo-removal card snapshot from a Host response body.
  * @param payload - parsed `{ ok, value }` status or auto-submit body.
  * @returns the card snapshot, or undefined when the body is not one.
  */

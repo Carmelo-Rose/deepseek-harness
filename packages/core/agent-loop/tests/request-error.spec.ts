@@ -6,11 +6,12 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import LlmRuntime, { createUserMessage, LlmError } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmFailure, LlmResolvedModelInfo, ResolvedRetryPolicy } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -41,7 +42,7 @@ describe('agent/request-error', () => {
   it('does not offer middleware failures to request recovery', async () => {
     const adapter = new MockAdapter([textResponse('unused')])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-narrow'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-narrow'), { provider: 'mock', model: 'mock' })
     let recoveries = 0
     ctx.on('agent/request', () => {
       throw LlmError.fromFailure({ message: 'middleware failed', code: 'MIDDLEWARE' })
@@ -64,7 +65,7 @@ describe('agent/request-error', () => {
       textResponse('ok'),
     ])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-retry'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-retry'), { provider: 'mock', model: 'mock' })
     const seen: {
       turn: number
       step: number
@@ -113,7 +114,7 @@ describe('agent/request-error', () => {
   it('lets cancellation win over a retry action', async () => {
     const adapter = new MockAdapter([fail('busy', 'RATE_LIMIT'), textResponse('unused')])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-cancel'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-cancel'), { provider: 'mock', model: 'mock' })
     ctx.on('agent/request-error', async ({ agent: subject }) => {
       subject.cancel({ kind: 'user' })
       return { kind: 'retry' }
@@ -141,7 +142,7 @@ describe('agent/request-error', () => {
       }
     }([fail('provider is rate limiting', 'RATE_LIMIT'), 'hang'])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-deadline'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-deadline'), { provider: 'mock', model: 'mock' })
     let recoveries = 0
     ctx.on('agent/request-error', async () => {
       recoveries += 1
@@ -190,7 +191,7 @@ describe('agent/request-error', () => {
       }
     }([fail('provider is rate limiting', 'RATE_LIMIT'), textResponse('unused')])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-prepare-deadline'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-prepare-deadline'), { provider: 'mock', model: 'mock' })
     ctx.on('agent/request-error', async () => ({ kind: 'retry', deadline: Date.now() + 100 }))
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
     const idle = agent.whenIdle()
@@ -219,7 +220,7 @@ describe('agent/request-error', () => {
       }
     }([fail('provider is rate limiting', 'RATE_LIMIT'), 'hang'])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-settlement-deadline'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-settlement-deadline'), { provider: 'mock', model: 'mock' })
     const settlementFailure = new Error('retry attempt settlement rejected')
     const append = agent.session.append.bind(agent.session)
     let rejectRetryAttempt = false
@@ -257,7 +258,7 @@ describe('agent/request-error', () => {
     vi.useFakeTimers()
     const adapter = new MockAdapter([fail('provider is rate limiting', 'RATE_LIMIT')])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-stream-cleanup'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-stream-cleanup'), { provider: 'mock', model: 'mock' })
     const cleanupFailure = new Error('retry stream cleanup rejected')
     let ready: () => void = () => undefined
     const retryReady = new Promise<void>((resolve) => { ready = resolve })
@@ -310,7 +311,7 @@ describe('agent/request-error', () => {
         return []
       },
     }))
-    const agent = await ctx.agentLoop.create(SessionId('request-error-tool-after-deadline'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-tool-after-deadline'), { provider: 'mock', model: 'mock' })
     ctx.on('agent/request-error', async () => ({ kind: 'retry', deadline: Date.now() + 100 }))
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
     const idle = agent.whenIdle()
@@ -333,7 +334,7 @@ describe('agent/request-error', () => {
     vi.useFakeTimers()
     const adapter = new MockAdapter([fail('provider is rate limiting', 'RATE_LIMIT'), 'hang'])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-deadline-cancel'), { provider: 'mock', model: 'mock' })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-deadline-cancel'), { provider: 'mock', model: 'mock' })
     ctx.on('agent/request-error', async () => ({ kind: 'retry', deadline: Date.now() + 60_000 }))
     ctx.on('agent/assistant-stream', ({ agent: subject, frame }) => {
       if (subject === agent && frame.type === 'chunk'
@@ -358,7 +359,7 @@ describe('agent/request-error', () => {
   it('does not retry when the recovery listener fails before returning its action', async () => {
     const adapter = new MockAdapter([fail('busy', 'RATE_LIMIT'), textResponse('unused')])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('request-error-recovery-failed'), {
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('request-error-recovery-failed'), {
       provider: 'mock',
       model: 'mock',
     })

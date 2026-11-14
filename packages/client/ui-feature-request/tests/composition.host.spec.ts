@@ -10,6 +10,8 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import HttpServer from '@deepseek-ai/dsh-host-webserver'
 import * as Frontend from '@deepseek-ai/dsh-host-frontend-static'
+import * as TokenAuthentication from '@deepseek-ai/dsh-host-authentication-token'
+import type { WebEntryUrl } from '@deepseek-ai/dsh-host-webserver'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import * as FeatureRequest from '../src/index.ts'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -53,6 +55,7 @@ async function boot(enabled: boolean, configured: boolean) {
     '- name: mock:credentials', '  config:', `    MOCK_FEATURE_CREDENTIAL: '${configured ? 'mock-only-secret' : ''}'`,
     "- name: '@deepseek-ai/dsh-host-webserver'", '  config:', "    host: '127.0.0.1'", '    port: 0',
     "- name: '@deepseek-ai/dsh-client-connection'",
+    "- name: '@deepseek-ai/dsh-host-authentication-token'",
     "- name: '@deepseek-ai/dsh-host-frontend-static'", '  config:', `    distIndex: '${index.replaceAll('\\', '/')}'`,
     '- id: feature-request', "  name: '@deepseek-ai/dsh-client-ui-feature-request'", '  config:',
     `    enabled: ${String(enabled)}`, '    credentialRef: MOCK_FEATURE_CREDENTIAL', '',
@@ -63,7 +66,8 @@ async function boot(enabled: boolean, configured: boolean) {
   ctx.loader.builtins.include = Include
   const modules = new Map<string, object>([
     ['mock:credentials', MemoryCredentials], ['@deepseek-ai/dsh-host-webserver', HttpServer],
-    ['@deepseek-ai/dsh-client-connection', Connection], ['@deepseek-ai/dsh-host-frontend-static', Frontend],
+    ['@deepseek-ai/dsh-client-connection', Connection],
+    ['@deepseek-ai/dsh-host-authentication-token', TokenAuthentication], ['@deepseek-ai/dsh-host-frontend-static', Frontend],
     ['@deepseek-ai/dsh-client-ui-feature-request', FeatureRequest],
   ])
   // The fixture replaces only module import resolution, leaving the Loader's YAML/application path intact.
@@ -79,7 +83,11 @@ async function boot(enabled: boolean, configured: boolean) {
   await ctx.loader.await()
   const base = `http://127.0.0.1:${String(ctx.webServer.port)}`
   network.local.base = base
-  const exchange = await fetch(ctx.connection.authenticatedUrl(base), { redirect: 'manual' })
+  const entries: WebEntryUrl[] = []
+  ctx.emit('webserver/entry-url', base, entries)
+  const entry = entries.find(candidate => candidate.label === 'dsh web')
+  if (entry === undefined) throw new Error('fixture has no token entry URL')
+  const exchange = await fetch(entry.url, { redirect: 'manual' })
   await exchange.text()
   const cookie = exchange.headers.get('set-cookie')?.split(';')[0]
   if (cookie === undefined) throw new Error('fixture authentication failed')

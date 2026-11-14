@@ -1,5 +1,5 @@
 /** Browser-owned workbook calculation and download resources. */
-import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
+import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { InventoryRunResult } from './protocol.ts'

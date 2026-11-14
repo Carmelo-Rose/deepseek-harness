@@ -28,6 +28,9 @@ import { BUNDLED_LATEST_CONFIRMED_ID } from './release-notes-latest-id.ts'
 // import { RELEASE_NOTES_BROWSER_SEEN_KEY } from '../../../packages/client/ui-release-notes/src/client/seen.ts'
 const RELEASE_NOTES_BROWSER_SEEN_KEY = 'dsh.release-notes.seen.v1'
 
+// Dynamic plugins use built bundles; this in-process shell shares source platform namespaces.
+vi.mock('@deepseek-ai/dsh-client-web/src/seed.ts', () => import('./source-static-modules.client.ts'))
+
 interface AssembledPlugin extends WebBootEntry {
   /** Absolute path to the built client artifact declared by this package. */
   bundlePath: string

@@ -22,7 +22,8 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { CommandId } from '@deepseek-ai/dsh-commands/brand'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import { applySessionListMetadata } from '../src/list.ts'
 // Side-effect type imports: the configuration-event SessionEventMap merges.
 import type {} from '@deepseek-ai/dsh-permission-presets'
@@ -67,10 +68,10 @@ async function harness(): Promise<{ ctx: Context; remote: TestSessionRemote; att
 /** Append the standalone (non-conversation) event family a fresh session can accumulate. */
 function appendStandalone(session: Session): void {
   session.append('command/run', {
-    commandId: CommandId('blank-cmd-1'), name: 'plan', args: '', source: { kind: 'user' },
+    commandId: brandString<CommandId>('blank-cmd-1'), name: 'plan', args: '', source: { kind: 'user' },
   })
   session.append('plan/mode', { active: true })
-  session.append('command/done', { commandId: CommandId('blank-cmd-1'), kind: 'success', text: 'Plan mode on.' })
+  session.append('command/done', { commandId: brandString<CommandId>('blank-cmd-1'), kind: 'success', text: 'Plan mode on.' })
   session.append('session/title', {
     title: 'standalone title', messageSeqs: [], source: { kind: 'fallback' },
   })
@@ -91,7 +92,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     try {
       const session = ctx.sessions.create()
       await attach(session)
-      const commandId = CommandId('inventory-command')
+      const commandId = brandString<CommandId>('inventory-command')
       session.append('command/run', {
         commandId, name: 'inventory-reconciliation', args: ' ["inventory.xlsx",5,98,0]', source: { kind: 'user' },
       })

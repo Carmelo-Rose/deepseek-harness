@@ -12,6 +12,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { StateDotState, TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { localizedValues, TextSearchIndex, type SearchKeys } from '@deepseek-ai/dsh-util-text-search'
 import type { PluginInventoryLocaleKey } from './locales.ts'
 import type { PluginGuide, PluginGuideKind } from './plugin-guide.zh.ts'
 import css from './PluginInventorySettingsTab.module.css'
@@ -120,12 +121,16 @@ function pluginText(row: PluginInventoryEntry | AgentPresetRow, { resolveText, g
   }
 }
 
-/** Match translated text alongside the row's technical module and entry identities. */
-function matches(row: PluginInventoryEntry | AgentPresetRow, normalizedQuery: string, sources: TextSources): boolean {
-  if (normalizedQuery.length === 0) return true
-  const { title, description } = pluginText(row, sources)
-  return [row.moduleName, row.entryId, title, description]
-    .some(value => value?.toLocaleLowerCase().includes(normalizedQuery))
+/**
+ * Search text of one row: its module and entry identities, every language of its title and description,
+ * and the plain-language guide written for its module.
+ */
+function searchKeys(row: PluginInventoryEntry | AgentPresetRow, guideOf: TextSources['guideOf']): SearchKeys {
+  const guide = guideOf(row.moduleName)
+  return {
+    fuzzy: [row.moduleName, row.entryId ?? undefined, ...localizedValues(row.meta?.title)],
+    substring: [...localizedValues(row.meta?.description), guide?.what, guide?.how],
+  }
 }
 
 /** The roster row shown when the preset switcher has no explicit choice. */
@@ -319,8 +324,7 @@ export function PluginInventorySettingsTab(
     return () => { current = false }
   }, [list, request])
 
-  const normalizedQuery = query.trim().toLocaleLowerCase()
-  const searching = normalizedQuery.length > 0
+  const searching = query.trim().length > 0
   const snapshot = state.status === 'ready' ? state.snapshot : undefined
   const presets = snapshot?.agentPresets ?? []
   const selected = presets.find(preset => preset.id === chosenPreset) ?? fallbackPreset(presets)
@@ -340,25 +344,32 @@ export function PluginInventorySettingsTab(
   }, [presets])
 
   const entries = snapshot?.entries ?? []
-  const failedEntries: PluginInventoryEntry[] = []
-  const regularEntries: PluginInventoryEntry[] = []
-  for (const entry of entries) {
-    if (entry.fiberPhase === 'failed') failedEntries.push(entry)
-    else regularEntries.push(entry)
-  }
-
   const sources: TextSources = { resolveText, guideOf }
-  const entryMatch = (entry: PluginInventoryEntry): boolean => matches(entry, normalizedQuery, sources)
-  const rowMatch = (row: AgentPresetRow): boolean => matches(row, normalizedQuery, sources)
-  const filteredFailed = failedEntries.filter(entryMatch)
-  const filteredRegular = regularEntries.filter(entryMatch)
+  // One index per list, built when the snapshot changes; typing only searches them.
+  const indexes = useMemo(() => {
+    const keys = (row: PluginInventoryEntry | AgentPresetRow): SearchKeys => searchKeys(row, guideOf)
+    const failed: PluginInventoryEntry[] = []
+    const regular: PluginInventoryEntry[] = []
+    for (const entry of snapshot?.entries ?? []) {
+      if (entry.fiberPhase === 'failed') failed.push(entry)
+      else regular.push(entry)
+    }
+    return {
+      failed: new TextSearchIndex(failed, keys),
+      regular: new TextSearchIndex(regular, keys),
+      presets: (snapshot?.agentPresets ?? []).map(preset => ({ preset, index: new TextSearchIndex(preset.rows, keys) })),
+    }
+  }, [snapshot, guideOf])
+  const filteredFailed = indexes.failed.search(query)
+  const filteredRegular = indexes.regular.search(query)
   const globalCount = filteredFailed.length + filteredRegular.length
-  const selectedRows = selected === undefined ? [] : selected.rows.filter(rowMatch)
-  const otherPresetMatches = searching
-    ? presets.filter(preset => preset !== selected && preset.rows.some(rowMatch))
+  const selectedRows = indexes.presets.find(({ preset }) => preset === selected)?.index.search(query) ?? []
+  const otherMatches = searching
+    ? indexes.presets.flatMap(({ preset, index }) => preset === selected ? [] : [{ preset, count: index.search(query).length }])
+      .filter(match => match.count > 0)
     : []
-  const otherMatchCount = otherPresetMatches
-    .reduce((total, preset) => total + preset.rows.filter(rowMatch).length, 0)
+  const otherPresetMatches = otherMatches.map(match => match.preset)
+  const otherMatchCount = otherMatches.reduce((total, match) => total + match.count, 0)
 
   // The preset group starts open and the larger global plane folded; a search opens both for as long as it lasts.
   const presetEffectiveOpen = searching || (presetOpen ?? true)

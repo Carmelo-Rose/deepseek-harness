@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-script-cut",
   "description": "Local script-based action selection, persistent cut versions and review media",
-  "version": "0.2.2-rc.2",
+  "version": "0.2.2-rc.3",
   "publishConfig": {
     "access": "public"
   },

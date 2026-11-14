@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-feature-request",
   "description": "Authenticated hosted Web feature requests submitted directly to the project GitHub Issues",
-  "version": "0.2.2-rc.2",
+  "version": "0.2.2-rc.3",
   "publishConfig": {
     "access": "public"
   },
@@ -56,6 +56,7 @@
     "@deepseek-ai/dsh-client-connection": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sidebar": "workspace:*",
     "@deepseek-ai/dsh-credentials": "workspace:*",
+    "@deepseek-ai/dsh-host-authentication-token": "workspace:*",
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@deepseek-ai/dsh-client-ui-layout": "workspace:*",

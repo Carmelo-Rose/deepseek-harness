@@ -6,7 +6,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ConversationMatch, ConversationStartMatch, ConversationTurnDataMap, TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { GlobalStandardProps, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
-import { MessageId, ToolCallId } from '@deepseek-ai/dsh-llm/brand'
+import type { MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { SessionId, SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { Tail } from '../src/client/Tail.tsx'
@@ -36,20 +37,20 @@ const standard: GlobalStandardProps & SessionStandardProps = {
 
 const update = (event: SessionEvent): ConversationMatch => ({ event, role: 'update', location: { kind: 'unresolved' } })
 const call = (seq: number, callId: string, name: string): ConversationMatch => {
-  const id = ToolCallId(callId)
+  const id = brandString<ToolCallId>(callId)
   return update({
     type: 'tool/call', seq: SessionSeq(seq), time: seq,
     data: { turn: 1, step: 1, callId: id, name, arguments: '{}' },
   })
 }
 const result = (seq: number, callId: string, meta: JsonValue, isError = false): ConversationMatch => {
-  const id = ToolCallId(callId)
+  const id = brandString<ToolCallId>(callId)
   return update({
     type: 'tool/result', seq: SessionSeq(seq), time: seq, surfaceOp: 'append',
     data: {
       turn: 1, step: 1, meta,
       message: {
-        id: MessageId(`r-${callId}`), role: 'tool', toolCallId: id,
+        id: brandString<MessageId>(`r-${callId}`), role: 'tool', toolCallId: id,
         source: { kind: 'tool', callId: id }, content: [], ...(isError ? { isError: true } : {}),
       },
     },

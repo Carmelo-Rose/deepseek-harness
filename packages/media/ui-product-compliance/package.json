@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-ui-product-compliance",
   "description": "Product compliance intake, evidence reports, and private browser login controls",
-  "version": "0.2.2-rc.2",
+  "version": "0.2.2-rc.3",
   "publishConfig": {
     "access": "public"
   },

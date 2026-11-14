@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, delimiter, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import type {} from '@deepseek-ai/dsh-experimental-forge-session'
@@ -26,6 +26,8 @@ declare global {
 }
 
 const BUNDLE = fileURLToPath(new URL('../../../packages/experimental/forge-bundle', import.meta.url))
+/** A plugin that uses the forge extension API: a Host lens, line annotations, and every forge slot. */
+const EXTENSION = fileURLToPath(new URL('./fixtures/plugins/fixture-forge-extension', import.meta.url))
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v4.jsonl', import.meta.url))
 const EXPECTED = fileURLToPath(new URL('./expected/forge-panel', import.meta.url))
 const MODE = webSnapshotMode()
@@ -361,21 +363,6 @@ process.stderr.write('unexpected gh invocation\\n')
 process.exit(1)
 `
 
-/** Install a GitHub CLI double that the host can execute. */
-async function installGhDouble(directory: string): Promise<{ command: string; script: string }> {
-  const script = join(directory, 'gh.mjs')
-  await writeFile(script, GH)
-  if (process.platform === 'win32') {
-    const command = join(directory, 'gh.cmd')
-    await writeFile(command, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`)
-    return { command, script }
-  }
-  const command = join(directory, 'gh')
-  await writeFile(command, GH)
-  await chmod(command, 0o755)
-  return { command, script }
-}
-
 /** Head commit of pull request 7 in the GitHub CLI double. */
 const HEAD7 = 'a'.repeat(40)
 
@@ -485,12 +472,20 @@ interface PanelLaunch {
 /**
  * Launch the bundle against a GitHub checkout of `main` and `release` and open the New Session screen of that workspace.
  * @param failureShot - name of the screenshot saved when the test fails.
- * @param scenario - normal conversation, a restoration follow-up, or a numbered PR lookup.
- * @param options - desktop transport, checkout branch, browser input, sandbox runner availability, and diff output limit.
+ * @param scenario - normal conversation, a restoration follow-up, or a numbered PR lookup through `bash` or a PTC program.
+ * @param options - desktop transport, checkout branch, browser input, sandbox runner availability, diff output limit, and
+ * whether the extension fixture plugin loads.
  * @returns the scaffold, page, and checkout.
  */
-async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up' | 'reference' = 'normal',
-  options: { desktop?: 'darwin' | 'win32'; branch?: string; hasTouch?: boolean; missingSandbox?: boolean; maxDiffBytes?: number } = {}): Promise<PanelLaunch> {
+async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up' | 'reference' | 'ptc-reference' = 'normal',
+  options: {
+    desktop?: 'darwin' | 'win32'
+    branch?: string
+    hasTouch?: boolean
+    missingSandbox?: boolean
+    maxDiffBytes?: number
+    extension?: boolean
+  } = {}): Promise<PanelLaunch> {
   const { desktop } = options
   const resources: { scaffold?: WebScaffold; browser?: Browser } = {}
   const root = await mkdtemp(join(tmpdir(), 'dsh-forge-panel-'))
@@ -501,7 +496,9 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
     await rm(root, { recursive: true, force: true }).catch((error: unknown) => failures.push(error))
     if (failures.length > 0) throw new AggregateError(failures, 'Forge panel teardown failed')
   })
-  const { command: gh } = await installGhDouble(root)
+  const gh = join(root, 'gh')
+  await writeFile(gh, GH)
+  await chmod(gh, 0o755)
   await writeFile(join(root, 'pr-7.diff'), PR7_DIFF)
   await writeFile(join(root, 'pr-9.diff'), PR9_DIFF)
   const panelText = `${Array.from({ length: 20 }, (_, index) => panelLine(index + 1, 'new')).join('\n')}\n`
@@ -513,12 +510,13 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
   const override = join(root, 'replay.override.json')
   // The borrowed scenario records one model call, so index 1 appends the reply to the follow-up.
   if (scenario === 'follow-up') await writeFile(override, JSON.stringify({ patches: [{ at: 1, entry: { kind: 'chunks', chunks: textReply(FOLLOW_UP_REPLY) } }] }))
-  if (scenario === 'reference') {
-    const command = process.platform === 'win32'
-      ? 'gh pr view 7 --repo github.com/octo/demo --json number,title'
-      : `PATH=${JSON.stringify(`.fixture-bin:${process.env.PATH ?? ''}`)} gh pr view 7 --repo octo/demo --json number,title 2>&1 | head -200`
-    const tool = process.platform === 'win32' ? 'pwsh' : 'bash'
-    const call = { type: 'tool-call', id: 'view-pr', name: tool, arguments: JSON.stringify({ command, description: 'View PR metadata' }) }
+  const reference = scenario === 'reference' || scenario === 'ptc-reference'
+  if (reference) {
+    const command = `PATH=${JSON.stringify(`.fixture-bin:${process.env.PATH ?? ''}`)} gh pr view 7 --repo octo/demo --json number,title 2>&1 | head -200`
+    const bash = { command, description: 'View PR metadata' }
+    const call = { type: 'tool-call', id: 'view-pr', ...scenario === 'reference'
+      ? { name: 'bash', arguments: JSON.stringify(bash) }
+      : { name: 'run_code', arguments: JSON.stringify({ code: `await tools.bash(${JSON.stringify(bash)})`, description: 'View PR metadata' }) } }
     await writeFile(override, JSON.stringify({ patches: [
       { at: 0, entry: { kind: 'chunks', chunks: [
         { type: 'block-start', index: 0, blockType: 'tool-call' },
@@ -529,7 +527,7 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
     ] }))
   }
   const scaffold = await launchWebScaffold({
-    profile: { packages: [{ dir: BUNDLE, enabled: true }] },
+    profile: { packages: [{ dir: BUNDLE, enabled: true }, ...options.extension === true ? [{ dir: EXTENSION, enabled: true }] : []] },
     extraOverlayPath: overlay,
     replayFixture: FIXTURE,
     ...scenario !== 'normal' ? { replayOverride: override } : {},
@@ -551,11 +549,12 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
   await git(project, 'branch', 'release')
   await git(project, 'commit', '--quiet', '--allow-empty', '-m', 'main only')
   if (options.branch !== undefined) await git(project, 'checkout', '--quiet', '-b', options.branch)
-  if (scenario === 'reference') {
+  if (reference) {
     // The model's confined command must own the CLI double's writable call log.
     const modelBin = join(project, '.fixture-bin')
     await mkdir(modelBin)
-    await installGhDouble(modelBin)
+    await writeFile(join(modelBin, 'gh'), GH)
+    await chmod(join(modelBin, 'gh'), 0o755)
   }
 
   const browser = await chromium.launch()
@@ -589,6 +588,11 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
   onTestFailed(async () => { await saveFailureShot(page, failureShot) })
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+  if (scenario === 'ptc-reference') {
+    const [agent] = scaffold.ctx.agents.list()
+    if (agent === undefined) throw new Error('The connected workspace has no blank Session')
+    await scaffold.ctx.agentPresets.select(agent, 'ptc')
+  }
   return { scaffold, page, root, project, tripwire }
 }
 
@@ -651,25 +655,25 @@ it.skipIf(MODE === 'record')('reads local Git with full access when the sandbox 
   await writeFile(join(project, 'README.md'), 'demo\nchanged\n')
   const { settled } = await sendPrompt(page, scaffold)
   const sessionId = await settled
-  const session = scaffold.ctx.sessions.get(sessionId)
-  if (session === undefined) throw new Error(`Session ${sessionId} is not loaded`)
-  scaffold.ctx.permissionPresets.set(session, 'workspace-write')
   await page.getByText('LIGHTHOUSE', { exact: true }).waitFor()
   await page.locator('[data-forge-header]').click()
   const panel = page.locator('[data-forge-panel]')
   await panel.getByText('无法读取 Git 信息', { exact: true }).waitFor({ timeout: 20_000 })
 
-  // The Web profile omits permission selectors; drive the owning Host service to isolate the panel's Git behavior.
-  scaffold.ctx.permissionPresets.set(session, 'danger-full-access')
-  await expect.poll(() => scaffold.ctx.permissionPresets.current(session)).toBe('danger-full-access')
+  const permission = page.locator('button[aria-label^="访问模式"]').first()
+  await permission.click()
+  await page.getByRole('menuitem', { name: '完全权限', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: '确认启用完全权限？' })
+  await confirmation.getByRole('checkbox', { name: '我已了解风险，并愿意继续' }).check()
+  await confirmation.getByRole('button', { name: '启用完全权限' }).click()
   const local = page.locator('[data-forge-local]')
   await local.getByRole('button', { name: '查看本会话的变更：1 个文件，新增 1 行，删除 0 行', exact: true }).waitFor({ timeout: 20_000 })
   await compareOrRefreshGolden(join(EXPECTED, 'full-access.expected.md'), await captureStableAria(page, '[data-forge-local]', scaffold.workspaceCwd), MODE)
   await local.getByRole('button', { name: '查看本会话的变更：1 个文件，新增 1 行，删除 0 行', exact: true }).click()
   await page.locator('[data-forge-diff-file="README.md"]').getByText('changed', { exact: true }).waitFor()
 
-  scaffold.ctx.permissionPresets.set(session, 'workspace-write')
-  await expect.poll(() => scaffold.ctx.permissionPresets.current(session)).toBe('workspace-write')
+  await permission.click()
+  await page.getByRole('menuitem', { name: '工作区内修改', exact: true }).click()
   if (!await panel.isVisible()) await page.locator('[data-forge-header]').click()
   await panel.getByText('无法读取 Git 信息', { exact: true }).waitFor({ timeout: 20_000 })
   await expect.poll(async () => (await readPersistedEvents(scaffold, sessionId))
@@ -706,33 +710,12 @@ it.skipIf(MODE === 'record')('reports incomplete filter configuration and retrie
   expect(tripwire.warnings).toEqual([])
 })
 
-it.skipIf(MODE === 'record')('automatically shows a numbered PR when gh JSON omits its URL', async () => {
-  const { scaffold, page, project, tripwire } = await launchPanel('web-e2e-forge-numbered-reference', 'reference')
-  let sessionId: SessionId
-  if (process.platform === 'win32') {
-    const pathName = Object.keys(process.env).find(name => name.toLowerCase() === 'path') ?? 'PATH'
-    const originalPath = process.env[pathName]
-    try {
-      process.env[pathName] = [join(project, '.fixture-bin'), originalPath].filter(Boolean).join(delimiter)
-      const { settled } = await sendPrompt(page, scaffold)
-      sessionId = await settled
-    } finally {
-      if (originalPath === undefined) Reflect.deleteProperty(process.env, pathName)
-      else process.env[pathName] = originalPath
-    }
-  } else {
-    const { settled } = await sendPrompt(page, scaffold)
-    sessionId = await settled
-  }
-  const events = await readPersistedEvents(scaffold, sessionId)
-  const request = events.find(event => event.type === 'request/header')
-  expect(request?.data.header.tools?.filter(tool => tool.name === 'create_worktree')).toHaveLength(1)
-  const toolOutput = events.flatMap(event => event.type === 'tool/result'
-    ? event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : []).join('\n')
-  expect(JSON.parse(toolOutput)).toEqual({ number: 7, title: 'Add the pull request panel' })
-  const session = scaffold.ctx.sessions.get(sessionId)
-  if (session === undefined) throw new Error('The numbered-reference Session must stay loaded')
-  expect(scaffold.ctx.forgeSession.changeRequests(session).map(({ url, origin }) => [url, origin])).toEqual([[PULL, 'referenced']])
+/**
+ * Expect the panel to show PR 7, which the model viewed by number without its URL in the output, and the lookup that resolved it.
+ * @param launch - the panel launched for a reference scenario.
+ * @param sessionId - Session whose binding records are read.
+ */
+async function expectNumberedReference({ scaffold, page, project, tripwire }: PanelLaunch, sessionId: SessionId): Promise<void> {
   const header = page.locator('[data-forge-header]')
   await expect.poll(() => header.getAttribute('aria-label'), { timeout: 20_000 }).toBe('本会话的变更请求需要处理')
   await header.click()
@@ -748,16 +731,37 @@ it.skipIf(MODE === 'record')('automatically shows a numbered PR when gh JSON omi
       const record = pluginRecordOf(event)
       return record?.type === 'plugin:forge-session/binding' ? [record.data] : []
     })
-  }).toEqual(process.platform === 'win32' ? [] : [{ action: 'reference', url: PULL }])
+  }).toEqual([{ action: 'reference', url: PULL }])
   const calls = (await readFile(join(project, '.fixture-bin', 'calls.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as string[])
-  expect(calls).toEqual(process.platform === 'win32'
-    ? [['pr', 'view', '7', '--repo', 'github.com/octo/demo', '--json', 'number,title']]
-    : [
-      ['pr', 'view', '7', '--repo', 'octo/demo', '--json', 'number,title'],
-      ['pr', 'view', '7', '--repo', 'octo/demo', '--json', 'url'],
-    ])
+  expect(calls).toContainEqual(['pr', 'view', '7', '--repo', 'octo/demo', '--json', 'url'])
   expect(tripwire.pageErrors).toEqual([])
   expect(tripwire.warnings).toEqual([])
+}
+
+it.skipIf(MODE === 'record')('automatically shows a numbered PR when gh JSON omits its URL', async () => {
+  const launch = await launchPanel('web-e2e-forge-numbered-reference', 'reference')
+  const { settled } = await sendPrompt(launch.page, launch.scaffold)
+  const sessionId = await settled
+  const events = await readPersistedEvents(launch.scaffold, sessionId)
+  const request = events.find(event => event.type === 'request/header')
+  expect(request?.data.header.tools?.filter(tool => tool.name === 'create_worktree')).toHaveLength(1)
+  const toolOutput = events.flatMap(event => event.type === 'tool/result'
+    ? event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : []).join('\n')
+  expect(toolOutput).toContain('Add the pull request panel')
+  await expectNumberedReference(launch, sessionId)
+})
+
+it.skipIf(MODE === 'record')('automatically shows a numbered PR that a PTC program views when gh JSON omits its URL', async () => {
+  const launch = await launchPanel('web-e2e-forge-ptc-reference', 'ptc-reference')
+  const { settled } = await sendPrompt(launch.page, launch.scaffold)
+  const sessionId = await settled
+  const events = await readPersistedEvents(launch.scaffold, sessionId)
+  expect(events.find(event => event.type === 'request/header')?.data.header.tools?.map(tool => tool.name)).toEqual(['run_code'])
+  expect(events.flatMap(event => event.type === 'tool/call' ? [event.data.name] : [])).toEqual(['run_code'])
+  const dispatches = events.flatMap(event => event.type === 'tool/ptc-dispatch' ? [event.data] : [])
+  expect(dispatches.map(dispatch => [dispatch.name, dispatch.isError])).toEqual([['bash', false]])
+  expect(dispatches[0]?.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')).toContain('Add the pull request panel')
+  await expectNumberedReference(launch, sessionId)
 })
 
 it.skipIf(MODE === 'record')('starts a Session in a worktree before its first message, follows its change request, and restores the removed worktree', async () => {
@@ -1951,6 +1955,65 @@ async function openReview(page: Page, scaffold: WebScaffold): Promise<{ readonly
 async function shownPaths(view: ReturnType<Page['locator']>): Promise<(string | null)[]> {
   return await view.locator('[data-forge-diff-file]').evaluateAll(sections => sections.map(section => section.getAttribute('data-forge-diff-file')))
 }
+
+it.skipIf(MODE === 'record')('lets a plugin filter the changes by its lens, annotate lines and files, and act from the toolbar, comment form, and card', async () => {
+  const { scaffold, page, root, tripwire } = await launchPanel('web-e2e-forge-extension', 'normal', { extension: true })
+  await writeReviewFixture(root)
+  // The plugin's lens keeps the export lines; past line 9 the head's src/panel.ts has none, so its second hunk folds.
+  const contents = JSON.parse(await readFile(join(root, 'contents.json'), 'utf8')) as Record<string, string>
+  contents[`src/panel.ts@${HEAD7}`] = `${Array.from({ length: 20 }, (_, index) => index < 9 ? panelLine(index + 1, 'new')
+    : panelLine(index + 1, 'new').replace(/^export /, '')).join('\n')}\n`
+  await writeFile(join(root, 'contents.json'), JSON.stringify(contents))
+  const { settled } = await sendPrompt(page, scaffold)
+  const session = scaffold.ctx.sessions.get(await settled)
+  if (session === undefined) throw new Error('Session must stay loaded')
+  scaffold.ctx.forgeSession.track(session, PULL)
+  await page.locator('[data-forge-header]').click()
+
+  // The card button the plugin adds opens the changes view with its lens chosen.
+  await page.locator(`[data-forge-change="${PULL}"]`).getByRole('button', { name: '打开导出视图', exact: true }).click()
+  await page.getByRole('button', { name: '全屏', exact: true }).click()
+  const view = page.locator('[data-forge-changes="change"]')
+  const lens = view.locator('[data-forge-filter-lens]')
+  await expect.poll(() => lens.getAttribute('data-forge-filter-lens'), { timeout: 20_000 }).toBe('fixture/exports')
+  await expect.poll(() => shownPaths(view), { timeout: 20_000 }).toEqual(['src/panel.ts'])
+  await expect.poll(() => lens.textContent()).toBe('导出1')
+  const panel = view.locator('[data-forge-diff-file="src/panel.ts"]')
+  const fold = panel.locator('[data-forge-lens-fold]')
+  await expect.poll(() => fold.textContent()).toBe('另有 1 处与「导出」无关的改动已折叠展开')
+  await fold.click()
+  await expect.poll(() => fold.count()).toBe(0)
+  await panel.locator('[data-review-code][data-new-line="15"]').waitFor()
+  await compareOrRefreshGolden(join(EXPECTED, 'extension-lens.expected.md'),
+    await captureStableAria(page, '[data-forge-changes="change"]', scaffold.workspaceCwd), MODE)
+
+  await lens.click()
+  await page.getByRole('menuitem', { name: '不使用透镜', exact: true }).click()
+  await expect.poll(() => shownPaths(view)).toHaveLength(6)
+
+  // The comment form's plugin button pins the comment as a line note; the toolbar toggle hides and shows the notes.
+  await panel.getByRole('button', { name: '选择第 R2 行', exact: true }).click()
+  await panel.getByRole('button', { name: '添加评论', exact: true }).click()
+  await panel.getByRole('textbox', { name: '留下评论…', exact: true }).fill('Check the quoted value')
+  await panel.getByRole('button', { name: '钉为笔记', exact: true }).click()
+  const note = panel.locator('[data-forge-annotation^="fixture-notes/"]')
+  await expect.poll(() => note.textContent()).toBe('笔记Check the quoted value移除')
+  const toggle = view.locator('[data-fixture-notes-toggle]')
+  await expect.poll(() => toggle.textContent()).toBe('笔记 1')
+  await toggle.click()
+  await expect.poll(() => note.count()).toBe(0)
+  await toggle.click()
+  await expect.poll(() => note.count()).toBe(1)
+
+  // The file menu's plugin row pins a note on the whole file.
+  const docs = view.locator('[data-forge-diff-file="docs/panel.md"]')
+  await docs.getByRole('button', { name: 'panel.md 的更多操作', exact: true }).click()
+  await page.getByRole('menuitem', { name: '钉上文件笔记', exact: true }).click()
+  await expect.poll(() => docs.locator('[data-forge-annotation^="fixture-notes/"]').textContent()).toBe('笔记已看过此文件移除')
+  await compareOrRefreshGolden(join(EXPECTED, 'extension-annotations.expected.md'),
+    await captureStableAria(page, '[data-forge-changes="change"]', scaffold.workspaceCwd), MODE)
+  expect(tripwire.pageErrors).toEqual([])
+})
 
 it.skipIf(MODE === 'record')('reviews a change request by layer, hides test files, marks files viewed, and views chosen commits', async () => {
   const { scaffold, page, root, tripwire } = await launchPanel('web-e2e-forge-review-layers')

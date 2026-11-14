@@ -32,7 +32,7 @@ import type {
 import type { ComposerToolChipInjected } from './contract/composer-tools.ts'
 import { ComposerSubmitInterceptorRegistry } from './contract/submit-interceptors.ts'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import { ComposerToolFocusRegistry, type ComposerToolFocus } from './contract/composer-tools.ts'
 import {

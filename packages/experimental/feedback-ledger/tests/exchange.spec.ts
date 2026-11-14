@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { SESSION_FORMAT_VERSION, Session, SessionId, type SessionHeader } from '@deepseek-ai/dsh-session'
 import { PROMPT_MAX_CHARS, isOwnFeedback, ledgerLines } from '../src/exchange.ts'
 
@@ -15,9 +16,9 @@ describe('ledger lines derived from a stored log', () => {
     log.append('turn/start', { turn: 1 })
     log.append('step/start', { turn: 1, step: 1 })
     log.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'p'.repeat(PROMPT_MAX_CHARS + 5) }], source: { kind: 'user' } }), { surfaceOp: 'append' })
-    log.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c1'), name: 'read', arguments: '{}' })
-    log.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c2'), name: 'grep', arguments: '{}' })
-    log.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c3'), name: 'read', arguments: '{}' })
+    log.append('tool/call', { turn: 1, step: 1, callId: brandString<ToolCallId>('c1'), name: 'read', arguments: '{}' })
+    log.append('tool/call', { turn: 1, step: 1, callId: brandString<ToolCallId>('c2'), name: 'grep', arguments: '{}' })
+    log.append('tool/call', { turn: 1, step: 1, callId: brandString<ToolCallId>('c3'), name: 'read', arguments: '{}' })
     const answer = createAssistantMessage({ content: [{ type: 'text', text: 'done' }], source: { provider: 'p', model: 'm' } })
     log.append('assistant/message', { stream: [], turn: 1, step: 1, message: answer }, { surfaceOp: 'append' })
     log.append('feedback/message-put', {

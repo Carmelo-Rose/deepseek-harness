@@ -31,6 +31,7 @@ export function markLogoRemovalDraft(file: File): void {
 }
 
 /**
+ * Tell whether the logo-removal chip created this composer draft.
  * @param file - a composer file.
  * @returns whether this chip created the draft.
  */
