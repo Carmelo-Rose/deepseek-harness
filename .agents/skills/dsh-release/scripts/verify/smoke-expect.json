@@ -6,7 +6,8 @@
     "打开 1688 筛款",
     "打开图片反推",
     "打开视频反推",
-    "口播去停顿"
+    "口播去停顿",
+    "批量去 logo"
   ],
   "productSetFolders": ["型麦-得物-品牌", "【原图】-待制作"],
   "formalTemplates": ["hat-fairwhale-v1", "scarf-fairwhale-v2"],
@@ -18,6 +19,7 @@
     "打开 1688 筛款": "dewu-sourcing(1688-screen)",
     "打开图片反推": "image-reverse",
     "打开视频反推": "video-reverse",
-    "口播去停顿": "script-cut(spoken-pause-trim)"
+    "口播去停顿": "script-cut(spoken-pause-trim)",
+    "批量去 logo": "logo-removal"
   }
 }

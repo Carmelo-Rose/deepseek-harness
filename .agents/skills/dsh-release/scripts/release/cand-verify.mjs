@@ -42,13 +42,21 @@ notes.push(`frontend bundles: ${bundles.join(', ')}; ModeChip present: ${String(
 const patchFiles = []
 const walk = dir => {
   for (const name of readdirSync(dir)) {
-    if (['node_modules', 'dist', 'catalog'].includes(name)) continue
+    // `tests` holds the gateway's own test fixtures (copies of old base/web patches), not patches any tenant loads.
+    // 2026-11-14: they still named packages upstream 0.2.2-rc.2 had merged away, which failed this check falsely.
+    if (['node_modules', 'dist', 'catalog', 'tests'].includes(name)) continue
     const full = join(dir, name)
     if (statSync(full).isDirectory()) walk(full)
     else if (/\.(ya?ml)$/.test(name)) patchFiles.push(full)
   }
 }
 walk(gw)
+// The runtime's own base and web-app patches are what every tenant actually loads first; check them directly rather than
+// through the gateway's test fixtures (which used to stand in for them).
+for (const base of ['dsh-base', 'dsh-web-app']) {
+  const own = join(scoped, base, 'cordis.patch.yml')
+  if (existsSync(own)) patchFiles.push(own)
+}
 const referenced = new Set()
 for (const file of patchFiles) for (const match of readFileSync(file, 'utf8').matchAll(/@deepseek-ai\/[a-z0-9][a-z0-9.-]*/g)) referenced.add(match[0].replace(/[.-]+$/, ''))
 for (const name of [...referenced].sort()) {

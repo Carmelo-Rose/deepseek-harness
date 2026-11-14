@@ -17,6 +17,20 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
+## 2026-11-14（`e5856e16bc8`，23:27 启动）
+
+- 产物：runtime `baoluo-dsh-runtime-20261114-deve5856e16bc8-release`，封印 `5b421f15`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261114-e5856e16` 封印，再对真实目录校验），备份 `D:\hyk_sort\backups\dsh-release-20261114-e5856e16`（`gateway.config.yaml`、`model-control.env`、旧 overlay `product-pipeline.cordis.yml.before`），23:27:06 启动（网关 pid 32520，旧 pid 5068）。一条龙，用户在 P2 前和构建完成后各放行一次。
+- 相对上一版：多 939 个提交，含上游 0.2.2-rc.2 同步；`git cherry` 无漏掉的热修；registry 不存在（`repoRoot` 单切即可）。
+- 本次带进来的用户自己的 PR：#269（生图历史跨对话图片加载失败）、#271（额度用完提示不带数字）、#273（罗盘侧栏精简）、#274 + #278 + 二期 `e8cf1cc901c`（批量去 logo）、#284（成品「AI 生成」水印）、**#283（结果卡「重新编辑」，发版时还是 open，用户授权后我 squash 合并，`b9ca0bbf8fa`，合并前无 CI 也无评审）**。#280（会话默认避开免费池）、#279（首页业务任务入口）仍 open，没带。
+- 新入口：批量去 logo（`logo-removal`，`smoke-expect.json` 已加）。新上游或 key：无（去 logo 用本机 ComfyUI 的 `LaMaInpaint`/`InpaintCrop`/`InpaintStitch`，发版前确认三个节点都在）。新必填配置：无（`logoStoreDir` 等可选）；**正式 overlay 新写入三项**：`logoStoreDir`=`D:\hyk_sort\dev-data\logo-removal`、`logoOutputDir`=`P:\团队空间\包罗\【Agent生成导出-待审】\去logo`、`logoRemovalConcurrency`=4（与 DSH 示例一致，旧 overlay 哈希 `547D9343EE12C452` → 新 `48710F0D…`）。新增取值词表：无（`errorSource: 'quota'` 不是授权词表）。`features.yaml` 无需改：去 logo 属于已声明的 `product-pipeline` 行。
+- 更新日志：新增 `2026-11-14`（6 条：批量去 logo、图片生成重新编辑、商品套图 AI 水印、额度提示不显示数字、罗盘侧栏、历史图片加载失败）。超出平时 4 条上限，是用户要求补全。台账里「更新日志展开的每一组只显示一个标签」仍为 `待写`（这次没写）。第一版草稿只有 3 条，漏了 #269/#271/#273 和 #283，用户指出后重写并重建；教训记进 SKILL.md P1.4。
+- 构建过程：第一版 `0838ab68ef2` 构建完成后作废（更新日志变了要换提交），目录 `D:\hyk_sort\apps\dsh-cand-0838ab68ef2` 还留在服务机上。`cand-verify` 先报 3 个「patch references … not installed」，查明是 BC 测试夹具里的旧包名（上游 rc.2 已合并掉那三个包），脚本改为跳过 `tests` 并直接检查新 runtime 自带的 base/web 补丁，233 个包全部在。
+- 核对结果：smoke-page PASS（八个入口含批量去 logo、两个正式模板各 9 张预览、提需求表单、库存核对样例、字标快照）；release-check PASS（封印 `5b421f15`，3 个租户后端都在新 runtime）；scan-tenants 36 个 0 FAIL 0 WARN；smoke-func 非付费 PASS，付费 `gpt-image-2.5` 18 秒出图 PASS（image2 免费鉴权探测仍是 WARN，已知局限）；scan-product-jobs 发布后 0 个任务；scan-classifier 近 3 天 42 条 0 个 badJson。线上 `ui-release-notes/lib/client.js` 哈希 `C41A87C8`，含 `2026-11-14` 和 6 条文案。顺序上先跑 smoke-page 再跑 release-check（见 SKILL.md B 节第 1 项）。
+- 未验证：批量去 logo 的真实出图（LaMa 模型文件是否在 ComfyUI、`P:\` 导出目录的写权限只有租户后端看得到）；「重新编辑」按钮的真实点击；成品 AI 水印的真实效果；罗盘侧栏对成员是否可见（用户选了写入，没单独核实）；更新日志弹窗的实际显示。`DSH_MODEL_DEFAULT_RELEASE` 仍是 `prod-cf4fa08e-release`（没有 registry，没改）。
+- BC 跟进：无 BC 代码改动随发。服务机 BC 检出里 `gateway/bundle/product-pipeline.cordis.yml` 现在是**未提交的手改**（多了上述三项），BC 的 GitHub main 没动，需要用户决定是否同步进 BC 仓库；同一检出里别人的 grsai 用量页未提交改动没碰。BC 的 `gateway/tests/fixtures/*.cordis.patch.yml` 还写着上游已合并掉的旧包名，BC 侧网关测试可能受影响。BC 有 7 个 `cursor/*` 分支和 #21/#22 两个 open PR，都不依赖这次的新 runtime。
+- 回滚：**先**把 `D:\hyk_sort\backups\dsh-release-20261114-e5856e16\product-pipeline.cordis.yml.before` 拷回 `D:\hyk_sort\apps\baoluo-console\gateway\bundle\product-pipeline.cordis.yml`（旧封印记着旧 overlay 的哈希，不还原网关会拒绝启动，实测报 `file changed after export`），**再** `switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261109-devee2bcd6e256-release`，然后按 P3.2 重启网关（杀 `run-gateway.cmd` 进程树，必须 `/F /T`）。配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261114-deve5856e16bc8-release-20261114-232700`。
+- 踩到的坑：见 SKILL.md「常规发布的坑」新增四条（临时副本封印、回滚先还原 overlay、`cand-verify` 误报、提交被 rebase 后 dsh-dev 复位）和 P1.4 的 PR 清单对账；`ssh` 里嵌套引号在 PowerShell 5.1 下会被本机吃掉，仍然只用「写 .ps1 → scp → 执行」。
+
 ## 2026-11-09 晚（`ee2bcd6e256`，22:31 启动）
 
 - 产物：runtime `baoluo-dsh-runtime-20261109-devee2bcd6e256-release`，封印 `aa7e343a`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本封印，再对真实目录校验），备份 `D:\hyk_sort\backups\dsh-release-20261109-ee2bcd6e`，22:31:52 启动（网关 pid 24124，旧 pid 16772）。
