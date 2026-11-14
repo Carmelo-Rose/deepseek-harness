@@ -59,7 +59,7 @@ it('keeps the drain gate out of the official launcher inputs', () => {
   expect(bundle).not.toContain('drain-gate')
   expect(manifest).not.toContain('drain-gate')
   const files = JSON.parse(manifest) as { files?: unknown; bin?: unknown }
-  expect(files.files).toEqual(['lib/*.js', 'lib/types/*.d.ts'])
+  expect(files.files).toEqual(['lib/*.js', 'lib/*.js.map', 'lib/types/*.d.ts', 'lib/types/*.d.ts.map', 'docs', 'src'])
   expect(files.bin).toEqual({ dsh: 'lib/bin.js' })
 })
 

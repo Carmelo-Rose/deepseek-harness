@@ -11,6 +11,7 @@ export interface LogoMaterial {
 }
 
 /**
+ * Whether the host counts a picked or dropped file as a logo-removal image.
  * @param file - a picked or dropped file.
  * @returns whether the host would count it as a JPEG or PNG.
  */
@@ -19,6 +20,7 @@ export function isLogoImage(file: File): boolean {
 }
 
 /**
+ * The folder-relative path the host exports a folder original under.
  * @param file - a folder original.
  * @returns `webkitRelativePath` when the browser recorded one, otherwise the file name.
  */

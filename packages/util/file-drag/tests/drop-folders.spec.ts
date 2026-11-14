@@ -1,6 +1,6 @@
 /** Dropped directories expand into files that carry folder paths, like a folder pick. */
 import { describe, expect, it } from 'vitest'
-import { readDroppedFolders } from '../src/client/drop-folders.ts'
+import { readDroppedFolders } from '../src/drop-folders.ts'
 
 /** The drop walk reads entry identity and children only; every other DOM member fails loudly. */
 function unsupported(): never {
@@ -84,6 +84,17 @@ describe('readDroppedFolders', () => {
   it('takes loose files in a mixed drop along without inventing a folder path', async () => {
     const files = await readDroppedFolders(items([fileEntry('/单张.png'), directoryEntry('/B', [fileEntry('/B/b.txt')])]))
     expect(files?.map(file => [file.name, file.webkitRelativePath || ''])).toEqual([['单张.png', ''], ['b.txt', 'B/b.txt']])
+  })
+
+  it('skips non-file items and items without an entry accessor', async () => {
+    const list = new DropItems()
+    list.push({ kind: 'string', type: 'text/plain', getAsFile: () => null, getAsString: () => {}, webkitGetAsEntry: unsupported })
+    const noAccessor: DataTransferItem = { kind: 'file', type: 'image/png', getAsFile: () => null, getAsString: () => {}, webkitGetAsEntry: () => null }
+    Reflect.deleteProperty(noAccessor, 'webkitGetAsEntry')
+    list.push(noAccessor)
+    list.push({ kind: 'file', type: 'image/png', getAsFile: () => null, getAsString: () => {}, webkitGetAsEntry: () => directoryEntry('/B', [fileEntry('/B/b.txt')]) })
+    const files = await readDroppedFolders(list)
+    expect(files?.map(file => file.webkitRelativePath)).toEqual(['B/b.txt'])
   })
 
   it('rejects when a directory cannot be read', async () => {

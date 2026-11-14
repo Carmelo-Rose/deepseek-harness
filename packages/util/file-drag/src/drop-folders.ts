@@ -19,6 +19,7 @@ async function collect(entry: FileSystemEntry, files: File[]): Promise<void> {
   if (entry.isFile) {
     const file = await fileOf(entry as FileSystemFileEntry)
     const path = entry.fullPath.replace(/^\//u, '')
+    // A loose top-level file keeps the plain name, like any other dropped file.
     if (path.includes('/')) Object.defineProperty(file, 'webkitRelativePath', { value: path })
     files.push(file)
     return

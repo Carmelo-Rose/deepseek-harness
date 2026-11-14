@@ -1,6 +1,6 @@
 /** Collapsed folder originals for logo removal. There is no grouping preview. */
-import { useEffect, useMemo, useState } from 'react'
-import { Button, fileSizeText, IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useMemo, useState } from 'react'
+import { Button, fileSizeText, IconFolderOpenOutlineRegular, useObjectUrl } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { isLogoRemovalDraft } from './logo-api.ts'
 import { isLogoImage, logoFolders, logoRelativePath, type LogoMaterial } from './logo-files.ts'
@@ -68,11 +68,6 @@ function FolderCard({ name, materials, disabled, onRemove, t }: {
 }
 
 function FolderThumb({ file }: { readonly file: File }) {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    const next = URL.createObjectURL(file)
-    setUrl(next)
-    return () => { URL.revokeObjectURL(next) }
-  }, [file])
+  const url = useObjectUrl(file)
   return url === undefined ? null : <img src={url} alt="" className={css.thumb} />
 }

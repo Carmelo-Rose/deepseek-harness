@@ -12,6 +12,9 @@
       "path": "../../util/values"
     },
     {
+      "path": "../../util/file-drag"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

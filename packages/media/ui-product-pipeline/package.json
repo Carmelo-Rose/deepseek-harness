@@ -60,6 +60,7 @@
     "@deepseek-ai/dsh-product-pipeline": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-util-crypto": "workspace:*",
+    "@deepseek-ai/dsh-util-file-drag": "workspace:*",
     "@testing-library/react": "^16.1.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

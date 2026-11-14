@@ -1,7 +1,7 @@
 /** Folded folder originals in the composer and durable inspection messages. */
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
-  Button, fileSizeText, IconFolderOpenOutlineRegular,
+  Button, fileSizeText, IconFolderOpenOutlineRegular, useObjectUrl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DraftFileUploads } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -77,12 +77,7 @@ function DraftFolder({ name, materials, uploads, disabled, onRemove, t }: {
 }
 
 function LocalFolderImage({ file }: { readonly file: File }) {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    const next = URL.createObjectURL(file)
-    setUrl(next)
-    return () => { URL.revokeObjectURL(next) }
-  }, [file])
+  const url = useObjectUrl(file)
   return url === undefined ? null : <img src={url} alt="" className={css.materialThumb} loading="lazy" />
 }
 

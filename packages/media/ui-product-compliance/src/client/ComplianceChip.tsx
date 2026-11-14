@@ -12,7 +12,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { complianceDraft, routeComplianceDraft } from './prompt.ts'
 import { isComplianceFolderMaterial, suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
 import { MaterialOrganizer } from './MaterialOrganizer.tsx'
-import { readDroppedFolders } from './drop-folders.ts'
+import { readDroppedFolders } from '@deepseek-ai/dsh-util-file-drag'
 import type { ComplianceSubmissionOutcome, ComplianceSubmissionProblem } from './submission.ts'
 import type { ComplianceIntakeState } from './intake-state.ts'
 import type { ComplianceReportId, ComplianceSharedListing } from '@deepseek-ai/dsh-product-compliance/types'

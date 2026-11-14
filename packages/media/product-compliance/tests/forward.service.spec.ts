@@ -9,6 +9,8 @@ import type {} from '@deepseek-ai/dsh-app-boot'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { DeepSeekAccount, type AccountUserId } from '@deepseek-ai/dsh-deepseek-account'
+import AuthorizationService from '@deepseek-ai/dsh-authorization'
+import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceAssetId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
 import { RULES_VERSION } from '../src/rules.ts'
@@ -135,6 +137,8 @@ describe('product compliance forward', () => {
       .then(() => undefined, (error: unknown) => error)
     expect(reason(missing)).toBe('not-shared')
 
+    await ctx.plugin(LocalCredentialProvider, { path: join(root, 'credentials.yaml'), watch: false })
+    await ctx.plugin(AuthorizationService)
     const account = new FixtureAccount(ctx)
     const unknownAccount = await ctx.productCompliance.shareReport(owner, { reportId, accountId: 'other' })
       .then(() => undefined, (error: unknown) => error)
@@ -534,6 +538,8 @@ describe('product compliance forward', () => {
     expect(forwardedAgain).toBeInstanceOf(RemoteError)
     if (!(forwardedAgain instanceof RemoteError)) throw forwardedAgain
     expect(forwardedAgain.code).toBe('gateway/bad-request')
+    await ctx.plugin(LocalCredentialProvider, { path: join(root, 'credentials.yaml'), watch: false })
+    await ctx.plugin(AuthorizationService)
     new FixtureAccount(ctx)
     vi.stubEnv('DSH_GATEWAY_USER', 'mallory')
     const otherLogin = await ctx.productCompliance.sharedReport(reader, { reportId }).then(() => undefined, (error: unknown) => error)

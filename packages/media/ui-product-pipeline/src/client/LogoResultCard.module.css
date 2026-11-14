@@ -18,12 +18,14 @@
   margin-top: 12px;
   height: 6px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-border-l1);
   overflow: hidden;
 }
 .fill {
   height: 100%;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-brand-primary);
   transition: width 0.3s ease;
 }

@@ -1,4 +1,8 @@
 /** Windows provider registration through the Loader without an interactive desktop. */
+import { copyFile, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
@@ -11,8 +15,9 @@ import { expect, it, onTestFinished } from 'vitest'
 import * as WindowsProvider from '../src/index.ts'
 
 it.skipIf(process.platform !== 'win32')('loads the Windows provider and rejects a numeric window ID before native dispatch', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-cua-windows-loader-'))
   const ctx = new Context()
-  onTestFinished(() => ctx.fiber.dispose())
+  onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
   await ctx.plugin(ComputerUseRegistry)
@@ -20,7 +25,11 @@ it.skipIf(process.platform !== 'win32')('loads the Windows provider and rejects 
   ctx.baseUrl = import.meta.url
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, 'windows-provider': WindowsProvider })
-  await ctx.loader.create({ name: 'cordis:include', config: { path: new URL('./fixtures/provider.yml', import.meta.url).href } })
+  // cordis:include persists entry disablement back to the file it loaded, so
+  // dispose would rewrite the tracked fixture; load a private copy instead.
+  const fixture = join(root, 'provider.yml')
+  await copyFile(fileURLToPath(new URL('./fixtures/provider.yml', import.meta.url)), fixture)
+  await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(fixture).href } })
   await ctx.loader.await()
   const entry = [...ctx.loader.entries()].find(entry => entry.options.id === 'windows-provider')
   if (!entry?.fiber) throw new Error('Loader did not activate the Windows provider')

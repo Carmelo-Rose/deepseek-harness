@@ -55,6 +55,12 @@
       "path": "../../credentials/deepseek-account"
     },
     {
+      "path": "../../credentials/authorization"
+    },
+    {
+      "path": "../../credentials/credentials-local"
+    },
+    {
       "path": "../../host/webserver"
     }
   ]

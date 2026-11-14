@@ -36,6 +36,10 @@
     "./parameters": {
       "types": "./lib/types/parameters.d.ts",
       "default": "./lib/types/parameters.js"
+    },
+    "./logo-removal-publication": {
+      "types": "./lib/types/logo-removal-publication.d.ts",
+      "default": "./lib/types/logo-removal-publication.js"
     }
   },
   "files": [

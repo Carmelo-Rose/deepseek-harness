@@ -20,7 +20,8 @@ import { SessionId, type SessionId as SessionIdBrand } from '@deepseek-ai/dsh-se
 import type { ComfyClient } from './comfyui.ts'
 import { runLogoInpaint } from './comfyui.ts'
 import { logoRemovalPageHtml } from './logo-page.ts'
-import type { LogoRemovalPublication, LogoRemovalPublicationItem } from './types.ts'
+import { readLogoRemovalPublication } from './logo-removal-publication.ts'
+import type { LogoRemovalPublication } from './types.ts'
 import {
   boxesDisagree, countLogoRed, decodeLogoRaster, detectLogo, encodeLogoMask, encodeLogoRaster,
   pixelFromRelative, repairLogo,
@@ -740,10 +741,6 @@ function htmlHeaders(): HeadersInit {
   return { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
 }
 
-const PUBLICATION_VERDICTS = ['has-logo', 'needs-confirm', 'no-logo', 'ignored'] as const
-const PUBLICATION_STATUSES = ['pending', 'queued', 'processing', 'done', 'failed', 'skipped'] as const
-const PUBLICATION_PHASES = ['draft', 'running', 'done'] as const
-
 /** A session log that can receive the logo-removal conversation event. */
 export interface LogoRemovalSessionLog {
   /**
@@ -759,48 +756,7 @@ export interface LogoRemovalSessionLog {
   } | undefined
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
-  return typeof value === 'string' && allowed.some(item => item === value)
-}
-
-function finiteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
-/**
- * Read an auto-submit JSON body into the conversation snapshot.
- * @param payload - parsed `{ ok, value }` body.
- * @returns the snapshot, or undefined when the body is not that snapshot.
- */
-export function readLogoRemovalPublication(payload: unknown): LogoRemovalPublication | undefined {
-  if (!isRecord(payload) || !isRecord(payload.value)) return undefined
-  const value = payload.value
-  if (typeof value.id !== 'string' || value.id.length === 0 || !isOneOf(value.phase, PUBLICATION_PHASES)) return undefined
-  if (typeof value.outputDir !== 'string' || value.outputDir.length === 0) return undefined
-  if (!finiteNumber(value.processCount) || !finiteNumber(value.estimateMinutes) || !finiteNumber(value.completedCount)
-    || !finiteNumber(value.totalCount) || !finiteNumber(value.remainingMinutes) || !finiteNumber(value.concurrency)
-    || !finiteNumber(value.secondsPerImage) || !Array.isArray(value.items)) return undefined
-  const items: LogoRemovalPublicationItem[] = []
-  for (const item of value.items) {
-    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string' || typeof item.ignored !== 'boolean') return undefined
-    if (!isOneOf(item.verdict, PUBLICATION_VERDICTS) || !isOneOf(item.status, PUBLICATION_STATUSES)) return undefined
-    if (item.error !== undefined && typeof item.error !== 'string') return undefined
-    items.push({
-      id: item.id, name: item.name, verdict: item.verdict, status: item.status, ignored: item.ignored,
-      ...(typeof item.error === 'string' ? { error: item.error } : {}),
-    })
-  }
-  return {
-    id: value.id, phase: value.phase, outputDir: value.outputDir, processCount: value.processCount,
-    estimateMinutes: value.estimateMinutes, completedCount: value.completedCount, totalCount: value.totalCount,
-    remainingMinutes: value.remainingMinutes, concurrency: value.concurrency, secondsPerImage: value.secondsPerImage,
-    items,
-  }
-}
+export { readLogoRemovalPublication } from './logo-removal-publication.ts'
 
 /**
  * Append `productPipeline/logo-removal` after a successful composer auto-submit.
