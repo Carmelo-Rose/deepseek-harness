@@ -331,7 +331,7 @@ function HarnessChatNode({
     name: string
     run: () => Promise<void>
   }[]>
-  readonly memberLock?: { getSnapshot(): boolean, subscribe(listener: () => void): () => void }
+  readonly memberLock?: { getSnapshot: () => boolean; subscribe: (listener: () => void) => () => void }
 }) {
   const hooks = useMemo(() => ({
     useTurnData: CHAT_NODE_INJECT.hooks.turnData(standard, hookContext),

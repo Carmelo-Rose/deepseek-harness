@@ -61,7 +61,7 @@ export function technicalDetail(
   message: string,
   code: unknown,
   sentence: string,
-): { readonly raw?: string, readonly code?: string } | null {
+): { readonly raw?: string; readonly code?: string } | null {
   const raw = message !== '' && message !== sentence ? message : undefined
   const coded = typeof code === 'string' && code !== '' ? code : undefined
   if (raw === undefined && coded === undefined) return null

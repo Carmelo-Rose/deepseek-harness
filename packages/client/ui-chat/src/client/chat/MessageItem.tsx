@@ -17,8 +17,8 @@ import type { TurnErrorAction } from './turn-error-recovery.ts'
 
 /** Live gateway-member lock. Absent means an unlocked client. */
 interface MemberLock {
-  getSnapshot(): boolean
-  subscribe(listener: () => void): () => void
+  readonly getSnapshot: () => boolean
+  readonly subscribe: (listener: () => void) => () => void
 }
 
 function subscribeNothing(): () => void {
@@ -159,7 +159,7 @@ function ModelRetryItem({ node, active, t, member = false }: {
 }
 
 function TechnicalBody({ detail }: {
-  detail: { readonly raw?: string, readonly code?: string }
+  detail: { readonly raw?: string; readonly code?: string }
 }) {
   return (
     <>
