@@ -12,7 +12,7 @@ type Image2LightboxProps = {
   /** Stored filename, when the row carries one. */
   readonly name: string | undefined
   /** Alt text. Absent uses `name`, then the generic image name. */
-  readonly alt?: string
+  readonly alt?: string | undefined
   /** Save the original. Absent hides the download control. */
   readonly onDownload?: () => void
   readonly t: TranslateNS<'image2'>

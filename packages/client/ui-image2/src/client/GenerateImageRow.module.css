@@ -130,6 +130,12 @@
   width: 100%;
 }
 
+/* The image box alone anchors the overlays: the footer below it must stay
+   outside the hover chrome's reach, or the chrome covers its buttons. */
+.tileMedia {
+  position: relative;
+}
+
 /* Pending and committed previews share the requested aspect ratio. */
 .tileButton {
   display: grid;

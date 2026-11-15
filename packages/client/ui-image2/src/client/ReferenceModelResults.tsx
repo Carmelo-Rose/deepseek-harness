@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2ReferenceModelResult } from '@deepseek-ai/dsh-image2-mode/types'
+import { image2FailureReasonKey } from './failure-copy.ts'
+import { downloadImage, extensionOf } from './ImageGallery.tsx'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import css from './ReferenceModelResults.module.css'
@@ -30,40 +32,45 @@ export function ReferenceModelResults({ models, loadImage, onUseAsReference, t }
       <summary className={css.summary}>{summaryOf(models, t)}</summary>
       <div className={css.body}>
         <div className={css.list} data-image2-reference-row>
-          {models.map(result => (
-            <section key={result.model} className={css.model} data-image2-reference-model={result.model}>
-              <header className={css.header}>
-                <strong>{t(`referenceModels.model.${result.model}`)}</strong>
-                <span data-status={result.status}>{t(`referenceModels.status.${result.status}`)}</span>
-              </header>
-              {result.error !== undefined && <p className={css.error}>{result.error}</p>}
-              {expanded && result.image !== undefined && (
-                <ReferenceImage
-                  image={result.image}
-                  loadImage={loadImage}
-                  t={t}
-                  onOpen={(src) => {
-                    const index = navigable.findIndex(entry => entry.image === result.image)
-                    if (index >= 0) openAt(index, src)
-                  }}
-                />
-              )}
-              {onUseAsReference !== undefined && (
-                <button
-                  type="button"
-                  className={css.continue}
-                  disabled={result.status !== 'succeeded' || result.image === undefined}
-                  data-image2-reference-continue={result.model}
-                  onClick={() => {
-                    if (result.image === undefined) return
-                    onUseAsReference([result.image])
-                  }}
-                >
-                  {t('referenceModels.continue')}
-                </button>
-              )}
-            </section>
-          ))}
+          {models.map((result) => {
+            const reasonKey = image2FailureReasonKey(result.error)
+            return (
+              <section key={result.model} className={css.model} data-image2-reference-model={result.model}>
+                <header className={css.header}>
+                  <strong>{t(`referenceModels.model.${result.model}`)}</strong>
+                  <span data-status={result.status}>{t(`referenceModels.status.${result.status}`)}</span>
+                </header>
+                {result.error !== undefined && (
+                  <p className={css.error}>{reasonKey === 'stored' ? result.error : t(reasonKey)}</p>
+                )}
+                {expanded && result.image !== undefined && (
+                  <ReferenceImage
+                    image={result.image}
+                    loadImage={loadImage}
+                    t={t}
+                    onOpen={(src) => {
+                      const index = navigable.findIndex(entry => entry.image === result.image)
+                      if (index >= 0) openAt(index, src)
+                    }}
+                  />
+                )}
+                {onUseAsReference !== undefined && (
+                  <button
+                    type="button"
+                    className={css.continue}
+                    disabled={result.status !== 'succeeded' || result.image === undefined}
+                    data-image2-reference-continue={result.model}
+                    onClick={() => {
+                      if (result.image === undefined) return
+                      onUseAsReference([result.image])
+                    }}
+                  >
+                    {t('referenceModels.continue')}
+                  </button>
+                )}
+              </section>
+            )
+          })}
         </div>
       </div>
       {lightbox}
@@ -134,14 +141,8 @@ function useReferenceLightbox(
   const current = cursor === null ? undefined : images[cursor]
   const download = (): void => {
     if (current === undefined) return
-    const filename = current.image.name ?? `${t('gallery.image')}.png`
-    void loadImage(current.image, 'original').then((url) => {
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = filename
-      anchor.rel = 'noopener'
-      anchor.click()
-    }, () => {
+    const filename = current.image.name ?? `${t('gallery.image')}.${extensionOf(current.image.mediaType)}`
+    void loadImage(current.image, 'original').then((url) => { downloadImage(url, filename) }, () => {
       // A failed read leaves the preview open.
     })
   }

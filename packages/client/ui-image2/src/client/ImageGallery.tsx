@@ -88,13 +88,13 @@ function FailureExtras({ errorSource, errorDetail, t }: {
   )
 }
 
-/** Extension implied by one image's verified media type. */
-function extensionOf(mediaType: string): string {
+/** Filename extension for one stored image media type. */
+export function extensionOf(mediaType: string): string {
   return mediaType === 'image/jpeg' ? 'jpg' : mediaType.slice('image/'.length)
 }
 
 /** Trigger one browser download of an already-resolved image URL. */
-function downloadImage(src: string, filename: string): void {
+export function downloadImage(src: string, filename: string): void {
   const anchor = document.createElement('a')
   anchor.href = src
   anchor.download = filename
@@ -215,117 +215,122 @@ function GalleryImage({
       data-selecting={selectionActive || undefined}
       data-image2-tile="committed"
     >
-      {onSelectedChange !== undefined && src !== null && (
-        <label className={css.tileSelect} onClick={(event) => { event.stopPropagation() }}>
-          <input
-            type="checkbox"
-            checked={selected}
-            aria-label={t('gallery.selectNamed', { name })}
-            onChange={(event) => { onSelectedChange(event.target.checked) }}
-          />
-        </label>
-      )}
-      {longForm
-        ? (
-          <div className={css.tileScroll} tabIndex={0} role="region" aria-label={name}>
-            {src === null
-              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : (
-                <button
-                  type="button"
-                  className={css.tileLongOpen}
-                  data-image2-open="thumbnail"
-                  onClick={openLightbox}
-                  aria-label={t('gallery.openNamed', { name: alt })}
-                >
+      <div className={css.tileMedia}>
+        {onSelectedChange !== undefined && src !== null && (
+          <label className={css.tileSelect} onClick={(event) => { event.stopPropagation() }}>
+            <input
+              type="checkbox"
+              checked={selected}
+              aria-label={t('gallery.selectNamed', { name })}
+              onChange={(event) => { onSelectedChange(event.target.checked) }}
+            />
+          </label>
+        )}
+        {longForm
+          ? (
+            <div className={css.tileScroll} tabIndex={0} role="region" aria-label={name}>
+              {src === null
+                ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+                : (
+                  <button
+                    type="button"
+                    className={css.tileLongOpen}
+                    data-image2-open="thumbnail"
+                    onClick={openLightbox}
+                    aria-label={t('gallery.openNamed', { name: alt })}
+                  >
+                    <img
+                      className={css.tileLongImage}
+                      src={src}
+                      alt={alt}
+                      decoding="async"
+                      onError={() => { setError(true) }}
+                    />
+                  </button>
+                )}
+            </div>
+          )
+          : (
+            <button
+              type="button"
+              className={css.tileButton}
+              data-image2-open="thumbnail"
+              disabled={src === null}
+              aria-label={t('gallery.openNamed', { name: alt })}
+              onClick={openLightbox}
+            >
+              {src === null
+                ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+                : (
                   <img
-                    className={css.tileLongImage}
+                    className={css.tileImage}
                     src={src}
                     alt={alt}
+                    draggable={false}
                     decoding="async"
                     onError={() => { setError(true) }}
                   />
+                )}
+            </button>
+          )}
+        {src !== null && (
+          <>
+            {/* Size (and, when known, model + quality) — hidden until hover/focus. */}
+            <span className={css.tileDimensions} data-image2-meta="dimensions">
+              {dimensions}
+              {modelBadge !== undefined && <span className={css.tileModelBadge}>{modelBadge}</span>}
+            </span>
+            {/* Reference and split stay icon actions. Download and another-one sit under the tile. */}
+            <div className={css.tileChrome} data-image2-tile-chrome>
+              {canIterate && (
+                <button
+                  type="button"
+                  className={css.tileAction}
+                  title={t('gallery.useAsReference')}
+                  aria-label={t('gallery.useAsReferenceNamed', { name })}
+                  onClick={() => { onUseAsReference(image) }}
+                >
+                  <IconPaperclipOutlineRegular size={14} />
                 </button>
               )}
-          </div>
-        )
-        : (
+              {onSplit !== undefined && (
+                <button
+                  type="button"
+                  className={css.tileAction}
+                  title={t('split.action')}
+                  aria-label={t('split.actionNamed', { name })}
+                  data-image2-split-open
+                  onClick={() => { onSplit(image) }}
+                >
+                  <IconPanelLeftOutlineRegular size={14} />
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      {src !== null && (
+        <div className={css.tileFooter}>
           <button
             type="button"
-            className={css.tileButton}
-            data-image2-open="thumbnail"
-            disabled={src === null}
-            aria-label={t('gallery.openNamed', { name: alt })}
-            onClick={openLightbox}
+            className={css.tileFooterButton}
+            aria-label={t('gallery.downloadNamed', { name })}
+            onClick={download}
           >
-            {src === null
-              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : (
-                <img
-                  className={css.tileImage}
-                  src={src}
-                  alt={alt}
-                  draggable={false}
-                  decoding="async"
-                  onError={() => { setError(true) }}
-                />
-              )}
+            {t('gallery.download')}
           </button>
-        )}
-      {src !== null && (
-        <>
-          {/* Size (and, when known, model + quality) — hidden until hover/focus. */}
-          <span className={css.tileDimensions} data-image2-meta="dimensions">
-            {dimensions}
-            {modelBadge !== undefined && <span className={css.tileModelBadge}>{modelBadge}</span>}
-          </span>
-          {/* Reference and split stay icon actions. Download and another-one sit under the tile. */}
-          <div className={css.tileChrome} data-image2-tile-chrome>
-            {canIterate && (
-              <button
-                type="button"
-                className={css.tileAction}
-                title={t('gallery.useAsReference')}
-                aria-label={t('gallery.useAsReferenceNamed', { name })}
-                onClick={() => { onUseAsReference(image) }}
-              >
-                <IconPaperclipOutlineRegular size={14} />
-              </button>
-            )}
-            {onSplit !== undefined && (
-              <button
-                type="button"
-                className={css.tileAction}
-                title={t('split.action')}
-                aria-label={t('split.actionNamed', { name })}
-                data-image2-split-open
-                onClick={() => { onSplit(image) }}
-              >
-                <IconPanelLeftOutlineRegular size={14} />
-              </button>
-            )}
-          </div>
-          <div className={css.tileFooter}>
+          {onRegenerate !== undefined && (
             <button
               type="button"
               className={css.tileFooterButton}
-              aria-label={t('gallery.downloadNamed', { name })}
-              onClick={download}
+              aria-label={t('result.againNamed', { name })}
+              data-image2-regenerate="slot"
+              onClick={onRegenerate}
             >
-              {t('gallery.download')}
+              {t('result.again')}
             </button>
-            {onRegenerate !== undefined && (
-              <button
-                type="button"
-                className={css.tileFooterButton}
-                data-image2-regenerate="slot"
-                onClick={onRegenerate}
-              >
-                {t('result.again')}
-              </button>
-            )}
-          </div>
-        </>
+          )}
+        </div>
       )}
     </div>
   )
@@ -503,7 +508,7 @@ function useGalleryLightbox(
   const download = (): void => {
     if (current === undefined) return
     const frame = frames.get(current.index)
-    const filename = current.image.name ?? `${alt ?? t('gallery.image')}.png`
+    const filename = filenameOf(current.image, current.index, t)
     const save = (url: string): void => { downloadImage(url, filename) }
     if (frame?.original === true) save(frame.url)
     else {
@@ -646,11 +651,6 @@ function PendingTile({ label }: { label: string }) {
   )
 }
 
-/**
- * One slot that ended without an image, named in place of the picture. A
- * settled job also offers the re-run here, which fills this same tile rather
- * than opening a second job card.
- */
 /** The sentence a failed slot shows. Unknown text, including English, uses the generic reason. */
 function failureReason(error: string | undefined, t: TranslateNS<'image2'>): string {
   const key = image2FailureReasonKey(error)
@@ -658,6 +658,11 @@ function failureReason(error: string | undefined, t: TranslateNS<'image2'>): str
   return t(key)
 }
 
+/**
+ * One slot that ended without an image, named in place of the picture. A
+ * settled job also offers the re-run here, which fills this same tile rather
+ * than opening a second job card.
+ */
 function FailedTile({ slot, onRetry, t }: {
   slot: Image2JobSlot
   onRetry: ((index: number) => void) | undefined

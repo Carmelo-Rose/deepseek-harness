@@ -19,10 +19,6 @@ export const zh = {
   'row.inspect': '检查',
   'tile.generating': '生成中',
   'tile.retrying': '重试中',
-  'tile.retry': '重试这张',
-  'tile.retryNamed': '重试第 {index} 张',
-  'tile.regenerate': '重新生成这张',
-  'tile.regenerateNamed': '重新生成第 {index} 张',
   'tile.modelBadge': '{model} · {quality}',
   'gallery.dimensions': '{width} × {height}',
   'gallery.openNamed': '查看原图：{name}',
@@ -262,6 +258,7 @@ export const zh = {
   'history.prompt.show': '查看完整提示词',
   'history.prompt.hide': '收起完整提示词',
   'result.again': '再来一张',
+  'result.againNamed': '再来一张：{name}',
 } satisfies Record<string, string>
 
 /** The image2 namespace key union. */
@@ -293,10 +290,6 @@ export const en = {
   'row.inspect': 'Inspect',
   'tile.generating': 'Generating',
   'tile.retrying': 'Retrying',
-  'tile.retry': 'Retry',
-  'tile.retryNamed': 'Retry image {index}',
-  'tile.regenerate': 'Generate again',
-  'tile.regenerateNamed': 'Generate image {index} again',
   'tile.modelBadge': '{model} · {quality}',
   'gallery.dimensions': '{width} × {height}',
   'gallery.openNamed': 'Open original: {name}',
@@ -536,6 +529,7 @@ export const en = {
   'history.prompt.show': 'View full prompt',
   'history.prompt.hide': 'Hide full prompt',
   'result.again': 'Another one',
+  'result.againNamed': 'Another one: {name}',
 } satisfies Record<typeof zh extends Record<infer K, string> ? K : never, string>
 
 /** English fallback for Japanese until a translation lands. */
