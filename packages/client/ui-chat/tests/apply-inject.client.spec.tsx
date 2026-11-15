@@ -60,6 +60,7 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
   if (initialSettings !== undefined) chatSettings.publish({ value: initialSettings })
   runtime.ctx.provide('configForms', {
     developerTools: { enabled: createSnapshotStore(true) },
+    memberGeneralLocked: createSnapshotStore(false),
     get: (id: string) => id === CHAT_SETTINGS_NAMESPACE ? chatSettings.scope : stubConfigForm().scope,
   } as never)
   const layout = { closeRightbar: vi.fn(), openRightbar: vi.fn() }

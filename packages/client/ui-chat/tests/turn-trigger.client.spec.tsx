@@ -39,6 +39,21 @@ describe('Turn trigger notices', () => {
   })
 
   it.each([
+    [en, 'Retrying…'],
+    [zh, '正在重试…'],
+  ])('labels a member empty retry as retrying', (locale, title) => {
+    const node = trigger({ kind: 'retry' })
+    node.data.content = []
+    expect(turnTriggerDetails(node.data, true)).toEqual({
+      title: 'message.failure.retrying', icon: 'continue', compact: true,
+    })
+    const memberLock = { getSnapshot: () => true, subscribe: () => () => {} }
+    const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(locale)} memberLock={memberLock} />)
+    expect(view.getByText(title)).toBeDefined()
+    expect(view.queryByText(title === '正在重试…' ? '已请求继续生成' : 'Requested to continue generation')).toBeNull()
+  })
+
+  it.each([
     [{ kind: 'schedule' }, 'schedule', 'Automation task'],
     [{ kind: 'tool-jobs' }, 'job', 'Background task updated'],
     [{ kind: 'cordis-host-runner' }, 'plugin', 'Plugin status updated'],

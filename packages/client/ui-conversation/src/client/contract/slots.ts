@@ -712,6 +712,12 @@ export interface ComposerBarInjected {
      * the hint (ordinary chat / task copy applies).
      */
     toolPlaceholder: ObservableSnapshot<string | null>
+    /**
+     * True for a gateway member. While a continuable failure is current, that
+     * member already has Retry on the failure row, so the empty draft does not
+     * also offer Continue generating.
+     */
+    memberLocked: ObservableSnapshot<boolean>
   }
 }
 

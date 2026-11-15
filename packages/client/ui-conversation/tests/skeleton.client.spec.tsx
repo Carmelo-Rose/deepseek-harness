@@ -339,6 +339,7 @@ function mount(
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           useModelSeatHidden={bindSnapshotSelector(createSnapshotStore(false))}
           useToolPlaceholder={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
+          useMemberLocked={bindSnapshotSelector(createSnapshotStore(false))}
           stop={stop}
           t={t}
           renderSlot={((key: string, seatOwner: object) => {

@@ -562,6 +562,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             menuLauncher: ABSENT_MENU_LAUNCHER,
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
             toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
+            memberLocked: memberLock,
           },
         }
       }
@@ -645,6 +646,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
           toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
+          memberLocked: memberLock,
         },
       }
     },
