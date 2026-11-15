@@ -20,7 +20,7 @@ import { readInventoryCommand } from '../src/command.ts'
 import { INVENTORY_TOOL_ID } from '../src/client/constants.ts'
 import { inventorySessionTitle } from '../src/client/session-title.ts'
 import { INVENTORY_CONFIG_GLOBAL } from '../src/config.ts'
-import { en, zh } from '../src/client/locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locales.ts'
 import * as worker from '../src/client/run.ts'
 
 const sid = SessionId('inventory-session')
@@ -538,12 +538,67 @@ it('does not rename a send that still has extra text', async () => {
   expect(rename).not.toHaveBeenCalled()
 })
 
+function filled(template: string, params: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/gu, (match, name: string) =>
+    Object.hasOwn(params, name) ? params[name] ?? match : match)
+}
+
 it('builds session titles from one name, several names, and a blank stem', () => {
   const t = makeTranslate(zh)
   expect(inventorySessionTitle(['库存.xlsx'], t)).toBe('库存核对 · 库存')
   expect(inventorySessionTitle(['甲.xlsx', '乙.xlsx'], t)).toBe('库存核对 · 甲 等 2 份')
   expect(inventorySessionTitle(['甲\r\n.xlsx'], t)).toBe('库存核对 · 甲')
   expect(inventorySessionTitle(['.XLSX'], t)).toBe('库存核对 · 工作簿')
+})
+
+it('uses the single-workbook fallback when no file is chosen', () => {
+  const t = makeTranslate(zh)
+  expect(inventorySessionTitle([], t)).toBe(filled(zh['session.title'], { name: zh['workbook.fallback'] }))
+})
+
+it.each([
+  ['ja', ja],
+  ['es', es],
+  ['fr', fr],
+  ['de', de],
+  ['ru', ru],
+  ['pt', pt],
+] as const)('builds the %s session title and grouped row limit from the dictionary', (lang, copy) => {
+  const t = makeTranslate(copy)
+  expect(inventorySessionTitle(['stock.xlsx'], t)).toBe(filled(copy['session.title'], { name: 'stock' }))
+  expect(inventorySessionTitle(['stock.xlsx', 'other.xlsx'], t)).toBe(filled(copy['session.titleMany'], {
+    name: 'stock', count: '2', rest: '1',
+  }))
+  expect(inventorySessionTitle(['.XLSX'], t)).toBe(filled(copy['session.title'], { name: copy['workbook.fallback'] }))
+  const previousLang = document.documentElement.lang
+  const holder = globalThis as Record<string, unknown>
+  holder[INVENTORY_CONFIG_GLOBAL] = { maxFileBytes: 8 * 1024 * 1024, maxWorkbooks: 3, maxRowsPerSheet: 25_000 }
+  document.documentElement.lang = lang
+  try {
+    const app = mount(undefined, copy)
+    app.focus.set(sid, INVENTORY_TOOL_ID)
+    function Harness() {
+      const useToolFocus = <S,>(select: (id: string | null) => S): S => select(app.focus.storeFor(sid).getSnapshot())
+      const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
+      return <InventoryGuide {...{
+        ...standard,
+        useInput,
+        useToolFocus,
+        t,
+        ...app.guide,
+        inputActions: app.shell.actions,
+      } satisfies ComponentProps<typeof InventoryGuide>} />
+    }
+    render(<Harness />)
+    expect(screen.getByText(filled(copy['guide.limits'], {
+      fileSize: '8 MB',
+      rows: new Intl.NumberFormat(lang).format(25_000),
+      workbooks: '3',
+    }))).toBeTruthy()
+  } finally {
+    Reflect.deleteProperty(holder, INVENTORY_CONFIG_GLOBAL)
+    document.documentElement.lang = previousLang
+  }
 })
 
 it('uses the English page for the session title and the row limit', async () => {
