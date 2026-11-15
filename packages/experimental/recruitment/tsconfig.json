@@ -1,0 +1,30 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../../../vendor/cosmokit" },
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../util/atomic-write" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/crypto" },
+    { "path": "../../util/error" },
+    { "path": "../../util/timeout" },
+    { "path": "../../util/values" },
+    { "path": "../../core/session" },
+    { "path": "../../core/agent" },
+    { "path": "../../llm/llm" },
+    { "path": "../../fs/fs" },
+    { "path": "../../attachment/attachment" },
+    { "path": "../../document/office-kit" },
+    { "path": "../../jobs/jobs" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../../session/working-directory" }
+  ]
+}

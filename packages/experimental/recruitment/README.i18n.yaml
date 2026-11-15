@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/recruitment/README.md
+/:
+  en: c6109c8b2464d502
+  zh: d7b965752a1b9830
+/deepseek-ai-dsh-recruitment:
+  en: 69e155c2953f48a1
+  zh: 92305b7964839e44
+/deepseek-ai-dsh-recruitment/summary:
+  en: bc924090aeacb18e
+  zh: 5fd3b198daf7e91e
+/deepseek-ai-dsh-recruitment/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: fb27c73e137e5b20
+/deepseek-ai-dsh-recruitment/use-this-package:
+  en: 115a1c8ca9c8b7cf
+  zh: 2771b3b89ebee13e
+/deepseek-ai-dsh-recruitment/understand-the-implementation:
+  en: e91fc77fc37ed254
+  zh: e8fd30d7b38ce637
+/deepseek-ai-dsh-recruitment/further-exploration:
+  en: af7a46091116c865
+  zh: a8d5db44823c4546
+/deepseek-ai-dsh-recruitment/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-recruitment/model-experience/auxiliary-rubric-and-candidate-evaluation:
+  en: 12a3acbe1615cca7
+  zh: 9bd384bbb7bb7d5d
+/deepseek-ai-dsh-recruitment/model-experience/auxiliary-rubric-and-candidate-evaluation/what-the-model-sees:
+  en: d884a9422ebc7bda
+  zh: a3f6406cb285e121
+/deepseek-ai-dsh-recruitment/model-experience/auxiliary-rubric-and-candidate-evaluation/token-effect:
+  en: c7eb35144530cff4
+  zh: bb114ae485408da7
+/deepseek-ai-dsh-recruitment/model-experience/auxiliary-rubric-and-candidate-evaluation/kv-cache-effect:
+  en: fbf3ded5883564be
+  zh: 0ed50cf424bcdedf
+/deepseek-ai-dsh-recruitment/known-limitations-and-deferred-work:
+  en: b2317cc1e6d06bae
+  zh: d12ceb3979019037
+/deepseek-ai-dsh-recruitment/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

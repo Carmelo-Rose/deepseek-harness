@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Serviço de correspondência de recrutamento",
+    "description": "Armazena rubricas estruturadas de vagas, analisa currículos em vários formatos, verifica citações literais, calcula pontuações determinísticas e exporta planilhas Excel de triagem."
+  }
+}

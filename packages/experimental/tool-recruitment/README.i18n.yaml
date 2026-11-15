@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/tool-recruitment/README.md
+/:
+  en: 507bb67c6bcba833
+  zh: 11a7164f45dfbb2a
+/deepseek-ai-dsh-tool-recruitment:
+  en: 238357cb0a5228b9
+  zh: 0ece5838f421565f
+/deepseek-ai-dsh-tool-recruitment/summary:
+  en: 17a56f551cac229a
+  zh: cea761b7db922751
+/deepseek-ai-dsh-tool-recruitment/table-of-contents:
+  en: f3eaa8e9b418b43a
+  zh: 5e4b8833248f5af6
+/deepseek-ai-dsh-tool-recruitment/use-this-package:
+  en: 836dc588e515f78c
+  zh: 4a934beb0eae2793
+/deepseek-ai-dsh-tool-recruitment/further-exploration:
+  en: 82f3be2e4145d2f9
+  zh: a2c42ad8a85c80c2
+/deepseek-ai-dsh-tool-recruitment/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-schema:
+  en: e4c7376d4f29dbd5
+  zh: d18677364e8fe82c
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-schema/what-the-model-sees:
+  en: befe16c8c24deb87
+  zh: 5cc402ac10c299b1
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-schema/token-effect:
+  en: 8b2672e818cdedcd
+  zh: 605f61df0dfb5c9a
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-schema/kv-cache-effect:
+  en: 5e2bda82c3f5f370
+  zh: 0bf51f40db02cd8e
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-result:
+  en: f8ffc2b983f05ffc
+  zh: 8573891441963be4
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-result/what-the-model-sees:
+  en: 76336235cd323cbc
+  zh: 5f5834b7f2fd8386
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-result/token-effect:
+  en: 5f57953f3bd89c16
+  zh: 95dc8ae33e4ebfb3
+/deepseek-ai-dsh-tool-recruitment/model-experience/tool-result/kv-cache-effect:
+  en: 5df01d9c3278f714
+  zh: d89800dd23630cd4
+/deepseek-ai-dsh-tool-recruitment/known-limitations-and-deferred-work:
+  en: 4c2144819b247f04
+  zh: 9efc8b1a72a45237
+/deepseek-ai-dsh-tool-recruitment/known-limitations-and-deferred-work/dev-note:
+  en: a82b1f397ec57e99
+  zh: c806ccb688660fee

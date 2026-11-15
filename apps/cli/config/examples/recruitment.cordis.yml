@@ -1,0 +1,14 @@
+# Optional deployment tuning for profiles that have enabled @deepseek-ai/dsh-recruitment-bundle.
+# Targets the bundle-inserted row ids so credentials, concurrency, and thresholds stay environment-driven.
+- id: recruitment
+  config:
+    candidateConcurrency: !!js Number(process.env.RECRUITMENT_CANDIDATE_CONCURRENCY || 3)
+    syncBatchThreshold: !!js Number(process.env.RECRUITMENT_SYNC_BATCH_THRESHOLD || 3)
+    maxCandidatesPerBatch: !!js Number(process.env.RECRUITMENT_MAX_CANDIDATES_PER_BATCH || 200)
+    strongMatchThreshold: !!js Number(process.env.RECRUITMENT_STRONG_MATCH_THRESHOLD || 75)
+    potentialMatchThreshold: !!js Number(process.env.RECRUITMENT_POTENTIAL_MATCH_THRESHOLD || 50)
+    scoringProvider: !!js process.env.RECRUITMENT_SCORING_PROVIDER || undefined
+    scoringModel: !!js process.env.RECRUITMENT_SCORING_MODEL || undefined
+- id: tool-recruitment
+  config:
+    maxReportBytes: !!js Number(process.env.RECRUITMENT_MAX_REPORT_BYTES || 32768)

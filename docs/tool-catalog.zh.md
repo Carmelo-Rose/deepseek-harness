@@ -20,6 +20,7 @@
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
 | `@deepseek-ai/dsh-tool-product-compliance` | `product_compliance_check`, `product_compliance_report` | `ctx.tools`, `ctx.productCompliance` | `tool/call`, `tool/result` | - | 启动会话所属的商品检测批次，读取保存证据回答追问；部署来源和模型设置由可选覆盖层管理。 |
+| `@deepseek-ai/dsh-tool-recruitment` | `recruitment_job`, `recruitment_match`, `recruitment_report` | `ctx.tools`, `ctx.recruitment` | `tool/call`, `tool/result` | - | 管理结构化岗位评分标尺，基于原文逐字引用核验筛选多格式简历，并读取或导出候选人初筛批次报告。 |
 | `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | 按文案挑动作，或剪掉口播停顿和重拍；机器检查并看图复核后发布。 |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
 | `@deepseek-ai/dsh-plugin-market` | `plugin_market` | `ctx.tools`, `ctx.pluginMarket` | `tool/call`, `tool/result` | - | - |
@@ -154,6 +155,289 @@
 来源： [`packages/media/tool-product-compliance/src/index.ts`](../packages/media/tool-product-compliance/src/index.ts)
 
 启动会话所属的商品检测批次，并读取保存的证据来回答追问。部署来源和模型配置由可选的商品检测覆盖层管理。
+
+<a id="deepseek-aidsh-tool-recruitment"></a>
+
+## `@deepseek-ai/dsh-tool-recruitment`
+
+### `recruitment_job`
+
+管理在招岗位与结构化评分标尺（Rubric）。支持创建或更新岗位标尺（upsert）、列出岗位（list）、查看单个岗位标尺详情（get）或归档岗位（archive）。当人事提供新 JD 或口头调整某项权重/硬门槛时调用 upsert，固化标尺后再调用 recruitment_match。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "Operation to run: upsert creates or updates a job rubric; list lists jobs; get reads one job; archive marks a job archived.",
+      "enum": [
+        "upsert",
+        "list",
+        "get",
+        "archive"
+      ]
+    },
+    "jobId": {
+      "type": "string",
+      "description": "Target jobId; required for get and archive, optional for upsert (updates existing job and increments rubricVersion when supplied)."
+    },
+    "title": {
+      "type": "string",
+      "description": "Position title for upsert (required when creating a new job)."
+    },
+    "department": {
+      "type": "string",
+      "description": "Department or team name for upsert."
+    },
+    "jdText": {
+      "type": "string",
+      "description": "Raw job description prose or HR rubric adjustment note for upsert."
+    },
+    "includeArchived": {
+      "type": "boolean",
+      "description": "Include archived jobs when action is list; false by default."
+    },
+    "knockouts": {
+      "type": "array",
+      "description": "Hard disqualification rules for upsert; only explicit contradicting facts reject a candidate.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable knockout rule id."
+          },
+          "label": {
+            "type": "string",
+            "description": "Objective hard requirement; triggers rejection only on explicit contradicting resume facts."
+          },
+          "verificationQuestion": {
+            "type": "string",
+            "description": "Phone-screen question asked when the resume omits this fact."
+          }
+        },
+        "required": [
+          "label"
+        ]
+      }
+    },
+    "mustHaves": {
+      "type": "array",
+      "description": "Core weighted competency criteria (normalized into 85 points) with 1–3 point behavioral anchors.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable criterion slug, such as distributed-systems."
+          },
+          "label": {
+            "type": "string",
+            "description": "Short competency title."
+          },
+          "weight": {
+            "type": "number",
+            "description": "Positive relative weight."
+          },
+          "anchors": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "level3": {
+                "type": "string",
+                "description": "3-point anchor: led production delivery with measurable results."
+              },
+              "level2": {
+                "type": "string",
+                "description": "2-point anchor: independently delivered core production modules."
+              },
+              "level1": {
+                "type": "string",
+                "description": "1-point anchor: introductory, academic, or assistive exposure."
+              }
+            },
+            "required": [
+              "level3",
+              "level2",
+              "level1"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "weight",
+          "anchors"
+        ]
+      }
+    },
+    "bonusItems": {
+      "type": "array",
+      "description": "Optional bonus criteria (normalized into up to 15 points).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable criterion slug, such as distributed-systems."
+          },
+          "label": {
+            "type": "string",
+            "description": "Short competency title."
+          },
+          "weight": {
+            "type": "number",
+            "description": "Positive relative weight."
+          },
+          "anchors": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "level3": {
+                "type": "string",
+                "description": "3-point anchor: led production delivery with measurable results."
+              },
+              "level2": {
+                "type": "string",
+                "description": "2-point anchor: independently delivered core production modules."
+              },
+              "level1": {
+                "type": "string",
+                "description": "1-point anchor: introductory, academic, or assistive exposure."
+              }
+            },
+            "required": [
+              "level3",
+              "level2",
+              "level1"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "weight",
+          "anchors"
+        ]
+      }
+    },
+    "riskSignals": {
+      "type": "array",
+      "description": "Optional background risk signals converted into phone-screen verification questions.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable risk signal id."
+          },
+          "label": {
+            "type": "string",
+            "description": "Risk pattern to verify during phone screening."
+          }
+        },
+        "required": [
+          "label"
+        ]
+      }
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+来源： [`packages/experimental/tool-recruitment/src/index.ts`](../packages/experimental/tool-recruitment/src/index.ts)
+
+### `recruitment_match`
+
+对指定岗位（jobId）执行单份或批量候选人简历匹配。简历来源三选一：本会话上传的完整 attachmentIds、工作区相对目录 directoryPath、或已有批次 sourceBatchId（标尺更新后免重传重评）。每份简历独立上下文评估，强制原文逐字引用校验与确定性加权算分；损坏或无法解析的文件标为 unchecked（待人工核验），绝不静默淘汰。返回后台任务时请勿轮询 job_output，等待完成通知后再读取或导出。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "jobId": {
+      "type": "string",
+      "description": "Target jobId from recruitment_job."
+    },
+    "attachmentIds": {
+      "type": "array",
+      "description": "Complete attachment ids uploaded in this Session (PDF, DOCX, DOC, TXT, MD, PNG/JPG, or ZIP). Mutually exclusive with directoryPath and sourceBatchId.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "directoryPath": {
+      "type": "string",
+      "description": "Workspace directory containing resume files or ZIP archives, relative to the Session working directory. Mutually exclusive with attachmentIds and sourceBatchId."
+    },
+    "sourceBatchId": {
+      "type": "string",
+      "description": "Existing batchId whose retained parsed resumes are re-scored against the latest job rubricVersion without re-uploading."
+    },
+    "runInBackground": {
+      "type": "boolean",
+      "description": "Force background execution through ctx.jobs even for small batches."
+    }
+  },
+  "required": [
+    "jobId"
+  ]
+}
+```
+
+来源： [`packages/experimental/tool-recruitment/src/index.ts`](../packages/experimental/tool-recruitment/src/index.ts)
+
+### `recruitment_report`
+
+查询已保存的简历匹配批次排行榜、按分档/最低分/单人 candidateId 查看逐条原文引用与建议电话追问问题，或将完整批次导出为标准双工作表 .xlsx 初筛汇总表（导出后可配合 present 工具交付给人事下载）。不传 batchId 时列出最近批次。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "batchId": {
+      "type": "string",
+      "description": "Target batchId; omit to list recent screening batches in this Session."
+    },
+    "tier": {
+      "type": "string",
+      "description": "Filter candidates by recommendation tier (requires batchId).",
+      "enum": [
+        "strong_match",
+        "potential",
+        "mismatch",
+        "unchecked"
+      ]
+    },
+    "minScore": {
+      "type": "number",
+      "description": "Filter candidates with deterministic totalScore >= minScore (0–100, requires batchId)."
+    },
+    "candidateId": {
+      "type": "string",
+      "description": "Inspect full criterion-by-criterion quotes and follow-up questions for one candidateId (requires batchId)."
+    },
+    "exportXlsx": {
+      "type": "boolean",
+      "description": "Generate an .xlsx screening workbook in the workspace for this batchId."
+    },
+    "outputPath": {
+      "type": "string",
+      "description": "Optional relative .xlsx filename inside the Session workspace when exportXlsx is true."
+    }
+  }
+}
+```
+
+来源： [`packages/experimental/tool-recruitment/src/index.ts`](../packages/experimental/tool-recruitment/src/index.ts)
+
+管理结构化岗位评分标尺，基于原文逐字引用核验筛选多格式简历，并读取或导出候选人初筛批次报告。
 
 <a id="deepseek-aidsh-tool-script-cut"></a>
 

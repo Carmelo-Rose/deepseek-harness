@@ -43,6 +43,10 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`plugin-recommendations`](plugin-recommendations/README.md) | Explicit-need official plugin recommendations in conversations | `ctx.pluginRecommendations` |
 | [`client-ui-plugin-recommendations`](client-ui-plugin-recommendations/README.md) | Official plugin card body with catalog text and enabling | — |
 | [`personalized-recommendations`](personalized-recommendations/README.md) | Default-disabled bundle of personalized pages, plugin recommendations and their action cards | — |
+| [`recruitment`](recruitment/README.md) | Structured job rubrics, multi-format resume intake, verbatim quote verification, deterministic scoring, and `.xlsx` export | `ctx.recruitment` |
+| [`tool-recruitment`](tool-recruitment/README.md) | Model tools for job rubrics, single or background batch resume matching, bounded report reads, and Excel export | registers `recruitment_job`, `recruitment_match`, and `recruitment_report` on `ctx.tools` |
+| [`ui-recruitment`](ui-recruitment/README.md) | Composer shortcut chip and interactive candidate leaderboard cards with expandable verbatim resume quotes | — |
+| [`recruitment-bundle`](recruitment-bundle/README.md) | Default-disabled optional bundle composing the recruitment service, tools, and Web interface | — |
 | [`tool-session-query`](tool-session-query/README.md) | Workspace-authorized model session search, trace, and event reads | — |
 | [`session-search`](session-search/README.md) | Optional experimental global session search tools | — |
 | [`ralph-bundle`](ralph-bundle/README.md) | Optional repeated delegation with an isolated workflow engine | — |
@@ -112,6 +116,7 @@ Promotion requires a named product role, documented public behavior and limitati
 - [Experimental publication reference](../../scripts/experimental-package-policy.ts) — public defaults and private exceptions.
 - [Worktrees](../../docs/subsystems/worktrees.md) — explicit branch and checkout creation.
 - [Forges](../../docs/subsystems/forge.md) — change request providers, status polling, Session bindings, and the panel.
+- [Recruitment](../../docs/subsystems/recruitment.md) — structured job rubrics, multi-format resume intake, quote verification, and deterministic scoring.
 - [Computer use](../../docs/subsystems/computer-use.md) — desktop provider choices.
 - [Browser use](../../docs/subsystems/browser-use.md) — browser provider choices and Session ownership.
 - [Experimental subtree rules](AGENTS.md) — what experimental status does and does not relax.

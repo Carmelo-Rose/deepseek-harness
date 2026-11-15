@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bewerber-Matching-Dienst",
+    "description": "Speichert strukturierte Stellenrubriken, analysiert Lebensläufe in mehreren Formaten, prüft wörtliche Belegzitate, berechnet deterministische Punktzahlen und exportiert Excel-Vorauswahltabellen."
+  }
+}

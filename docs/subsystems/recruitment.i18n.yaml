@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record for recruitment.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/subsystems/recruitment.md
+/recruitment:
+  en: c1040686b450fe32
+  zh: ac678ac560373668

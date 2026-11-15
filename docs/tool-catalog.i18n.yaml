@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 222cdea273ccc6ad
-  zh: bdcb63446cbd2664
+  en: 53b68b88131776a6
+  zh: 9d93187474640c23
 /tool-schema-catalog/deepseek-ai-dsh-tool-product-compliance:
   en: 247c64d5fde7c9fc
   zh: 247c64d5fde7c9fc
@@ -18,8 +18,20 @@
   en: 6d35215c4bbd238b
   zh: a79a2fd141d723e1
 /tool-schema-catalog/deepseek-ai-dsh-tool-product-compliance/product-compliance-report:
-  en: 4e39bb0767c8d2db
-  zh: f287fb3a7b560e31
+  en: e93a6b8923ce8f91
+  zh: 98b22c84461b2c12
+/tool-schema-catalog/deepseek-ai-dsh-tool-recruitment:
+  en: 9f4cfb18148f71be
+  zh: 9f4cfb18148f71be
+/tool-schema-catalog/deepseek-ai-dsh-tool-recruitment/recruitment-job:
+  en: 30253f64cfd9514a
+  zh: cffc500b14eee493
+/tool-schema-catalog/deepseek-ai-dsh-tool-recruitment/recruitment-match:
+  en: e38e82ea09715d1f
+  zh: a99c7e0b2d6e8009
+/tool-schema-catalog/deepseek-ai-dsh-tool-recruitment/recruitment-report:
+  en: 1b796ac10c86669b
+  zh: d9af3bcb24b49534
 /tool-schema-catalog/deepseek-ai-dsh-tool-script-cut:
   en: d98c5929f5a7cd29
   zh: d98c5929f5a7cd29

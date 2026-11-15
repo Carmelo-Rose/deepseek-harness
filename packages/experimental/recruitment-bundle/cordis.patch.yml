@@ -1,0 +1,7 @@
+- insert:
+    - id: recruitment
+      name: '@deepseek-ai/dsh-recruitment'
+    - id: tool-recruitment
+      name: '@deepseek-ai/dsh-tool-recruitment'
+    - id: ui-recruitment
+      name: '@deepseek-ai/dsh-ui-recruitment'
