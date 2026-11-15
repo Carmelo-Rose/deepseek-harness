@@ -91,9 +91,11 @@ export function galleryOf(block: ToolCallBlock): GenerateImageGallery | null {
 
 /**
  * Project a kernel/Image2 snapshot into the same gallery view the tool row uses.
+ * A failed slot counts even without a stored reason, so an all-failed run reads
+ * as failed rather than as an empty success.
  * @param snapshot - job checkpoint.
  * @param aspectRatio - request aspect ratio for the summary line.
- * @returns the gallery when the snapshot contains media; null for an empty run.
+ * @returns the gallery when the snapshot contains media or failures; null for an empty run.
  */
 export function galleryFromSnapshot(
   snapshot: Image2JobSnapshot,
@@ -103,9 +105,9 @@ export function galleryFromSnapshot(
   const failedSlots: GeneratedSlotFailure[] = []
   for (const slot of snapshot.slots) {
     if (slot.image !== undefined) images.push(slot.image)
-    else if (slot.status === 'failed' && slot.error !== undefined) {
+    else if (slot.status === 'failed') {
       const source = slot.errorSource === 'vendor' || slot.errorSource === 'local' ? slot.errorSource : undefined
-      failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error, source, slot.errorDetail))
+      failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error ?? '', source, slot.errorDetail))
     }
   }
   if (images.length === 0 && failedSlots.length === 0) return null

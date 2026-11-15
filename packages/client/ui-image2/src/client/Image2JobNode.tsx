@@ -9,7 +9,9 @@ import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
 import { ReferenceModelResults } from './ReferenceModelResults.tsx'
 import type { Image2SplitVerbs } from './Image2SplitFlow.tsx'
+import { image2ImageAlt } from './history-view.ts'
 import { galleryFromSnapshot } from './meta.ts'
+import { image2Template, image2TemplateIdForPrompt } from './templates.ts'
 import { Image2ReeditConfirm } from './Image2ReeditConfirm.tsx'
 import type { Image2ReeditResult } from './reedit.ts'
 import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
@@ -92,13 +94,23 @@ export function Image2JobNode({
   const summary = status === 'running'
     ? t('row.progress', { done: snapshot.succeeded, total: variants })
     : reading === 'stopped' ? t('row.stopped')
-      : reading === 'failed' ? t('row.failed')
+      : reading === 'failed' ? t('failure.card')
         : reading === 'partial' ? t('row.partial')
           : t('row.summary', {
             succeeded: snapshot.succeeded,
             variants,
             ratio: aspectRatio,
           })
+  const showBilling = status !== 'running' && !snapshot.stopped && snapshot.failed > 0
+  const billing = snapshot.succeeded === 0
+    ? t('failure.billing.none')
+    : t('failure.billing.partial', { ok: snapshot.succeeded, failed: snapshot.failed })
+  const matched = image2Template(image2TemplateIdForPrompt(prompt))
+  const imageAlt = (index: number): string => image2ImageAlt({
+    prompt,
+    ...matched === undefined ? {} : { templateName: t(matched.titleKey) },
+    index,
+  })
   // Whole-batch header actions stay on the current settled status. Per-slot
   // re-runs stay available after the first settle so siblings remain actionable
   // while one slot is regenerating in place (status flips back to running).
@@ -210,6 +222,7 @@ export function Image2JobNode({
           : undefined}
         t={t}
       />
+      {showBilling && <p className={jobCss.billing}>{billing}</p>}
       {snapshot.slots.length > 0 && (
         <Image2SlotGallery
           slots={snapshot.slots}
@@ -227,6 +240,7 @@ export function Image2JobNode({
           split={split}
           selectionScope={jobId}
           jobModel={jobModel}
+          imageAlt={imageAlt}
           onDowngrade={slotActionsReady
             ? (indices: readonly number[], selection: Image2ModelSelection) => {
               void Promise.all(indices.map(async index => retry(index, selection)))

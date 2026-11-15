@@ -7,6 +7,7 @@ import {
   IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { image2FailureReasonKey } from './failure-copy.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
@@ -87,13 +88,13 @@ function FailureExtras({ errorSource, errorDetail, t }: {
   )
 }
 
-/** Extension implied by one image's verified media type. */
-function extensionOf(mediaType: string): string {
+/** Filename extension for one stored image media type. */
+export function extensionOf(mediaType: string): string {
   return mediaType === 'image/jpeg' ? 'jpg' : mediaType.slice('image/'.length)
 }
 
 /** Trigger one browser download of an already-resolved image URL. */
-function downloadImage(src: string, filename: string): void {
+export function downloadImage(src: string, filename: string): void {
   const anchor = document.createElement('a')
   anchor.href = src
   anchor.download = filename
@@ -136,12 +137,14 @@ interface LightboxFrame {
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
-  selected = false, selectionActive = false, onSelectedChange, onOpen, modelBadge,
+  selected = false, selectionActive = false, onSelectedChange, onOpen, modelBadge, imageAlt,
 }: {
   image: GeneratedImage
   index: number
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
+  /** Alt text. Absent keeps the stored filename, or the generic image name. */
+  imageAlt?: string
   /** Attach this image to the composer as a reference; absent hides the iterate FAB. */
   onUseAsReference?: (image: GeneratedImage) => void
   /** Open the panel-split confirmation for this image; absent hides the action. */
@@ -178,6 +181,7 @@ function GalleryImage({
   }, [attempt, image, loadImage, reached])
 
   const name = image.name ?? t('gallery.image')
+  const alt = imageAlt ?? name
   const filename = filenameOf(image, index, t)
 
   // Saving a picture must hand over the stored image, not the version sized for
@@ -211,118 +215,122 @@ function GalleryImage({
       data-selecting={selectionActive || undefined}
       data-image2-tile="committed"
     >
-      {onSelectedChange !== undefined && src !== null && (
-        <label className={css.tileSelect} onClick={(event) => { event.stopPropagation() }}>
-          <input
-            type="checkbox"
-            checked={selected}
-            aria-label={t('gallery.selectNamed', { name })}
-            onChange={(event) => { onSelectedChange(event.target.checked) }}
-          />
-        </label>
-      )}
-      {longForm
-        ? (
-          <div className={css.tileScroll} tabIndex={0} role="region" aria-label={name}>
-            {src === null
-              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : (
-                <button
-                  type="button"
-                  className={css.tileLongOpen}
-                  data-image2-open="thumbnail"
-                  onClick={openLightbox}
-                  aria-label={t('gallery.openNamed', { name })}
-                >
+      <div className={css.tileMedia}>
+        {onSelectedChange !== undefined && src !== null && (
+          <label className={css.tileSelect} onClick={(event) => { event.stopPropagation() }}>
+            <input
+              type="checkbox"
+              checked={selected}
+              aria-label={t('gallery.selectNamed', { name })}
+              onChange={(event) => { onSelectedChange(event.target.checked) }}
+            />
+          </label>
+        )}
+        {longForm
+          ? (
+            <div className={css.tileScroll} tabIndex={0} role="region" aria-label={name}>
+              {src === null
+                ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+                : (
+                  <button
+                    type="button"
+                    className={css.tileLongOpen}
+                    data-image2-open="thumbnail"
+                    onClick={openLightbox}
+                    aria-label={t('gallery.openNamed', { name: alt })}
+                  >
+                    <img
+                      className={css.tileLongImage}
+                      src={src}
+                      alt={alt}
+                      decoding="async"
+                      onError={() => { setError(true) }}
+                    />
+                  </button>
+                )}
+            </div>
+          )
+          : (
+            <button
+              type="button"
+              className={css.tileButton}
+              data-image2-open="thumbnail"
+              disabled={src === null}
+              aria-label={t('gallery.openNamed', { name: alt })}
+              onClick={openLightbox}
+            >
+              {src === null
+                ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+                : (
                   <img
-                    className={css.tileLongImage}
+                    className={css.tileImage}
                     src={src}
-                    alt={name}
+                    alt={alt}
+                    draggable={false}
                     decoding="async"
                     onError={() => { setError(true) }}
                   />
+                )}
+            </button>
+          )}
+        {src !== null && (
+          <>
+            {/* Size (and, when known, model + quality) — hidden until hover/focus. */}
+            <span className={css.tileDimensions} data-image2-meta="dimensions">
+              {dimensions}
+              {modelBadge !== undefined && <span className={css.tileModelBadge}>{modelBadge}</span>}
+            </span>
+            {/* Reference and split stay icon actions. Download and another-one sit under the tile. */}
+            <div className={css.tileChrome} data-image2-tile-chrome>
+              {canIterate && (
+                <button
+                  type="button"
+                  className={css.tileAction}
+                  title={t('gallery.useAsReference')}
+                  aria-label={t('gallery.useAsReferenceNamed', { name })}
+                  onClick={() => { onUseAsReference(image) }}
+                >
+                  <IconPaperclipOutlineRegular size={14} />
                 </button>
               )}
-          </div>
-        )
-        : (
+              {onSplit !== undefined && (
+                <button
+                  type="button"
+                  className={css.tileAction}
+                  title={t('split.action')}
+                  aria-label={t('split.actionNamed', { name })}
+                  data-image2-split-open
+                  onClick={() => { onSplit(image) }}
+                >
+                  <IconPanelLeftOutlineRegular size={14} />
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      {src !== null && (
+        <div className={css.tileFooter}>
           <button
             type="button"
-            className={css.tileButton}
-            data-image2-open="thumbnail"
-            disabled={src === null}
-            aria-label={t('gallery.openNamed', { name })}
-            onClick={openLightbox}
+            className={css.tileFooterButton}
+            aria-label={t('gallery.downloadNamed', { name })}
+            onClick={download}
           >
-            {src === null
-              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : (
-                <img
-                  className={css.tileImage}
-                  src={src}
-                  alt={name}
-                  draggable={false}
-                  decoding="async"
-                  onError={() => { setError(true) }}
-                />
-              )}
+            {t('gallery.download')}
           </button>
-        )}
-      {src !== null && (
-        <>
-          {/* Size (and, when known, model + quality) — hidden until hover/focus. */}
-          <span className={css.tileDimensions} data-image2-meta="dimensions">
-            {dimensions}
-            {modelBadge !== undefined && <span className={css.tileModelBadge}>{modelBadge}</span>}
-          </span>
-          {/* Fine pointers reveal direct actions; coarse pointers keep them visible. */}
-          <div className={css.tileChrome} data-image2-tile-chrome>
-            {onRegenerate !== undefined && (
-              <button
-                type="button"
-                className={css.tileAction}
-                title={t('tile.regenerate')}
-                aria-label={t('tile.regenerateNamed', { index: index + 1 })}
-                data-image2-regenerate="slot"
-                onClick={onRegenerate}
-              >
-                <IconRefreshOutlineRegular />
-              </button>
-            )}
-            {canIterate && (
-              <button
-                type="button"
-                className={css.tileAction}
-                title={t('gallery.useAsReference')}
-                aria-label={t('gallery.useAsReferenceNamed', { name })}
-                onClick={() => { onUseAsReference(image) }}
-              >
-                <IconPaperclipOutlineRegular size={14} />
-              </button>
-            )}
-            {onSplit !== undefined && (
-              <button
-                type="button"
-                className={css.tileAction}
-                title={t('split.action')}
-                aria-label={t('split.actionNamed', { name })}
-                data-image2-split-open
-                onClick={() => { onSplit(image) }}
-              >
-                <IconPanelLeftOutlineRegular size={14} />
-              </button>
-            )}
+          {onRegenerate !== undefined && (
             <button
               type="button"
-              className={css.tileAction}
-              title={t('gallery.download')}
-              aria-label={t('gallery.downloadNamed', { name })}
-              onClick={download}
+              className={css.tileFooterButton}
+              aria-label={t('result.againNamed', { name })}
+              data-image2-regenerate="slot"
+              onClick={onRegenerate}
             >
-              <IconDownloadOutlineRegular size={14} />
+              {t('result.again')}
             </button>
-          </div>
-        </>
+          )}
+        </div>
       )}
     </div>
   )
@@ -447,6 +455,7 @@ function useGalleryLightbox(
   images: readonly { image: GeneratedImage; index: number }[],
   loadImage: GenerateImageFace['loadImage'],
   t: TranslateNS<'image2'>,
+  altOf: (image: GeneratedImage, index: number) => string,
 ) {
   const [cursor, setCursor] = useState<number | null>(null)
   const [frames, setFrames] = useState<ReadonlyMap<number, LightboxFrame>>(() => new Map())
@@ -495,8 +504,22 @@ function useGalleryLightbox(
 
   const current = cursor === null ? undefined : images[cursor]
   const src = current === undefined ? undefined : frames.get(current.index)?.url
-  const lightbox = <Image2Lightbox src={src} name={current?.image.name} t={t} cursor={cursor}
-    total={images.length} onCursor={setCursor} onClose={close} />
+  const alt = current === undefined ? undefined : altOf(current.image, current.index)
+  const download = (): void => {
+    if (current === undefined) return
+    const frame = frames.get(current.index)
+    const filename = filenameOf(current.image, current.index, t)
+    const save = (url: string): void => { downloadImage(url, filename) }
+    if (frame?.original === true) save(frame.url)
+    else {
+      void loadImage(current.image, 'original').then(save).catch(() => {
+        // A failed read leaves the preview open.
+      })
+    }
+  }
+  const lightbox = <Image2Lightbox src={src} name={current?.image.name} alt={alt} t={t} cursor={cursor}
+    total={images.length} onCursor={setCursor} onClose={close}
+    {...current === undefined ? {} : { onDownload: download }} />
 
   return { openAt, lightbox }
 }
@@ -505,11 +528,13 @@ function useGalleryLightbox(
  * Committed-image tiles plus the failed-slot list.
  * @param props - gallery view model, session-authorized loader, continue-create, and copy.
  */
-export function ImageGallery({ gallery, loadImage, onUseAsReference, t }: {
+export function ImageGallery({ gallery, loadImage, onUseAsReference, imageAlt, t }: {
   gallery: GenerateImageGallery
   loadImage: GenerateImageFace['loadImage']
   /** Attach one or more committed images as composer references; enables selection continue. */
   onUseAsReference: (images: readonly GeneratedImage[]) => void
+  /** Alt text for the image at this index. Absent keeps the stored filename. */
+  imageAlt?: (index: number) => string
   t: TranslateNS<'image2'>
 }) {
   const ownerId = useId()
@@ -520,7 +545,9 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, t }: {
     index,
   })), [gallery.images, ownerId])
   const navigable = useMemo(() => keyed.map(entry => ({ image: entry.image, index: entry.index })), [keyed])
-  const { openAt, lightbox } = useGalleryLightbox(navigable, loadImage, t)
+  const altOf = useCallback((image: GeneratedImage, index: number) =>
+    imageAlt?.(index) ?? image.name ?? t('gallery.image'), [imageAlt, t])
+  const { openAt, lightbox } = useGalleryLightbox(navigable, loadImage, t, altOf)
   const localSelected = useMemo((): GallerySelectionItem[] => keyed
     .filter(entry => localKeys.has(entry.key))
     .map(entry => ({
@@ -573,6 +600,7 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, t }: {
                 }}
                 onUseAsReference={(image) => { onUseAsReference([image]) }}
                 onOpen={openAt}
+                {...imageAlt === undefined ? {} : { imageAlt: imageAlt(entry.index) }}
                 t={t}
               />
             ))}
@@ -623,6 +651,13 @@ function PendingTile({ label }: { label: string }) {
   )
 }
 
+/** The sentence a failed slot shows. Unknown text, including English, uses the generic reason. */
+function failureReason(error: string | undefined, t: TranslateNS<'image2'>): string {
+  const key = image2FailureReasonKey(error)
+  if (key === 'stored') return error ?? t('failure.reason.other')
+  return t(key)
+}
+
 /**
  * One slot that ended without an image, named in place of the picture. A
  * settled job also offers the re-run here, which fills this same tile rather
@@ -638,22 +673,24 @@ function FailedTile({ slot, onRetry, t }: {
     <div className={css.tileFailed}>
       <span className={css.tileFailedSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
       <div className={css.tileFailedReason}>
-        <span className={css.tileFailedError}>{slot.error ?? t('row.failed')}</span>
-        <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
+        <span className={css.tileFailedError}>{failureReason(slot.error, t)}</span>
+        {image2FailureReasonKey(slot.error) === 'stored' && (
+          <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
+        )}
       </div>
       {onRetry !== undefined && (
         <button
           type="button"
           className={css.tileRetry}
           disabled={requested}
-          aria-label={t('tile.retryNamed', { index: slot.index + 1 })}
+          aria-label={t('failure.retry')}
           onClick={() => {
             setRequested(true)
             onRetry(slot.index)
           }}
         >
           <IconRefreshOutlineRegular />
-          {t('tile.retry')}
+          {t('failure.retry')}
         </button>
       )}
     </div>
@@ -727,7 +764,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  */
 export function Image2SlotGallery({
   slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
-  jobModel, onDowngrade, t,
+  jobModel, onDowngrade, imageAlt, t,
 }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
@@ -758,6 +795,8 @@ export function Image2SlotGallery({
    * retry); absent while the job is still working, same as `onRetry`.
    */
   onDowngrade?: ((indices: readonly number[], selection: Image2ModelSelection) => void) | undefined
+  /** Alt text for the image at this slot index. Absent keeps the stored filename. */
+  imageAlt?: (index: number) => string
   t: TranslateNS<'image2'>
 }) {
   const { width, height } = tileSize(aspectRatio)
@@ -773,7 +812,9 @@ export function Image2SlotGallery({
       index: slot.index,
       image: slot.image,
     }]), [selectionScope, slots])
-  const { openAt, lightbox } = useGalleryLightbox(committed, loadImage, t)
+  const altOf = useCallback((image: GeneratedImage, index: number) =>
+    imageAlt?.(index) ?? image.name ?? t('gallery.image'), [imageAlt, t])
+  const { openAt, lightbox } = useGalleryLightbox(committed, loadImage, t, altOf)
   const { begin: beginSplit, dialog: splitDialog } = useImage2SplitFlow(split, loadImage, t)
   const localSelected = useMemo((): GallerySelectionItem[] => committed
     .filter(entry => localKeys.has(entry.key))
@@ -847,6 +888,7 @@ export function Image2SlotGallery({
               }}
               onOpen={openAt}
               modelBadge={modelBadgeFor(slot)}
+              {...imageAlt === undefined ? {} : { imageAlt: imageAlt(slot.index) }}
               t={t}
             />
           )

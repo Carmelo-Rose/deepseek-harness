@@ -497,13 +497,31 @@ export function apply(ctx: Context): void {
     if (!result.ok) {
       // Prefer the Host message when present: AttachmentError text (e.g. type
       // mismatch) is folded into gateway/internal with an empty details bag.
+      // Setup failures are a card, not this toast; a leaked English line or a
+      // bare internal code still becomes the generic sentence.
       const detail = typeof result.error.message === 'string' ? result.error.message.trim() : ''
-      return { ok: false, message: detail === '' ? result.error.code : detail }
+      return { ok: false, message: submitFailureText(detail, result.error.code) }
     }
     // The carrier succeeded but the Host may still refuse the run; treating that
     // as success would clear the draft and release its images with no job.
     if (!result.value.ok) return { ok: false, message: t('submit.error.sessionNotFound') }
     return { ok: true }
+  }
+
+  /**
+   * Toast text for a generate the Host rejected. Attachment messages pass
+   * through. An empty `gateway/internal` and an `image-generation` / `image2`
+   * line do not: those are internal and the failure card owns the reason.
+   * @param detail - the Host message, already trimmed.
+   * @param code - the carrier code, used only when the message is empty.
+   * @returns the sentence shown above the composer.
+   */
+  const submitFailureText = (detail: string, code: string): string => {
+    if (detail.startsWith('image-generation:') || detail.startsWith('image2:')) {
+      return t('failure.reason.other')
+    }
+    if (detail !== '') return detail
+    return code === 'gateway/internal' ? t('failure.reason.other') : code
   }
 
   /**

@@ -204,8 +204,8 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
       JSON.stringify({ prompt: '挑图续作' }),
       okMeta([image('sha256:a'), image('sha256:b')]),
     ), useAsReference)} />)
-    await screen.findByAltText('sha256:a.png')
-    await screen.findByAltText('sha256:b.png')
+    await screen.findByAltText('挑图续作 1')
+    await screen.findByAltText('挑图续作 2')
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：sha256:a.png' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '选择：sha256:b.png' }))
     await waitFor(() => {
@@ -225,7 +225,7 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
       JSON.stringify({ prompt: '单图续作' }),
       okMeta([image('sha256:solo')]),
     ), useAsReference)} />)
-    await screen.findByAltText('sha256:solo.png')
+    await screen.findByAltText('单图续作 1')
     expect(screen.getByRole('button', { name: '作为参考图继续生成：sha256:solo.png' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '作为参考图继续生成：sha256:solo.png' }))
     expect(useAsReference).toHaveBeenCalledWith([
@@ -255,8 +255,8 @@ describe('generate_image tool-card pick → continue (G1/G2/G3/G4)', () => {
         <Image2JobNode {...jobProps('sha256:job', jobContinue)} />
       </>,
     )
-    await screen.findByAltText('sha256:tool.png')
-    await screen.findByAltText('sha256:job.png')
+    await screen.findByAltText('工具卡 1')
+    await screen.findByAltText('job 卡 1')
     // Rapid cross-gallery clicks: local keys must survive until each gallery's
     // setGallerySelection effect publishes them (retain must not treat
     // unpublished locals as cleared).

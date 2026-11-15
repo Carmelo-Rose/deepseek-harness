@@ -27,6 +27,69 @@ export function image2HistoryImages(item: Image2HistoryItem): readonly ImageAtta
   return item.snapshot.slots.flatMap(slot => slot.image === undefined ? [] : [slot.image])
 }
 
+/** How many characters of an unnamed prompt are used as an image's alt text. */
+export const IMAGE2_ALT_PROMPT_LENGTH = 20
+
+/** Default history line, and whether the full prompt starts collapsed. */
+export interface Image2HistoryPromptView {
+  /** Template name plus the reader's own sentence, or the prompt itself. */
+  readonly lead: string
+  /** The prompt as it was stored. */
+  readonly full: string
+  /** True when `full` is longer than the default line and starts hidden. */
+  readonly folded: boolean
+}
+
+/**
+ * The history line for one run. A named template shows its name and, when it
+ * can be separated, the sentence the reader added. The stored prompt stays
+ * behind "查看完整提示词" unless that line already is the whole prompt.
+ * @param item - the history row.
+ * @param templatePrompt - the built-in template body, when this row used one.
+ * @returns the default line and whether the full prompt is collapsed.
+ */
+export function image2HistoryPromptView(
+  item: Pick<Image2HistoryItem, 'prompt' | 'inspiration'>,
+  templatePrompt?: string,
+): Image2HistoryPromptView {
+  const name = item.inspiration?.name?.trim()
+  const full = item.prompt
+  if (name === undefined || name === '') return { lead: full, full, folded: false }
+  const extra = supplementOf(full, name, templatePrompt)
+  const lead = extra === '' ? name : `${name} ${extra}`
+  return { lead, full, folded: full.trim() !== lead.trim() }
+}
+
+/**
+ * Alt text for one generated image: template name, or the first 20 characters
+ * of the prompt, then the 1-based index. A hash filename is not used.
+ * @param input - the prompt, an optional template name, and the 0-based index.
+ * @returns the alt text. An empty prompt still carries the index.
+ */
+export function image2ImageAlt(input: { prompt: string; templateName?: string; index: number }): string {
+  const name = input.templateName?.trim()
+  const base = name !== undefined && name !== ''
+    ? name
+    : input.prompt.trim().slice(0, IMAGE2_ALT_PROMPT_LENGTH)
+  const index = String(input.index + 1)
+  return base === '' ? index : `${base} ${index}`
+}
+
+/** The reader's own sentence, after the template body is removed. */
+function supplementOf(prompt: string, name: string, templatePrompt: string | undefined): string {
+  const text = prompt.trim()
+  if (templatePrompt === undefined) {
+    if (text === name || text.length > 40) return ''
+    return text
+  }
+  const body = templatePrompt.trim()
+  if (text === body) return ''
+  if (body.length > 0 && text.startsWith(body)) return text.slice(body.length).trim()
+  if (body.length > 0 && text.endsWith(body)) return text.slice(0, text.length - body.length).trim()
+  if (text.length <= 40 && text !== name) return text
+  return ''
+}
+
 /**
  * Rows matching the reader's filters. The query is matched against the prompt
  * the reader wrote — never the compiled one, which carries reference numbering

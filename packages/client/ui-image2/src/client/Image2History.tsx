@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular,
   IconImageOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
   IconTrashOutlineRegular, IconWarningOutlineRegular,
   Input, Modal, useNearViewport, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { downloadImage, extensionOf } from './ImageGallery.tsx'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   filterImage2History, groupImage2History, IMAGE2_HISTORY_PAGE, image2HistoryImages,
+  image2HistoryPromptView, image2ImageAlt,
 } from './history-view.ts'
+import { image2Template } from './templates.ts'
 import { image2ModelLabel } from './models.ts'
 import { Image2DeleteConfirmation } from './Image2DeleteConfirmation.tsx'
 import { SaveTemplateDialog, type Image2SaveTemplateDraft } from './SaveTemplateDialog.tsx'
@@ -41,19 +44,13 @@ function clockTime(at: number): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-/** Trigger one browser download of an already-resolved image URL. */
-function downloadUrl(src: string, filename: string): void {
-  const anchor = document.createElement('a')
-  anchor.href = src
-  anchor.download = filename
-  anchor.rel = 'noopener'
-  anchor.click()
-}
-
 /** One stored image of a history row: the picture, and its download action. */
-function HistoryThumb({ image, label, loadImage, onOpen, t }: {
+function HistoryThumb({ image, label, named, loadImage, onOpen, t }: {
   image: ImageAttachmentRef
+  /** Alt text and the open control's name. */
   label: string
+  /** Download control name. Absent uses `label`. */
+  named?: string
   loadImage: Image2HistoryVerbs['loadImage']
   onOpen: () => void
   t: TranslateNS<'image2'>
@@ -85,45 +82,44 @@ function HistoryThumb({ image, label, loadImage, onOpen, t }: {
 
   const download = (): void => {
     void loadImage(image, 'original').then((url) => {
-      downloadUrl(url, image.name ?? `${t('gallery.image')}.png`)
+      downloadImage(url, image.name ?? `${t('gallery.image')}.${extensionOf(image.mediaType)}`)
     }, () => {
       // Same as above: a failed read leaves the thumbnail as it is.
     })
   }
 
   return (
-    <div ref={attach} className={css.thumb} data-image2-history-thumb>
-      <button
-        type="button"
-        className={css.thumbOpen}
-        disabled={src === null && !failed}
-        aria-label={t('gallery.openNamed', { name: label })}
-        onClick={src !== null ? onOpen : load}
-      >
-        {src !== null && (
-          <img className={css.thumbImage} src={src} alt={label} decoding="async" draggable={false} />
-        )}
-        {src === null && !failed && (
-          <span className={css.thumbSkeleton} aria-hidden />
-        )}
-        {failed && (
-          <span className={css.thumbFailed} title={t('gallery.loadFailed')}>
-            <IconWarningOutlineRegular size={18} />
-          </span>
-        )}
-      </button>
+    <div ref={attach} className={css.thumbFrame}>
+      <div className={css.thumb} data-image2-history-thumb>
+        <button
+          type="button"
+          className={css.thumbOpen}
+          disabled={src === null && !failed}
+          aria-label={t('gallery.openNamed', { name: label })}
+          onClick={src !== null ? onOpen : load}
+        >
+          {src !== null && (
+            <img className={css.thumbImage} src={src} alt={label} decoding="async" draggable={false} />
+          )}
+          {src === null && !failed && (
+            <span className={css.thumbSkeleton} aria-hidden />
+          )}
+          {failed && (
+            <span className={css.thumbFailed} title={t('gallery.loadFailed')}>
+              <IconWarningOutlineRegular size={18} />
+            </span>
+          )}
+        </button>
+      </div>
       {src !== null && (
-        <span className={css.thumbChrome}>
-          <button
-            type="button"
-            className={css.thumbAction}
-            title={t('gallery.download')}
-            aria-label={t('gallery.downloadNamed', { name: label })}
-            onClick={download}
-          >
-            <IconDownloadOutlineRegular size={12} />
-          </button>
-        </span>
+        <button
+          type="button"
+          className={css.thumbDownload}
+          aria-label={t('gallery.downloadNamed', { name: named ?? label })}
+          onClick={download}
+        >
+          {t('gallery.download')}
+        </button>
       )}
     </div>
   )
@@ -135,17 +131,23 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
   verbs: Image2HistoryVerbs
   onRestore: (item: Image2HistoryItem) => void
   onSaveTemplate: (item: Image2HistoryItem) => void
-  onOpenImage: (images: readonly ImageAttachmentRef[], index: number) => void
+  onOpenImage: (images: readonly ImageAttachmentRef[], index: number, alts: readonly string[]) => void
   onChanged: () => void
   t: TranslateNS<'image2'>
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState(false)
   const images = image2HistoryImages(item)
-  // `split` always yields a first element, so the fallback is unreachable; it
-  // exists because the index read is typed as possibly absent.
-  /* v8 ignore next */
-  const title = item.prompt.split('\n')[0] ?? item.prompt
+  const [promptOpen, setPromptOpen] = useState(false)
+  const template = item.inspiration?.origin === 'builtin' ? image2Template(item.inspiration.id) : undefined
+  const promptView = image2HistoryPromptView(item, template?.prompt)
+  const templateName = template === undefined ? item.inspiration?.name : t(template.titleKey)
+  const alts = images.map((_image, index) => image2ImageAlt({
+    prompt: item.prompt,
+    ...templateName === undefined ? {} : { templateName },
+    index,
+  }))
+  const downloadName = item.prompt.split('\n')[0] ?? item.prompt
 
   const copyPrompt = useCallback(() => {
     void writeClipboard(item.prompt).then((ok) => {
@@ -214,9 +216,10 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
             <HistoryThumb
               key={image.attachmentId + String(index)}
               image={image}
-              label={title}
+              label={alts[index] ?? downloadName}
+              named={downloadName}
               loadImage={verbs.loadImage}
-              onOpen={() => { onOpenImage(images, index) }}
+              onOpen={() => { onOpenImage(images, index, alts) }}
               t={t}
             />
           ))}
@@ -232,7 +235,26 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
       )}
 
       <div className={css.promptContainer}>
-        <p className={css.prompt} title={item.prompt}>{item.prompt}</p>
+        <div className={css.promptBody}>
+          <p
+            className={css.prompt}
+            title={promptView.full}
+            data-lead={promptView.folded && !promptOpen || undefined}
+            data-full={promptView.folded && promptOpen || undefined}
+          >
+            {promptView.folded && !promptOpen ? promptView.lead : promptView.full}
+          </p>
+          {promptView.folded && (
+            <button
+              type="button"
+              className={css.promptToggle}
+              aria-expanded={promptOpen}
+              onClick={() => { setPromptOpen(open => !open) }}
+            >
+              {t(promptOpen ? 'history.prompt.hide' : 'history.prompt.show')}
+            </button>
+          )}
+        </div>
         <button
           type="button"
           className={css.copyPrompt}
@@ -294,6 +316,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
   const [viewing, setViewing] = useState<{
     images: readonly ImageAttachmentRef[]
     index: number
+    alts: readonly string[]
   } | null>(null)
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
   const [saving, setSaving] = useState<Image2HistoryItem | null>(null)
@@ -425,8 +448,8 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
                   verbs={verbs}
                   onRestore={onRestore}
                   onSaveTemplate={(row) => { setSaving(row) }}
-                  onOpenImage={(images, index) => {
-                    setViewing({ images, index })
+                  onOpenImage={(images, index, alts) => {
+                    setViewing({ images, index, alts })
                   }}
                   onChanged={refresh}
                   t={t}
@@ -447,9 +470,19 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
         )}
       </Modal>
       {viewing !== null && (
-        <Image2Lightbox src={lightboxSrc} name={undefined} t={t} cursor={viewing.index}
+        <Image2Lightbox src={lightboxSrc} name={viewing.images[viewing.index]?.name} alt={viewing.alts[viewing.index]}
+          t={t} cursor={viewing.index}
           total={viewing.images.length}
-          onCursor={(next) => { setViewing({ images: viewing.images, index: next }) }}
+          onCursor={(next) => { setViewing({ images: viewing.images, index: next, alts: viewing.alts }) }}
+          onDownload={() => {
+            const target = viewing.images[viewing.index]
+            if (target === undefined) return
+            const filename = target.name
+              ?? `${viewing.alts[viewing.index] ?? t('gallery.image')}.${extensionOf(target.mediaType)}`
+            void verbs.loadImage(target, 'original').then((url) => { downloadImage(url, filename) }, () => {
+              // A failed read leaves the preview open.
+            })
+          }}
           onClose={() => { setViewing(null) }} />
       )}
       <SaveTemplateDialog

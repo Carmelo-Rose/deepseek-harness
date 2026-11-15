@@ -130,6 +130,12 @@
   width: 100%;
 }
 
+/* The image box alone anchors the overlays: the footer below it must stay
+   outside the hover chrome's reach, or the chrome covers its buttons. */
+.tileMedia {
+  position: relative;
+}
+
 /* Pending and committed previews share the requested aspect ratio. */
 .tileButton {
   display: grid;
@@ -221,6 +227,33 @@
 .tile:focus-within .tileChrome {
   opacity: 1;
   pointer-events: auto;
+}
+
+.tileFooter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tileFooterButton {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tileFooterButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 @media (hover: hover) {

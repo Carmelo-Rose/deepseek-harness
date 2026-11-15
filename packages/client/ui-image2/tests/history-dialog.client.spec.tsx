@@ -72,7 +72,24 @@ describe('Image2HistoryDialog', () => {
     expect(screen.getByText('今天')).toBeTruthy()
     expect(screen.getByText(/GPT Image 2\.5 · 标准 · 1:1 · 1 张/)).toBeTruthy()
     expect(screen.getByText('共 1 条')).toBeTruthy()
-    await waitFor(() => { expect(screen.getByAltText('一只猫')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByAltText('一只猫 1')).toBeTruthy() })
+  })
+
+  it('leads with a saved template name and unfolds the prompt on request', async () => {
+    const prompt = '补'.repeat(41)
+    show(verbsOf({
+      listHistory: async () => [row({
+        jobId: 'j-fold' as Image2JobId,
+        prompt,
+        generationPrompt: prompt,
+        inspiration: { id: 'saved-1', origin: 'saved', name: '围巾折法' },
+      })],
+    }))
+    await waitFor(() => { expect(screen.getByText('围巾折法')).toBeTruthy() })
+    expect(screen.queryByText(prompt)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '查看完整提示词' }))
+    expect(screen.getByText(prompt)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '收起完整提示词' })).toBeTruthy()
   })
 
   it('dates a day older than yesterday, and closes on its own control', async () => {
@@ -218,7 +235,7 @@ describe('Image2HistoryDialog', () => {
       },
     }
     show(verbsOf({ listHistory: async () => [pair] }))
-    const thumbs = await screen.findAllByRole('button', { name: '查看原图：一只猫' })
+    const thumbs = await screen.findAllByRole('button', { name: '查看原图：一只猫 1' })
     fireEvent.click(thumbs[0] as HTMLElement)
     await screen.findByRole('dialog', { name: '原图预览' })
     expect(screen.queryByRole('button', { name: '上一张' })).toBeNull()
@@ -236,7 +253,7 @@ describe('Image2HistoryDialog', () => {
       return 'blob:history'
     })
     show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })], loadImage }))
-    fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫' }))
+    fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫 1' }))
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: '原图预览' })).toBeNull() })
     expect(screen.getByText('一只猫')).toBeTruthy()
   })
@@ -255,6 +272,36 @@ describe('Image2HistoryDialog', () => {
     }
   })
 
+  it('downloads from the lightbox under the alt when the picture has no stored name', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const named = row({ jobId: 'j1' as Image2JobId })
+      const item: Image2HistoryItem = {
+        ...named,
+        snapshot: {
+          ...named.snapshot,
+          slots: [{
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/jpeg', bytes: 3, width: 64, height: 64,
+            },
+          }],
+        },
+      }
+      show(verbsOf({ listHistory: async () => [item], loadImage: vi.fn(async () => 'blob:full') }))
+      fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫 1' }))
+      const lightbox = await screen.findByRole('dialog', { name: '原图预览' })
+      fireEvent.click(within(lightbox).getByRole('button', { name: '下载' }))
+      await waitFor(() => { expect(click).toHaveBeenCalled() })
+      const anchor = click.mock.instances[0] as HTMLAnchorElement
+      expect(anchor.getAttribute('download')).toBe('一只猫 1.jpg')
+      expect(anchor.getAttribute('href')).toBe('blob:full')
+    } finally {
+      click.mockRestore()
+    }
+  })
+
   it('leaves the history open when Escape closes the picture on top of it', async () => {
     const onClose = vi.fn()
     render(
@@ -266,7 +313,7 @@ describe('Image2HistoryDialog', () => {
         t={t}
       />,
     )
-    fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫' }))
+    fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫 1' }))
     await screen.findByRole('dialog', { name: '原图预览' })
     // Both dialogs listen for Escape; only the picture may act on it.
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -287,7 +334,7 @@ describe('Image2HistoryDialog', () => {
         t={t}
       />,
     )
-    fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫' }))
+    fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫 1' }))
     await waitFor(() => { expect(settle).toBeDefined() })
     unmount()
     settle?.('blob:too-late')
@@ -296,10 +343,10 @@ describe('Image2HistoryDialog', () => {
 
   it('opens one picture full size and keeps the history open behind it', async () => {
     show(verbsOf({ listHistory: async () => [row({ jobId: 'j1' as Image2JobId })] }))
-    const thumb = await screen.findByRole('button', { name: '查看原图：一只猫' })
+    const thumb = await screen.findByRole('button', { name: '查看原图：一只猫 1' })
     fireEvent.click(thumb)
     const lightbox = await screen.findByRole('dialog', { name: '原图预览' })
-    expect(within(lightbox).getByAltText('生成图片')).toBeTruthy()
+    expect(within(lightbox).getByAltText('一只猫 1')).toBeTruthy()
     expect(screen.getByText('一只猫')).toBeTruthy()
   })
 
@@ -312,7 +359,7 @@ describe('Image2HistoryDialog', () => {
     await waitFor(() => {
       expect(loadImage).toHaveBeenCalledWith(image('a'), 'display')
     })
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：一只猫' }))
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：一只猫 1' }))
     await waitFor(() => {
       expect(loadImage).toHaveBeenCalledWith(image('a'), 'original')
     })
@@ -340,6 +387,6 @@ describe('Image2HistoryDialog', () => {
     expect(retryButton).toBeTruthy()
     shouldFail = false
     fireEvent.click(retryButton)
-    await waitFor(() => { expect(screen.getByAltText('一只猫')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByAltText('一只猫 1')).toBeTruthy() })
   })
 })

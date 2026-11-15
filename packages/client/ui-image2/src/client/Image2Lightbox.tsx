@@ -11,6 +11,10 @@ type Image2LightboxProps = {
   readonly src: string | null | undefined
   /** Stored filename, when the row carries one. */
   readonly name: string | undefined
+  /** Alt text. Absent uses `name`, then the generic image name. */
+  readonly alt?: string | undefined
+  /** Save the original. Absent hides the download control. */
+  readonly onDownload?: () => void
   readonly t: TranslateNS<'image2'>
   /** Position of the visible image within `total`, or null when nothing is open. */
   readonly cursor: number | null
@@ -24,14 +28,18 @@ type Image2LightboxProps = {
  * @param props - Loaded frame, its position, and the caller's navigation and close handlers.
  * @returns the lightbox element, or null while no image is on screen.
  */
-export function Image2Lightbox({ src, name, t, cursor, total, onCursor, onClose }: Image2LightboxProps) {
+export function Image2Lightbox({
+  src, name, alt, onDownload, t, cursor, total, onCursor, onClose,
+}: Image2LightboxProps) {
   if (src === null || src === undefined || cursor === null) return null
-  return <ImageLightbox src={src} alt={name ?? t('gallery.image')} labels={{
+  return <ImageLightbox src={src} alt={alt ?? name ?? t('gallery.image')} labels={{
     dialog: t('lightbox.dialog'),
     close: t('lightbox.close'),
     prev: t('lightbox.prev'),
     next: t('lightbox.next'),
+    ...onDownload === undefined ? {} : { download: t('gallery.download') },
   }} onClose={onClose}
+  {...onDownload === undefined ? {} : { onDownload }}
   {...cursor > 0 ? { onPrev: () => { onCursor(cursor - 1) } } : {}}
   {...cursor < total - 1 ? { onNext: () => { onCursor(cursor + 1) } } : {}} />
 }
