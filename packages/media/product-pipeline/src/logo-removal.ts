@@ -19,6 +19,7 @@ import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { SessionId, type SessionId as SessionIdBrand } from '@deepseek-ai/dsh-session/types'
 import type { ComfyClient } from './comfyui.ts'
 import { runLogoInpaint } from './comfyui.ts'
+import { streamProductDeliverablesZip, type ProductDeliverableFile } from './download.ts'
 import { logoRemovalPageHtml } from './logo-page.ts'
 import { readLogoRemovalPublication } from './logo-removal-publication.ts'
 import type { LogoRemovalPublication } from './types.ts'
@@ -196,7 +197,7 @@ export class LogoRemovalService {
   /**
    * Answer the page and its JSON operations.
    * @param request - GET/HEAD/POST on {@link LOGO_REMOVAL_PATH}.
-   * @returns the HTML page, a committed JSON snapshot, or an image file.
+   * @returns the HTML page, a committed JSON snapshot, an image file, or a ZIP of this batch's finished images.
    */
   fetch(request: Request): Promise<Response> {
     const batchId = request.method === 'POST' ? new URL(request.url).searchParams.get('batch') : null
@@ -243,6 +244,7 @@ export class LogoRemovalService {
       if (request.method === 'GET' && op === 'file') {
         return await this.file(requireId(url, 'batch'), requireId(url, 'item'), url.searchParams.get('kind') ?? '')
       }
+      if (request.method === 'GET' && op === 'archive') return await this.archive(requireId(url, 'batch'), request.signal)
       if (request.method === 'POST' && op === 'image2') return jsonOk(await this.handToImage2(requireId(url, 'batch'), request))
       return jsonError(new LogoRemovalError('product-pipeline: unknown logo removal operation', 400, 'invalid-request'))
     } catch (error: unknown) {
@@ -406,8 +408,12 @@ export class LogoRemovalService {
     const batch = this.committed(this.batch(batchId).id)
     const item = this.item(batch, itemId)
     if (item.ignored || item.format === null) throw new LogoRemovalError('product-pipeline: this file is not an image', 404, 'not-found')
-    if (kind === 'preview') {
-      const source = await readFile(this.originalPath(batch.id, item.id))
+    if (kind === 'preview' || kind === 'result-preview') {
+      if (kind === 'result-preview' && item.status !== 'done' && item.status !== 'skipped') {
+        throw new LogoRemovalError('product-pipeline: this image has no result yet', 404, 'not-found')
+      }
+      const sourcePath = kind === 'preview' ? this.originalPath(batch.id, item.id) : this.resultPath(batch.id, item.id)
+      const source = await readFile(sourcePath)
       const preview = await sharp(source, { autoOrient: false }).resize({ width: 360, height: 360, fit: 'inside' }).jpeg({ quality: 80 }).toBuffer()
       return new Response(new Uint8Array(preview), { status: 200, headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } })
     }
@@ -479,7 +485,10 @@ export class LogoRemovalService {
         item.status = 'queued'
       } else {
         item.status = 'failed'
-        item.error = safeReason(error)
+        if (error instanceof Error && error.message.includes(' is missing at ')) {
+          console.error('product-pipeline: logo workflow path was omitted from the stored reason', error)
+        }
+        item.error = logoStoredReason(error)
         item.durationMs = Date.now() - started
       }
     }
@@ -543,11 +552,34 @@ export class LogoRemovalService {
   }
 
   private originalPath(batchId: string, itemId: string): string {
-    return path.join(this.directory(batchId), 'original', itemId)
+    return containedBatchPath(this.options.storeDir, batchId, 'original', itemId)
   }
 
   private resultPath(batchId: string, itemId: string): string {
-    return path.join(this.directory(batchId), 'result', itemId)
+    return containedBatchPath(this.options.storeDir, batchId, 'result', itemId)
+  }
+
+  private async archive(batchId: string, signal: AbortSignal): Promise<Response> {
+    const batch = this.committed(this.batch(batchId).id)
+    const files: ProductDeliverableFile[] = []
+    const used = new Set<string>()
+    for (const item of batch.items) {
+      if (item.ignored || (item.status !== 'done' && item.status !== 'skipped')) continue
+      let entry = fileName(item.name)
+      if (used.has(entry)) entry = `${item.id.slice(0, 8)}-${entry}`
+      used.add(entry)
+      files.push({ entry, absolute: this.resultPath(batch.id, item.id) })
+    }
+    if (files.length === 0) throw new LogoRemovalError('product-pipeline: this batch has no finished image', 404, 'not-found')
+    const stream = streamProductDeliverablesZip(files, AbortSignal.any([signal, this.stopping.signal]))
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        'content-type': 'application/zip',
+        'content-disposition': 'attachment; filename="logo-removal.zip"',
+        'cache-control': 'no-store',
+      },
+    })
   }
 
   private async resultFile(batchId: string, itemId: string): Promise<string> {
@@ -663,13 +695,45 @@ function requireId(url: URL, key: string): string {
   return value
 }
 
-function safeReason(error: unknown): string {
+/**
+ * English reason stored on the item. A workflow path after `is missing at` is dropped.
+ * The full error, including that path, stays in the process log at the call site.
+ * @param error - failure from one image.
+ * @returns the sentence written to `batch.json` and the status JSON. It is not shown in the UI.
+ */
+export function logoStoredReason(error: unknown): string {
   if (error instanceof LogoRemovalError) return error.message
   const message = error instanceof Error ? error.message : 'logo removal failed'
   if (message.includes('comfyUrl') || message.includes('not configured')) return 'ComfyUI is not configured for logo removal'
-  const line = message.split('\n')[0] as string
-  if (line.startsWith('product-pipeline:')) return line
-  return 'logo removal failed'
+  const line = message.split('\n')[0] ?? 'logo removal failed'
+  if (!line.startsWith('product-pipeline:')) return 'logo removal failed'
+  const at = line.indexOf(' is missing at ')
+  if (at >= 0) return `${line.slice(0, at)} is missing`
+  return line
+}
+
+/**
+ * Absolute path of one stored original or result. The id must be a UUID, and the
+ * resolved path must stay inside that batch directory.
+ * @param storeDir - logo store root.
+ * @param batchId - batch UUID.
+ * @param kind - `original` or `result`.
+ * @param itemId - item UUID.
+ * @returns the absolute file path.
+ */
+export function containedBatchPath(
+  storeDir: string, batchId: string, kind: 'original' | 'result', itemId: string,
+): string {
+  if (!ID_PATTERN.test(batchId) || !ID_PATTERN.test(itemId)) {
+    throw new LogoRemovalError('product-pipeline: invalid logo removal file', 400, 'invalid-request')
+  }
+  const batchRoot = path.resolve(storeDir, batchId)
+  const absolute = path.resolve(batchRoot, kind, itemId)
+  const relative = path.relative(batchRoot, absolute)
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    throw new LogoRemovalError('product-pipeline: invalid logo removal file', 400, 'invalid-request')
+  }
+  return absolute
 }
 
 async function readLimited(request: Request, maxBytes: number): Promise<Uint8Array> {
