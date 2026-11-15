@@ -20,7 +20,7 @@ import { readInventoryCommand } from '../src/command.ts'
 import { INVENTORY_TOOL_ID } from '../src/client/constants.ts'
 import { inventorySessionTitle } from '../src/client/session-title.ts'
 import { INVENTORY_CONFIG_GLOBAL } from '../src/config.ts'
-import { zh } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import * as worker from '../src/client/run.ts'
 
 const sid = SessionId('inventory-session')
@@ -53,7 +53,7 @@ const standard = {
   useContextMenu: contextMenuHook(),
 }
 
-function mount(rename?: (title: string) => Promise<unknown>) {
+function mount(rename?: (title: string) => Promise<unknown>, copy: Record<string, string> = zh) {
   const disposers: Array<() => void> = []
   const focus = new ComposerToolFocusRegistry()
   let source: InputTriggerSource | undefined
@@ -69,7 +69,7 @@ function mount(rename?: (title: string) => Promise<unknown>) {
   const drafts = new Map<string, File>()
   const released: string[] = []
   apply({
-    locale: { register: () => () => {}, bind: () => makeTranslate(zh) },
+    locale: { register: () => () => {}, bind: () => makeTranslate(copy) },
     effect: (setup: () => () => void) => { disposers.push(setup()) },
     inputTriggers: { registerSource: (value: InputTriggerSource) => { source = value; return () => {} } },
     sessions: { binding: () => ({ ctx: {}, ...(rename === undefined ? {} : { session: { rename } }) }) },
@@ -539,10 +539,50 @@ it('does not rename a send that still has extra text', async () => {
 })
 
 it('builds session titles from one name, several names, and a blank stem', () => {
-  expect(inventorySessionTitle(['库存.xlsx'])).toBe('库存核对 · 库存')
-  expect(inventorySessionTitle(['甲.xlsx', '乙.xlsx'])).toBe('库存核对 · 甲 等 2 份')
-  expect(inventorySessionTitle(['甲\r\n.xlsx'])).toBe('库存核对 · 甲')
-  expect(inventorySessionTitle(['.XLSX'])).toBe('库存核对 · 工作簿')
+  const t = makeTranslate(zh)
+  expect(inventorySessionTitle(['库存.xlsx'], t)).toBe('库存核对 · 库存')
+  expect(inventorySessionTitle(['甲.xlsx', '乙.xlsx'], t)).toBe('库存核对 · 甲 等 2 份')
+  expect(inventorySessionTitle(['甲\r\n.xlsx'], t)).toBe('库存核对 · 甲')
+  expect(inventorySessionTitle(['.XLSX'], t)).toBe('库存核对 · 工作簿')
+})
+
+it('uses the English page for the session title and the row limit', async () => {
+  const holder = globalThis as Record<string, unknown>
+  const previousLang = document.documentElement.lang
+  holder[INVENTORY_CONFIG_GLOBAL] = { maxFileBytes: 8 * 1024 * 1024, maxWorkbooks: 3, maxRowsPerSheet: 25_000 }
+  document.documentElement.lang = 'en'
+  const rename = vi.fn(async () => ({ ok: true }))
+  vi.spyOn(worker, 'runInventory').mockResolvedValue(result)
+  const t = makeTranslate(en)
+  try {
+    expect(inventorySessionTitle(['stock.xlsx'], t)).toBe('Inventory reconciliation · stock')
+    expect(inventorySessionTitle(['stock.xlsx', 'other.xlsx'], t)).toBe('Inventory reconciliation · stock +1')
+    expect(inventorySessionTitle(['.XLSX'], t)).toBe('Inventory reconciliation · Workbook')
+    const app = mount(rename, en)
+    app.focus.set(sid, INVENTORY_TOOL_ID)
+    function Harness() {
+      const useToolFocus = <S,>(select: (id: string | null) => S): S => select(app.focus.storeFor(sid).getSnapshot())
+      const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
+      return <InventoryGuide {...{
+        ...standard,
+        useInput,
+        useToolFocus,
+        t,
+        ...app.guide,
+        inputActions: app.shell.actions,
+      } satisfies ComponentProps<typeof InventoryGuide>} />
+    }
+    render(<Harness />)
+    expect(screen.getByText('Each file up to 8 MB, each sheet up to 25,000 rows, and up to 3 files at a time.')).toBeTruthy()
+    const insert = () => app.shell.actions.captureInsertion()
+    app.chip.stage([new File([], 'stock.xlsx')], insert)
+    app.chip.stage([new File([], 'other.xlsx')], insert)
+    await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'success' })
+    expect(rename).toHaveBeenCalledWith('Inventory reconciliation · stock +1')
+  } finally {
+    Reflect.deleteProperty(holder, INVENTORY_CONFIG_GLOBAL)
+    document.documentElement.lang = previousLang
+  }
 })
 
 it('shows the guide instead of the file dialog and prints the configured limits', () => {
@@ -590,7 +630,7 @@ it('shows the guide instead of the file dialog and prints the configured limits'
     fireEvent.click(screen.getByRole('button', { name: '库存核对' }))
     expect(click).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: '库存核对' })).toBeTruthy()
-    expect(screen.getByText('单份不超过 8 MB，每张表不超过 2.5 万行，一次最多 3 份')).toBeTruthy()
+    expect(screen.getByText('单份不超过 8 MB，每张表不超过 2.5万行，一次最多 3 份')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '选择库存工作簿' }))
     expect(click).toHaveBeenCalledOnce()
   } finally {

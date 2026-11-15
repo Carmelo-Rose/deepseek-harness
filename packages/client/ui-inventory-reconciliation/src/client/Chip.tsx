@@ -124,15 +124,26 @@ function inventoryFileSizeText(bytes: number): string {
 }
 
 /**
- * Format the row budget. Chinese pages say `2.5 万` for 25000.
+ * Format the per-sheet row budget substituted for `{rows}` in `guide.limits`.
+ * An empty `lang` or a `zh*` page uses compact notation when the count is a
+ * multiple of 1000, and drops a space before the compact unit. Every other
+ * count, and every other page language, uses that locale's grouping.
+ * The unit word stays in the dictionary sentence.
  * @param rows - maximum rows per sheet, including the header.
  * @returns the number printed in the guide.
  */
 function inventoryRowLimitText(rows: number): string {
   const lang = typeof document === 'undefined' ? '' : document.documentElement.lang
   const chinese = lang === '' || lang.toLowerCase().startsWith('zh')
-  if (chinese && rows >= 10_000 && rows % 1000 === 0) return `${String(rows / 10_000)} 万`
-  return String(rows)
+  const locale = lang === '' ? 'zh-CN' : lang
+  if (chinese && rows % 1000 === 0) {
+    return new Intl.NumberFormat(locale, {
+      notation: 'compact',
+      compactDisplay: 'short',
+      maximumFractionDigits: 1,
+    }).format(rows).replace(/\s+/gu, '')
+  }
+  return new Intl.NumberFormat(locale).format(rows)
 }
 
 /**
