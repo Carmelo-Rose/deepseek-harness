@@ -464,7 +464,7 @@ describe('composer edit-again verb', () => {
       })],
     }))
     const resolved = env.resolveImage.mock.calls.map(
-      (call: [SessionId, ImageAttachmentRef | undefined]) => call[1]?.attachmentId,
+      (call: unknown[]) => (call[1] as ImageAttachmentRef | undefined)?.attachmentId,
     )
     expect(resolved).toEqual(['sha256:rail', 'sha256:dog'])
     expect(env.notify).toHaveBeenCalledWith('info', '有 1 个 @ 主体已不存在，已改为普通文字')
