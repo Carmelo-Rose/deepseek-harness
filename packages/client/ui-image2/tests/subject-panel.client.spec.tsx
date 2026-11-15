@@ -183,7 +183,7 @@ describe('SubjectPanel', () => {
 
     const secondFile = new File(['z'], 'coat.webp', { type: 'image/webp' })
     fireEvent.change(input, { target: { files: [secondFile] } })
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:upload-1')
+    expect(vi.mocked(URL).revokeObjectURL).toHaveBeenCalledWith('blob:upload-1')
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
     expect(onCreate).toHaveBeenCalledWith('', { kind: 'upload', file: secondFile })
   })
@@ -192,7 +192,8 @@ describe('SubjectPanel', () => {
     const { onCreate } = mount({ references: [], history: [] })
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     fireEvent.change(input, { target: { files: [] } })
-    expect((screen.getByRole('button', { name: '创建' }) as HTMLButtonElement).disabled).toBe(true)
+    const createButton = screen.getByRole('button', { name: '创建' }) as HTMLButtonElement
+    expect(createButton.disabled).toBe(true)
 
     const dropzone = screen.getByRole('button', { name: '上传图片' })
     const innerSpan = dropzone.querySelector('span')!
@@ -207,7 +208,7 @@ describe('SubjectPanel', () => {
 
     const textFile = new File(['hello'], 'notes.txt', { type: 'text/plain' })
     fireEvent.drop(dropzone, { dataTransfer: { files: [textFile] } })
-    expect((screen.getByRole('button', { name: '创建' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(createButton.disabled).toBe(true)
 
     const imageFile = new File(['img'], 'bag.jpeg', { type: 'image/jpeg' })
     fireEvent.dragOver(dropzone)
