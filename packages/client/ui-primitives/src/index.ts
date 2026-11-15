@@ -44,6 +44,16 @@ export { ModeChip } from './ModeChip.tsx'
 export type {
   ModeChipProps, ModeChipSegmentProps, ModeChipSegmentKind, ModeChipBackProps, ModeChipExitProps,
 } from './ModeChip.tsx'
+export { StudioStyleCard } from './StudioStyleCard.tsx'
+export type { StudioStyleCardProps } from './StudioStyleCard.tsx'
+export { StudioSlotCard } from './StudioSlotCard.tsx'
+export type { StudioSlotCardProps, StudioSlotKind } from './StudioSlotCard.tsx'
+export { StylePickerModal } from './StylePickerModal.tsx'
+export type { StylePickerCategory, StylePickerItem, StylePickerModalProps } from './StylePickerModal.tsx'
+export { StudioControlBar, StudioControlButton, StudioModeSwitcher } from './StudioControlBar.tsx'
+export type {
+  StudioControlButtonProps, StudioCreationModeIcon, StudioModeOption, StudioModeSwitcherProps,
+} from './StudioControlBar.tsx'
 export { useAnchoredMaxHeight } from './useAnchoredMaxHeight.ts'
 export { useDismissOnOutsidePointer } from './useDismissOnOutsidePointer.ts'
 export { useNearViewport } from './useNearViewport.ts'
