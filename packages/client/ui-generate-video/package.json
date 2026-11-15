@@ -51,6 +51,7 @@
   "devDependencies": {
     "@deepseek-ai/dsh-api-remotes": "workspace:*",
     "@deepseek-ai/dsh-tool-generate-video": "workspace:*",
+    "@deepseek-ai/dsh-ui-action-log": "workspace:*",
     "@deepseek-ai/dsh-api-session-controller": "workspace:*",
     "@deepseek-ai/dsh-attachment": "workspace:*",
     "@deepseek-ai/dsh-client-locale": "workspace:*",

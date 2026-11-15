@@ -55,6 +55,9 @@
     },
     {
       "path": "../../util/brand"
+    },
+    {
+      "path": "../../feedback/ui-action-log"
     }
   ]
 }

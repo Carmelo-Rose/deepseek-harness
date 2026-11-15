@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "UI action log",
+    "description": "Appends interface clicks to a local file on this tenant."
+  }
+}

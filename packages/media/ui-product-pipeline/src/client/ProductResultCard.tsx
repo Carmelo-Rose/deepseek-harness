@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ProductPipelineJobSettledEventData } from '@deepseek-ai/dsh-product-pipeline/types'
+import { uiActionTarget, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { productSetUserMessage } from './prompt.ts'
 import type {} from './result-definition.ts'
 import css from './ProductResultCard.module.css'
@@ -15,6 +16,8 @@ export interface ProductResultActions {
    * @returns whether the draft was inserted or existing composer work was retained.
    */
   readonly prefillRetry: (text: string) => 'filled' | 'occupied'
+  /** Local click log. */
+  readonly recordUiAction?: UiActionRecorder
 }
 
 /**
@@ -22,7 +25,7 @@ export interface ProductResultActions {
  * @param props - persistent outcome, translated copy, and a manual draft action.
  * @returns a result card whose retry request includes only safe failed main sources.
  */
-export function ProductResultCard({ node, prefillRetry, t }:
+export function ProductResultCard({ node, prefillRetry, recordUiAction = () => undefined, t }:
   Pick<PropsRuntime<'conversation.chat.node', 'product-pipeline-result'>, 'node'>
   & PropsLocale<'productPipeline'> & ProductResultActions) {
   const result: ProductPipelineJobSettledEventData = node.data
@@ -33,6 +36,7 @@ export function ProductResultCard({ node, prefillRetry, t }:
   const legacyFailures = result.main === undefined
     ? result.branches.find(branch => branch.branch === 'main')?.failedSources ?? [] : []
   const retry = (): void => {
+    recordUiAction('product-pipeline', 'retry', uiActionTarget(result.jobId))
     const text = productSetUserMessage(result.relativePath, [
       t('prompt.range', { label: t('range.main'), range: 'main' }),
       t('result.retry.sources', { sources: JSON.stringify(retryStems) }),

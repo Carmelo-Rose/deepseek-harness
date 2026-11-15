@@ -6,6 +6,7 @@ import type { InjectFace, PropsLocale, PropsStore } from '@deepseek-ai/dsh-clien
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { HatRemakeCheckpoint } from '@deepseek-ai/dsh-tool-generate-video/types'
+import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { isHatRemake, videoOf } from './meta.ts'
 import { videoDraftOf, type createVideoStore } from './settings.ts'
 import css from './GenerateVideoRow.module.css'
@@ -15,6 +16,7 @@ interface GenerateVideoFace {
   activate: () => void
   cancel?: (() => Promise<void>) | undefined
   remake?: HatRemakeCheckpoint | undefined
+  recordUiAction?: UiActionRecorder | undefined
 }
 
 /** Props for one keyed generate_video tool call. */
@@ -37,7 +39,7 @@ function promptText(argsRaw: string): string {
 
 /** Render pending, failed, stopped, and playable states for one video call. */
 export function GenerateVideoRow({
-  toolName, block, inspect, sessionId, inputActions, actions, activate, cancel, remake, t,
+  toolName, block, inspect, sessionId, inputActions, actions, activate, cancel, remake, recordUiAction, t,
 }: GenerateVideoRowProps) {
   const [playbackFailed, setPlaybackFailed] = useState(false)
   const [stopError, setStopError] = useState(false)
@@ -94,6 +96,7 @@ export function GenerateVideoRow({
       {!running && !hatRemake && reusable !== null && (
         <div className={css.actions}>
           <Button size="sm" variant="outline" onClick={() => {
+            logUiAction(recordUiAction, 'generate-video', 'edit')
             actions.restore(reusable)
             inputActions.setDraft(reusable.prompt)
             activate()
@@ -119,7 +122,9 @@ export function GenerateVideoRow({
               resolution: video.resolution,
               orientation: t(video.aspectRatio),
             })}</span>
-            <a className={css.download} href={source} download={video.file.name}>
+            <a className={css.download} href={source} download={video.file.name} onClick={() => {
+              logUiAction(recordUiAction, 'generate-video', 'download')
+            }}>
               <IconDownloadOutlineRegular size={14} />
               <span>{t('download')}</span>
             </a>

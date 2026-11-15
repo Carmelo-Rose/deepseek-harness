@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react'
 import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import {
   dewuResultCardModel,
   type DewuResultMeta,
@@ -19,7 +20,10 @@ import {
 import css from './DewuResultCard.module.css'
 
 /** Props for the keyed `job_output` result panel. */
-export type DewuResultCardProps = ToolCallViewProps & PropsLocale<'dewuSourcing'>
+export type DewuResultCardProps = ToolCallViewProps & PropsLocale<'dewuSourcing'> & {
+  /** Local click log. */
+  recordUiAction?: UiActionRecorder
+}
 
 type SectionKey = 'ok' | 'dup' | 'error'
 
@@ -220,8 +224,12 @@ function ResultPanel({
  * @param props - keyed toolview props plus the dewuSourcing locale seat.
  * @returns the structured panel or a readable fallback.
  */
-export function DewuResultCard({ block, openFile, t }: DewuResultCardProps) {
+export function DewuResultCard({ block, openFile, recordUiAction, t }: DewuResultCardProps) {
   const model = dewuResultCardModel(block)
+  const openLogged = (path: string): void => {
+    logUiAction(recordUiAction, 'dewu-sourcing', 'open')
+    openFile(path)
+  }
   if (model.state === 'running') {
     return <p className={css.statusLine} aria-live="polite">{t('result.reading')}</p>
   }
@@ -229,7 +237,7 @@ export function DewuResultCard({ block, openFile, t }: DewuResultCardProps) {
     return <p className={css.statusLine} aria-live="polite">{t('result.runningOther')}</p>
   }
   if (model.state === 'ready' && model.result !== null) {
-    return <ResultPanel result={model.result} openFile={openFile} t={t} />
+    return <ResultPanel result={model.result} openFile={openLogged} t={t} />
   }
   return (
     <pre

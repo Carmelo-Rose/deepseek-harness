@@ -19,6 +19,7 @@ import { startLogoRemoval } from './logo-entry.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { createProductPipelineStore } from './store.ts'
 import { uploadOriginals } from './upload.ts'
+import { uiActionRecorderFrom } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { productResultDefinition } from './result-definition.ts'
 import { ProductResultCard } from './ProductResultCard.tsx'
 import { prefillProductRetry } from './retry.ts'
@@ -36,6 +37,7 @@ export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 
  * @returns Completes after the Remote contribution is mounted.
  */
 export async function mountProductPipeline(ctx: Context, contribution: TypertRemoteContribution): Promise<void> {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   const store = createProductPipelineStore()
   ctx.effect(() => ctx.locale.register(NS, {
     zh, en, ja, es, fr, de, ru, pt,
@@ -54,6 +56,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
           setDraft: (value) => { input.setDraft(value) }, focus: () => { input.focus() },
         })
       },
+      recordUiAction,
     }),
   }, ProductResultCard))
 
@@ -184,6 +187,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
         toolRoster,
       },
       setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id) },
+      recordUiAction,
     }),
   }, ProductPipelineChip))
   void startLogoRemoval(ctx, t)

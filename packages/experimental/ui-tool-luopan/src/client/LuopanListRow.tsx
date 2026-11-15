@@ -3,10 +3,13 @@ import { IconInspectOutlineRegular, ImageLightbox, StateDot } from '@deepseek-ai
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { logUiAction, uiActionTarget, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { luopanCardModel, type LuopanCardRow, type LuopanRankChange } from './list-card-model.ts'
 import css from './LuopanListRow.module.css'
 
-type LuopanListRowProps = ToolCallViewProps & PropsLocale<'luopan'>
+type LuopanListRowProps = ToolCallViewProps & PropsLocale<'luopan'> & {
+  recordUiAction?: UiActionRecorder
+}
 
 /** One product row that has a durable main image ready for the lightbox. */
 interface GalleryEntry {
@@ -204,7 +207,7 @@ function ProductLightbox({
  * @param props - keyed toolview payload plus the luopan locale seat.
  * @returns the dedicated list card.
  */
-export function LuopanListRow({ toolName, block, inspect, loadImage, t }: LuopanListRowProps) {
+export function LuopanListRow({ toolName, block, inspect, loadImage, recordUiAction, t }: LuopanListRowProps) {
   const model = luopanCardModel(block)
   const kind = model.list?.kind ?? (toolName === 'luopan_board' ? 'board' : 'events')
   const title = t(kind === 'board' ? 'row.board' : 'row.events')
@@ -270,7 +273,10 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, t }: Luopan
                       t={t}
                       onOpen={openIndex < 0
                         ? undefined
-                        : (previewSrc) => { setLightbox({ index: openIndex, previewSrc }) }}
+                        : (previewSrc) => {
+                          logUiAction(recordUiAction, 'luopan', 'open', uiActionTarget(row.productId))
+                          setLightbox({ index: openIndex, previewSrc })
+                        }}
                     />
                   )
                 })}

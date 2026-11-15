@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-tool-generate-video/remote'
 import type { DirectHatRemakeRequest, DirectVideoRequest, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import type { Context } from '@deepseek-ai/cordis'
+import { uiActionRecorderFrom } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { VideoChatNode } from './VideoChatNode.tsx'
 import { videoDefinition } from './video-definition.ts'
@@ -26,6 +27,7 @@ export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConvers
  * @param ctx - browser context with the Session and conversation services.
  */
 export function apply(ctx: Context): void {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   ctx.effect(() => ctx.locale.register('generateVideo', {
     zh, en, ja, es, fr, de, ru, pt,
   }), 'ui-generate-video: dictionaries')
@@ -133,6 +135,7 @@ export function apply(ctx: Context): void {
         const result = await ctx.remote.videoGeneration.cancel({ sessionId, jobId })
         if (!result.ok || !result.value.ok) throw new Error(t('stopFailed'))
       },
+      recordUiAction,
     }),
   }, VideoChatNode))
 }

@@ -2,6 +2,7 @@ import { IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitiv
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import type {} from './image2-split-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
@@ -15,6 +16,8 @@ export interface Image2SplitInjected extends GenerateImageFace {
   useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
   /** Panels split again: a panel that is itself a collage is no different. */
   split: Image2SplitVerbs
+  /** Local click log. */
+  recordUiAction?: UiActionRecorder
 }
 
 /** Full split node props. */
@@ -30,7 +33,9 @@ export type Image2SplitNodeProps =
  * @param props - the split node payload, the image resolver, and copy.
  * @returns the split card.
  */
-export function Image2SplitNode({ node, loadImage, useAsReference, split, t }: Image2SplitNodeProps) {
+export function Image2SplitNode({
+  node, loadImage, useAsReference, split, recordUiAction = () => undefined, t,
+}: Image2SplitNodeProps) {
   const { splitId, panels } = node.data
   const slots: readonly Image2JobSlot[] = panels.map((image, index) => ({
     index,
@@ -55,6 +60,7 @@ export function Image2SplitNode({ node, loadImage, useAsReference, split, t }: I
         onUseAsReference={(images) => { void useAsReference(images) }}
         split={split}
         selectionScope={splitId}
+        recordUiAction={recordUiAction}
         t={t}
       />
     </div>

@@ -92,6 +92,11 @@
       config:
         maxNoteBytes: 8192
 
+    # Local interface clicks for this tenant. The file is storages/ui_actions.jsonl
+    # under the harness home. It does not leave the machine.
+    - id: ui-action-log
+      name: '@deepseek-ai/dsh-ui-action-log'
+
     # Image2 and video composer jobs use shared Remote services. Reverse tools
     # become visible only for prompts sent from their selected composer mode;
     # ordinary sessions and delegated agents receive no media model tools.
