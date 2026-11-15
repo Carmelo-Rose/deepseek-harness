@@ -44,7 +44,9 @@ export function apply(ctx: Context): void {
         setFocus: (id: string | null) => {
           sessions.add(sessionId)
           focus.set(sessionId, id,
-            id === IMAGE_TO_PROMPT_TOOL_ID ? { promptToolFeature: 'image_to_prompt' } : undefined)
+            id === IMAGE_TO_PROMPT_TOOL_ID
+              ? { promptToolFeature: 'image_to_prompt', attachmentHint: t('chip.needImage') }
+              : undefined)
         },
       }),
       /* jscpd:ignore-end */

@@ -12,9 +12,8 @@ import { REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'
 afterEach(cleanup)
 
 it('keeps actionable recovery advice in the first expanded check section', () => {
-  const suggestion = '请联系管理员检查商品表格后重试'
-  const product = { ...folderProduct(), retryable: true, findings: [{ ...incompleteRule('master-source'),
-    summary: '无法打开商品表格', suggestion }] }
+  const suggestion = '补查'
+  const product = { ...folderProduct(), retryable: true, findings: [incompleteRule('other-brand')] }
   renderProduct(product)
   const entry = coverageEntries(product, t).find(value => value.key.startsWith('finding:'))
   expect(entry?.suggestion).toBe(suggestion)
@@ -22,6 +21,26 @@ it('keeps actionable recovery advice in the first expanded check section', () =>
   fireEvent.click(section.querySelector('summary')!)
   expect(within(section).getAllByText(suggestion).some(node => node.closest('details') === section)).toBe(true)
   expect(section.querySelector('details')?.open).toBe(false)
+})
+
+it('folds an unreadable workbook into one sentence and keeps the three-group count', () => {
+  const rules = ['master-source', 'master-code', 'master-composition', 'master-size', 'master-approval']
+  const product = { ...folderProduct(), masterRecord: undefined, retryable: true, findings: rules.map((ruleId, index) => ({
+    ...incompleteRule(ruleId), id: `sheet-${index}`,
+    summary: index % 2 === 0 ? '无法打开商品表格' : '商品表格还无法读取，这项暂时不能核对',
+    suggestion: '请联系管理员检查商品表格后重试',
+  })) }
+  renderProduct(product)
+  expect(screen.getByText('3 类检查暂无法判定')).toBeTruthy()
+  expect(screen.getByText('没有可用的商品表格，商品编码、运营上架确认、成分与尺寸 3 项未核对。需要核对请联系管理员配置商品表格。')).toBeTruthy()
+  expect(screen.queryByText('请联系管理员检查商品表格后重试')).toBeNull()
+  expect(screen.queryByText('无法打开商品表格')).toBeNull()
+  expect(screen.queryByRole('button', { name: '去绑定' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '选择表格商品' })).toBeNull()
+  expect(screen.getByRole('button', { name: '重新读取表格' })).toBeTruthy()
+  fireEvent.click(screen.getByText('10 类检查未发现问题'))
+  expect(screen.getByText('查标题、主图、SKU、详情里有没有日文假名')).toBeTruthy()
+  expect(screen.getByText('查有没有其他品牌的文字或 Logo（名创、MINISO 不算）')).toBeTruthy()
 })
 
 it('keeps checked content visible while naming an unread image only in the collapsed gap details', async () => {

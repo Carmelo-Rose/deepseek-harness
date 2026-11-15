@@ -2,9 +2,26 @@
 import { Context } from '@deepseek-ai/cordis'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { IndexInjection, WebServer } from '@deepseek-ai/dsh-host-webserver'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import * as plugin from '../src/index.ts'
 import { INVENTORY_CONFIG_GLOBAL } from '../src/config.ts'
+
+it('registers the inventory command with the Chinese workbook description', async () => {
+  const ctx = new Context()
+  await ctx.plugin(CommandRuntime)
+  const commands = ctx.get('commands') as CommandRuntime
+  const register = vi.spyOn(commands, 'register')
+  const fiber = ctx.plugin(plugin, { maxRowsPerSheet: 64 })
+  await fiber.await()
+  try {
+    expect(register.mock.calls.map(call => call[0].description)).toEqual([
+      '上传库存工作簿（.xlsx），在本页算出各项目之间的往来和待核差额，结果可以下载。',
+    ])
+  } finally {
+    await fiber.dispose()
+    await ctx.fiber.dispose()
+  }
+})
 
 it('publishes configured limits and removes the injection on disposal', async () => {
   const ctx = new Context()

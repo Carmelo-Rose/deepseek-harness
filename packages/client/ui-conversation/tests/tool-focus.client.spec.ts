@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { ComposerToolFocusRegistry } from '../src/client/composer/tool-focus.ts'
+import { ComposerToolFocusRegistry, toolFocusStorageKey } from '../src/client/composer/tool-focus.ts'
 
 describe('ComposerToolFocusRegistry', () => {
   it('requires the submit interceptor independently of model-seat visibility', () => {
@@ -78,5 +78,47 @@ describe('ComposerToolFocusRegistry', () => {
     registry.forget(a)
     expect(registry.storeFor(a).getSnapshot()).toBeNull()
     expect(registry.modelSeatHiddenFor(a).getSnapshot()).toBe(false)
+  })
+
+  it('restores a saved focus record in a new registry and drops it when focus ends', () => {
+    const backing = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => backing.get(key) ?? null,
+      setItem: (key: string, value: string) => { backing.set(key, value) },
+      removeItem: (key: string) => { backing.delete(key) },
+    })
+    try {
+      const first = new ComposerToolFocusRegistry()
+      const session = 'persisted-focus' as SessionId
+      first.set(session, 'image2', {
+        hidesModelSeat: true,
+        promptToolFeature: 'image_to_prompt',
+        attachmentHint: '先上传一张图片',
+      })
+      const key = toolFocusStorageKey(session)
+      expect(JSON.parse(backing.get(key) ?? '')).toMatchObject({
+        id: 'image2',
+        hidesModelSeat: true,
+        requiresSubmitInterceptor: true,
+        promptToolFeature: 'image_to_prompt',
+        attachmentHint: '先上传一张图片',
+      })
+      first.forget(session)
+      expect(backing.has(key)).toBe(true)
+      expect(first.storeFor(session).getSnapshot()).toBeNull()
+      expect(first.attachmentHoldFor(session).getSnapshot()).toBeNull()
+
+      const second = new ComposerToolFocusRegistry()
+      expect(second.storeFor(session).getSnapshot()).toBe('image2')
+      expect(second.modelSeatHiddenFor(session).getSnapshot()).toBe(true)
+      expect(second.submitInterceptorRequiredFor(session).getSnapshot()).toBe(true)
+      expect(second.promptToolFeatureFor(session)).toBe('image_to_prompt')
+      expect(second.attachmentHoldFor(session).getSnapshot()).toBe('先上传一张图片')
+      second.set(session, null)
+      expect(backing.has(key)).toBe(false)
+      expect(new ComposerToolFocusRegistry().storeFor(session).getSnapshot()).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

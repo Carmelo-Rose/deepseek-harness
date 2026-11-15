@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceProduct, ComplianceProductId, ComplianceRecognition } from '../src/types.ts'
 import type { MasterWorkbookSnapshot } from '../src/master-workbook.ts'
 import { evaluateMasterProduct, type MasterEvaluationOptions } from '../src/master-evaluate.ts'
+import { WORKBOOK_UNBOUND_SUMMARY } from '../src/presentation.ts'
 
 const id = (value: string): ComplianceAssetId => value as ComplianceAssetId
 const product = (assets: ComplianceAsset[], recognition: ComplianceRecognition[] = []): ComplianceProduct => ({
@@ -503,11 +504,11 @@ describe('evaluate product against workbook', () => {
     expect(result.findings.find(item => item.ruleId === 'master-approval')?.evidence.location).toBe('另一张表 B3')
   })
 
-  it('reports every workbook dependent field as unchecked when the workbook is unavailable', () => {
+  it('reports one unchecked workbook finding when the workbook is unavailable', () => {
     const result = evaluate(product([text('商品编码：12345678')]), undefined)
-    for (const ruleId of ['master-source', 'master-code', 'master-composition', 'master-size', 'master-approval']) {
-      expect(result.findings.find(item => item.ruleId === ruleId)?.status).toBe('unchecked')
-    }
+    expect(result.findings).toEqual([expect.objectContaining({
+      ruleId: 'master-source', status: 'unchecked', summary: WORKBOOK_UNBOUND_SUMMARY, suggestion: '',
+    })])
     expect(result.match).toBeUndefined()
   })
 })

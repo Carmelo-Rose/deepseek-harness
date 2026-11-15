@@ -36,6 +36,8 @@ interface DraftViewGate {
   busyEnter: BusyEnterBehavior
   intakeFiles: (files: readonly File[], directories?: ReadonlySet<File>) => void
   uploadsPending: boolean
+  /** The focused tool still needs a file, so Enter must not send. */
+  needsFile: boolean
   /** Toast text explaining why pending uploads hold the send. */
   uploadsHeldText: string
   showToast: (text: string) => void
@@ -136,7 +138,7 @@ export function installDraftKeymap(
       return keyboard.space()
     },
     dismissPopup: () => { keyboard.dismissPopup() },
-    canSubmit: () => !gate.current.locked && !gate.current.machineBusy,
+    canSubmit: () => !gate.current.locked && !gate.current.machineBusy && !gate.current.needsFile,
     submit: (accelerated) => {
       const g = gate.current
       // Empty-draft accelerated Enter acts on the queue instead of the

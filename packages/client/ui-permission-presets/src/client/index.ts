@@ -43,6 +43,7 @@ import type { PermissionRowInjected } from './PermissionRow.tsx'
 import {
   accessEn, accessJa, accessEs, accessFr, accessDe, accessRu, accessPt, accessZh, en, ja, es, fr, de, ru, pt, PERMISSION_ACCESS_NS, zh,
 } from './locales.ts'
+import { registerWhileUnlocked } from './register-while-unlocked.ts'
 import {
   AUTO_REVIEW_PRESET, displayPermissionPreset, FULL_ACCESS_PRESET,
 } from './presentation.ts'
@@ -166,24 +167,24 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => () => { controller.dispose() }, 'ui-permission: settings row directory')
 
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+  ctx.slots.inject('settings.general.item', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
     name: 'settings.general.item',
     id: 'permission',
     order: -20,
     locale: 'settings.permission',
     inject: injected,
-  }, PermissionRow))
+  }, PermissionRow)))
 
-  ctx.slots.inject('conversation.input.permission', () => ctx.slots.register({
+  ctx.slots.inject('conversation.input.permission', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
     name: 'conversation.input.permission',
     locale: PERMISSION_ACCESS_NS,
     inject: (sessionId: SessionId): PermissionSelectInjected => ({
       hooks: { permissionCatalog: catalog.store },
       select: preset => submit(sessionId, preset),
     }),
-  }, PermissionSelect))
+  }, PermissionSelect)))
 
-  ctx.effect(() => command.decorate({
+  ctx.effect(() => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => command.decorate({
     name: 'permission',
     // The Session's current value alone decides availability. A missing catalog
     // surfaces through `options()`, which keeps the picker's own retry entry
@@ -198,5 +199,5 @@ export function apply(ctx: ClientContext): void {
       },
       onSelect: (option, session) => submit(session.sessionId, option.id).then(() => undefined),
     },
-  }), 'ui-permission: /permission decoration')
+  })), 'ui-permission: /permission decoration')
 }

@@ -127,28 +127,50 @@ describe('generate admission', () => {
     expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual(['gpt-image-2'])
   })
 
-  it('refuses a model this account may not run', async () => {
+  it('writes a failure card when this account may not run the model', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
     const session = ctx.sessions.create(SessionId('e-model'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
       model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
-    })).rejects.toThrow(/image2\.model/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.failed).toBe(1)
+    expect(result.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(JSON.stringify(result.value)).not.toContain('image2.model')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'not-permitted',
+    )
   })
 
-  it('refuses GPT Image 2.6 at 1K when this account may not use that size', async () => {
+  it('writes a failure card when this account may not use that size', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['2K', '4K'] } })
     const session = ctx.sessions.create(SessionId('e-gpt-26-size'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
       model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
-    })).rejects.toThrow(/image2\.hdSize/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.failed).toBe(1)
+    expect(result.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(JSON.stringify(result.value)).not.toContain('image2.hdSize')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'not-permitted',
+    )
   })
 
   it('admits GPT Image 2.6 when the account permits the model and 1K', async () => {
@@ -180,22 +202,32 @@ describe('generate admission', () => {
       })).rejects.toThrow(/supported model\/quality pair/)
       const denied = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['4K'] } })
       const deniedSession = denied.sessions.create(SessionId(`e-${model}-size`))
-      await expect(denied.image2.generate({
+      const deniedResult = await denied.image2.generate({
         sessionId: deniedSession.id,
         prompt: '一只猫',
         aspectRatio: '1:1',
         variants: 1,
         model: { model, quality: 'hd', size: '2K' },
-      })).rejects.toThrow(/image2\.hdSize/)
+      })
+      expect(deniedResult.ok).toBe(true)
+      if (deniedResult.ok) {
+        expect(deniedResult.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+        expect(JSON.stringify(deniedResult.value)).not.toContain('image2.hdSize')
+      }
       const noModel = await mount({ allow: { 'image2.model': ['gpt-image-2.5'], 'image2.hdSize': ['2K'] } })
       const noModelSession = noModel.sessions.create(SessionId(`e-${model}-model`))
-      await expect(noModel.image2.generate({
+      const noModelResult = await noModel.image2.generate({
         sessionId: noModelSession.id,
         prompt: '一只猫',
         aspectRatio: '1:1',
         variants: 1,
         model: { model, quality: 'hd', size: '2K' },
-      })).rejects.toThrow(/image2\.model/)
+      })
+      expect(noModelResult.ok).toBe(true)
+      if (noModelResult.ok) {
+        expect(noModelResult.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+        expect(JSON.stringify(noModelResult.value)).not.toContain('image2.model')
+      }
       const ctx = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K'] } })
       const session = ctx.sessions.create(SessionId(`e-${model}-ok`))
       const result = await ctx.image2.generate({
@@ -228,27 +260,49 @@ describe('generate admission', () => {
     },
   )
 
-  it('refuses a high-definition tier this account may not run', async () => {
+  it('writes a failure card when this account may not run the high-definition tier', async () => {
     const ctx = await mount({ allow: { 'image2.hdSize': ['2K'] } })
     const session = ctx.sessions.create(SessionId('e-hd'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
       model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
-    })).rejects.toThrow(/image2\.hdSize/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.failed).toBe(1)
+    expect(result.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(JSON.stringify(result.value)).not.toContain('image2.hdSize')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'not-permitted',
+    )
   })
 
-  it('refuses more parallel slots than this account may open', async () => {
+  it('writes a failure card when this account cannot open that many slots', async () => {
     const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
     const session = ctx.sessions.create(SessionId('e-variants'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 8,
-    })).rejects.toThrow(/8 images per run/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.failed).toBe(8)
+    expect(result.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(JSON.stringify(result.value)).not.toContain('8 images per run')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'not-permitted',
+    )
   })
 
   it('admits a permitted selection', async () => {
@@ -333,15 +387,25 @@ describe('narrowed default', () => {
     expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
-  it('fails loudly when no model is permitted at all', async () => {
+  it('writes a failure card when no model is permitted at all', async () => {
     const ctx = await mount({ allow: { 'image2.model': [] } })
     const session = ctx.sessions.create(SessionId('e-none'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
-    })).rejects.toThrow(/no image model available/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.slots[0]?.error).toBe('当前账号没有可用的生图模型，请联系管理员')
+    expect(session.snapshotEvents().some(event => event.type === 'image2/job-end')).toBe(true)
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'model-unavailable',
+    )
   })
 })
 
@@ -362,18 +426,28 @@ describe('retrySlot is not a bypass', () => {
     return { session, jobId: result.value.jobId }
   }
 
-  it('refuses an override naming a model this account may not run', async () => {
+  it('writes a failed slot when an override names a model this account may not run', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
     const { session, jobId } = await jobOn(ctx, 'e-retry-override')
-    await expect(ctx.image2.retrySlot({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const result = await ctx.image2.retrySlot({
       sessionId: session.id,
       jobId,
       index: 0,
       model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
-    })).rejects.toThrow(/image2\.model/)
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(JSON.stringify(result.value)).not.toContain('image2.model')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'not-permitted',
+    )
   })
 
-  it('refuses a plain replay of a history row this account may no longer run', async () => {
+  it('writes a failed slot on a plain replay of a history row this account may no longer run', async () => {
     // The row is written while the model is permitted, then the tenant is
     // downgraded. The second composition shares the first's storage root, so
     // it reopens the SAME history row — which is exactly what the gateway does
@@ -391,10 +465,19 @@ describe('retrySlot is not a bypass', () => {
 
     const downgraded = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } }, root)
     const session = downgraded.sessions.create(SessionId('e-retry-downgraded'))
+    const errorLog = vi.spyOn(downgraded.logger, 'error')
     // No override: the retry inherits the row's own sunburst/4K, which
     // this composition no longer permits.
-    await expect(downgraded.image2.retrySlot({ sessionId: session.id, jobId, index: 0 }))
-      .rejects.toThrow(/image2\.model/)
+    const result = await downgraded.image2.retrySlot({ sessionId: session.id, jobId, index: 0 })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(JSON.stringify(result.value)).not.toContain('image2.model')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'not-permitted',
+    )
   })
 })
 

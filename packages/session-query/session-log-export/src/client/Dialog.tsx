@@ -47,7 +47,7 @@ export function SessionLogDownloadDialog({
       open
       onClose={() => { dismiss(sessionId) }}
       title={title}
-      description={`${t('dialog.session', { sessionId })} ${description}`}
+      description={description}
       closeLabel={t('dialog.close')}
       footer={<Button variant="primary" onClick={() => { dismiss(sessionId) }}>{t('dialog.close')}</Button>}
     />

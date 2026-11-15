@@ -571,8 +571,8 @@ describe('PluginManagerPage', () => {
     expect(loading.querySelector('ul')?.getAttribute('aria-hidden')).toBe('true')
     expect(loading.querySelector('button, input, [data-state="ongoing"]')).toBeNull()
     expect(document.querySelector('[data-plugin-panel]')?.getAttribute('aria-busy')).toBe('true')
-    expect(screen.getByRole('button', { name: en.addPlugin })).toHaveProperty('disabled', true)
-    expect(screen.getByRole('button', { name: en.chooseAddMethod })).toHaveProperty('disabled', true)
+    expect(screen.queryByRole('button', { name: en.addPlugin })).toBeNull()
+    expect(document.querySelector('[data-plugin-toolbar-skeleton]')).not.toBeNull()
     set({ status: 'unavailable' })
     expect(screen.queryByRole('status', { name: en.loading })).toBeNull()
     expect(screen.getByRole('status').querySelector('[data-state="idle"]')).not.toBeNull()
@@ -590,7 +590,8 @@ describe('PluginManagerPage', () => {
 
   it('shows skeletons only while loading and keeps ready cards during refresh and switching', () => {
     const { actions, set } = renderTab({ status: 'idle' })
-    expect(screen.queryByRole('status', { name: en.loading })).toBeNull()
+    expect(screen.getByRole('status', { name: en.loading })).toBeTruthy()
+    expect(document.querySelector('[data-plugin-toolbar-skeleton]')).not.toBeNull()
     set({ status: 'loading' })
     expect(screen.getByRole('status', { name: en.loading })).toBeTruthy()
     set({ status: 'ready', packages: [pkg()] })

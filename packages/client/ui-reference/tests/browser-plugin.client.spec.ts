@@ -97,6 +97,7 @@ async function bench(
     origin?: 'subagent'
     parentId?: SessionId
     projectionValues?: { title?: string | null }
+    blank?: boolean
   }> = {},
   opening: Pick<SessionFixture, 'initialOpen' | 'snapshot'> = {},
 ) {
@@ -319,7 +320,7 @@ describe('candidates', () => {
       }),
       expect.objectContaining({
         name: 'Research',
-        description: '~/project · 1h',
+        description: '1h',
         icon: 'session',
         section: 'Sessions',
       }),
@@ -416,10 +417,12 @@ describe('candidates', () => {
       }],
     }))
     const { source } = await bench(files, sessions)
+    // Vitest types `expect.stringMatching` as `any`; the annotated local keeps it out of the assertion.
+    const expectedName: unknown = expect.stringMatching(/^Untitled conversation · \d{4} \d{2}:\d{2}$/)
     await expect(source.candidates(session, request('same'))).resolves.toEqual([
       expect.objectContaining({
-        name: 'same',
-        description: '(no cwd) · 3d',
+        name: expectedName,
+        description: '3d',
       }),
     ])
   })
@@ -499,6 +502,23 @@ describe('candidates', () => {
         clipboardText: '@[researcher](dsh-session:IndvcmtlciI)',
       },
     })
+  })
+
+  it('omits an empty session even when its id matches the query', async () => {
+    const files = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
+    const sessions = vi.fn(() => Promise.resolve({
+      ok: true as const,
+      value: [{
+        sessionId: sid('empty'),
+        label: 'empty',
+        cwd: `${HOME}/project`,
+        sameWorkspace: true,
+        createdAt: CREATED_AT,
+        mention: '@[empty](dsh-session:ImVtcHR5Ig)',
+      }],
+    }))
+    const { source } = await bench(files, sessions, { empty: { updatedAt: UPDATED_AT, blank: true } })
+    await expect(source.candidates(session, request('empty'))).resolves.toEqual([])
   })
 
   it('reads a session opened moments ago as the present, not a zero distance', async () => {

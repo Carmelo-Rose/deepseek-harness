@@ -1,6 +1,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PerformanceUsageMode } from '../../chat-settings.ts'
+import type { ChatSnapshot } from '../contract/snapshot.ts'
 import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import { NS } from '../locale.ts'
 import { AssistantNodeView, type AssistantNodeInjected } from './AssistantNodeView.tsx'
@@ -15,8 +18,10 @@ import { SystemPromptNodeView } from './SystemPromptRow.tsx'
 import { TurnProcessNodeView } from './TurnProcessNodeView.tsx'
 import { TurnTailNodeView } from './TurnTailNodeView.tsx'
 import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
-import { offerTurnErrorRecovery, type RememberedRoute } from './turn-error-recovery.ts'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import {
+  offerTurnErrorRecovery, watchTurnErrorSelection, type LatestTurnSource, type RememberedRoute,
+} from './turn-error-recovery.ts'
+import { registerWhileUnlocked } from '../register-while-unlocked.ts'
 
 /**
  * Register this package's business renderers behind the keyed Chat Node seat.
@@ -26,13 +31,14 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
  * @param performanceUsage - live statistics detail preference.
  * @param presentation - live presentation policy.
  * @param memberLocked - true when this gateway process is a non-administrator tenant.
+ * @returns a starter that records model changes for the open chat, including a manual switch made before the first failure.
  */
 export function registerChatNodeRenderers(
   ctx: Context,
   performanceUsage: ObservableSnapshot<PerformanceUsageMode>,
   presentation: ObservableSnapshot<ChatPresentationPolicy>,
   memberLocked: ObservableSnapshot<boolean>,
-): void {
+): (sessionId: SessionId) => void {
   ctx.effect(() => ctx.slots.registerFactory({
     name: 'conversation.chat.reasoning.content',
     scope: 'root',
@@ -51,10 +57,12 @@ export function registerChatNodeRenderers(
     name: 'conversation.chat.node', key: 'steering', locale: NS,
     inject: () => ({ renderSlotChain: () => null }),
   }, UserMessageNodeView))
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'context', locale: NS }, ContextMessageNodeView))
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-trigger', locale: NS }, TurnTriggerNodeView))
+  ctx.slots.inject('conversation.chat.node', () => registerWhileUnlocked(memberLocked, () => ctx.slots.register(
+    { name: 'conversation.chat.node', key: 'context', locale: NS }, ContextMessageNodeView)))
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: 'turn-trigger', locale: NS,
+    inject: () => ({ memberLock: memberLocked }),
+  }, TurnTriggerNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'system-prompt', locale: NS }, SystemPromptNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
@@ -89,9 +97,28 @@ export function registerChatNodeRenderers(
   }, RetryNodeView))
   const remembered = new Map<string, RememberedRoute>()
   const stops = new Set<() => void>()
+  const latestTurns = new Map<string, LatestTurnSource>()
+  const latestTurnOf = (sessionId: SessionId): LatestTurnSource => {
+    const cached = latestTurns.get(sessionId)
+    if (cached !== undefined) return cached
+    let face: ObservableSnapshot<ChatSnapshot | undefined> | undefined
+    const source: LatestTurnSource = {
+      getSnapshot: () => {
+        face ??= ctx.uiConversation.binding(sessionId).target('chat')
+        return face.getSnapshot()?.timeline.turnOrder.at(-1)
+      },
+      subscribe: (listener) => {
+        face ??= ctx.uiConversation.binding(sessionId).target('chat')
+        return face.subscribe(listener)
+      },
+    }
+    latestTurns.set(sessionId, source)
+    return source
+  }
   ctx.effect(() => () => {
     for (const stop of stops) stop()
     stops.clear()
+    latestTurns.clear()
   })
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',
@@ -99,9 +126,10 @@ export function registerChatNodeRenderers(
     locale: NS,
     inject: (sessionId: SessionId) => ({
       offer: (failure: { code?: string }) => offerTurnErrorRecovery(
-        ctx, sessionId, failure.code, remembered, stops, memberLocked.getSnapshot(),
+        ctx, sessionId, failure.code, remembered, stops, memberLocked.getSnapshot(), memberLocked,
       ),
       memberLock: memberLocked,
+      latestTurn: latestTurnOf(sessionId),
     }),
   }, TurnErrorNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
@@ -120,4 +148,7 @@ export function registerChatNodeRenderers(
   }, TurnTailNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'unknown', locale: NS }, UnknownNodeView))
+  return (sessionId) => {
+    watchTurnErrorSelection(ctx, sessionId, remembered, stops, memberLocked)
+  }
 }

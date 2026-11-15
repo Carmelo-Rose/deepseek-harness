@@ -16,6 +16,8 @@ export interface ImageLightboxLabels {
   next?: string
   /** Visible position, such as "第 2 / 共 9 张", shown with a multi-image strip. */
   position?: string
+  /** Visible label of the download control. Absent hides it. */
+  download?: string
 }
 
 /** One selectable frame in a multi-image lightbox. */
@@ -40,6 +42,7 @@ export interface ImageLightboxThumbnail {
  * @param props.alt - the image's alt text.
  * @param props.labels - dialog, close-control, and optional gallery strings.
  * @param props.contextMenuProps - optional original-image gesture bindings.
+ * @param props.onDownload - save the image. Shown only together with `labels.download`.
  * @param props.onClose - dismiss callback owned by the opener.
  * @param props.onPrev - go to the previous image in the owning gallery.
  * @param props.onNext - go to the next image in the owning gallery.
@@ -49,12 +52,13 @@ export interface ImageLightboxThumbnail {
  * @returns the modal preview dialog.
  */
 export function ImageLightbox({
-  src, alt, labels, onClose, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps,
+  src, alt, labels, onClose, onDownload, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps,
 }: {
   src: string
   alt: string
   labels: ImageLightboxLabels
   onClose: () => void
+  onDownload?: () => void
   onPrev?: () => void
   onNext?: () => void
   thumbnails?: readonly ImageLightboxThumbnail[]
@@ -156,6 +160,11 @@ export function ImageLightbox({
         {onNext !== undefined && labels.next !== undefined && (
           <button type="button" className={css.next} aria-label={labels.next} onClick={onNext}>
             <IconChevronRightOutlineRegular size={16} />
+          </button>
+        )}
+        {onDownload !== undefined && labels.download !== undefined && (
+          <button type="button" className={css.download} onClick={onDownload}>
+            {labels.download}
           </button>
         )}
         <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>

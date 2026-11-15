@@ -142,6 +142,14 @@
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
+.thumbFrame {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 88px;
+}
+
 .thumb {
   position: relative;
   flex: none;
@@ -223,52 +231,21 @@
   }
 }
 
-.thumbChrome {
-  display: flex;
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-
-.thumb:focus-within .thumbChrome {
-  opacity: 1;
-}
-
-@media (hover: hover) {
-  .thumb:hover .thumbChrome {
-    opacity: 1;
-  }
-}
-
-.thumbAction {
+.thumbDownload {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 24px;
+  align-self: flex-start;
   height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-bg-mask);
-  color: var(--dsw-alias-label-onmask);
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 20px;
   cursor: pointer;
-  transition: transform 100ms ease;
 }
 
-@media (hover: hover) {
-  .thumbAction:hover {
-    transform: scale(1.08);
-  }
-}
-
-/* Coarse pointers have no hover to reveal with, so the actions stay out. */
-@media (pointer: coarse) {
-  .thumbChrome { opacity: 1; }
-}
 
 .promptContainer {
   display: flex;
@@ -281,9 +258,17 @@
   background: var(--dsw-alias-bg-layer-2);
 }
 
+.promptBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
 .prompt {
   display: -webkit-box;
-  flex: 1 1 auto;
   margin: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
@@ -292,6 +277,22 @@
   word-break: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.prompt[data-lead],
+.prompt[data-full] {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
+.promptToggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
 }
 
 .copyPrompt {
@@ -425,7 +426,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .thumbChrome { transition: none; }
   .thumbSkeleton { animation: none; }
   .thumbImage { transition: none; }
 }

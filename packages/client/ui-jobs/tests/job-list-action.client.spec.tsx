@@ -927,6 +927,19 @@ describe('JobListAction human kill', () => {
     expect(first.getAttribute('data-kill-state')).toBe('idle')
   })
 
+  it('drops a finished product-compliance job from the header and keeps other settled jobs', () => {
+    const compliance = job({ id: 'inspect' as JobView['id'], kind: 'product-compliance', label: '商品违禁检测', status: 'completed', finishedAt: 1_700_000_004_000 })
+    const { rerender } = render(<JobListAction {...props([compliance])} />)
+    expect(screen.queryByRole('button', { name: '1 个后台任务' })).toBeNull()
+    rerender(<JobListAction {...props([job({ id: 'inspect-live' as JobView['id'], kind: 'product-compliance', status: 'running' })])} />)
+    expect(screen.getByRole('button', { name: '1 个后台任务' })).toBeDefined()
+    rerender(<JobListAction {...props([compliance, job({ id: 'bash-done' as JobView['id'], status: 'completed', finishedAt: 1_700_000_005_000 })])} />)
+    expect(screen.getByRole('button', { name: '1 个后台任务' })).toBeDefined()
+    openList()
+    expect(screen.queryByText('商品违禁检测')).toBeNull()
+    expect(screen.getByText('pnpm run build')).toBeDefined()
+  })
+
   it('clears an armed phase whose row stopped being killable', () => {
     const { rerender } = render(<JobListAction {...props([job()])} />)
     openList()

@@ -90,6 +90,52 @@
   white-space: nowrap;
 }
 
+.params {
+  display: contents;
+}
+
+.summary {
+  display: none;
+}
+
+.paramCluster {
+  display: contents;
+}
+
+@container (max-width: 460px) {
+  .params {
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .summary {
+    display: contents;
+  }
+
+  .paramCluster {
+    display: none;
+  }
+
+  .paramCluster[data-open] {
+    position: absolute;
+    z-index: 3;
+    bottom: calc(100% + 6px);
+    inset-inline-start: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: max-content;
+    max-width: min(360px, calc(100vw - 24px));
+    padding: 8px;
+    border-radius: var(--dsw-radius-lg);
+    background: var(--dsw-alias-bg-layer-1);
+    box-shadow: var(--dsw-elevation-panel);
+  }
+}
+
 .referenceBadge {
   position: absolute;
   top: -5px;

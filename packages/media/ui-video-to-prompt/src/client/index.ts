@@ -7,6 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { VideoToPromptChip } from './VideoToPromptChip.tsx'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
@@ -18,7 +19,7 @@ export type { VideoToPromptKey } from './locales.ts'
 const NS = 'videoToPrompt'
 
 /** Services required by the browser video-to-prompt entry. */
-export const inject = ['slots', 'conversation', 'locale']
+export const inject = ['slots', 'conversation', 'locale', 'modelDirectories']
 
 /**
  * Register the reverse-video composer chip; slot removal releases its remaining session focus.
@@ -39,14 +40,21 @@ export function apply(ctx: Context): void {
       order: 51,
       locale: NS,
       label: () => t('chip.label'),
-      inject: (sessionId: SessionId) => ({
-        ...ctx.conversation.composerToolChip(sessionId),
-        setFocus: (id: string | null) => {
-          sessions.add(sessionId)
-          focus.set(sessionId, id,
-            id === VIDEO_TO_PROMPT_TOOL_ID ? { promptToolFeature: 'video_to_prompt' } : undefined)
-        },
-      }),
+      inject: (sessionId: SessionId) => {
+        const chip = ctx.conversation.composerToolChip(sessionId)
+        return {
+          ...chip,
+          setFocus: (id: string | null) => {
+            sessions.add(sessionId)
+            focus.set(sessionId, id,
+              id === VIDEO_TO_PROMPT_TOOL_ID ? { promptToolFeature: 'video_to_prompt' } : undefined)
+          },
+          hooks: {
+            ...chip.hooks,
+            modelDirectory: ctx.modelDirectories.directoryFor(sessionId).store,
+          },
+        }
+      },
       /* jscpd:ignore-end */
     }, VideoToPromptChip)
     return () => {

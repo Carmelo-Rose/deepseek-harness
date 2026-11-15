@@ -610,6 +610,8 @@ export interface ConversationSessionHeaderInjected {
     /** Whether `conversation.session.header.views.actions` has registrations. */
     readonly entryActions: ObservableSnapshot<boolean>
   }
+  /** True while this gateway process hides developer chrome from ordinary members. */
+  readonly memberLocked?: ObservableSnapshot<boolean>
   /**
    * Pin or unpin one View tab in every Session; Chat is ignored.
    * @param id - View id.
@@ -708,10 +710,22 @@ export interface ComposerBarInjected {
      */
     modelSeatHidden: ObservableSnapshot<boolean>
     /**
+     * Non-empty while the focused tool requires an attachment before Send.
+     * The string is the tooltip. Null means Send is not held for a missing file.
+     */
+    attachmentHold: ObservableSnapshot<string | null>
+    /**
      * Focused composer-tool draft placeholder, or null while no tool owns
      * the hint (ordinary chat / task copy applies).
      */
     toolPlaceholder: ObservableSnapshot<string | null>
+    /**
+     * True for a gateway member. While a continuable failure is current, that
+     * member already has Retry on the failure row, so the empty draft does not
+     * also offer Continue generating. The context meter is also hidden from
+     * that member.
+     */
+    memberLocked: ObservableSnapshot<boolean>
   }
 }
 

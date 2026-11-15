@@ -34,6 +34,7 @@ export const zh = {
   'request.retry': '重试文案剪辑任务 taskId={id}，保留当前已发布版本。读取任务和上次错误，继续选段、render、自检和看图复核，成功后 publish。',
   'request.stop.trim': '停止口播去停顿任务：用 script_cut stop，taskId={id}。',
   'request.retry.trim': '重试口播去停顿任务 taskId={id}，保留已发布版本。读取任务和上次错误，按原参数再次 trim；inspect 查看切点图，写明复核结果后 publish。',
+  chooseVideo: '选择视频',
 } satisfies Record<string, string>
 /** Keys owned by this plugin. */
 export type ScriptCutKey = keyof typeof zh
@@ -73,6 +74,7 @@ export const en = {
   'request.retry': 'Retry script cut taskId={id}, preserving published versions. Read the task and previous error, continue selection, render, checks and visual review, then publish.',
   'request.stop.trim': 'Stop the spoken-pause trim with script_cut stop: taskId={id}.',
   'request.retry.trim': 'Retry spoken-pause trim taskId={id}, preserving published versions. Read the task and previous error, rerun trim with the recorded parameters, inspect the cut-point image, record the review, then publish.',
+  chooseVideo: 'Choose video',
 } satisfies Record<ScriptCutKey, string>
 declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { scriptCut: ScriptCutKey } }
 

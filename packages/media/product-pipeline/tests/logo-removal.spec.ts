@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Script } from 'node:vm'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -219,13 +220,30 @@ describe('logo removal page', () => {
     expect(html).toContain('<progress')
     expect(html).toContain(logoPageCopy.zh.empty)
     expect(html).toContain(logoPageCopy.en.empty)
+    expect(html).toContain(logoPageCopy.zh.unfinished)
+    expect(html).toContain('dsh.logo-page.lang')
+    expect(html).toContain('dsh.locale.preference')
+    expect(html).toContain('dsh.sessions.current')
+    expect(html).not.toContain('成品路径')
+    expect(html).not.toContain('Output path')
     expect(html).toContain(LOGO_REMOVAL_PATH)
-    expect(html).toContain("URLSearchParams(location.search).get('batch')")
+    expect(html).toContain('new URLSearchParams(location.search)')
+    expect(html).toContain("const batchId = params.get('batch') || ''")
     expect(html).toContain('?op=status&batch=')
+    for (const removed of ['op=retry', 'op=file', 'op=archive']) expect(html).not.toContain(removed)
     for (const removed of ['op=submit', 'op=upload', 'op=zip', 'op=box', 'op=image2', 'type="file"']) {
       expect(html).not.toContain(removed)
     }
     expect(logoRemovalPageHtml('</script>')).not.toContain('const PATH = "</script>"')
+  })
+
+  it('serves an inline script that parses and keeps a running count', () => {
+    const html = logoRemovalPageHtml(LOGO_REMOVAL_PATH)
+    const script = html.slice(html.indexOf('<script>') + '<script>'.length, html.indexOf('</script>'))
+    expect(() => new Script(script)).not.toThrow()
+    expect(html).toContain('counts.skipped <= 0')
+    expect(html).toContain(logoPageCopy.zh.processed)
+    expect(html).toContain(logoPageCopy.en.processed)
   })
 
   it('matches the packaged LaMa workflow', () => {

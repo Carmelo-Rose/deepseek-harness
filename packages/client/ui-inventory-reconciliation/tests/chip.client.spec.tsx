@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /** Browser workbook staging and model-free conversation command submission. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ComponentProps } from 'react'
+import { useSyncExternalStore, type ComponentProps } from 'react'
 import { onTestFinished, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComposerSubmitRequest, ComposerTool, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -12,11 +12,15 @@ import { SessionInputShell } from '../../ui-conversation/src/client/input/facade
 import { ComposerToolFocusRegistry } from '../../ui-conversation/src/client/composer/tool-focus.ts'
 import { apply } from '../src/client/index.ts'
 import { InventoryCommandCard, type InventoryActivityInjected } from '../src/client/ActivityCard.tsx'
-import { WorkbookPicker, type InventoryChipInjected } from '../src/client/Chip.tsx'
+import {
+  InventoryChip, InventoryGuide, WorkbookPicker, type InventoryChipInjected, type InventoryGuideInjected,
+} from '../src/client/Chip.tsx'
 import { InventoryWorkbookError, type InventoryRunResult } from '../src/client/protocol.ts'
 import { readInventoryCommand } from '../src/command.ts'
 import { INVENTORY_TOOL_ID } from '../src/client/constants.ts'
-import { zh } from '../src/client/locales.ts'
+import { inventorySessionTitle } from '../src/client/session-title.ts'
+import { INVENTORY_CONFIG_GLOBAL } from '../src/config.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locales.ts'
 import * as worker from '../src/client/run.ts'
 
 const sid = SessionId('inventory-session')
@@ -24,7 +28,32 @@ const result: InventoryRunResult = {
   bytes: new ArrayBuffer(4), summary: { debtCount: 5, debtQuantity: 98, shortageQuantity: 0 },
 }
 
-function mount() {
+function unused(): never {
+  throw new Error('framework seat unused by this chip')
+}
+
+/** Framework seats of a session-scope slot component, every merge the checked programs know. */
+const standard = {
+  sessionId: sid,
+  useSession: unused,
+  useProjection: unused,
+  useConversation: unused,
+  useChat: unused,
+  useTrajectory: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
+  useContextMenu: contextMenuHook(),
+}
+
+function mount(rename?: (title: string) => Promise<unknown>, copy: Record<string, string> = zh) {
   const disposers: Array<() => void> = []
   const focus = new ComposerToolFocusRegistry()
   let source: InputTriggerSource | undefined
@@ -40,10 +69,10 @@ function mount() {
   const drafts = new Map<string, File>()
   const released: string[] = []
   apply({
-    locale: { register: () => () => {}, bind: () => makeTranslate(zh) },
+    locale: { register: () => () => {}, bind: () => makeTranslate(copy) },
     effect: (setup: () => () => void) => { disposers.push(setup()) },
     inputTriggers: { registerSource: (value: InputTriggerSource) => { source = value; return () => {} } },
-    sessions: { binding: () => ({ ctx: {} }) },
+    sessions: { binding: () => ({ ctx: {}, ...(rename === undefined ? {} : { session: { rename } }) }) },
     remote: { commands: { execute } },
     conversation: {
       toolFocus: focus,
@@ -67,7 +96,8 @@ function mount() {
   } as never)
   const chip = entries.find(entry => entry.name === 'conversation.input.left')?.inject(sid) as InventoryChipInjected
   const card = entries.find(entry => entry.name === 'conversation.chat.commandview')?.inject(sid) as InventoryActivityInjected
-  if (source?.codec === undefined || chip === undefined || card === undefined) throw new Error('Inventory entries missing')
+  const guide = entries.find(entry => entry.name === 'conversation.composer.dock')?.inject(sid) as InventoryGuideInjected | undefined
+  if (source?.codec === undefined || chip === undefined || card === undefined || guide === undefined) throw new Error('Inventory entries missing')
   const codec = source.codec
   onTestFinished(() => {
     cleanup()
@@ -87,7 +117,7 @@ function mount() {
       composerFocus: { id: 'inventory-reconciliation', direct: true },
     }
   }
-  return { chip, card, codec, shell, focus, execute, request, drafts, released }
+  return { chip, card, guide, codec, shell, focus, execute, request, drafts, released }
 }
 
 it('waits for Send and records only the metadata of the browser result', async () => {
@@ -465,4 +495,201 @@ it('rejects extra draft text and a missing attachment', async () => {
   await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'error', text: zh['error.selectAgain'] })
   expect(run).not.toHaveBeenCalled()
   expect(app.released).toEqual([])
+})
+
+it('names the session from every chosen workbook before the check runs', async () => {
+  const rename = vi.fn(async () => ({ ok: true }))
+  vi.spyOn(worker, 'runInventory').mockResolvedValue(result)
+  const app = mount(rename)
+  const insert = () => app.shell.actions.captureInsertion()
+  app.chip.stage([new File([], '甲.xlsx')], insert)
+  app.chip.stage([new File([], '乙.xlsx')], insert)
+  await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'success' })
+  expect(rename).toHaveBeenCalledWith('库存核对 · 甲 等 2 份')
+})
+
+it('names the session when the check fails', async () => {
+  const rename = vi.fn(async () => ({ ok: true }))
+  vi.spyOn(worker, 'runInventory').mockRejectedValue(new InventoryWorkbookError('invalidQuantity', '进货表', 'E2'))
+  const app = mount(rename)
+  app.chip.stage([new File([], '无效.xlsx')], () => app.shell.actions.captureInsertion())
+  await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'success' })
+  expect(rename).toHaveBeenCalledWith('库存核对 · 无效')
+})
+
+it('continues the check when renaming the session fails', async () => {
+  const rename = vi.fn(async () => { throw new Error('rename failed') })
+  const run = vi.spyOn(worker, 'runInventory').mockResolvedValue(result)
+  const app = mount(rename)
+  app.chip.stage([new File([], '库存.xlsx')], () => app.shell.actions.captureInsertion())
+  await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'success' })
+  expect(rename).toHaveBeenCalledWith('库存核对 · 库存')
+  expect(run).toHaveBeenCalledOnce()
+})
+
+it('does not rename a send that still has extra text', async () => {
+  const rename = vi.fn(async () => ({ ok: true }))
+  const app = mount(rename)
+  app.chip.stage([new File(['a'], '甲.xlsx')], () => app.shell.actions.captureInsertion())
+  const request = await app.request()
+  await expect(app.chip.submit({ ...request, draftText: `${request.draftText}请再说明` })).resolves.toEqual({
+    kind: 'error', text: zh['error.extraText'],
+  })
+  expect(rename).not.toHaveBeenCalled()
+})
+
+function filled(template: string, params: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/gu, (match, name: string) =>
+    Object.hasOwn(params, name) ? params[name] ?? match : match)
+}
+
+it('builds session titles from one name, several names, and a blank stem', () => {
+  const t = makeTranslate(zh)
+  expect(inventorySessionTitle(['库存.xlsx'], t)).toBe('库存核对 · 库存')
+  expect(inventorySessionTitle(['甲.xlsx', '乙.xlsx'], t)).toBe('库存核对 · 甲 等 2 份')
+  expect(inventorySessionTitle(['甲\r\n.xlsx'], t)).toBe('库存核对 · 甲')
+  expect(inventorySessionTitle(['.XLSX'], t)).toBe('库存核对 · 工作簿')
+})
+
+it('uses the single-workbook fallback when no file is chosen', () => {
+  const t = makeTranslate(zh)
+  expect(inventorySessionTitle([], t)).toBe(filled(zh['session.title'], { name: zh['workbook.fallback'] }))
+})
+
+it.each([
+  ['ja', ja],
+  ['es', es],
+  ['fr', fr],
+  ['de', de],
+  ['ru', ru],
+  ['pt', pt],
+] as const)('builds the %s session title and grouped row limit from the dictionary', (lang, copy) => {
+  const t = makeTranslate(copy)
+  expect(inventorySessionTitle(['stock.xlsx'], t)).toBe(filled(copy['session.title'], { name: 'stock' }))
+  expect(inventorySessionTitle(['stock.xlsx', 'other.xlsx'], t)).toBe(filled(copy['session.titleMany'], {
+    name: 'stock', count: '2', rest: '1',
+  }))
+  expect(inventorySessionTitle(['.XLSX'], t)).toBe(filled(copy['session.title'], { name: copy['workbook.fallback'] }))
+  const previousLang = document.documentElement.lang
+  const holder = globalThis as Record<string, unknown>
+  holder[INVENTORY_CONFIG_GLOBAL] = { maxFileBytes: 8 * 1024 * 1024, maxWorkbooks: 3, maxRowsPerSheet: 25_000 }
+  document.documentElement.lang = lang
+  try {
+    const app = mount(undefined, copy)
+    app.focus.set(sid, INVENTORY_TOOL_ID)
+    function Harness() {
+      const useToolFocus = <S,>(select: (id: string | null) => S): S => select(app.focus.storeFor(sid).getSnapshot())
+      const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
+      return <InventoryGuide {...{
+        ...standard,
+        useInput,
+        useToolFocus,
+        t,
+        ...app.guide,
+        inputActions: app.shell.actions,
+      } satisfies ComponentProps<typeof InventoryGuide>} />
+    }
+    render(<Harness />)
+    expect(screen.getByText(filled(copy['guide.limits'], {
+      fileSize: '8 MB',
+      rows: new Intl.NumberFormat(lang).format(25_000),
+      workbooks: '3',
+    }))).toBeTruthy()
+  } finally {
+    Reflect.deleteProperty(holder, INVENTORY_CONFIG_GLOBAL)
+    document.documentElement.lang = previousLang
+  }
+})
+
+it('uses the English page for the session title and the row limit', async () => {
+  const holder = globalThis as Record<string, unknown>
+  const previousLang = document.documentElement.lang
+  holder[INVENTORY_CONFIG_GLOBAL] = { maxFileBytes: 8 * 1024 * 1024, maxWorkbooks: 3, maxRowsPerSheet: 25_000 }
+  document.documentElement.lang = 'en'
+  const rename = vi.fn(async () => ({ ok: true }))
+  vi.spyOn(worker, 'runInventory').mockResolvedValue(result)
+  const t = makeTranslate(en)
+  try {
+    expect(inventorySessionTitle(['stock.xlsx'], t)).toBe('Inventory reconciliation · stock')
+    expect(inventorySessionTitle(['stock.xlsx', 'other.xlsx'], t)).toBe('Inventory reconciliation · stock +1')
+    expect(inventorySessionTitle(['.XLSX'], t)).toBe('Inventory reconciliation · Workbook')
+    const app = mount(rename, en)
+    app.focus.set(sid, INVENTORY_TOOL_ID)
+    function Harness() {
+      const useToolFocus = <S,>(select: (id: string | null) => S): S => select(app.focus.storeFor(sid).getSnapshot())
+      const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
+      return <InventoryGuide {...{
+        ...standard,
+        useInput,
+        useToolFocus,
+        t,
+        ...app.guide,
+        inputActions: app.shell.actions,
+      } satisfies ComponentProps<typeof InventoryGuide>} />
+    }
+    render(<Harness />)
+    expect(screen.getByText('Each file up to 8 MB, each sheet up to 25,000 rows, and up to 3 files at a time.')).toBeTruthy()
+    const insert = () => app.shell.actions.captureInsertion()
+    app.chip.stage([new File([], 'stock.xlsx')], insert)
+    app.chip.stage([new File([], 'other.xlsx')], insert)
+    await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'success' })
+    expect(rename).toHaveBeenCalledWith('Inventory reconciliation · stock +1')
+  } finally {
+    Reflect.deleteProperty(holder, INVENTORY_CONFIG_GLOBAL)
+    document.documentElement.lang = previousLang
+  }
+})
+
+it('shows the guide instead of the file dialog and prints the configured limits', () => {
+  const holder = globalThis as Record<string, unknown>
+  const previousLang = document.documentElement.lang
+  holder[INVENTORY_CONFIG_GLOBAL] = { maxFileBytes: 8 * 1024 * 1024, maxWorkbooks: 3, maxRowsPerSheet: 25_000 }
+  document.documentElement.lang = ''
+  const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
+  try {
+    const app = mount()
+    function Harness() {
+      const focused = useSyncExternalStore(
+        callback => app.focus.storeFor(sid).subscribe(callback),
+        () => app.focus.storeFor(sid).getSnapshot(),
+      )
+      const useToolFocus = <S,>(select: (id: string | null) => S): S => select(focused)
+      const guideFocused = useSyncExternalStore(
+        callback => app.guide.hooks.toolFocus.subscribe(callback),
+        () => app.guide.hooks.toolFocus.getSnapshot(),
+      )
+      const useGuideFocus = <S,>(select: (id: string | null) => S): S => select(guideFocused)
+      const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
+      const shared = { useInput, useToolFocus, t: makeTranslate(zh) }
+      const useToolRoster = <S,>(select: (tools: readonly ComposerTool[]) => S): S => select([])
+      return <>
+        <InventoryChip {...{
+          ...standard,
+          ...shared,
+          useToolRoster,
+          ...app.chip,
+          registerActivation: () => () => {},
+          pickAttachments: () => {},
+          inputActions: app.shell.actions,
+        } satisfies ComponentProps<typeof InventoryChip>} />
+        <InventoryGuide {...{
+          ...standard,
+          ...shared,
+          ...app.guide,
+          useToolFocus: useGuideFocus,
+          inputActions: app.shell.actions,
+        } satisfies ComponentProps<typeof InventoryGuide>} />
+      </>
+    }
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: '库存核对' }))
+    expect(click).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: '库存核对' })).toBeTruthy()
+    expect(screen.getByText('单份不超过 8 MB，每张表不超过 2.5万行，一次最多 3 份')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '选择库存工作簿' }))
+    expect(click).toHaveBeenCalledOnce()
+  } finally {
+    Reflect.deleteProperty(holder, INVENTORY_CONFIG_GLOBAL)
+    document.documentElement.lang = previousLang
+  }
 })

@@ -1,5 +1,5 @@
 /** Recorded Turn triggers and compact manual-continuation receipts. */
-import { useId, useState, type ComponentType } from 'react'
+import { useId, useState, useSyncExternalStore, type ComponentType } from 'react'
 import {
   IconAgentPresetOutlineRegular, IconClockOutlineRegular, IconBranchOutlineRegular,
   IconChevronDownOutlineRegular, IconContextInjectionOutlineRegular, IconCordisPluginOutlineRegular,
@@ -26,11 +26,38 @@ const TRIGGER_ICONS: Record<TurnTriggerIcon, ComponentType<IconProps>> = {
   plugin: IconCordisPluginOutlineRegular,
 }
 
+/** Live gateway-member lock. Absent means an unlocked client. */
+interface MemberLock {
+  readonly getSnapshot: () => boolean
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+function subscribeNothing(): () => void {
+  return () => undefined
+}
+
+function readUnlocked(): boolean {
+  return false
+}
+
+function useMember(lock: MemberLock | undefined): boolean {
+  return useSyncExternalStore(
+    lock === undefined ? subscribeNothing : lock.subscribe,
+    lock === undefined ? readUnlocked : lock.getSnapshot,
+    readUnlocked,
+  )
+}
+
 /** Render recorded trigger attribution above the whole-Turn disclosure. */
-export function TurnTriggerNodeView({ node, t }: Pick<ChatNodeViewProps<'turn-trigger'>, 'node' | 't'>) {
+export function TurnTriggerNodeView({
+  node, t, memberLock,
+}: Pick<ChatNodeViewProps<'turn-trigger'>, 'node' | 't'> & {
+  memberLock?: MemberLock
+}) {
   const [open, setOpen] = useState(false)
   const bodyId = useId()
-  const details = turnTriggerDetails(node.data)
+  const member = useMember(memberLock)
+  const details = turnTriggerDetails(node.data, member)
   const TriggerIcon = TRIGGER_ICONS[details.icon]
   if (details.compact) return (
     <div className={css.continuation} data-generation-continuation>

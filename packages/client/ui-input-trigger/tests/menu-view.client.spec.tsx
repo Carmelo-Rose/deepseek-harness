@@ -134,6 +134,23 @@ describe('MenuView', () => {
     expect(screen.getAllByText('添加')).toHaveLength(1)
   })
 
+  it('hides the gray token when a Chinese file or model alias repeats the title', () => {
+    mount(openState({
+      groups: [{
+        source: 'command',
+        status: 'ready',
+        items: [
+          { name: 'file', label: '文件', alias: '文件', description: '从电脑选文件加到对话里', section: '添加' },
+          { name: 'model', label: '模型', alias: '模型', description: '选择这次对话用的模型', section: '指令' },
+        ],
+      }],
+    }))
+    const text = screen.getAllByRole('option').map(option => option.textContent)
+    expect(text).toEqual(['文件从电脑选文件加到对话里', '模型选择这次对话用的模型'])
+    expect(text.join('')).not.toContain('file')
+    expect(text.join('')).not.toContain('model')
+  })
+
   it('keeps an opted-out source title hidden while its candidates are pending', () => {
     mount(openState({
       groups: [{ source: 'reference', showGroupTitle: false, status: 'pending', items: [] }],

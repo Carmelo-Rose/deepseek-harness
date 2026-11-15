@@ -145,7 +145,7 @@ describe('GenerateImageRow', () => {
     const view = render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a'), image('sha256:b')])), loadImage)} />)
     expect(screen.getByText('已生成 2/2 张 · 16:9')).toBeTruthy()
     expect(view.container.querySelector('[data-state="ok"]')).not.toBeNull()
-    await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
+    await waitFor(() => { expect(screen.getAllByAltText(/一只坐在窗台上的橘猫/)).toHaveLength(2) })
     // Direct actions stay in the DOM for hover, focus, and coarse pointers.
     expect(view.container.querySelectorAll('[data-image2-tile-chrome]')).toHaveLength(2)
     expect(view.container.querySelectorAll('[data-image2-tile-overflow]')).toHaveLength(0)
@@ -180,7 +180,7 @@ describe('GenerateImageRow', () => {
       fireEvent.click(screen.getByRole('button', { name: '下载：生成图片' }))
       await waitFor(() => { expect(loadImage).toHaveBeenCalledWith(expect.anything(), 'original') })
       expect(click).not.toHaveBeenCalled()
-      expect(screen.getByAltText('生成图片')).toBeTruthy()
+      expect(screen.getByAltText('一只坐在窗台上的橘猫 1')).toBeTruthy()
     } finally {
       click.mockRestore()
     }
@@ -192,8 +192,8 @@ describe('GenerateImageRow', () => {
       return 'blob:thumbnail'
     })
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
-    await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ }))
     const dialog = screen.getByRole('dialog')
     await waitFor(() => { expect(loadImage).toHaveBeenCalledWith(expect.anything(), 'original') })
     expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:thumbnail')
@@ -204,7 +204,7 @@ describe('GenerateImageRow', () => {
     const view = render(<GenerateImageRow {...rowProps(
       resultNode(ARGS, okMeta([image('sha256:long', { width: 100, height: 200 })])), loadImage,
     )} />)
-    const tile = await screen.findByAltText('生成图片')
+    const tile = await screen.findByAltText('一只坐在窗台上的橘猫 1')
     expect(view.container.querySelector('[data-long]')).not.toBeNull()
     fireEvent.error(tile)
     expect(await screen.findByText('加载失败，点击重试')).toBeTruthy()
@@ -212,8 +212,8 @@ describe('GenerateImageRow', () => {
 
   it('closes the lightbox from its close control', async () => {
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')]))) } />)
-    await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '查看原图：生成图片' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ }))
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '关闭原图预览' }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -224,8 +224,8 @@ describe('GenerateImageRow', () => {
     const view = render(<GenerateImageRow {...rowProps(
       resultNode(ARGS, okMeta([image('sha256:a'), image('sha256:b')])), loadImage,
     )} />)
-    await waitFor(() => { expect(screen.getAllByAltText('生成图片')).toHaveLength(2) })
-    const opens = screen.getAllByRole('button', { name: '查看原图：生成图片' })
+    await waitFor(() => { expect(screen.getAllByAltText(/一只坐在窗台上的橘猫/)).toHaveLength(2) })
+    const opens = screen.getAllByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ })
     expect(opens).toHaveLength(2)
     fireEvent.click(opens[1]!)
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -246,8 +246,8 @@ describe('GenerateImageRow', () => {
     render(<GenerateImageRow {...rowProps(
       resultNode(ARGS, okMeta([image('sha256:a'), image('sha256:b')])), loadImage,
     )} />)
-    await waitFor(() => { expect(screen.getAllByRole('button', { name: '查看原图：生成图片' })).toHaveLength(2) })
-    fireEvent.click(screen.getAllByRole('button', { name: '查看原图：生成图片' })[0]!)
+    await waitFor(() => { expect(screen.getAllByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ })).toHaveLength(2) })
+    fireEvent.click(screen.getAllByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ })[0]!)
     const dialog = screen.getByRole('dialog')
     await waitFor(() => { expect(dialog.querySelector('img')?.getAttribute('src')).toBe('blob:full') })
     fireEvent.click(screen.getByRole('button', { name: '下一张' }))
@@ -261,8 +261,8 @@ describe('GenerateImageRow', () => {
 
   it('opens the lightbox from a direct click on the image', async () => {
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])))} />)
-    await waitFor(() => { expect(screen.getByRole('button', { name: '查看原图：生成图片' })).toBeTruthy() })
-    const open = screen.getByRole('button', { name: '查看原图：生成图片' })
+    await waitFor(() => { expect(screen.getByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ })).toBeTruthy() })
+    const open = screen.getByRole('button', { name: /查看原图：一只坐在窗台上的橘猫/ })
     expect(open.getAttribute('data-image2-open')).toBe('thumbnail')
     fireEvent.click(open)
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -271,9 +271,9 @@ describe('GenerateImageRow', () => {
   it('offers reload when the browser cannot display resolved image bytes', async () => {
     const loadImage = vi.fn(async () => 'blob:image')
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
-    fireEvent.error(await screen.findByAltText('生成图片'))
+    fireEvent.error(await screen.findByAltText('一只坐在窗台上的橘猫 1'))
     fireEvent.click(screen.getByRole('button', { name: '加载失败，点击重试' }))
-    await screen.findByAltText('生成图片')
+    await screen.findByAltText('一只坐在窗台上的橘猫 1')
     expect(loadImage).toHaveBeenCalledTimes(2)
   })
 
@@ -303,7 +303,7 @@ describe('GenerateImageRow', () => {
     render(<GenerateImageRow {...rowProps(resultNode(ARGS, okMeta([image('sha256:a')])), loadImage)} />)
     await waitFor(() => { expect(screen.getByText('加载失败，点击重试')).toBeTruthy() })
     fireEvent.click(screen.getByText('加载失败，点击重试'))
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByAltText('一只坐在窗台上的橘猫 1')).toBeTruthy() })
     expect(loadImage).toHaveBeenCalledTimes(2)
   })
 
@@ -314,7 +314,7 @@ describe('GenerateImageRow', () => {
     )))} />)
     expect(screen.getByText('部分失败')).toBeTruthy()
     expect(view.container.querySelector('[data-state="partial"]')).not.toBeNull()
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByAltText('一只坐在窗台上的橘猫 1')).toBeTruthy() })
     expect(screen.getByText('第 2 张')).toBeTruthy()
     expect(screen.getByText('图片生成服务返回 HTTP 503')).toBeTruthy()
     expect(screen.getByText('第 3 张')).toBeTruthy()
@@ -496,6 +496,14 @@ describe('galleryFromSnapshot', () => {
       succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
     }, '1:1')
     expect(gallery?.failedSlots).toEqual([{ index: 0, error: '503' }])
+  })
+
+  it('counts a failed slot that stored no reason, so the run reads as failed', () => {
+    const gallery = galleryFromSnapshot({
+      slots: [{ index: 0, status: 'failed', attempt: 1 }],
+      succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+    }, '1:1')
+    expect(gallery?.failedSlots).toEqual([{ index: 0, error: '' }])
   })
 
   it('keeps a local source and drops a quota marker from the gallery row', () => {

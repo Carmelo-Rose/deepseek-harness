@@ -117,6 +117,28 @@ it('omits a no-budget model and points a free-pool default at a non-free model',
   expect(agents.shouldPersistDefault('deepseek-v4-flash')).toBe(true)
 })
 
+it('copies disclosed input modalities and omits an unknown list', async () => {
+  const ctx = new Context()
+  roots.push(ctx)
+  ctx.provide('agentDefaultModel', {
+    currentSelection: () => ({ provider: 'fixture', model: 'text-only' }),
+  } as never)
+  ctx.provide('llm', {
+    listProviders: () => [{ id: 'fixture', name: 'Fixture' }],
+    listModels: async () => [
+      { id: 'text-only', name: 'Text only', inputModalities: ['text'] },
+      { id: 'vision', name: 'Vision', inputModalities: ['text', 'image'] },
+      { id: 'unknown', name: 'Unknown' },
+    ],
+  } as never)
+  const catalog = await buildModelCatalog(ctx)
+  expect(catalog.groups[0]?.models).toEqual([
+    { id: 'text-only', name: 'Text only', inputModalities: ['text'] },
+    { id: 'vision', name: 'Vision', inputModalities: ['text', 'image'] },
+    { id: 'unknown', name: 'Unknown' },
+  ])
+})
+
 it('uses the configured model when the catalog cannot resolve exact metadata', async () => {
   const ctx = new Context()
   roots.push(ctx)

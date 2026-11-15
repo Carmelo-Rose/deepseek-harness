@@ -173,7 +173,7 @@ describe('ui-image2 client plugin', () => {
       useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     }
     render(<GenerateImageRow {...rowProps} />)
-    await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByAltText('p 1')).toBeTruthy() })
 
     for (const dispose of effects) dispose()
   })

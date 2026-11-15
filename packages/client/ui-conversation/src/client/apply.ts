@@ -126,6 +126,10 @@ const ABSENT_MODEL_SEAT_HIDDEN = {
   getSnapshot: (): boolean => false,
   subscribe: () => () => {},
 }
+const ABSENT_ATTACHMENT_HOLD = {
+  getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
 
 /**
  * Browser-shell bridge reporting the harness-host path of a picked file. The
@@ -155,6 +159,8 @@ interface FileCommandRegistry {
   register(contribution: {
     name: string
     label(): string
+    description(): string
+    alias(): string
     icon: typeof IconPaperclipOutlineRegular
     available(session: { sessionId: SessionId }): boolean
     ui: { kind: 'action'; run(session: { sessionId: SessionId }): void }
@@ -369,6 +375,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     scope.effect(() => commands.register({
       name: 'file',
       label: () => t('input.file'),
+      description: () => t('input.fileHelp'),
+      alias: () => t('input.fileAlias'),
       icon: IconPaperclipOutlineRegular,
       available: session => inputHub.canPickFiles(session.sessionId),
       ui: { kind: 'action', run: (session) => { inputHub.pickFiles(session.sessionId) } },
@@ -517,6 +525,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     store: conversationStore,
     inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => ({
       hooks: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
+      memberLocked: ctx.configForms.memberGeneralLocked,
       setPinned: viewPins.setPinned,
       open: (id) => { workspaceNavigation.openSession(id) },
       selectView: (view) => {
@@ -561,7 +570,9 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
+            attachmentHold: ABSENT_ATTACHMENT_HOLD,
             toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
+            memberLocked: memberLock,
           },
         }
       }
@@ -644,7 +655,9 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
+          attachmentHold: conversation.toolFocus.attachmentHoldFor(sessionId),
           toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
+          memberLocked: memberLock,
         },
       }
     },

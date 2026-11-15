@@ -178,7 +178,7 @@ export function apply(ctx: Context): void {
   const performancePolicy = new PerformanceUsagePolicy(chatSettings, memberLock)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
-  registerChatNodeRenderers(ctx, performanceUsage, presentation, memberLock)
+  const watchFailureSelection = registerChatNodeRenderers(ctx, performanceUsage, presentation, memberLock)
   ctx.slots.registerFactory({
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
     children: { 'conversation.chat.user.attachments': { kind: 'chain', scope: 'session' } },
@@ -238,6 +238,7 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId): ChatFlowDataInjected => {
       const binding = ctx.sessions.binding(sessionId)
       if (binding === undefined) throw new Error(`ui-chat: unknown session "${sessionId}"`)
+      watchFailureSelection(sessionId)
       return { ...nodeSources(binding), hooks: { presentation, connectionState } }
     },
   }, ChatFlow))
@@ -264,6 +265,7 @@ export function apply(ctx: Context): void {
           ...nodeSources(binding),
           fileDrag: ctx.fileDrag.actions,
           hooks: { presentation, interactionIds: ctx.uiConversation.interactions },
+          memberLocked: ctx.configForms.memberGeneralLocked,
           dispatchInteraction: gesture => ctx.uiConversation.interactions.dispatch(sessionId, gesture),
           // Files open in the right Sidebar, not in a desktop application: the
           // content stays in the product, beside the conversation that produced
@@ -344,7 +346,7 @@ export function apply(ctx: Context): void {
   }, QuotaNoticeHost))
 
   // One dock entry per pill, so a plugin replaces or adds a single pill by id.
-  const statPillInject = () => ({ hooks: { performanceUsage } })
+  const statPillInject = () => ({ hooks: { performanceUsage }, memberLocked: memberLock })
   ctx.slots.inject('conversation.composer.dock', function* () {
     yield ctx.slots.register({
       name: 'conversation.composer.dock', id: 'activity', order: 0, locale: NS, inject: statPillInject,

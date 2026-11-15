@@ -1,7 +1,7 @@
 // An enclosing `[data-conversation-scroll]` owns scrolling when present;
 // otherwise this view owns it. Each row subscribes to one stable node key.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type {
   NodeKey, RenderEntry,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -16,6 +16,9 @@ import type { ChatFlowHookContext, ChatViewSlotProps, OpenFileOptions } from '..
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { markdownLabels } from '../markdown-labels.ts'
 import { TurnNavigator } from './TurnNavigator.tsx'
+
+/** Unlocked snapshot used when a chat fixture does not pass the member lock. */
+const OPEN_MEMBER = { getSnapshot: () => false, subscribe: () => () => {} }
 import { mergeTurnRailItems } from './turn-rail-items.ts'
 import { useTextInteraction } from './text-interaction.ts'
 import { useChatScroll } from './use-chat-scroll.ts'
@@ -64,7 +67,7 @@ export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, openExternalLink, resolveFilePath, useContextMenu,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt,
-  usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
+  usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag, memberLocked,
 }: ChatViewSlotProps) {
   const { getTriggerProps } = useContextMenu()
   const getMarkdownTriggerProps = useCallback((target: MarkdownMenuTarget) => getTriggerProps(() => {
@@ -78,6 +81,11 @@ export function ChatView({
         ...(target.path === undefined ? {} : { path: resolveFilePath(target.path) }) } }
     }
   }), [getTriggerProps, resolveFilePath, sessionId])
+  const memberSource = memberLocked ?? OPEN_MEMBER
+  const memberHidden = useSyncExternalStore(
+    useCallback(listener => memberSource.subscribe(listener), [memberSource]),
+    useCallback(() => memberSource.getSnapshot(), [memberSource]),
+  )
   const order = useChat(s => s.order)
   const groupedEntries = useConversation(snapshot => snapshot.views.grouped('chat')?.entries)
   const entries = useMemo<readonly RenderEntry[]>(() => groupedEntries
@@ -230,7 +238,7 @@ export function ChatView({
 
   return (
     <div className={css.frame}>
-      {scroll.initialized && (
+      {scroll.initialized && !memberHidden && (
         <TurnNavigator
           items={railItems}
           activeTurn={scroll.activeTurn}

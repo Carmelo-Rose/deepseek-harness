@@ -14,7 +14,7 @@ import './control-row-dom.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { createPortal } from 'react-dom'
 import { $getRoot, $isTextNode } from 'lexical'
 import {
@@ -117,6 +117,8 @@ interface BenchOptions {
   rightItems?: React.ReactNode
   /** A focused composer tool that hides the model + reasoning seats. */
   modelSeatHidden?: boolean
+  /** Hint that holds Send until an attachment is present. */
+  attachmentHint?: string | null
   activityEntry?: (owner: InputActivityOwnerProps) => React.ReactNode
   contextPressure?: ContextPressureProjection
   footer?: React.ReactNode
@@ -132,6 +134,8 @@ interface BenchOptions {
   busyEnter?: 'queue' | 'steer'
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   toolPlaceholder?: string | null
+  /** Gateway member. Continue generating stays off while a failure row offers retry. */
+  member?: boolean
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -233,6 +237,7 @@ function bench(over?: BenchOptions) {
     addFiles: over?.addFiles ?? (() => null),
     useFileUploads: bindSnapshotSelector(createSnapshotStore<DraftFileUploads>(over?.fileUploads ?? {})),
     useModelSeatHidden: bindSnapshotSelector(createSnapshotStore(over?.modelSeatHidden ?? false)),
+    useAttachmentHold: bindSnapshotSelector(createSnapshotStore<string | null>(over?.attachmentHint ?? null)),
     retryFileUpload: undefined,
     registerFileIntake: over?.registerFileIntake ?? createComposerFileIntake(),
     removeAttachment,
@@ -250,6 +255,7 @@ function bench(over?: BenchOptions) {
     useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(
       over?.toolPlaceholder === undefined ? null : over.toolPlaceholder,
     )),
+    useMemberLocked: bindSnapshotSelector(createSnapshotStore(over?.member === true)),
     stop,
     // Mirrors the real lookup chain (conversation namespace, then common).
     t: over?.t ?? makeTranslate(zh, commonZh),
@@ -281,10 +287,13 @@ function bench(over?: BenchOptions) {
     ? attachment.uploadPolicy !== 'manual' && over?.fileUploads?.[attachment.id]?.status !== 'ready'
     : over?.fileUploads?.[attachment.id] !== undefined && over.fileUploads[attachment.id]?.status !== 'ready')
   const plainMessageDraft = sendableDraft && !uploadsPending && !(over?.draft?.trimStart().startsWith('/') ?? false)
+  const memberOwnsRetry = over?.member === true && over.retryableFailure !== undefined
+  const continueAvailable = over?.retryableFailure !== undefined && !memberOwnsRetry && !sendableDraft
+    && over.running !== true && over.subagent === undefined && !composerLocked
+    && !(over.nextStep ?? []).some(message => message.source.kind === 'user')
   const primaryLabel = primaryStops
     ? '停止生成'
-    : over?.retryableFailure !== undefined && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
-      && !(over.nextStep ?? []).some(message => message.source.kind === 'user')
+    : continueAvailable
       ? '继续生成'
       : over?.running === true && steeringAvailable && !composerLocked && plainMessageDraft
         ? (over.busyEnter === 'steer' ? '插话发送' : '排队发送')
@@ -313,6 +322,20 @@ it('offers the play action only for an empty, idle composer with an eligible fai
   await vi.waitFor(() => { expect(b.sink).toHaveBeenCalledOnce() })
   expect(b.sink.mock.calls[0]?.[0]).toBe('A new instruction')
   expect(b.retry).toHaveBeenCalledOnce()
+})
+
+it('hides continue generating for a member while the failure row offers retry', () => {
+  const admin = bench({ retryableFailure: 2 as SessionSeq })
+  expect(admin.button.getAttribute('aria-label')).toBe('继续生成')
+  expect(admin.button.disabled).toBe(false)
+  admin.view.unmount()
+  const member = bench({ retryableFailure: 2 as SessionSeq, member: true })
+  const memberView = within(member.view.container)
+  expect(memberView.queryByRole('button', { name: '继续生成' })).toBeNull()
+  expect(member.button.getAttribute('aria-label')).toBe('发送消息')
+  expect(member.button.disabled).toBe(true)
+  fireEvent.click(member.button)
+  expect(member.retry).not.toHaveBeenCalled()
 })
 
 it.each([
@@ -2463,4 +2486,24 @@ it('places context usage below the composer and hides it until the activity clos
   fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
   expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
   expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
+})
+
+it('holds send until the required file is attached and names that button with the hint', () => {
+  const held = bench({ attachmentHint: '先上传一张图片', draft: '反推这张图片' })
+  act(() => { held.shell.focus() })
+  const button = held.view.getByRole('button', { name: '先上传一张图片' })
+  expect(button.hasAttribute('disabled')).toBe(true)
+  fireEvent.keyDown(held.textarea, { key: 'Enter' })
+  expect(held.sink).not.toHaveBeenCalled()
+  held.view.unmount()
+
+  const ready = bench({
+    attachmentHint: '先上传一张图片',
+    draft: '反推这张图片',
+    attachments: [{
+      kind: 'image' as const, id: 'image' as DraftAttachmentId, file: new File([], 'x.png'), previewUrl: 'blob:test',
+    }],
+  })
+  expect(ready.button.hasAttribute('disabled')).toBe(false)
+  expect(ready.view.getByRole('button', { name: '发送消息' })).toBe(ready.button)
 })

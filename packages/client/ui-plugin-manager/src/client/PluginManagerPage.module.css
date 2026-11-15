@@ -210,6 +210,16 @@
   color: var(--dsw-alias-label-caption);
 }
 
+.toolbarSkeleton {
+  display: flex;
+  gap: 8px;
+}
+
+.toolbarSkeletonBar {
+  width: 72px;
+  height: 28px;
+}
+
 .toolbar {
   display: flex;
   flex: 0 1 auto;
