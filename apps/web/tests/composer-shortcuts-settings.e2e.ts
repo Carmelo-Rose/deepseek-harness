@@ -13,7 +13,8 @@ import {
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/composer-shortcuts-settings/shortcuts.expected.md', import.meta.url))
-const DEFAULTS = ['image2', 'image-to-prompt', 'video-to-prompt']
+const DEFAULTS = ['image2', 'generate-video', 'product-pipeline', 'image-to-prompt', 'video-to-prompt']
+const VISIBLE_DEFAULTS = ['image2', 'generate-video', 'image-to-prompt', 'video-to-prompt']
 
 async function settings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -68,7 +69,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists shortcut choices, keeps orig
   try {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await connectFreshWorkspace(page, scaffold.workspaceCwd, 'shortcut-settings')
-    await expect.poll(() => visibleTools(page)).toEqual(DEFAULTS)
+    await expect.poll(() => visibleTools(page)).toEqual(VISIBLE_DEFAULTS)
     const row = page.locator('[data-composer-shortcuts]')
     let dialog = await settings(page)
     expect(await dialog.getByRole('button', { name: 'Built-in plugins', exact: true }).count()).toBe(0)
@@ -111,8 +112,8 @@ it.skipIf(webSnapshotMode() === 'record')('persists shortcut choices, keeps orig
     await dialog.getByRole('button', { name: 'Restore defaults', exact: true }).click()
     await expect.poll(() => dialog.getByRole('switch', { name: 'Remove Generate image from the composer', exact: true }).isChecked()).toBe(true)
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-    await expect.poll(() => visibleTools(page)).toEqual(DEFAULTS)
-    await expect.poll(() => visibleTools(freshPage)).toEqual(DEFAULTS)
+    await expect.poll(() => visibleTools(page)).toEqual(VISIBLE_DEFAULTS)
+    await expect.poll(() => visibleTools(freshPage)).toEqual(VISIBLE_DEFAULTS)
     await freshPage.close()
 
     await page.setViewportSize({ width: 390, height: 844 })
@@ -123,7 +124,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists shortcut choices, keeps orig
         .evaluateAll((entries, right) => entries.every(entry => entry.getBoundingClientRect().right <= right + 1), bounds.x + bounds.width)
     }).toBe(true)
     const narrow = await visibleTools(page)
-    expect(narrow.length).toBeLessThan(DEFAULTS.length)
+    expect(narrow.length).toBeLessThan(VISIBLE_DEFAULTS.length)
     await row.getByRole('button', { name: 'More', exact: true }).click()
     const menu = page.getByRole('menu').last()
     await menu.waitFor()
@@ -133,7 +134,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists shortcut choices, keeps orig
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390)
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 1680, height: 1000 })
-    await expect.poll(() => visibleTools(page)).toEqual(DEFAULTS)
+    await expect.poll(() => visibleTools(page)).toEqual(VISIBLE_DEFAULTS)
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   } catch (error) {
@@ -163,7 +164,7 @@ it.skipIf(webSnapshotMode() === 'record')('keeps tenant-denied default pins out 
       .toMatchObject({ pinnedToolIds: DEFAULTS })
     await expect.poll(() => mountedTools(page)).not.toContain('image2')
     await expect.poll(() => mountedTools(page)).not.toContain('video-to-prompt')
-    await expect.poll(() => visibleTools(page)).toEqual(['image-to-prompt'])
+    await expect.poll(() => visibleTools(page)).toEqual(['generate-video', 'image-to-prompt'])
     await expectDeniedToolsHidden(page)
 
     let dialog = await settings(page)
@@ -179,13 +180,13 @@ it.skipIf(webSnapshotMode() === 'record')('keeps tenant-denied default pins out 
     await expect.poll(async () => yaml.load(await readFile(settingsPath, 'utf8'))).toContainEqual(
       expect.objectContaining({
         id: 'ui-conversation',
-        config: { pinnedToolIds: ['image2', 'video-to-prompt'] },
+        config: { pinnedToolIds: ['image2', 'generate-video', 'product-pipeline', 'video-to-prompt'] },
       }),
     )
     expect(scaffold.ctx.settings.describe().find(row => row.ns === 'ui-conversation')?.value)
-      .toMatchObject({ pinnedToolIds: ['image2', 'video-to-prompt'] })
+      .toMatchObject({ pinnedToolIds: ['image2', 'generate-video', 'product-pipeline', 'video-to-prompt'] })
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-    await expect.poll(() => visibleTools(page)).toEqual([])
+    await expect.poll(() => visibleTools(page)).toEqual(['generate-video'])
     await expectDeniedToolsHidden(page)
 
     dialog = await settings(page)
@@ -197,7 +198,7 @@ it.skipIf(webSnapshotMode() === 'record')('keeps tenant-denied default pins out 
     await expect.poll(() => dialog.getByRole('switch', { name: /Reverse prompt/ }).isEnabled()).toBe(true)
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expectDeniedToolsHidden(page)
-    await expect.poll(() => visibleTools(page)).toEqual(['image-to-prompt'])
+    await expect.poll(() => visibleTools(page)).toEqual(['generate-video', 'image-to-prompt'])
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   } catch (error) {
