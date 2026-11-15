@@ -971,6 +971,8 @@ export class Image2ModeService extends TypertRemoteService {
         aspectRatio: request.aspectRatio,
         variants: request.variants,
         references,
+        ...request.includeReferenceModels === true ? { includeReferenceModels: true } : {},
+        ...request.referenceModels === undefined ? {} : { referenceModels: request.referenceModels },
         ...inspiration === undefined ? {} : { inspiration },
         ...request.slotMasterCount === undefined ? {} : { slotMasterCount: request.slotMasterCount },
       }, category)
@@ -1008,6 +1010,8 @@ export class Image2ModeService extends TypertRemoteService {
     aspectRatio: Image2AspectRatio
     variants: Image2VariantCount
     references: readonly ImageAttachmentRef[]
+    includeReferenceModels?: boolean
+    referenceModels?: readonly Image2ReferenceModelChoice[]
     slotMasterCount?: Image2VariantCount
     inspiration?: Image2InspirationUse
   }, category: Image2FailureCategory): Promise<Image2Success<Image2GenerateValue>> {
@@ -1021,13 +1025,15 @@ export class Image2ModeService extends TypertRemoteService {
       model: input.selection,
       aspectRatio: input.aspectRatio,
       variants: input.variants,
+      ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
+      ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
       snapshot,
     })
     input.session.append('image2/job-start', payload)
     this.titleSessionIfUntitled(input.session)
     input.session.append('image2/job-end', payload)
     this.noteFailure(input.sessionId, jobId, category)
-    await this.recordJobRow(input, jobId, createdAt, snapshot, false)
+    await this.recordJobRow(input, jobId, createdAt, snapshot, input.includeReferenceModels === true)
     return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot }))
   }
 
@@ -1150,11 +1156,9 @@ export class Image2ModeService extends TypertRemoteService {
       await record(denied)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: denied }))
     }
-    let inspirationWrite: Promise<void> | undefined
-    const recordInspirationOnce = (): Promise<void> => {
-      inspirationWrite ??= this.recordInspiration(input.inspiration)
-      return inspirationWrite
-    }
+    // Before the vendor is called: a usage file that cannot be written must
+    // refuse the run while no image exists, not after one is committed.
+    await this.recordInspiration(input.inspiration)
     const started: { value: boolean } = { value: false }
     // The row opens with the job, not only when it settles: it is what holds
     // the references, so a job a restart cut off can still be retried slot by
@@ -1188,7 +1192,6 @@ export class Image2ModeService extends TypertRemoteService {
         const kernel = await run.result
         terminal = snapshotOf(kernel)
         this.noteKernelFailures(input.sessionId, jobId, kernel)
-        await recordInspirationOnce()
       } catch (error: unknown) {
         const previous = latest ?? acknowledged
         const setup = image2SetupCategory(error)
@@ -1201,7 +1204,6 @@ export class Image2ModeService extends TypertRemoteService {
           terminal = failOpenSlots(previous, error)
           const category = image2FailureCategory(thrownFailureFields(error))
           if (category !== undefined) this.noteFailure(input.sessionId, jobId, category)
-          if (started.value) await recordInspirationOnce()
         }
       }
       if (!started.value) {
@@ -1310,14 +1312,13 @@ export class Image2ModeService extends TypertRemoteService {
     }
     const mainTask = async (): Promise<void> => {
       if (mainDenial !== undefined) return
+      await recordOnce()
       let run: ImageGenerationRun | undefined
       let terminal: Image2JobSnapshot
-      let opened = false
       try {
         run = this.ctx.imageGeneration.generate(generationRequest(input, resolved), {
           ...signal === undefined ? {} : { signal },
           onUpdate: (source) => {
-            opened = true
             main = snapshotOf(source)
             progress()
           },
@@ -1326,11 +1327,9 @@ export class Image2ModeService extends TypertRemoteService {
         const kernel = await run.result
         terminal = snapshotOf(kernel)
         this.noteKernelFailures(input.sessionId, jobId, kernel)
-        await recordOnce()
       } catch (error) {
         const category = image2FailureCategory(thrownFailureFields(error))
         if (category !== undefined) this.noteFailure(input.sessionId, jobId, category)
-        if (opened) await recordOnce()
         main = failedSnapshot(input.variants, selection, error)
         progress()
         if (run !== undefined) activeRuns.delete(run)
@@ -1344,10 +1343,10 @@ export class Image2ModeService extends TypertRemoteService {
     const referenceTasks = referenceChoices.map((model, index) => async (): Promise<void> => {
       const initialResult = referenceModels[index]
       if (initialResult === undefined || initialResult.status === 'failed') return
+      await recordOnce()
       const slotRefs = image2SlotReferences(input.references, input.slotMasterCount, 0)
       let run: ImageGenerationRun | undefined
       let terminal: ImageGenerationSnapshot
-      let opened = false
       try {
         run = this.ctx.imageGeneration.generate({
           prompt: generationPrompt,
@@ -1363,7 +1362,6 @@ export class Image2ModeService extends TypertRemoteService {
           // Only the vendor task id is worth a checkpoint here: it is what a
           // restart needs to collect this image instead of losing it.
           onUpdate: (source) => {
-            opened = true
             const taskId = source.slots[0]?.taskId
             if (taskId === undefined || referenceModels[index]?.taskId === taskId) return
             referenceModels[index] = Object.freeze({ model, status: 'generating' as const, taskId })
@@ -1373,12 +1371,10 @@ export class Image2ModeService extends TypertRemoteService {
         activeRuns.add(run)
         terminal = await run.result
         this.noteKernelFailures(input.sessionId, jobId, terminal)
-        await recordOnce()
       } catch (error) {
         if (run !== undefined) activeRuns.delete(run)
         const category = image2FailureCategory(thrownFailureFields(error))
         if (category !== undefined) this.noteFailure(input.sessionId, jobId, category)
-        if (opened) await recordOnce()
         referenceModels[index] = referenceResultOf(model, undefined, error)
         progress()
         return

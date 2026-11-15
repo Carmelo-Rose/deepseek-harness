@@ -6,7 +6,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import {
   bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
@@ -1033,7 +1033,7 @@ describe('Image2JobNode', () => {
     fireEvent.click(screen.getByRole('button', { name: '重新生成' }))
     expect(regenerate).toHaveBeenCalledWith('job-1')
     await waitFor(() => { expect(screen.getByAltText('一只猫 1')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '再来一张' }))
+    fireEvent.click(screen.getByRole('button', { name: '再来一张：生成图片' }))
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
   })
 
@@ -1043,9 +1043,9 @@ describe('Image2JobNode', () => {
       .mockResolvedValueOnce(undefined)
     render(<Image2JobNode {...jobNode({ retrySlot }, 'completed')} />)
     await waitFor(() => { expect(screen.getByAltText('一只猫 1')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '再来一张' }))
+    fireEvent.click(screen.getByRole('button', { name: '再来一张：生成图片' }))
     expect((await screen.findByRole('alert')).textContent).toBe('这组图的记录已被删除，无法重试或重新生成')
-    fireEvent.click(screen.getByRole('button', { name: '再来一张' }))
+    fireEvent.click(screen.getByRole('button', { name: '再来一张：生成图片' }))
     await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
   })
 
@@ -1966,7 +1966,8 @@ describe('Image2JobNode readings', () => {
     expect(region?.querySelector('[data-image2-reference-model="gpt-image-2"]')?.textContent).toContain('生成中')
     expect(region?.querySelector('[data-image2-reference-model="nano-banana-fast"]')?.textContent).toContain('成功')
     expect(region?.querySelector('[data-image2-reference-model="nano-banana-2-lite"]')?.textContent).toContain('失败')
-    expect(region?.querySelector('[data-image2-reference-model="nano-banana-2-lite"]')?.textContent).toContain('额度不足')
+    // A legacy raw error is rewritten to the generic sentence, like failed slots.
+    expect(region?.querySelector('[data-image2-reference-model="nano-banana-2-lite"]')?.textContent).toContain('生图服务出错了，请稍后重试')
     expect(region?.querySelector('[data-image2-reference-model="nano-banana-2"]')?.textContent).toContain('Nano Banana 2 · 4K')
     expect((region?.querySelector('[data-image2-reference-continue="gpt-image-2"]') as HTMLButtonElement).disabled).toBe(true)
     expect((region?.querySelector('[data-image2-reference-continue="nano-banana-2-lite"]') as HTMLButtonElement).disabled).toBe(true)
@@ -1989,6 +1990,38 @@ describe('Image2JobNode readings', () => {
     })
     expect(document.querySelector('[data-image2-reference-models] summary')?.textContent)
       .toBe('参考模型 · 3/4 成功 · 1 失败')
+  })
+
+  it('downloads a reference image from its lightbox under the stored filename', async () => {
+    const anchors: HTMLAnchorElement[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      anchors.push(this)
+    })
+    try {
+      renderJob({
+        jobId: 'job-1', prompt: '参考存图', aspectRatio: '1:1', variants: 1,
+        snapshot: {
+          ...snapshot,
+          referenceModels: [{
+            model: 'nano-banana-fast', status: 'succeeded',
+            image: { ...snapshot.slots[0]!.image!, name: '参考图.webp', mediaType: 'image/webp' },
+          }],
+        },
+        status: 'completed',
+      }, {
+        loadImage: vi.fn(async (_image: ImageAttachmentRef, variant: ImageDisplayVariant) => `blob:${variant}`),
+      })
+      const region = document.querySelector('[data-image2-reference-models]') as HTMLDetailsElement
+      fireEvent.click(region.querySelector('summary') as HTMLElement)
+      const open = await screen.findByRole('button', { name: '查看原图：参考图.webp' })
+      fireEvent.click(open)
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '下载' }))
+      await waitFor(() => { expect(anchors).toHaveLength(1) })
+      expect(anchors[0]?.download).toBe('参考图.webp')
+      expect(anchors[0]?.getAttribute('href')).toBe('blob:original')
+    } finally {
+      click.mockRestore()
+    }
   })
 })
 
@@ -2036,7 +2069,7 @@ describe('Image2 slot tiles', () => {
     expect(screen.getByText('生图服务出错了，请稍后重试')).toBeTruthy()
   })
 
-  it('bills the successful images of a partial run and shows a stored timeout', () => {
+  it('bills the successful images of a partial run and shows a stored timeout', async () => {
     renderSlots({
       jobId: 'job-1', prompt: '半', aspectRatio: '1:1', variants: 2,
       snapshot: {
@@ -2057,7 +2090,7 @@ describe('Image2 slot tiles', () => {
     expect(screen.getByText('成功的 1 张正常计费，失败的 1 张不计费')).toBeTruthy()
     expect(screen.getByText('等待太久没有结果，请重试')).toBeTruthy()
     expect(screen.queryByText('这次没有生成成功')).toBeNull()
-    expect(screen.getByRole('button', { name: '再来一张' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: '再来一张：生成图片' })).toBeTruthy()
   })
 
   it('shows the model + quality badge on a succeeded tile, using the per-slot override when present', async () => {
@@ -2113,7 +2146,7 @@ describe('Image2JobNode actions', () => {
     // Watchable from the first frame: a run the reader just started scrolls in.
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     // Still running: the job's own retries may yet turn this slot around.
-    expect(screen.queryByRole('button', { name: '重试第 1 张' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
     expect(screen.queryByRole('button', { name: '重新编辑' })).toBeNull()
     running.unmount()
 
@@ -2128,7 +2161,7 @@ describe('Image2JobNode actions', () => {
       settledOnce: true,
     }, { retrySlot })
     expect(scrollIntoView).not.toHaveBeenCalled()
-    const retry = screen.getByRole('button', { name: '重试第 1 张' })
+    const retry = screen.getByRole('button', { name: '重试' })
     fireEvent.click(retry)
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
     // One request per hole: the tile waits for the job events to answer.
@@ -2174,7 +2207,7 @@ describe('Image2JobNode actions', () => {
     }, { retrySlot })
     expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull()
     expect(screen.getByRole('button', { name: '重新编辑' })).toBeTruthy()
-    const siblingRetry = screen.getByRole('button', { name: '重试第 2 张' })
+    const siblingRetry = screen.getByRole('button', { name: '重试' })
     fireEvent.click(siblingRetry)
     expect(retrySlot).toHaveBeenCalledWith('job-1', 1)
   })
@@ -2310,7 +2343,8 @@ describe('Image2JobNode actions', () => {
     expect(screen.getByText('夜间直闪')).toBeTruthy()
     expect(screen.queryByText('← 相册')).toBeNull()
     expect(screen.queryByRole('button', { name: '组图' })).toBeNull()
-    await screen.findByAltText('夜间直闪\n第二行 1')
+    // The default normalizer collapses the prompt's line break in the alt.
+    await screen.findByAltText('夜间直闪 第二行 1')
     expect(screen.getByRole('button', { name: '作为参考图继续生成：生成图片' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '下载：生成图片' })).toBeTruthy()
   })
@@ -2435,15 +2469,49 @@ describe('Image2JobNode actions', () => {
     await screen.findByAltText('灯箱 1')
     fireEvent.click(screen.getAllByRole('button', { name: /查看原图/ })[0]!)
     expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'a.png' })).toBeTruthy()
+    expect(within(screen.getByRole('dialog')).getByRole('img', { name: '灯箱 1' })).toBeTruthy()
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     await waitFor(() => {
-      expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'b.png' })).toBeTruthy()
+      expect(within(screen.getByRole('dialog')).getByRole('img', { name: '灯箱 2' })).toBeTruthy()
     })
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
     await waitFor(() => {
-      expect(within(screen.getByRole('dialog')).getByRole('img', { name: 'a.png' })).toBeTruthy()
+      expect(within(screen.getByRole('dialog')).getByRole('img', { name: '灯箱 1' })).toBeTruthy()
     })
+  })
+
+  it('downloads the stored original from the lightbox under the tile filename', async () => {
+    const anchors: HTMLAnchorElement[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      anchors.push(this)
+    })
+    try {
+      renderJob({
+        jobId: 'job-1', prompt: '存图', aspectRatio: '1:1', variants: 1,
+        snapshot: {
+          slots: [{
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/jpeg', bytes: 3, width: 64, height: 64,
+            },
+          }],
+          succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
+        },
+        status: 'completed',
+      }, {
+        loadImage: vi.fn(async (_image: ImageAttachmentRef, variant: ImageDisplayVariant) => `blob:${variant}`),
+      })
+      await screen.findByAltText('存图 1')
+      fireEvent.click(screen.getByRole('button', { name: '查看原图：存图 1' }))
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '下载' }))
+      await waitFor(() => { expect(anchors).toHaveLength(1) })
+      // Unnamed JPEG: the generic name, the slot number, and the jpg extension.
+      expect(anchors[0]?.download).toBe('生成图片-1.jpg')
+      expect(anchors[0]?.getAttribute('href')).toBe('blob:original')
+    } finally {
+      click.mockRestore()
+    }
   })
 })
 

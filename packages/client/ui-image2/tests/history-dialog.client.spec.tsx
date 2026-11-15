@@ -272,6 +272,36 @@ describe('Image2HistoryDialog', () => {
     }
   })
 
+  it('downloads from the lightbox under the alt when the picture has no stored name', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const named = row({ jobId: 'j1' as Image2JobId })
+      const item: Image2HistoryItem = {
+        ...named,
+        snapshot: {
+          ...named.snapshot,
+          slots: [{
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/jpeg', bytes: 3, width: 64, height: 64,
+            },
+          }],
+        },
+      }
+      show(verbsOf({ listHistory: async () => [item], loadImage: vi.fn(async () => 'blob:full') }))
+      fireEvent.click(await screen.findByRole('button', { name: '查看原图：一只猫 1' }))
+      const lightbox = await screen.findByRole('dialog', { name: '原图预览' })
+      fireEvent.click(within(lightbox).getByRole('button', { name: '下载' }))
+      await waitFor(() => { expect(click).toHaveBeenCalled() })
+      const anchor = click.mock.instances[0] as HTMLAnchorElement
+      expect(anchor.getAttribute('download')).toBe('一只猫 1.jpg')
+      expect(anchor.getAttribute('href')).toBe('blob:full')
+    } finally {
+      click.mockRestore()
+    }
+  })
+
   it('leaves the history open when Escape closes the picture on top of it', async () => {
     const onClose = vi.fn()
     render(

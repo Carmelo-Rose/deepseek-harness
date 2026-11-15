@@ -498,6 +498,14 @@ describe('galleryFromSnapshot', () => {
     expect(gallery?.failedSlots).toEqual([{ index: 0, error: '503' }])
   })
 
+  it('counts a failed slot that stored no reason, so the run reads as failed', () => {
+    const gallery = galleryFromSnapshot({
+      slots: [{ index: 0, status: 'failed', attempt: 1 }],
+      succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+    }, '1:1')
+    expect(gallery?.failedSlots).toEqual([{ index: 0, error: '' }])
+  })
+
   it('keeps a local source and drops a quota marker from the gallery row', () => {
     const gallery = galleryFromSnapshot({
       slots: [

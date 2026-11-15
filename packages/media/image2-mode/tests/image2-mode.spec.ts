@@ -468,7 +468,7 @@ describe('Image2ModeService', () => {
     const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
     expect(end?.type).toBe('image2/job-end')
     if (end?.type === 'image2/job-end') {
-      expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed', error: 'primary run failed' }])
+      expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed', error: '生图服务出错了，请稍后重试' }])
       expect(image2JobEventValueOf(end.data).snapshot.referenceModels).toHaveLength(5)
     }
   })

@@ -5,6 +5,7 @@ import {
   IconTrashOutlineRegular, IconWarningOutlineRegular,
   Input, Modal, useNearViewport, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { downloadImage, extensionOf } from './ImageGallery.tsx'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -41,15 +42,6 @@ export interface Image2HistoryVerbs {
 function clockTime(at: number): string {
   const date = new Date(at)
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
-
-/** Trigger one browser download of an already-resolved image URL. */
-function downloadUrl(src: string, filename: string): void {
-  const anchor = document.createElement('a')
-  anchor.href = src
-  anchor.download = filename
-  anchor.rel = 'noopener'
-  anchor.click()
 }
 
 /** One stored image of a history row: the picture, and its download action. */
@@ -90,7 +82,7 @@ function HistoryThumb({ image, label, named, loadImage, onOpen, t }: {
 
   const download = (): void => {
     void loadImage(image, 'original').then((url) => {
-      downloadUrl(url, image.name ?? `${t('gallery.image')}.png`)
+      downloadImage(url, image.name ?? `${t('gallery.image')}.${extensionOf(image.mediaType)}`)
     }, () => {
       // Same as above: a failed read leaves the thumbnail as it is.
     })
@@ -246,6 +238,7 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
         <div className={css.promptBody}>
           <p
             className={css.prompt}
+            title={promptView.full}
             data-lead={promptView.folded && !promptOpen || undefined}
             data-full={promptView.folded && promptOpen || undefined}
           >
@@ -484,8 +477,9 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
           onDownload={() => {
             const target = viewing.images[viewing.index]
             if (target === undefined) return
-            const filename = target.name ?? `${viewing.alts[viewing.index] ?? t('gallery.image')}.png`
-            void verbs.loadImage(target, 'original').then((url) => { downloadUrl(url, filename) }, () => {
+            const filename = target.name
+              ?? `${viewing.alts[viewing.index] ?? t('gallery.image')}.${extensionOf(target.mediaType)}`
+            void verbs.loadImage(target, 'original').then((url) => { downloadImage(url, filename) }, () => {
               // A failed read leaves the preview open.
             })
           }}
