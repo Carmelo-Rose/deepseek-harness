@@ -24,7 +24,8 @@ export interface LogoResultActions {
    * @param signal - cancelled when the card unmounts.
    * @returns whether the host accepted the retry.
    */
-  readonly retryItem?: (batchId: string, itemId: string, signal: AbortSignal) => Promise<{ readonly ok: true } | { readonly ok: false; readonly code?: string }>
+  readonly retryItem?: (batchId: string, itemId: string, signal: AbortSignal) =>
+  Promise<{ readonly ok: true } | { readonly ok: false; readonly code?: string }>
   /**
    * Stage one finished image in image generation. Does not start a job.
    * @param fileName - file name shown on the composer.
@@ -51,9 +52,12 @@ export function LogoResultCard({
   const [unavailable, setUnavailable] = useState(false)
   const [busy, setBusy] = useState<string | undefined>(undefined)
   const [note, setNote] = useState<Readonly<Record<string, string>>>({})
+  const [pollEpoch, setPollEpoch] = useState(0)
   useEffect(() => {
     setLive(node.data)
     setUnavailable(false)
+  }, [node.data])
+  useEffect(() => {
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const pull = async (): Promise<void> => {
@@ -74,7 +78,7 @@ export function LogoResultCard({
       abort.abort()
       if (timer !== undefined) clearTimeout(timer)
     }
-  }, [node.data, readStatus])
+  }, [node.data, readStatus, pollEpoch])
   const data = live
   const lang = surfaceLanguage(language)
   const counts = logoRemovalCounts(data.items, data.phase)
@@ -98,6 +102,8 @@ export function LogoResultCard({
     } else {
       const next = await readStatus(data.id, new AbortController().signal)
       if (next !== undefined) setLive(next)
+      // Retry moves the batch back to running without a new session event, so polling must re-arm.
+      setPollEpoch(epoch => epoch + 1)
     }
     setBusy(undefined)
   }
@@ -136,7 +142,7 @@ export function LogoResultCard({
     {unfinished.length > 0 && <>
       <h4 className={css.title}>{t('logo.incompleteTitle')}</h4>
       <ul className={css.items}>
-        {unfinished.map(item => {
+        {unfinished.map((item) => {
           const uncertain = item.verdict === 'needs-confirm' || logoLocationUncertain(item.error)
           return <li key={item.id} className={css.item}>
             <img className={css.thumb} alt={fileLabel(item.name)} src={logoFileUrl(data.id, item.id, 'preview')} />
@@ -169,7 +175,5 @@ function fileLabel(name: string): string {
 }
 
 function clearNote(current: Readonly<Record<string, string>>, id: string): Readonly<Record<string, string>> {
-  const next = { ...current }
-  delete next[id]
-  return next
+  return Object.fromEntries(Object.entries(current).filter(([key]) => key !== id))
 }

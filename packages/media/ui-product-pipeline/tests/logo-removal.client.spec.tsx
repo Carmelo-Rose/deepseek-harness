@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ISessions, SessionReference, SessionRetainOptions, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { IWorkspaces, WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { ComposerAttachment, ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { ComposerAttachment, ComposerDraftOptions, ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   ConversationNodeAssembler, type ConversationViewDefinition, type ConversationViewNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -709,6 +709,44 @@ describe('logo result card', () => {
     expect(retryItem).toHaveBeenCalledWith('batch-1', 'has', expect.any(AbortSignal))
   })
 
+  it('resumes polling after a retry moves the batch back to running', async () => {
+    vi.useFakeTimers()
+    const failed = snapshot({
+      phase: 'done', completedCount: 1, totalCount: 1, remainingMinutes: 0,
+      items: [{ id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'failed', ignored: false, error: 'gpu' }],
+    })
+    const running = snapshot({
+      completedCount: 0, totalCount: 1,
+      items: [{ id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'queued', ignored: false }],
+    })
+    const repaired = snapshot({
+      phase: 'done', completedCount: 1, totalCount: 1, remainingMinutes: 0,
+      items: [{ id: 'has', name: '甲/photo.png', verdict: 'has-logo', status: 'done', ignored: false }],
+    })
+    const readStatus = vi.fn<Parameters<typeof LogoResultCard>[0]['readStatus']>()
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce(running)
+      .mockResolvedValueOnce(repaired)
+    const retryItem = vi.fn(async () => ({ ok: true as const }))
+    const view = render(<LogoResultCard node={node(failed)} readStatus={readStatus} retryItem={retryItem} t={t} />)
+    try {
+      await act(async () => { await readStatus.mock.results[0]?.value })
+      expect(screen.getByRole('heading', { name: '处理结束，有图片未完成' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '重新处理' }))
+      await act(async () => { await retryItem.mock.results[0]?.value })
+      expect(screen.getByRole('heading').textContent).toBe('正在去除 logo')
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      expect(screen.getByRole('heading').textContent).toBe('去 logo 完成')
+      expect(screen.getByText('成功 1 张 · 未完成 0 张')).toBeTruthy()
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+      expect(readStatus).toHaveBeenCalledTimes(4)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('explains a refused retry and a refused image handoff', async () => {
     const failed = snapshot({
       phase: 'done', completedCount: 2, totalCount: 2, remainingMinutes: 0,
@@ -735,7 +773,7 @@ describe('logo result card', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: '送去图片生成' }))
     await act(async () => {
-      await Promise.all(retryItem.mock.results.map(result => result.value))
+      await Promise.all(retryItem.mock.results.map(result => result.value as Promise<{ ok: false; code?: string }>))
       await sendToImage2.mock.results[0]?.value
     })
     expect(screen.getByText('没认准 logo 位置，这张不能重试')).toBeTruthy()
@@ -1027,7 +1065,7 @@ describe('logo removal registration', () => {
     const host = await openLogoHost(async () => new Response(null, { status: 200 }))
     host.ctx.provide('workspaces', {
       list: { getSnapshot: () => ({ items: [{ workspaceId: 'ws-1', sessionIds: [SESSION] }] }) },
-    } as IWorkspaces)
+    } as never)
     vi.stubGlobal('fetch', vi.fn(async () => accepted()))
     await expect(registeredLogoFace(host).run([material('甲/a.png')], new AbortController().signal)).resolves.toEqual({ kind: 'success' })
     expect(host.sessionServices.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws-1' as WorkspaceId })
@@ -1046,7 +1084,7 @@ describe('logo removal registration', () => {
     ['storage-failed', '去 logo 服务出错了，请联系管理员'],
   ] as const)('maps host code %s to operator copy', async (code, text) => {
     const host = await openLogoHost(async () => new Response(null, { status: 200 }))
-    vi.stubGlobal('fetch', vi.fn(async (input) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | Request | URL) => {
       const op = new URL(calledUrl(input), 'http://local').searchParams.get('op')
       if (op !== 'upload') return accepted()
       return jsonResponse({
@@ -1083,12 +1121,13 @@ describe('logo removal registration', () => {
     listeners[0]?.()
     expect(localStorage.getItem('dsh.locale.preference')).toBe('zh')
     const conversation = host.ctx.get('conversation') as {
-      createDrafts: () => readonly { kind: string; id: string }[]
-      input?: { for: () => { addAttachments: () => boolean } }
+      createDrafts: (sessionId: SessionId, files: readonly File[], options?: ComposerDraftOptions) =>
+      readonly { kind: string; id: string }[]
+      input?: { for: (actx: Context) => { addAttachments: (ids: readonly DraftAttachmentId[]) => boolean } }
     }
     conversation.createDrafts = () => [{ kind: 'image', id: 'staged' }]
     conversation.input = { for: () => ({ addAttachments: () => true }) }
-    ;(host.ctx.get('sessions') as { scope: (id: string) => object }).scope = () => ({})
+    ;(host.ctx.get('sessions') as { scope: (id: SessionId) => object }).scope = () => ({})
     const entry = host.inner.slots.entries('conversation.chat.node').find(item => item.options.key === 'logo-removal-result')
     if (entry?.inject === undefined) throw new Error('expected the result card')
     const actions = Reflect.apply(entry.inject, undefined, [SESSION]) as {
@@ -1322,7 +1361,10 @@ function logoSessionServices() {
   }
   const openSession = vi.fn<Context['uiWorkspace']['openSession']>()
   const uiWorkspace = { openSession } satisfies Pick<Context['uiWorkspace'], 'openSession'>
-  return { sessions, uiWorkspace, create, rename, engage, retain, releaseReference, openSession, get referenceCount() { return referenceCount } }
+  return {
+    sessions, uiWorkspace, create, rename, engage, retain, releaseReference, openSession,
+    get referenceCount() { return referenceCount },
+  }
 }
 
 function provideLogo(

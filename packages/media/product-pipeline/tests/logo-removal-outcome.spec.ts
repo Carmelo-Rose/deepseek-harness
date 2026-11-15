@@ -1,7 +1,7 @@
 /** Shared logo-removal counts, stored reasons, and the finished-image archive. */
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { unzipSync } from 'fflate'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -124,7 +124,7 @@ describe('logo removal outcome', () => {
   it('rejects a batch path that leaves the store', () => {
     expect(() => containedBatchPath('/store', '..', 'original', FIRST)).toThrow(/invalid logo removal file/u)
     expect(() => containedBatchPath('/store', BATCH, 'result', '../secret')).toThrow(/invalid logo removal file/u)
-    expect(containedBatchPath('/store', BATCH, 'result', FIRST)).toBe(join('/store', BATCH, 'result', FIRST))
+    expect(containedBatchPath('/store', BATCH, 'result', FIRST)).toBe(resolve('/store', BATCH, 'result', FIRST))
   })
 
   it('zips only finished images and serves a result preview', async () => {
@@ -231,7 +231,7 @@ async function waitUntil(service: LogoRemovalService, id: string): Promise<void>
     const response = await service.fetch(new Request(`${PATH}?op=status&batch=${id}`))
     const body = await response.json() as { value: { phase: string } }
     if (body.value.phase === 'done') return
-    await new Promise(resolve => { setTimeout(resolve, 20) })
+    await new Promise((done) => { setTimeout(done, 20) })
   }
   throw new Error('logo batch did not finish')
 }
