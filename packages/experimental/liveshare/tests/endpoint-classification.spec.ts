@@ -19,6 +19,7 @@ describe('viewer endpoint classification', () => {
     'videoGeneration/cancel', 'videoGeneration/generate', 'videoGeneration/remake',
     'workspace/adoptManaged', 'workspace/createManaged', 'workspace/listManagedCandidates',
     'workspace/moveSession', 'workspace/ungroupSession',
+    'uiActionLog/record',
   ] as const)('keeps %s restricted to the owner and out of reader policy roles', (endpoint) => {
     expect(VIEWER_ENDPOINT_CLASSES[endpoint]).toBe('owner-only')
     expect(readerPolicyEndpoints(VIEWER_ENDPOINT_CLASSES)).not.toContain(endpoint)

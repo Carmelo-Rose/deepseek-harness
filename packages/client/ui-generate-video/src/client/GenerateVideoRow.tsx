@@ -16,7 +16,7 @@ interface GenerateVideoFace {
   activate: () => void
   cancel?: (() => Promise<void>) | undefined
   remake?: HatRemakeCheckpoint | undefined
-  recordUiAction?: UiActionRecorder
+  recordUiAction?: UiActionRecorder | undefined
 }
 
 /** Props for one keyed generate_video tool call. */
