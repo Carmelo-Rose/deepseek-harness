@@ -416,9 +416,8 @@ describe('inventory workbook', () => {
     expect(INVENTORY_TEMPLATE_FILENAME).toBe('库存核对模板.xlsx')
     const bytes = await inventoryTemplateBytes()
     const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-    await expect(reconcileWorkbook(copy, limits)).resolves.toEqual(expect.objectContaining({
-      summary: expect.objectContaining({ debtCount: expect.any(Number) }),
-    }))
+    const result = await reconcileWorkbook(copy, limits)
+    expect(typeof result.summary.debtCount).toBe('number')
     const book = await load(copy)
     expect(rowValues(sheet(book, '进货表').getRow(1))).toEqual(headers)
     expect(sheet(book, '进货表').getCell('B2').value).toBe('6900000000011')

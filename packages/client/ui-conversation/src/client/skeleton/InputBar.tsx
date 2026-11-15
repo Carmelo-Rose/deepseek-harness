@@ -441,7 +441,7 @@ export const InputBar = memo(function InputBar({
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
   const primaryDisabled = primaryStops ? stopAction === undefined
     : (!primaryRetries && (empty || needsFile)) || disabled || machineBusy || uploadsPending
-  const fileHint = !primaryStops && !primaryRetries && needsFile && attachmentHint !== null ? attachmentHint : null
+  const fileHint = !primaryStops && !primaryRetries && needsFile ? attachmentHint : null
   const interruptible = running && (continuable || (sending && subagent === null))
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')

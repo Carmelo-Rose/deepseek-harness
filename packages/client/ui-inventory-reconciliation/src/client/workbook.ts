@@ -470,14 +470,14 @@ const TEMPLATE_EXAMPLE_ROWS = [
  * Build the upload template: receipt rows are examples, the other sheets carry headers only.
  * @returns XLSX bytes for `库存核对模板.xlsx`.
  */
-export async function inventoryTemplateBytes(): Promise<Uint8Array> {
+export async function inventoryTemplateBytes(): Promise<Uint8Array<ArrayBuffer>> {
   const book = new ExcelJS.Workbook()
   const headers = ['款式编码', PRODUCT_CODE, PRODUCT_NAME, SPECIFICATION, ...PROJECTS.map(project => project.header), '总计']
   const receipts = book.addWorksheet(SOURCE_SHEETS[0])
   receipts.addRow(headers)
   for (const row of TEMPLATE_EXAMPLE_ROWS) {
     const added = receipts.addRow([...row])
-    added.getCell(2).value = String(row[1])
+    added.getCell(2).value = row[1]
   }
   for (const name of [SOURCE_SHEETS[1], OPENING_SHEET]) book.addWorksheet(name).addRow(headers)
   const prices = book.addWorksheet(PRICE_SHEET)

@@ -241,6 +241,9 @@ export function apply(ctx: Context): void {
       downloadTemplate: () => {
         void downloadInventoryTemplate().catch((error: unknown) => { void error })
       },
+      hooks: {
+        toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
+      },
     }),
   }, InventoryGuide))
   const injectActivity = (sessionId: SessionIdOf): InventoryActivityInjected => {

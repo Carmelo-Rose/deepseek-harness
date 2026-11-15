@@ -3,8 +3,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useSyncExternalStore, type ComponentProps } from 'react'
 import { onTestFinished, expect, it, vi } from 'vitest'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { ComposerSubmitRequest, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { ComposerSubmitRequest, ComposerTool, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -26,6 +26,31 @@ import * as worker from '../src/client/run.ts'
 const sid = SessionId('inventory-session')
 const result: InventoryRunResult = {
   bytes: new ArrayBuffer(4), summary: { debtCount: 5, debtQuantity: 98, shortageQuantity: 0 },
+}
+
+function unused(): never {
+  throw new Error('framework seat unused by this chip')
+}
+
+/** Framework seats of a session-scope slot component, every merge the checked programs know. */
+const standard = {
+  sessionId: sid,
+  useSession: unused,
+  useProjection: unused,
+  useConversation: unused,
+  useChat: unused,
+  useTrajectory: unused,
+  useSessions: unused,
+  useSessionStatus: unused,
+  useSessionRetainInfo: unused,
+  usePanelInfo: unused,
+  useWorkspaces: unused,
+  useResource: unused,
+  useRemoteAccess: () => true,
+  useAccess: () => true,
+  useSessionAccess: () => true,
+  useWorkspaceAccess: () => true,
+  useContextMenu: contextMenuHook(),
 }
 
 function mount(rename?: (title: string) => Promise<unknown>) {
@@ -534,16 +559,31 @@ it('shows the guide instead of the file dialog and prints the configured limits'
         () => app.focus.storeFor(sid).getSnapshot(),
       )
       const useToolFocus = <S,>(select: (id: string | null) => S): S => select(focused)
+      const guideFocused = useSyncExternalStore(
+        callback => app.guide.hooks.toolFocus.subscribe(callback),
+        () => app.guide.hooks.toolFocus.getSnapshot(),
+      )
+      const useGuideFocus = <S,>(select: (id: string | null) => S): S => select(guideFocused)
       const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
       const shared = { useInput, useToolFocus, t: makeTranslate(zh) }
+      const useToolRoster = <S,>(select: (tools: readonly ComposerTool[]) => S): S => select([])
       return <>
         <InventoryChip {...{
+          ...standard,
           ...shared,
+          useToolRoster,
           ...app.chip,
           registerActivation: () => () => {},
+          pickAttachments: () => {},
           inputActions: app.shell.actions,
-        } as ComponentProps<typeof InventoryChip>} />
-        <InventoryGuide {...{ ...shared, ...app.guide } as ComponentProps<typeof InventoryGuide>} />
+        } satisfies ComponentProps<typeof InventoryChip>} />
+        <InventoryGuide {...{
+          ...standard,
+          ...shared,
+          ...app.guide,
+          useToolFocus: useGuideFocus,
+          inputActions: app.shell.actions,
+        } satisfies ComponentProps<typeof InventoryGuide>} />
       </>
     }
     render(<Harness />)
@@ -554,7 +594,7 @@ it('shows the guide instead of the file dialog and prints the configured limits'
     fireEvent.click(screen.getByRole('button', { name: '选择库存工作簿' }))
     expect(click).toHaveBeenCalledOnce()
   } finally {
-    delete holder[INVENTORY_CONFIG_GLOBAL]
+    Reflect.deleteProperty(holder, INVENTORY_CONFIG_GLOBAL)
     document.documentElement.lang = previousLang
   }
 })
