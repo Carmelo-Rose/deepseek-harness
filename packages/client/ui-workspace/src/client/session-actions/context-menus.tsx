@@ -57,7 +57,7 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'fork', label: t('menu.fork'), icon: { key: 'workspace.fork' }, commandId: 'session.fork' as ShortcutCommandId,
     run: () => { actions.forkSession(target.sessionId) },
   }] : [])
-  register('id', 450, [], target => {
+  register('id', 450, [], (target) => {
     if (ctx.get('configForms')?.memberGeneralLocked.getSnapshot() === true) return []
     return [{
       id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore: true,

@@ -437,19 +437,13 @@ function mount(
 }
 
 describe('Hero chrome', () => {
-  it('chooses one localized headline on mount and keeps it through rerenders', () => {
+  it('renders the fixed localized headline and keeps it through rerenders', () => {
     const renderSlot = vi.fn<(key: string, owner: object, opts?: { fallback?: ReactNode }) => ReactNode>(() => null)
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
-    try {
-      const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
-      expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
-      expect(view.getByText('Preview')).toBeTruthy()
-      random.mockReturnValue(0.99)
-      view.rerender(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
-      expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
-    } finally {
-      random.mockRestore()
-    }
+    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
+    expect(view.getByText(en['hero.title'])).toBeTruthy()
+    expect(view.queryByText('Preview')).toBeNull()
+    view.rerender(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
+    expect(view.getByText(en['hero.title'])).toBeTruthy()
     expect(renderSlot).toHaveBeenCalledTimes(2)
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
     const brandMarkOwner = renderSlot.mock.calls[0]?.[1]

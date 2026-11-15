@@ -417,9 +417,11 @@ describe('candidates', () => {
       }],
     }))
     const { source } = await bench(files, sessions)
+    // Vitest types `expect.stringMatching` as `any`; the annotated local keeps it out of the assertion.
+    const expectedName: unknown = expect.stringMatching(/^Untitled conversation · \d{4} \d{2}:\d{2}$/)
     await expect(source.candidates(session, request('same'))).resolves.toEqual([
       expect.objectContaining({
-        name: expect.stringMatching(/^Untitled conversation · \d{4} \d{2}:\d{2}$/),
+        name: expectedName,
         description: '3d',
       }),
     ])

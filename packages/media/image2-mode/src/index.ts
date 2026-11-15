@@ -145,6 +145,7 @@ function image2SessionTitle(now: number, prompt: string, templateName: string | 
   const template = templateName?.trim().replace(/\s+/gu, ' ')
   if (template !== undefined && template !== '') return `${template} · ${stamp}`
   const flat = prompt.trim().replace(/\s+/gu, ' ')
+  // oxlint-disable-next-line typescript/no-misused-spread -- the title cap counts code points, and that is the unit it slices.
   const chars = [...flat]
   if (chars.length === 0) return `生成图片 · ${stamp}`
   const lead = chars.slice(0, 12).join('')

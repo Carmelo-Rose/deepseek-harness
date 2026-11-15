@@ -59,7 +59,8 @@ export function builtinRowFace(
   t: TranslateNS<'command'>,
 ): Pick<InputTriggerCandidate, 'label' | 'description' | 'icon' | 'alias'> | undefined {
   const name = builtinCommandName(descriptor)
-  const face = name === undefined ? undefined : HOST_FACES.get(name)
+  if (name === undefined) return undefined
+  const face = HOST_FACES.get(name)
   return face === undefined ? undefined : {
     label: t(face.label),
     description: t(face.description),

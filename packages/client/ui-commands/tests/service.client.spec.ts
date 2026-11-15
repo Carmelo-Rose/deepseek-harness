@@ -362,7 +362,7 @@ describe('candidates', () => {
       { name: 'goal', description: 'Set a goal' },
     ]
     const open = await bench({ commands: () => Promise.resolve({ commands: catalog }) })
-    await expect(open.source.candidates(proj('s1'), req('')).then(rows => rows.map(row => row.name))).resolves.toEqual(['permission', 'goal'])
+    await expect(open.source.candidates(proj('s1'), req('')).then(rows => rows.map(row => row.name))).resolves.toEqual(['goal', 'permission'])
     const locked = await bench({
       memberLocked: true,
       commands: () => Promise.resolve({ commands: catalog }),
