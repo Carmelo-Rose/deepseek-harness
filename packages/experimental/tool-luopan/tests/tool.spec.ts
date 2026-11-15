@@ -1,10 +1,12 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
@@ -22,6 +24,20 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'tool-luopan-tool-'))
   dbPath = join(dir, 'compass.db')
   seedCompassDatabase(dbPath)
+  const db = new DatabaseSync(dbPath)
+  db.exec(`
+    CREATE TABLE report_delivery (
+      batch_id TEXT PRIMARY KEY, lane TEXT, run_id TEXT, beijing_time TEXT,
+      event_count INTEGER, summary_json TEXT, dsh_status TEXT, dsh_report_id TEXT,
+      dsh_session_id TEXT, dsh_url TEXT, wecom_status TEXT
+    );
+    CREATE TABLE report_delivery_run (batch_id TEXT, run_id TEXT);
+    CREATE TABLE report_delivery_event (batch_id TEXT, event_id INTEGER);
+    INSERT INTO report_delivery VALUES ('batch-1', 'acc', '${RUN_LATEST}', '${RUN_LATEST}', 1, '{"scope_prefix":"video_acc"}', 'published', '1', 's1', '', 'sent');
+    INSERT INTO report_delivery_run VALUES ('batch-1', '${RUN_LATEST}');
+    INSERT INTO report_delivery_event VALUES ('batch-1', 1);
+  `)
+  db.close()
 })
 
 afterAll(async () => {
@@ -102,6 +118,14 @@ describe('resolveConfig', () => {
   it('refuses an attachImages value outside the enum', () => {
     expect(() => ToolPlugin.resolveConfig({ attachImages: 'sometimes' }))
       .toThrow("attachImages must be 'auto', 'always', or 'never'")
+  })
+
+  it('refuses empty allowedScopePrefixes entries or an out-of-scope defaultScopePrefix', () => {
+    expect(() => ToolPlugin.resolveConfig({ allowedScopePrefixes: [''] }))
+      .toThrow('allowedScopePrefixes cannot contain empty prefixes')
+    expect(() => ToolPlugin.resolveConfig({ allowedScopePrefixes: ['video_acc'], defaultScopePrefix: 'card_order' }))
+      .toThrow('defaultScopePrefix must be within allowedScopePrefixes')
+    expect(ToolPlugin.resolveConfig({ allowedScopePrefixes: [] }).allowedScopePrefixes).toEqual([])
   })
 })
 
@@ -414,5 +438,60 @@ describe('presentation', () => {
       .toMatchObject({ card: 'generic', title: '罗盘采集轮次' })
     expect(ctx.tools.get('luopan_product')?.presentResult?.({}, { content: [] } as never))
       .toMatchObject({ card: 'generic', title: '罗盘商品走势' })
+  })
+})
+
+describe('report-aware authorization', () => {
+  const agent = { session: { id: SessionId('luopan-acc-2026-07-08') } } as never
+
+  it('rejects reportId calls without luopanReportAccess or agent, empty report rounds, out-of-report rounds, and unauthorized scopes', async () => {
+    expect((await call('luopan_runs', { reportId: '1' })).isError).toBe(true)
+    expect((await call('luopan_runs', { scopePrefix: 'unlisted' })).isError).toBe(true)
+
+    ctx.provide('luopanReportAccess', {
+      resolve: async (_sid: unknown, reportId: string) => {
+        if (reportId === 'empty') return { batchId: 'batch-1', runIds: [], scopePrefixes: ['video_acc'] }
+        return { batchId: 'batch-1', runIds: [RUN_LATEST], scopePrefixes: ['video_acc'] }
+      },
+    })
+    expect((await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-no-agent'), name: 'luopan_runs', arguments: { reportId: '1' },
+    })).isError).toBe(true)
+    expect((await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-empty'), name: 'luopan_runs', arguments: { reportId: 'empty' }, agent,
+    })).isError).toBe(true)
+    expect((await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-bad-run'), name: 'luopan_events', arguments: { reportId: '1', runId: RUN_SNAPSHOT_ONLY }, agent,
+    })).isError).toBe(true)
+    expect((await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-bad-scope'), name: 'luopan_events', arguments: { reportId: '1', scopePrefix: 'card_order' }, agent,
+    })).isError).toBe(true)
+
+    const runs = await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-runs'), name: 'luopan_runs', arguments: { reportId: '1' }, agent,
+    })
+    expect(runs.isError).toBe(false)
+
+    const events = await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-events'), name: 'luopan_events',
+      arguments: { reportId: '1', runId: RUN_LATEST, category: '面罩', eventType: 'RANK_UP_150' }, agent,
+    })
+    expect(events.isError).toBe(false)
+    const eventsDefault = await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-events-default'), name: 'luopan_events',
+      arguments: { reportId: '1' }, agent,
+    })
+    expect(eventsDefault.isError).toBe(false)
+
+    const board = await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-board'), name: 'luopan_board', arguments: { reportId: '1' }, agent,
+    })
+    expect(board.isError).toBe(false)
+
+    const product = await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId: ToolCallId('r-prod'), name: 'luopan_product',
+      arguments: { reportId: '1', productId: PRODUCT_CLIMBER }, agent,
+    })
+    expect(product.isError).toBe(false)
   })
 })

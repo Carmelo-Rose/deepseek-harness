@@ -1,23 +1,34 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   countBoardRows,
   countEvents,
+  countReportBatchEvents,
+  countReportBatchEventsByScope,
+  countReportBoardRows,
   escapeLike,
   findProductTrends,
+  getReportBatch,
+  getReportBatchEventIds,
+  getReportBatchRunIds,
   latestRunId,
   latestSnapshotRunId,
   listEvents,
+  listReportBatchEvents,
+  listReportBoardRows,
+  listReportBoardScopes,
   listRuns,
+  lookupProductBoardStatuses,
   openCompassDatabase,
   rankChange,
   readBoards,
   roundLabel,
+  selectReportRecommendations,
 } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
-import type { BoardQuery } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
+import type { BoardQuery, ReportRecommendationQuery } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
 import {
   IMAGE_SMALL,
   PRODUCT_CLIMBER,
@@ -350,5 +361,335 @@ describe('findProductTrends', () => {
 
   it('returns nothing when a title matches no product', () => {
     expect(findProductTrends(db, { selector: { kind: 'title', title: '不存在' }, limit: 5, maxPoints: 60 })).toEqual([])
+  })
+
+  it('constrains product trends by scopePrefixes and throughRunId', () => {
+    expect(findProductTrends(db, {
+      selector: { kind: 'id', productId: PRODUCT_CLIMBER },
+      scopePrefixes: [],
+      limit: 5,
+      maxPoints: 60,
+    })[0]?.points).toEqual([])
+    const bounded = findProductTrends(db, {
+      selector: { kind: 'id', productId: PRODUCT_CLIMBER },
+      scopePrefixes: ['video_acc'],
+      throughRunId: RUN_WIDE,
+      limit: 5,
+      maxPoints: 60,
+    })
+    expect(bounded[0]?.points.map(point => point.runId)).toEqual([RUN_OLDEST, RUN_WIDE])
+  })
+})
+
+function defaultRecQuery(overrides: Partial<ReportRecommendationQuery> = {}): ReportRecommendationQuery {
+  return {
+    batchId: 'batch-1',
+    runIds: [RUN_LATEST],
+    scopePrefix: 'video_acc',
+    historyRounds: 5,
+    surgeDeltaThreshold: 50,
+    lowPriceCeiling: 15,
+    highPriceFloor: 199,
+    ultraLowPriceMax: 9.9,
+    ...overrides,
+  }
+}
+
+describe('report batch ledger, recommendations, and live board statuses', () => {
+  it('treats a database without report_delivery tables as having no batches or recommendations', () => {
+    expect(getReportBatch(db, 'batch-1')).toBeUndefined()
+    expect(getReportBatchRunIds(db, 'batch-1')).toEqual([])
+    expect(getReportBatchEventIds(db, 'batch-1')).toEqual([])
+    expect(listReportBatchEvents(db, { batchId: 'batch-1', sort: 'delta', offset: 0, limit: 10 })).toEqual([])
+    expect(countReportBatchEvents(db, { batchId: 'batch-1', sort: 'delta', offset: 0, limit: 10 })).toBe(0)
+    expect(countReportBatchEventsByScope(db, { batchId: 'batch-1', scopePrefix: 'video_acc' })).toEqual({})
+    expect(selectReportRecommendations(db, defaultRecQuery())).toEqual([])
+  })
+
+  it('reads report batches, filters frozen events and flat boards, and tolerates malformed summary_json', async () => {
+    const batchDir = await mkdtemp(join(tmpdir(), 'tool-luopan-batch-'))
+    const batchPath = join(batchDir, 'compass.db')
+    seedCompassDatabase(batchPath)
+    const writeDb = new DatabaseSync(batchPath)
+    writeDb.exec(`
+      CREATE TABLE report_delivery (
+        batch_id TEXT PRIMARY KEY, lane TEXT, run_id TEXT, beijing_time TEXT,
+        event_count INTEGER, summary_json TEXT, dsh_status TEXT, dsh_report_id TEXT,
+        dsh_session_id TEXT, dsh_url TEXT, wecom_status TEXT
+      );
+      CREATE TABLE report_delivery_run (batch_id TEXT, run_id TEXT);
+      CREATE TABLE report_delivery_event (batch_id TEXT, event_id INTEGER);
+    `)
+    writeDb.prepare("INSERT INTO report_delivery VALUES (?, 'acc', ?, ?, '4', ?, 'published', '1', 's1', '/?s=1', 'sent')")
+      .run('batch-1', RUN_LATEST, RUN_LATEST, JSON.stringify({
+        event_count: '4',
+        l1_counts: { 服饰内衣: 3, 异常负值: -2 },
+        categories_collected: 2,
+        failed_count: 1,
+        baseline_count: 0,
+        no_event_count: 1,
+        includes_backlog: true,
+        scope_prefix: 'video_acc',
+      }))
+    writeDb.prepare("INSERT INTO report_delivery VALUES ('batch-empty-summary', 'acc', ?, ?, 0, '', 'pending', '', '', '', 'pending')")
+      .run(RUN_LATEST, RUN_LATEST)
+    writeDb.prepare("INSERT INTO report_delivery VALUES ('batch-bad-json', 'acc', ?, ?, 0, '{bad', 'pending', '', '', '', 'pending')")
+      .run(RUN_LATEST, RUN_LATEST)
+    writeDb.prepare("INSERT INTO report_delivery VALUES ('batch-array-json', 'acc', ?, ?, 0, '[]', 'pending', '', '', '', 'pending')")
+      .run(RUN_LATEST, RUN_LATEST)
+    writeDb.prepare('INSERT INTO report_delivery VALUES (\'batch-nol1-json\', \'acc\', ?, ?, 0, \'{"l1_counts":[]}\', \'pending\', \'\', \'\', \'\', \'pending\')')
+      .run(RUN_LATEST, RUN_LATEST)
+    writeDb.prepare('INSERT INTO report_delivery_run VALUES (?, ?)').run('batch-1', RUN_WIDE)
+    writeDb.prepare('INSERT INTO report_delivery_run VALUES (?, ?)').run('batch-1', RUN_LATEST)
+    for (const id of [1, 2, 3, 4, 5, 6]) {
+      writeDb.prepare('INSERT INTO report_delivery_event VALUES (?, ?)').run('batch-1', id)
+    }
+    // Add junk-titled event, duplicate-product events, steady non-event climber, low-price item, and dropped backlog event
+    writeDb.prepare(`
+      INSERT INTO ranking_event (id, run_id, scope_key, event_type, product_id, product_title, shop_info, product_url,
+        rank_current, rank_previous, rank_delta, image, pay_amount, price, created_at, industry_name, category_name, category_l3_name, leaf_category_name)
+      VALUES
+        (100, ?, 'video_acc_面罩', 'NEW_ENTRY', '90001', 'VIP专拍补差价链接勿拍', '', '', 5, NULL, NULL, '', '500~750', '¥1', ?, '服饰内衣', '服装', '', '面罩'),
+        (101, ?, 'video_acc_面罩', 'NEW_ENTRY', '90002', '早轮掉榜款', '', '', 18, NULL, NULL, '', '500~750', '¥39', ?, '服饰内衣', '服装', '', '面罩'),
+        (102, ?, 'video_acc_面罩', 'RANK_UP_50', '90003', '低价引流款丝巾', '工厂直营', '', 15, 75, 60, '', '5000~7500', '¥9.9', ?, '服饰内衣', '服装', '', '丝巾'),
+        (103, ?, 'video_acc_帽子', 'RANK_UP_50', '90003', '低价引流款丝巾', '工厂直营', '', 40, 95, 55, '', '5000~7500', '¥9.9', ?, '服饰内衣', '服装', '', '丝巾'),
+        (104, ?, 'video_acc_面罩', 'NEW_ENTRY', '90004', '中段新进款耳罩', '', '', 55, NULL, NULL, '', '1000~2500', '¥49', ?, '服饰内衣', '服装', '', '耳罩'),
+        (105, ?, 'video_acc_面罩', 'NEW_ENTRY', '90005', '前排新进款手套', '官方自营店', '', 12, NULL, NULL, '', '100~250', '暂无报价', ?, '服饰内衣', '服装', '', '手套')
+    `).run(
+      RUN_LATEST, RUN_LATEST,
+      RUN_WIDE, RUN_WIDE,
+      RUN_LATEST, RUN_LATEST,
+      RUN_LATEST, RUN_LATEST,
+      RUN_LATEST, RUN_LATEST,
+      RUN_LATEST, RUN_LATEST,
+    )
+    for (const id of [100, 101, 102, 103, 104, 105]) {
+      writeDb.prepare('INSERT INTO report_delivery_event VALUES (?, ?)').run('batch-1', id)
+    }
+    // Steady snapshot-only climber across 3 rounds (#48 -> #32 -> #18, each step < 50 so no ranking_event)
+    // plus an oscillating snapshot product (#30 -> #50 -> #25) and an empty product_id row
+    writeDb.prepare(`
+      INSERT INTO products_snapshot (run_id, scope_key, rank, product_id, product_title, shop_info, product_url, image,
+        price_range, pay_amount, clicks, card_order_count, captured_at, industry_name, category_name, category_l3_name, leaf_category_name)
+      VALUES
+        (?, 'video_acc_面罩', 48, '90010', '三轮稳升防晒披肩', '源头服饰店', 'https://haohuo.example/p/10', ?, '¥59-¥69', '2500~5000', '500~750', '50~75', ?, '服饰内衣', '服装', '配饰', '披肩'),
+        (?, 'video_acc_面罩', 32, '90010', '三轮稳升防晒披肩', '源头服饰店', 'https://haohuo.example/p/10', ?, '¥59-¥69', '2500~5000', '500~750', '50~75', ?, '服饰内衣', '服装', '配饰', '披肩'),
+        (?, 'video_acc_面罩', 18, '90010', '三轮稳升防晒披肩', '源头服饰店', 'https://haohuo.example/p/10', ?, '¥59-¥69', '2500~5000', '500~750', '50~75', ?, '服饰内衣', '服装', '配饰', '披肩'),
+        (?, 'video_acc_面罩', 30, '90011', '波动回升防晒帽', '', '', '', '¥39', '500~750', '', '', ?, '服饰内衣', '服装', '配饰', '帽子'),
+        (?, 'video_acc_面罩', 50, '90011', '波动回升防晒帽', '', '', '', '¥39', '500~750', '', '', ?, '服饰内衣', '服装', '配饰', '帽子'),
+        (?, 'video_acc_面罩', 16, '90011', '波动回升防晒帽', '', '', '', '¥39', '500~750', '', '', ?, '服饰内衣', '服装', '配饰', '帽子'),
+        (?, 'video_acc_帽子', 150, '', '空ID行', '', '', '', '', '', '', '', ?, '服饰内衣', '服装', '', '帽子'),
+        (?, 'video_acc_面罩', 50, '90012', '仅早轮快照款', '', '', '', '¥29', '500~750', '', '', ?, '服饰内衣', '服装', '', '面罩'),
+        (?, 'video_acc_面罩', 55, '90004', '中段新进款耳罩', '', '', '', '¥49', '1000~2500', '', '', ?, '服饰内衣', '服装', '', '耳罩'),
+        (?, 'video_acc_帽子', 43, '3811111111111111111', '渔夫帽防晒', '海风帽业', 'https://haohuo.example/p/2', ?, '¥39-¥49', '750~1000', '250~500', '25~50', ?, '服饰内衣', '服装', '服装配饰', '帽子'),
+        (?, 'video_acc_帽子', 191, '3811111111111111111', '渔夫帽防晒', '海风帽业', 'https://haohuo.example/p/2', ?, '¥39-¥49', '750~1000', '250~500', '25~50', ?, '服饰内衣', '服装', '服装配饰', '帽子'),
+        (?, 'video_acc_帽子', 150, '3833333333333333333', '空顶遮阳帽', '清凉帽店', 'https://haohuo.example/p/5', ?, '¥25', '500~750', '100~250', '10~25', ?, '服饰内衣', '服装', '服装配饰', '帽子')
+    `).run(
+      RUN_OLDEST, IMAGE_SMALL, RUN_OLDEST,
+      RUN_WIDE, IMAGE_SMALL, RUN_WIDE,
+      RUN_LATEST, IMAGE_SMALL, RUN_LATEST,
+      RUN_OLDEST, RUN_OLDEST,
+      RUN_WIDE, RUN_WIDE,
+      RUN_LATEST, RUN_LATEST,
+      RUN_LATEST, RUN_LATEST,
+      RUN_OLDEST, RUN_OLDEST,
+      RUN_LATEST, RUN_LATEST,
+      RUN_LATEST, IMAGE_SMALL, RUN_LATEST,
+      RUN_WIDE, IMAGE_SMALL, RUN_WIDE,
+      RUN_LATEST, IMAGE_SMALL, RUN_LATEST,
+    )
+    // Also keep PRODUCT_CLIMBER climbing in RUN_SNAPSHOT_ONLY so live board check sees it climb further
+    writeDb.prepare(`
+      INSERT INTO products_snapshot (run_id, scope_key, rank, product_id, product_title, shop_info, product_url, image,
+        price_range, pay_amount, clicks, card_order_count, captured_at, industry_name, category_name, category_l3_name, leaf_category_name)
+      VALUES (?, 'video_acc_面罩', 4, ?, '冰丝防晒面罩', '型麦旗舰店', 'https://haohuo.example/p/1', ?, '¥44.9-¥110', '2500~5000', '500~750', '75~100', ?, '服饰内衣', '服装', '服装配饰', '面罩')
+    `).run(RUN_SNAPSHOT_ONLY, PRODUCT_CLIMBER, IMAGE_SMALL, RUN_SNAPSHOT_ONLY)
+    writeDb.close()
+
+    const rdb = openCompassDatabase(batchPath, 5_000)
+    try {
+      expect(getReportBatch(rdb, 'missing')).toBeUndefined()
+      const batch = getReportBatch(rdb, 'batch-1')
+      expect(batch).toMatchObject({
+        batchId: 'batch-1',
+        lane: 'acc',
+        eventCount: 4,
+        summary: { eventCount: 4, l1Counts: { 服饰内衣: 3, 异常负值: 0 }, includesBacklog: true, scopePrefix: 'video_acc' },
+      })
+      expect(getReportBatch(rdb, 'batch-empty-summary')?.summary.scopePrefix).toBe('')
+      expect(getReportBatch(rdb, 'batch-bad-json')?.summary.eventCount).toBe(0)
+      expect(getReportBatch(rdb, 'batch-array-json')?.summary.eventCount).toBe(0)
+      expect(getReportBatch(rdb, 'batch-nol1-json')?.summary.l1Counts).toEqual({})
+      expect(getReportBatchRunIds(rdb, 'batch-1')).toEqual([RUN_WIDE, RUN_LATEST])
+      expect(getReportBatchEventIds(rdb, 'batch-1')).toContain(1)
+
+      expect(countReportBatchEvents(rdb, {
+        batchId: 'batch-1', scopePrefix: 'video_acc', runId: RUN_LATEST, scopeKey: 'video_acc_面罩',
+        eventType: 'RANK_UP_150', category: '面罩', search: '冰丝', sort: 'rank', offset: 0, limit: 10,
+      })).toBe(1)
+      expect(listReportBatchEvents(rdb, {
+        batchId: 'batch-1', scopePrefix: 'video_acc', sort: 'rank', offset: 0, limit: 3,
+      }).length).toBe(3)
+      expect(listReportBatchEvents(rdb, {
+        batchId: 'batch-1', sort: 'delta', offset: 0, limit: 2,
+      }).length).toBe(2)
+      expect(countReportBatchEventsByScope(rdb, { batchId: 'batch-1', scopePrefix: 'video_acc' })).toMatchObject({
+        video_acc_帽子: 3,
+      })
+
+      expect(countReportBoardRows(rdb, {
+        runId: RUN_LATEST, scopePrefix: 'video_acc', category: '面罩', search: '冰丝', offset: 0, limit: 10,
+      })).toBe(2)
+      expect(listReportBoardRows(rdb, {
+        runId: RUN_LATEST, scopePrefix: 'video_acc', scopeKey: 'video_acc_面罩', offset: 0, limit: 10,
+      }).length).toBeGreaterThan(0)
+      expect(listReportBoardScopes(rdb, [], ['video_acc'])).toEqual([])
+      expect(listReportBoardScopes(rdb, [RUN_LATEST], ['video_acc'])).toEqual(['video_acc_帽子', 'video_acc_面罩'])
+
+      // Recommendations:
+      expect(selectReportRecommendations(rdb, defaultRecQuery({ scopePrefix: '' }))).toEqual([])
+      expect(selectReportRecommendations(rdb, defaultRecQuery({ scopePrefix: 'video_empty' }))).toEqual([])
+      expect(selectReportRecommendations(rdb, defaultRecQuery({ batchId: 'unknown', runIds: [] }))).toEqual([])
+      const recs = selectReportRecommendations(rdb, defaultRecQuery({ runIds: [] }))
+      const ids = recs.map(item => item.productId)
+      // Junk title ('90001') and dropped backlog item ('90002') and RANK_DOWN ('3844444444444444444') are excluded
+      expect(ids).not.toContain('90001')
+      expect(ids).not.toContain('90002')
+      expect(ids).not.toContain('3844444444444444444')
+      // Multi-round steady climber from events (PRODUCT_CLIMBER: #120 -> #60 -> #10)
+      const climber = recs.find(item => item.productId === PRODUCT_CLIMBER)
+      expect(climber).toMatchObject({
+        signal: 'steady_climber',
+        consecutiveRounds: 3,
+        rankCurrent: 10,
+        cautions: ['flagship_shop'],
+      })
+      expect(climber?.recentRanks.map(point => point.rank)).toEqual([120, 60, 10])
+      // Snapshot-discovered 3-round steady climber ('90010': #48 -> #32 -> #18)
+      const steady = recs.find(item => item.productId === '90010')
+      expect(steady).toMatchObject({ signal: 'steady_climber', consecutiveRounds: 3, rankCurrent: 18, cautions: [] })
+      // Surging dark horse ('3811111111111111111': #191 -> #43, delta 148)
+      const darkHorse = recs.find(item => item.productId === '3811111111111111111')
+      expect(darkHorse).toMatchObject({
+        signal: 'surging_dark_horse',
+        cautions: ['single_round_spike'],
+      })
+      // Low price margin ('90003': ¥9.9, kept best rank 15 over 40) plus ultra-low score penalty
+      const lowPrice = recs.find(item => item.productId === '90003')
+      expect(lowPrice).toMatchObject({ rankCurrent: 15, cautions: ['low_price_margin'] })
+      const unpenalizedLow = selectReportRecommendations(rdb, defaultRecQuery({ ultraLowPriceMax: 0 }))
+        .find(item => item.productId === '90003')
+      expect(lowPrice?.baseScore).toBeLessThan(unpenalizedLow?.baseScore ?? 0)
+      // High price ticket (PRODUCT_NEWCOMER: ¥298, new entry)
+      const highPrice = recs.find(item => item.productId === PRODUCT_NEWCOMER)
+      expect(highPrice).toMatchObject({ signal: 'high_new_entry', cautions: ['new_entry_unverified', 'high_price_ticket'] })
+      // Unpriced flagship new entry ('90005')
+      const flagshipNew = recs.find(item => item.productId === '90005')
+      expect(flagshipNew).toMatchObject({ signal: 'high_new_entry', cautions: ['new_entry_unverified', 'flagship_shop'] })
+      // Filled price from snapshot when event price was blank ('3833333333333333333')
+      const cap = recs.find(item => item.productId === '3833333333333333333')
+      expect(cap?.price).toBe('¥25')
+      // Oscillating 3-round climber ('90011': #30 -> #50 -> #16)
+      expect(recs.find(item => item.productId === '90011')?.signal).toBe('steady_climber')
+
+      // Live board statuses against newest snapshot (RUN_SNAPSHOT_ONLY on 面罩, RUN_LATEST on 帽子):
+      expect(lookupProductBoardStatuses(rdb, [], 'video_acc').size).toBe(0)
+      const statuses = lookupProductBoardStatuses(rdb, [
+        { productId: '', scopeKey: 'video_acc_面罩' },
+        { productId: 'x', scopeKey: 'card_order_other' },
+        { productId: PRODUCT_CLIMBER, scopeKey: 'video_acc_面罩', pickRunId: RUN_LATEST, pickRank: 10 },
+        { productId: '90010', scopeKey: 'video_acc_面罩', pickRunId: RUN_LATEST, pickRank: 18 },
+        { productId: '3811111111111111111', scopeKey: 'video_acc_帽子', pickRunId: RUN_LATEST, pickRank: 43 },
+        { productId: '3833333333333333333', scopeKey: 'video_acc_帽子', pickDate: '2026-07-07' },
+        { productId: 'absent-same', scopeKey: 'video_acc_帽子', pickDate: '2026-07-08' },
+        { productId: 'no-baseline', scopeKey: 'video_acc_帽子' },
+        { productId: 'unseen-board', scopeKey: 'video_acc_不存在' },
+      ], 'video_acc')
+      expect(statuses.has('x')).toBe(false)
+      expect(statuses.get(PRODUCT_CLIMBER)).toMatchObject({
+        state: 'on_board', latestRunId: RUN_SNAPSHOT_ONLY, latestRank: 4, rankDeltaFromPick: 6,
+      })
+      expect(statuses.get('90010')).toMatchObject({
+        state: 'dropped', latestRunId: RUN_SNAPSHOT_ONLY,
+      })
+      expect(statuses.get('3811111111111111111')).toMatchObject({
+        state: 'same_round', latestRunId: RUN_LATEST, latestRank: 43, rankDeltaFromPick: 0,
+      })
+      expect(statuses.get('3833333333333333333')).toMatchObject({
+        state: 'on_board', latestRunId: RUN_LATEST, latestRank: 150,
+      })
+      expect(statuses.get('absent-same')).toMatchObject({ state: 'same_round' })
+      expect(statuses.get('no-baseline')).toMatchObject({ state: 'same_round' })
+      expect(statuses.get('unseen-board')).toEqual({
+        productId: 'unseen-board', scopeKey: 'video_acc_不存在', state: 'same_round',
+      })
+    } finally {
+      rdb.close()
+      await rm(batchDir, { recursive: true, force: true })
+    }
+  })
+
+  it('handles minimal databases where products_snapshot has no product_id or ranking_event is absent', async () => {
+    const minDir = await mkdtemp(join(tmpdir(), 'tool-luopan-min-'))
+    const minPath = join(minDir, 'compass.db')
+    const writeDb = new DatabaseSync(minPath)
+    writeDb.exec(`
+      CREATE TABLE report_delivery (
+        batch_id TEXT PRIMARY KEY, lane TEXT, run_id TEXT, beijing_time TEXT,
+        event_count INTEGER, summary_json TEXT, dsh_status TEXT, dsh_report_id TEXT,
+        dsh_session_id TEXT, dsh_url TEXT, wecom_status TEXT
+      );
+      CREATE TABLE report_delivery_run (batch_id TEXT, run_id TEXT);
+      CREATE TABLE report_delivery_event (batch_id TEXT, event_id INTEGER);
+      CREATE TABLE products_snapshot (run_id TEXT, scope_key TEXT, rank INTEGER);
+    `)
+    writeDb.prepare('INSERT INTO report_delivery VALUES (\'b1\', \'main\', ?, ?, 2, \'{"scope_prefix":"video_order_"}\', \'pending\', \'\', \'\', \'\', \'pending\')')
+      .run(RUN_LATEST, RUN_LATEST)
+    writeDb.close()
+
+    const rdb1 = openCompassDatabase(minPath, 5_000)
+    expect(selectReportRecommendations(rdb1, defaultRecQuery({ batchId: 'b1', scopePrefix: 'video_order_' }))).toEqual([])
+    expect(lookupProductBoardStatuses(rdb1, [{ productId: '1', scopeKey: 'video_order_配饰' }], 'video_order_').size).toBe(0)
+    rdb1.close()
+
+    const writeDb2 = new DatabaseSync(minPath)
+    writeDb2.exec(`
+      CREATE TABLE ranking_event (
+        id INTEGER PRIMARY KEY, run_id TEXT, scope_key TEXT, event_type TEXT, product_id TEXT,
+        product_title TEXT, shop_info TEXT, product_url TEXT, rank_current INTEGER,
+        rank_previous INTEGER, rank_delta INTEGER, image TEXT, pay_amount TEXT, price TEXT,
+        leaf_category_name, category_l3_name TEXT, category_name TEXT, industry_name TEXT
+      );
+    `)
+    writeDb2.prepare("INSERT INTO ranking_event VALUES (1, ?, 'video_order_配饰', 'RANK_UP_50', '101', '示例款A', '好店', '', 20, 75, 55, '', '500~750', '¥39', '配饰', '配饰', '配饰', '服饰')")
+      .run(RUN_LATEST)
+    writeDb2.prepare("INSERT INTO ranking_event VALUES (2, ?, 'video_order_帽子', 'NEW_ENTRY', '103', '示例款C', '', '', 90, NULL, NULL, '', '', '¥39', '帽子', '帽子', '帽子', '服饰')")
+      .run(RUN_LATEST)
+    writeDb2.prepare("INSERT INTO ranking_event VALUES (3, ?, 'video_order_帽子', 'NEW_ENTRY', '102', '示例款B', '', '', 90, NULL, NULL, '', '', '¥39', '帽子', '帽子', '帽子', '服饰')")
+      .run(RUN_LATEST)
+    // Equal baseScore (58.5) at ranks 21 and 101 verifies rank tie-breaking; 102/103 verify id tie-breaking.
+    writeDb2.prepare("INSERT INTO ranking_event VALUES (4, ?, 'video_order_配饰', 'NEW_ENTRY', '104', '同分前排款', '', '', 21, NULL, NULL, '', '100~250', '¥39', '配饰', '配饰', '配饰', '服饰')")
+      .run(RUN_LATEST)
+    writeDb2.prepare("INSERT INTO ranking_event VALUES (5, ?, 'video_order_配饰', 'RANK_UP_150', '105', '同分后排款', '', '', 101, 251, 150, '', '2500~5000', '¥39', '配饰', '配饰', '配饰', '服饰')")
+      .run(RUN_LATEST)
+    writeDb2.prepare("INSERT INTO report_delivery_event VALUES ('b1', 1), ('b1', 2), ('b1', 3), ('b1', 4), ('b1', 5)").run()
+    writeDb2.close()
+
+    const rdb2 = openCompassDatabase(minPath, 5_000)
+    try {
+      const recs = selectReportRecommendations(rdb2, defaultRecQuery({
+        batchId: 'b1', runIds: [RUN_LATEST], scopePrefix: 'video_order_', surgeDeltaThreshold: 200,
+      }))
+      expect(recs.map(item => [item.productId, item.signal, item.consecutiveRounds])).toEqual([
+        ['101', 'steady_climber', 2],
+        ['104', 'high_new_entry', 1],
+        ['105', 'steady_climber', 2],
+        ['102', 'high_new_entry', 1],
+        ['103', 'high_new_entry', 1],
+      ])
+    } finally {
+      rdb2.close()
+      await rm(minDir, { recursive: true, force: true })
+    }
   })
 })

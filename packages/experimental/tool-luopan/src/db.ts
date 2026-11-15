@@ -1,7 +1,7 @@
 /**
  * Read-only queries over the external luopan `compass.db`: collection rounds,
- * one round's ranking events, one round's ranked board, and one product's
- * rank trend.
+ * one round's ranking events, one round's ranked board, one product's rank
+ * trend, deterministic report recommendations, and live board-status checks.
  *
  * The database belongs to the luopan Python collector (Playwright + Douyin
  * Compass), which owns every write. This module opens it `readOnly` and never
@@ -1149,4 +1149,639 @@ export function listReportBoardScopes(
     + ' ORDER BY scope_key',
   ).all(...runIds, ...scopePrefixes.map(prefix => `${escapeLike(prefix)}%`)) as Array<Record<string, unknown>>
   return rows.map(row => textOf(row.scope_key))
+}
+
+// ── 报告推品与测款大盘复核（只读查询，零 DDL/DML）────────────────────
+
+/** Recommendation signal tags; consumers switch exhaustively over this union. */
+export const RECOMMENDATION_SIGNALS = ['steady_climber', 'surging_dark_horse', 'high_new_entry'] as const
+
+/** One recommendation signal from {@link RECOMMENDATION_SIGNALS}. */
+export type LuopanRecommendationSignal = typeof RECOMMENDATION_SIGNALS[number]
+
+/** Upfront risk and verification cautions attached to a recommended product. */
+export const RECOMMENDATION_CAUTIONS = [
+  'single_round_spike',
+  'new_entry_unverified',
+  'flagship_shop',
+  'low_price_margin',
+  'high_price_ticket',
+] as const
+
+/** One caution code from {@link RECOMMENDATION_CAUTIONS}. */
+export type LuopanRecommendationCaution = typeof RECOMMENDATION_CAUTIONS[number]
+
+/** Live board comparison outcomes against the newest `products_snapshot` round. */
+export const BOARD_CHECK_STATES = ['on_board', 'dropped', 'same_round'] as const
+
+/** One live board state from {@link BOARD_CHECK_STATES}. */
+export type LuopanBoardCheckState = typeof BOARD_CHECK_STATES[number]
+
+/** One rank observation along a recommended product's recent board trajectory. */
+export interface LuopanTrajectoryPoint {
+  /** Snapshot or event round identifier. */
+  runId: string
+  /** `runId` rendered as Beijing-time `YYYY-MM-DD HH:MM`. */
+  label: string
+  /** Rank on the board in that round; 1 is best. */
+  rank: number
+}
+
+/** Objective product facts and base score extracted from `compass.db` for a report batch. */
+export interface LuopanRecommendationCandidate {
+  /** Douyin product id. */
+  productId: string
+  /** Board key where this candidate achieved its selected rank. */
+  scopeKey: string
+  /** Round identifier of the candidate's current observation. */
+  runId: string
+  /** Product title. */
+  title: string
+  /** Shop name; empty when the board did not expose one. */
+  shop: string
+  /** Product detail URL; empty when absent. */
+  url: string
+  /** Main product image URL; empty when absent. */
+  image: string
+  /** Price or price range text. */
+  price: string
+  /** Masked payment-amount band. */
+  payAmount: string
+  /** Masked click-count band when available from snapshot rows. */
+  clicks: string
+  /** Masked product-card order band when available from snapshot rows. */
+  cardOrderCount: string
+  /** Leaf category name. */
+  leafCategory: string
+  /** Second-level category name. */
+  category: string
+  /** First-level industry name. */
+  industry: string
+  /** Current rank on `scopeKey`; 1 is best. */
+  rankCurrent: number
+  /** Previous round rank on `scopeKey`, when known. */
+  rankPrevious?: number
+  /** `rankPrevious - rankCurrent`; positive means climb. */
+  rankDelta?: number
+  /** Chronological recent `(runId, label, rank)` points up to the batch's newest round. */
+  recentRanks: LuopanTrajectoryPoint[]
+  /** Recent consecutive board rounds ending at the candidate's current round. */
+  consecutiveRounds: number
+  /** Primary selection signal. */
+  signal: LuopanRecommendationSignal
+  /** Objective upfront verification cautions derived from rank history, shop, and price. */
+  cautions: LuopanRecommendationCaution[]
+  /** Deterministic pre-preference score combining rank, consistency, momentum, and payment band. */
+  baseScore: number
+}
+
+/** Explicit parameters for {@link selectReportRecommendations}. */
+export interface ReportRecommendationQuery {
+  /** Frozen collector batch id. */
+  batchId: string
+  /** Frozen round ids belonging to the batch. */
+  runIds: readonly string[]
+  /** Authorized `scope_key` prefix of the report's lane. */
+  scopePrefix: string
+  /** Maximum recent snapshot rounds inspected for multi-round trajectory. */
+  historyRounds: number
+  /** Single-round rank climb threshold classifying a surging dark horse. */
+  surgeDeltaThreshold: number
+  /** Price ceiling (CNY) at or below which `low_price_margin` is raised. */
+  lowPriceCeiling: number
+  /** Price floor (CNY) at or above which `high_price_ticket` is raised. */
+  highPriceFloor: number
+  /** Price ceiling (CNY) at or below which ultra-low-price items lose score. */
+  ultraLowPriceMax: number
+}
+
+/** One picked candidate coordinate handed to {@link lookupProductBoardStatuses}. */
+export interface BoardStatusItem {
+  /** Douyin product id. */
+  productId: string
+  /** Exact board key where the candidate was picked. */
+  scopeKey: string
+  /** Round id recorded when the candidate was picked, when present. */
+  pickRunId?: string
+  /** Source report Beijing date `YYYY-MM-DD`, used when `pickRunId` is absent. */
+  pickDate?: string
+  /** Rank recorded when the candidate was picked, when present. */
+  pickRank?: number
+}
+
+/** Result of comparing one picked product against the newest snapshot of its board. */
+export interface LuopanBoardStatusCheck {
+  /** Douyin product id. */
+  productId: string
+  /** Board key checked. */
+  scopeKey: string
+  /** Whether a newer round still holds the product, dropped it, or has not arrived yet. */
+  state: LuopanBoardCheckState
+  /** Newest snapshot round id of that board, when any snapshot exists. */
+  latestRunId?: string
+  /** `latestRunId` rendered as Beijing-time `YYYY-MM-DD HH:MM`. */
+  latestLabel?: string
+  /** Rank on `latestRunId` when the product is present on that board snapshot. */
+  latestRank?: number
+  /** `pickRank - latestRank` when both ranks exist; positive means climbed since pick. */
+  rankDeltaFromPick?: number
+}
+
+const JUNK_TITLE_RE = /专拍|补差价|定金|福袋|邮费|运费|链接勿拍|勿拍|测试链接|赠品/u
+const FLAGSHIP_SHOP_RE = /旗舰|官方|专卖|自营|专营/u
+
+/** Read column names of a collector table without failing when the table is absent or minimal. */
+function tableColumns(db: DatabaseSync, table: 'products_snapshot' | 'ranking_event'): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<Record<string, unknown>>
+  return new Set(rows.map(row => textOf(row.name)))
+}
+
+function isJunkTitle(title: string): boolean {
+  const trimmed = title.trim()
+  return trimmed === '' || JUNK_TITLE_RE.test(trimmed)
+}
+
+function parsePriceBounds(priceText: string): { min: number; max: number } | undefined {
+  const values = [...priceText.matchAll(/\d+(?:\.\d+)?/g)]
+    .map(match => Number(match[0]))
+    .filter(value => value > 0)
+  if (values.length === 0) return undefined
+  return { min: Math.min(...values), max: Math.max(...values) }
+}
+
+function parseBandLower(band: string): number {
+  const match = /\d+(?:\.\d+)?/.exec(band)
+  return match === null ? 0 : Number(match[0])
+}
+
+interface CandidateSeed {
+  productId: string
+  scopeKey: string
+  runId: string
+  title: string
+  shop: string
+  url: string
+  image: string
+  price: string
+  payAmount: string
+  clicks: string
+  cardOrderCount: string
+  leafCategory: string
+  category: string
+  industry: string
+  rankCurrent: number
+  rankPrevious?: number
+  rankDelta?: number
+}
+
+interface SnapshotObservation {
+  runId: string
+  scopeKey: string
+  rank: number
+  title: string
+  shop: string
+  url: string
+  image: string
+  priceRange: string
+  payAmount: string
+  clicks: string
+  cardOrderCount: string
+  leafCategory: string
+  category: string
+  industry: string
+}
+
+interface BoardRunTrack {
+  runs: string[]
+  prev?: string
+  latest: string
+}
+
+interface ObservationTrack {
+  board: BoardRunTrack
+  first: SnapshotObservation
+  prev?: SnapshotObservation
+  latest: SnapshotObservation
+  all: SnapshotObservation[]
+}
+
+function countConsecutiveBoardRounds(
+  capturedRuns: readonly string[],
+  observedRunIds: ReadonlySet<string>,
+  throughRunId: string,
+): number {
+  const endIndex = capturedRuns.lastIndexOf(throughRunId)
+  let count = 0
+  for (const runId of capturedRuns.slice(0, endIndex + 1).reverse()) {
+    if (!observedRunIds.has(runId)) break
+    count++
+  }
+  return Math.max(1, count)
+}
+
+function classifySignal(
+  consecutiveRounds: number,
+  rankCurrent: number,
+  delta: number,
+  firstRank: number,
+  surgeDeltaThreshold: number,
+): LuopanRecommendationSignal {
+  if (consecutiveRounds >= 3 && firstRank > rankCurrent && delta >= 0) {
+    return 'steady_climber'
+  }
+  if (delta >= surgeDeltaThreshold) return 'surging_dark_horse'
+  if (consecutiveRounds >= 2 && delta > 0) return 'steady_climber'
+  return 'high_new_entry'
+}
+
+function collectCautions(
+  signal: LuopanRecommendationSignal,
+  consecutiveRounds: number,
+  delta: number,
+  shop: string,
+  price: string,
+  lowPriceCeiling: number,
+  highPriceFloor: number,
+): LuopanRecommendationCaution[] {
+  const cautions: LuopanRecommendationCaution[] = []
+  if (signal === 'surging_dark_horse' && consecutiveRounds <= 2 && delta >= 80) {
+    cautions.push('single_round_spike')
+  }
+  if (consecutiveRounds <= 1) cautions.push('new_entry_unverified')
+  if (FLAGSHIP_SHOP_RE.test(shop)) cautions.push('flagship_shop')
+  const bounds = parsePriceBounds(price)
+  if (bounds !== undefined && bounds.max <= lowPriceCeiling) cautions.push('low_price_margin')
+  else if (bounds !== undefined && bounds.min >= highPriceFloor) cautions.push('high_price_ticket')
+  return cautions
+}
+
+function scoreCandidate(
+  rankCurrent: number,
+  consecutiveRounds: number,
+  allStepsClimbed: boolean,
+  trajectoryLength: number,
+  signal: LuopanRecommendationSignal,
+  delta: number,
+  payAmount: string,
+  price: string,
+  ultraLowPriceMax: number,
+): number {
+  const rankScore = Math.max(0, 45 * (1 - (rankCurrent - 1) / 200))
+  const streakBonus = allStepsClimbed && trajectoryLength >= 3 ? 5 : 0
+  const consistencyScore = Math.min(25, (consecutiveRounds - 1) * 10 + streakBonus)
+  const momentumScore = signal === 'high_new_entry'
+    ? (rankCurrent <= 30 ? 16 : rankCurrent <= 80 ? 11 : 5)
+    : Math.min(20, Math.max(0, delta) * 0.12)
+  const payLow = parseBandLower(payAmount)
+  const payScore = payLow >= 5000 ? 10 : payLow >= 2500 ? 8 : payLow >= 1000 ? 6 : payLow >= 500 ? 4 : payLow > 0 ? 2 : 0
+  const bounds = parsePriceBounds(price)
+  const ultraLowPenalty = bounds !== undefined && bounds.max <= ultraLowPriceMax ? 12 : 0
+  return Math.round((rankScore + consistencyScore + momentumScore + payScore - ultraLowPenalty) * 10) / 10
+}
+
+function readFrozenCandidateSeeds(
+  db: DatabaseSync,
+  batchId: string,
+  scopePattern: string,
+): Map<string, CandidateSeed> {
+  const seeds = new Map<string, CandidateSeed>()
+  if (!tableColumns(db, 'ranking_event').has('product_id')) return seeds
+  const rows = db.prepare(
+    'SELECT e.run_id, e.scope_key, e.event_type, e.product_id, e.product_title, e.shop_info, e.product_url,'
+    + ' e.rank_current, e.rank_previous, e.rank_delta, e.pay_amount, e.price,'
+    + ' e.leaf_category_name, e.category_name, e.industry_name, e.image'
+    + ' FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
+    + " WHERE de.batch_id = ? AND e.scope_key LIKE ? ESCAPE '\\'"
+    + ' ORDER BY e.run_id ASC, e.id ASC',
+  ).all(batchId, scopePattern) as Array<Record<string, unknown>>
+  for (const row of rows) {
+    const productId = textOf(row.product_id)
+    const title = textOf(row.product_title)
+    const eventType = textOf(row.event_type)
+    const rankCurrent = intOf(row.rank_current)
+    if (productId === '' || isJunkTitle(title) || eventType.startsWith('RANK_DOWN') || rankCurrent === undefined) {
+      continue
+    }
+    const runId = textOf(row.run_id)
+    const existing = seeds.get(productId)
+    if (existing !== undefined && (existing.runId > runId || (existing.runId === runId && existing.rankCurrent <= rankCurrent))) {
+      continue
+    }
+    const rankPrevious = intOf(row.rank_previous)
+    const rankDelta = intOf(row.rank_delta)
+    seeds.set(productId, {
+      productId,
+      scopeKey: textOf(row.scope_key),
+      runId,
+      title,
+      shop: textOf(row.shop_info),
+      url: textOf(row.product_url),
+      image: textOf(row.image),
+      price: textOf(row.price),
+      payAmount: textOf(row.pay_amount),
+      clicks: '',
+      cardOrderCount: '',
+      leafCategory: textOf(row.leaf_category_name),
+      category: textOf(row.category_name),
+      industry: textOf(row.industry_name),
+      rankCurrent,
+      ...rankPrevious === undefined ? {} : { rankPrevious },
+      ...rankDelta === undefined ? {} : { rankDelta },
+    })
+  }
+  return seeds
+}
+
+function mergeLatestObservation(existing: CandidateSeed, obs: SnapshotObservation, prevObs: SnapshotObservation | undefined): void {
+  existing.runId = obs.runId
+  existing.rankCurrent = obs.rank
+  if (obs.priceRange !== '' && existing.price === '') existing.price = obs.priceRange
+  if (obs.payAmount !== '') existing.payAmount = obs.payAmount
+  existing.clicks = obs.clicks
+  existing.cardOrderCount = obs.cardOrderCount
+  if (obs.image !== '') existing.image = obs.image
+  if (obs.url !== '') existing.url = obs.url
+  if (obs.shop !== '') existing.shop = obs.shop
+  if (prevObs !== undefined) {
+    existing.rankPrevious = prevObs.rank
+    existing.rankDelta = prevObs.rank - obs.rank
+  }
+}
+
+/**
+ * Extract, enrich, and deterministically score candidate products for one published report batch.
+ *
+ * Combines the batch's frozen ranking events with up to `historyRounds` recent
+ * `products_snapshot` rounds (ending at the batch's newest round) so candidates
+ * carry multi-round rank trajectories, consecutive-round counts, signal labels,
+ * and upfront verification cautions. Obvious non-merchandise link titles and
+ * backlog items that already dropped off their board by the batch's newest
+ * snapshot round are excluded.
+ * @param db - open read-only connection.
+ * @param query - batch coordinates, authorized scope prefix, and scoring thresholds.
+ * @returns scored candidates ordered by `baseScore` descending, then best rank, then product id.
+ */
+export function selectReportRecommendations(
+  db: DatabaseSync,
+  query: ReportRecommendationQuery,
+): LuopanRecommendationCandidate[] {
+  if (!hasReportDeliveryTables(db) || query.scopePrefix === '') return []
+  const latestBatchRun = query.runIds.length > 0
+    ? [...query.runIds].sort().at(-1)
+    : getReportBatch(db, query.batchId)?.runId
+  if (latestBatchRun === undefined || latestBatchRun === '') return []
+
+  const scopePattern = `${escapeLike(query.scopePrefix)}%`
+  const seeds = readFrozenCandidateSeeds(db, query.batchId, scopePattern)
+  const boardRuns = new Map<string, BoardRunTrack>()
+  const historyByScopeProduct = new Map<string, ObservationTrack>()
+
+  if (tableColumns(db, 'products_snapshot').has('product_id')) {
+    const recentRunIds = (db.prepare(
+      "SELECT DISTINCT run_id FROM products_snapshot WHERE scope_key LIKE ? ESCAPE '\\'"
+      + ` AND run_id <= ? AND ${RANKED_ONLY} ORDER BY run_id DESC LIMIT ?`,
+    ).all(scopePattern, latestBatchRun, Math.max(1, query.historyRounds)) as Array<Record<string, unknown>>)
+      .map(row => textOf(row.run_id))
+      .reverse()
+
+    if (recentRunIds.length > 0) {
+      const placeholders = recentRunIds.map(() => '?').join(', ')
+      const snapshotRows = db.prepare(
+        `SELECT run_id, ${BOARD_COLUMNS} FROM products_snapshot`
+        + ` WHERE run_id IN (${placeholders}) AND scope_key LIKE ? ESCAPE '\\' AND ${RANKED_ONLY}`
+        + ' ORDER BY run_id ASC, scope_key ASC, rank ASC',
+      ).all(...recentRunIds, scopePattern) as Array<Record<string, unknown>>
+
+      for (const row of snapshotRows) {
+        const productId = textOf(row.product_id)
+        if (productId === '') continue
+        const runId = textOf(row.run_id)
+        const scopeKey = textOf(row.scope_key)
+        let board = boardRuns.get(scopeKey)
+        if (board === undefined) {
+          board = { runs: [runId], latest: runId }
+          boardRuns.set(scopeKey, board)
+        } else if (board.latest !== runId) {
+          board.prev = board.latest
+          board.latest = runId
+          board.runs.push(runId)
+        }
+        const obs: SnapshotObservation = {
+          runId,
+          scopeKey,
+          rank: Number(row.rank),
+          title: textOf(row.product_title),
+          shop: textOf(row.shop_info),
+          url: textOf(row.product_url),
+          image: textOf(row.image),
+          priceRange: textOf(row.price_range),
+          payAmount: textOf(row.pay_amount),
+          clicks: textOf(row.clicks),
+          cardOrderCount: textOf(row.card_order_count),
+          leafCategory: textOf(row.leaf_category_name),
+          category: textOf(row.category_name),
+          industry: textOf(row.industry_name),
+        }
+        const trackKey = `${scopeKey}\0${productId}`
+        const track = historyByScopeProduct.get(trackKey)
+        if (track === undefined) {
+          historyByScopeProduct.set(trackKey, { board, first: obs, latest: obs, all: [obs] })
+        } else {
+          track.prev = track.latest
+          track.latest = obs
+          track.all.push(obs)
+        }
+      }
+
+      // Discover multi-round steady climbers on each board's newest round even when
+      // each individual step was below the collector's 50-rank event threshold.
+      for (const [trackKey, track] of historyByScopeProduct) {
+        const productId = trackKey.slice(track.latest.scopeKey.length + 1)
+        if (track.latest.runId !== track.board.latest) continue
+        const existing = seeds.get(productId)
+        if (existing !== undefined && existing.scopeKey === track.latest.scopeKey) {
+          mergeLatestObservation(existing, track.latest, track.prev)
+          continue
+        }
+        if (existing !== undefined || track.prev === undefined || isJunkTitle(track.latest.title)) continue
+        const netClimb = track.first.rank - track.latest.rank
+        if (track.prev.runId === track.board.prev && track.prev.rank > track.latest.rank && track.latest.rank <= 100 && netClimb >= 10) {
+          seeds.set(productId, {
+            productId,
+            scopeKey: track.latest.scopeKey,
+            runId: track.latest.runId,
+            title: track.latest.title,
+            shop: track.latest.shop,
+            url: track.latest.url,
+            image: track.latest.image,
+            price: track.latest.priceRange,
+            payAmount: track.latest.payAmount,
+            clicks: track.latest.clicks,
+            cardOrderCount: track.latest.cardOrderCount,
+            leafCategory: track.latest.leafCategory,
+            category: track.latest.category,
+            industry: track.latest.industry,
+            rankCurrent: track.latest.rank,
+            rankPrevious: track.prev.rank,
+            rankDelta: track.prev.rank - track.latest.rank,
+          })
+        }
+      }
+    }
+  }
+
+  const candidates: LuopanRecommendationCandidate[] = []
+  for (const seed of seeds.values()) {
+    const board = boardRuns.get(seed.scopeKey)
+    const track = historyByScopeProduct.get(`${seed.scopeKey}\0${seed.productId}`)
+    // Exclude backlog events whose product already dropped off the board by the batch's latest round.
+    if (board !== undefined && board.latest > seed.runId && track?.latest.runId !== board.latest) {
+      continue
+    }
+    const recentRanks: LuopanTrajectoryPoint[] = track !== undefined
+      ? track.all.map(obs => ({ runId: obs.runId, label: roundLabel(obs.runId), rank: obs.rank }))
+      : [{ runId: seed.runId, label: roundLabel(seed.runId), rank: seed.rankCurrent }]
+    const firstPoint = track !== undefined ? track.first.rank : seed.rankCurrent
+    const lastRunId = track !== undefined ? track.latest.runId : seed.runId
+    const consecutiveRounds = track !== undefined && board !== undefined
+      ? countConsecutiveBoardRounds(board.runs, new Set(track.all.map(obs => obs.runId)), lastRunId)
+      : (seed.rankPrevious === undefined ? 1 : 2)
+    let allStepsClimbed = recentRanks.length >= 2
+    let previousRank: number | undefined
+    for (const point of recentRanks) {
+      if (previousRank !== undefined && point.rank >= previousRank) {
+        allStepsClimbed = false
+        break
+      }
+      previousRank = point.rank
+    }
+    const delta = seed.rankDelta ?? 0
+    const signal = classifySignal(consecutiveRounds, seed.rankCurrent, delta, firstPoint, query.surgeDeltaThreshold)
+    const cautions = collectCautions(
+      signal,
+      consecutiveRounds,
+      delta,
+      seed.shop,
+      seed.price,
+      query.lowPriceCeiling,
+      query.highPriceFloor,
+    )
+    const baseScore = scoreCandidate(
+      seed.rankCurrent,
+      consecutiveRounds,
+      allStepsClimbed,
+      recentRanks.length,
+      signal,
+      delta,
+      seed.payAmount,
+      seed.price,
+      query.ultraLowPriceMax,
+    )
+    candidates.push({
+      productId: seed.productId,
+      scopeKey: seed.scopeKey,
+      runId: seed.runId,
+      title: seed.title,
+      shop: seed.shop,
+      url: seed.url,
+      image: seed.image,
+      price: seed.price,
+      payAmount: seed.payAmount,
+      clicks: seed.clicks,
+      cardOrderCount: seed.cardOrderCount,
+      leafCategory: seed.leafCategory,
+      category: seed.category,
+      industry: seed.industry,
+      rankCurrent: seed.rankCurrent,
+      ...seed.rankPrevious === undefined ? {} : { rankPrevious: seed.rankPrevious },
+      ...seed.rankDelta === undefined ? {} : { rankDelta: seed.rankDelta },
+      recentRanks,
+      consecutiveRounds,
+      signal,
+      cautions,
+      baseScore,
+    })
+  }
+
+  return candidates.sort(
+    (left, right) => right.baseScore - left.baseScore
+      || left.rankCurrent - right.rankCurrent
+      || left.productId.localeCompare(right.productId),
+  )
+}
+
+/**
+ * Compare picked candidates against the newest `products_snapshot` round of each board.
+ *
+ * Uses the `(run_id, scope_key)` index per board so checking dozens of picked
+ * products stays sub-millisecond without scanning historical rounds.
+ * @param db - open read-only connection.
+ * @param items - picked candidates with their board and pick baseline.
+ * @param scopePrefix - authorized `scope_key` prefix of the lane.
+ * @returns live board check keyed by `productId` for items within `scopePrefix`.
+ */
+export function lookupProductBoardStatuses(
+  db: DatabaseSync,
+  items: readonly BoardStatusItem[],
+  scopePrefix: string,
+): Map<string, LuopanBoardStatusCheck> {
+  const results = new Map<string, LuopanBoardStatusCheck>()
+  if (items.length === 0 || scopePrefix === '' || !tableColumns(db, 'products_snapshot').has('product_id')) {
+    return results
+  }
+  const byScope = new Map<string, BoardStatusItem[]>()
+  for (const item of items) {
+    if (item.productId === '' || !item.scopeKey.startsWith(scopePrefix)) continue
+    append(byScope, item.scopeKey, item)
+  }
+  for (const [scopeKey, group] of byScope) {
+    const latestRow = db.prepare(
+      `SELECT run_id FROM products_snapshot WHERE scope_key = ? AND ${RANKED_ONLY}`
+      + ' ORDER BY run_id DESC LIMIT 1',
+    ).get(scopeKey) as Record<string, unknown> | undefined
+    if (latestRow === undefined) {
+      for (const item of group) {
+        results.set(item.productId, { productId: item.productId, scopeKey, state: 'same_round' })
+      }
+      continue
+    }
+    const latestRun = textOf(latestRow.run_id)
+    const latestLabel = roundLabel(latestRun)
+    const ids = [...new Set(group.map(item => item.productId))]
+    const placeholders = ids.map(() => '?').join(', ')
+    const rankRows = db.prepare(
+      'SELECT product_id, rank FROM products_snapshot'
+      + ` WHERE run_id = ? AND scope_key = ? AND product_id IN (${placeholders}) AND ${RANKED_ONLY}`,
+    ).all(latestRun, scopeKey, ...ids) as Array<Record<string, unknown>>
+    const ranks = new Map<string, number>()
+    for (const row of rankRows) ranks.set(textOf(row.product_id), Number(row.rank))
+
+    for (const item of group) {
+      const hasNewerRound = item.pickRunId !== undefined && item.pickRunId !== ''
+        ? latestRun > item.pickRunId
+        : item.pickDate !== undefined && item.pickDate !== '' && latestLabel.slice(0, 10) > item.pickDate
+      const latestRank = ranks.get(item.productId)
+      if (latestRank !== undefined) {
+        const rankDeltaFromPick = item.pickRank === undefined ? undefined : item.pickRank - latestRank
+        results.set(item.productId, {
+          productId: item.productId,
+          scopeKey,
+          state: hasNewerRound ? 'on_board' : 'same_round',
+          latestRunId: latestRun,
+          latestLabel,
+          latestRank,
+          ...rankDeltaFromPick === undefined ? {} : { rankDeltaFromPick },
+        })
+      } else {
+        results.set(item.productId, {
+          productId: item.productId,
+          scopeKey,
+          state: hasNewerRound ? 'dropped' : 'same_round',
+          latestRunId: latestRun,
+          latestLabel,
+        })
+      }
+    }
+  }
+  return results
 }
