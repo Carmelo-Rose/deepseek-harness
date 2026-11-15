@@ -3,6 +3,7 @@ import { useCallback, useEffect, type Ref } from 'react'
 import { Button, IconCompareSplitOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerToolChipInjected, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 import css from './Chip.module.css'
 
@@ -39,6 +40,10 @@ export interface InventoryGuideInjected {
   chooseFile: () => void
   /** Download the workbook template. */
   downloadTemplate: () => void
+  hooks: {
+    /** The entry id holding composer tool focus, or null while none does. */
+    toolFocus: ObservableSnapshot<string | null>
+  }
 }
 
 /**
