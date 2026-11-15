@@ -1475,7 +1475,7 @@ export interface InspectorOptions {
 ## `@deepseek-ai/dsh-experimental-luopan-report`
 
 - `inject`: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
-- `source`: [`packages/experimental/luopan-report/src/index.ts:97`](../packages/experimental/luopan-report/src/index.ts)
+- `source`: [`packages/experimental/luopan-report/src/index.ts:98`](../packages/experimental/luopan-report/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the luopan report host plugin. */
@@ -1492,6 +1492,24 @@ export interface Config {
   busyTimeoutMs?: number
   /** Workspace registry id or path used when a delivery names no workspace. */
   defaultWorkspace?: string
+  /** Primary recommended product count returned per report when the request names no limit. */
+  recommendationLimit?: number
+  /** Recent snapshot rounds inspected for multi-round trajectory and climb consistency. */
+  recommendationHistoryRounds?: number
+  /** Maximum primary slots one category takes while other categories still have candidates. */
+  recommendationCategoryCap?: number
+  /** Single-round rank climb threshold classifying a surging dark horse. */
+  surgeDeltaThreshold?: number
+  /** Price ceiling in CNY at or below which `low_price_margin` caution is raised. */
+  lowPriceCautionMax?: number
+  /** Price floor in CNY at or above which `high_price_ticket` caution is raised. */
+  highPriceCautionMin?: number
+  /** Price ceiling in CNY at or below which ultra-low-price items lose recommendation score. */
+  ultraLowPriceMax?: number
+  /** Days a dismissed product stays excluded from recommendations; `0` disables cooldown exclusion. */
+  dismissCooldownDays?: number
+  /** Days after picking a candidate in `pending` state before outcome follow-up is flagged due. */
+  feedbackReminderDays?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-luopan-report -->
@@ -6376,6 +6394,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-tool-script-cut` | `tools` · `scriptCut` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
 | `@deepseek-ai/dsh-tools` | `systemPrompt` | [`packages/core/tools/src/index.ts`](../packages/core/tools/src/index.ts) |
+| `@deepseek-ai/dsh-ui-action-log` | — | [`packages/feedback/ui-action-log/src/index.ts`](../packages/feedback/ui-action-log/src/index.ts) |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | — | [`packages/media/ui-image-to-prompt/src/index.ts`](../packages/media/ui-image-to-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-ui-product-compliance` | — | [`packages/media/ui-product-compliance/src/index.ts`](../packages/media/ui-product-compliance/src/index.ts) |
 | `@deepseek-ai/dsh-ui-product-pipeline` | — | [`packages/media/ui-product-pipeline/src/index.ts`](../packages/media/ui-product-pipeline/src/index.ts) |

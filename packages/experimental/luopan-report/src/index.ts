@@ -65,6 +65,7 @@ import { authorizeReportAccess, registerReportDataRoutes, reportSummaryFields } 
 import { luopanReportsOf, setLuopanReportProjection } from './report-projection.ts'
 import { DeliveryError, sendJson } from './http-util.ts'
 import { registerCandidateRoutes } from './candidates.ts'
+import type { CandidatesReaderSlot } from './candidates.ts'
 
 export type { LuopanReportPublished, LuopanReportRef, LuopanReportState } from './types.ts'
 
@@ -107,6 +108,24 @@ export interface Config {
   busyTimeoutMs?: number
   /** Workspace registry id or path used when a delivery names no workspace. */
   defaultWorkspace?: string
+  /** Primary recommended product count returned per report when the request names no limit. */
+  recommendationLimit?: number
+  /** Recent snapshot rounds inspected for multi-round trajectory and climb consistency. */
+  recommendationHistoryRounds?: number
+  /** Maximum primary slots one category takes while other categories still have candidates. */
+  recommendationCategoryCap?: number
+  /** Single-round rank climb threshold classifying a surging dark horse. */
+  surgeDeltaThreshold?: number
+  /** Price ceiling in CNY at or below which `low_price_margin` caution is raised. */
+  lowPriceCautionMax?: number
+  /** Price floor in CNY at or above which `high_price_ticket` caution is raised. */
+  highPriceCautionMin?: number
+  /** Price ceiling in CNY at or below which ultra-low-price items lose recommendation score. */
+  ultraLowPriceMax?: number
+  /** Days a dismissed product stays excluded from recommendations; `0` disables cooldown exclusion. */
+  dismissCooldownDays?: number
+  /** Days after picking a candidate in `pending` state before outcome follow-up is flagged due. */
+  feedbackReminderDays?: number
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -115,22 +134,80 @@ export const Config: z<Config> = z.object({
   dbPath: z.string().default('D:\\hyk_sort\\apps\\luopan\\data\\compass.db').description("Absolute path of the luopan collector's compass.db."),
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
   defaultWorkspace: z.string().default('').description('Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned.'),
+  recommendationLimit: z.number().default(8).description('Primary recommended product count returned per report when the request names no limit.'),
+  recommendationHistoryRounds: z.number().default(5).description('Recent snapshot rounds inspected for multi-round trajectory and climb consistency.'),
+  recommendationCategoryCap: z.number().default(2).description('Maximum primary slots one category takes while other categories still have candidates.'),
+  surgeDeltaThreshold: z.number().default(50).description('Single-round rank climb threshold classifying a surging dark horse.'),
+  lowPriceCautionMax: z.number().default(15).description('Price ceiling in CNY at or below which low_price_margin caution is raised.'),
+  highPriceCautionMin: z.number().default(199).description('Price floor in CNY at or above which high_price_ticket caution is raised.'),
+  ultraLowPriceMax: z.number().default(9.9).description('Price ceiling in CNY at or below which ultra-low-price items lose recommendation score.'),
+  dismissCooldownDays: z.number().default(7).description('Days a dismissed product stays excluded from recommendations.'),
+  feedbackReminderDays: z.number().default(3).description('Days after picking a pending candidate before outcome follow-up is flagged due.'),
 })
 
 /** Config after schemastery applies field defaults. */
 export type ResolvedConfig = Required<Config>
 
 /**
- * Resolve the post-default config.
+ * Resolve and validate the post-default config, failing loud on invalid thresholds.
  * @param config - plugin configuration with schemastery defaults applied.
  * @returns the fully resolved configuration.
  */
 export function resolveConfig(config: Config): ResolvedConfig {
+  const recommendationLimit = config.recommendationLimit ?? 8
+  const recommendationHistoryRounds = config.recommendationHistoryRounds ?? 5
+  const recommendationCategoryCap = config.recommendationCategoryCap ?? 2
+  const surgeDeltaThreshold = config.surgeDeltaThreshold ?? 50
+  const lowPriceCautionMax = config.lowPriceCautionMax ?? 15
+  const highPriceCautionMin = config.highPriceCautionMin ?? 199
+  const ultraLowPriceMax = config.ultraLowPriceMax ?? 9.9
+  const dismissCooldownDays = config.dismissCooldownDays ?? 7
+  const feedbackReminderDays = config.feedbackReminderDays ?? 3
+  if (!Number.isInteger(recommendationLimit) || recommendationLimit < 1) {
+    throw new Error(`luopan-report: recommendationLimit must be a positive integer, got ${JSON.stringify(recommendationLimit)}`)
+  }
+  if (!Number.isInteger(recommendationHistoryRounds) || recommendationHistoryRounds < 1) {
+    throw new Error(`luopan-report: recommendationHistoryRounds must be a positive integer, got ${JSON.stringify(recommendationHistoryRounds)}`)
+  }
+  if (!Number.isInteger(recommendationCategoryCap) || recommendationCategoryCap < 1) {
+    throw new Error(`luopan-report: recommendationCategoryCap must be a positive integer, got ${JSON.stringify(recommendationCategoryCap)}`)
+  }
+  if (!Number.isFinite(surgeDeltaThreshold) || surgeDeltaThreshold < 1) {
+    throw new Error(`luopan-report: surgeDeltaThreshold must be >= 1, got ${JSON.stringify(surgeDeltaThreshold)}`)
+  }
+  if (
+    !Number.isFinite(lowPriceCautionMax)
+    || lowPriceCautionMax < 0
+    || !Number.isFinite(highPriceCautionMin)
+    || highPriceCautionMin <= lowPriceCautionMax
+  ) {
+    throw new Error('luopan-report: lowPriceCautionMax must be >= 0 and below highPriceCautionMin')
+  }
+  if (!Number.isFinite(ultraLowPriceMax) || ultraLowPriceMax < 0) {
+    throw new Error(`luopan-report: ultraLowPriceMax must be >= 0, got ${JSON.stringify(ultraLowPriceMax)}`)
+  }
+  if (
+    !Number.isFinite(dismissCooldownDays)
+    || dismissCooldownDays < 0
+    || !Number.isFinite(feedbackReminderDays)
+    || feedbackReminderDays < 0
+  ) {
+    throw new Error('luopan-report: dismissCooldownDays and feedbackReminderDays must be non-negative')
+  }
   return {
     tokenFile: config.tokenFile ?? 'gateway/.luopan-internal-token',
     dbPath: config.dbPath ?? 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db',
     busyTimeoutMs: config.busyTimeoutMs ?? 10_000,
     defaultWorkspace: config.defaultWorkspace ?? '',
+    recommendationLimit,
+    recommendationHistoryRounds,
+    recommendationCategoryCap,
+    surgeDeltaThreshold,
+    lowPriceCautionMax,
+    highPriceCautionMin,
+    ultraLowPriceMax,
+    dismissCooldownDays,
+    feedbackReminderDays,
   }
 }
 
@@ -332,11 +409,15 @@ export function apply(ctx: Context, config: Config): void {
     connection = undefined
   }, 'luopan-report: compass.db connection')
 
-  registerReportDataRoutes(ctx, database)
+  const candidatesSlot: CandidatesReaderSlot = {}
+  registerReportDataRoutes(ctx, database, resolved, candidatesSlot)
   // Candidates need durable tenant storage; a composition without it serves
   // the report routes alone, and the panel hides its candidate controls.
   ctx.inject(['storageDomain'], (scope: Context) => {
-    registerCandidateRoutes(scope, database)
+    registerCandidateRoutes(scope, database, {
+      dismissCooldownDays: resolved.dismissCooldownDays,
+      feedbackReminderDays: resolved.feedbackReminderDays,
+    }, candidatesSlot)
   })
   ctx.provide('luopanReportAccess', {
     resolve: async (sessionId, reportId) => {

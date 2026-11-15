@@ -1,18 +1,14 @@
 /**
- * Browser-facing report data routes: the paged reads behind the
- * `ui-luopan-report` conversation card's full-report panel.
+ * Browser-facing report data routes: the paged reads and personalized
+ * recommendations behind the `ui-luopan-report` conversation card's sidebar.
  *
- * Three POST routes — meta, events, board — all guarded the same two ways
- * (the candidate routes in `candidates.ts` reuse the same skeleton):
- * the composition's `connection` trust fence (Host/Origin plus the backend
- * login cookie, which the gateway relays on the browser's behalf) answers
- * before anything else, and then the report coordinates are authorized
+ * Four POST routes — meta, events, board, recommendations — all guarded the
+ * same two ways (the candidate routes in `candidates.ts` reuse the same
+ * skeleton): the composition's `connection` trust fence (Host/Origin plus the
+ * backend login cookie, which the gateway relays on the browser's behalf)
+ * answers before anything else, and then the report coordinates are authorized
  * against this tenant's own Session log: the `luopanReports` projection must
  * contain the `reportId` for that exact Session, or the answer is a flat 404.
- * The projection names the `batchId`; only then is the shared `compass.db`
- * read, and board reads additionally pin `runId` to the batch's frozen round
- * list, so a crafted request can never pivot to another tenant's report or an
- * arbitrary collection round.
  * @module @deepseek-ai/dsh-experimental-luopan-report/report-data
  */
 
@@ -32,8 +28,14 @@ import {
   listReportBatchEvents,
   listReportBoardRows,
   listReportBoardScopes,
+  selectReportRecommendations,
 } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
 import type { ReportBatch } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
+import {
+  emptyLaneFeedbackState,
+  rankRecommendationsForTenant,
+} from './candidates.ts'
+import type { CandidatesReaderSlot } from './candidates.ts'
 import {
   DeliveryError,
   parseJsonObject,
@@ -43,11 +45,13 @@ import {
   REPORT_BOARD_PATH,
   REPORT_EVENTS_PATH,
   REPORT_META_PATH,
+  REPORT_RECOMMENDATIONS_PATH,
 } from './report-api.ts'
 import type {
   ReportBoardReply,
   ReportEventsReply,
   ReportMetaReply,
+  ReportRecommendationsReply,
 } from './report-api.ts'
 import type { LuopanReportPublished } from './types.ts'
 import { luopanReportsOf } from './report-projection.ts'
@@ -58,12 +62,26 @@ const MAX_BODY_BYTES = 16_384
 const MAX_LIMIT = 500
 /** Default page size when the request names none. */
 const DEFAULT_LIMIT = 100
+/** Upper bound on primary recommendations returned in a single call. */
+const MAX_RECOMMENDATION_LIMIT = 40
 /** Filter substring fields never need to be longer than this. */
 const MAX_FILTER_CHARS = 100
 /** Lane labels, mirrored from the deliveries side for the meta reply. */
 const LANE_LABELS: Record<string, string> = { main: '大盘', acc: '服配' }
 /** Session ids are plugin-derived slugs; keep the accepted alphabet tight. */
 const SESSION_ID = /^[A-Za-z0-9._:-]{1,200}$/
+
+/** Recommendation tunables resolved from plugin configuration. */
+export interface RecommendationRouteConfig {
+  recommendationLimit: number
+  recommendationHistoryRounds: number
+  recommendationCategoryCap: number
+  surgeDeltaThreshold: number
+  lowPriceCautionMax: number
+  highPriceCautionMin: number
+  ultraLowPriceMax: number
+  feedbackReminderDays: number
+}
 
 /** The connection service's trust fence, typed locally to avoid a hard dependency. */
 interface ConnectionTrust {
@@ -176,6 +194,15 @@ function runIdOf(body: Record<string, unknown>, runIds: readonly string[]): stri
   return runId
 }
 
+function recommendationLimitOf(body: Record<string, unknown>, fallback: number): number {
+  const { limit } = body
+  if (limit === undefined) return Math.min(fallback, MAX_RECOMMENDATION_LIMIT)
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
+    throw new DeliveryError(400, 'invalid recommendation limit')
+  }
+  return Math.min(limit, MAX_RECOMMENDATION_LIMIT)
+}
+
 /**
  * The shared route skeleton: method, fence, body, then the route's own work.
  * @param ctx - plugin context carrying the connection fence and logger.
@@ -236,21 +263,24 @@ export function accessOf(body: Record<string, unknown>): { sessionId: string; re
 }
 
 /**
- * Register the three report data routes.
+ * Register the four report data routes (meta, events, board, recommendations).
  * @param ctx - plugin context carrying the injected services.
  * @param database - lazy read-only compass.db connection.
+ * @param config - resolved recommendation and reminder tunables.
+ * @param candidatesSlot - optional slot populated when `storageDomain` is mounted.
  */
 export function registerReportDataRoutes(
   ctx: Context,
   database: () => DatabaseSync,
+  config: RecommendationRouteConfig,
+  candidatesSlot: CandidatesReaderSlot,
 ): void {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: REPORT_META_PATH,
     handler: (req, res) => serve(ctx, req, res, async (body): Promise<ReportMetaReply> => {
       const { sessionId, reportId } = accessOf(body)
-      const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
-      const scopePrefixes = batch.summary.scopePrefix === '' ? [] : [batch.summary.scopePrefix]
+      const { batch, runIds, scopePrefixes } = await authorizeReportAccess(ctx, database, sessionId, reportId)
       return {
         batchId: batch.batchId,
         reportId,
@@ -262,10 +292,12 @@ export function registerReportDataRoutes(
         ...reportSummaryFields(batch),
         scopePrefixes,
         scopes: listReportBoardScopes(database(), runIds, scopePrefixes),
-        scopeCounts: batch.summary.scopePrefix === ''
-          ? {}
-          : countReportBatchEventsByScope(database(), { batchId: batch.batchId, scopePrefix: batch.summary.scopePrefix }),
+        scopeCounts: countReportBatchEventsByScope(database(), {
+          batchId: batch.batchId,
+          scopePrefix: batch.summary.scopePrefix,
+        }),
         eventTypes: [...EVENT_TYPES],
+        candidatesEnabled: candidatesSlot.current !== undefined,
       }
     }),
   }), `luopan-report: POST ${REPORT_META_PATH}`)
@@ -312,9 +344,9 @@ export function registerReportDataRoutes(
       const { sessionId, reportId } = accessOf(body)
       const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
       const scopePrefix = batch.summary.scopePrefix
-      const runId = runIdOf(body, runIds) ?? runIds[runIds.length - 1]
-      if (runId === undefined || scopePrefix === '') {
-        return { rows: [], total: 0, nextCursor: null, runId: runId ?? '' }
+      const runId = runIdOf(body, runIds) ?? runIds.at(-1)
+      if (runId === undefined) {
+        return { rows: [], total: 0, nextCursor: null, runId: '' }
       }
       const scopeKey = filterOf(body.scopeKey)
       if (scopeKey !== undefined && !scopeKey.startsWith(scopePrefix)) {
@@ -338,4 +370,45 @@ export function registerReportDataRoutes(
       return { rows, total, nextCursor: next < total ? String(next) : null, runId }
     }),
   }), `luopan-report: POST ${REPORT_BOARD_PATH}`)
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: REPORT_RECOMMENDATIONS_PATH,
+    handler: (req, res) => serve(ctx, req, res, async (body): Promise<ReportRecommendationsReply> => {
+      const { sessionId, reportId } = accessOf(body)
+      const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
+      const limit = recommendationLimitOf(body, config.recommendationLimit)
+      const reader = candidatesSlot.current
+      const laneState = reader === undefined
+        ? emptyLaneFeedbackState()
+        : await reader.readLaneState(batch.lane, Date.now())
+      const rawCandidates = selectReportRecommendations(database(), {
+        batchId: batch.batchId,
+        runIds,
+        scopePrefix: batch.summary.scopePrefix,
+        historyRounds: config.recommendationHistoryRounds,
+        surgeDeltaThreshold: config.surgeDeltaThreshold,
+        lowPriceCeiling: config.lowPriceCautionMax,
+        highPriceFloor: config.highPriceCautionMin,
+        ultraLowPriceMax: config.ultraLowPriceMax,
+      })
+      const ranked = rankRecommendationsForTenant(
+        rawCandidates,
+        laneState,
+        limit,
+        config.recommendationCategoryCap,
+      )
+      return {
+        items: ranked.items,
+        backups: ranked.backups,
+        totalEligible: ranked.totalEligible,
+        candidatesEnabled: laneState.candidatesEnabled,
+        pickedCount: laneState.pickedCount,
+        pendingFollowUpCount: laneState.pendingFollowUpCount,
+        dueFollowUpCount: laneState.dueFollowUpCount,
+        feedbackReminderDays: config.feedbackReminderDays,
+        preferences: laneState.preferences,
+      }
+    }),
+  }), `luopan-report: POST ${REPORT_RECOMMENDATIONS_PATH}`)
 }

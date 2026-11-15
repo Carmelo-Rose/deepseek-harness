@@ -45,9 +45,9 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 -----
 
-浏览器数据接口 `POST /__luopan/report/meta`、`/events`、`/board` 要求 `sessionId`、`reportId`、连接信任校验以及本租户任务中已发布的报告。不存在的任务会被拒绝而不会被创建；异动限定在固化批次内，榜单限定在批次轮次和已发布的范围内。两种视图都接受线路前缀内的精确 `scopeKey`，meta 还返回 `scopeCounts`，即批次内每个榜单的固化异动数。
+浏览器数据接口 `POST /__luopan/report/meta`、`/events`、`/board` 与 `/recommendations` 要求 `sessionId`、`reportId`、连接信任校验以及本租户任务中已发布的报告。不存在的任务会被拒绝而不会被创建；异动限定在固化批次内，榜单限定在批次轮次和已发布的范围内，推荐接口综合多轮走势给出类目均衡的推荐选品、信号标签与前置核实提示。两种分页视图都接受线路前缀内的精确 `scopeKey`，meta 返回 `scopeCounts` 与 `candidatesEnabled`。
 
-候选接口 `POST /__luopan/candidates/list`、`/put`、`/remove` 使用相同的坐标和校验。线路取自已授权报告的批次，从不取自请求；候选存放在 `luopan_candidates` 存储域中，以 `<lane>:<productId>` 为键，因此一次选择由本租户该线路的所有报告共享。`put` 校验并限制商品字段（数字商品 ID、文本长度上限、每条线路最多 500 件候选），同一商品再次加入时保留首次加入的时间和来源报告；`remove` 返回记录是否存在；`list` 按加入时间从新到旧返回该线路的候选。只有组合提供 `storageDomain` 时才注册这些接口；否则它们返回 404，面板隐藏候选控件。`luopanReportAccess` 为模型工具提供相同授权。第 2 版投影从发布事件重建每份报告的授权前缀。[ui-luopan-report](../ui-luopan-report/README.zh.md) 负责卡片、分页和深链接导航。
+候选与反馈接口 `POST /__luopan/candidates/list`、`/put`、`/outcome`、`/preferences` 与 `/remove` 使用相同的坐标和校验。线路取自已授权报告的批次，从不取自请求；记录存放在 `luopan_candidates` 存储域（第 2 版，兼容第 1 版）中，候选以 `<lane>:<productId>` 为键，偏好以 `<lane>` 为键。`put` 记录加入测款（`status: 'picked'`）或跳过（`status: 'dismissed'`），选 `shop_unfollowable` 时自动屏蔽店铺、选 `category_mismatch` 时下调类目权重；`outcome` 记录测款结果（`pending` / `hit` / `clicks_no_orders` / `no_traffic`），对出单类目提权并在脉冲款测不动时下调单轮脉冲权重；`preferences` 支持取消屏蔽店铺、恢复类目权重或重置本线路偏好；`list` 为测款商品附加 `compass.db` 最新一轮榜单状态（`still_climbing` / `holding` / `slipping` / `dropped` / `awaiting_next_round`）及待回填提醒标记。只有组合提供 `storageDomain` 时才注册候选接口；未挂载时候选接口返回 404，而 `/__luopan/report/recommendations` 仍返回基础推荐。`luopanReportAccess` 为模型工具提供相同授权。第 2 版投影从发布事件重建每份报告的授权前缀。[ui-luopan-report](../ui-luopan-report/README.zh.md) 负责卡片、推荐选品、测款跟踪和深链接导航。
 
 <a id="config"></a>
 ## 配置
@@ -58,6 +58,15 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 | `dbPath` | `D:\hyk_sort\apps\luopan\data\compass.db` | 采集端 `compass.db` 的绝对路径。 |
 | `busyTimeoutMs` | `10000` | 单条语句等待采集端写锁的毫秒数。 |
 | `defaultWorkspace` | `''` | 投递未指名 workspace 时使用的注册表 id 或路径；为空则任务不挂到任何 Workspace。 |
+| `recommendationLimit` | `8` | 请求未指定上限时每份报告返回的主推荐商品数。 |
+| `recommendationHistoryRounds` | `5` | 计算多轮排名轨迹与连涨稳定性时回看的最近快照轮数。 |
+| `recommendationCategoryCap` | `2` | 其他类目仍有候选时单个类目最多占用的主推荐席位数。 |
+| `surgeDeltaThreshold` | `50` | 判定黑马急升信号所需的单轮排名跃升阈值。 |
+| `lowPriceCautionMax` | `15` | 触发 `low_price_margin` 低价薄利核实提示的人民币价格上限。 |
+| `highPriceCautionMin` | `199` | 触发 `high_price_ticket` 高客单资金与退货提示的人民币价格下限。 |
+| `ultraLowPriceMax` | `9.9` | 客单价达到或低于该上限（元）时下调推荐分数。 |
+| `dismissCooldownDays` | `7` | 已跳过商品不再进入推荐列表的冷却天数。 |
+| `feedbackReminderDays` | `3` | 加入测款且仍处于 `pending` 状态的商品触发回填提醒的天数阈值。 |
 
 ```yaml
 - id: luopan-report

@@ -5,7 +5,7 @@
  * both the live event log and the durable Session artifact.
  */
 
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,9 +26,22 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import * as LuopanReport from '../src/index.ts'
 import {
+  emptyLaneFeedbackState,
+  luopanCandidatesDomainSpec,
+  rankRecommendationsForTenant,
+  toCandidateLiveCheck,
+} from '../src/candidates.ts'
+import { luopanReportsOf, setLuopanReportProjection } from '../src/report-projection.ts'
+import {
   CANDIDATES_LIST_PATH,
+  CANDIDATES_OUTCOME_PATH,
+  CANDIDATES_PREFERENCES_PATH,
   CANDIDATES_PUT_PATH,
   CANDIDATES_REMOVE_PATH,
+  REPORT_BOARD_PATH,
+  REPORT_EVENTS_PATH,
+  REPORT_META_PATH,
+  REPORT_RECOMMENDATIONS_PATH,
 } from '../src/report-api.ts'
 
 const TOKEN = 'luopan-test-token'
@@ -46,7 +59,13 @@ afterEach(async () => {
 })
 
 /** Start the real WebServer and report plugin with one frozen SQLite batch. */
-async function boot(options: { lane?: string; workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
+async function boot(options: {
+  lane?: string
+  workspaceRegistry?: object
+  created?: unknown[]
+  storage?: boolean
+  requestRejection?: () => number | undefined
+} = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
@@ -145,7 +164,7 @@ async function boot(options: { lane?: string; workspaceRegistry?: object; create
     },
   }
 
-  ctx.provide('connection', { requestRejection: () => undefined } as never)
+  ctx.provide('connection', { requestRejection: () => options.requestRejection?.() } as never)
   ctx.provide('sessionController', sessionController as never)
   ctx.provide('workspaceRegistry', (options.workspaceRegistry ?? { get: () => undefined, resolveByPath: async () => undefined }) as never)
   await ctx.plugin(Loader)
@@ -188,6 +207,14 @@ function publishedEvents(sessionId: string): readonly { type: string; data: unkn
   const session = context?.sessions.get(SessionId(sessionId))
   if (session === undefined) return []
   return session.snapshotEvents().filter(event => event.type === 'luopan/report-published')
+}
+
+function makeReportPoster(base: string, sessionId: string) {
+  return (path: string, body: object) => fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId, reportId: '1', ...body }),
+  })
 }
 
 describe('luopan report delivery route (real Loader composition)', () => {
@@ -300,7 +327,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
       body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '2' }),
     })
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ candidates: [] })
+    expect(await response.json()).toMatchObject({ candidates: [], feedbackReminderDays: 3 })
     expect(created).toHaveLength(1)
     get.mockRestore()
   })
@@ -373,11 +400,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
       }),
     })
     expect(delivered.status).toBe(200)
-    const post = (path: string, body: object) => fetch(`${app.base}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1', ...body }),
-    })
+    const post = makeReportPoster(app.base, 'luopan-main-2026-09-22')
     const candidate = {
       productId: '3842026839694508335', scopeKey: 'video_order_配饰', title: '网纱蝴蝶结丝巾', shop: '梵奇烈服配',
       category: '丝巾', url: 'https://example.test/p', image: '', rank: 12, payAmount: '5000~7500', price: '¥21-¥44.8',
@@ -392,17 +415,734 @@ describe('luopan report delivery route (real Loader composition)', () => {
     expect((await post(CANDIDATES_LIST_PATH, { reportId: '2' })).status).toBe(404)
 
     await expect(post(CANDIDATES_REMOVE_PATH, { productId: candidate.productId }).then(response => response.json()))
-      .resolves.toEqual({ removed: true })
-    await expect(post(CANDIDATES_LIST_PATH, {}).then(response => response.json())).resolves.toEqual({ candidates: [] })
+      .resolves.toMatchObject({ removed: true })
+    await expect(post(CANDIDATES_LIST_PATH, {}).then(response => response.json())).resolves.toMatchObject({ candidates: [] })
   })
 
-  it('serves no candidate routes when the composition has no storage domain', async () => {
+  it('serves no candidate routes when the composition has no storage domain, while still serving recommendations', async () => {
     const app = await boot()
+    const db = new DatabaseSync(join(root!, 'compass.db'))
+    db.exec(`
+      CREATE TABLE products_snapshot (run_id TEXT, scope_key TEXT, rank INTEGER);
+      CREATE TABLE ranking_event (
+        id INTEGER PRIMARY KEY, run_id TEXT, scope_key TEXT, event_type TEXT, product_id TEXT,
+        product_title TEXT, shop_info TEXT, product_url TEXT, rank_current INTEGER,
+        rank_previous INTEGER, rank_delta INTEGER, image TEXT, pay_amount TEXT, price TEXT,
+        leaf_category_name TEXT, category_l3_name TEXT, category_name TEXT, industry_name TEXT
+      );
+    `)
+    db.close()
+    const delivered = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({
+        version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video'],
+      }),
+    })
+    expect(delivered.status).toBe(200)
     const response = await fetch(`${app.base}${CANDIDATES_LIST_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
     })
     expect(response.status).toBe(404)
+
+    const meta = await fetch(`${app.base}${REPORT_META_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
+    })
+    expect(meta.status).toBe(200)
+    expect(await meta.json()).toMatchObject({ candidatesEnabled: false, laneLabel: '大盘' })
+
+    const recs = await fetch(`${app.base}${REPORT_RECOMMENDATIONS_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
+    })
+    expect(recs.status).toBe(200)
+    expect(await recs.json()).toMatchObject({ candidatesEnabled: false, items: [], backups: [], totalEligible: 0 })
+  })
+
+  it('serves report meta/events/board/recommendations, two-stage feedback, preferences, live board checks, and v1 storage compatibility', async () => {
+    const app = await boot({ storage: true })
+    const dbPath = join(root!, 'compass.db')
+    const db = new DatabaseSync(dbPath)
+    db.exec(`
+      CREATE TABLE products_snapshot (
+        run_id TEXT, scope_key TEXT, rank INTEGER, product_id TEXT, product_title TEXT,
+        shop_info TEXT, product_url TEXT, image TEXT, price_range TEXT, pay_amount TEXT,
+        clicks TEXT, card_order_count TEXT, leaf_category_name TEXT, category_l3_name TEXT,
+        category_name TEXT, industry_name TEXT
+      );
+      CREATE TABLE ranking_event (
+        id INTEGER PRIMARY KEY, run_id TEXT, scope_key TEXT, event_type TEXT, product_id TEXT,
+        product_title TEXT, shop_info TEXT, product_url TEXT, rank_current INTEGER,
+        rank_previous INTEGER, rank_delta INTEGER, image TEXT, pay_amount TEXT, price TEXT,
+        leaf_category_name TEXT, category_l3_name TEXT, category_name TEXT, industry_name TEXT
+      );
+    `)
+    const r0 = '2026-09-21T17:00:00+08:00'
+    const r1 = RUN_ID
+    const r2 = '2026-09-22T09:00:00+08:00'
+    const insertEvent = db.prepare("INSERT INTO ranking_event VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, '服饰内衣')")
+    insertEvent.run(1, r1, 'video_order_丝巾', 'RANK_UP_100', '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', 8, 120, 112, '5000~7500', '¥59', '丝巾', '丝巾', '配饰')
+    insertEvent.run(2, r1, 'video_order_丝巾', 'RANK_UP_50', '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', 15, 70, 55, '2500~5000', '¥79', '丝巾', '丝巾', '配饰')
+    insertEvent.run(3, r1, 'video_order_丝巾', 'NEW_ENTRY', '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', 22, null, null, '1000~2500', '¥39', '丝巾', '丝巾', '配饰')
+    insertEvent.run(4, r1, 'video_order_帽子', 'RANK_UP_150', '1004', '遮阳渔夫帽', '海风专供店', 'https://example.test/4', 12, 180, 168, '2500~5000', '¥45', '帽子', '帽子', '配饰')
+    insertEvent.run(5, r1, 'video_order_腰带', 'NEW_ENTRY', '1005', '复古牛皮腰带', '皮具源头店', 'https://example.test/5', 18, null, null, '1000~2500', '¥68', '腰带', '腰带', '配饰')
+    for (const id of [1, 2, 3, 4, 5]) {
+      db.prepare('INSERT INTO report_delivery_event VALUES (?, ?)').run(BATCH_ID, id)
+    }
+    const insertSnap = db.prepare("INSERT INTO products_snapshot VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, '500~750', '50~75', ?, ?, ?, '服饰内衣')")
+    insertSnap.run(r0, 'video_order_丝巾', 60, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '2500~5000', '丝巾', '丝巾', '配饰')
+    insertSnap.run(r1, 'video_order_丝巾', 8, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '5000~7500', '丝巾', '丝巾', '配饰')
+    insertSnap.run(r1, 'video_order_丝巾', 15, '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', '¥79', '2500~5000', '丝巾', '丝巾', '配饰')
+    insertSnap.run(r1, 'video_order_丝巾', 22, '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', '¥39', '1000~2500', '丝巾', '丝巾', '配饰')
+    insertSnap.run(r1, 'video_order_帽子', 12, '1004', '遮阳渔夫帽', '海风专供店', 'https://example.test/4', '¥45', '2500~5000', '帽子', '帽子', '配饰')
+    insertSnap.run(r1, 'video_order_腰带', 18, '1005', '复古牛皮腰带', '皮具源头店', 'https://example.test/5', '¥68', '1000~2500', '腰带', '腰带', '配饰')
+    // Newer round r2 after r1: 1001 climbs (#8->#2), 1002 slips (#15->#40),
+    // 1003 holds (#22->#21), and 1004 drops off video_order_帽子.
+    insertSnap.run(r2, 'video_order_丝巾', 2, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '5000~7500', '丝巾', '丝巾', '配饰')
+    insertSnap.run(r2, 'video_order_丝巾', 40, '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', '¥79', '2500~5000', '丝巾', '丝巾', '配饰')
+    insertSnap.run(r2, 'video_order_丝巾', 21, '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', '¥39', '1000~2500', '丝巾', '丝巾', '配饰')
+    insertSnap.run(r2, 'video_order_帽子', 1, '9999', '另一款帽子', '新帽店', '', '¥35', '1000~2500', '帽子', '帽子', '配饰')
+    db.close()
+
+    // Seed a v1 luopan_candidates.json file BEFORE opening the domain to cover v1 -> v2 compatibility.
+    await mkdir(join(root!, 'storages'), { recursive: true })
+    await writeFile(join(root!, 'storages', 'luopan_candidates.json'), `${JSON.stringify({
+      unit: { name: 'luopan_candidates', version: 1 },
+      global: null,
+      tables: {
+        candidates: {
+          'main:1003': {
+            lane: 'main',
+            productId: '1003',
+            scopeKey: 'video_order_丝巾',
+            title: '百搭长丝巾',
+            shop: '普通服饰店2',
+            category: '丝巾',
+            url: 'https://example.test/3',
+            image: '',
+            rank: 22,
+            payAmount: '1000~2500',
+            price: '¥39',
+            addedAt: Date.now() - 4 * 86_400_000,
+            source: { sessionId: 'luopan-main-2026-09-18', reportId: '1', date: '2026-09-18' },
+          },
+        },
+      },
+    }, null, 2)}\n`)
+
+    const delivered = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({
+        version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video'],
+      }),
+    })
+    expect(delivered.status).toBe(200)
+    const sessionId = 'luopan-main-2026-09-22'
+    const post = makeReportPoster(app.base, sessionId)
+
+    // Verify luopanReportAccess provider
+    await expect(context!.luopanReportAccess.resolve(SessionId(sessionId), '1')).resolves.toEqual({
+      batchId: BATCH_ID,
+      runIds: [RUN_ID],
+      scopePrefixes: ['video_order'],
+    })
+
+    // Meta, events, board routes
+    const meta: unknown = await (await post(REPORT_META_PATH, {})).json()
+    expect(meta).toMatchObject({
+      candidatesEnabled: true,
+      scopes: ['video_order_丝巾', 'video_order_帽子', 'video_order_腰带'],
+    })
+    const eventsPage1: unknown = await (await post(REPORT_EVENTS_PATH, {
+      sort: 'rank', runId: RUN_ID, scopeKey: 'video_order_丝巾', eventType: 'RANK_UP_100', category: '丝巾', search: '方巾', limit: 1, cursor: '0',
+    })).json()
+    expect(eventsPage1).toMatchObject({ total: 1, nextCursor: null })
+    const eventsPaged: unknown = await (await post(REPORT_EVENTS_PATH, { limit: 2 })).json()
+    expect(eventsPaged).toMatchObject({ total: 5, nextCursor: '2' })
+    expect((await post(REPORT_EVENTS_PATH, { scopeKey: 'card_order_bad' })).status).toBe(400)
+    expect((await post(REPORT_EVENTS_PATH, { runId: 'bad-run' })).status).toBe(400)
+
+    const boardPage: unknown = await (await post(REPORT_BOARD_PATH, {
+      scopeKey: 'video_order_丝巾', category: '丝巾', search: '丝巾', limit: 1, cursor: '0',
+    })).json()
+    expect(boardPage).toMatchObject({ total: 2, nextCursor: '1', runId: RUN_ID })
+    const boardAll: unknown = await (await post(REPORT_BOARD_PATH, {})).json()
+    expect(boardAll).toMatchObject({ total: 5, nextCursor: null, runId: RUN_ID })
+    expect((await post(REPORT_BOARD_PATH, { scopeKey: 'card_order_bad' })).status).toBe(400)
+
+    // v1 candidate '1003' loaded with status='picked', outcome='pending', followUpDue=true, and holding live status!
+    const initialList = await (await post(CANDIDATES_LIST_PATH, {})).json() as {
+      candidates: Array<{
+        productId: string
+        status: string
+        outcome: string
+        followUpDue?: boolean
+        liveCheck?: { status: string; latestRank?: number }
+      }>
+    }
+    expect(initialList.candidates).toMatchObject([{
+      productId: '1003',
+      status: 'picked',
+      outcome: 'pending',
+      followUpDue: true,
+      liveCheck: { status: 'holding', latestRank: 21 },
+    }])
+
+    // Recommendations exclude already-picked '1003' and diversify categories (limit=3, cap=2)
+    expect((await post(REPORT_RECOMMENDATIONS_PATH, { limit: 0 })).status).toBe(400)
+    const rec1 = await (await post(REPORT_RECOMMENDATIONS_PATH, { limit: 3 })).json() as {
+      items: Array<{ productId: string }>
+      backups: Array<{ productId: string }>
+      pickedCount: number
+      dueFollowUpCount: number
+    }
+    expect(rec1.items.map(item => item.productId)).not.toContain('1003')
+    expect(rec1.pickedCount).toBe(1)
+    expect(rec1.dueFollowUpCount).toBe(1)
+
+    // Stage 1: Dismiss '1004' with shop_unfollowable -> mutes '海风专供店'
+    const skipShop: unknown = await (await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1004', scopeKey: 'video_order_帽子', title: '遮阳渔夫帽', shop: '海风专供店',
+        category: '帽子', url: '', image: '', rank: 12, runId: r1, payAmount: '2500~5000', price: '¥45',
+        status: 'dismissed', dismissReason: 'shop_unfollowable',
+      },
+    })).json()
+    expect(skipShop).toMatchObject({
+      candidate: { status: 'dismissed', dismissReason: 'shop_unfollowable' },
+      preferences: { mutedShops: ['海风专供店'], dismissedCount: 1 },
+    })
+
+    // Dismiss '1005' with category_mismatch -> down-weights '腰带'
+    const skipCat: unknown = await (await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1005', scopeKey: 'video_order_腰带', title: '复古牛皮腰带', shop: '皮具源头店',
+        category: '腰带', url: '', image: '', rank: 18, runId: r1, payAmount: '1000~2500', price: '¥68',
+        status: 'dismissed', dismissReason: 'category_mismatch',
+      },
+    })).json()
+    expect(skipCat).toMatchObject({
+      preferences: { mutedShops: ['海风专供店'], downweightedCategories: ['腰带'], dismissedCount: 2 },
+    })
+
+    // Pick '1001' (climbs to #2 -> still_climbing), '1002' (slips to #40 -> slipping), and re-pick '1004' (dropped off board!)
+    const pick1: unknown = await (await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1001', scopeKey: 'video_order_丝巾', title: '真丝小方巾', shop: '梵奇旗舰店',
+        category: '丝巾', url: '', image: '', rank: 8, runId: r1, payAmount: '5000~7500', price: '¥59',
+        signal: 'surging_dark_horse', cautions: ['single_round_spike'],
+      },
+    })).json()
+    expect(pick1).toMatchObject({
+      candidate: { status: 'picked', outcome: 'pending', liveCheck: { status: 'still_climbing', latestRank: 2, rankDeltaFromPick: 6 } },
+    })
+    // Re-putting an already picked item preserves addedAt and updates outcome if supplied
+    const pick2: unknown = await (await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1002', scopeKey: 'video_order_丝巾', title: '羊毛披肩丝巾', shop: '普通服饰店',
+        category: '丝巾', url: '', image: '', rank: 15, runId: r1, payAmount: '2500~5000', price: '¥79',
+        outcome: 'hit', note: '出单快',
+      },
+    })).json()
+    expect(pick2).toMatchObject({
+      candidate: { outcome: 'hit', note: '出单快', liveCheck: { status: 'slipping', latestRank: 40, rankDeltaFromPick: -25 } },
+      preferences: { boostedCategories: ['丝巾'] },
+    })
+    // Re-putting '1002' without outcome keeps existing outcome='hit'
+    const pick2Repeat: unknown = await (await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1002', scopeKey: 'video_order_丝巾', title: '羊毛披肩丝巾', shop: '普通服饰店',
+        category: '丝巾', url: '', image: '', rank: 15, payAmount: '2500~5000', price: '¥79',
+      },
+    })).json()
+    expect(pick2Repeat).toMatchObject({ candidate: { outcome: 'hit', note: '出单快' } })
+
+    const repickDropped: unknown = await (await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1004', scopeKey: 'video_order_帽子', title: '遮阳渔夫帽', shop: '海风专供店',
+        category: '帽子', url: '', image: '', rank: 12, runId: r1, payAmount: '2500~5000', price: '¥45',
+        status: 'picked', signal: 'surging_dark_horse', cautions: ['single_round_spike'],
+      },
+    })).json()
+    expect(repickDropped).toMatchObject({
+      candidate: { status: 'picked', liveCheck: { status: 'dropped' } },
+    })
+
+    // Stage 2: Outcome updates & spike penalty
+    expect((await post(CANDIDATES_OUTCOME_PATH, { productId: 'bad', outcome: 'hit' })).status).toBe(400)
+    expect((await post(CANDIDATES_OUTCOME_PATH, { productId: '1005', outcome: 'hit' })).status).toBe(404)
+    expect((await post(CANDIDATES_OUTCOME_PATH, { productId: '1001', outcome: 'hit' })).status).toBe(200)
+    const outcomeFlop: unknown = await (await post(CANDIDATES_OUTCOME_PATH, {
+      productId: '1004', outcome: 'no_traffic', note: '无曝光',
+    })).json()
+    expect(outcomeFlop).toMatchObject({
+      candidate: { outcome: 'no_traffic', note: '无曝光', liveCheck: { status: 'dropped' } },
+      preferences: { spikePenalty: 8 },
+    })
+    // Updating outcome without note preserves existing note
+    const outcomeKeepNote: unknown = await (await post(CANDIDATES_OUTCOME_PATH, {
+      productId: '1004', outcome: 'clicks_no_orders',
+    })).json()
+    expect(outcomeKeepNote).toMatchObject({
+      candidate: { outcome: 'clicks_no_orders', note: '无曝光' },
+      preferences: { spikePenalty: 0 },
+    })
+
+    // Preferences route: unmute one shop, restore one category, and reset
+    expect((await post(CANDIDATES_PREFERENCES_PATH, { reset: 'invalid' })).status).toBe(400)
+    const unmuted: unknown = await (await post(CANDIDATES_PREFERENCES_PATH, { unmuteShop: '海风专供店' })).json()
+    expect(unmuted).toMatchObject({ preferences: { mutedShops: [], downweightedCategories: ['腰带'] } })
+    const restored: unknown = await (await post(CANDIDATES_PREFERENCES_PATH, { restoreCategory: '腰带' })).json()
+    expect(restored).toMatchObject({ preferences: { mutedShops: [], downweightedCategories: [] } })
+    // Calling preferences update when preference record is already deleted is a safe no-op
+    expect((await (await post(CANDIDATES_PREFERENCES_PATH, { unmuteShop: '不存在' })).json()))
+      .toMatchObject({ preferences: { mutedShops: [] } })
+
+    // Re-add a preference then test full reset: true
+    await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1005', scopeKey: 'video_order_腰带', title: '复古牛皮腰带', shop: '皮具源头店',
+        category: '腰带', url: '', image: '', payAmount: '', price: '¥68',
+        status: 'dismissed', dismissReason: 'shop_unfollowable',
+      },
+    })
+    const afterReset: unknown = await (await post(CANDIDATES_PREFERENCES_PATH, { reset: true })).json()
+    expect(afterReset).toMatchObject({ preferences: { mutedShops: [], downweightedCategories: [] } })
+
+    // Dismiss without shop/category side effects (other reason)
+    const skipOther = await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '1005', scopeKey: 'video_order_腰带', title: '复古牛皮腰带', shop: '皮具源头店',
+        category: '腰带', url: '', image: '', payAmount: '', price: '¥68',
+        status: 'dismissed',
+      },
+    })
+    expect(skipOther.status).toBe(200)
+    const finalList = await (await post(CANDIDATES_LIST_PATH, {})).json() as { candidates: Array<{ status: string }> }
+    expect(finalList.candidates.some(item => item.status === 'dismissed')).toBe(true)
+    expect((await post(CANDIDATES_REMOVE_PATH, { productId: 'bad-id' })).status).toBe(400)
+  })
+})
+
+describe('luopan-report config, HTTP guards, and pure ranking helpers', () => {
+  it('validates resolveConfig tunables loudly', () => {
+    expect(LuopanReport.resolveConfig({})).toMatchObject({
+      recommendationLimit: 8,
+      recommendationHistoryRounds: 5,
+      recommendationCategoryCap: 2,
+      surgeDeltaThreshold: 50,
+      lowPriceCautionMax: 15,
+      highPriceCautionMin: 199,
+      ultraLowPriceMax: 9.9,
+      dismissCooldownDays: 7,
+      feedbackReminderDays: 3,
+    })
+    expect(() => LuopanReport.resolveConfig({ recommendationLimit: 0 })).toThrow('recommendationLimit')
+    expect(() => LuopanReport.resolveConfig({ recommendationHistoryRounds: 0 })).toThrow('recommendationHistoryRounds')
+    expect(() => LuopanReport.resolveConfig({ recommendationCategoryCap: 0 })).toThrow('recommendationCategoryCap')
+    expect(() => LuopanReport.resolveConfig({ surgeDeltaThreshold: 0 })).toThrow('surgeDeltaThreshold')
+    expect(() => LuopanReport.resolveConfig({ lowPriceCautionMax: -1 })).toThrow('lowPriceCautionMax')
+    expect(() => LuopanReport.resolveConfig({ lowPriceCautionMax: 100, highPriceCautionMin: 50 })).toThrow('lowPriceCautionMax')
+    expect(() => LuopanReport.resolveConfig({ ultraLowPriceMax: -1 })).toThrow('ultraLowPriceMax')
+    expect(() => LuopanReport.resolveConfig({ dismissCooldownDays: -1 })).toThrow('dismissCooldownDays')
+    expect(() => LuopanReport.resolveConfig({ feedbackReminderDays: -1 })).toThrow('feedbackReminderDays')
+  })
+
+  it('ranks tenant recommendations with boosts, down-weights, spike penalties, category caps, and fallbacks', () => {
+    const baseItem = {
+      scopeKey: 'video_acc_丝巾',
+      runId: RUN_ID,
+      title: '商品',
+      shop: '店铺A',
+      url: '',
+      image: '',
+      price: '¥59',
+      payAmount: '1000~2500',
+      clicks: '',
+      cardOrderCount: '',
+      leafCategory: '丝巾',
+      category: '配饰',
+      industry: '服饰',
+      rankCurrent: 10,
+      recentRanks: [{ runId: RUN_ID, label: '2026-09-22 01:00', rank: 10 }],
+      consecutiveRounds: 2,
+      signal: 'steady_climber' as const,
+      cautions: [] as Array<'single_round_spike'>,
+      baseScore: 70,
+    }
+    const raw = [
+      { ...baseItem, productId: '1', shop: '被屏蔽店', baseScore: 95 },
+      { ...baseItem, productId: '2', baseScore: 90 },
+      { ...baseItem, productId: '3', baseScore: 85, rankCurrent: 12 },
+      { ...baseItem, productId: '4', baseScore: 80, rankCurrent: 15 },
+      { ...baseItem, productId: '5', leafCategory: '', category: '腰带', baseScore: 78, cautions: ['single_round_spike' as const] },
+      { ...baseItem, productId: '6', leafCategory: '', category: '', scopeKey: 'video_acc_其他', baseScore: 60, rankCurrent: 20 },
+      { ...baseItem, productId: '7', leafCategory: '', category: '', scopeKey: 'video_acc_其他', baseScore: 60, rankCurrent: 20 },
+      { ...baseItem, productId: '8', leafCategory: '', category: '', scopeKey: 'video_acc_其他', baseScore: 60, rankCurrent: 30 },
+      { ...baseItem, productId: '9', baseScore: 99 },
+    ]
+    const ranked = rankRecommendationsForTenant(raw, {
+      candidatesEnabled: true,
+      excludedIds: new Set(['9']),
+      pickedCount: 1,
+      pendingFollowUpCount: 0,
+      dueFollowUpCount: 0,
+      preferences: {
+        mutedShops: ['被屏蔽店'],
+        downweightedCategories: ['腰带'],
+        boostedCategories: ['丝巾'],
+        spikePenalty: 16,
+        dismissedCount: 1,
+      },
+    }, 4, 2)
+
+    expect(ranked.totalEligible).toBe(7)
+    // '2' and '3' take the 2 '丝巾' slots (boosted), '6' and '7' take the 2 '其他' slots, while '4' ('丝巾' 3rd) goes to backups!
+    expect(ranked.items.map(item => [item.productId, item.categoryAdjustment])).toEqual([
+      ['2', 'boosted'],
+      ['3', 'boosted'],
+      ['6', undefined],
+      ['7', undefined],
+    ])
+    expect(ranked.backups.map(item => item.productId)).toEqual(['4', '8', '5'])
+    expect(ranked.backups.find(item => item.productId === '5')).toMatchObject({
+      categoryAdjustment: 'downweighted',
+      adjustedScore: 44,
+    })
+
+    // Single-category fallback fills remaining slots from deferred when fewer categories exist
+    const singleCat = rankRecommendationsForTenant([
+      { ...baseItem, productId: 'a', baseScore: 80 },
+      { ...baseItem, productId: 'b', baseScore: 75 },
+      { ...baseItem, productId: 'c', baseScore: 70 },
+    ], emptyLaneFeedbackState(), 3, 1)
+    expect(singleCat.items.map(item => item.productId)).toEqual(['a', 'b', 'c'])
+    expect(singleCat.backups).toEqual([])
+
+    expect(toCandidateLiveCheck(undefined)).toEqual({ status: 'awaiting_next_round' })
+    expect(toCandidateLiveCheck({ productId: '1', scopeKey: 's', state: 'on_board' })).toEqual({ status: 'holding' })
+    expect(toCandidateLiveCheck({
+      productId: '1', scopeKey: 's', state: 'on_board', rankDeltaFromPick: 5,
+    })).toEqual({ status: 'still_climbing', rankDeltaFromPick: 5 })
+    expect(toCandidateLiveCheck({
+      productId: '1', scopeKey: 's', state: 'on_board', rankDeltaFromPick: -15,
+    })).toEqual({ status: 'slipping', rankDeltaFromPick: -15 })
+    expect(toCandidateLiveCheck({ productId: '1', scopeKey: 's', state: 'dropped' })).toEqual({ status: 'dropped' })
+    expect(toCandidateLiveCheck({
+      productId: '1', scopeKey: 's', state: 'same_round', latestRunId: 'r', latestLabel: 'l', latestRank: 5, rankDeltaFromPick: 0,
+    })).toMatchObject({ status: 'awaiting_next_round', latestRank: 5 })
+  })
+
+  it('covers candidate/preference limits, cooldown expiry, workspace resolution, and projection/session error branches', async () => {
+    // 1. Test projection registration rejection + disposal before resolution
+    const warn = vi.fn()
+    const failCtx = new Context()
+    failCtx.logger.warn = warn
+    let rejectReg!: (reason: unknown) => void
+    const regPromise = new Promise<never>((_res, rej) => { rejectReg = rej })
+    failCtx.provide('webServer', { register: () => () => {} } as never)
+    failCtx.provide('connection', { requestRejection: () => undefined } as never)
+    failCtx.provide('sessionController', {} as never)
+    failCtx.provide('sessions', {} as never)
+    failCtx.provide('workspaceRegistry', {} as never)
+    failCtx.provide('sessionProjections', { register: () => regPromise } as never)
+    failCtx.provide('sessionPersistence', {} as never)
+    const fiber1 = await failCtx.plugin(LuopanReport, { dbPath: '/tmp/unused.db', tokenFile: '/tmp/unused-token' })
+    rejectReg(new Error('projection boom'))
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('projection boom'))
+    await fiber1.dispose()
+
+    // Also test handle resolving AFTER fiber disposal (`if (live)` false branch)
+    const lateCtx = new Context()
+    let resolveReg!: (value: unknown) => void
+    const latePromise = new Promise((res) => { resolveReg = res })
+    lateCtx.provide('webServer', { register: () => () => {} } as never)
+    lateCtx.provide('connection', { requestRejection: () => undefined } as never)
+    lateCtx.provide('sessionController', {} as never)
+    lateCtx.provide('sessions', {} as never)
+    lateCtx.provide('workspaceRegistry', {} as never)
+    lateCtx.provide('sessionProjections', { register: () => latePromise } as never)
+    lateCtx.provide('sessionPersistence', {} as never)
+    const fiber2 = await lateCtx.plugin(LuopanReport, { dbPath: '/tmp/unused.db', tokenFile: '/tmp/unused-token' })
+    await fiber2.dispose()
+    resolveReg({ stateOf: () => ({ reports: [] }) })
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    // 2. Real composition with custom lane, pre-registered workspace id, 500 candidates cap, 200 preferences cap, and session errors
+    const existingWs = { id: 'ws-known', path: '/tmp/ws', title: 'ws', attachSession: async () => {} }
+    const app = await boot({
+      lane: 'custom',
+      storage: true,
+      workspaceRegistry: { get: (id: string) => (id === 'ws-known' ? existingWs : undefined), resolveByPath: async () => existingWs },
+    })
+    const dbPath = join(root!, 'compass.db')
+    const db = new DatabaseSync(dbPath)
+    db.exec(`
+      CREATE TABLE products_snapshot (
+        run_id TEXT, scope_key TEXT, rank INTEGER, product_id TEXT, product_title TEXT,
+        shop_info TEXT, product_url TEXT, image TEXT, price_range TEXT, pay_amount TEXT,
+        clicks TEXT, card_order_count TEXT, leaf_category_name TEXT, category_l3_name TEXT,
+        category_name TEXT, industry_name TEXT
+      );
+      CREATE TABLE ranking_event (
+        id INTEGER PRIMARY KEY, run_id TEXT, scope_key TEXT, event_type TEXT, product_id TEXT,
+        product_title TEXT, shop_info TEXT, product_url TEXT, rank_current INTEGER,
+        rank_previous INTEGER, rank_delta INTEGER, image TEXT, pay_amount TEXT, price TEXT,
+        leaf_category_name TEXT, category_l3_name TEXT, category_name TEXT, industry_name TEXT
+      );
+    `)
+    db.close()
+
+    // Seed 499 candidates (including a non-spike flop + legacy old dismissed without dismissedAt) and 200 muted shops
+    await mkdir(join(root!, 'storages'), { recursive: true })
+    const seededCandidates: Record<string, object> = {}
+    for (let i = 1; i <= 498; i++) {
+      const pid = String(20_000 + i)
+      seededCandidates[`custom:${pid}`] = {
+        lane: 'custom',
+        productId: pid,
+        scopeKey: 'video_order_配饰',
+        title: `候选${String(i)}`,
+        shop: '',
+        category: '配饰',
+        url: '',
+        image: '',
+        payAmount: '',
+        price: '¥20',
+        status: i === 1 ? 'dismissed' : 'picked',
+        outcome: i === 2 ? 'no_traffic' : 'pending',
+        ...(i === 2 ? { signal: 'steady_climber' } : {}),
+        addedAt: Date.now() - 10 * 86_400_000,
+        source: { sessionId: 'luopan-custom-2026-09-10', reportId: '1', date: '2026-09-10' },
+      }
+    }
+    const seededShops = Array.from({ length: 200 }, (_, i) => `店铺${String(i)}`)
+    await writeFile(join(root!, 'storages', 'luopan_candidates.json'), `${JSON.stringify({
+      unit: { name: 'luopan_candidates', version: 2 },
+      global: null,
+      tables: {
+        candidates: seededCandidates,
+        preferences: {
+          custom: {
+            lane: 'custom',
+            mutedShops: seededShops,
+            downweightedCategories: [],
+            updatedAt: Date.now(),
+          },
+        },
+      },
+    })}\n`)
+
+    // Deliver with workspace by id AND workspace by path (resolveByPath hit)
+    const deliver = (workspace: string, batchId = BATCH_ID) => fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'custom', batchId, user: 'u', workspace, scopePrefixes: ['video'] }),
+    })
+    expect((await deliver('ws-known')).status).toBe(200)
+    const sessionId = 'luopan-custom-2026-09-22'
+    // Duplicate event appended directly to session is ignored by projection apply
+    const liveSession = context!.sessions.get(SessionId(sessionId))!
+    liveSession.append('luopan/report-published', {
+      batchId: BATCH_ID, reportId: '1', lane: 'custom', laneLabel: 'custom', date: '2026-09-22',
+      executedAt: RUN_ID, runIds: [RUN_ID], eventCount: 0, categoriesCollected: 0, failedCount: 0,
+      baselineCount: 0, noEventCount: 0, l1Counts: {}, includesBacklog: false, scopePrefixes: ['video'],
+    })
+
+    const db2 = new DatabaseSync(dbPath)
+    db2.prepare('INSERT INTO report_delivery VALUES (\'batch-path\', \'custom\', ?, ?, 0, \'{"scope_prefix":"video_order"}\', \'pending\', \'\', \'\', \'\', \'pending\')').run(RUN_ID, RUN_ID)
+    db2.close()
+    expect((await deliver(join(root!, 'existing-ws'), 'batch-path')).status).toBe(200)
+
+    const post = makeReportPoster(app.base, sessionId)
+
+    // Custom lane meta + whitespace filter on events
+    expect(await (await post(REPORT_META_PATH, {})).json()).toMatchObject({ laneLabel: 'custom' })
+    expect((await post(REPORT_EVENTS_PATH, { search: '   ' })).status).toBe(200)
+
+    // 499th candidate: dismiss with duplicate shop (no-op on mutedShops) then new shop (triggers >200 slice)
+    expect((await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '99001', scopeKey: 'video_order_配饰', title: '重复店铺款', shop: '店铺0',
+        category: '配饰', url: '', image: '', payAmount: '', price: '¥20',
+        status: 'dismissed', dismissReason: 'shop_unfollowable',
+      },
+    })).status).toBe(200)
+    // Updating existing 99001 with a 201st shop caps mutedShops at 200
+    const put201 = await (await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '99001', scopeKey: 'video_order_配饰', title: '新店铺款', shop: '新超限店铺',
+        category: '配饰', url: '', image: '', payAmount: '', price: '¥20',
+        status: 'dismissed', dismissReason: 'shop_unfollowable',
+      },
+    })).json() as { preferences: { mutedShops: string[] } }
+    expect(put201.preferences.mutedShops).toHaveLength(200)
+    expect(put201.preferences.mutedShops.at(-1)).toBe('新超限店铺')
+    // Unmuting one shop while 199 remain writes updated preferences (not delete)
+    const afterUnmuteOne = await (await post(CANDIDATES_PREFERENCES_PATH, { unmuteShop: '新超限店铺' })).json() as {
+      preferences: { mutedShops: string[] }
+    }
+    expect(afterUnmuteOne.preferences.mutedShops).toHaveLength(199)
+
+    // 500th candidate succeeds, 501st returns 409!
+    expect((await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '99002', scopeKey: 'video_order_配饰', title: '第500款', shop: '',
+        category: '配饰', url: '', image: '', payAmount: '', price: '¥20',
+      },
+    })).status).toBe(200)
+    expect((await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '99003', scopeKey: 'video_order_配饰', title: '超限第501款', shop: '',
+        category: '配饰', url: '', image: '', payAmount: '', price: '¥20',
+      },
+    })).status).toBe(409)
+
+    // Out-of-scope or deleted batch in authorizeReportAccess returns 404
+    const db3 = new DatabaseSync(dbPath)
+    db3.prepare('UPDATE report_delivery SET summary_json = \'{"scope_prefix":"card_order"}\' WHERE batch_id = ?').run('batch-path')
+    db3.close()
+    expect((await post(REPORT_META_PATH, { reportId: '2' })).status).toBe(404)
+    const db4 = new DatabaseSync(dbPath)
+    db4.prepare('DELETE FROM report_delivery WHERE batch_id = ?').run('batch-path')
+    db4.close()
+    expect((await post(REPORT_META_PATH, { reportId: '2' })).status).toBe(404)
+
+    // Session controller failure branches (resolveAgent returning { error }, create mismatch 502, unavailable session 502)
+    const getSpy = vi.spyOn(context!.sessions, 'get')
+    const ctrl = context!.get('sessionController') as {
+      resolveAgent: (sid: string) => Promise<unknown>
+      create: (req: { sessionId: string }) => Promise<{ sessionId: unknown }>
+    }
+    getSpy.mockReturnValueOnce(undefined)
+    const origResolve = ctrl.resolveAgent
+    ctrl.resolveAgent = async () => ({ error: new Error('resume failed') })
+    expect((await post(REPORT_META_PATH, {})).status).toBe(500)
+    getSpy.mockReturnValueOnce(undefined)
+    expect((await deliver('')).status).toBe(500)
+    ctrl.resolveAgent = origResolve
+    getSpy.mockRestore()
+
+    const db5 = new DatabaseSync(dbPath)
+    db5.prepare('INSERT INTO report_delivery VALUES (\'batch-d1\', \'custom\', \'2026-09-23T01:00:00+08:00\', \'2026-09-23T01:00:00+08:00\', 0, \'{"scope_prefix":"video_order"}\', \'pending\', \'\', \'\', \'\', \'pending\')').run()
+    db5.prepare('INSERT INTO report_delivery VALUES (\'batch-d2\', \'custom\', \'2026-09-24T01:00:00+08:00\', \'2026-09-24T01:00:00+08:00\', 0, \'{"scope_prefix":"video_order"}\', \'pending\', \'\', \'\', \'\', \'pending\')').run()
+    db5.close()
+    const origCreate = ctrl.create
+    ctrl.create = async () => ({ sessionId: SessionId('wrong-id') })
+    expect((await deliver('', 'batch-d1')).status).toBe(502)
+    ctrl.create = async req => ({ sessionId: SessionId(req.sessionId) })
+    expect((await deliver('', 'batch-d2')).status).toBe(502)
+    ctrl.create = origCreate
+  })
+
+  it('covers delivery and report HTTP guard branches, projection reader fallback, and domain limits', async () => {
+    const bareCtx = new Context()
+    const fakeSession = { id: SessionId('s') } as never
+    expect(luopanReportsOf(bareCtx, fakeSession)).toEqual([])
+    setLuopanReportProjection(bareCtx, undefined)
+
+    let rejectCode: number | undefined
+    const app = await boot({ storage: true, requestRejection: () => rejectCode })
+
+    // Delivery method 405, missing token 404, oversized 413, bad JSON/fields 400, missing batch 404, lane 400, scope 403, workspace 400
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, { method: 'GET' })).status).toBe(405)
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN }, body: 'x'.repeat(17_000),
+    })).status).toBe(413)
+    for (const badBody of [
+      '{',
+      '[]',
+      JSON.stringify({ version: 2 }),
+      JSON.stringify({ version: 1, lane: 'BAD_LANE' }),
+      JSON.stringify({ version: 1, lane: 'main', batchId: 'bad id' }),
+      JSON.stringify({ version: 1, lane: 'main', batchId: 'b', user: 1 }),
+      JSON.stringify({ version: 1, lane: 'main', batchId: 'b', user: 'u', workspace: 1 }),
+      JSON.stringify({ version: 1, lane: 'main', batchId: 'b', user: 'u', workspace: '', scopePrefixes: [1] }),
+    ]) {
+      expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+        method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN }, body: badBody,
+      })).status).toBe(400)
+    }
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId: 'absent', user: 'u', workspace: '', scopePrefixes: ['video'] }),
+    })).status).toBe(404)
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'acc', batchId: BATCH_ID, user: 'u', workspace: '', scopePrefixes: ['video'] }),
+    })).status).toBe(400)
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId: BATCH_ID, user: 'u', workspace: '', scopePrefixes: ['card_order'] }),
+    })).status).toBe(403)
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId: BATCH_ID, user: 'u', workspace: 'relative-unknown', scopePrefixes: ['video'] }),
+    })).status).toBe(400)
+
+    // Bad timestamp batch & empty-runIds batch
+    const db = new DatabaseSync(join(root!, 'compass.db'))
+    db.prepare('INSERT INTO report_delivery VALUES (\'batch-bad-ts\', \'main\', \'bad\', \'not-a-date\', 0, \'{"scope_prefix":"video"}\', \'pending\', \'\', \'\', \'\', \'pending\')').run()
+    db.prepare('INSERT INTO report_delivery VALUES (\'batch-no-runs\', \'main\', ?, ?, 0, \'{"scope_prefix":"video"}\', \'pending\', \'\', \'\', \'\', \'pending\')').run(RUN_ID, RUN_ID)
+    db.close()
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId: 'batch-bad-ts', user: 'u', workspace: '', scopePrefixes: ['video'] }),
+    })).status).toBe(400)
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId: 'batch-no-runs', user: 'u', workspace: '', scopePrefixes: ['video'] }),
+    })).status).toBe(200)
+
+    // Board route with empty runIds returns empty rows cleanly
+    const emptyBoard = await fetch(`${app.base}${REPORT_BOARD_PATH}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
+    })
+    expect(await emptyBoard.json()).toEqual({ rows: [], total: 0, nextCursor: null, runId: '' })
+
+    // Report data serve() guards: 405, rejection 403, 413, bad JSON 400, missing coordinates 400, bad sessionId 404, absent 404, 500
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, { method: 'GET' })).status).toBe(405)
+    rejectCode = 403
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, { method: 'POST', body: '{}' })).status).toBe(403)
+    rejectCode = undefined
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, { method: 'POST', body: 'x'.repeat(17_000) })).status).toBe(413)
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, { method: 'POST', body: '{' })).status).toBe(400)
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, { method: 'POST', body: '[]' })).status).toBe(400)
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, { method: 'POST', body: '{}' })).status).toBe(400)
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, {
+      method: 'POST', body: JSON.stringify({ sessionId: 'bad id', reportId: '1' }),
+    })).status).toBe(404)
+    expect((await fetch(`${app.base}${REPORT_META_PATH}`, {
+      method: 'POST', body: JSON.stringify({ sessionId: 'luopan-main-2099-01-01', reportId: '1' }),
+    })).status).toBe(404)
+
+    // Failed domain open is not cached and surfaces 500 via serve()
+    const openSpy = vi.spyOn(context!.storageDomain, 'open').mockRejectedValueOnce(new Error('io transient'))
+    expect((await fetch(`${app.base}${CANDIDATES_LIST_PATH}`, {
+      method: 'POST', body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
+    })).status).toBe(500)
+    openSpy.mockRestore()
+    expect((await fetch(`${app.base}${CANDIDATES_LIST_PATH}`, {
+      method: 'POST', body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
+    })).status).toBe(200)
+
+    // Empty token file answers 404 on deliveries
+    await writeFile(join(root!, 'token'), '   \n')
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN }, body: '{}',
+    })).status).toBe(404)
+    await rm(join(root!, 'token'))
+    expect((await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { [LuopanReport.TOKEN_HEADER]: TOKEN }, body: '{}',
+    })).status).toBe(404)
+    expect(luopanCandidatesDomainSpec.version).toBe(2)
   })
 })

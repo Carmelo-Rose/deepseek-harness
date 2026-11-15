@@ -45,9 +45,9 @@ The gateway already stripped this header from every browser-relayed request, so 
 
 -----
 
-The browser data routes `POST /__luopan/report/meta`, `/events`, and `/board` require `sessionId` and `reportId`, the connection trust checks, and an existing published report in this tenant. They refuse missing Sessions without creating one, constrain event rows to the frozen batch, and constrain board queries to the batch rounds and published scope. Both views accept an exact `scopeKey` inside the lane's prefix, and meta answers `scopeCounts`, the batch's frozen event count per board.
+The browser data routes `POST /__luopan/report/meta`, `/events`, `/board`, and `/recommendations` require `sessionId` and `reportId`, the connection trust checks, and an existing published report in this tenant. They refuse missing Sessions without creating one, constrain event rows to the frozen batch, constrain board queries to the batch rounds and published scope, and score category-balanced product recommendations with multi-round trajectories, signal tags, and upfront verification cautions. Both paged views accept an exact `scopeKey` inside the lane's prefix, and meta answers `scopeCounts` plus `candidatesEnabled`.
 
-The candidate routes `POST /__luopan/candidates/list`, `/put`, and `/remove` take the same coordinates and checks. The lane comes from the authorized report's batch, never from the request, and candidates are stored in the `luopan_candidates` storage domain keyed by `<lane>:<productId>`, so one pick is shared by every report of that lane in this tenant. `put` validates and bounds the product fields (numeric product id, text length limits, at most 500 candidates per lane) and keeps the first pick's time and source report when the product is picked again; `remove` answers whether a record existed; `list` answers the lane's candidates newest first. The routes register only when the composition provides `storageDomain`; without it they answer 404 and the panel hides its candidate controls. The `luopanReportAccess` provider supplies the same authorization to model tools. Projection version 2 rebuilds each report's allowed prefixes from its publication event. [ui-luopan-report](../ui-luopan-report/README.md) owns cards, pagination, and deep-link navigation.
+The candidate and feedback routes `POST /__luopan/candidates/list`, `/put`, `/outcome`, `/preferences`, and `/remove` take the same coordinates and checks. The lane comes from the authorized report's batch, never from the request, and records live in the `luopan_candidates` storage domain (version 2, compatible with version 1) with `<lane>:<productId>` candidate entries and `<lane>` preference entries. `put` records picked (`status: 'picked'`) or skipped (`status: 'dismissed'`) screening decisions, muting shops on `shop_unfollowable` and down-weighting categories on `category_mismatch`; `outcome` records post-test outcomes (`pending` / `hit` / `clicks_no_orders` / `no_traffic`), boosting hit categories and penalizing single-round spikes after `no_traffic` flops; `preferences` unmutes shops, restores categories, or resets lane preferences; `list` annotates picked items with live `compass.db` board status (`still_climbing` / `holding` / `slipping` / `dropped` / `awaiting_next_round`) and due follow-up flags. The candidate routes register only when the composition provides `storageDomain`; without it they answer 404 while `/__luopan/report/recommendations` still serves unpersonalized recommendations. The `luopanReportAccess` provider supplies the same authorization to model tools. Projection version 2 rebuilds each report's allowed prefixes from its publication event. [ui-luopan-report](../ui-luopan-report/README.md) owns cards, recommendations, candidate tracking, and deep-link navigation.
 
 <a id="config"></a>
 ## Config
@@ -58,6 +58,15 @@ The candidate routes `POST /__luopan/candidates/list`, `/put`, and `/remove` tak
 | `dbPath` | `D:\hyk_sort\apps\luopan\data\compass.db` | Absolute path of the collector's `compass.db`. |
 | `busyTimeoutMs` | `10000` | Milliseconds one statement waits for the collector's write lock. |
 | `defaultWorkspace` | `''` | Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned to a Workspace. |
+| `recommendationLimit` | `8` | Primary recommended product count returned per report when the request names no limit. |
+| `recommendationHistoryRounds` | `5` | Recent snapshot rounds inspected for multi-round trajectory and climb consistency. |
+| `recommendationCategoryCap` | `2` | Maximum primary slots one category takes while other categories still have candidates. |
+| `surgeDeltaThreshold` | `50` | Single-round rank climb threshold classifying a surging dark horse. |
+| `lowPriceCautionMax` | `15` | Price ceiling in CNY at or below which `low_price_margin` caution is raised. |
+| `highPriceCautionMin` | `199` | Price floor in CNY at or above which `high_price_ticket` caution is raised. |
+| `ultraLowPriceMax` | `9.9` | Price ceiling in CNY at or below which ultra-low-price items lose recommendation score. |
+| `dismissCooldownDays` | `7` | Days a dismissed product stays excluded from recommendations. |
+| `feedbackReminderDays` | `3` | Days after picking a pending candidate before outcome follow-up is flagged due. |
 
 ```yaml
 - id: luopan-report
