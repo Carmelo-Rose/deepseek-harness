@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createRef } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -52,7 +53,7 @@ describe('ModeChip', () => {
     expect(text?.querySelector(`.${css.textCompact}`)?.textContent).toBe('Image')
   })
 
-  it('keeps an unavailable segment focusable and ignores its click', () => {
+  it('keeps an unavailable segment focusable and still reports the click', () => {
     const onClick = vi.fn()
     render(
       <ModeChip>
@@ -66,7 +67,37 @@ describe('ModeChip', () => {
     expect(segment.getAttribute('aria-disabled')).toBe('true')
     expect(segment.hasAttribute('disabled')).toBe(false)
     fireEvent.click(segment)
-    expect(onClick).not.toHaveBeenCalled()
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(onClick.mock.calls[0]?.[0].defaultPrevented).toBe(true)
+  })
+
+  it('forwards a ref, data attributes, and pointer events to the button', () => {
+    const ref = createRef<HTMLElement>()
+    const onPointerEnter = vi.fn()
+    const onClick = vi.fn()
+    render(
+      <ModeChip>
+        <ModeChip.Segment
+          ref={ref}
+          kind="identity"
+          label="Reverse video"
+          unavailable
+          data-anchor="chip"
+          onPointerEnter={onPointerEnter}
+          onClick={onClick}
+        >
+          Reverse video
+        </ModeChip.Segment>
+      </ModeChip>,
+    )
+
+    const segment = screen.getByRole('button', { name: 'Reverse video' })
+    expect(ref.current).toBe(segment)
+    expect(segment.getAttribute('data-anchor')).toBe('chip')
+    fireEvent.pointerEnter(segment)
+    expect(onPointerEnter).toHaveBeenCalledOnce()
+    fireEvent.click(segment)
+    expect(onClick).toHaveBeenCalledOnce()
   })
 
   it('renders a one-value parameter as a static label', () => {

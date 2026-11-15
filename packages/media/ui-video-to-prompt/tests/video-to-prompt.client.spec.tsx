@@ -303,6 +303,41 @@ describe('VideoToPromptChip', () => {
     expect(chip.textContent).toContain('视频反推')
   })
 
+  it('shows the model explanation when the grayed chip is hovered', () => {
+    class TooltipResizeObserver implements ResizeObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        const size = { inlineSize: 160, blockSize: 32 }
+        this.callback([{
+          target,
+          borderBoxSize: [size],
+          contentBoxSize: [size],
+          devicePixelContentBoxSize: [size],
+          contentRect: new DOMRect(0, 0, size.inlineSize, size.blockSize),
+        }], this)
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', TooltipResizeObserver)
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    try {
+      mountChip({
+        current: { provider: 'openrouter', model: 'nemotron' },
+        groups: [{
+          id: 'openrouter',
+          models: [{ id: 'nemotron', inputModalities: ['text'] }],
+        }],
+      })
+
+      fireEvent.pointerEnter(screen.getByRole('button', { name: zh['chip.unavailable'] }), { pointerType: 'mouse' })
+
+      expect(screen.getByRole('tooltip').textContent).toContain(zh['chip.unavailable'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('stays visible and refuses activation when the selected model is text-only', () => {
     const { setFocus, activate } = mountChip({
       current: { provider: 'openrouter', model: 'nemotron' },

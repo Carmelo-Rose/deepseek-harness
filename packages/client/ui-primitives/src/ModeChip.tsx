@@ -1,6 +1,6 @@
 import clsx from 'clsx'
-import { useState } from 'react'
-import type { ReactNode } from 'react'
+import { forwardRef, useState } from 'react'
+import type { ComponentPropsWithoutRef, MouseEventHandler, ReactNode, Ref } from 'react'
 import { IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import { Menu, type MenuEntry } from './Menu.tsx'
 import { StatusTag } from './StatusTag.tsx'
@@ -13,8 +13,15 @@ import css from './ModeChip.module.css'
  */
 export type ModeChipSegmentKind = 'identity' | 'target' | 'param'
 
-/** One clickable or static section of a focused mode chip. */
-export interface ModeChipSegmentProps {
+/**
+ * One clickable or static section of a focused mode chip.
+ * Native button attributes and event handlers pass through to the element a
+ * tooltip anchors. `unavailable` does not set the native `disabled` attribute:
+ * a natively disabled button emits no pointer or focus events, so the
+ * explanation could never open. `disabled` still does, for a segment that is
+ * simply inert.
+ */
+export interface ModeChipSegmentProps extends Omit<ComponentPropsWithoutRef<'button'>, 'children' | 'onClick'> {
   kind: ModeChipSegmentKind
   /** Accessible name. It stays when the visible label switches to `compact`. */
   label: string
@@ -34,8 +41,12 @@ export interface ModeChipSegmentProps {
    * ARIA. A segment with `onClick` and no `expanded` is a plain button.
    */
   expanded?: boolean
-  /** Act on the segment; omit for a segment that is only a label. */
-  onClick?: () => void
+  /**
+   * Click handler. It runs together with this segment's own click behavior
+   * and is not replaced by it. `unavailable` cancels the browser default and
+   * still calls this handler, so a parent tooltip can open.
+   */
+  onClick?: MouseEventHandler<HTMLButtonElement>
   disabled?: boolean
   /**
    * Present but not actionable. The control stays in the tab sequence so a
@@ -85,11 +96,23 @@ export interface ModeChipExitProps {
   onClick: () => void
 }
 
-function ModeChipSegment({
+/**
+ * One section of a mode chip. The ref and remaining button attributes land on
+ * the element itself, so a tooltip can measure and listen to it.
+ * @param props - segment content plus native button attributes.
+ * @param ref - the button, or the group span when `labelOnly` is set.
+ * @returns the segment element.
+ */
+const ModeChipSegment = forwardRef<HTMLElement, ModeChipSegmentProps>(function ModeChipSegment({
   kind, label, children, compact, icon, expanded, onClick, disabled, unavailable, labelOnly, tag,
-}: ModeChipSegmentProps) {
+  className, ...rest
+}, ref) {
   const menu = expanded !== undefined
   const blocked = unavailable === true
+  const handleClick: MouseEventHandler<HTMLButtonElement> = (event) => {
+    if (blocked) event.preventDefault()
+    onClick?.(event)
+  }
   const content = (
     <>
       {icon !== undefined && <span className={css.icon}>{icon}</span>}
@@ -108,27 +131,38 @@ function ModeChipSegment({
     </>
   )
   if (labelOnly === true) {
+    // The public attributes are the button's. A static segment is a span, which
+    // accepts the shared handlers and data attributes a tooltip attaches.
+    const shared = rest as ComponentPropsWithoutRef<'span'>
     return (
-      <span className={clsx(css.segment, css[kind])} role="group" aria-label={label}>
+      <span
+        {...shared}
+        ref={ref as Ref<HTMLSpanElement>}
+        className={clsx(css.segment, css[kind], className)}
+        role="group"
+        aria-label={label}
+      >
         {content}
       </span>
     )
   }
   return (
     <button
+      {...rest}
       type="button"
-      className={clsx(css.segment, css[kind])}
+      ref={ref as Ref<HTMLButtonElement>}
+      className={clsx(css.segment, css[kind], className)}
       aria-label={label}
       aria-haspopup={menu ? 'menu' : undefined}
       aria-expanded={menu ? expanded : undefined}
       aria-disabled={blocked || undefined}
       disabled={!blocked && (disabled === true || onClick === undefined)}
-      onClick={blocked ? (event) => { event.preventDefault() } : onClick}
+      onClick={handleClick}
     >
       {content}
     </button>
   )
-}
+})
 
 function ModeChipBack({ label, items, selectedId, onSelect }: ModeChipBackProps) {
   const [open, setOpen] = useState(false)
