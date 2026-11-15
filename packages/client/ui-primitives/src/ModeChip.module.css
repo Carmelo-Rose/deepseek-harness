@@ -52,17 +52,18 @@
   cursor: pointer;
 }
 
-.segment:disabled {
+.segment:disabled,
+.segment[aria-disabled='true'] {
   cursor: default;
   opacity: 0.5;
 }
 
-.segment:focus-visible:not(:disabled) {
+.segment:focus-visible:not(:disabled):not([aria-disabled='true']) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
 @media (hover: hover) {
-  .segment:hover:not(:disabled) {
+  .segment:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
@@ -105,6 +106,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.textCompact {
+  display: none;
 }
 
 .chevron {
@@ -163,27 +168,18 @@
   margin-left: 2px;
 }
 
-/* Narrow composer row: parameter segments shed their text first, then the
-   target and identity text. Only segments that carry a glyph collapse — a
-   text-only segment losing its label would leave an unreadable stub. The
-   460px cut matches the composer row's own PermissionSelect collapse; the
-   container is InputBar .row (anonymous query: CSS modules hash container
-   names per module, so a name declared here could never match that sheet). */
+/* Narrow composer row: a segment that supplies a shorter label shows that
+   label and keeps the full text mounted. The 460px cut matches the composer
+   row's own PermissionSelect collapse. The container is InputBar .row
+   (anonymous query: CSS modules hash container names per module, so a name
+   declared here could never match that sheet). */
 @container (max-width: 460px) {
-  .segment.param:has(.icon) .text {
+  .segment:has(.textCompact) .textFull,
+  .segment:has(.textCompact) :global([data-status-tag]) {
     display: none;
   }
 
-  .segment.param .chevron {
-    display: none;
-  }
-}
-
-@container (max-width: 380px) {
-  .segment.identity:has(.icon) .text,
-  .segment.target:has(.icon) .text,
-  .segment.identity:has(.icon) :global([data-status-tag]),
-  .segment.target:has(.icon) :global([data-status-tag]) {
-    display: none;
+  .segment:has(.textCompact) .textCompact {
+    display: inline;
   }
 }

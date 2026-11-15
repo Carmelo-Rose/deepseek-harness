@@ -41,12 +41,14 @@ export async function buildModelCatalog(
               ? {}
               : { defaultEffort: resolved.reasoning.defaultEffort }),
           }
+        const inputModalities = resolved?.inputModalities ?? model.inputModalities
         const listed: ModelCatalogModel = {
           id: model.id,
           name: model.name,
           ...(model.description === undefined ? {} : { description: model.description }),
           ...(reasoning === undefined ? {} : { reasoning }),
           ...(model.badge === undefined ? {} : { badge: model.badge }),
+          ...(inputModalities === undefined ? {} : { inputModalities }),
         }
         return {
           listed,

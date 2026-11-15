@@ -9,19 +9,24 @@ import css from './ModeChip.module.css'
 /**
  * What one segment contributes to the chip sentence: `identity` names the
  * mode, `target` names what it acts on, `param` tunes how it runs. The kind
- * drives grouping (a hairline separates target from param) and the order in
- * which text collapses on a narrow composer row.
+ * drives grouping: a hairline separates target from param.
  */
 export type ModeChipSegmentKind = 'identity' | 'target' | 'param'
 
 /** One clickable or static section of a focused mode chip. */
 export interface ModeChipSegmentProps {
   kind: ModeChipSegmentKind
-  /** Accessible name; stays available after the visible text collapses. */
+  /** Accessible name. It stays when the visible label switches to `compact`. */
   label: string
   /** Visible text, omitted for a glyph-only segment. */
   children?: ReactNode
-  /** Leading glyph; a segment without one never collapses its text. */
+  /**
+   * Shorter visible label used when the composer row is at most 460px wide.
+   * The full `children` stay mounted. A segment without this keeps its full
+   * text at every width.
+   */
+  compact?: ReactNode
+  /** Leading glyph. */
   icon?: ReactNode
   /**
    * Whether this segment's menu is open. Supplying it (either boolean) is
@@ -33,9 +38,15 @@ export interface ModeChipSegmentProps {
   onClick?: () => void
   disabled?: boolean
   /**
+   * Present but not actionable. The control stays in the tab sequence so a
+   * tooltip can explain why, and a click does not run `onClick`.
+   */
+  unavailable?: boolean
+  /** Static label, not a button. Used when a parameter has only one value. */
+  labelOnly?: boolean
+  /**
    * Localized label of a small status tag after the text (for example the
-   * owning plugin's "Experimental"). It hides together with the text on a
-   * narrow row, so the glyph-only chip stays the same size.
+   * owning plugin's "Experimental"). It hides when `compact` is showing.
    */
   tag?: string
 }
@@ -74,8 +85,35 @@ export interface ModeChipExitProps {
   onClick: () => void
 }
 
-function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disabled, tag }: ModeChipSegmentProps) {
+function ModeChipSegment({
+  kind, label, children, compact, icon, expanded, onClick, disabled, unavailable, labelOnly, tag,
+}: ModeChipSegmentProps) {
   const menu = expanded !== undefined
+  const blocked = unavailable === true
+  const content = (
+    <>
+      {icon !== undefined && <span className={css.icon}>{icon}</span>}
+      {children !== undefined && (
+        <span className={css.text}>
+          {compact === undefined ? children : (
+            <>
+              <span className={css.textFull}>{children}</span>
+              <span className={css.textCompact}>{compact}</span>
+            </>
+          )}
+        </span>
+      )}
+      {tag !== undefined && <StatusTag>{tag}</StatusTag>}
+      {menu && labelOnly !== true && <IconChevronDownOutlineRegular className={clsx(css.chevron, expanded && css.chevronOpen)} />}
+    </>
+  )
+  if (labelOnly === true) {
+    return (
+      <span className={clsx(css.segment, css[kind])} role="group" aria-label={label}>
+        {content}
+      </span>
+    )
+  }
   return (
     <button
       type="button"
@@ -83,13 +121,11 @@ function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disab
       aria-label={label}
       aria-haspopup={menu ? 'menu' : undefined}
       aria-expanded={menu ? expanded : undefined}
-      disabled={disabled === true || onClick === undefined}
-      onClick={onClick}
+      aria-disabled={blocked || undefined}
+      disabled={!blocked && (disabled === true || onClick === undefined)}
+      onClick={blocked ? (event) => { event.preventDefault() } : onClick}
     >
-      {icon !== undefined && <span className={css.icon}>{icon}</span>}
-      {children !== undefined && <span className={css.text}>{children}</span>}
-      {tag !== undefined && <StatusTag>{tag}</StatusTag>}
-      {menu && <IconChevronDownOutlineRegular className={clsx(css.chevron, expanded && css.chevronOpen)} />}
+      {content}
     </button>
   )
 }

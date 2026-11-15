@@ -17,6 +17,8 @@ export const zh = {
   'source.link.confirm': '用这个链接',
   'source.chosen.link': '链接',
   'source.chosen.file': '文件',
+  'chip.compact': '视频反推',
+  'chip.unavailable': '当前模型不支持，换个模型即可使用',
 } satisfies Record<string, string>
 
 /** The video-to-prompt namespace key union. */
@@ -46,6 +48,8 @@ export const en = {
   'source.link.confirm': 'Use this link',
   'source.chosen.link': 'Link',
   'source.chosen.file': 'File',
+  'chip.compact': 'Reverse video',
+  'chip.unavailable': 'This model does not support it. Switch models to use it.',
 } satisfies Record<VideoToPromptKey, string>
 
 /** English fallback for Japanese until a translation lands. */
