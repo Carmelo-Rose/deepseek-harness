@@ -610,6 +610,8 @@ export interface ConversationSessionHeaderInjected {
     /** Whether `conversation.session.header.views.actions` has registrations. */
     readonly entryActions: ObservableSnapshot<boolean>
   }
+  /** True while this gateway process hides developer chrome from ordinary members. */
+  readonly memberLocked?: ObservableSnapshot<boolean>
   /**
    * Pin or unpin one View tab in every Session; Chat is ignored.
    * @param id - View id.
@@ -715,7 +717,8 @@ export interface ComposerBarInjected {
     /**
      * True for a gateway member. While a continuable failure is current, that
      * member already has Retry on the failure row, so the empty draft does not
-     * also offer Continue generating.
+     * also offer Continue generating. The context meter is also hidden from
+     * that member.
      */
     memberLocked: ObservableSnapshot<boolean>
   }

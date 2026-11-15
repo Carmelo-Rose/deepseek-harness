@@ -33,6 +33,7 @@ import type { CommandDescriptor } from './directory.ts'
 import { CommandDirectory } from './directory.ts'
 import { PopupSelectController } from './popup.ts'
 import { builtinRowFace, sectionRows } from './presentation.ts'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { claimToken } from './resolution.ts'
 import type { TokenSegment } from './popup.ts'
 
@@ -217,6 +218,14 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   }
 
   /**
+   * True while this gateway process locks ordinary-member settings.
+   * A missing settings form stays unlocked, which is the desktop and standalone case.
+   */
+  private memberLocked(): boolean {
+    return this.ctx.get('configForms')?.memberGeneralLocked.getSnapshot() === true
+  }
+
+  /**
    * Menu candidates: host catalog + contribution availability, built-in rows
    * localized, then position filtering; sections for an empty query, the
    * shared name-and-label ranking for a typed one.
@@ -227,6 +236,9 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     const seen = new Set<string>()
     for (const c of list) {
       seen.add(c.name)
+      // The inventory chip owns this command. Typing it is not a slash action.
+      // Permission is a developer command: ordinary gateway members do not see the row.
+      if (c.name === 'inventory-reconciliation' || (c.name === 'permission' && this.memberLocked())) continue
       rows.push({
         name: c.name,
         ...(builtinRowFace(c, this.t) ?? { description: c.description }),
@@ -242,6 +254,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         name: contribution.name,
         ...(contribution.label === undefined ? {} : { label: contribution.label() }),
         ...(contribution.description === undefined ? {} : { description: contribution.description() }),
+        ...(contribution.alias === undefined ? {} : { alias: contribution.alias() }),
         ...(contribution.icon === undefined ? {} : { icon: contribution.icon }),
       })
     }

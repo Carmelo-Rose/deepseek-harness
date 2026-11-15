@@ -56,6 +56,11 @@ export interface InputTriggerCandidate {
    * findable by its command name).
    */
   readonly label?: string
+  /**
+   * Gray token shown after the title when it differs from the title.
+   * Absent rows keep showing `name` when that differs from the title.
+   */
+  readonly alias?: string
   readonly description?: string
   /** Reference glyph token, or an icon component from the shared icon set. */
   readonly icon?: InputTriggerCandidateIcon | ComponentType<IconProps>

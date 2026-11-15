@@ -21,6 +21,7 @@ import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
 import {
   offerTurnErrorRecovery, watchTurnErrorSelection, type LatestTurnSource, type RememberedRoute,
 } from './turn-error-recovery.ts'
+import { registerWhileUnlocked } from '../register-while-unlocked.ts'
 
 /**
  * Register this package's business renderers behind the keyed Chat Node seat.
@@ -56,8 +57,8 @@ export function registerChatNodeRenderers(
     name: 'conversation.chat.node', key: 'steering', locale: NS,
     inject: () => ({ renderSlotChain: () => null }),
   }, UserMessageNodeView))
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'context', locale: NS }, ContextMessageNodeView))
+  ctx.slots.inject('conversation.chat.node', () => registerWhileUnlocked(memberLocked, () => ctx.slots.register(
+    { name: 'conversation.chat.node', key: 'context', locale: NS }, ContextMessageNodeView)))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'turn-trigger', locale: NS,
     inject: () => ({ memberLock: memberLocked }),

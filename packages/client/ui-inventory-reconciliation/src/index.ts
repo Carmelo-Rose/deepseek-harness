@@ -20,7 +20,7 @@ export const inject = ['commands']
 export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => ctx.commands.register({
     name: INVENTORY_COMMAND,
-    description: 'Record a reconciliation completed by the inventory workbook shortcut.',
+    description: '上传库存工作簿（.xlsx），在本页算出各项目之间的往来和待核差额，结果可以下载。',
     flushOnSuccess: true,
     handler: async ({ agent, rawInput }) => {
       const input = readInventoryCommand(rawInput)

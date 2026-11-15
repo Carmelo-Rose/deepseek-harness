@@ -330,6 +330,8 @@ export interface PerformanceUsageInjected {
     /** Accepted performance and usage detail preference. */
     performanceUsage: ObservableSnapshot<PerformanceUsageMode>
   }
+  /** True while this gateway process hides composer statistics from ordinary members. */
+  memberLocked?: ObservableSnapshot<boolean>
 }
 
 /** Business callbacks injected into the Chat view. */
@@ -357,6 +359,8 @@ export interface ChatViewInjected {
     chatGroup: (key: string) => ObservableSnapshot<GroupSnapshot<ConversationGroupData<'chat'>> | undefined> | undefined
   }
   /** Open one HTTP(S) message link at the selected destination, using an external tab if Sidebar Browser is unavailable. */
+  /** True while this gateway process hides turn navigation from ordinary members. */
+  memberLocked?: ObservableSnapshot<boolean>
   openExternalLink: (url: string) => void
   openFile: (path: string, options?: OpenFileOptions) => Promise<void>
   /** Prepare one older page without publishing it. */

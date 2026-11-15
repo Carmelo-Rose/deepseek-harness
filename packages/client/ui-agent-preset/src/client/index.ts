@@ -33,6 +33,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import { registerWhileUnlocked } from './register-while-unlocked.ts'
 import { AgentPresetLabel } from './AgentPresetLabel.tsx'
 import { CreatePluginMenuItem } from './CreatePluginMenuItem.tsx'
 import type { AgentPresetLabelInjected } from './AgentPresetLabel.tsx'
@@ -221,7 +222,7 @@ export function apply(ctx: ClientContext): void {
       scope.uiWorkspace.startSession(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })
     }
 
-    scope.effect(() => {
+    scope.effect(() => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => {
       creatorDraft = startCreatorDraft
       const chip = scope.slots.register({
         name: 'conversation.hero.agentPreset',
@@ -241,9 +242,9 @@ export function apply(ctx: ClientContext): void {
         chip()
         label()
       }
-    }, 'ui-agent-preset: new-session chip and header label')
+    }), 'ui-agent-preset: new-session chip and header label')
 
-    scope.slots.inject('plugins.add.actions', () => scope.slots.register({
+    scope.slots.inject('plugins.add.actions', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => scope.slots.register({
       name: 'plugins.add.actions',
       id: 'create-plugin',
       locale: 'settings.agentPreset',
@@ -252,7 +253,7 @@ export function apply(ctx: ClientContext): void {
         load: () => controller.load(),
         startCreatorDraft,
       }),
-    }, CreatePluginMenuItem))
+    }, CreatePluginMenuItem)))
   })
 
   /** Capture the exact blank Session one Settings action may update. */
@@ -280,12 +281,12 @@ export function apply(ctx: ClientContext): void {
 
   // Ordered after Models: choosing a model is routine, and composing an
   // agent is the deployment-shaping act behind it.
-  ctx.slots.inject('settings.section', () => ctx.slots.register({
+  ctx.slots.inject('settings.section', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
     name: 'settings.section',
     id: 'agent-presets',
     order: 20,
     label: () => ctx.locale.bind('settings.agentPreset')('nav'),
     locale: 'settings.agentPreset',
     inject: sectionInjected,
-  }, AgentPresetSection))
+  }, AgentPresetSection)))
 }

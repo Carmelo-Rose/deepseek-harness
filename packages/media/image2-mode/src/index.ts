@@ -116,19 +116,39 @@ declare module '@deepseek-ai/cordis' {
 /** Empty frozen list reused as an input to caller-owned copying. */
 const EMPTY_REFS: readonly ImageAttachmentRef[] = Object.freeze([])
 
-/** Prefix of the date-based title a standalone Image2 session carries. */
-const IMAGE2_TITLE_PREFIX = '生成图片-'
+/**
+ * Beijing `MMDD HH:mm` for an Image2 session title.
+ * `hourCycle: 'h23'` can emit `24` at midnight; that hour is `00`.
+ * @param now - POSIX millisecond timestamp.
+ * @returns `MMDD HH:mm` in `Asia/Shanghai`.
+ */
+function beijingStamp(now: number): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(now))
+  const read = (type: Intl.DateTimeFormatPartTypes): string => parts.find(part => part.type === type)?.value ?? '00'
+  const hour = read('hour') === '24' ? '00' : read('hour')
+  return `${read('month')}${read('day')} ${hour}:${read('minute')}`
+}
 
 /**
- * Zero-padded month-day of a POSIX timestamp, e.g. 2026-09-11 → `0911`.
+ * Title for a still-untitled Image2 session.
+ * A template name wins. Otherwise the first 12 code points of the prompt, with an ellipsis when longer.
+ * Neither produces `生成图片`.
  * @param now - POSIX millisecond timestamp.
- * @returns `MMDD` used in the Image2 session title.
+ * @param prompt - the user's prompt, not the generation prompt.
+ * @param templateName - inspiration template name when the sender knew one.
+ * @returns the title, including the Beijing stamp.
  */
-function monthDay(now: number): string {
-  const date = new Date(now)
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${month}${day}`
+function image2SessionTitle(now: number, prompt: string, templateName: string | undefined): string {
+  const stamp = beijingStamp(now)
+  const template = templateName?.trim().replace(/\s+/gu, ' ')
+  if (template !== undefined && template !== '') return `${template} · ${stamp}`
+  const flat = prompt.trim().replace(/\s+/gu, ' ')
+  const chars = [...flat]
+  if (chars.length === 0) return `生成图片 · ${stamp}`
+  const lead = chars.slice(0, 12).join('')
+  return `${chars.length > 12 ? `${lead}…` : lead} · ${stamp}`
 }
 
 /** Copy a kernel snapshot into the client-safe event/history checkpoint. */
@@ -1019,7 +1039,7 @@ export class Image2ModeService extends TypertRemoteService {
       // would have been, and the row stays retryable once the day rolls over.
       const denied = quotaDeniedSnapshot(input.variants, selection, quotaDenial)
       session.append('image2/job-start', payload(denied))
-      this.titleSessionIfUntitled(session)
+      this.titleSessionIfUntitled(session, input.prompt, input.inspiration?.name)
       session.append('image2/job-end', payload(denied))
       await record(denied)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: denied }))
@@ -1040,7 +1060,7 @@ export class Image2ModeService extends TypertRemoteService {
         if (!started.value) {
           started.value = true
           session.append('image2/job-start', payload(checkpoint))
-          this.titleSessionIfUntitled(session)
+          this.titleSessionIfUntitled(session, input.prompt, input.inspiration?.name)
           opened = this.openRow(jobId, record(checkpoint))
           if (onStart !== undefined) {
             acknowledged = checkpoint
@@ -1063,7 +1083,7 @@ export class Image2ModeService extends TypertRemoteService {
       }
       if (!started.value) {
         session.append('image2/job-start', payload(terminal))
-        this.titleSessionIfUntitled(session)
+        this.titleSessionIfUntitled(session, input.prompt, input.inspiration?.name)
       }
       session.append('image2/job-end', payload(terminal))
       // Metered at the commit point, not at admission: only slots that
@@ -1134,7 +1154,7 @@ export class Image2ModeService extends TypertRemoteService {
     const progress = (): void => { session.append('image2/job-progress', payload(checkpoint())) }
     const initial = checkpoint()
     session.append('image2/job-start', payload(initial))
-    this.titleSessionIfUntitled(session)
+    this.titleSessionIfUntitled(session, input.prompt, input.inspiration?.name)
     // See `startJob`: the row opens with the job so a restart can retry it.
     const opened = this.openRow(jobId, record(initial))
 
@@ -1850,17 +1870,17 @@ export class Image2ModeService extends TypertRemoteService {
   }
 
   /**
-   * Give a still-untitled Image2 session a stable date-based title on its first
-   * job start, so a standalone gen-image conversation shows `生成图片-MMDD`
-   * instead of falling back to the workspace directory name. Existing titles
-   * (a prompt-derived fallback or an explicit user rename) are left alone, and
-   * repeat generations never overwrite the first date.
+   * Give a still-untitled Image2 session a stable title on its first job start.
+   * Existing titles, including a user rename, stay. Later generations do not overwrite it.
+   * @param session - the Image2 session.
+   * @param prompt - the user's prompt.
+   * @param templateName - inspiration template name when present.
    */
-  private titleSessionIfUntitled(session: Session): void {
+  private titleSessionIfUntitled(session: Session, prompt: string, templateName: string | undefined): void {
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     if (session.snapshotEvents().some(event => event.type === 'session/title')) return
     session.append('session/title', {
-      title: `${IMAGE2_TITLE_PREFIX}${monthDay(Date.now())}`,
+      title: image2SessionTitle(Date.now(), prompt, templateName),
       messageSeqs: [],
       // A message-less title is only valid as a user rename; the date name is
       // fixed on purpose, so it also pins against automatic regeneration.

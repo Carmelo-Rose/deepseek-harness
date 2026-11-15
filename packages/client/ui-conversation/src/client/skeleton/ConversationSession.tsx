@@ -1,6 +1,6 @@
 /** Strict per-session header/body content inserted into the resident conversation layout. */
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconEllipsisOutlineRegular, Menu, Tooltip, useClipboardCopy,
@@ -14,6 +14,9 @@ import { resolveActiveView } from '../view-selection.ts'
 import { FIXED_VIEW_ID } from '../view-pins.ts'
 import { DefaultConversationViews } from './DefaultConversationViews.tsx'
 import css from './ConversationRoot.module.css'
+
+/** Unlocked snapshot used when a header fixture does not pass the member lock. */
+const OPEN_MEMBER = { getSnapshot: () => false, subscribe: () => () => {} }
 
 /** Full props composed from the strict session body contract. */
 export type ConversationSessionProps = ConversationSessionSlotProps
@@ -138,6 +141,7 @@ function HeaderSessionIdCopy({ sessionId, t }: {
 export function ConversationSessionHeader({
   sessionId, hideChrome, useSessions, useConversationViews, useStore,
   renderSlot, renderFactorySlot, open, useContextMenu, selectView, setPinned, t, useEntryPins, useEntryActions,
+  memberLocked,
 }: ConversationSessionHeaderProps) {
   const { getTriggerProps } = useContextMenu()
   const tabs = useConversationViews(value => value)
@@ -146,6 +150,15 @@ export function ConversationSessionHeader({
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
   const unpinned = useEntryPins(ids => ids)
   const hasEntryActions = useEntryActions(registered => registered)
+  const memberSource = memberLocked ?? OPEN_MEMBER
+  const memberHidden = useSyncExternalStore(
+    useCallback(listener => memberSource.subscribe(listener), [memberSource]),
+    useCallback(() => memberSource.getSnapshot(), [memberSource]),
+  )
+  const crumbTitle = (summary: { id: string; displayTitle: string }): string =>
+    memberHidden && (summary.displayTitle === '' || summary.displayTitle === summary.id)
+      ? t('header.untitledSession')
+      : summary.displayTitle
   const showTabs = !hideChrome && tabs.length > 1
   const tabRow = useRef<HTMLDivElement>(null)
   const [visibleViewLimit, setVisibleViewLimit] = useState(1)
@@ -188,7 +201,7 @@ export function ConversationSessionHeader({
                   const title = last
                     ? (
                       <span className={clsx(css.crumb, css.crumbCurrent)}>
-                        {summary.displayTitle}
+                        {crumbTitle(summary)}
                       </span>
                     )
                     : (
@@ -197,17 +210,17 @@ export function ConversationSessionHeader({
                         className={css.crumb}
                         onClick={() => { open(summary.id) }}
                       >
-                        {summary.displayTitle}
+                        {crumbTitle(summary)}
                       </button>
                     )
                   const lineage = last || summary.subagent
                   const lineageOwner = {
                     lineageSessionId: summary.id,
-                    displayTitle: summary.displayTitle,
+                    displayTitle: crumbTitle(summary),
                     ...last ? {} : { openTitle: () => { open(summary.id) } },
                   }
                   return (
-                    <span key={summary.id} className={css.crumbSeg} {...getTriggerProps({ kind: 'session', value: { sessionId: summary.id, displayTitle: summary.displayTitle } })}>
+                    <span key={summary.id} className={css.crumbSeg} {...getTriggerProps({ kind: 'session', value: { sessionId: summary.id, displayTitle: crumbTitle(summary) } })}>
                       {index > 0 && <span className={css.crumbSep}>/</span>}
                       {lineage
                         ? summary.subagent
@@ -230,9 +243,11 @@ export function ConversationSessionHeader({
                     </span>
                   )
                 })}
-                {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
+                {ancestry.length === 0 && (
+                  <span className={css.crumbCurrent}>{memberHidden ? t('header.untitledSession') : sessionId}</span>
+                )}
               </nav>
-              <HeaderSessionIdCopy sessionId={sessionId} t={t} />
+              {memberHidden ? null : <HeaderSessionIdCopy sessionId={sessionId} t={t} />}
               <div className={css.headerActions}>
                 {renderSlot('conversation.session.header.actions', {})}
               </div>

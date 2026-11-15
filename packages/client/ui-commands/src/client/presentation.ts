@@ -57,10 +57,15 @@ const HOST_FACES: ReadonlyMap<BuiltinCommandName, HostFace> = new Map([
 export function builtinRowFace(
   descriptor: CommandDescriptor,
   t: TranslateNS<'command'>,
-): Pick<InputTriggerCandidate, 'label' | 'description' | 'icon'> | undefined {
+): Pick<InputTriggerCandidate, 'label' | 'description' | 'icon' | 'alias'> | undefined {
   const name = builtinCommandName(descriptor)
   const face = name === undefined ? undefined : HOST_FACES.get(name)
-  return face === undefined ? undefined : { label: t(face.label), description: t(face.description), icon: face.icon }
+  return face === undefined ? undefined : {
+    label: t(face.label),
+    description: t(face.description),
+    icon: face.icon,
+    alias: t(`token.${name}`),
+  }
 }
 
 /**

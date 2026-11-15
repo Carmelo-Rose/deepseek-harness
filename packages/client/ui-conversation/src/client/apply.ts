@@ -155,6 +155,8 @@ interface FileCommandRegistry {
   register(contribution: {
     name: string
     label(): string
+    description(): string
+    alias(): string
     icon: typeof IconPaperclipOutlineRegular
     available(session: { sessionId: SessionId }): boolean
     ui: { kind: 'action'; run(session: { sessionId: SessionId }): void }
@@ -369,6 +371,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     scope.effect(() => commands.register({
       name: 'file',
       label: () => t('input.file'),
+      description: () => t('input.fileHelp'),
+      alias: () => t('input.fileAlias'),
       icon: IconPaperclipOutlineRegular,
       available: session => inputHub.canPickFiles(session.sessionId),
       ui: { kind: 'action', run: (session) => { inputHub.pickFiles(session.sessionId) } },
@@ -517,6 +521,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     store: conversationStore,
     inject: (sessionId: SessionId, actions: BoundActions<typeof conversationStore>): ConversationSessionHeaderInjected => ({
       hooks: { conversationViews, entryPins: viewPins.unpinned, entryActions: viewActions },
+      memberLocked: ctx.configForms.memberGeneralLocked,
       setPinned: viewPins.setPinned,
       open: (id) => { workspaceNavigation.openSession(id) },
       selectView: (view) => {
