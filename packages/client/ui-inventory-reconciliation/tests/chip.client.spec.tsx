@@ -543,6 +543,22 @@ function filled(template: string, params: Record<string, string>): string {
     Object.hasOwn(params, name) ? params[name] ?? match : match)
 }
 
+function FocusedGuide({ app, t }: {
+  app: ReturnType<typeof mount>
+  t: ComponentProps<typeof InventoryGuide>['t']
+}) {
+  const useToolFocus = <S,>(select: (id: string | null) => S): S => select(app.focus.storeFor(sid).getSnapshot())
+  const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
+  return <InventoryGuide {...{
+    ...standard,
+    useInput,
+    useToolFocus,
+    t,
+    ...app.guide,
+    inputActions: app.shell.actions,
+  } satisfies ComponentProps<typeof InventoryGuide>} />
+}
+
 it('builds session titles from one name, several names, and a blank stem', () => {
   const t = makeTranslate(zh)
   expect(inventorySessionTitle(['库存.xlsx'], t)).toBe('库存核对 · 库存')
@@ -577,24 +593,12 @@ it.each([
   try {
     const app = mount(undefined, copy)
     app.focus.set(sid, INVENTORY_TOOL_ID)
-    function Harness() {
-      const useToolFocus = <S,>(select: (id: string | null) => S): S => select(app.focus.storeFor(sid).getSnapshot())
-      const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
-      return <InventoryGuide {...{
-        ...standard,
-        useInput,
-        useToolFocus,
-        t,
-        ...app.guide,
-        inputActions: app.shell.actions,
-      } satisfies ComponentProps<typeof InventoryGuide>} />
-    }
-    render(<Harness />)
+    render(<FocusedGuide app={app} t={t} />)
     expect(screen.getByText(filled(copy['guide.limits'], {
       fileSize: '8 MB',
       rows: new Intl.NumberFormat(lang).format(25_000),
       workbooks: '3',
-    }))).toBeTruthy()
+    }).replace(/\s+/gu, ' '))).toBeTruthy()
   } finally {
     Reflect.deleteProperty(holder, INVENTORY_CONFIG_GLOBAL)
     document.documentElement.lang = previousLang
@@ -615,19 +619,7 @@ it('uses the English page for the session title and the row limit', async () => 
     expect(inventorySessionTitle(['.XLSX'], t)).toBe('Inventory reconciliation · Workbook')
     const app = mount(rename, en)
     app.focus.set(sid, INVENTORY_TOOL_ID)
-    function Harness() {
-      const useToolFocus = <S,>(select: (id: string | null) => S): S => select(app.focus.storeFor(sid).getSnapshot())
-      const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
-      return <InventoryGuide {...{
-        ...standard,
-        useInput,
-        useToolFocus,
-        t,
-        ...app.guide,
-        inputActions: app.shell.actions,
-      } satisfies ComponentProps<typeof InventoryGuide>} />
-    }
-    render(<Harness />)
+    render(<FocusedGuide app={app} t={t} />)
     expect(screen.getByText('Each file up to 8 MB, each sheet up to 25,000 rows, and up to 3 files at a time.')).toBeTruthy()
     const insert = () => app.shell.actions.captureInsertion()
     app.chip.stage([new File([], 'stock.xlsx')], insert)
