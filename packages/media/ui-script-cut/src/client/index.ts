@@ -73,7 +73,13 @@ export function apply(ctx: Context, config: Config): void {
     name: 'conversation.input.left', id: 'script-cut', order: 52, locale: 'scriptCut', label: () => t('label.trim'),
     inject: (sessionId: SessionId) => {
       const { focusInput } = callbacks(sessionId)
-      return { ...ctx.conversation.composerToolChip(sessionId), focusInput }
+      return {
+        ...ctx.conversation.composerToolChip(sessionId),
+        focusInput,
+        setFocus: (id: string | null) => {
+          ctx.conversation.toolFocus.set(sessionId, id, id === 'script-cut' ? { attachmentHint: t('upload') } : undefined)
+        },
+      }
     },
   }, Intake))
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: 'script_cut', locale: 'scriptCut',

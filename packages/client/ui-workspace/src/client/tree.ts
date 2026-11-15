@@ -1,7 +1,7 @@
 /**
  * Derives the workspace browser tree from caller-projected Workspace and
- * Session order. Unassigned Sessions trail under Ungrouped; only the selected
- * blank Session remains visible.
+ * Session order. Unassigned Sessions trail under Ungrouped. A blank Session
+ * stays visible when it is selected or its composer still holds a draft or tool mode.
  */
 import {
   type SessionListState, type SessionSearchResultItem, type SessionSummary,
@@ -13,6 +13,7 @@ import type {
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { composerOccupied } from './composer-residue.ts'
 
 /** Group key for Sessions outside every Workspace. */
 export const UNGROUPED_KEY = ''
@@ -226,10 +227,11 @@ export function pinCurrentBlank(
 export type ArchivedFilter = 'default' | 'show' | 'only'
 
 /**
- * Ordinary sessions are visible; among blank sessions, only the current one
- * is visible. Subagent children use their parent header catalog; archived
- * sessions follow the archived filter, while their accounting slots remain
- * either way so unarchiving restores position.
+ * Ordinary sessions are visible. A blank session is visible when it is the
+ * current one or its composer still holds a draft or a tool mode. Subagent
+ * children use their parent header catalog; archived sessions follow the
+ * archived filter, while their accounting slots remain either way so
+ * unarchiving restores position.
  */
 function sessionVisible(
   session: SessionSummary,
@@ -238,7 +240,7 @@ function sessionVisible(
   archivedFilter: ArchivedFilter,
 ): boolean {
   if (session.origin === 'subagent') return false
-  if (session.blank && session.id !== current) return false
+  if (session.blank && session.id !== current && !composerOccupied(session.id)) return false
   switch (archivedFilter) {
     case 'default':
       return !archived.has(session.id)
@@ -469,7 +471,7 @@ export function deriveGroups(
 /**
  * Select complete flat-list membership, independently of archive visibility.
  * @param list - sessions list snapshot.
- * @returns known ordinary Session ids, including archives and only the current blank.
+ * @returns known ordinary Session ids, including archives and visible blanks.
  */
 export function sessionMemberIds(list: SessionListState): SessionId[] {
   return visibleSessionIds(list, [], 'show')
@@ -480,7 +482,7 @@ export function sessionMemberIds(list: SessionListState): SessionId[] {
  * @param list - sessions list snapshot.
  * @param archivedSessionIds - registry-global archive set.
  * @param archivedFilter - archived-row visibility choice.
- * @returns known visible Session ids in list order, including ordinary forks and only the current blank.
+ * @returns known visible Session ids in list order, including ordinary forks and visible blanks.
  */
 export function visibleSessionIds(
   list: SessionListState,

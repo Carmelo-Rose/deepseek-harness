@@ -126,6 +126,10 @@ const ABSENT_MODEL_SEAT_HIDDEN = {
   getSnapshot: (): boolean => false,
   subscribe: () => () => {},
 }
+const ABSENT_ATTACHMENT_HOLD = {
+  getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
 
 /**
  * Browser-shell bridge reporting the harness-host path of a picked file. The
@@ -566,6 +570,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
+            attachmentHold: ABSENT_ATTACHMENT_HOLD,
             toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
             memberLocked: memberLock,
           },
@@ -650,6 +655,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
+          attachmentHold: conversation.toolFocus.attachmentHoldFor(sessionId),
           toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
           memberLocked: memberLock,
         },

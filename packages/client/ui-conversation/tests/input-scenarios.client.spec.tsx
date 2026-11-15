@@ -213,6 +213,7 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(controller.launcher),
     useModelSeatHidden: bindSnapshotSelector(createSnapshotStore(false)),
+    useAttachmentHold: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
     useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(null)),
     useMemberLocked: bindSnapshotSelector(createSnapshotStore(false)),
     renderSlot: (() => null) as InputBarProps['renderSlot'],

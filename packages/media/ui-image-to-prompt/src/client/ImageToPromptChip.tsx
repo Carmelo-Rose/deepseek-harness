@@ -1,8 +1,9 @@
-import { IconImagePromptOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconImagePromptOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useCallback, useEffect, useRef } from 'react'
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { IMAGE_TO_PROMPT_TOOL_ID } from './constants.ts'
+import css from './ImageToPromptChip.module.css'
 
 /** Image-to-prompt chip props. */
 export type ImageToPromptChipProps =
@@ -21,6 +22,7 @@ export function ImageToPromptChip({
 }: ImageToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === IMAGE_TO_PROMPT_TOOL_ID
+  const attachmentCount = useInput(state => state.attachmentIds.length)
   const prefill = t('chip.draft')
   // Select the comparison, not the draft, so typing does not re-render the chip.
   const draftIsPrefill = useInput(state => state.draft === prefill)
@@ -73,11 +75,19 @@ export function ImageToPromptChip({
   }
 
   return (
-    <ModeChip focused>
-      <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconImagePromptOutlineRegular size={14} />}>
-        {t('chip.label')}
-      </ModeChip.Segment>
-      <ModeChip.Exit label={t('chip.close.aria')} onClick={exit} />
-    </ModeChip>
+    <>
+      <ModeChip focused>
+        <ModeChip.Segment kind="identity" label={t('chip.label')} icon={<IconImagePromptOutlineRegular size={14} />}>
+          {t('chip.label')}
+        </ModeChip.Segment>
+        <ModeChip.Exit label={t('chip.close.aria')} onClick={exit} />
+      </ModeChip>
+      <span className={css.hold}>
+        {attachmentCount === 0 ? <span className={css.hint}>{t('chip.needImage')}</span> : null}
+        <Button variant="outline" size="sm" onClick={() => { pickAttachments((batch) => { picked.current.push(batch) }) }}>
+          {t('chip.upload')}
+        </Button>
+      </span>
+    </>
   )
 }

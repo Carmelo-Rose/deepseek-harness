@@ -7,8 +7,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { ComposerToolFocusRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/composer/tool-focus.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { apply } from '../src/client/index.ts'
 import { Intake } from '../src/client/Intake.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -129,6 +131,8 @@ describe('Intake activate', () => {
     expect(focusInput).toHaveBeenCalledOnce()
     expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe(zh.upload)
+    fireEvent.click(screen.getByRole('button', { name: zh.chooseVideo }))
+    expect(pickAttachments).toHaveBeenCalledTimes(2)
   })
 
   it('asks to keep only one video when more than one attachment is present', () => {
@@ -141,6 +145,7 @@ describe('Intake activate', () => {
     mountChip(['video-id'])
     fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
     expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('button', { name: zh.chooseVideo })).toBeTruthy()
   })
 
   it('stays inert until the chip is activated', () => {
@@ -229,5 +234,36 @@ describe('Intake exit', () => {
     fireEvent.click(screen.getByRole('button', { name: '口播去停顿' }))
     fireEvent.click(screen.getByRole('button', { name: '关闭' }))
     expect(remove).not.toHaveBeenCalled()
+  })
+})
+
+describe('script-cut focus', () => {
+  it('holds send with the missing-video hint while the chip is focused', () => {
+    const focus = new ComposerToolFocusRegistry()
+    const sessionId = SessionId('script-cut-hold')
+    const entries: Array<{ name: string; inject?: (id: SessionId) => { setFocus?: (id: string | null) => void } }> = []
+    apply({
+      effect: (setup: () => void) => { setup() },
+      locale: { register: () => () => {}, bind: () => t },
+      sidebarRightTabs: { register: () => () => {} },
+      slots: {
+        inject: (_name: string, register: () => void) => { register() },
+        register: (entry: typeof entries[number]) => { entries.push(entry); return () => {} },
+      },
+      conversation: {
+        toolFocus: focus,
+        composerToolChip: () => ({ setFocus: () => {} }),
+      },
+      sessions: { scope: () => undefined, binding: () => undefined },
+      uiConversation: { events: { register: () => () => {} } },
+      sidebarRight: { mounted: { getSnapshot: () => null }, openResource: () => {} },
+      jobs: { kill: async () => ({ ok: true }) },
+    } as never, { pollIntervalMs: 1000 })
+    const face = entries.find(entry => entry.name === 'conversation.input.left')?.inject?.(sessionId)
+    face?.setFocus?.('script-cut')
+    expect(focus.attachmentHoldFor(sessionId).getSnapshot()).toBe(zh.upload)
+    face?.setFocus?.(null)
+    expect(focus.attachmentHoldFor(sessionId).getSnapshot()).toBeNull()
+    focus.set(sessionId, null)
   })
 })
