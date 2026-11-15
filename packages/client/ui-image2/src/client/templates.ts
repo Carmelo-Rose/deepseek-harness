@@ -14,8 +14,9 @@ import { SCARF_FOLD_PLAIN_POSE_KNOT } from './scarf-fold-pose-plain-knot.ts'
 import { SCARF_FOLD_PLAIN_POSE_ROLL_COLLAR } from './scarf-fold-pose-plain-roll-collar.ts'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
-/** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
+/** Image2 template ids, matching the Workbench 组图器 set plus white background and scarf fold. */
 export const IMAGE2_TEMPLATE_IDS = [
+  'tpl-white-bg',
   'tpl-ecommerce',
   'tpl-transparent',
   'tpl-replace-product',
@@ -27,6 +28,9 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-triptych',
   'tpl-scarf-fold',
 ] as const
+
+/** Category tabs organizing styles inside the Image2 style-picker modal. */
+export type Image2StyleCategory = 'product' | 'scene' | 'creative' | 'saved'
 
 /** One Image2 template id. */
 export type Image2TemplateId = (typeof IMAGE2_TEMPLATE_IDS)[number]
@@ -62,6 +66,7 @@ export type Image2SlotKey = 'slot.product' | 'slot.scene' | 'slot.inspiration' |
 /** One client-compiled template. */
 export interface Image2Template {
   readonly id: Image2TemplateId
+  readonly category: Exclude<Image2StyleCategory, 'saved'>
   readonly titleKey: `template.${Image2TemplateId}.title`
   readonly descriptionKey: `template.${Image2TemplateId}.description`
   readonly prompt: string
@@ -111,7 +116,17 @@ const SCARF_FOLD_FRINGE_MASTERS: readonly EncodedImageAttachment[] = [
  */
 export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   {
+    id: 'tpl-white-bg',
+    category: 'product',
+    titleKey: 'template.tpl-white-bg.title',
+    descriptionKey: 'template.tpl-white-bg.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-white-bg'],
+    aspectRatio: '1:1',
+    prompt: '将上传的商品处理为干净专业的电商产品白底图：纯白均匀背景，保留主体边缘干净自然与柔和真实的底部接触阴影，准确还原商品原有的结构、颜色、材质纹理、logo 和关键细节，居中均衡构图，商业棚拍质感，不添加任何多余道具、人物或文字。',
+  },
+  {
     id: 'tpl-ecommerce',
+    category: 'product',
     titleKey: 'template.tpl-ecommerce.title',
     descriptionKey: 'template.tpl-ecommerce.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ecommerce'],
@@ -119,6 +134,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-transparent',
+    category: 'product',
     titleKey: 'template.tpl-transparent.title',
     descriptionKey: 'template.tpl-transparent.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
@@ -128,6 +144,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-replace-product',
+    category: 'scene',
     titleKey: 'template.tpl-replace-product.title',
     descriptionKey: 'template.tpl-replace-product.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-replace-product'],
@@ -137,6 +154,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-design-to-photo',
+    category: 'scene',
     titleKey: 'template.tpl-design-to-photo.title',
     descriptionKey: 'template.tpl-design-to-photo.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-design-to-photo'],
@@ -146,6 +164,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-ref-gen',
+    category: 'scene',
     titleKey: 'template.tpl-ref-gen.title',
     descriptionKey: 'template.tpl-ref-gen.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ref-gen'],
@@ -155,6 +174,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-viral-hero',
+    category: 'product',
     titleKey: 'template.tpl-viral-hero.title',
     descriptionKey: 'template.tpl-viral-hero.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-viral-hero'],
@@ -164,6 +184,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-night-flash',
+    category: 'creative',
     titleKey: 'template.tpl-night-flash.title',
     descriptionKey: 'template.tpl-night-flash.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-night-flash'],
@@ -171,6 +192,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-mid-century',
+    category: 'creative',
     titleKey: 'template.tpl-mid-century.title',
     descriptionKey: 'template.tpl-mid-century.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-mid-century'],
@@ -178,6 +200,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-triptych',
+    category: 'creative',
     titleKey: 'template.tpl-triptych.title',
     descriptionKey: 'template.tpl-triptych.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-triptych'],
@@ -186,6 +209,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   },
   {
     id: 'tpl-scarf-fold',
+    category: 'product',
     titleKey: 'template.tpl-scarf-fold.title',
     descriptionKey: 'template.tpl-scarf-fold.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-scarf-fold'],

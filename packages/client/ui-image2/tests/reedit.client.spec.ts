@@ -432,7 +432,7 @@ describe('composer edit-again verb', () => {
     expect(env.generate).not.toHaveBeenCalled()
     await Promise.resolve()
     expect(env.focus).toHaveBeenCalled()
-    expect(env.setToolFocus).toHaveBeenCalledWith(SID, 'image2', { hidesModelSeat: true })
+    expect(env.setToolFocus).toHaveBeenCalledWith(SID, 'image2', { hidesModelSeat: true, studioLayout: true })
   })
 
   it('restores a live subject chip and rewrites a deleted subject through the job verb', async () => {

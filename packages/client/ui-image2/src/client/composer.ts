@@ -34,6 +34,7 @@ import type {
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
+import { Image2Workbench } from './Image2Workbench.tsx'
 import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
 import { Image2JobNode } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
@@ -45,7 +46,9 @@ import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import { planImage2Submission } from './prompt.ts'
-import { attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences } from './reference-handoff.ts'
+import {
+  attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImageForVideo, useImagesAsReferences,
+} from './reference-handoff.ts'
 import { refillImage2Composer, type Image2ReeditResult, type Image2RefillSettings } from './reedit.ts'
 import { createImage2SubjectSource } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
@@ -529,10 +532,18 @@ export function apply(ctx: Context): void {
   }
 
   // Image2 generates through its own Remote, not an LLM turn: taking focus
-  // also asks the composer to hide the model + reasoning seats, which that
-  // turn never reaches. Releasing focus (id null) restores them.
+  // also asks the composer to hide the model + reasoning seats and use the
+  // two-zone Studio workbench layout.
+  ctx.effect(
+    () => ctx.conversation.toolFocus.registerMode?.(IMAGE2_TOOL_ID, { hidesModelSeat: true, studioLayout: true }) ?? (() => {}),
+    'ui-image2: studio focus defaults',
+  )
   const focusImage2 = (sessionId: SessionId, id: string | null): void => {
-    ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: true })
+    ctx.conversation.toolFocus.set(
+      sessionId,
+      id,
+      id === IMAGE2_TOOL_ID ? { hidesModelSeat: true, studioLayout: true } : undefined,
+    )
   }
 
   // The dock registers the renderer's mode-store restore. Edit again on a job
@@ -720,6 +731,7 @@ export function apply(ctx: Context): void {
         imageAttachmentIds: (ids: readonly DraftAttachmentId[]) =>
           ctx.conversation.resolveDraftAttachments(ids).filter(isImageDraft).map(attachment => attachment.id),
         setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
+        openSubjectPanel: () => { registryOf(sessionId)?.setPanelOpen(true) },
         dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
         submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
         endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
@@ -731,6 +743,20 @@ export function apply(ctx: Context): void {
     }
   })
 
+  ctx.slots.inject('conversation.input.workbench', () => ctx.slots.register({
+    name: 'conversation.input.workbench',
+    id: IMAGE2_TOOL_ID,
+    locale: NS,
+    store: image2Store,
+    inject: (sessionId: SessionId) => ({
+      hooks: {
+        savedTemplates,
+      },
+      loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, ref, variant),
+    }),
+  }, Image2Workbench))
+
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock',
     id: IMAGE2_TOOL_ID,
@@ -738,6 +764,7 @@ export function apply(ctx: Context): void {
     locale: NS,
     store: image2Store,
     inject: (sessionId: SessionId) => ({
+      showTrack: false,
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         subjectPanel: registryOf(sessionId)?.panel ?? { subscribe: () => () => {}, getSnapshot: () => false },
@@ -809,6 +836,8 @@ export function apply(ctx: Context): void {
         }),
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
+      generateVideoFromImage: (image: ImageAttachmentRef) =>
+        useImageForVideo(ctx, sessionId, image),
       split: splitVerbs(sessionId),
       reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
       recordUiAction,
@@ -824,6 +853,8 @@ export function apply(ctx: Context): void {
         ctx.conversation.resolveImage(sessionId, attachment, variant),
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
+      generateVideoFromImage: (image: ImageAttachmentRef) =>
+        useImageForVideo(ctx, sessionId, image),
       split: splitVerbs(sessionId),
       recordUiAction,
     }),

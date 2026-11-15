@@ -34,7 +34,7 @@ export type Image2SplitNodeProps =
  * @returns the split card.
  */
 export function Image2SplitNode({
-  node, loadImage, useAsReference, split, recordUiAction = () => undefined, t,
+  node, loadImage, useAsReference, generateVideoFromImage, split, recordUiAction = () => undefined, t,
 }: Image2SplitNodeProps) {
   const { splitId, panels } = node.data
   const slots: readonly Image2JobSlot[] = panels.map((image, index) => ({
@@ -58,6 +58,7 @@ export function Image2SplitNode({
         loadImage={loadImage}
         onRetry={undefined}
         onUseAsReference={(images) => { void useAsReference(images) }}
+        onGenerateVideo={generateVideoFromImage === undefined ? undefined : (image) => { void generateVideoFromImage(image) }}
         split={split}
         selectionScope={splitId}
         recordUiAction={recordUiAction}

@@ -138,7 +138,10 @@ const TOOLS = [{ id: 'image2', label: '生成图片' }] as const
 /** Root-context members the composer plugin needs beyond the faked services. */
 function fakeRoot() {
   return {
-    effect: (start: () => unknown) => { start() },
+    effect: (start: () => unknown) => {
+      const dispose = start()
+      if (typeof dispose === 'function') (dispose as () => void)()
+    },
     get: (name: string) => name === 'inputTriggers'
       ? { registerSource: () => () => undefined }
       : undefined,
@@ -394,6 +397,7 @@ describe('composer nested plugin', () => {
     const names = calls.map(([options]) => options.name)
     expect(names).toEqual([
       'conversation.input.left',
+      'conversation.input.workbench',
       'conversation.input.dock',
       'conversation.input.attachments.structured',
       'conversation.chat.node',
@@ -435,7 +439,7 @@ describe('composer nested plugin', () => {
       sessions: { scope: vi.fn() },
     } as never)
     const calls = register.mock.calls
-    const dock = calls[1]?.[0].inject?.('s1') as {
+    const dock = calls.find(([options]) => options.name === 'conversation.input.dock')?.[0].inject?.('s1') as {
       loadImage: (ref: ImageAttachmentRef, variant: 'display' | 'original') => Promise<string>
     }
     const ref = {
@@ -485,14 +489,14 @@ describe('composer nested plugin', () => {
     // Image2 generates through its own Remote, so every focus request also asks
     // the composer to hide the model + reasoning seats.
     chip.setFocus('image2')
-    expect(setToolFocus).toHaveBeenCalledWith('s1', 'image2', { hidesModelSeat: true })
+    expect(setToolFocus).toHaveBeenCalledWith('s1', 'image2', { hidesModelSeat: true, studioLayout: true })
     chip.setFocus(null)
-    expect(setToolFocus).toHaveBeenCalledWith('s1', null, { hidesModelSeat: true })
+    expect(setToolFocus).toHaveBeenCalledWith('s1', null, undefined)
     chip.setPlaceholder('描述下一张图…')
     expect(setToolPlaceholder).toHaveBeenCalledWith('s1', '描述下一张图…')
-    const handoff = calls[5]?.[0].inject?.('s1') as { setFocus: () => void }
+    const handoff = calls.find(([options]) => options.name === 'tool.call.imagePrompt.actions')?.[0].inject?.('s1') as { setFocus: () => void }
     handoff.setFocus()
-    expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2', { hidesModelSeat: true })
+    expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2', { hidesModelSeat: true, studioLayout: true })
   })
 })
 
@@ -532,16 +536,14 @@ describe('Image2Chip', () => {
     const chip = screen.getByRole('button', { name: '打开生成图片模式' })
     fireEvent.click(chip)
     await waitFor(() => { expect(screen.getByLabelText('画面比例')).toBeTruthy() })
-    expect(setPlaceholder).toHaveBeenCalledWith('描述下一张图…')
+    expect(setPlaceholder).toHaveBeenCalledWith('请描述你想创作的商品图片')
     expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 6 })
     expect(interceptor).toBeDefined()
-    // Focused ModeChip keeps template / model / quality / ratio / count / exit
-    // on the composer tool row — no independent params toolbar above the input.
     expect(screen.queryByRole('toolbar', { name: '生成参数' })).toBeNull()
-    expect(screen.getByRole('button', { name: '生成模板' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '切换创作类型' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '参考内容' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '模型' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '清晰度' })).toBeTruthy()
-    // Reference toggle lives in the model menu footer — not a sibling chip on the row.
     expect(screen.queryByRole('button', { name: '同时出参考模型（额外 5 个）' })).toBeNull()
     expect(document.querySelector('[class*="referenceBadge"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
@@ -550,11 +552,10 @@ describe('Image2Chip', () => {
     fireEvent.click(referenceModelsToggle)
     expect(store.getState().includeReferenceModels).toBe(true)
     expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
-    // Toggle stays in the open model menu and shows as selected.
     expect(screen.getByRole('menuitem', { name: '同时出参考 · +5' }).className).toMatch(/selected/)
     fireEvent.click(screen.getByRole('button', { name: '模型' })) // close
     expect(screen.getByRole('button', { name: '生成张数' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '历史' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
     fireEvent.click(screen.getByRole('button', { name: '画面比例' }))
@@ -647,14 +648,22 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
-    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
+    act(() => {
+      applyImage2Template(
+        { id: 'tpl-ecommerce', prompt: '生成这个产品的电商详情页' },
+        {
+          setTemplateId: store.actions.setTemplateId,
+          setAspectRatio: store.actions.setAspectRatio,
+          setDraft: (prompt: string) => { setDraft(prompt) },
+        },
+      )
+    })
     expect(store.getState().templateId).toBe('tpl-ecommerce')
     expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
-    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
+    fireEvent.click(screen.getByRole('button', { name: '历史' }))
     expect(store.getState().historyOpen).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
+    fireEvent.click(screen.getByRole('button', { name: '切换创作类型' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Agent 模式' }))
     expect(screen.getByRole('button', { name: '打开生成图片模式' })).toBeTruthy()
     expect(setPlaceholder).toHaveBeenCalledWith(null)
     fireEvent.click(screen.getByRole('button', { name: '打开生成图片模式' }))
@@ -704,14 +713,14 @@ describe('Image2Chip', () => {
       t,
     })} />)
 
-    const template = screen.getByRole('button', { name: '生成模板' })
-    fireEvent.click(template)
-    expect(template.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(template)
-    expect(template.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(template)
+    const reference = screen.getByRole('button', { name: '参考内容' })
+    fireEvent.click(reference)
+    expect(reference.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(reference)
+    expect(reference.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(reference)
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(template.getAttribute('aria-expanded')).toBe('false')
+    expect(reference.getAttribute('aria-expanded')).toBe('false')
 
     const variants = screen.getByRole('button', { name: '生成张数' })
     fireEvent.click(variants)
@@ -938,8 +947,8 @@ describe('Image2Dock template management', () => {
     fireEvent.dragOver(first, { dataTransfer })
     fireEvent.drop(first, { dataTransfer })
     await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalled() })
-    expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 2))
-      .toEqual(['tpl-transparent', 'tpl-ecommerce'])
+    expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 3))
+      .toEqual(['tpl-white-bg', 'tpl-transparent', 'tpl-ecommerce'])
   })
 
   it('opens the manage dialog from the track and closes it again', async () => {
@@ -2692,8 +2701,18 @@ describe('composer inject closures', () => {
       regenerate: (jobId: string) => Promise<void>
       retrySlot: (jobId: string, index: number, model?: Image2ModelSelection) => Promise<void>
       useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
+      openSubjectPanel?: () => void
+      generateVideoFromImage?: (image: ImageAttachmentRef) => Promise<void>
     }
     const left = register.mock.calls[0]?.[0].inject?.('s1') as InjectedFace
+    left.openSubjectPanel?.()
+    const workbench = register.mock.calls.find(([options]) => options.name === 'conversation.input.workbench')?.[0].inject?.('s1') as {
+      loadImage: (attachment: ImageAttachmentRef, variant: string) => Promise<string>
+    }
+    await expect(workbench.loadImage({
+      attachmentId: 'sha256:wb' as ImageAttachmentRef['attachmentId'],
+      mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+    }, 'display')).resolves.toBe('blob:ref')
     left.setPresentation({ kind: 'rail', maxImages: 6 })
     expect(set).toHaveBeenCalledWith('s1', { kind: 'rail', maxImages: 6 })
     left.registerSubmitInterceptor(vi.fn())
@@ -2810,7 +2829,7 @@ describe('composer inject closures', () => {
       message: 'Declared image type does not match its bytes.',
     })
 
-    const dock = register.mock.calls[1]?.[0].inject?.('s1') as InjectedFace
+    const dock = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0].inject?.('s1') as InjectedFace
     list.mockResolvedValueOnce({ ok: false })
     await expect(dock.listHistory()).rejects.toThrow('image2.list failed')
     list.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { items: [{ jobId: 'j' }] } } })
@@ -2870,7 +2889,7 @@ describe('composer inject closures', () => {
       sessions: { scope },
       locale: { bind: () => t },
     } as never)
-    const orphanDock = register.mock.calls[1]?.[0].inject?.('s2') as InjectedFace
+    const orphanDock = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0].inject?.('s2') as InjectedFace
     await orphanDock.attachImages([ref])
     expect(scope).toHaveBeenCalled()
 
@@ -2912,12 +2931,16 @@ describe('composer inject closures', () => {
     })
     await face.useAsReference([ref])
     expect(addAttachments).toHaveBeenLastCalledWith(['d1'])
+    for (const [options] of register.mock.calls.filter(([entry]) => entry.name === 'conversation.chat.node')) {
+      const nodeFace = options.inject?.('s1') as InjectedFace
+      await nodeFace.generateVideoFromImage?.(ref)
+    }
 
     const overlay = register.mock.calls.find(([options]) => options.name === 'shell.overlay')?.[0]
     const toast = overlay?.inject?.('s1') as {
       hooks: { savedNotice: { getSnapshot: () => { id: string; title: string } | null } }
     }
-    const saving = register.mock.calls[1]?.[0].inject?.('s1') as InjectedFace & {
+    const saving = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0].inject?.('s1') as InjectedFace & {
       saveTemplate: (input: { title: string; prompt: string }) => Promise<void>
     }
     const nodeSave = face as InjectedFace & {
@@ -3065,7 +3088,7 @@ describe('composer inject closures', () => {
     const dock = register.mock.calls.find(([options]) => options.name === 'conversation.input.dock')?.[0]
       ?.inject?.('s1') as { takeFocus: () => void }
     dock.takeFocus()
-    expect(setFocus).toHaveBeenCalledWith('s1', 'image2', { hidesModelSeat: true })
+    expect(setFocus).toHaveBeenCalledWith('s1', 'image2', { hidesModelSeat: true, studioLayout: true })
   })
 
   /**

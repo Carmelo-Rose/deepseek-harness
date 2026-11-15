@@ -64,7 +64,7 @@ export type Image2JobNodeProps =
  * finishes the work either way and the button only claimed otherwise.
  */
 export function Image2JobNode({
-  node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split,
+  node, loadImage, retrySlot, regenerate, reedit, useAsReference, generateVideoFromImage, saveTemplate, split,
   recordUiAction = () => undefined, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
@@ -230,6 +230,7 @@ export function Image2JobNode({
             ? (index: number) => { void retry(index) }
             : undefined}
           onUseAsReference={continueAsReference}
+          onGenerateVideo={generateVideoFromImage === undefined ? undefined : (image) => { void generateVideoFromImage(image) }}
           split={split}
           selectionScope={jobId}
           jobModel={jobModel}

@@ -49,6 +49,8 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
    * @returns the unbind called when this dock unmounts.
    */
   bindRefill: (restore: (next: Image2RefillSettings) => void) => () => void
+  /** Whether the external horizontal template track should render above the composer; Studio workbench hides it. */
+  showTrack?: boolean
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
@@ -84,7 +86,8 @@ export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   useSavedTemplates, refreshTemplates, attachImages, listHistory, setFavorite, deleteJob, saveTemplate,
   renameTemplate, deleteTemplate, setTemplateOrder, useTemplateReveal, clearTemplateReveal, takeFocus,
-  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, reedit, bindRefill, t,
+  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, reedit, bindRefill,
+  showTrack = true, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -102,7 +105,7 @@ export function Image2Dock({
   const [confirmJob, setConfirmJob] = useState<Image2JobId | null>(null)
   // View scrolls the track when it is showing, and opens Manage templates when
   // the track is folded. Folding after the first generation is unchanged.
-  const trackVisible = session.blank && !generated
+  const trackVisible = showTrack && session.blank && !generated
   // A save raised from the history dialog leaves that Modal open, and its mask
   // covers both the track and Manage templates: View closes it so the located
   // card is actually on screen. The dialog is closed unconditionally rather
