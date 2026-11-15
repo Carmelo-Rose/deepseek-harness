@@ -141,12 +141,12 @@ describe('Open in an app on this computer Session menus', () => {
     await page.getByRole('menuitem', { name: 'Export conversation', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Exporting conversation', exact: true })
     await dialog.waitFor()
-    expect(await dialog.textContent()).toContain(`Session: ${FIRST} `)
+    expect(await dialog.textContent()).not.toContain('Session:')
     const other = page.locator(`[data-row-key="session:${OTHER}"]`)
     // Exercise navigation's real handler while the modal owns pointer hit-testing.
     await other.dispatchEvent('click')
     await expect.poll(() => other.getAttribute('aria-selected')).toBe('true')
-    expect(await dialog.textContent()).toContain(`Session: ${FIRST} `)
+    expect(await dialog.textContent()).not.toContain('Session:')
     await compareOrRefreshGolden(
       fileURLToPath(new URL('./expected/open-in-app-menus/global-export.expected.md', import.meta.url)),
       await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd), webSnapshotMode(),
