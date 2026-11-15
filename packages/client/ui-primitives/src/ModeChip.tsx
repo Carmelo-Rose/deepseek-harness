@@ -137,7 +137,7 @@ const ModeChipSegment = forwardRef<HTMLElement, ModeChipSegmentProps>(function M
     return (
       <span
         {...shared}
-        ref={ref as Ref<HTMLSpanElement>}
+        ref={ref}
         className={clsx(css.segment, css[kind], className)}
         role="group"
         aria-label={label}

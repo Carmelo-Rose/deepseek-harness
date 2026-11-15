@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { createRef } from 'react'
+import type { MouseEventHandler } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -54,7 +55,7 @@ describe('ModeChip', () => {
   })
 
   it('keeps an unavailable segment focusable and still reports the click', () => {
-    const onClick = vi.fn()
+    const onClick = vi.fn<MouseEventHandler<HTMLButtonElement>>()
     render(
       <ModeChip>
         <ModeChip.Segment kind="identity" label="This model does not support it" unavailable onClick={onClick}>
