@@ -294,6 +294,7 @@ function skillDisplay(name: string, field: 'name' | 'description'): SkillKey | u
  */
 function firstSentence(description: string): string {
   const sentence = description.split(/[。.!?\n]/u)[0]?.trim() ?? description.trim()
+  // oxlint-disable-next-line typescript/no-misused-spread -- the description cap counts code points, and that is the unit it slices.
   const chars = [...sentence]
   if (chars.length <= 40) return sentence
   return `${chars.slice(0, 40).join('')}…`
