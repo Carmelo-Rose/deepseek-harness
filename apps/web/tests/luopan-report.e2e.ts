@@ -229,6 +229,7 @@ describe('web snapshot: Luopan report delivery and sidebar', () => {
     expect(await page.getByRole('table', { name: '一级类目异动分布' }).count()).toBe(1)
     expect(await page.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间').count()).toBe(1)
     expect(await page.getByText('1 个类目采集异常').count()).toBe(1)
+    expect(await page.getByRole('button', { name: '查看推荐选品' }).count()).toBe(1)
     expect(await page.getByRole('button', { name: '查看完整报告' }).count()).toBe(1)
 
     const card = page.locator('[data-luopan-report="1"]')

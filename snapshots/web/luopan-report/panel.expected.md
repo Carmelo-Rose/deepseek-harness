@@ -1,8 +1,10 @@
 - heading "大盘 · 09-22" [level=2]
 - button "追问报告"
 - group "罗盘报告":
+  - button "推荐选品"
   - button "异动明细" [pressed]
   - button "榜单快照"
+  - button "测款库"
 - group "品类":
   - button "全部"
   - button "配饰"
@@ -26,6 +28,8 @@
   - strong: 示例商品 3
   - strong: ¥99
   - button "详情"
+  - button "✓ 加入测款"
+  - button "追问此品"
   - strong: ↑50
   - text: "#53 → #3"
 - status: 已加载 1 / 1

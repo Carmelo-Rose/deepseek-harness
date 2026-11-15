@@ -22,6 +22,7 @@
       - rowheader "配饰"
       - cell "2"
 - text: 1 个类目采集异常
+- button "查看推荐选品"
 - button "查看完整报告"
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话"
 - button "添加"
