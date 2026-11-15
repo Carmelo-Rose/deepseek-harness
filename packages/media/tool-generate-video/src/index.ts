@@ -14,8 +14,12 @@ import { generateVideo, VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS } from './generat
 import type { Config, GenerateVideoArgs, GenerateVideoValue, ResolvedConfig } from './generation.ts'
 import { VideoGenerationService } from './direct.ts'
 export { VideoGenerationService } from './direct.ts'
-export { Config, VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS } from './generation.ts'
-export type { GenerateVideoArgs, GenerateVideoValue, VideoAspectRatio, VideoResolution } from './generation.ts'
+export {
+  Config, VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS, configuredVideoModels, defaultVideoModelLabel,
+} from './generation.ts'
+export type {
+  GenerateVideoArgs, GenerateVideoValue, VideoAspectRatio, VideoModelOption, VideoResolution,
+} from './generation.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-generate-video'

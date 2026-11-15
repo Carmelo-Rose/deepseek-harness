@@ -43,7 +43,8 @@ kind: "package-reference"
 | `resultUrl` | `https://grsai.dakka.com.cn/v1/api/result` | 完整异步结果端点。 |
 | `apiKey` | 未设置 | 字面 API key；优先于 `apiKeyEnv`。 |
 | `apiKeyEnv` | `MONO_IMAGE_API_KEY` | API key 环境变量，默认与生图共用。 |
-| `model` | `minimax-h3` | 厂商模型 id。 |
+| `model` | `minimax-h3` | 默认厂商模型 id。 |
+| `models` | 省略 | 可选 `{ id, label }` 模型目录，经 `videoGeneration.models()` 暴露并允许按请求选择；省略时退回 `model`。 |
 | `replyType` | `async` | `async` 轮询或厂商 `json` 响应模式。 |
 | `timeoutMs` | `1200000` | 整次调用预算。 |
 | `pollIntervalMs` | `5000` | 两次结果读取之间的等待时间。 |

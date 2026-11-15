@@ -1,23 +1,27 @@
 /** User-selected video settings and compilation into one logged generation request. */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import { VIDEO_STYLE_ORDER, type VideoStyleId } from './video-styles.ts'
 
 /** Composer entry identity, shared by input and result handoffs. */
 export const VIDEO_TOOL_ID = 'generate-video'
+/** Default model identifier when the Host exposes no custom catalog. */
+export const DEFAULT_VIDEO_MODEL = 'minimax-h3'
 /** Orientations supported by the configured MiniMax H3 tool. */
 export const ASPECT_RATIOS = ['landscape', 'portrait'] as const
 /** Resolutions supported by the configured MiniMax H3 tool. */
 export const RESOLUTIONS = ['480p', '768p', '1080p'] as const
-/** Composer template ids. */
+/** Legacy shot-idea template subset retained for `VideoTemplates`. */
 export const PROMPT_TEMPLATE_IDS = ['product', 'lifestyle', 'cinematic'] as const
-/** Composer template ids. */
-export const VIDEO_TEMPLATE_IDS = ['standard', 'hat-reference-v1', ...PROMPT_TEMPLATE_IDS] as const
+/** Complete video style and template identifier list. */
+export const VIDEO_TEMPLATE_IDS = VIDEO_STYLE_ORDER
 
 /** One video composer template. */
-export type VideoTemplateId = typeof VIDEO_TEMPLATE_IDS[number]
+export type VideoTemplateId = VideoStyleId
 
 /** Settings shared by the composer controls and prompt handoffs. */
 export interface VideoSettings {
   template: VideoTemplateId
+  model: string
   aspectRatio: typeof ASPECT_RATIOS[number]
   resolution: typeof RESOLUTIONS[number]
   duration: number
@@ -27,6 +31,7 @@ export interface VideoSettings {
 
 type VideoActions = {
   setTemplate: (draft: VideoSettings, value: VideoTemplateId) => void
+  setModel: (draft: VideoSettings, value: string) => void
   setAspectRatio: (draft: VideoSettings, value: VideoSettings['aspectRatio']) => void
   setResolution: (draft: VideoSettings, value: VideoSettings['resolution']) => void
   setDuration: (draft: VideoSettings, value: number) => void
@@ -42,7 +47,13 @@ type VideoActions = {
 export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoActions> {
   return defineStore({
     init: (): VideoSettings => ({
-      template: 'standard', aspectRatio: 'landscape', resolution: '768p', duration: 5, useImages: true, audioUrls: '',
+      template: 'standard',
+      model: DEFAULT_VIDEO_MODEL,
+      aspectRatio: 'landscape',
+      resolution: '768p',
+      duration: 5,
+      useImages: true,
+      audioUrls: '',
     }),
     actions: {
       setTemplate: (draft, value) => {
@@ -52,6 +63,7 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
           draft.duration = 10
         }
       },
+      setModel: (draft, value: string) => { draft.model = value },
       setAspectRatio: (draft, value: VideoSettings['aspectRatio']) => { draft.aspectRatio = value },
       setResolution: (draft, value: VideoSettings['resolution']) => {
         draft.resolution = value

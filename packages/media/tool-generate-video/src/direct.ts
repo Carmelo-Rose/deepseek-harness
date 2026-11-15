@@ -9,8 +9,8 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { Config, generateVideo, resolveRequest } from './generation.ts'
-import type { ResolvedConfig } from './generation.ts'
+import { Config, configuredVideoModels, generateVideo, resolveRequest } from './generation.ts'
+import type { ResolvedConfig, VideoModelOption } from './generation.ts'
 import type { CancelVideoRequest, CancelVideoResult, DirectHatRemakeRequest, DirectVideoRequest, DirectVideoResult, HatRemakeCheckpoint, OpenVideoJobs, VideoJobData, VideoJobId } from './direct-types.ts'
 import { remakeHat } from './hat-remake.ts'
 
@@ -94,6 +94,15 @@ export class VideoGenerationService extends TypertRemoteService {
       for (const run of runs) run.controller.abort('dispose')
       await Promise.allSettled(runs.map(run => run.done))
     }, 'videoGeneration: settle live jobs on disposal')
+  }
+
+  /**
+   * List configured Studio video models for client model pickers.
+   * @returns ordered `{ id, label }` choices.
+   */
+  @Remote('models')
+  models(): readonly VideoModelOption[] {
+    return configuredVideoModels(this.config)
   }
 
   /**

@@ -112,6 +112,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'image2/splitPanels': 'owner-only',
   'videoGeneration/cancel': 'owner-only',
   'videoGeneration/generate': 'owner-only',
+  'videoGeneration/models': 'owner-only',
   'videoGeneration/remake': 'owner-only',
   'job/follow': 'owner-only', // owner background jobs
   'job/kill': 'owner-only', // owner background jobs

@@ -6,6 +6,8 @@ import type { FileBlock, ImageBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { VideoAspectRatio, VideoResolution } from './generation.ts'
 
+export type { VideoModelOption } from './generation.ts'
+
 /** Opaque identity of one direct video job. */
 export type VideoJobId = Branded<'VideoJobId'>
 
@@ -33,6 +35,7 @@ export type VideoJobData = VideoJobSettings & {
 export interface DirectVideoRequest {
   readonly sessionId: SessionId
   readonly prompt: string
+  readonly model?: string | undefined
   readonly aspectRatio: VideoAspectRatio
   readonly resolution: VideoResolution
   readonly duration: number

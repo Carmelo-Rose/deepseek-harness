@@ -316,4 +316,50 @@ describe('direct video jobs', () => {
     })
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it('lists configured Studio models, forwards a permitted model id, and rejects unconfigured ids', async () => {
+    expect(ToolVideo.defaultVideoModelLabel('minimax-h3')).toBe('MiniMax H3')
+    expect(ToolVideo.defaultVideoModelLabel('seedance-2.5')).toBe('Seedance 2.5')
+    expect(ToolVideo.defaultVideoModelLabel('custom-video-1')).toBe('custom-video-1')
+    expect(ctx.videoGeneration.models()).toEqual([{ id: 'minimax-h3', label: 'MiniMax H3' }])
+
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolVideo, {
+      apiKey: 'test-key',
+      baseUrl: 'https://video.example/generate',
+      pollIntervalMs: 1,
+      models: [
+        { id: 'minimax-h3', label: 'MiniMax H3' },
+        { id: 'seedance-2.5', label: '即梦 Seedance 2.5' },
+      ],
+    })
+    await vi.waitFor(() => { expect(ctx.get('videoGeneration')).toBeDefined() })
+    expect(ctx.videoGeneration.models()).toEqual([
+      { id: 'minimax-h3', label: 'MiniMax H3' },
+      { id: 'seedance-2.5', label: '即梦 Seedance 2.5' },
+    ])
+
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof init?.body === 'string') calls.push(init.body)
+      if (String(input).includes('cdn.example')) return new Response(VIDEO)
+      return JSON_RESPONSE()
+    }))
+    ctx.sessions.create(sid)
+    const ok = await ctx.videoGeneration.generate(request({ model: 'seedance-2.5' }))
+    expect(ok).toMatchObject({
+      ok: true,
+      value: {
+        status: 'succeeded',
+        content: [{ type: 'file', attachment: { name: 'seedance-2.5.mp4' } }],
+      },
+    })
+    expect(JSON.parse(calls[0] ?? '{}')).toMatchObject({ model: 'seedance-2.5' })
+
+    const rejected = await ctx.videoGeneration.generate(request({ model: 'unknown-model' }))
+    expect(rejected).toMatchObject({
+      ok: true,
+      value: { status: 'failed', error: 'generate_video: unsupported model unknown-model' },
+    })
+  })
 })
