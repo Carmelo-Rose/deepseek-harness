@@ -30,7 +30,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-async function hostError(response: Response): Promise<{ readonly code?: string; readonly message?: string; readonly limit?: number } | undefined> {
+async function hostError(
+  response: Response,
+): Promise<{ readonly code?: string; readonly message?: string; readonly limit?: number } | undefined> {
   try {
     const payload: unknown = await response.json()
     if (!isRecord(payload) || !isRecord(payload.error)) return undefined

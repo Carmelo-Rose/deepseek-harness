@@ -244,7 +244,7 @@ export class LogoRemovalService {
       if (request.method === 'GET' && op === 'file') {
         return await this.file(requireId(url, 'batch'), requireId(url, 'item'), url.searchParams.get('kind') ?? '')
       }
-      if (request.method === 'GET' && op === 'archive') return await this.archive(requireId(url, 'batch'), request.signal)
+      if (request.method === 'GET' && op === 'archive') return this.archive(requireId(url, 'batch'), request.signal)
       if (request.method === 'POST' && op === 'image2') return jsonOk(await this.handToImage2(requireId(url, 'batch'), request))
       return jsonError(new LogoRemovalError('product-pipeline: unknown logo removal operation', 400, 'invalid-request'))
     } catch (error: unknown) {
@@ -559,7 +559,7 @@ export class LogoRemovalService {
     return containedBatchPath(this.options.storeDir, batchId, 'result', itemId)
   }
 
-  private async archive(batchId: string, signal: AbortSignal): Promise<Response> {
+  private archive(batchId: string, signal: AbortSignal): Response {
     const batch = this.committed(this.batch(batchId).id)
     const files: ProductDeliverableFile[] = []
     const used = new Set<string>()

@@ -53,8 +53,8 @@ export function logoSessionTitle(
 
 function workspaceIdFor(ctx: Context, sessionId: string): WorkspaceId | undefined {
   try {
-    const items = ctx.get('workspaces').list.getSnapshot().items
-    return items.find(item => item.sessionIds.some(id => id === sessionId))?.workspaceId
+    const items = ctx.get('workspaces')?.list.getSnapshot().items
+    return items?.find(item => item.sessionIds.some(id => id === sessionId))?.workspaceId
   } catch (error: unknown) {
     // Logo removal still opens a session when the workspace list is not mounted.
     void error
@@ -72,8 +72,9 @@ function mirrorMainLocale(ctx: Context): void {
     return
   }
   if (locale?.getSnapshot === undefined || locale.subscribe === undefined) return
+  const { getSnapshot, subscribe } = locale
   const write = (): void => {
-    const active = locale?.getSnapshot?.().active
+    const active = getSnapshot().active
     if (typeof active !== 'string' || active.length === 0) return
     try {
       localStorage.setItem(LOGO_MAIN_LANGUAGE_KEY, active)
@@ -83,7 +84,7 @@ function mirrorMainLocale(ctx: Context): void {
     }
   }
   write()
-  ctx.effect(() => locale?.subscribe?.(write) ?? (() => undefined), 'logo-removal: main locale mirror')
+  ctx.effect(() => subscribe(write), 'logo-removal: main locale mirror')
 }
 
 /**
@@ -158,7 +159,9 @@ function registerLogoComposer(ctx: Context, t: TranslateNS<'productPipeline'>, m
             const target = await ctx.sessions.create(workspaceId === undefined ? {} : { workspaceId })
             result = await ctx.sessions.using(target, { source: 'controllerOperation' }, async (reference) => {
               reference.binding.session.engage()
-              const renamed = await reference.binding.session.rename(logoSessionTitle(t, images.map(image => image.relativePath), Date.now()))
+              const renamed = await reference.binding.session.rename(
+                logoSessionTitle(t, images.map(image => image.relativePath), Date.now()),
+              )
               if (!renamed.ok) throw new Error(renamed.error.message)
               const submitted = await runLogoRemoval({
                 files: images, sessionId: target, maxImages, signal, post: globalThis.fetch.bind(globalThis),
@@ -170,7 +173,6 @@ function registerLogoComposer(ctx: Context, t: TranslateNS<'productPipeline'>, m
           } catch (error: unknown) {
             return { kind: 'error' as const, text: t('logo.failed', { reason: error instanceof Error ? error.message : '' }) }
           }
-          if (result === undefined) return { kind: 'error' as const, text: t('logo.batch.host') }
           if (result.ok) return { kind: 'success' as const }
           if (result.reason === 'coded') return { kind: 'error' as const, text: codedFailure(t, result.code, result.limit ?? maxImages) }
           if (result.reason === 'failed') return { kind: 'error' as const, text: t('logo.batch.host') }
@@ -185,10 +187,7 @@ function registerLogoComposer(ctx: Context, t: TranslateNS<'productPipeline'>, m
           if (result.reason === 'unopened') {
             return { kind: 'error' as const, text: t('logo.failed', { reason: t('logo.unopened') }) }
           }
-          if (result.reason === 'transport') {
-            return { kind: 'error' as const, text: t('logo.failed', { reason: t('logo.transport') }) }
-          }
-          return { kind: 'error' as const, text: t('logo.batch.host') }
+          return { kind: 'error' as const, text: t('logo.failed', { reason: t('logo.transport') }) }
         },
         hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
       }),

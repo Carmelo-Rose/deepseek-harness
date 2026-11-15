@@ -19,6 +19,7 @@ export const logoPageCopy = {
     loading: '正在读取进度',
     draft: '等待处理',
     running: '正在去 logo',
+    processed: '已处理 {done}/{total} 张',
     done: '处理结束',
     progress: '去 logo 执行进度',
     unfinished: '未完成的图片',
@@ -33,6 +34,7 @@ export const logoPageCopy = {
     loading: 'Loading progress',
     draft: 'Waiting to process',
     running: 'Removing logos',
+    processed: '{done}/{total} images processed',
     done: 'Processing finished',
     progress: 'Logo removal progress',
     unfinished: 'Unfinished images',
@@ -54,7 +56,8 @@ export type LogoPageCopy = typeof logoPageCopy.zh
  * @returns a complete HTML document.
  */
 export function logoRemovalPageHtml(path: string): string {
-  const embed = (fn: { toString(): string }): string => fn.toString().replaceAll('<', '\\u003c')
+  // Escaping every '<' would corrupt operators such as '<='; only the script-closing sequence is unsafe in code.
+  const embed = (fn: { toString(): string }): string => fn.toString().replaceAll(/<\/script/gi, '<\\/script')
   return `<!doctype html>
 <html lang="zh">
 <head>
@@ -171,7 +174,9 @@ export function logoRemovalPageHtml(path: string): string {
     const progress = node('progress');
     progress.max = Math.max(1, batch.totalCount);
     progress.value = batch.totalCount === 0 && batch.phase === 'done' ? 1 : batch.completedCount;
-    node('counts').textContent = batch.phase === 'done' ? countLine(countOf(batch.items, batch.phase), lang) : '';
+    node('counts').textContent = batch.phase === 'done'
+      ? countLine(countOf(batch.items, batch.phase), lang)
+      : text('processed').replace('{done}', String(batch.completedCount)).replace('{total}', String(batch.totalCount));
     if (batch.phase !== 'done') return;
     const rows = batch.items.filter((item) => item && !item.ignored && item.status !== 'done' && item.status !== 'skipped');
     node('unfinishedTitle').hidden = rows.length === 0;
