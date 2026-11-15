@@ -19,6 +19,7 @@
     { "path": "../ui-primitives" },
     { "path": "../ui-slots" },
     { "path": "../ui-tool" },
-    { "path": "../../util/values" }
+    { "path": "../../util/values" },
+    { "path": "../../feedback/ui-action-log" }
   ]
 }

@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { View } from './wire.ts'
 import type { ScriptCutKey } from './locales.ts'
 import type { PrefillResult } from './prefill.ts'
+import { logUiAction, uiActionTarget, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { TrimResult } from './TrimResult.tsx'
 import css from './Review.module.css'
 
@@ -18,6 +19,8 @@ export interface ReviewInjected {
   prefill: (message: string) => PrefillResult
   /** Focus the owning session's composer. */
   focusInput: () => void
+  /** Local click log. */
+  recordUiAction?: UiActionRecorder
 }
 type Props = PropsRuntime<'sidebar.right.pane.tab'> & InjectFace<ReviewInjected> & PropsLocale<'scriptCut'>
 const stages = new Set(['created', 'indexing', 'timing', 'selecting', 'rendering', 'checking', 'reviewing', 'ready', 'failed', 'stopped', 'interrupted'])
@@ -28,7 +31,7 @@ type Intent = typeof intents[number]
  * @param props - task reader, logged message sender and sidebar occurrence.
  * @returns dual players, sentence controls, candidates and checks.
  */
-export function Review({ useTabInfo, read, send, prefill, focusInput, pollIntervalMs, t }: Props) {
+export function Review({ useTabInfo, read, send, prefill, focusInput, pollIntervalMs, recordUiAction, t }: Props) {
   const tab = useTabInfo()
   const id = new URL(tab.tab.navigation.address).pathname.slice(1)
   const [view, setView] = useState<View | null>(null)
@@ -136,7 +139,10 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
       <div className={css.actions}>
         <span>{view.sourceName}</span><span>{t(view.mode === 'trim' ? 'mode.trim' : 'mode.pick')}</span><span role="status">{stages.has(view.stage) ? t(`stage.${view.stage}` as ScriptCutKey) : view.stage}</span>
         {busy && <Button size="sm" disabled={sending} onClick={() => { void emit(t(view.mode === 'trim' ? 'request.stop.trim' : 'request.stop', { id }), true) }}>{t('stop')}</Button>}
-        {['failed', 'stopped', 'interrupted'].includes(view.stage) && <Button size="sm" disabled={sending} onClick={() => { void emit(t(view.mode === 'trim' ? 'request.retry.trim' : 'request.retry', { id })) }}>{t('retry')}</Button>}
+        {['failed', 'stopped', 'interrupted'].includes(view.stage) && <Button size="sm" disabled={sending} onClick={() => {
+          logUiAction(recordUiAction, 'script-cut', 'retry', uiActionTarget(id))
+          void emit(t(view.mode === 'trim' ? 'request.retry.trim' : 'request.retry', { id }))
+        }}>{t('retry')}</Button>}
       </div>
       {failed && <div className={css.notice} role="alert">{t('failed')}</div>}
       {!trimMode && view.error !== '' && <details><summary>{t('failureDetails')}</summary><pre className={css.notice}>{view.error}</pre></details>}

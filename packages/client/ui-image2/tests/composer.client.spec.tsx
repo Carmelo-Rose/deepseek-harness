@@ -2108,6 +2108,44 @@ describe('Image2JobNode actions', () => {
     expect(retry.hasAttribute('disabled')).toBe(true)
   })
 
+  it('records storyboard, retry, and edit once each', async () => {
+    const recordUiAction = vi.fn()
+    const retrySlot = vi.fn(async () => undefined)
+    const reedit = vi.fn(async () => ({ kind: 'filled' as const, skippedReferences: 0 }))
+    const split = { detectPanels: vi.fn(async () => []), splitPanels: vi.fn() }
+    renderJob({
+      jobId: 'job-1', prompt: '分镜', aspectRatio: '1:1', variants: 2,
+      snapshot: {
+        slots: [
+          {
+            index: 0, status: 'succeeded', attempt: 1,
+            image: {
+              attachmentId: 'sha256:a' as ImageAttachmentRef['attachmentId'],
+              mediaType: 'image/png', bytes: 3, width: 64, height: 64,
+            },
+          },
+          { index: 1, status: 'failed', attempt: 2, error: '503' },
+        ],
+        succeeded: 1, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+      status: 'completed',
+      settledOnce: true,
+    }, { recordUiAction, retrySlot, reedit, split })
+    fireEvent.click(screen.getByRole('button', { name: '重新编辑' }))
+    fireEvent.click(screen.getByRole('button', { name: '重试第 2 张' }))
+    await waitFor(() => { expect(screen.getByRole('button', { name: '拆分分镜：生成图片' })).toBeTruthy() })
+    fireEvent.click(screen.getByRole('button', { name: '拆分分镜：生成图片' }))
+    fireEvent.click(screen.getByRole('button', { name: '下载：生成图片' }))
+    expect(recordUiAction.mock.calls).toEqual([
+      ['image2', 'edit', 'job-1'],
+      ['image2', 'retry', 'job-1'],
+      ['image2', 'storyboard', 'job-1'],
+      ['image2', 'download', 'job-1'],
+    ])
+    expect(reedit).toHaveBeenCalledTimes(1)
+    expect(retrySlot).toHaveBeenCalledTimes(1)
+  })
+
   it('offers edit again once the job has settled and asks before replacing the composer', async () => {
     const reedit = vi.fn()
       .mockResolvedValueOnce({ kind: 'needs-confirm' })

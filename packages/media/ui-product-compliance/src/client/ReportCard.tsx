@@ -4,6 +4,7 @@ import { Button, DisclosureRow, IconChecklistOutlineRegular, IconLoadingOutlineR
 import type { PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceProductId, CompliancePublished, CompliancePublishedItem, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
+import { uiActionTarget, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { failureCopy, findingCopy, inspectionSummary, isLegacyReport, ruleLabel, sortProducts } from './report-view.ts'
 import { reportAddress } from './api.ts'
 import type {} from './report-resource.ts'
@@ -17,6 +18,8 @@ export interface ReportCardActions {
   readonly openReport: (reportId: ComplianceReportId, productId?: ComplianceProductId, findingId?: string) => void
   readonly refreshReport: (reportId: ComplianceReportId) => void
   readonly useReportUpdates: (publication: CompliancePublished) => void
+  /** Local click log. */
+  readonly recordUiAction?: UiActionRecorder
 }
 
 /**
@@ -90,7 +93,7 @@ function isClean({ item, inspection }: CardProduct): boolean {
  * @param props - publication, resource reader, localized text, and Session-bound actions.
  * @returns the compact result card; opening it never starts another inspection.
  */
-export function ReportCard({ node, sessionId, openReport, refreshReport, useReportUpdates, useResource, t }:
+export function ReportCard({ node, sessionId, openReport, refreshReport, useReportUpdates, useResource, recordUiAction = () => undefined, t }:
   Pick<PropsRuntime<'conversation.chat.node', 'product-compliance'>, 'node' | 'useResource'> & PropsLocale<'productCompliance'> & ReportCardActions) {
   const publication = node.data
   useReportUpdates(publication)
@@ -115,12 +118,18 @@ export function ReportCard({ node, sessionId, openReport, refreshReport, useRepo
   const login = state === 'awaiting-user'
   return <section className={css.card} data-product-compliance-report={publication.reportId} data-failed={headline.failed}>
     {resource.status === 'failed' && <p className={css.notice} role="alert">{t('failed')}
-      <Button size="sm" onClick={() => { refreshReport(publication.reportId) }}>{t('retryRead')}</Button></p>}
+      <Button size="sm" onClick={() => {
+        recordUiAction('product-compliance', 'retry', uiActionTarget(publication.reportId))
+        refreshReport(publication.reportId)
+      }}>{t('retryRead')}</Button></p>}
     <DisclosureRow icon={<IconChecklistOutlineRegular />}
       title={t('reportTitle')} open={open && products.length > 0} expandable={products.length > 0} onToggle={() => { setOpen(value => !value) }}
       expandOnRowClick keepContentWhenOpen running={state === 'running'} rowClassName={css.cardRow} contentLayoutClassName={css.cardHeaderContent}
       collapsedContent={<>{state === 'running' && <IconLoadingOutlineRegular className={css.spinner} />}<TextShimmer className={css.hint}>{headline.text}</TextShimmer></>}
-      headerAccessory={<Button variant={login ? 'primary' : 'outline'} size="sm" onClick={() => { openReport(publication.reportId) }}>{t(login ? 'cardLoginAction' : 'openReport')}</Button>}>
+      headerAccessory={<Button variant={login ? 'primary' : 'outline'} size="sm" onClick={() => {
+        recordUiAction('product-compliance', 'open', uiActionTarget(publication.reportId))
+        openReport(publication.reportId)
+      }}>{t(login ? 'cardLoginAction' : 'openReport')}</Button>}>
       <ul className={css.cardItems}>{visible.map((product) => {
         const { item, inspection } = product
         const verdict = itemVerdict(product, state, t)

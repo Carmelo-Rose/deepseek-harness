@@ -16,6 +16,7 @@ import type { GenerateImageFace } from './slots.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { apply as applyComposer, inject as composerInject } from './composer.ts'
 import { useImagesAsReferences } from './reference-handoff.ts'
+import { uiActionRecorderFrom } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 
 export type { GenerateImageFace } from './slots.ts'
 export type { GenerateImageRowProps } from './GenerateImageRow.tsx'
@@ -39,6 +40,7 @@ export const inject = ['slots', 'conversation', 'locale', 'sessions']
  * @param ctx - client root context.
  */
 export function apply(ctx: Context): void {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   ctx.effect(() => ctx.locale.register(NS, {
     zh, en, ja, es, fr, de, ru, pt,
   }), 'ui-image2: dictionaries')
@@ -52,6 +54,7 @@ export function apply(ctx: Context): void {
       inject: (sessionId: SessionId): GenerateImageFace => ({
         loadImage: (attachment, variant) => conversation.resolveImage(sessionId, attachment, variant),
         useAsReference: images => useImagesAsReferences(ctx, sessionId, images),
+        recordUiAction,
       }),
     }, GenerateImageRow)
   })

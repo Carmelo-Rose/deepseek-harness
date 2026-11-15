@@ -8,6 +8,7 @@ import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { ImageGallery } from './ImageGallery.tsx'
 import { galleryOf, type GeneratedImage } from './meta.ts'
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 
@@ -45,7 +46,7 @@ type RowReading = 'running' | 'ok' | 'partial' | 'failed' | 'error' | 'stopped'
  * @returns The generate_image tool row.
  */
 export function GenerateImageRow({
-  toolName, block, inspect, loadImage, useAsReference, t,
+  toolName, block, inspect, loadImage, useAsReference, recordUiAction = () => undefined, t,
 }: GenerateImageRowProps) {
   const running = !('kind' in block)
   const gallery = galleryOf(block)
@@ -111,6 +112,7 @@ export function GenerateImageRow({
           gallery={gallery}
           loadImage={loadImage}
           onUseAsReference={continueAsReference}
+          recordUiAction={recordUiAction}
           t={t}
         />
       )}

@@ -3,6 +3,7 @@ import { IconEditOutlineRegular, IconRefreshOutlineRegular, IconSparkleRegular, 
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobId, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { image2AspectRatioOf, IMAGE2_DEFAULT_MODEL } from './constants.ts'
 import type {} from './image2-job-definition.ts'
@@ -41,6 +42,8 @@ export interface Image2JobInjected extends GenerateImageFace {
   saveTemplate: (input: Image2SaveTemplateDraft & { title: string }) => Promise<void>
   /** Propose and commit the panels of one result. */
   split: Image2SplitVerbs
+  /** Local click log. Absent when the writer is not mounted. */
+  recordUiAction?: UiActionRecorder
 }
 
 /** Full Image2 job node props. */
@@ -61,7 +64,8 @@ export type Image2JobNodeProps =
  * finishes the work either way and the button only claimed otherwise.
  */
 export function Image2JobNode({
-  node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split, t,
+  node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split,
+  recordUiAction = () => undefined, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
   const jobModel = model ?? IMAGE2_DEFAULT_MODEL
@@ -120,12 +124,14 @@ export function Image2JobNode({
   // pending flag only covers the moment between the click and that card
   // appearing.
   const reroll = (): void => {
+    recordUiAction('image2', 'regenerate', jobId)
     setRerolling(true)
     void runAction(regenerate(jobId)).finally(() => { setRerolling(false) })
   }
   // Edit again only fills the composer. An occupied composer asks first.
   // A deleted row and a list failure are reported above the composer.
   const editAgain = (replace: boolean): void => {
+    if (!replace) recordUiAction('image2', 'edit', jobId)
     setEditing(true)
     setConfirmReedit(false)
     const pending = replace ? reedit(jobId, { replace: true }) : reedit(jobId)
@@ -229,9 +235,11 @@ export function Image2JobNode({
           jobModel={jobModel}
           onDowngrade={slotActionsReady
             ? (indices: readonly number[], selection: Image2ModelSelection) => {
+              recordUiAction('image2', 'retry', jobId)
               void Promise.all(indices.map(async index => retry(index, selection)))
             }
             : undefined}
+          recordUiAction={recordUiAction}
           t={t}
         />
       )}
@@ -254,7 +262,10 @@ export function Image2JobNode({
         open={saving}
         draft={templateDraft}
         loadImage={loadImage}
-        onSave={async (title: string) => saveTemplate({ ...templateDraft, title })}
+        onSave={async (title: string) => {
+          recordUiAction('image2', 'save-template', jobId)
+          await saveTemplate({ ...templateDraft, title })
+        }}
         onClose={() => { setSaving(false) }}
         t={t}
       />

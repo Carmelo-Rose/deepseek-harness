@@ -1,5 +1,6 @@
 /** Report summary cards, right-sidebar reading, and authorized report navigation. */
 import type { Context } from '@deepseek-ai/cordis'
+import { uiActionRecorderFrom, uiActionTarget } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -23,6 +24,7 @@ export const inject = ['slots', 'locale', 'uiConversation', 'conversation', 'ses
  * @param ctx - browser plugin context.
  */
 export function apply(ctx: Context): void {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   const id = '@deepseek-ai/dsh-experimental-ui-luopan-report'
   const locale = 'luopanReport'
   ctx.effect(() => ctx.locale.register(locale, {
@@ -40,7 +42,12 @@ export function apply(ctx: Context): void {
   }
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'luopan-report', locale,
-    inject: (sessionId: SessionId) => ({ openReport: (reportId: string) => { open(sessionId, reportId) } }),
+    inject: (sessionId: SessionId) => ({
+      openReport: (reportId: string) => {
+        recordUiAction('luopan-report', 'open', uiActionTarget(reportId))
+        open(sessionId, reportId)
+      },
+    }),
   }, ReportCard))
   const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
     const scope = ctx.sessions.scope(brandString<SessionId>(sessionId))
@@ -57,7 +64,7 @@ export function apply(ctx: Context): void {
     return 'filled'
   }
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api: reportApi, prefill }),
+    name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api: reportApi, prefill, recordUiAction }),
   }, ReportPanel))
 
   const params = new URLSearchParams(window.location.search)

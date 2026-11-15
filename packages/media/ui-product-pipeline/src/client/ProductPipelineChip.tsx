@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { IconFolderOpenOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
@@ -45,6 +46,8 @@ export interface ProductPipelineCandidateListing {
 export interface ProductPipelineChipInjected extends ProductPipelineCandidateListing {
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
+  /** Local click log. */
+  recordUiAction?: UiActionRecorder
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
     toolFocus: ObservableSnapshot<string | null>
@@ -81,7 +84,7 @@ function failureMessage(reason: unknown): string {
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
   listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
-  setFocus, registerActivation, t,
+  setFocus, registerActivation, recordUiAction = () => undefined, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
@@ -371,6 +374,7 @@ export function ProductPipelineChip({
           upload={hostCapabilities?.upload ?? null}
           onUpload={upload}
           downloadRoute={hostCapabilities?.downloadRoute ?? null}
+          recordUiAction={recordUiAction}
           selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}

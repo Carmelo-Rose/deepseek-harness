@@ -58,6 +58,9 @@
       "path": "../../feedback/message-feedback"
     },
     {
+      "path": "../../feedback/ui-action-log"
+    },
+    {
       "path": "../../host/plugin-inventory"
     },
     {

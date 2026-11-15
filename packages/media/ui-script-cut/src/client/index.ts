@@ -1,5 +1,6 @@
 /** Script-cut composer, persistent tool cards, closing-reply review entry and right-sidebar review. */
 import type { Context } from '@deepseek-ai/cordis'
+import { uiActionRecorderFrom, uiActionTarget } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -29,6 +30,7 @@ export const inject = ['slots', 'conversation', 'uiConversation', 'locale', 'ses
  * @param config - validated task refresh cadence.
  */
 export function apply(ctx: Context, config: Config): void {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   const previewId = '@deepseek-ai/dsh-ui-script-cut'
   ctx.effect(() => ctx.locale.register('scriptCut', {
     zh, en, ja, es, fr, de, ru, pt,
@@ -49,6 +51,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     pollIntervalMs: config.pollIntervalMs,
     openReview: (id: string): void => {
+      recordUiAction('script-cut', 'open', uiActionTarget(id))
       if (ctx.sidebarRight.mounted.getSnapshot() === sessionId) ctx.sidebarRight.openResource(`dsh-resource://script-cut/${id}`)
     },
     read: async (id: string, version?: number) => {
@@ -89,7 +92,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name: 'sidebar.right.pane.tab', key: previewId, locale: 'scriptCut',
     inject: (sessionId: SessionId) => {
       const { read, send, pollIntervalMs, prefill, focusInput } = callbacks(sessionId)
-      return { read, send, pollIntervalMs, prefill, focusInput }
+      return { read, send, pollIntervalMs, prefill, focusInput, recordUiAction }
     },
   }, Review))
   ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({ name: 'sidebar.right.pane.tab.title', key: previewId, locale: 'scriptCut' }, Title))

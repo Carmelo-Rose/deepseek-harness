@@ -556,6 +556,8 @@
       "@deepseek-ai/dsh-media-upload": ["./packages/media/media-upload/src"],
       "@deepseek-ai/dsh-media-upload-tos": ["./packages/media/media-upload-tos/src"],
       "@deepseek-ai/dsh-message-feedback": ["./packages/feedback/message-feedback/src"],
+      "@deepseek-ai/dsh-ui-action-log": ["./packages/feedback/ui-action-log/src"],
+      "@deepseek-ai/dsh-ui-action-log/src/record.ts": ["./packages/feedback/ui-action-log/src/record.ts"],
       "@deepseek-ai/dsh-message-quotes": ["./packages/session/message-quotes/src"],
       "@deepseek-ai/dsh-native-command": ["./packages/util/native-command/src"],
       "@deepseek-ai/dsh-office-kit": ["./packages/document/office-kit/src"],
