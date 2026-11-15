@@ -50,7 +50,7 @@ kind: "package-reference"
 
 批量去 logo 自动识别左上角固定的红色标识。红色连通域在左上 50% 内查找，只保留起点落在左上 30% 的部分。框外 6 像素为纯色时在本地修补；若更外侧 28–48 像素是另一种纯色，则用其填充浅底，并向框内羽化 8 像素。纹理背景通过 `workflows/logo-inpaint.json` 的 `LoadLaMaModel`、`LaMaInpaint`、`InpaintCrop` 和 `InpaintStitch` 处理。只写回识别框内：PNG 框外像素不变，JPEG 使用质量 95 和 4:4:4 采样。无 logo 图片按字节复制，非图片忽略。识别不确定的图片不修改，计为未完成而非修复成功。不支持去水印。
 
-输入框入口把文件夹发送到按日期命名的独立会话，不触发模型回合。Host 接受前显示上传进度，接受后显示处理进度。`logoRemovalConcurrency` 限制单个 Host 内所有批次的并发处理数，Web overlay 使用四路并发。配置 `logoOutputDir` 后，成品直接保存到 `<logoOutputDir>/<上传相对路径>`，不同上传文件夹中的同名文件互不覆盖；后一批次会覆盖前一批次的同名相对路径。导出失败会将该图片标为失败，同时保留本地成品；重试已有成品只重试导出。overlay 默认使用 `P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo`，不再随 `detailRoot` 变化，可用 `PRODUCT_LOGO_OUTPUT_DIR` 覆盖。`GET /api/product-pipeline/logo-removal?batch=` 仅查看已有批次进度，不提供 ZIP 下载和手工框选。
+输入框入口按文件夹名和张数命名会话；没有文件夹时用本地日期和时间。发送不触发模型回合。Host 接受前显示上传进度，接受后显示处理进度。`logoRemovalConcurrency` 限制单个 Host 内所有批次的并发处理数，Web overlay 使用四路并发。配置 `logoOutputDir` 后，成品直接保存到 `<logoOutputDir>/<上传相对路径>`，不同上传文件夹中的同名文件互不覆盖；后一批次会覆盖前一批次的同名相对路径。导出失败会将该图片标为失败，同时保留本地成品；重试已有成品只重试导出。overlay 默认使用 `P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo`，不再随 `detailRoot` 变化，可用 `PRODUCT_LOGO_OUTPUT_DIR` 覆盖。结果卡显示成功、未完成和无 logo 张数、成品预览、单张和本批 ZIP 下载、未完成文件名及原因，以及单张重新处理。它链到只读进度页 `GET /api/product-pipeline/logo-removal?batch=`，该页可以返回原会话。成品可以放进图片生成，不会自动出图。结果卡和进度页都不显示导出目录。不提供手工框选和前后对比。
 
 Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
 
