@@ -7,7 +7,9 @@ import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { ImageGallery } from './ImageGallery.tsx'
+import { image2ImageAlt } from './history-view.ts'
 import { galleryOf, type GeneratedImage } from './meta.ts'
+import { image2Template, image2TemplateIdForPrompt } from './templates.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 
@@ -77,6 +79,12 @@ export function GenerateImageRow({
   const continueAsReference = useCallback((images: readonly GeneratedImage[]) => {
     void useAsReference(images)
   }, [useAsReference])
+  const matched = image2Template(image2TemplateIdForPrompt(prompt))
+  const imageAlt = useCallback((index: number) => image2ImageAlt({
+    prompt,
+    ...matched === undefined ? {} : { templateName: t(matched.titleKey) },
+    index,
+  }), [matched, prompt, t])
   return (
     <div className={css.card} data-tool={toolName} data-state={reading}>
       <BatchPromptHeader
@@ -111,6 +119,7 @@ export function GenerateImageRow({
           gallery={gallery}
           loadImage={loadImage}
           onUseAsReference={continueAsReference}
+          imageAlt={imageAlt}
           t={t}
         />
       )}

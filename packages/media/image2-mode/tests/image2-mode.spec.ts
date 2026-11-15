@@ -400,7 +400,7 @@ describe('Image2ModeService', () => {
         if (end?.type !== 'image2/job-end') return
         expect(end.data.snapshot).toMatchObject({
           succeeded: 1, failed: 1,
-          slots: [{ status: 'succeeded', image }, { status: 'failed', error: 'generation interrupted', errorSource: 'local' }],
+          slots: [{ status: 'succeeded', image }, { status: 'failed', error: '生图服务出错了，请稍后重试' }],
         })
       })
     } finally {
@@ -650,8 +650,9 @@ describe('Image2ModeService', () => {
       'succeeded', 'succeeded', 'failed', 'succeeded', 'succeeded',
     ])
     expect(result.value.snapshot.referenceModels?.[2]).toMatchObject({
-      model: 'nano-banana-fast', status: 'failed', errorSource: 'vendor',
+      model: 'nano-banana-fast', status: 'failed', error: '生图服务出错了，请稍后重试',
     })
+    expect(result.value.snapshot.referenceModels?.[2]).not.toHaveProperty('errorSource')
   })
 
   it('titles a standalone session on job start and never overwrites an existing title', async () => {
@@ -915,16 +916,31 @@ describe('Image2ModeService', () => {
     })).resolves.toEqual({ ok: true, value: { cancelled: false } })
   })
 
-  it('fails loud when the vendor key is missing', async () => {
+  it('writes a failure card when the vendor key is missing', async () => {
     Reflect.deleteProperty(process.env, API_KEY_ENV)
     const session = ctx.sessions.create(SessionId('image2-nokey'))
-    await expect(ctx.image2.generate({
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const generated = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '密钥',
       aspectRatio: '9:16',
       variants: 1,
-    })).rejects.toThrow(API_KEY_ENV)
-    expect(session.snapshotEvents().some(event => event.type.startsWith('image2/job-'))).toBe(false)
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(generated.value.snapshot.slots[0]?.error).toBe('生图服务还没配置好，请联系管理员')
+    expect(generated.value.snapshot.failed).toBe(1)
+    const types = session.snapshotEvents().map(event => event.type)
+    expect(types).toContain('image2/job-start')
+    expect(types).toContain('image2/job-end')
+    const serialized = JSON.stringify(generated.value)
+    expect(serialized).not.toContain(API_KEY_ENV)
+    expect(serialized).not.toContain('sk-')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'missing-credential',
+    )
   })
 
   it('admits mixed reference uploads and attachment refs, and rejects more than six', async () => {
@@ -1158,10 +1174,41 @@ describe('Image2ModeService', () => {
     })
     expect(generated.ok).toBe(true)
     if (!generated.ok) return
-    expect(generated.value.snapshot.slots[0]?.error).toContain('401')
+    expect(generated.value.snapshot.slots[0]?.error).toBe('生图服务出错了，请稍后重试')
+    expect(generated.value.snapshot.slots[0]).not.toHaveProperty('errorSource')
+    expect(JSON.stringify(generated.value)).not.toContain('401')
     const first = await ctx.image2.setFavorite({ jobId: generated.value.jobId, favorite: true })
     const again = await ctx.image2.setFavorite({ jobId: generated.value.jobId, favorite: true })
     expect(first).toEqual(again)
+  })
+
+  it('rewrites a kernel timeout into the timeout sentence', async () => {
+    const terminal: ImageGenerationSnapshot = {
+      slots: [{
+        index: 0, status: 'failed', attempt: 1,
+        error: '图片生成任务超时', errorCode: 'deadline-exceeded', errorSource: 'vendor',
+      }],
+      succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+    }
+    vi.spyOn(ctx.imageGeneration, 'generate').mockReturnValue({
+      result: Promise.resolve(terminal),
+      cancel() {},
+    })
+    const session = ctx.sessions.create(SessionId('image2-timeout'))
+    const errorLog = vi.spyOn(ctx.logger, 'error')
+    const generated = await ctx.image2.generate({
+      sessionId: session.id, prompt: '超时', aspectRatio: '1:1', variants: 1,
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(generated.value.snapshot.slots[0]?.error).toBe('等待太久没有结果，请重试')
+    expect(generated.value.snapshot.slots[0]).not.toHaveProperty('errorSource')
+    expect(JSON.stringify(generated.value)).not.toContain('deadline')
+    expect(errorLog).toHaveBeenCalledWith(
+      'image2: generate failed sessionId=%s category=%s',
+      session.id,
+      'timeout',
+    )
   })
 
   it('orders same-timestamp history by job id and serializes overlapping mutations', async () => {

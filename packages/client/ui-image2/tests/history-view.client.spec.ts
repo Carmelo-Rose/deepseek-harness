@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
 import {
-  filterImage2History, groupImage2History, image2HistoryImages,
+  filterImage2History, groupImage2History, image2HistoryImages, image2HistoryPromptView, image2ImageAlt,
 } from '../src/client/history-view.ts'
 
 const image = (tag: string): ImageAttachmentRef => ({
@@ -93,5 +93,47 @@ describe('groupImage2History', () => {
 
   it('groups nothing into nothing', () => {
     expect(groupImage2History([], Date.now())).toEqual([])
+  })
+})
+
+describe('image2HistoryPromptView', () => {
+  it('leaves an unnamed prompt unfolded', () => {
+    const item = row({ jobId: 'j1' as Image2JobId, prompt: '一只猫' })
+    expect(image2HistoryPromptView(item)).toEqual({ lead: '一只猫', full: '一只猫', folded: false })
+  })
+
+  it('leads with a saved name and folds a long prompt', () => {
+    const prompt = '补'.repeat(41)
+    const item = row({
+      jobId: 'j1' as Image2JobId,
+      prompt,
+      inspiration: { id: 'saved-1', origin: 'saved', name: '围巾折法' },
+    })
+    expect(image2HistoryPromptView(item)).toEqual({ lead: '围巾折法', full: prompt, folded: true })
+  })
+
+  it('keeps a short extra sentence beside the template name', () => {
+    const body = '固定模板正文至少二十四字才能匹配内置卡'
+    const prompt = `${body} 请换成红色`
+    const item = row({
+      jobId: 'j1' as Image2JobId,
+      prompt,
+      inspiration: { id: 'tpl', origin: 'builtin', name: '围巾折法' },
+    })
+    expect(image2HistoryPromptView(item, body)).toEqual({
+      lead: '围巾折法 请换成红色',
+      full: prompt,
+      folded: true,
+    })
+  })
+})
+
+describe('image2ImageAlt', () => {
+  it('uses the template name or the first 20 characters, then the index', () => {
+    expect(image2ImageAlt({ prompt: '一只猫', index: 0 })).toBe('一只猫 1')
+    expect(image2ImageAlt({ prompt: '一只猫', templateName: '围巾折法', index: 1 })).toBe('围巾折法 2')
+    expect(image2ImageAlt({ prompt: '一二三四五六七八九十一二三四五六七八九十多余', index: 0 }))
+      .toBe('一二三四五六七八九十一二三四五六七八九十 1')
+    expect(image2ImageAlt({ prompt: '   ', index: 2 })).toBe('3')
   })
 })

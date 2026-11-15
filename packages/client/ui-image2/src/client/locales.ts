@@ -251,6 +251,17 @@ export const zh = {
   'model.compact.gpt-image-2.6-flare': 'GPT 2.6 Flare',
   'model.compact.gpt-image-2.6-sunburst': 'GPT 2.6 Sunburst',
   'model.compact.nano-banana-2.1': 'Banana 2.1',
+  'failure.card': '这次没有生成成功',
+  'failure.billing.none': '没有出图，不计费',
+  'failure.billing.partial': '成功的 {ok} 张正常计费，失败的 {failed} 张不计费',
+  'failure.reason.config': '生图服务还没配置好，请联系管理员',
+  'failure.reason.model': '当前账号没有可用的生图模型，请联系管理员',
+  'failure.reason.timeout': '等待太久没有结果，请重试',
+  'failure.reason.other': '生图服务出错了，请稍后重试',
+  'failure.retry': '重试',
+  'history.prompt.show': '查看完整提示词',
+  'history.prompt.hide': '收起完整提示词',
+  'result.again': '再来一张',
 } satisfies Record<string, string>
 
 /** The image2 namespace key union. */
@@ -514,6 +525,17 @@ export const en = {
   'model.compact.gpt-image-2.6-flare': 'GPT 2.6 Flare',
   'model.compact.gpt-image-2.6-sunburst': 'GPT 2.6 Sunburst',
   'model.compact.nano-banana-2.1': 'Banana 2.1',
+  'failure.card': 'This generation did not succeed',
+  'failure.billing.none': 'No image was produced, so this was not billed',
+  'failure.billing.partial': '{ok} successful images were billed. {failed} failed images were not',
+  'failure.reason.config': 'Image generation is not configured yet. Contact an administrator',
+  'failure.reason.model': 'This account has no image model available. Contact an administrator',
+  'failure.reason.timeout': 'This took too long. Retry',
+  'failure.reason.other': 'Image generation failed. Try again later',
+  'failure.retry': 'Retry',
+  'history.prompt.show': 'View full prompt',
+  'history.prompt.hide': 'Hide full prompt',
+  'result.again': 'Another one',
 } satisfies Record<typeof zh extends Record<infer K, string> ? K : never, string>
 
 /** English fallback for Japanese until a translation lands. */

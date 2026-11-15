@@ -98,6 +98,23 @@
   object-fit: contain;
 }
 
+.download {
+  position: absolute;
+  top: 20px;
+  right: 64px;
+  z-index: 1;
+  height: 36px;
+  padding: 0 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
 .close {
   position: absolute;
   top: 20px;
@@ -136,6 +153,7 @@
 .prev { left: 20px; }
 .next { right: 20px; }
 
+.download:focus-visible,
 .close:focus-visible,
 .prev:focus-visible,
 .next:focus-visible,

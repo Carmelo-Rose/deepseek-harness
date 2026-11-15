@@ -216,6 +216,24 @@ export function image2Template(id: string | null | undefined): Image2Template | 
 }
 
 /**
+ * Match a stored prompt to a built-in template body. The longest body wins
+ * when the prompt equals it or has the reader's sentence before or after it.
+ * @param prompt - the prompt stored on the job or history row.
+ * @returns the template id, or `undefined` when no body matches.
+ */
+export function image2TemplateIdForPrompt(prompt: string): Image2TemplateId | undefined {
+  const text = prompt.trim()
+  let best: Image2Template | undefined
+  for (const template of IMAGE2_TEMPLATES) {
+    const body = template.prompt.trim()
+    if (body.length < 24) continue
+    if (text !== body && !text.startsWith(body) && !text.endsWith(body)) continue
+    if (best === undefined || body.length > best.prompt.trim().length) best = template
+  }
+  return best?.id
+}
+
+/**
  * Apply one template card to the composer mode: id, optional aspect, model,
  * and count overrides, and draft prompt. Built-in templates and the cards a
  * reader saved apply through this one path, so a saved prompt reaches the
