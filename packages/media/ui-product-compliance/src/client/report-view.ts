@@ -2,7 +2,8 @@
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceFindingStatus, ComplianceProduct, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
 import { coverageParts } from '@deepseek-ai/dsh-product-compliance/coverage'
 import { COMPLIANCE_CHECK_GROUPS, complianceCheckResults, complianceInspectionScope, describeComplianceFinding,
-  isCurrentComplianceFinding, isLegacyComplianceReport, type ComplianceCheckGroup, type ComplianceCheckId } from '@deepseek-ai/dsh-product-compliance/presentation'
+  isCurrentComplianceFinding, isLegacyComplianceReport, isUnboundWorkbook, isWorkbookUnavailableFinding,
+  type ComplianceCheckGroup, type ComplianceCheckId } from '@deepseek-ai/dsh-product-compliance/presentation'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComplianceKey } from './locales.ts'
@@ -228,7 +229,8 @@ export function inspectionSummary(product: ComplianceProduct, legacy = false): {
   const confirmations = findings.filter(finding => finding.status === 'suspected' || finding.status === 'needs-evidence')
   const completeChecks = rows.filter(row => row.status === 'ok').length
   const partialChecks = rows.filter(row => row.status === 'partial').length
-  const uncheckedChecks = rows.filter(row => row.status === 'unchecked' || row.findings.some(finding => finding.status === 'unchecked')).length
+  const uncheckedRows = rows.filter(row => row.status === 'unchecked' || row.findings.some(finding => finding.status === 'unchecked'))
+  const uncheckedChecks = uncheckedRows.length
   const images = imageRecognition(product)
   return { rows, fixes, confirmations, completeChecks, partialChecks, uncheckedChecks,
     unchecked: legacy || hasUncheckedMaterial(product),
@@ -253,7 +255,9 @@ export interface CoverageEntry {
  * @returns individually addressable explanations with original evidence retained.
  */
 export function coverageEntries(product: ComplianceProduct, t: TranslateNS<'productCompliance'>): CoverageEntry[] {
-  const findings = product.findings.filter(finding => isCurrentFinding(finding) && finding.status === 'unchecked')
+  const unbound = isUnboundWorkbook(product)
+  const findings = product.findings.filter(finding => isCurrentFinding(finding) && finding.status === 'unchecked'
+    && !(unbound && isWorkbookUnavailableFinding(finding)))
   const entries: CoverageEntry[] = findings.map((finding) => {
     const asset = product.assets.find(item => item.id === finding.evidence.assetId)
     const copy = findingCopy(finding, t)
@@ -281,7 +285,9 @@ export function coverageEntries(product: ComplianceProduct, t: TranslateNS<'prod
         assetId: asset.id, details: [asset.relativePath] })
     }
   }
-  if (product.masterRecord === undefined && !findings.some(finding => finding.ruleId.startsWith('master-'))) {
+  if (unbound) {
+    entries.push({ key: 'workbook-unbound', label: t('workbookUnboundTitle'), summary: t('workbookUnbound'), details: [] })
+  } else if (product.masterRecord === undefined && !product.findings.some(finding => isCurrentFinding(finding) && finding.ruleId.startsWith('master-'))) {
     entries.push({ key: 'master-record', label: t('masterEvidence'), summary: t('masterMissing'), details: [] })
   }
   if (entries.length === 0 && hasUncheckedMaterial(product)) {
@@ -352,6 +358,7 @@ export function findingCopy(finding: ComplianceFinding, t: TranslateNS<'productC
       suggestion: t(finding.status === 'issue' ? 'legacyTypoAction' : 'legacyTypoUncertainAction') }
     case 'watermark-unconfirmed': return { summary: t('watermarkUnconfirmed'), suggestion: t('retryCheckSuggestion') }
     case 'retry-check': return { summary: description.summary, suggestion: t('retryCheckSuggestion') }
+    case 'workbook-unbound': return { summary: t('workbookUnbound'), suggestion: '' }
     case 'original': return { summary: description.summary, suggestion: description.suggestion }
     default: return assertNever(description)
   }

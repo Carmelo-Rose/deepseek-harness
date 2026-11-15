@@ -282,6 +282,7 @@ describe('Loader-composed product compliance UI', () => {
     const entry = loaded.ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
     if (entry === undefined) throw new Error('missing direct-mode contribution')
     expect(entry.component).toBe(ComplianceChip)
+    expect(entry.options.tag).toBeUndefined()
     expect(loaded.remote.mounts).toHaveBeenCalledOnce()
     expect(loaded.ctx.slots.entries('tool.call.toolview').find(item => item.options.key === 'product_compliance_check')?.component)
       .toBe(ComplianceToolView)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { exportComplianceExcel } from '../src/excel.ts'
+import { WORKBOOK_UNBOUND_SUMMARY } from '../src/presentation.ts'
 import { RULES_VERSION } from '../src/rules.ts'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFindingStatus, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '../src/types.ts'
 
@@ -30,7 +31,7 @@ describe('compliance Excel export', () => {
     await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(report)).buffer)
     const summary = workbook.getWorksheet('商品汇总')
     expect(summary?.getCell('D2').text).toBe('已检查的内容未发现问题；另有内容暂无法判定')
-    expect(summary?.getCell('H2').value).toBe(1)
+    expect(summary?.getCell('H2').value).toBe(3)
     expect(workbook.getWorksheet('暂无法判定')?.getCell('H2').text).toBe('这份报告没有保存商品表格的核对结果')
     expect(summary?.getCell('D3').text).toBe('暂时没有检测结果')
     expect(summary?.getCell('I3').text).toBe('主图：只取得一部分（一张图未读到）')
@@ -263,7 +264,7 @@ describe('compliance Excel export', () => {
     const summary = workbook.getWorksheet('商品汇总')
     expect(summary?.getCell('C2').text).toBe('检测完成')
     expect(summary?.getCell('D2').text).toBe('已检查的内容未发现问题；另有内容暂无法判定')
-    expect(summary?.getCell('H2').value).toBe(1)
+    expect(summary?.getCell('H2').value).toBe(3)
     expect(summary?.getCell('L2').text).toBe('尚未确认对应的表格商品')
     expect(summary?.getCell('C3').text).toBe('检测完成')
     expect(summary?.getCell('H3').value).toBe(0)
@@ -272,6 +273,28 @@ describe('compliance Excel export', () => {
     expect(unchecked?.getCell('E2').text).toBe('商品表格')
     expect(unchecked?.getCell('H2').text).toBe('这份报告没有保存商品表格的核对结果')
     expect(unchecked?.rowCount).toBe(2)
+  })
+
+  it('collapses historical unavailable workbook rows into one explanation counted as three groups', async () => {
+    const rules = ['master-source', 'master-code', 'master-composition', 'master-size', 'master-approval']
+    const saved: ComplianceReport = {
+      version: 1, id: 'report' as ComplianceReportId, owner: 'session' as SessionId,
+      createdAt: 1, updatedAt: 1, state: 'completed', rulesVersion: RULES_VERSION, model: 'fixture',
+      products: [{
+        id: 'old' as ComplianceProductId, name: '旧五条', state: 'completed', assets: [copy], coverage: [],
+        findings: rules.map((ruleId, index) => ({
+          id: String(index), ruleId, status: 'unchecked' as const,
+          summary: index % 2 === 0 ? '无法打开商品表格' : '商品表格还无法读取，这项暂时不能核对',
+          suggestion: '请联系管理员检查商品表格后重试', evidence: { quote: '', location: '商品表格' },
+        })),
+      }],
+    }
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.load(Uint8Array.from(await exportComplianceExcel(saved)).buffer)
+    expect(workbook.getWorksheet('商品汇总')?.getCell('H2').value).toBe(3)
+    const unchecked = workbook.getWorksheet('暂无法判定')
+    expect(unchecked?.rowCount).toBe(2)
+    expect(unchecked?.getCell('H2').text).toBe(WORKBOOK_UNBOUND_SUMMARY)
   })
 
 })

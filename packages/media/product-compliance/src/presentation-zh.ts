@@ -1,6 +1,6 @@
 /** Chinese finding copy used by Host exports and report queries. */
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { complianceCheckResults, describeComplianceFinding, isCurrentComplianceFinding, isLegacyComplianceReport } from './presentation.ts'
+import { WORKBOOK_UNBOUND_SUMMARY, complianceCheckResults, describeComplianceFinding, isCurrentComplianceFinding, isLegacyComplianceReport } from './presentation.ts'
 import type { ComplianceFinding, ComplianceProduct } from './types.ts'
 
 /**
@@ -39,6 +39,7 @@ export function complianceFindingCopy(finding: ComplianceFinding): { summary: st
       : { summary: `图片中的“${description.text}”可能应改为“${description.correction}”，请确认`, suggestion: '请对照原图确认文字' }
     case 'watermark-unconfirmed': return { summary: '还不能确定这张图有没有 AI 水印', suggestion: '请重试，或查看原图确认' }
     case 'retry-check': return { summary: description.summary, suggestion: '请重试' }
+    case 'workbook-unbound': return { summary: WORKBOOK_UNBOUND_SUMMARY, suggestion: '' }
     default: return assertNever(description)
   }
 }

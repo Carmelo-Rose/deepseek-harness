@@ -1,7 +1,7 @@
 /** Wireframe-3 counts derived from a saved report. Judgment rules are unchanged. */
 import { uncheckedMaterialCount, uncheckedSectionCount } from './coverage.ts'
 import { complianceFindingCopy } from './presentation-zh.ts'
-import { isCurrentComplianceFinding } from './presentation.ts'
+import { WORKBOOK_CHECK_GROUPS, WORKBOOK_UNBOUND_SUMMARY, isCurrentComplianceFinding, isWorkbookUnavailableFinding } from './presentation.ts'
 import type { ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport } from './types.ts'
 
 /** Placeholder rules that do not count as operator confirmations when they have no quote. */
@@ -54,11 +54,13 @@ export function isOverviewConfirmation(finding: ComplianceFinding): boolean {
  */
 export function overviewProductCounts(product: ComplianceProduct): { fix: number; confirm: number; unchecked: number } {
   const findings = product.findings.filter(isCurrentComplianceFinding)
-  const uncheckedFindings = findings.filter(finding => finding.status === 'unchecked').length
+  const uncheckedFindings = findings.filter(finding => finding.status === 'unchecked')
+  const workbook = uncheckedFindings.filter(isWorkbookUnavailableFinding).length
+  const uncheckedItems = uncheckedFindings.length - workbook + (workbook > 0 ? WORKBOOK_CHECK_GROUPS : 0)
   return {
     fix: findings.filter(finding => finding.status === 'issue').length,
     confirm: findings.filter(isOverviewConfirmation).length,
-    unchecked: Math.max(uncheckedFindings, uncheckedSectionCount(product), uncheckedMaterialCount(product)),
+    unchecked: Math.max(uncheckedItems, uncheckedSectionCount(product), uncheckedMaterialCount(product)),
   }
 }
 
@@ -73,15 +75,20 @@ export function complianceOverview(report: ComplianceReport): ComplianceOverview
   }))
   const priority: ComplianceOverviewAction[] = []
   const kinds = ['fix', 'confirm', 'unchecked'] as const
+  const workbookNoted = new Set<string>()
   for (const kind of kinds) {
     for (const product of report.products) {
       for (const finding of product.findings.filter(isCurrentComplianceFinding)) {
         const matched = kind === 'fix' ? finding.status === 'issue'
           : kind === 'confirm' ? isOverviewConfirmation(finding) : finding.status === 'unchecked'
         if (!matched || priority.length >= OVERVIEW_PRIORITY_LIMIT) continue
+        if (kind === 'unchecked' && isWorkbookUnavailableFinding(finding)) {
+          if (workbookNoted.has(product.id)) continue
+          workbookNoted.add(product.id)
+        }
         priority.push({
           productId: product.id, productName: product.name, findingId: finding.id, kind,
-          summary: complianceFindingCopy(finding).summary,
+          summary: isWorkbookUnavailableFinding(finding) ? WORKBOOK_UNBOUND_SUMMARY : complianceFindingCopy(finding).summary,
         })
       }
     }

@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type { SidebarRightResourceParamsMap } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
+import { isUnboundWorkbook } from '@deepseek-ai/dsh-product-compliance/presentation'
 import { ComplianceActionError, downloadBytes, parseReportAddress, reportAddress, shareAddress, type ComplianceApi, type ReportCoordinates } from './api.ts'
 import { ForwardDialog } from './ForwardDialog.tsx'
 import { OverviewView } from './OverviewView.tsx'
@@ -307,7 +308,10 @@ function ProductChecklist({ view, selectedFinding, navigation, pending, retryErr
     && !(row.row.requiresMaster === true && product.masterRecord === undefined))
   const visibleChecks = inFlight && !partiallyRead ? updatingChecks : ok
   const visiblePartial = inFlight && partiallyRead ? updatingChecks : partial
-  const gapTitle = settled && view.countsKnown && unchecked.length > 0 ? t('uncheckedRows', { count: unchecked.length })
+  const unbound = isUnboundWorkbook(product)
+  const workbookGap = unbound && unchecked.length > 0 && unchecked.every(row => row.row.requiresMaster === true)
+  const gapTitle = settled && view.countsKnown && unchecked.length > 0
+    ? t('uncheckedRows', { count: unchecked.length })
     : settled && images.recorded && images.missing.length > 0 ? t('remainingImageCount', { count: images.missing.length }) : t('incompleteCoverage')
   return <section className={css.productPanel} aria-label={t('selectedProduct')}>
     <header className={css.productHeader}>
@@ -350,12 +354,13 @@ function ProductChecklist({ view, selectedFinding, navigation, pending, retryErr
             {gap.details.length > 0 && <details className={css.technicalDetails}><summary>{t('technicalDetails')}</summary>
               {gap.details.map(detail => <p key={detail}>{detail}</p>)}</details>}
           </li>)}</ul>
-          {!view.legacy && product.masterRecord === undefined && product.state === 'completed'
+          {!view.legacy && !unbound && product.masterRecord === undefined && product.state === 'completed'
             && <Button size="sm" disabled={pending} onClick={onChooseMaster}>{t('masterChoose')}</Button>}
           {view.legacy && <p className={css.hint}>{t('legacyReport')}</p>}
           {gaps.length === 0 && !view.legacy && <p className={css.hint}>{t('coverageNoResult')}</p>}
         </details>
-        {canRetry && <RetryAction pending={pending || inFlight} retrying={inFlight} error={retryError} onResume={onResume} t={t} />}
+        {canRetry && <RetryAction pending={pending || inFlight} retrying={inFlight} error={retryError}
+          label={workbookGap ? 'masterReload' : 'retryProduct'} onResume={onResume} t={t} />}
       </div>}
       {canRetry && !hasGaps && <div className={css.productActions}>
         <RetryAction pending={pending || inFlight} retrying={inFlight} error={retryError} onResume={onResume} t={t} /></div>}
@@ -380,15 +385,16 @@ function ProductChecklist({ view, selectedFinding, navigation, pending, retryErr
 }
 
 /** Retry failures stay beside the operation and retain the existing results. */
-function RetryAction({ pending, retrying, error, primary, onResume, t }: Copy & {
+function RetryAction({ pending, retrying, error, primary, label = 'retryProduct', onResume, t }: Copy & {
   readonly pending: boolean
   readonly error: string | undefined
   readonly primary?: boolean
   readonly retrying?: boolean
+  readonly label?: 'retryProduct' | 'masterReload'
   readonly onResume: () => void
 }) {
   return <div className={css.retryAction}>
-    <Button size="sm" variant={primary ? 'primary' : 'outline'} disabled={pending} onClick={onResume}>{t(retrying ? 'retrying' : 'retryProduct')}</Button>
+    <Button size="sm" variant={primary ? 'primary' : 'outline'} disabled={pending} onClick={onResume}>{t(retrying ? 'retrying' : label)}</Button>
     {error !== undefined && <p role="alert" className={css.notice}>{error}</p>}
   </div>
 }
@@ -466,10 +472,20 @@ function findingRowName(rows: readonly ChecklistResult[], finding: ComplianceFin
 }
 
 /** A non-observation row remains readable but does not select evidence. */
+const ROW_HINTS: Partial<Record<ChecklistResult['row']['key'], 'rowHint.japanese' | 'rowHint.vulgar' | 'rowHint.denigration' | 'rowHint.falseClaim' | 'rowHint.masterApproval' | 'rowHint.infringement' | 'rowHint.otherBrand' | 'rowHint.logoPosition' | 'rowHint.logoConsistency' | 'rowHint.ipBrand' | 'rowHint.parameters' | 'rowHint.exaggerated' | 'rowHint.typo' | 'rowHint.aiWatermark' | 'rowHint.model'>> = {
+  'row.japanese': 'rowHint.japanese', 'row.vulgar': 'rowHint.vulgar', 'row.denigration': 'rowHint.denigration',
+  'row.falseClaim': 'rowHint.falseClaim', 'row.masterApproval': 'rowHint.masterApproval', 'row.infringement': 'rowHint.infringement',
+  'row.otherBrand': 'rowHint.otherBrand', 'row.logoPosition': 'rowHint.logoPosition', 'row.logoConsistency': 'rowHint.logoConsistency',
+  'row.ipBrand': 'rowHint.ipBrand', 'row.parameters': 'rowHint.parameters', 'row.exaggerated': 'rowHint.exaggerated',
+  'row.typo': 'rowHint.typo', 'row.aiWatermark': 'rowHint.aiWatermark', 'rule.model': 'rowHint.model',
+}
+
 function NeutralRow({ result, updating = false, t }: Copy & { readonly result: ChecklistResult; readonly updating?: boolean }) {
-  return <li data-row={result.status}><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(result.row.key)}</span>
-    <span className={css.rowResult}>{updating ? t('checkUpdating') : result.status === 'ok' ? t('rowOk')
-      : result.status === 'partial' ? t('rowPartial') : result.status === 'not-applicable' ? t('rowNoMain') : t('rowIncomplete')}</span></li>
+  const hint = ROW_HINTS[result.row.key]
+  return <li data-row={result.status}><span className={css.rowMark} aria-hidden="true" /><span className={css.rowName}>{t(result.row.key)}
+    {hint !== undefined && <span className={css.rowHint}>{t(hint)}</span>}</span>
+  <span className={css.rowResult}>{updating ? t('checkUpdating') : result.status === 'ok' ? t('rowOk')
+    : result.status === 'partial' ? t('rowPartial') : result.status === 'not-applicable' ? t('rowNoMain') : t('rowIncomplete')}</span></li>
 }
 
 /** Running state and checked-content conclusions use different labels. */

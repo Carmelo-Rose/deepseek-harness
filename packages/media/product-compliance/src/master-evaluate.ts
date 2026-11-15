@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { matchMasterProduct, normalizeMasterCode, type MasterComparison, type MasterProductMatch, type MasterValue } from './master-match.ts'
 import type { MasterWorkbookSnapshot } from './master-workbook.ts'
+import { WORKBOOK_UNBOUND_SUMMARY } from './presentation.ts'
 import type { ComplianceAsset, ComplianceBox, ComplianceFinding, ComplianceProduct, ComplianceRecognition } from './types.ts'
 
 /** Explicit user choices or independently verified facts used for this evaluation. */
@@ -222,11 +223,7 @@ function finding(ruleId: string, status: ComplianceFinding['status'], summary: s
 }
 
 function unavailable(): ComplianceFinding[] {
-  return [
-    finding('master-source', 'unchecked', '无法打开商品表格', '请联系管理员检查商品表格后重试', { quote: '', location: '商品表格' }),
-    ...['master-code', 'master-composition', 'master-size', 'master-approval'].map(rule =>
-      finding(rule, 'unchecked', '商品表格还无法读取，这项暂时不能核对', '请联系管理员检查商品表格后重试', { quote: '', location: '商品表格' })),
-  ]
+  return [finding('master-source', 'unchecked', WORKBOOK_UNBOUND_SUMMARY, '', { quote: '', location: '商品表格' })]
 }
 
 function unresolved(match: Exclude<MasterProductMatch, { status: 'matched' }>, pageName: string, sheetName: string): ComplianceFinding[] {
