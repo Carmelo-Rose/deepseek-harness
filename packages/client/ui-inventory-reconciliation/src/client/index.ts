@@ -148,7 +148,7 @@ export function apply(ctx: Context): void {
     const session = ctx.sessions.binding(sessionId)?.session
     if (session !== undefined) {
       try {
-        await session.rename(inventorySessionTitle(files.map(file => file.name)))
+        await session.rename(inventorySessionTitle(files.map(file => file.name), t))
       } catch (error: unknown) {
         // A failed title update still leaves the calculation to run.
         void error

@@ -56,6 +56,9 @@ export const zh = {
   'guide.quantities': '数量填整数或留空；同一商品编码只能对应一个款式编码',
   'guide.limits': '单份不超过 {fileSize}，每张表不超过 {rows}行，一次最多 {workbooks} 份',
   'guide.download': '下载模板',
+  'session.title': '库存核对 · {name}',
+  'session.titleMany': '库存核对 · {name} 等 {count} 份',
+  'workbook.fallback': '工作簿',
 }
 
 type Key = keyof typeof zh
@@ -123,6 +126,9 @@ export const en = {
   'guide.quantities': 'Enter a whole number or leave a quantity blank. One product code can match only one style code.',
   'guide.limits': 'Each file up to {fileSize}, each sheet up to {rows} rows, and up to {workbooks} files at a time.',
   'guide.download': 'Download template',
+  'session.title': 'Inventory reconciliation · {name}',
+  'session.titleMany': 'Inventory reconciliation · {name} +{rest}',
+  'workbook.fallback': 'Workbook',
 } satisfies Record<Key, string>
 
 /** Japanese inventory reconciliation copy. */
@@ -181,6 +187,9 @@ export const ja = {
   'guide.quantities': '数量は整数か空欄です。同じ商品编码に対応する款式编码は1つだけです。',
   'guide.limits': '1ファイルあたり {fileSize} まで、各シート {rows} 行まで、一度に {workbooks} ファイルまで。',
   'guide.download': 'テンプレートをダウンロード',
+  'session.title': '在庫照合 · {name}',
+  'session.titleMany': '在庫照合 · {name} +{rest}',
+  'workbook.fallback': 'ワークブック',
 } satisfies Record<Key, string>
 
 /** Spanish inventory reconciliation copy. */
@@ -239,6 +248,9 @@ export const es = {
   'guide.quantities': 'Escribe un entero o deja la cantidad en blanco. Un código de producto solo puede corresponder a un código de estilo.',
   'guide.limits': 'Cada archivo hasta {fileSize}, cada hoja hasta {rows} filas y hasta {workbooks} archivos a la vez.',
   'guide.download': 'Descargar plantilla',
+  'session.title': 'Conciliación de inventario · {name}',
+  'session.titleMany': 'Conciliación de inventario · {name} +{rest}',
+  'workbook.fallback': 'Libro',
 } satisfies Record<Key, string>
 
 /** French inventory reconciliation copy. */
@@ -297,6 +309,9 @@ export const fr = {
   'guide.quantities': 'Saisissez un entier ou laissez la quantité vide. Un code produit ne correspond qu’à un seul code de style.',
   'guide.limits': 'Chaque fichier jusqu’à {fileSize}, chaque feuille jusqu’à {rows} lignes, et {workbooks} fichiers au plus à la fois.',
   'guide.download': 'Télécharger le modèle',
+  'session.title': 'Rapprochement des stocks · {name}',
+  'session.titleMany': 'Rapprochement des stocks · {name} +{rest}',
+  'workbook.fallback': 'Classeur',
 } satisfies Record<Key, string>
 
 /** German inventory reconciliation copy. */
@@ -355,6 +370,9 @@ export const de = {
   'guide.quantities': 'Geben Sie eine ganze Zahl ein oder lassen Sie die Menge leer. Ein Produktcode darf nur zu einem Stilcode gehören.',
   'guide.limits': 'Jede Datei bis {fileSize}, jedes Blatt bis {rows} Zeilen und höchstens {workbooks} Dateien auf einmal.',
   'guide.download': 'Vorlage herunterladen',
+  'session.title': 'Bestandsabgleich · {name}',
+  'session.titleMany': 'Bestandsabgleich · {name} +{rest}',
+  'workbook.fallback': 'Arbeitsmappe',
 } satisfies Record<Key, string>
 
 /** Russian inventory reconciliation copy. */
@@ -413,6 +431,9 @@ export const ru = {
   'guide.quantities': 'Количество — целое число или пустая ячейка. Один код товара соответствует только одному коду модели.',
   'guide.limits': 'Каждый файл до {fileSize}, каждый лист до {rows} строк, не больше {workbooks} файлов за раз.',
   'guide.download': 'Скачать шаблон',
+  'session.title': 'Сверка запасов · {name}',
+  'session.titleMany': 'Сверка запасов · {name} +{rest}',
+  'workbook.fallback': 'Книга',
 } satisfies Record<Key, string>
 
 /** Portuguese inventory reconciliation copy. */
@@ -471,4 +492,7 @@ export const pt = {
   'guide.quantities': 'Informe um número inteiro ou deixe a quantidade em branco. Um código de produto corresponde a apenas um código de estilo.',
   'guide.limits': 'Cada arquivo até {fileSize}, cada planilha até {rows} linhas e no máximo {workbooks} arquivos por vez.',
   'guide.download': 'Baixar modelo',
+  'session.title': 'Conciliação de inventário · {name}',
+  'session.titleMany': 'Conciliação de inventário · {name} +{rest}',
+  'workbook.fallback': 'Pasta de trabalho',
 } satisfies Record<Key, string>
