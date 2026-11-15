@@ -79,4 +79,30 @@ describe('ComposerToolFocusRegistry', () => {
     expect(registry.storeFor(a).getSnapshot()).toBeNull()
     expect(registry.modelSeatHiddenFor(a).getSnapshot()).toBe(false)
   })
+
+  it('applies registered mode defaults across peer switches and cleans up on dispose', () => {
+    const registry = new ComposerToolFocusRegistry()
+    const s = 'studio-session' as SessionId
+    const disposeImage = registry.registerMode('image2', { hidesModelSeat: true, studioLayout: true })
+    const disposeVideo = registry.registerMode('generate-video', { hidesModelSeat: true, studioLayout: true })
+
+    registry.set(s, 'image2')
+    expect(registry.modelSeatHiddenFor(s).getSnapshot()).toBe(true)
+    expect(registry.studioLayoutFor(s).getSnapshot()).toBe(true)
+
+    registry.set(s, 'generate-video')
+    expect(registry.storeFor(s).getSnapshot()).toBe('generate-video')
+    expect(registry.studioLayoutFor(s).getSnapshot()).toBe(true)
+
+    registry.set(s, null)
+    expect(registry.studioLayoutFor(s).getSnapshot()).toBe(false)
+
+    disposeImage()
+    registry.set(s, 'image2')
+    expect(registry.studioLayoutFor(s).getSnapshot()).toBe(false)
+
+    disposeVideo()
+    registry.forget(s)
+    expect(registry.studioLayoutFor(s).getSnapshot()).toBe(false)
+  })
 })

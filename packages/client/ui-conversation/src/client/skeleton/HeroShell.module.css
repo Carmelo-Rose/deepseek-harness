@@ -44,6 +44,19 @@
   color: var(--dsw-alias-label-primary);
 }
 
+.studioHeadline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 36px;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
 /* Title text + badge as one wrap unit so the title never breaks mid-text with
    the badge stranded beside a fragment. When the badge no longer fits beside
    the title it wraps to its own centered line below; while both fit, the group

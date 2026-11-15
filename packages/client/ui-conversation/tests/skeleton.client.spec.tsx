@@ -152,6 +152,8 @@ function mount(
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** Whether a Studio composer mode is active. */
+    studioLayout?: boolean
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
     /** Persisted ids of unpinned View tabs. */
@@ -338,6 +340,8 @@ function mount(
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           useModelSeatHidden={bindSnapshotSelector(createSnapshotStore(false))}
+          useStudioLayout={bindSnapshotSelector(createSnapshotStore(options.studioLayout ?? false))}
+          useToolFocus={bindSnapshotSelector(createSnapshotStore<string | null>(options.studioLayout ? 'image2' : null))}
           useToolPlaceholder={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           stop={stop}
           t={t}
@@ -387,6 +391,7 @@ function mount(
       ...allowAllAccess,
       useProjection: (() => undefined),
       useComposerBlock: select => select(options.composerBlock),
+      useStudioLayout: select => select(options.studioLayout ?? false),
       useInput,
       inputActions,
       renderSlot,
@@ -1146,5 +1151,11 @@ describe('ConversationRoot resident composer', () => {
   it('hero phase renders no width handles (no transcript to size)', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     expect(b.view.container.querySelector('[data-width-handle]')).toBeNull()
+  })
+
+  it('switches blank Hero into Studio headline chrome while a Studio mode is active', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { studioLayout: true })
+    expect(b.view.getByText(zh['studio.headline'])).toBeTruthy()
+    expect(b.view.queryByRole('button', { name: zh['hero.chooseWorkspace'] })).toBeNull()
   })
 })
