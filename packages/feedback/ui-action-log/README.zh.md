@@ -20,6 +20,7 @@ kind: "package-reference"
 - [目录文件](#catalog)
 - [模型体验](#model-experience)
 - [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 -----
 
@@ -84,3 +85,8 @@ kind: "package-reference"
 - **不重放** — 失败的追加以 debug 记录，不会重试。发出该请求的点击不会被保存。
 - **目录是封闭的** — 不在 `ui-action-catalog.json` 中的插件或动作会被丢弃。新增按钮必须在同一次改动里补上目录条目。
 - **没有保留期** — 文件只增长。运维在本插件之外删除或轮转它。
+
+<a id="dev-note"></a>
+### 开发备注
+
+[行测试](tests/line.spec.ts)覆盖目录拒绝、字段检查和 512 字节上限。[追加测试](tests/append.spec.ts)覆盖创建目录、只追加写入，以及失败的写入仍然解决。[记录器测试](tests/record.spec.ts)覆盖一次手势一次调用。

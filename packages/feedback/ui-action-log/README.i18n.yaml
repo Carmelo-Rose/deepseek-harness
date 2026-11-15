@@ -12,8 +12,8 @@
   en: 000823c6b911123f
   zh: 52068257f9d78fd4
 /deepseek-ai-dsh-ui-action-log/table-of-contents:
-  en: e2732eefecb90bc0
-  zh: 56741d4bf95b0394
+  en: 304e900451a6f163
+  zh: 68b4b96a58badfaf
 /deepseek-ai-dsh-ui-action-log/composition:
   en: 1773239262cad99a
   zh: d168bf8639523d3e
@@ -30,5 +30,8 @@
   en: ceb6dc138ccbfc0f
   zh: fd08d4bb27ad1969
 /deepseek-ai-dsh-ui-action-log/known-limitations-and-deferred-work:
-  en: e2ad3c110b39412f
-  zh: 626969f0aaa883bc
+  en: 2017c24172e25e44
+  zh: 5099fe6911defbcf
+/deepseek-ai-dsh-ui-action-log/known-limitations-and-deferred-work/dev-note:
+  en: 6399c1fb12c3f9d3
+  zh: d2022e21c3289f63

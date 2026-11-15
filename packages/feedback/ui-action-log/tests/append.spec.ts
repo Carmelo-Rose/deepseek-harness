@@ -39,8 +39,10 @@ describe('appendUiActionLine', () => {
     expect(text).toBe(`${first}\n{"v":1,"at":1731600001000,"plugin":"image2","action":"edit"}\n`)
     const file = await stat(path)
     const directory = await stat(join(home, 'storages'))
-    expect(file.mode & 0o777).toBe(0o600)
-    expect(directory.mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') {
+      expect(file.mode & 0o777).toBe(0o600)
+      expect(directory.mode & 0o777).toBe(0o700)
+    }
   })
 })
 

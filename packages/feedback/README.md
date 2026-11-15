@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The feedback group collects human opinions about the harness's work and a separate local log of catalogued interface clicks. Users can submit a free-text remark about a whole session, and rate or annotate individual assistant messages. Neither kind of feedback reaches the model — these are signals about the output, never input to it. Users record a session remark with the `/feedback` command; product surfaces read and change per-message ratings through the `messageFeedback` service. Session remarks and per-message ratings do not interact. Interface clicks go only to `storages/ui_actions.jsonl`. This page maps the group; the package READMEs and the [feedback subsystem page](../../docs/subsystems/feedback.md) own the per-package contracts.
+The feedback group collects human opinions about the harness's work and a local log of catalogued interface clicks. Users submit a free-text remark about a whole session, and rate or annotate individual assistant messages. Neither kind reaches the model: these signals describe output, never input. Users record a session remark with the `/feedback` command; product surfaces read and change per-message ratings through the `messageFeedback` service. Session remarks and ratings do not interact. Interface clicks go only to `storages/ui_actions.jsonl`. This page maps the group; package READMEs and the [feedback subsystem page](../../docs/subsystems/feedback.md) own the contracts.
 
 ## Table of Contents
 

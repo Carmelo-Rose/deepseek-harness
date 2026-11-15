@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/append.ts', () => ({
+  // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- The non-Error rejection is the branch under test.
   appendUiActionLine: () => Promise.reject('disk'),
 }))
 

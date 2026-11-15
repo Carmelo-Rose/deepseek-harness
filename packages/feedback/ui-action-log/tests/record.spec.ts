@@ -9,7 +9,7 @@ describe('createUiActionRecorder', () => {
     const recordUiAction = createUiActionRecorder(async (request) => { sent.push(request) })
     recordUiAction('image2', 'retry', 'job_abc')
     recordUiAction('image2', 'edit')
-    await new Promise(resolve => { setTimeout(resolve, 0) })
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(sent.map(request => ({ plugin: request.plugin, action: request.action, target: request.target })))
       .toEqual([
         { plugin: 'image2', action: 'retry', target: 'job_abc' },
@@ -23,7 +23,7 @@ describe('createUiActionRecorder', () => {
     expect(() => { throwing('image2', 'storyboard') }).not.toThrow()
     const rejecting = createUiActionRecorder(() => Promise.reject(new Error('disk full')))
     expect(() => { rejecting('image2', 'retry', 'job_abc') }).not.toThrow()
-    await new Promise(resolve => { setTimeout(resolve, 0) })
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
   })
 })
 
@@ -43,7 +43,7 @@ describe('uiActionRecorderFrom', () => {
       get: () => ({ uiActionLog: { record: async (request: UiActionRecordRequest) => { sent.push(request) } } }),
     })
     mounted('image2', 'retry', 'job_abc')
-    await new Promise(resolve => { setTimeout(resolve, 0) })
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(sent.map(request => request.action)).toEqual(['retry'])
     expect(() => { uiActionRecorderFrom({})('image2', 'edit') }).not.toThrow()
     expect(() => { uiActionRecorderFrom({ get: () => { throw new Error('no remote') } })('image2', 'open') }).not.toThrow()

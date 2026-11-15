@@ -20,6 +20,7 @@ Buttons call `createUiActionRecorder` and then `recordUiAction(plugin, action, t
 - [Catalog](#catalog)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
 
 -----
 
@@ -84,3 +85,8 @@ None; the plugin never modifies a model request.
 - **No replay** — a failed append is logged at debug and is not retried. The click that sent it is not stored.
 - **Catalog is closed** — a plugin or action that is not in `ui-action-catalog.json` is dropped. Adding a button requires a catalog entry in the same change.
 - **No retention** — the file only grows. Operators remove or rotate it outside this plugin.
+
+<a id="dev-note"></a>
+### Dev Note
+
+The [line tests](tests/line.spec.ts) cover catalog rejection, field checks, and the 512-byte limit. The [append tests](tests/append.spec.ts) cover directory creation, append-only writes, and a failed write that still resolves. The [recorder tests](tests/record.spec.ts) cover one call per gesture.

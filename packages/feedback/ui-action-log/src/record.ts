@@ -3,13 +3,9 @@
  * @module @deepseek-ai/dsh-ui-action-log/record
  */
 
-/** Fields a button sends. The backend assigns `v` and drops anything the catalog rejects. */
-export interface UiActionRecordRequest {
-  readonly plugin: string
-  readonly action: string
-  readonly target?: string
-  readonly at?: number
-}
+import type { UiActionRecordRequest } from './types.ts'
+
+export type { UiActionRecordRequest }
 
 /** Host method the browser calls. */
 export type UiActionSender = (request: UiActionRecordRequest) => Promise<void>
@@ -108,6 +104,10 @@ function readRecord(remote: object | undefined): ((request: UiActionRecordReques
   const namespace = remote.uiActionLog
   if (typeof namespace !== 'object' || namespace === null || !('record' in namespace)) return undefined
   const record = namespace.record
-  if (typeof record !== 'function') return undefined
-  return (request) => Reflect.apply(record, namespace, [request])
+  if (!isRecordMethod(record)) return undefined
+  return request => record.call(namespace, request)
+}
+
+function isRecordMethod(value: unknown): value is (this: object, request: UiActionRecordRequest) => unknown {
+  return typeof value === 'function'
 }

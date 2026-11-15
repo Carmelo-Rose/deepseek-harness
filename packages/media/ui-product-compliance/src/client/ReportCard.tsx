@@ -93,7 +93,9 @@ function isClean({ item, inspection }: CardProduct): boolean {
  * @param props - publication, resource reader, localized text, and Session-bound actions.
  * @returns the compact result card; opening it never starts another inspection.
  */
-export function ReportCard({ node, sessionId, openReport, refreshReport, useReportUpdates, useResource, recordUiAction = () => undefined, t }:
+export function ReportCard({
+  node, sessionId, openReport, refreshReport, useReportUpdates, useResource, recordUiAction = () => undefined, t,
+}:
   Pick<PropsRuntime<'conversation.chat.node', 'product-compliance'>, 'node' | 'useResource'> & PropsLocale<'productCompliance'> & ReportCardActions) {
   const publication = node.data
   useReportUpdates(publication)

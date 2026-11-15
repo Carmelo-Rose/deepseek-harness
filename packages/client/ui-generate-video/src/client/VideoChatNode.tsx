@@ -12,7 +12,9 @@ export type VideoChatNodeProps = PropsRuntime<'conversation.chat.node', 'generat
   & InjectFace<{ activate: () => void; cancel: (jobId: VideoJobId) => Promise<void>; recordUiAction?: UiActionRecorder }>
 
 /** Keep waiting, playback, and recovery visible when tool details are folded. */
-export function VideoChatNode({ node, inspectCall, sessionId, inputActions, actions, activate, cancel, recordUiAction, t }: VideoChatNodeProps) {
+export function VideoChatNode({
+  node, inspectCall, sessionId, inputActions, actions, activate, cancel, recordUiAction, t,
+}: VideoChatNodeProps) {
   const jobId = node.data.directJobId
   return <GenerateVideoRow block={node.data.block} toolName="generate_video" sessionId={sessionId}
     inputActions={inputActions} actions={actions} activate={activate} t={t}
