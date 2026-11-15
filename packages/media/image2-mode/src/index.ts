@@ -1044,7 +1044,7 @@ export class Image2ModeService extends TypertRemoteService {
       snapshot,
     })
     input.session.append('image2/job-start', payload)
-    this.titleSessionIfUntitled(input.session)
+    this.titleSessionIfUntitled(input.session, input.prompt, input.inspiration?.name)
     input.session.append('image2/job-end', payload)
     this.noteFailure(input.sessionId, jobId, category)
     await this.recordJobRow(input, jobId, createdAt, snapshot, false)
