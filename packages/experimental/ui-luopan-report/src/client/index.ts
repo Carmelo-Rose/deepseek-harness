@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { reportApi, parseReportAddress } from './api.ts'
+import { reportApi, parseReportAddress, parseReportView, type ReportPanelView } from './api.ts'
 import { reportDefinition } from './report-definition.ts'
 import { ReportCard } from './ReportCard.tsx'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
@@ -37,15 +37,23 @@ export function apply(ctx: Context): void {
     canOpen: address => parseReportAddress(address) !== undefined,
     title: () => t('title'),
   }), 'luopan-report: sidebar type')
-  const open = (sessionId: SessionId, reportId: string): void => {
-    ctx.sidebarRight.openResourceIn(sessionId, `dsh-resource://luopan-report/${sessionId}/${reportId}`)
+  const open = (sessionId: SessionId, reportId: string, view?: ReportPanelView): void => {
+    ctx.sidebarRight.openResourceIn(
+      sessionId,
+      `dsh-resource://luopan-report/${sessionId}/${reportId}`,
+      view === undefined ? {} : { params: { view } },
+    )
   }
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'luopan-report', locale,
     inject: (sessionId: SessionId) => ({
-      openReport: (reportId: string) => {
-        recordUiAction('luopan-report', 'open', uiActionTarget(reportId))
-        open(sessionId, reportId)
+      openReport: (reportId: string, view?: ReportPanelView) => {
+        recordUiAction(
+          'luopan-report',
+          view === 'recommendations' ? 'open-recommendations' : 'open',
+          uiActionTarget(reportId),
+        )
+        open(sessionId, reportId, view ?? 'events')
       },
     }),
   }, ReportCard))
@@ -70,6 +78,7 @@ export function apply(ctx: Context): void {
   const params = new URLSearchParams(window.location.search)
   const session = params.get('session')
   const report = params.get('report')
+  const initialView = parseReportView(params.get('view'))
   const target = session === null || report === null ? undefined : parseReportAddress(`dsh-resource://luopan-report/${session}/${report}`)
   const navigate = async (signal: AbortSignal): Promise<void> => {
     if (target === undefined) return
@@ -88,7 +97,7 @@ export function apply(ctx: Context): void {
       reportId: target?.sessionId === sessionId ? target.reportId : null,
       openReport: async (reportId: string, signal: AbortSignal) => {
         await reportApi.meta({ sessionId, reportId }, signal)
-        if (!signal.aborted) open(sessionId, reportId)
+        if (!signal.aborted) open(sessionId, reportId, initialView)
       },
     }),
   }, ReportAutoOpen))

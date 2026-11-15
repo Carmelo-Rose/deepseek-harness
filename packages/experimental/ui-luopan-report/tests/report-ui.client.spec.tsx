@@ -147,19 +147,21 @@ describe('Luopan report Chat card', () => {
     expect(screen.queryByText('含此前积压')).toBeNull()
     expect(screen.queryByText(/基线/)).toBeNull()
     expect(screen.getByRole('table', { name: '一级类目异动分布' }).textContent).toContain('配饰2')
+    fireEvent.click(screen.getByRole('button', { name: '查看推荐选品' }))
+    expect(openReport).toHaveBeenCalledWith('1', 'recommendations')
     fireEvent.click(screen.getByRole('button', { name: '查看完整报告' }))
     expect(openReport).toHaveBeenCalledWith('1')
 
     cleanup()
     render(<ReportCard {...props} node={{ ...node, data: {
       ...report, executedAt: '2026-09-21T17:00:00.150099Z', failedCount: 0,
-      eventCount: 2145, l1Counts: { 服饰内衣: 311, 智能家居: 1118, 玩具乐器: 225, 个护家清: 491 },
+      eventCount: 2145, l1Counts: { 服饰内衣: 311, 智能家居: 1118, 玩具乐器: 225, 个护家清: 225 },
     } }} />)
     expect(screen.getByText('批次冻结 · 2026-09-22 01:00 · 北京时间')).toBeTruthy()
     expect(screen.getByText('2,145 条异动 · 覆盖 4 个二级类目')).toBeTruthy()
     expect(screen.queryByText(/采集异常/)).toBeNull()
     expect(screen.getAllByRole('row').slice(1).map(row => row.textContent)).toEqual([
-      '智能家居1,118', '个护家清491', '服饰内衣311', '玩具乐器225',
+      '智能家居1,118', '服饰内衣311', '个护家清225', '玩具乐器225',
     ])
 
     cleanup()

@@ -1,13 +1,14 @@
 /** Summary-only Chat presentation; opening it never starts a model turn. */
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ReportPanelView } from './api.ts'
 import './report-definition.ts'
 import { beijingTimestamp } from './report-time.ts'
 import css from './report.module.css'
 
 /** Card navigation supplied by the plugin's Session-scoped registration. */
 export interface ReportCardActions {
-  /** Open this published card in the right sidebar. */
-  openReport: (reportId: string) => void
+  /** Open this published card in the right sidebar, optionally targeting a specific view. */
+  openReport: (reportId: string, view?: ReportPanelView) => void
 }
 
 /**
@@ -33,7 +34,10 @@ export function ReportCard({ node, openReport, t }: PropsRuntime<'conversation.c
       </table>}
       <div className={css.cardActions}>
         {report.failedCount > 0 && <span className={css.cardWarning}>{t('card.failed', { failed: number.format(report.failedCount) })}</span>}
-        <button type="button" onClick={() => { openReport(report.reportId) }}>{t('open')}</button>
+        <div className={css.cardButtons}>
+          <button type="button" className={css.primary} onClick={() => { openReport(report.reportId, 'recommendations') }}>{t('openRecommendations')}</button>
+          <button type="button" onClick={() => { openReport(report.reportId) }}>{t('open')}</button>
+        </div>
       </div>
     </div>
   </section>

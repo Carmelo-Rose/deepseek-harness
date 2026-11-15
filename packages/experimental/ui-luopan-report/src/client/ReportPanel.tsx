@@ -1,13 +1,52 @@
-/** Report reading with category chips, scroll-loaded rows, and one report-level follow-up. */
+/**
+ * Right-sidebar Luopan report reader with personalized product recommendations,
+ * two-stage screening/outcome feedback, paged movements/boards, and follow-up drafts.
+ * @module @deepseek-ai/dsh-experimental-ui-luopan-report/client/ReportPanel
+ */
+
 import { useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ImageLightbox, MenuSurface, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
-import type { ReportMetaReply, ReportAccessRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { parseReportAddress, webUrl, type ReportApi, type ReportRow } from './api.ts'
+import { logUiAction, uiActionTarget, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
+import type {
+  LuopanCandidateInput,
+  LuopanDismissReason,
+  LuopanTestOutcome,
+  ReportAccessRequest,
+  ReportMetaReply,
+} from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
+import type {
+  SidebarRightNavigationParams,
+  SidebarRightTabNavigation,
+} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import {
+  parseReportAddress,
+  parseReportView,
+  webUrl,
+  type CandidateItem,
+  type PreferenceSummary,
+  type RecommendedItem,
+  type ReportApi,
+  type ReportPanelView,
+  type ReportRow,
+} from './api.ts'
 import type { ReportKey } from './locales.ts'
+import {
+  CandidatesView,
+  RecommendationsView,
+  type ProductQuestionTarget,
+} from './ReportFeedbackViews.tsx'
+import {
+  boardLabel,
+  candidateInputFromRecommendation,
+  candidateInputFromRow,
+  compactBand,
+  compactPrice,
+  cx,
+  liveBoardPresentation,
+  outcomeCopy,
+} from './report-format.ts'
 import css from './report.module.css'
 import { beijingTimestamp } from './report-time.ts'
 
@@ -22,7 +61,15 @@ const LAYOUT_STORAGE_KEY = 'dsh.luopanReport.layout'
 /** Category chips kept in the toolbar; the rest open from 全部品类. */
 const VISIBLE_CATEGORY_LIMIT = 3
 
-type View = 'events' | 'board'
+const EMPTY_PREFERENCES: PreferenceSummary = {
+  mutedShops: [],
+  downweightedCategories: [],
+  boostedCategories: [],
+  spikePenalty: 0,
+  dismissedCount: 0,
+}
+
+type PagedView = 'events' | 'board'
 type Sort = 'delta' | 'rank'
 type Layout = 'list' | 'grid'
 
@@ -59,31 +106,6 @@ function storeLayout(layout: Layout): void {
   } catch (_error) { /* Storage is blocked or full; the choice then lasts only for this panel. */ }
 }
 
-/** `1234` → `1.23k` for amounts of a thousand and more; smaller amounts stay unchanged. */
-function thousands(value: string): string {
-  const amount = Number(value)
-  return amount < 1000 ? value : `${String(Number((amount / 1000).toFixed(2)))}k`
-}
-
-/**
- * Compact a collector band such as `5000~7500` into `5k–7.5k`.
- * @param band - collector band text; non-numeric parts are kept.
- * @returns the band with thousands abbreviated and an en dash between its ends.
- */
-function compactBand(band: string): string {
-  return band.replace(/\d+(?:\.\d+)?/g, thousands).replace(/\s*[~-]\s*/g, '–')
-}
-
-/**
- * Compact a collector price such as `¥21-¥44.8` into `¥21–44.8`.
- * @param price - collector price or price range text.
- * @returns the price with one leading currency sign and an en dash between its ends.
- */
-function compactPrice(price: string): string {
-  const [first = '', ...rest] = price.split(/\s*[~-]\s*/)
-  return [first, ...rest.map(part => part.replace(/^[¥￥]/, ''))].join('–')
-}
-
 /** A round id (UTC ISO, microsecond precision) rendered as Beijing `MM-DD HH:mm`. */
 function roundLabel(runId: string): string {
   const time = Date.parse(runId.replace(/(\.\d{3})\d+/, '$1'))
@@ -91,15 +113,15 @@ function roundLabel(runId: string): string {
   return new Date(time + 8 * 3_600_000).toISOString().slice(5, 16).replace('T', ' ')
 }
 
-/** A board key without the lane's scope prefix, e.g. `video_acc_帽子` → `帽子`. */
-function boardLabel(scopeKey: string, prefixes: readonly string[]): string {
-  const prefix = prefixes.find(value => value !== '' && scopeKey.startsWith(value))
-  const rest = prefix === undefined ? scopeKey : scopeKey.slice(prefix.length).replace(/^_/, '')
-  return rest === '' ? scopeKey : rest
-}
-
 function isEventType(value: string): value is typeof EVENT_TYPES[number] {
   return (EVENT_TYPES as readonly string[]).includes(value)
+}
+
+function navigatedView(params: SidebarRightNavigationParams): ReportPanelView | undefined {
+  if (params !== undefined && typeof params === 'object' && 'view' in params) {
+    return parseReportView(params.view)
+  }
+  return undefined
 }
 
 /**
@@ -126,19 +148,36 @@ function visibleCategories(scopes: readonly string[], counts: Record<string, num
  * @returns report contents, or an invalid-address message.
  */
 export function ReportPanel(props: PanelProps) {
-  const address = props.useTabInfo().tab.navigation.address
-  const coordinates = parseReportAddress(address)
-  return coordinates === undefined ? <p role="alert">{props.t('unavailable')}</p>
-    : <ReportBody key={address} coordinates={coordinates} api={props.api} prefill={props.prefill} t={props.t} />
+  const { navigation } = props.useTabInfo().tab
+  const coordinates = parseReportAddress(navigation.address)
+  return coordinates === undefined
+    ? <p role="alert">{props.t('unavailable')}</p>
+    : <ReportBody
+      key={navigation.address}
+      coordinates={coordinates}
+      navigation={navigation}
+      api={props.api}
+      prefill={props.prefill}
+      {...props.recordUiAction === undefined ? {} : { recordUiAction: props.recordUiAction }}
+      t={props.t}
+    />
 }
 
-function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelActions & Copy) {
-  const { coordinates, api, t } = props
+function mergeCandidateEntry(list: readonly CandidateItem[], updated: CandidateItem): CandidateItem[] {
+  const filtered = list.filter(item => item.productId !== updated.productId)
+  return [updated, ...filtered].sort((left, right) => right.addedAt - left.addedAt)
+}
+
+function ReportBody(
+  props: { coordinates: ReportAccessRequest; navigation: SidebarRightTabNavigation } & ReportPanelActions & Copy,
+) {
+  const { coordinates, navigation, api, t } = props
   const { sessionId, reportId } = coordinates
   const [meta, setMeta] = useState<ReportMetaReply>()
   const [error, setError] = useState(false)
   const [retry, setRetry] = useState(0)
-  const [view, setView] = useState<View>('events')
+  const [view, setView] = useState<ReportPanelView>(() => navigatedView(navigation.params) ?? 'events')
+  const [seenRevision, setSeenRevision] = useState(navigation.revision)
   const [runId, setRunId] = useState('')
   const [scopeKey, setScopeKey] = useState('')
   const [eventType, setEventType] = useState('')
@@ -152,8 +191,24 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const [toast, setToast] = useState<{ seq: number; text: string; tone?: 'success' } | null>(null)
   // The row image the reader enlarged, or `null` while no preview is open.
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
+  const [candidates, setCandidates] = useState<CandidateItem[]>([])
+  const [preferences, setPreferences] = useState<PreferenceSummary>(EMPTY_PREFERENCES)
+  const [feedbackReminderDays, setFeedbackReminderDays] = useState(3)
+  const [busyProductId, setBusyProductId] = useState<string | null>(null)
   const toastSeq = useRef(0)
   const catalogRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (seenRevision === navigation.revision) return
+    setSeenRevision(navigation.revision)
+    const nextView = navigatedView(navigation.params)
+    if (nextView !== undefined) {
+      setView(nextView)
+      setRunId('')
+      setCatalogOpen(false)
+    }
+  }, [navigation.revision, navigation.params, seenRevision])
+
   useEffect(() => {
     if (!catalogOpen) return
     const close = (event: PointerEvent): void => {
@@ -171,6 +226,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
       document.removeEventListener('keydown', onKey)
     }
   }, [catalogOpen])
+
   useEffect(() => {
     const controller = new AbortController()
     setError(false)
@@ -181,10 +237,43 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
     })
     return () => { controller.abort() }
   }, [api, sessionId, reportId, retry])
+
+  const candidateApi = meta?.candidatesEnabled === true
+    && api.candidatesList !== undefined
+    && api.candidatesPut !== undefined
+    && api.candidatesOutcome !== undefined
+    && api.candidatesRemove !== undefined
+    && api.candidatesPreferences !== undefined
+    ? {
+      list: api.candidatesList,
+      put: api.candidatesPut,
+      outcome: api.candidatesOutcome,
+      remove: api.candidatesRemove,
+      preferences: api.candidatesPreferences,
+    }
+    : undefined
+  const canMutateCandidates = candidateApi !== undefined
+
+  useEffect(() => {
+    if (candidateApi === undefined) return
+    const controller = new AbortController()
+    void candidateApi.list({ sessionId, reportId }, controller.signal).then((reply) => {
+      if (!controller.signal.aborted) {
+        setCandidates(reply.candidates)
+        setPreferences(reply.preferences)
+        setFeedbackReminderDays(reply.feedbackReminderDays)
+      }
+    }).catch((_error: unknown) => {
+      /* Candidate list failure leaves existing items untouched without blocking report reading. */
+    })
+    return () => { controller.abort() }
+  }, [canMutateCandidates, api.candidatesList, sessionId, reportId])
+
   useEffect(() => {
     const timer = setTimeout(() => { setSearch(searchInput.trim()) }, 300)
     return () => { clearTimeout(timer) }
   }, [searchInput])
+
   if (meta === undefined) return <div className={css.message} role="status">{t(error ? 'failed' : 'loading')}
     {error && <button onClick={() => { setRetry(value => value + 1) }}>{t('retry')}</button>}</div>
 
@@ -194,9 +283,14 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const showToast = (text: string, tone?: 'success'): void => {
     setToast({ seq: ++toastSeq.current, text, ...tone === undefined ? {} : { tone } })
   }
-  const insert = (question: string): void => {
+
+  const insertPrompt = (question: string, formatKey: 'format.list' | 'format.product'): void => {
     const text = t('prompt', {
-      reportId, date: meta.date, time: time.slice(11), question, format: t('format.list', { rules: t('format.rules') }),
+      reportId,
+      date: meta.date,
+      time: time.slice(11),
+      question,
+      format: t(formatKey, { rules: t('format.rules') }),
     })
     try {
       if (props.prefill(sessionId, text) === 'occupied') showToast(t('draftOccupied'))
@@ -204,26 +298,209 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
       showToast(t('prefillFailed'))
     }
   }
-  const askReport = (): void => { insert(t('reportQuestion')) }
+
+  const askReport = (): void => {
+    logUiAction(props.recordUiAction, 'luopan-report', 'ask-report', uiActionTarget(reportId))
+    insertPrompt(t('reportQuestion'), 'format.list')
+  }
+
+  const askProduct = (target: ProductQuestionTarget): void => {
+    logUiAction(props.recordUiAction, 'luopan-report', 'ask-product', uiActionTarget(target.productId))
+    insertPrompt(t('productQuestion', {
+      title: target.title,
+      productId: target.productId,
+      scopeKey: board(target.scopeKey),
+      rank: target.rank === undefined ? '—' : `#${String(target.rank)}`,
+      price: target.price,
+    }), 'format.product')
+  }
+
+  const askOptimize = (item: CandidateItem): void => {
+    logUiAction(props.recordUiAction, 'luopan-report', 'ask-optimize', uiActionTarget(item.productId))
+    const liveStatusCopy = liveBoardPresentation(item, t).copy
+    const outcomeTag = outcomeCopy(item.outcome, t)
+    insertPrompt(t('optimizeQuestion', {
+      title: item.title || item.productId,
+      productId: item.productId,
+      price: item.price === '' ? '—' : compactPrice(item.price),
+      liveSummary: liveStatusCopy,
+      outcomeLabel: outcomeTag,
+    }), 'format.product')
+  }
+
+  const putCandidateRecord = async (input: LuopanCandidateInput): Promise<
+    { ok: true; mutedShops: readonly string[] } | { ok: false }
+  > => {
+    /* v8 ignore next -- UI controls calling this are only rendered when candidateApi is defined */
+    if (candidateApi === undefined) return { ok: false }
+    setBusyProductId(input.productId)
+    try {
+      const reply = await candidateApi.put({ sessionId, reportId, candidate: input })
+      setCandidates(prev => mergeCandidateEntry(prev, reply.candidate))
+      setPreferences(reply.preferences)
+      return { ok: true, mutedShops: reply.preferences.mutedShops }
+    } catch (_error) {
+      showToast(t('toast.actionFailed'))
+      return { ok: false }
+    } finally {
+      setBusyProductId(null)
+    }
+  }
+
+  const handlePickRecommendation = async (item: RecommendedItem): Promise<boolean> => {
+    logUiAction(props.recordUiAction, 'luopan-report', 'pick', uiActionTarget(item.productId))
+    const res = await putCandidateRecord(candidateInputFromRecommendation(item, { status: 'picked' }))
+    if (res.ok) showToast(t('toast.picked'), 'success')
+    return res.ok
+  }
+
+  const handleDismissRecommendation = async (
+    item: RecommendedItem,
+    reason: LuopanDismissReason,
+  ): Promise<{ ok: true; mutedShops: readonly string[] } | { ok: false }> => {
+    logUiAction(props.recordUiAction, 'luopan-report', `skip:${reason}`, uiActionTarget(item.productId))
+    const res = await putCandidateRecord(
+      candidateInputFromRecommendation(item, { status: 'dismissed', dismissReason: reason }),
+    )
+    if (res.ok) {
+      const category = item.leafCategory || item.category
+      if (reason === 'shop_unfollowable' && item.shop !== '') {
+        showToast(t('toast.skippedShopMuted', { shop: item.shop }))
+      } else if (reason === 'category_mismatch' && category !== '') {
+        showToast(t('toast.skippedCategoryDown', { category }))
+      } else {
+        showToast(t('toast.skipped'))
+      }
+    }
+    return res
+  }
+
+  const handleSetOutcome = (productId: string, outcome: LuopanTestOutcome): void => {
+    /* v8 ignore next -- UI controls calling this are only rendered when candidateApi is defined */
+    if (candidateApi === undefined) return
+    logUiAction(props.recordUiAction, 'luopan-report', `outcome:${outcome}`, uiActionTarget(productId))
+    setBusyProductId(productId)
+    void candidateApi.outcome({ sessionId, reportId, productId, outcome }).then((reply) => {
+      setCandidates(prev => mergeCandidateEntry(prev, reply.candidate))
+      setPreferences(reply.preferences)
+      showToast(t('toast.outcomeSaved'), 'success')
+    }).catch(() => {
+      showToast(t('toast.actionFailed'))
+    }).finally(() => {
+      setBusyProductId(null)
+    })
+  }
+
+  const handleRemoveCandidate = (productId: string): void => {
+    /* v8 ignore next -- UI controls calling this are only rendered when candidateApi is defined */
+    if (candidateApi === undefined) return
+    logUiAction(props.recordUiAction, 'luopan-report', 'remove-candidate', uiActionTarget(productId))
+    setBusyProductId(productId)
+    void candidateApi.remove({ sessionId, reportId, productId }).then((reply) => {
+      setCandidates(prev => prev.filter(item => item.productId !== productId))
+      setPreferences(reply.preferences)
+      showToast(t('toast.removed'))
+    }).catch(() => {
+      showToast(t('toast.actionFailed'))
+    }).finally(() => {
+      setBusyProductId(null)
+    })
+  }
+
+  const handleRestoreDismissed = (item: CandidateItem): void => {
+    logUiAction(props.recordUiAction, 'luopan-report', 'restore-pick', uiActionTarget(item.productId))
+    void putCandidateRecord({
+      productId: item.productId,
+      scopeKey: item.scopeKey,
+      title: item.title,
+      shop: item.shop,
+      category: item.category,
+      url: item.url,
+      image: item.image,
+      ...item.rank === undefined ? {} : { rank: item.rank },
+      ...item.runId === undefined ? {} : { runId: item.runId },
+      payAmount: item.payAmount,
+      price: item.price,
+      ...item.signal === undefined ? {} : { signal: item.signal },
+      ...item.cautions === undefined ? {} : { cautions: item.cautions },
+      status: 'picked',
+    }).then((res) => {
+      if (res.ok) showToast(t('toast.picked'), 'success')
+    })
+  }
+
+  const handleToggleRowCandidate = (row: ReportRow): void => {
+    if (pickedIds.has(row.productId)) {
+      handleRemoveCandidate(row.productId)
+      return
+    }
+    logUiAction(props.recordUiAction, 'luopan-report', 'pick-row', uiActionTarget(row.productId))
+    const effectiveRunId = runId !== '' ? runId : meta.runIds.at(-1)
+    void putCandidateRecord(candidateInputFromRow(row, effectiveRunId)).then((res) => {
+      if (res.ok) showToast(t('toast.picked'), 'success')
+    })
+  }
+
+  const updatePreferences = async (patch: {
+    unmuteShop?: string
+    restoreCategory?: string
+    reset?: boolean
+  }): Promise<boolean> => {
+    /* v8 ignore next -- UI controls calling this are only rendered when candidateApi is defined */
+    if (candidateApi === undefined) return false
+    try {
+      const reply = await candidateApi.preferences({ sessionId, reportId, ...patch })
+      setPreferences(reply.preferences)
+      if (patch.reset === true) showToast(t('rec.prefsResetDone'), 'success')
+      return true
+    } catch (_error) {
+      showToast(t('toast.actionFailed'))
+      return false
+    }
+  }
+
   const chooseScope = (scope: string): void => {
     setScopeKey(scope)
     setCatalogOpen(false)
   }
-  const switchView = (next: View): void => {
-    setView(next); setRunId(''); setCatalogOpen(false)
+  const switchView = (next: ReportPanelView): void => {
+    setView(next)
+    setRunId('')
+    setCatalogOpen(false)
   }
   const switchLayout = (next: Layout): void => {
-    setLayout(next); storeLayout(next)
+    setLayout(next)
+    storeLayout(next)
   }
 
+  const pickedIds = new Set(candidates.filter(item => item.status === 'picked').map(item => item.productId))
+  const pickedCount = pickedIds.size
+  const pendingFollowUpCount = candidates.filter(
+    item => item.status === 'picked' && item.outcome === 'pending',
+  ).length
+  const dueFollowUpCount = candidates.filter(
+    item => item.status === 'picked' && item.outcome === 'pending' && item.followUpDue === true,
+  ).length
+
+  const isPagedView = view === 'events' || view === 'board'
   const latest = meta.runIds.at(-1)
   const roundOptions = view === 'events'
     ? meta.runIds.length > 1
       ? [['', t('allRounds')], ...meta.runIds.map(id => [id, roundLabel(id)])]
-      : meta.runIds.map(id => [id === latest ? '' : id, roundLabel(id)])
+      : meta.runIds.map(id => ['', roundLabel(id)])
     : [['', t('latestRound', { round: latest === undefined ? '—' : roundLabel(latest) })],
       ...meta.runIds.filter(id => id !== latest).map(id => [id, roundLabel(id)])]
   const shownCategories = visibleCategories(meta.scopes, meta.scopeCounts, scopeKey)
+  const availableViews: ReportPanelView[] = [
+    ...api.recommendations === undefined ? [] : ['recommendations' as const],
+    'events',
+    'board',
+    ...canMutateCandidates ? ['candidates' as const] : [],
+  ]
+  const handleZoom = (image: { src: string; alt: string }): void => {
+    logUiAction(props.recordUiAction, 'luopan-report', 'zoom')
+    setPreview(image)
+  }
 
   return <section className={css.panel}>
     <header className={css.header}>
@@ -231,7 +508,7 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
         <h2 title={meta.date} aria-label={`${meta.laneLabel} · ${shortDate(meta.date)}`}>{meta.laneLabel}<span className={css.date}> · {shortDate(meta.date)}</span></h2>
       </div>
       <div className={css.headerActions}>
-        {roundOptions.length > 1 && <label className={css.roundPill} title={t('round')}>
+        {isPagedView && roundOptions.length > 1 && <label className={css.roundPill} title={t('round')}>
           <span className={css.hidden}>{t('round')}</span>
           <select value={runId} onChange={(event) => { setRunId(event.target.value) }}>
             {roundOptions.map(([value = '', label]) => <option key={value} value={value}>{label}</option>)}
@@ -243,11 +520,18 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
 
     <div className={css.toolbar}>
       <div className={css.seg} role="group" aria-label={t('title')}>
-        {(['events', 'board'] as const).map(value => (
-          <button key={value} aria-pressed={view === value} onClick={() => { switchView(value) }}>{t(value)}</button>
-        ))}
+        {availableViews.map((value) => {
+          const text = value === 'candidates' && pickedCount > 0
+            ? t('candidatesCount', { count: pickedCount })
+            : t(value)
+          return (
+            <button key={value} aria-pressed={view === value} onClick={() => { switchView(value) }}>
+              {text}
+            </button>
+          )
+        })}
       </div>
-      {meta.scopes.length > 1 && <div className={css.boards} role="group" aria-label={t('categories')}>
+      {isPagedView && meta.scopes.length > 1 && <div className={css.boards} role="group" aria-label={t('categories')}>
         <button type="button" aria-pressed={scopeKey === ''} onClick={() => { chooseScope('') }}>{t('allBoards')}</button>
         {shownCategories.map(scope => <button type="button" key={scope} aria-pressed={scopeKey === scope} title={board(scope)}
           onClick={() => { chooseScope(scope) }}>
@@ -263,18 +547,18 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
           </MenuSurface>}
         </div>
       </div>}
-      {view === 'events' && (eventType === ''
-        ? <label className={css.ghostChip}>
+      {view === 'events' && (isEventType(eventType)
+        ? <button className={css.activeChip} aria-label={t('removeFilter', { name: t(`event.${eventType}`) })}
+          onClick={() => { setEventType('') }}>{t(`event.${eventType}`)}<span aria-hidden="true">×</span></button>
+        : <label className={css.ghostChip}>
           <FilterIcon />
           <span className={css.hidden}>{t('eventType')}</span>
           <select value="" onChange={(event) => { setEventType(event.target.value) }}>
             <option value="">{t('filter')}</option>
             {meta.eventTypes.filter(isEventType).map(type => <option key={type} value={type}>{t(`event.${type}`)}</option>)}
           </select>
-        </label>
-        : <button className={css.activeChip} aria-label={t('removeFilter', { name: isEventType(eventType) ? t(`event.${eventType}`) : eventType })}
-          onClick={() => { setEventType('') }}>{isEventType(eventType) ? t(`event.${eventType}`) : eventType}<span aria-hidden="true">×</span></button>)}
-      <div className={css.toolEnd}>
+        </label>)}
+      {isPagedView && <div className={css.toolEnd}>
         {searchOpen || searchInput !== ''
           ? <label className={css.search}>
             <SearchIcon />
@@ -291,18 +575,70 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
             <button key={value} aria-pressed={sort === value} onClick={() => { setSort(value) }}>{t(value)}</button>
           ))}
         </div>}
-        <div className={`${css.seg} ${css.iconSeg}`} role="group" aria-label={t('layout')}>
+        <div className={cx(css.seg, css.iconSeg)} role="group" aria-label={t('layout')}>
           <button aria-pressed={layout === 'list'} title={t('layout.list')} aria-label={t('layout.list')} onClick={() => { switchLayout('list') }}><ListIcon /></button>
           <button aria-pressed={layout === 'grid'} title={t('layout.grid')} aria-label={t('layout.grid')} onClick={() => { switchLayout('grid') }}><GridIcon /></button>
         </div>
-      </div>
+      </div>}
     </div>
 
-    <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters} layout={layout}
-      onZoom={(image) => {
-        logUiAction(props.recordUiAction, 'luopan-report', 'zoom')
-        setPreview(image)
-      }} t={t} />
+    {view === 'recommendations' && (
+      <RecommendationsView
+        coordinates={coordinates}
+        scopePrefixes={meta.scopePrefixes}
+        api={api}
+        canMutateCandidates={canMutateCandidates}
+        pickedIds={pickedIds}
+        pendingFollowUpCount={pendingFollowUpCount}
+        dueFollowUpCount={dueFollowUpCount}
+        feedbackReminderDays={feedbackReminderDays}
+        preferences={preferences}
+        busyProductId={busyProductId}
+        onPickRecommendation={handlePickRecommendation}
+        onDismissRecommendation={handleDismissRecommendation}
+        onUnmuteShop={shop => updatePreferences({ unmuteShop: shop })}
+        onRestoreCategory={category => updatePreferences({ restoreCategory: category })}
+        onResetPreferences={() => updatePreferences({ reset: true })}
+        onOpenCandidates={() => { switchView('candidates') }}
+        onAskProduct={askProduct}
+        onZoom={handleZoom}
+        t={t}
+      />
+    )}
+
+    {view === 'candidates' && (
+      <CandidatesView
+        scopePrefixes={meta.scopePrefixes}
+        candidates={candidates}
+        feedbackReminderDays={feedbackReminderDays}
+        busyProductId={busyProductId}
+        onSetOutcome={handleSetOutcome}
+        onRemoveCandidate={handleRemoveCandidate}
+        onRestoreDismissedToPick={handleRestoreDismissed}
+        onAskProduct={askProduct}
+        onAskOptimize={askOptimize}
+        onZoom={handleZoom}
+        t={t}
+      />
+    )}
+
+    {isPagedView && (
+      <ReportRows
+        key={JSON.stringify([view, filters])}
+        coordinates={coordinates}
+        api={api}
+        view={view}
+        filters={filters}
+        layout={layout}
+        canMutateCandidates={canMutateCandidates}
+        pickedIds={pickedIds}
+        busyProductId={busyProductId}
+        onToggleCandidate={handleToggleRowCandidate}
+        onAskProduct={askProduct}
+        onZoom={handleZoom}
+        t={t}
+      />
+    )}
 
     {preview !== null && <ImageLightbox src={preview.src} alt={preview.alt}
       labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
@@ -324,9 +660,14 @@ interface Filters {
 interface ReportRowsProps {
   coordinates: ReportAccessRequest
   api: ReportApi
-  view: View
+  view: PagedView
   filters: Filters
   layout: Layout
+  canMutateCandidates: boolean
+  pickedIds: ReadonlySet<string>
+  busyProductId: string | null
+  onToggleCandidate: (row: ReportRow) => void
+  onAskProduct: (target: ProductQuestionTarget) => void
   onZoom: (preview: { src: string; alt: string }) => void
 }
 
@@ -343,6 +684,7 @@ function ReportRows(props: ReportRowsProps & Copy) {
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => { controller.current?.abort() }, [])
   const load = (cursor: string): void => {
+    controller.current?.abort()
     const own = new AbortController()
     controller.current = own
     setLoading(true); setFailed(false)
@@ -394,7 +736,7 @@ function ReportRows(props: ReportRowsProps & Copy) {
           const style = { transform: `translateY(${item.start}px)` }
           return layout === 'grid'
             ? <div key={item.key} data-index={item.index} ref={virtual.measureElement} className={css.gridLine} style={style}>
-              {line.map((row, offset) => <Tile key={item.index * columns + offset} row={row} emphasis={emphasis} {...props} />)}
+              {line.map(row => <Tile key={row.productId} row={row} emphasis={emphasis} {...props} />)}
             </div>
             : line.map(row => <Row key={item.key} row={row} index={item.index} style={style} measure={virtual.measureElement}
               emphasis={emphasis} {...props} />)
@@ -409,7 +751,7 @@ function ReportRows(props: ReportRowsProps & Copy) {
           <span>{t('loaded', { loaded: rows.length, total })}</span>
           {failed && <span>{t('loadMoreFailed')}</span>}
         </>}
-      {failed && <button onClick={() => { if (next !== null) load(next) }}>{t('retry')}</button>}
+      {failed && next !== null && <button onClick={() => { load(next) }}>{t('retry')}</button>}
     </div>
   </>
 }
@@ -417,12 +759,12 @@ function ReportRows(props: ReportRowsProps & Copy) {
 /** Rank and movement texts of one row; which of them leads follows the sort. */
 function movementOf(row: ReportRow, t: Copy['t']) {
   const current = 'rank' in row ? row.rank : row.rankCurrent
-  const rank = current === undefined ? '—' : `#${current}`
+  const rank = current === undefined ? '—' : `#${String(current)}`
   const delta = row.rankDelta ?? 0
   const isNew = ('eventType' in row ? row.eventType === 'NEW_ENTRY' : row.change === 'new') || row.rankPrevious === undefined
   const move = isNew ? { text: t('newEntry'), tone: css.fresh }
-    : delta > 0 ? { text: `↑${delta}`, tone: css.up }
-      : delta < 0 ? { text: `↓${Math.abs(delta)}`, tone: css.down }
+    : delta > 0 ? { text: `↑${String(delta)}`, tone: css.up }
+      : delta < 0 ? { text: `↓${String(Math.abs(delta))}`, tone: css.down }
         : { text: t('unchanged'), tone: css.flat }
   const path = isNew || current === undefined ? rank : `#${String(row.rankPrevious)} → ${rank}`
   return { rank, move, path }
@@ -460,6 +802,42 @@ function ProductDetails(props: { row: ReportRow; t: Copy['t'] }) {
 
 type ItemProps = ReportRowsProps & Copy & { row: ReportRow; emphasis: Sort }
 
+function RowCandidateActions(props: {
+  row: ReportRow
+  title: string
+  price: string
+  canMutateCandidates: boolean
+  pickedIds: ReadonlySet<string>
+  busyProductId: string | null
+  onToggleCandidate: (row: ReportRow) => void
+  onAskProduct: (target: ProductQuestionTarget) => void
+  t: Copy['t']
+}) {
+  if (!props.canMutateCandidates) return null
+  const isPicked = props.pickedIds.has(props.row.productId)
+  const isBusy = props.busyProductId === props.row.productId
+  const rank = 'rank' in props.row ? props.row.rank : props.row.rankCurrent
+  return <div className={css.rowQuickActions}>
+    <button type="button" aria-pressed={isPicked} disabled={isBusy}
+      className={isPicked ? css.pickedMiniBtn : css.pickMiniBtn}
+      onClick={() => { props.onToggleCandidate(props.row) }}>
+      {props.t(isPicked ? 'rec.picked' : 'rec.pick')}
+    </button>
+    <button type="button" className={css.ghostMiniBtn}
+      onClick={() => {
+        props.onAskProduct({
+          productId: props.row.productId,
+          title: props.title,
+          scopeKey: props.row.scopeKey,
+          ...rank === undefined ? {} : { rank },
+          price: props.price,
+        })
+      }}>
+      {props.t('askProduct')}
+    </button>
+  </div>
+}
+
 function Row(props: ItemProps & { index: number; style: { transform: string }; measure: (element: Element | null) => void }) {
   const { row, t } = props
   const { title, url, image, price } = factsOf(row)
@@ -477,12 +855,25 @@ function Row(props: ItemProps & { index: number; style: { transform: string }; m
       <div className={css.metrics}>
         <strong className={css.price} title={t('metric.price')}>{price}</strong>
       </div>
-      <ProductDetails row={row} t={t} />
+      <div className={css.rowSubControls}>
+        <ProductDetails row={row} t={t} />
+        <RowCandidateActions
+          row={row}
+          title={title}
+          price={price}
+          canMutateCandidates={props.canMutateCandidates}
+          pickedIds={props.pickedIds}
+          busyProductId={props.busyProductId}
+          onToggleCandidate={props.onToggleCandidate}
+          onAskProduct={props.onAskProduct}
+          t={t}
+        />
+      </div>
     </div>
     <div className={css.side}>
       {props.emphasis === 'delta'
-        ? <><strong className={`${css.lead} ${move.tone}`}>{move.text}</strong><small className={css.follow}>{path}</small></>
-        : <><strong className={css.lead}>{rank}</strong><small className={`${css.follow} ${move.tone}`}>{move.text}</small></>}
+        ? <><strong className={cx(css.lead, move.tone)}>{move.text}</strong><small className={css.follow}>{path}</small></>
+        : <><strong className={css.lead}>{rank}</strong><small className={cx(css.follow, move.tone)}>{move.text}</small></>}
     </div>
   </article>
 }
@@ -510,6 +901,17 @@ function Tile(props: ItemProps) {
       <strong className={css.price} title={t('metric.price')}>{price}</strong>
     </div>
     <ProductDetails row={row} t={t} />
+    <RowCandidateActions
+      row={row}
+      title={title}
+      price={price}
+      canMutateCandidates={props.canMutateCandidates}
+      pickedIds={props.pickedIds}
+      busyProductId={props.busyProductId}
+      onToggleCandidate={props.onToggleCandidate}
+      onAskProduct={props.onAskProduct}
+      t={t}
+    />
   </article>
 }
 
