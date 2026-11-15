@@ -1,11 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import {
+  Button, IconCheckOutlineMedium, IconImageOutlineRegular, IconPlusOutlineRegular,
+  Input, Modal, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IMAGE2_SUBJECT_NAME_MAX } from './constants.ts'
 import type { Image2Key } from './locales.ts'
 import css from './SubjectPanel.module.css'
+
+const ACCEPTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+type HistoryThumbState =
+  | { readonly status: 'loaded'; readonly url: string }
+  | { readonly status: 'failed' }
 
 /** One picture offered by this Session's history, newest first. */
 export interface Image2HistoryPick {
@@ -53,43 +61,70 @@ export function SubjectPanel({
 }: SubjectPanelProps): ReactNode {
   const [name, setName] = useState('')
   const [pick, setPick] = useState<Image2SubjectPick | null>(null)
-  const [uploadUrl, setUploadUrl] = useState<string | null>(null)
+  const [uploaded, setUploaded] = useState<{ readonly file: File; readonly url: string } | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [historyUrls, setHistoryUrls] = useState<ReadonlyMap<string, string>>(new Map())
+  const [historyState, setHistoryState] = useState<ReadonlyMap<string, HistoryThumbState>>(new Map())
   const fileInput = useRef<HTMLInputElement>(null)
 
   // The panel's own upload preview is panel-scoped: the created subject gets a
   // fresh draft image with its own URL, so this one dies with the panel.
   useEffect(() => {
-    if (uploadUrl === null) return
-    return () => { URL.revokeObjectURL(uploadUrl) }
-  }, [uploadUrl])
+    if (uploaded === null) return
+    const { url } = uploaded
+    return () => { URL.revokeObjectURL(url) }
+  }, [uploaded])
 
   useEffect(() => {
-    if (!open) {
-      setName('')
-      setPick(null)
-      setUploadUrl(null)
-      setError(null)
-    }
+    if (open) return
+    setName('')
+    setPick(null)
+    setUploaded(null)
+    setDragging(false)
+    setError(null)
+    setHistoryState(new Map())
   }, [open])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || history.length === 0) return
     let live = true
-    void Promise.all(history.map(async item => [
-      String(item.ref.attachmentId),
-      await loadImage(item.ref, 'display'),
-    ] as const)).then((entries) => {
-      if (live) setHistoryUrls(new Map(entries))
-    }, () => {
-      // A thumbnail that will not load only costs the tile its picture; the
-      // row still names its prompt and stays pickable.
-    })
+    for (const item of history) {
+      const id = String(item.ref.attachmentId)
+      void loadImage(item.ref, 'display').then((url) => {
+        if (live) setHistoryState(prev => new Map(prev).set(id, { status: 'loaded', url }))
+      }, () => {
+        // A thumbnail that will not load only costs that single tile its
+        // picture; the row still names its prompt and stays pickable.
+        if (live) setHistoryState(prev => new Map(prev).set(id, { status: 'failed' }))
+      })
+    }
     return () => { live = false }
   }, [open, history, loadImage])
 
   const selectedKey = useMemo(() => pick === null ? null : pickKey(pick), [pick])
+
+  const adoptFile = (file: File | undefined): void => {
+    if (file === undefined || !ACCEPTED_IMAGE_TYPES.has(file.type)) return
+    setUploaded({ file, url: URL.createObjectURL(file) })
+    setPick({ kind: 'upload', file })
+    setError(null)
+  }
+
+  const onDragOver = (event: DragEvent<HTMLElement>): void => {
+    event.preventDefault()
+    setDragging(true)
+  }
+
+  const onDragLeave = (event: DragEvent<HTMLElement>): void => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setDragging(false)
+  }
+
+  const onDrop = (event: DragEvent<HTMLElement>): void => {
+    event.preventDefault()
+    setDragging(false)
+    adoptFile(event.dataTransfer.files[0])
+  }
 
   const confirm = (): void => {
     if (pick === null) {
@@ -100,28 +135,47 @@ export function SubjectPanel({
     onClose()
   }
 
-  const tile = (
+  const renderTile = (
     key: string,
-    url: string | undefined,
+    thumb: HistoryThumbState | undefined,
     label: string,
     next: Image2SubjectPick,
-  ): ReactNode => (
-    <button
-      key={key}
-      type="button"
-      className={css.tile}
-      data-selected={selectedKey === key || undefined}
-      aria-pressed={selectedKey === key}
-      aria-label={label}
-      title={label}
-      onClick={() => {
-        setPick(next)
-        setError(null)
-      }}
-    >
-      {url === undefined ? <span className={css.tilePlaceholder} /> : <img src={url} alt="" className={css.tileImage} />}
-    </button>
-  )
+  ): ReactNode => {
+    const selected = selectedKey === key
+    return (
+      <button
+        key={key}
+        type="button"
+        className={css.tile}
+        data-selected={selected || undefined}
+        aria-pressed={selected}
+        aria-label={label}
+        onClick={() => {
+          setPick(next)
+          setError(null)
+        }}
+      >
+        {thumb === undefined ? (
+          <span className={css.tileSkeleton} aria-hidden="true" />
+        ) : thumb.status === 'failed' ? (
+          <span className={css.tileFallback} aria-hidden="true">
+            <IconImageOutlineRegular size={18} />
+          </span>
+        ) : (
+          <img src={thumb.url} alt="" className={css.tileImage} />
+        )}
+        {selected && (
+          <span className={css.checkBadge} aria-hidden="true">
+            <IconCheckOutlineMedium size={11} />
+          </span>
+        )}
+      </button>
+    )
+  }
+
+  const hasExistingImages = references.length > 0 || history.length > 0
+  const uploadPick: Image2SubjectPick | null = uploaded === null ? null : { kind: 'upload', file: uploaded.file }
+  const uploadSelected = uploadPick !== null && selectedKey === pickKey(uploadPick)
 
   return (
     <Modal
@@ -129,85 +183,148 @@ export function SubjectPanel({
       onClose={onClose}
       title={t('subject.panel.title')}
       closeLabel={t('subject.panel.close')}
-      contentClassName={css.panel}
-    >
-      <label className={css.nameRow}>
-        <span className={css.nameLabel}>{t('subject.panel.name')}</span>
-        <input
-          className={css.nameInput}
-          type="text"
-          value={name}
-          maxLength={IMAGE2_SUBJECT_NAME_MAX}
-          placeholder={t('subject.panel.namePlaceholder')}
-          onChange={(event) => { setName(event.target.value) }}
-        />
-      </label>
-
-      <section className={css.section}>
-        <h3 className={css.sectionTitle}>{t('subject.panel.upload')}</h3>
-        <div className={css.grid}>
-          {uploadUrl !== null && pick?.kind === 'upload'
-            ? tile(pickKey(pick), uploadUrl, pick.file.name, pick)
-            : null}
-          <button
-            type="button"
-            className={css.uploadTile}
-            onClick={() => { fileInput.current?.click() }}
-          >
-            +
-          </button>
+      className={css.dialog}
+      contentClassName={css.content}
+      footer={(
+        <div className={css.footer}>
+          <Button size="sm" variant="outline" onClick={onClose}>{t('subject.panel.cancel')}</Button>
+          <Button size="sm" variant="primary" disabled={pick === null} onClick={confirm}>
+            {t('subject.panel.confirm')}
+          </Button>
         </div>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file === undefined) return
-            setUploadUrl(URL.createObjectURL(file))
-            setPick({ kind: 'upload', file })
-            setError(null)
-          }}
-        />
-      </section>
+      )}
+    >
+      <div className={css.body}>
+        <label className={css.field}>
+          <span className={css.label}>{t('subject.panel.name')}</span>
+          <Input
+            className={css.nameInput}
+            icon={<span className={css.atPrefix} aria-hidden="true">@</span>}
+            value={name}
+            maxLength={IMAGE2_SUBJECT_NAME_MAX}
+            aria-label={t('subject.panel.name')}
+            placeholder={t('subject.panel.namePlaceholder')}
+            onChange={(event) => { setName(event.target.value) }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              confirm()
+            }}
+          />
+        </label>
 
-      <section className={css.section}>
-        <h3 className={css.sectionTitle}>{t('subject.panel.references')}</h3>
-        {references.length === 0
-          ? <p className={css.empty}>{t('subject.panel.empty')}</p>
-          : (
+        <section className={css.section}>
+          <h3 className={css.sectionTitle}>{t('subject.panel.upload')}</h3>
+          {uploaded === null ? (
+            <button
+              type="button"
+              className={hasExistingImages ? `${css.dropzone} ${css.dropzoneCompact}` : css.dropzone}
+              data-dragging={dragging || undefined}
+              aria-label={t('subject.panel.upload')}
+              onClick={() => { fileInput.current?.click() }}
+              onDragOver={onDragOver}
+              onDragLeave={onDragLeave}
+              onDrop={onDrop}
+            >
+              {hasExistingImages ? (
+                <span className={css.dropzonePrimary}>
+                  <IconPlusOutlineRegular size={16} />
+                  <span>{t('subject.panel.uploadHint')}</span>
+                </span>
+              ) : (
+                <>
+                  <IconImageOutlineRegular size={22} />
+                  <span className={css.dropzonePrimary}>{t('subject.panel.uploadHint')}</span>
+                  <span className={css.dropzoneFormats}>{t('subject.panel.uploadFormats')}</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <div
+              className={css.uploadedRow}
+              onDragOver={onDragOver}
+              onDragLeave={onDragLeave}
+              onDrop={onDrop}
+            >
+              <button
+                type="button"
+                className={css.uploadedCard}
+                data-selected={uploadSelected || undefined}
+                data-dragging={dragging || undefined}
+                aria-pressed={uploadSelected}
+                aria-label={uploaded.file.name}
+                onClick={() => {
+                  setPick({ kind: 'upload', file: uploaded.file })
+                  setError(null)
+                }}
+              >
+                <img src={uploaded.url} alt="" className={css.uploadedThumb} />
+                <Tooltip label={uploaded.file.name} onlyWhenClipped portal>
+                  <span className={css.uploadedName}>{uploaded.file.name}</span>
+                </Tooltip>
+                {uploadSelected && (
+                  <span className={css.uploadedCheck} aria-hidden="true">
+                    <IconCheckOutlineMedium size={11} />
+                  </span>
+                )}
+              </button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => { fileInput.current?.click() }}
+              >
+                {t('subject.panel.replace')}
+              </Button>
+            </div>
+          )}
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              adoptFile(file)
+            }}
+          />
+        </section>
+
+        {references.length > 0 && (
+          <section className={css.section}>
+            <div className={css.sectionHeader}>
+              <h3 className={css.sectionTitle}>{t('subject.panel.references')}</h3>
+              <span className={css.count}>{references.length}</span>
+            </div>
             <div className={css.grid}>
-              {references.map(attachment => tile(
+              {references.map(attachment => renderTile(
                 `reference:${String(attachment.id)}`,
-                attachment.previewUrl,
+                { status: 'loaded', url: attachment.previewUrl },
                 attachment.file.name,
                 { kind: 'reference', attachment },
               ))}
             </div>
-          )}
-      </section>
+          </section>
+        )}
 
-      <section className={css.section}>
-        <h3 className={css.sectionTitle}>{t('subject.panel.history')}</h3>
-        {history.length === 0
-          ? <p className={css.empty}>{t('subject.panel.empty')}</p>
-          : (
+        {history.length > 0 && (
+          <section className={css.section}>
+            <div className={css.sectionHeader}>
+              <h3 className={css.sectionTitle}>{t('subject.panel.history')}</h3>
+              <span className={css.count}>{history.length}</span>
+            </div>
             <div className={css.grid}>
-              {history.map(item => tile(
+              {history.map(item => renderTile(
                 `history:${String(item.ref.attachmentId)}`,
-                historyUrls.get(String(item.ref.attachmentId)),
+                historyState.get(String(item.ref.attachmentId)),
                 item.prompt,
                 { kind: 'history', item },
               ))}
             </div>
-          )}
-      </section>
+          </section>
+        )}
 
-      {error !== null && <p className={css.error} role="alert">{error}</p>}
-      <div className={css.actions}>
-        <Button size="sm" variant="outline" onClick={confirm}>{t('subject.panel.confirm')}</Button>
+        {error !== null && <p className={css.error} role="alert">{error}</p>}
       </div>
     </Modal>
   )
