@@ -4,12 +4,16 @@
    owns the end fade and the arrow buttons; the track itself hides its
    scrollbar so the arrows are the only scroll cue. */
 .trackShell {
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 
 .track {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 8px;
   padding: 4px 2px 8px;
   /* Keep snap targets aligned with the inline padding so the first paint does
@@ -40,10 +44,10 @@
 }
 
 .trackArrow {
-  position: absolute;
-  top: 50%;
+  position: static;
   z-index: 1;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 28px;
@@ -58,15 +62,6 @@
   box-shadow: var(--dsw-elevation-panel);
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  transform: translateY(-50%);
-}
-
-.trackArrow[data-side='prev'] {
-  left: 0;
-}
-
-.trackArrow[data-side='next'] {
-  right: 0;
 }
 
 @media (hover: hover) {

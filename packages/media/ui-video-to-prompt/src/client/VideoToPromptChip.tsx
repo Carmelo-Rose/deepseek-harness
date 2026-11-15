@@ -1,18 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconLinkOutlineRegular, IconPaperclipOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
+  IconLinkOutlineRegular, IconPaperclipOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip, Tooltip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
+import { videoReverseAvailable, type VideoModelSnapshot } from './model-support.ts'
 import { extractShareUrl } from './share-link.ts'
 import css from './VideoToPromptChip.module.css'
+
+/** Composer inject plus the session model directory. */
+export interface VideoToPromptInjected extends Omit<ComposerToolChipInjected, 'hooks'> {
+  hooks: ComposerToolChipInjected['hooks'] & {
+    modelDirectory: ObservableSnapshot<VideoModelSnapshot>
+  }
+}
 
 /** Video-to-prompt chip props. */
 export type VideoToPromptChipProps =
   PropsRuntime<'conversation.input.left'>
-  & InjectFace<ComposerToolChipInjected>
+  & InjectFace<VideoToPromptInjected>
   & PropsLocale<'videoToPrompt'>
 
 /** Which intake the user picked for this request. */
@@ -33,9 +42,10 @@ const SOURCE_FILE = 'file'
  * user has changed it, and the video(s) this chip's own pick attached.
  */
 export function VideoToPromptChip({
-  inputActions, useInput, pickAttachments, useToolFocus, setFocus, registerActivation, t,
+  inputActions, useInput, pickAttachments, useToolFocus, useModelDirectory, setFocus, registerActivation, t,
 }: VideoToPromptChipProps) {
   const focusedId = useToolFocus(id => id)
+  const available = useModelDirectory(videoReverseAvailable)
   const active = focusedId === VIDEO_TO_PROMPT_TOOL_ID
   const [open, setOpen] = useState(false)
   // Non-null while the link field has replaced the two source rows.
@@ -80,13 +90,14 @@ export function VideoToPromptChip({
   }
 
   const activate = useCallback((): void => {
+    if (!available) return
     // A fresh entry owns only what it picks from here on: an earlier visit
     // that ended some other way (another tool took the row) handed its
     // attachments to the user.
     picked.current = []
     setFocus(VIDEO_TO_PROMPT_TOOL_ID)
     setOpen(true)
-  }, [pickAttachments, setFocus])
+  }, [available, pickAttachments, setFocus])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   // Another composer tool holds the row: it renders alone, so this entry
@@ -94,12 +105,32 @@ export function VideoToPromptChip({
   if (focusedId !== null && !active) return null
 
   if (!active) {
+    if (!available) {
+      const reason = t('chip.unavailable')
+      return (
+        <ModeChip>
+          <Tooltip label={reason} portal openOnClick side="top">
+            <ModeChip.Segment
+              kind="identity"
+              label={reason}
+              icon={<IconVideoPromptOutlineRegular size={14} />}
+              compact={t('chip.compact')}
+              unavailable
+              onClick={activate}
+            >
+              {t('chip.label')}
+            </ModeChip.Segment>
+          </Tooltip>
+        </ModeChip>
+      )
+    }
     return (
       <ModeChip>
         <ModeChip.Segment
           kind="identity"
           label={t('chip.open.aria')}
           icon={<IconVideoPromptOutlineRegular size={14} />}
+          compact={t('chip.compact')}
           onClick={activate}
         >
           {t('chip.label')}
@@ -132,7 +163,7 @@ export function VideoToPromptChip({
       <Menu
         open={open}
         portal
-        side="top"
+        side="bottom"
         compact
         items={rows}
         selectedId={source ?? undefined}

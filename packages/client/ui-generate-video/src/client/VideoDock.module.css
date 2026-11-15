@@ -13,13 +13,8 @@
 .parameterMenu { width: 340px; max-width: calc(100vw - 32px); }
 .templateMenu { width: 540px; max-width: calc(100vw - 32px); }
 .portrait { transform: rotate(90deg); }
-.videoChip { box-sizing: border-box; max-width: 100%; }
+.videoChip { box-sizing: border-box; max-width: 100%; overflow-x: auto; }
 .templateLabel { display: block; max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
-@container (max-width: 600px) {
-  .compactLabel { display: none; }
-  .videoChip { flex-wrap: wrap; gap: 4px 0; padding: 4px; border-radius: var(--dsw-radius-md); }
-  .templateLabel { max-width: 72px; }
-}
 .sectionHeading { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .sectionHeading > .hint { margin-left: auto; }
 .hint { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.6; font-weight: 400; }

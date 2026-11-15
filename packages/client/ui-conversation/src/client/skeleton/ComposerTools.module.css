@@ -24,12 +24,14 @@
 }
 
 .row[data-focused='true'] {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .row[data-focused='true'] > .entry {
   min-width: 0;
+  flex: 1 1 auto;
   max-width: 100%;
+  overflow-x: auto;
 }
 
 .trigger {

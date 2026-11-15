@@ -7,6 +7,7 @@ export const zh = {
   'chip.open.aria': '打开图片反推',
   'chip.close.aria': '退出图片反推',
   'chip.switch.aria': '切换到其他工具',
+  'chip.compact': '图反推',
 } satisfies Record<string, string>
 
 /** The image-to-prompt namespace key union. */
@@ -26,6 +27,7 @@ export const en = {
   'chip.open.aria': 'Open reverse prompt',
   'chip.close.aria': 'Exit reverse prompt',
   'chip.switch.aria': 'Switch to another tool',
+  'chip.compact': 'From image',
 } satisfies Record<ImageToPromptKey, string>
 
 /** English fallback for Japanese until a translation lands. */

@@ -63,6 +63,7 @@ export function ImageToPromptChip({
           kind="identity"
           label={t('chip.open.aria')}
           icon={<IconImagePromptOutlineRegular size={14} />}
+          compact={t('chip.compact')}
           onClick={activate}
         >
           {t('chip.label')}
