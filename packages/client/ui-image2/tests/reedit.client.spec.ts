@@ -4,6 +4,7 @@
  * History reuse calls the same function.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Mock } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -313,7 +314,7 @@ describe('composer edit-again verb', () => {
     scope?: () => object | undefined
     list?: ReturnType<typeof vi.fn>
     listTemplates?: ReturnType<typeof vi.fn>
-    resolveImage?: ReturnType<typeof vi.fn>
+    resolveImage?: Mock<(sessionId: SessionId, ref: ImageAttachmentRef) => Promise<string>>
     createDrafts?: ReturnType<typeof vi.fn>
     draft?: string
     attachmentIds?: string[]
@@ -331,7 +332,8 @@ describe('composer edit-again verb', () => {
     const removeAttachment = vi.fn((id: string) => { attachmentIds = attachmentIds.filter(item => item !== id) })
     const addAttachments = vi.fn(() => true)
     const createDrafts = over.createDrafts ?? vi.fn(() => [{ kind: 'image' as const, id: 'd1' }])
-    const resolveImage = over.resolveImage ?? vi.fn(async () => 'blob:ref')
+    const resolveImage = over.resolveImage
+      ?? vi.fn(async (_sessionId: SessionId, _ref: ImageAttachmentRef) => 'blob:ref')
     const generate = vi.fn()
     const list = over.list ?? vi.fn(async () => ({ ok: true, value: { value: { items: [] } } }))
     const listTemplates = over.listTemplates ?? vi.fn(async () => ({
@@ -463,10 +465,7 @@ describe('composer edit-again verb', () => {
         thumbnailUrl: 'blob:cat',
       })],
     }))
-    const resolved = env.resolveImage.mock.calls.map(
-      (call: [SessionId, ImageAttachmentRef | undefined]) => call[1]?.attachmentId,
-    )
-    expect(resolved).toEqual(['sha256:rail', 'sha256:dog'])
+    expect(env.resolveImage.mock.calls.map(call => call[1].attachmentId)).toEqual(['sha256:rail', 'sha256:dog'])
     expect(env.notify).toHaveBeenCalledWith('info', '有 1 个 @ 主体已不存在，已改为普通文字')
     expect(env.generate).not.toHaveBeenCalled()
   })
