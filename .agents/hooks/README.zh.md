@@ -40,4 +40,4 @@ Git 任务始终通过 [`lefthook.yml`](../../lefthook.yml) 调用这些脚本�
 
 ## HEAD
 
-租约记录工作区根、`source`、mode、token 和到期时间。它不记录 HEAD，本目录也不新增 HEAD 检查。`readState` 在 HEAD 变化后仍可能接受同一工作区根、同一 mode 的未过期租约。不得利用这个缺口。换 HEAD 之后的运行，包括对照 `ba4367b50fccf878897258e7578b2ade5c5a122d`，都必须由真人在该工作区的交互会话中重新提交 `/dsh-check`。旧租约不得复用。
+租约记录工作区根、`source`、mode、token 和到期时间。它不记录 HEAD，本目录也不新增 HEAD 检查。`readState` 在 HEAD 变化后仍可能接受同一工作区根、同一 mode 的未过期租约。不得利用这个缺口。每次检测及必要对照基线以该次 PR 或已批准任务明确冻结的版本为准，见 [Issue #301](https://github.com/Carmelo-Rose/deepseek-harness/issues/301) 与 [PR #302](https://github.com/Carmelo-Rose/deepseek-harness/pull/302)。换 HEAD 或切到对照基线必须由真人在目标工作区重新提交 `/dsh-check`。旧租约不得复用。
