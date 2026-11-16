@@ -50,7 +50,7 @@ No direct effect. After the operator sends a product-set draft, that user messag
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under each configured business folder (or `sourceRoot` when no folders are configured) and skips hidden directory names; very deep trees may omit products.
 - **Listing cache** — brand and business navigation loads without scanning the drive; entering a business folder scans only that folder. The browser caches successful listings per business folder and the template catalog for the page lifetime; the panel refresh controls reread the current folder or templates after changes.
 - **Retry selection** — result cards prepare safe failed main sources; arbitrary source or detail-page selection still happens through follow-up conversation with the agent tool.
-- **Uncertain logos** — automatic repair leaves uncertain detections unchanged and reports them as incomplete; there is no manual box editor. `/api/product-pipeline/logo-removal?batch=` is a read-only progress page for an existing batch.
+- **Uncertain logos** — automatic repair leaves uncertain detections unchanged and reports them as incomplete; there is no manual box editor. `/api/product-pipeline/logo-removal?batch=` is a read-only progress page; the conversation result card links a ZIP download for finished images.
 
 <a id="dev-note"></a>
 ### Dev Note

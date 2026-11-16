@@ -620,9 +620,8 @@ describe('logo result card', () => {
   }
 
   function expectCompactCard(): void {
-    expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
-    expect(screen.queryByText(/ZIP|框选|并发|估算|剩余|image2/iu)).toBeNull()
+    expect(screen.queryByText(/框选|并发|估算|剩余|image2/iu)).toBeNull()
     expect(screen.queryByText(/folder-a\/|folder-b\/|甲\/|gpu/u)).toBeNull()
   }
 
@@ -654,6 +653,7 @@ describe('logo result card', () => {
     expect(screen.getByRole('heading').textContent).toBe('去 logo 完成')
     expect(screen.getByText(`已处理 ${String(items.length)}/${String(items.length)} 张`)).toBeTruthy()
     expect(screen.getByText('已保存到 /store/batch-1')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '下载本批去 logo 成品压缩包' }).getAttribute('href')).toContain('op=zip')
     expect(screen.queryByText(/未完成|无法确认/u)).toBeNull()
     expectCompactCard()
   })

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Button, IconCheckOutlineRegular, IconCopyOutlineRegular, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LogoRemovalPublication } from '@deepseek-ai/dsh-product-pipeline/types'
+import { LOGO_REMOVAL_PATH } from './logo-api.ts'
 import type {} from './logo-result-definition.ts'
 import css from './LogoResultCard.module.css'
 
@@ -56,6 +57,10 @@ export function LogoResultCard({ node, readStatus, t }:
   const incomplete = active.filter(item => item.status === 'failed' || item.status === 'pending').length
   const uncertain = active.filter(item => item.verdict === 'needs-confirm').length
   const saved = active.some(item => item.status === 'done' || item.status === 'skipped')
+  const downloadable = active.filter(item => item.status === 'done' || item.status === 'skipped')
+  const zipHref = downloadable.length > 0
+    ? `${LOGO_REMOVAL_PATH}?${new URLSearchParams({ op: 'zip', batch: data.id, ids: downloadable.map(item => item.id).join(',') }).toString()}`
+    : null
   const terminal = data.phase === 'done'
   const heading = !terminal ? 'logo.outcome.running' : incomplete > 0 ? 'logo.outcome.partial' : 'logo.outcome.repaired'
   const percent = data.totalCount > 0 ? Math.min(100, Math.round(data.completedCount / data.totalCount * 100)) : terminal ? 100 : 0
@@ -70,11 +75,14 @@ export function LogoResultCard({ node, readStatus, t }:
     {terminal && uncertain > 0 && <p className={css.notice}>{t('logo.review', { count: uncertain })}</p>}
     {terminal && saved && <div className={css.saved}>
       <span className={css.savedPath}>{t('logo.saved', { path: data.outputDir })}</span>
-      <Button variant="outline" size="sm" className={css.copyButton}
-        icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
-        onClick={onCopy}>
-        {copied ? t('logo.copied') : t('logo.copyPath')}
-      </Button>
+      <div className={css.savedActions}>
+        {zipHref !== null && <a className={css.download} href={zipHref} download aria-label={t('logo.downloadZip.aria')}>{t('logo.downloadZip')}</a>}
+        <Button variant="outline" size="sm" className={css.copyButton}
+          icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
+          onClick={onCopy}>
+          {copied ? t('logo.copied') : t('logo.copyPath')}
+        </Button>
+      </div>
     </div>}
     {unavailable && <p className={css.notice} role="status">{t('logo.statusUnavailable')}</p>}
   </section>
