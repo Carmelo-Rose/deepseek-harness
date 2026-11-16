@@ -12,7 +12,24 @@ import { join, normalize, resolve } from 'node:path'
 const STATE_TTL_MS = 2 * 60 * 60 * 1000
 
 /** Modes that authorize repository checks or git-hook jobs. */
-export const VALID_MODES = new Set(['all', 'quick', 'delivery', 'docs', 'cp'])
+export const VALID_MODES = new Set(['all', 'quick', 'delivery', 'docs', 'cp', 'ready'])
+
+/**
+ * Root commands for `/dsh-check ready`, in run order.
+ *
+ * Each command is a root `package.json` script and applies to the whole
+ * repository. `pnpm run build:check` runs only after `pnpm run build:artifacts`
+ * exits 0. Related unit tests are absent: the pull request under check must
+ * already name their paths, and a missing path is not guessed here.
+ *
+ * @type {readonly string[]}
+ */
+export const READY_ROOT_COMMANDS = Object.freeze([
+  'pnpm run typecheck',
+  'pnpm run lint',
+  'pnpm run build:artifacts',
+  'pnpm run build:check',
+])
 
 /**
  * Resolve the worktree root so all hooks use one state key.

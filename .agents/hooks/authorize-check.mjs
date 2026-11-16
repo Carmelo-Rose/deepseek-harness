@@ -7,7 +7,7 @@
  * git commit/push so they cannot mint their own authorization lease.
  *
  * Usage: node .agents/hooks/authorize-check.mjs <mode>
- * Modes: all | quick | delivery | docs | cp | closure
+ * Modes: all | quick | delivery | docs | cp | ready | closure
  */
 
 import {
