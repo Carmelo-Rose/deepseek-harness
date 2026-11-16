@@ -703,7 +703,11 @@ describe('Recommendations, two-stage feedback, preferences, and attribution UI',
           scopeKey: 'video_order_丝巾', productId: '3001', title: '列表丝巾款', shop: '好店',
           url: 'https://example.test/3001', image: 'https://example.test/3001.jpg', leafCategory: '丝巾', categoryL3: '', category: '配饰',
           industry: '服饰', payAmount: '500~750', rankPrevious: 20, rankDelta: -5, eventType: 'OTHER',
-          rankCurrent: 25, price: '¥39',
+          rankCurrent: 25, price: '¥39', runId: RUN_OLD,
+        }, {
+          scopeKey: 'video_order_丝巾', productId: '1001', title: '已出单丝巾异动行', shop: '',
+          url: '', image: '', leafCategory: '丝巾', categoryL3: '', category: '配饰',
+          industry: '服饰', payAmount: '', eventType: 'OTHER', rankCurrent: 8, price: '¥59', runId: RUN_ID,
         }, {
           scopeKey: 'video_order_丝巾', productId: '3002', title: '持平丝巾款', shop: '',
           url: '', image: '', leafCategory: '', categoryL3: '', category: '',
@@ -714,7 +718,7 @@ describe('Recommendations, two-stage feedback, preferences, and attribution UI',
           url: '', image: '', leafCategory: '', categoryL3: '', category: '',
           industry: '', payAmount: '', eventType: 'OTHER', price: '',
         }],
-        total: 3,
+        total: 4,
         nextCursor: null,
       })),
       board: vi.fn(async () => ({
@@ -993,9 +997,20 @@ describe('Recommendations, two-stage feedback, preferences, and attribution UI',
     fireEvent.click(within(rowUnranked).getByRole('button', { name: '详情' }))
     fireEvent.click(within(rowUnranked).getByRole('button', { name: '追问此品' }))
 
+    // Under 全部轮次 an event row is picked against its own round, not the batch's latest
+    fireEvent.change(roundSelect, { target: { value: '' } })
     const row1 = (await screen.findByText('列表丝巾款')).closest('article')!
     fireEvent.click(within(row1).getByRole('button', { name: '✓ 加入测款' }))
     const pickedRowBtn = await within(row1).findByRole('button', { name: '✓ 已在测款库' })
+    expect(vi.mocked(api.candidatesPut!).mock.calls.at(-1)?.[0].candidate).toMatchObject({ productId: '3001', runId: RUN_OLD })
+
+    // A picked row whose outcome is already recorded (1001 → 起量出单) is not removed by the quick toggle
+    const removeCallsBefore = vi.mocked(api.candidatesRemove!).mock.calls.length
+    const hitRow = screen.getByText('已出单丝巾异动行').closest('article')!
+    fireEvent.click(within(hitRow).getByRole('button', { name: '✓ 已在测款库' }))
+    expect(await screen.findByText('该商品已回填测款结果，请到测款库管理')).toBeTruthy()
+    expect(vi.mocked(api.candidatesRemove!).mock.calls.length).toBe(removeCallsBefore)
+    expect(within(hitRow).getByRole('button', { name: '✓ 已在测款库' })).toBeTruthy()
     fireEvent.click(within(row1).getByRole('button', { name: '追问此品' }))
     // Clicking again unpicks it!
     fireEvent.click(pickedRowBtn)

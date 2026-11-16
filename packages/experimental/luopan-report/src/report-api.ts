@@ -13,7 +13,7 @@
 
 import type {
   LuopanBoardRow,
-  LuopanEvent,
+  LuopanReportEvent,
   LuopanRecommendationCandidate,
   LuopanRecommendationCaution,
   LuopanRecommendationSignal,
@@ -133,7 +133,7 @@ export interface ReportEventsRequest extends ReportAccessRequest {
 
 /** One page of frozen ranking events. */
 export interface ReportEventsReply {
-  rows: LuopanEvent[]
+  rows: LuopanReportEvent[]
   total: number
   /** Pass back as `cursor` for the next page; null at the end. */
   nextCursor: string | null

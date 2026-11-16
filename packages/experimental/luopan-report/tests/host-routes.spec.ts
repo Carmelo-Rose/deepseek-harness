@@ -528,7 +528,8 @@ describe('luopan report delivery route (real Loader composition)', () => {
             rank: 22,
             payAmount: '1000~2500',
             price: '¥39',
-            addedAt: Date.now() - 4 * 86_400_000,
+            // Picked when its source report was read, before the r0..r2 rounds below
+            addedAt: Date.parse('2026-09-18T12:00:00+08:00'),
             source: { sessionId: 'luopan-main-2026-09-18', reportId: '1', date: '2026-09-18' },
           },
         },
@@ -727,6 +728,19 @@ describe('luopan report delivery route (real Loader composition)', () => {
     const finalList = await (await post(CANDIDATES_LIST_PATH, {})).json() as { candidates: Array<{ status: string }> }
     expect(finalList.candidates.some(item => item.status === 'dismissed')).toBe(true)
     expect((await post(CANDIDATES_REMOVE_PATH, { productId: 'bad-id' })).status).toBe(400)
+
+    // Two skips sent at once both land: lane writes are serialized, so neither muted shop is lost
+    const concurrentSkip = (productId: string, shop: string) => post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId, scopeKey: 'video_order_腰带', title: `并发跳过${productId}`, shop,
+        category: '腰带', url: '', image: '', payAmount: '', price: '¥68',
+        status: 'dismissed', dismissReason: 'shop_unfollowable',
+      },
+    })
+    const [skipA, skipB] = await Promise.all([concurrentSkip('7001', '并发店A'), concurrentSkip('7002', '并发店B')])
+    expect([skipA.status, skipB.status]).toEqual([200, 200])
+    const afterConcurrent = await (await post(CANDIDATES_LIST_PATH, {})).json() as { preferences: { mutedShops: string[] } }
+    expect([...afterConcurrent.preferences.mutedShops].sort()).toEqual(['并发店A', '并发店B'])
   })
 })
 
@@ -991,7 +1005,7 @@ describe('luopan-report config, HTTP guards, and pure ranking helpers', () => {
     }
     expect(afterUnmuteOne.preferences.mutedShops).toHaveLength(199)
 
-    // 500th candidate succeeds, 501st returns 409!
+    // 500th candidate succeeds; the 501st evicts the seeded skip whose cooldown lapsed (20001)
     expect((await post(CANDIDATES_PUT_PATH, {
       candidate: {
         productId: '99002', scopeKey: 'video_order_配饰', title: '第500款', shop: '',
@@ -1001,6 +1015,16 @@ describe('luopan-report config, HTTP guards, and pure ranking helpers', () => {
     expect((await post(CANDIDATES_PUT_PATH, {
       candidate: {
         productId: '99003', scopeKey: 'video_order_配饰', title: '超限第501款', shop: '',
+        category: '配饰', url: '', image: '', payAmount: '', price: '¥20',
+      },
+    })).status).toBe(200)
+    const afterEvict = await (await post(CANDIDATES_LIST_PATH, {})).json() as { candidates: Array<{ productId: string }> }
+    expect(afterEvict.candidates).toHaveLength(500)
+    expect(afterEvict.candidates.some(item => item.productId === '20001')).toBe(false)
+    // Only picks and an in-cooldown skip (99001) remain, so the next new entry is refused
+    expect((await post(CANDIDATES_PUT_PATH, {
+      candidate: {
+        productId: '99004', scopeKey: 'video_order_配饰', title: '超限第502款', shop: '',
         category: '配饰', url: '', image: '', payAmount: '', price: '¥20',
       },
     })).status).toBe(409)

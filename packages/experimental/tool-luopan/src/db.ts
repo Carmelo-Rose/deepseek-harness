@@ -296,6 +296,11 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&')
 }
 
+/** Epoch milliseconds of a collector `run_id`; a value without a zone is read as UTC, NaN when it does not parse. */
+function roundEpoch(runId: string): number {
+  return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(runId) ? runId : `${runId}Z`)
+}
+
 /**
  * Render a collector `run_id` as a Beijing-time round label, matching the
  * label the luopan Feishu sync wrote.
@@ -303,7 +308,7 @@ export function escapeLike(value: string): string {
  * @returns `YYYY-MM-DD HH:MM` in Beijing time, or the raw `run_id` prefix when it does not parse.
  */
 export function roundLabel(runId: string): string {
-  const parsed = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(runId) ? runId : `${runId}Z`)
+  const parsed = roundEpoch(runId)
   if (Number.isNaN(parsed)) return runId.slice(0, 16)
   return new Date(parsed + BEIJING_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ')
 }
@@ -983,6 +988,15 @@ function reportEventClause(query: ReportEventQuery): Clause {
   return { sql: conditions.join(' AND '), params }
 }
 
+/**
+ * One frozen event row of the report UI: the event plus the round it was
+ * recorded in, so a pick from a multi-round batch keeps its own baseline round.
+ */
+export interface LuopanReportEvent extends LuopanEvent {
+  /** Collection round the event belongs to. */
+  runId: string
+}
+
 /** 异动明细的确定排序：分页稳定性的前提。 */
 function reportEventOrder(sort: ReportEventQuery['sort']): string {
   return sort === 'rank'
@@ -996,14 +1010,14 @@ function reportEventOrder(sort: ReportEventQuery['sort']): string {
  * @param query - batch, filters, sort, and page window.
  * @returns the page rows in the requested deterministic order.
  */
-export function listReportBatchEvents(db: DatabaseSync, query: ReportEventQuery): LuopanEvent[] {
+export function listReportBatchEvents(db: DatabaseSync, query: ReportEventQuery): LuopanReportEvent[] {
   if (!hasReportDeliveryTables(db)) return []
   const clause = reportEventClause(query)
   const rows = db.prepare(
     'SELECT e.* FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
     + ` WHERE ${clause.sql} ${reportEventOrder(query.sort)} LIMIT ? OFFSET ?`,
   ).all(...clause.params, query.limit, query.offset) as Array<Record<string, unknown>>
-  return rows.map(readEvent)
+  return rows.map(row => ({ ...readEvent(row), runId: textOf(row.run_id) }))
 }
 
 /**
@@ -1263,7 +1277,9 @@ export interface BoardStatusItem {
   scopeKey: string
   /** Round id recorded when the candidate was picked, when present. */
   pickRunId?: string
-  /** Source report Beijing date `YYYY-MM-DD`, used when `pickRunId` is absent. */
+  /** Epoch milliseconds of the pick, used when `pickRunId` is absent (legacy records). */
+  pickedAt?: number
+  /** Source report Beijing date `YYYY-MM-DD`, used when neither `pickRunId` nor `pickedAt` is present. */
   pickDate?: string
   /** Rank recorded when the candidate was picked, when present. */
   pickRank?: number
@@ -1289,6 +1305,8 @@ export interface LuopanBoardStatusCheck {
 
 const JUNK_TITLE_RE = /专拍|补差价|定金|福袋|邮费|运费|链接勿拍|勿拍|测试链接|赠品/u
 const FLAGSHIP_SHOP_RE = /旗舰|官方|专卖|自营|专营/u
+/** One-round climb at or above which a short-lived dark horse also carries `single_round_spike`. */
+const SINGLE_ROUND_SPIKE_DELTA = 80
 
 /** Read column names of a collector table without failing when the table is absent or minimal. */
 function tableColumns(db: DatabaseSync, table: 'products_snapshot' | 'ranking_event'): Set<string> {
@@ -1309,9 +1327,12 @@ function parsePriceBounds(priceText: string): { min: number; max: number } | und
   return { min: Math.min(...values), max: Math.max(...values) }
 }
 
+/** Lower bound of a masked band, honoring a `万`/`w` unit suffix (e.g. `1万~2.5万` → 10000). */
 function parseBandLower(band: string): number {
-  const match = /\d+(?:\.\d+)?/.exec(band)
-  return match === null ? 0 : Number(match[0])
+  const match = /(\d+(?:\.\d+)?)\s*(万|[wW])?/u.exec(band)
+  if (match === null) return 0
+  const value = Number(match[1])
+  return match[2] === undefined ? value : value * 10_000
 }
 
 interface CandidateSeed {
@@ -1404,7 +1425,7 @@ function collectCautions(
   highPriceFloor: number,
 ): LuopanRecommendationCaution[] {
   const cautions: LuopanRecommendationCaution[] = []
-  if (signal === 'surging_dark_horse' && consecutiveRounds <= 2 && delta >= 80) {
+  if (signal === 'surging_dark_horse' && consecutiveRounds <= 2 && delta >= SINGLE_ROUND_SPIKE_DELTA) {
     cautions.push('single_round_spike')
   }
   if (consecutiveRounds <= 1) cautions.push('new_entry_unverified')
@@ -1537,12 +1558,17 @@ export function selectReportRecommendations(
   const historyByScopeProduct = new Map<string, ObservationTrack>()
 
   if (tableColumns(db, 'products_snapshot').has('product_id')) {
-    const recentRunIds = (db.prepare(
-      "SELECT DISTINCT run_id FROM products_snapshot WHERE scope_key LIKE ? ESCAPE '\\'"
-      + ` AND run_id <= ? AND ${RANKED_ONLY} ORDER BY run_id DESC LIMIT ?`,
-    ).all(scopePattern, latestBatchRun, Math.max(1, query.historyRounds)) as Array<Record<string, unknown>>)
-      .map(row => textOf(row.run_id))
-      .reverse()
+    // The window is per board: boards captured in staggered rounds would otherwise
+    // see only a round or two of a lane-wide window and lose their trajectory.
+    const recentPairs = db.prepare(
+      'SELECT scope_key, run_id FROM ('
+      + ' SELECT scope_key, run_id, ROW_NUMBER() OVER (PARTITION BY scope_key ORDER BY run_id DESC) AS recency'
+      + " FROM (SELECT DISTINCT scope_key, run_id FROM products_snapshot WHERE scope_key LIKE ? ESCAPE '\\'"
+      + ` AND run_id <= ? AND ${RANKED_ONLY})`
+      + ') WHERE recency <= ?',
+    ).all(scopePattern, latestBatchRun, Math.max(1, query.historyRounds)) as Array<Record<string, unknown>>
+    const recentBoardRounds = new Set(recentPairs.map(row => `${textOf(row.scope_key)}\0${textOf(row.run_id)}`))
+    const recentRunIds = [...new Set(recentPairs.map(row => textOf(row.run_id)))].sort()
 
     if (recentRunIds.length > 0) {
       const placeholders = recentRunIds.map(() => '?').join(', ')
@@ -1557,6 +1583,7 @@ export function selectReportRecommendations(
         if (productId === '') continue
         const runId = textOf(row.run_id)
         const scopeKey = textOf(row.scope_key)
+        if (!recentBoardRounds.has(`${scopeKey}\0${runId}`)) continue
         let board = boardRuns.get(scopeKey)
         if (board === undefined) {
           board = { runs: [runId], latest: runId }
@@ -1759,7 +1786,10 @@ export function lookupProductBoardStatuses(
     for (const item of group) {
       const hasNewerRound = item.pickRunId !== undefined && item.pickRunId !== ''
         ? latestRun > item.pickRunId
-        : item.pickDate !== undefined && item.pickDate !== '' && latestLabel.slice(0, 10) > item.pickDate
+        : item.pickedAt !== undefined && !Number.isNaN(roundEpoch(latestRun))
+          // A round captured after the pick moment is newer, even on the same day.
+          ? roundEpoch(latestRun) > item.pickedAt
+          : item.pickDate !== undefined && item.pickDate !== '' && latestLabel.slice(0, 10) > item.pickDate
       const latestRank = ranks.get(item.productId)
       if (latestRank !== undefined) {
         const rankDeltaFromPick = item.pickRank === undefined ? undefined : item.pickRank - latestRank

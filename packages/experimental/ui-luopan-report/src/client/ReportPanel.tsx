@@ -431,11 +431,20 @@ function ReportBody(
 
   const handleToggleRowCandidate = (row: ReportRow): void => {
     if (pickedIds.has(row.productId)) {
+      // A recorded outcome feeds lane learning; the quick toggle must not silently erase it.
+      const record = candidates.find(item => item.productId === row.productId && item.status === 'picked')
+      if (record !== undefined && record.outcome !== 'pending') {
+        showToast(t('toast.outcomeLocked'))
+        return
+      }
       handleRemoveCandidate(row.productId)
       return
     }
     logUiAction(props.recordUiAction, 'luopan-report', 'pick-row', uiActionTarget(row.productId))
-    const effectiveRunId = runId !== '' ? runId : meta.runIds.at(-1)
+    // Event rows carry the round they were frozen in; board rows belong to the selected round.
+    const effectiveRunId = 'runId' in row && row.runId !== undefined && row.runId !== ''
+      ? row.runId
+      : runId !== '' ? runId : meta.runIds.at(-1)
     void putCandidateRecord(candidateInputFromRow(row, effectiveRunId)).then((res) => {
       if (res.ok) showToast(t('toast.picked'), 'success')
     })

@@ -533,6 +533,10 @@ describe('report batch ledger, recommendations, and live board statuses', () => 
       expect(listReportBatchEvents(rdb, {
         batchId: 'batch-1', sort: 'delta', offset: 0, limit: 2,
       }).length).toBe(2)
+      // Report rows carry the round each event was frozen in (picks keep their own baseline round)
+      expect(listReportBatchEvents(rdb, {
+        batchId: 'batch-1', runId: RUN_LATEST, sort: 'delta', offset: 0, limit: 1,
+      })[0]?.runId).toBe(RUN_LATEST)
       expect(countReportBatchEventsByScope(rdb, { batchId: 'batch-1', scopePrefix: 'video_acc' })).toMatchObject({
         video_acc_帽子: 3,
       })
@@ -602,6 +606,9 @@ describe('report batch ledger, recommendations, and live board statuses', () => 
         { productId: '3811111111111111111', scopeKey: 'video_acc_帽子', pickRunId: RUN_LATEST, pickRank: 43 },
         { productId: '3833333333333333333', scopeKey: 'video_acc_帽子', pickDate: '2026-07-07' },
         { productId: 'absent-same', scopeKey: 'video_acc_帽子', pickDate: '2026-07-08' },
+        // Legacy picks without runId: the pick moment decides, so a later round the same day counts as newer
+        { productId: 'absent-picked-morning', scopeKey: 'video_acc_帽子', pickedAt: Date.parse('2026-07-08T09:00:00+08:00'), pickDate: '2026-07-08' },
+        { productId: 'absent-picked-evening', scopeKey: 'video_acc_帽子', pickedAt: Date.parse('2026-07-08T20:00:00+08:00'), pickDate: '2026-07-08' },
         { productId: 'no-baseline', scopeKey: 'video_acc_帽子' },
         { productId: 'unseen-board', scopeKey: 'video_acc_不存在' },
       ], 'video_acc')
@@ -619,6 +626,8 @@ describe('report batch ledger, recommendations, and live board statuses', () => 
         state: 'on_board', latestRunId: RUN_LATEST, latestRank: 150,
       })
       expect(statuses.get('absent-same')).toMatchObject({ state: 'same_round' })
+      expect(statuses.get('absent-picked-morning')).toMatchObject({ state: 'dropped', latestRunId: RUN_LATEST })
+      expect(statuses.get('absent-picked-evening')).toMatchObject({ state: 'same_round' })
       expect(statuses.get('no-baseline')).toMatchObject({ state: 'same_round' })
       expect(statuses.get('unseen-board')).toEqual({
         productId: 'unseen-board', scopeKey: 'video_acc_不存在', state: 'same_round',
@@ -690,6 +699,62 @@ describe('report batch ledger, recommendations, and live board statuses', () => 
     } finally {
       rdb2.close()
       await rm(minDir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps a per-board history window for boards captured in staggered rounds and reads 万 pay bands', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tool-luopan-stagger-'))
+    const path = join(dir, 'compass.db')
+    const rounds = ['2026-07-01T00:00:00+00:00', '2026-07-01T04:00:00+00:00', '2026-07-01T08:00:00+00:00',
+      '2026-07-01T12:00:00+00:00', '2026-07-01T16:00:00+00:00', '2026-07-01T20:00:00+00:00']
+    const writeDb = new DatabaseSync(path)
+    writeDb.exec(`
+      CREATE TABLE report_delivery (
+        batch_id TEXT PRIMARY KEY, lane TEXT, run_id TEXT, beijing_time TEXT,
+        event_count INTEGER, summary_json TEXT, dsh_status TEXT, dsh_report_id TEXT,
+        dsh_session_id TEXT, dsh_url TEXT, wecom_status TEXT
+      );
+      CREATE TABLE report_delivery_run (batch_id TEXT, run_id TEXT);
+      CREATE TABLE report_delivery_event (batch_id TEXT, event_id INTEGER);
+      CREATE TABLE ranking_event (
+        id INTEGER PRIMARY KEY, run_id TEXT, scope_key TEXT, event_type TEXT, product_id TEXT,
+        product_title TEXT, shop_info TEXT, product_url TEXT, rank_current INTEGER,
+        rank_previous INTEGER, rank_delta INTEGER, image TEXT, pay_amount TEXT, price TEXT,
+        leaf_category_name TEXT, category_l3_name TEXT, category_name TEXT, industry_name TEXT
+      );
+      CREATE TABLE products_snapshot (
+        run_id TEXT, scope_key TEXT, rank INTEGER, product_id TEXT, product_title TEXT,
+        shop_info TEXT, product_url TEXT, image TEXT, price_range TEXT, pay_amount TEXT,
+        clicks TEXT, card_order_count TEXT, leaf_category_name TEXT, category_l3_name TEXT,
+        category_name TEXT, industry_name TEXT
+      );
+    `)
+    writeDb.prepare('INSERT INTO report_delivery VALUES (\'b-stagger\', \'main\', ?, ?, 0, \'{"scope_prefix":"video_order_"}\', \'pending\', \'\', \'\', \'\', \'pending\')')
+      .run(rounds[5]!, rounds[5]!)
+    const snap = writeDb.prepare("INSERT INTO products_snapshot VALUES (?, ?, ?, ?, ?, '', '', '', '¥39', ?, '', '', ?, ?, ?, '服饰')")
+    // 帽子 is captured in rounds 0/2/4, 配饰 in 1/3/5: a lane-wide window of 3 would leave 帽子 one round.
+    const climb = [60, 40, 20]
+    climb.forEach((rank, step) => {
+      snap.run(rounds[step * 2]!, 'video_order_帽子', rank, '201', '万档帽子', '1万~2.5万', '帽子', '帽子', '帽子')
+      snap.run(rounds[step * 2 + 1]!, 'video_order_配饰', rank, '202', '千档配饰', '2500~5000', '配饰', '配饰', '配饰')
+    })
+    writeDb.close()
+
+    const rdb = openCompassDatabase(path, 5_000)
+    try {
+      const recs = selectReportRecommendations(rdb, defaultRecQuery({
+        batchId: 'b-stagger', runIds: [rounds[5]!], scopePrefix: 'video_order_', historyRounds: 3,
+      }))
+      const hat = recs.find(item => item.productId === '201')
+      const acc = recs.find(item => item.productId === '202')
+      expect(hat).toMatchObject({ signal: 'steady_climber', consecutiveRounds: 3 })
+      expect(hat?.recentRanks.map(point => point.rank)).toEqual([60, 40, 20])
+      expect(acc).toMatchObject({ signal: 'steady_climber', consecutiveRounds: 3 })
+      // Identical trajectories; only the pay band differs (1万 → 10 points vs 2500 → 8 points).
+      expect((hat?.baseScore ?? 0) - (acc?.baseScore ?? 0)).toBeCloseTo(2, 5)
+    } finally {
+      rdb.close()
+      await rm(dir, { recursive: true, force: true })
     }
   })
 })

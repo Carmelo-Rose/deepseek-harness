@@ -253,6 +253,7 @@ function boardStatusItem(record: LuopanCandidate): BoardStatusItem {
     productId: record.productId,
     scopeKey: record.scopeKey,
     ...record.runId === undefined ? {} : { pickRunId: record.runId },
+    pickedAt: record.addedAt,
     pickDate: record.source.date,
     ...record.rank === undefined ? {} : { pickRank: record.rank },
   }
@@ -322,10 +323,8 @@ function summarizeLane(
         if (now - record.addedAt >= reminderMs) dueFollowUpCount++
       } else if (record.outcome === 'hit' && record.category !== '') {
         boosted.add(record.category)
-      } else if (
-        record.outcome === 'no_traffic'
-        && (record.cautions?.includes('single_round_spike') === true || record.signal === 'surging_dark_horse')
-      ) {
+      } else if (record.outcome === 'no_traffic' && record.cautions?.includes('single_round_spike') === true) {
+        // Learn only from the items the penalty is applied to, so a flop always feeds back on its own kind.
         spikeFlops++
       }
     } else {
@@ -485,6 +484,17 @@ export function registerCandidateRoutes(
     }
   }
 
+  // Writes read-modify-write the lane's records and preferences; run them one at a
+  // time per lane so two quick skips cannot overwrite each other's muted shop.
+  const laneQueues = new Map<string, Promise<void>>()
+  const withLaneLock = <T>(lane: string, work: () => Promise<T>): Promise<T> => {
+    const run = (laneQueues.get(lane) ?? Promise.resolve()).then(work)
+    const tail = run.then(() => undefined, () => undefined)
+    laneQueues.set(lane, tail)
+    void tail.then(() => { if (laneQueues.get(lane) === tail) laneQueues.delete(lane) })
+    return run
+  }
+
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: CANDIDATES_LIST_PATH,
@@ -511,76 +521,89 @@ export function registerCandidateRoutes(
       const parsed = candidateInputSchema.safeParse(body.candidate)
       if (!parsed.success) throw new DeliveryError(400, 'invalid candidate')
       const input = parsed.data
-      const handle = await domain()
-      const table = handle.table('candidates')
-      const key = candidateKey(lane, input.productId)
-      const existing = table.get(key)
-      if (existing === undefined && [...table.keys()].filter(value => value.startsWith(`${lane}:`)).length >= MAX_CANDIDATES) {
-        throw new DeliveryError(409, 'candidate limit reached')
-      }
-      const now = Date.now()
-      const status = input.status ?? 'picked'
-      const outcome = status === 'picked'
-        ? (input.outcome ?? (existing?.status === 'picked' ? existing.outcome : 'pending'))
-        : 'pending'
-      const addedAt = status === 'picked' && existing?.status === 'picked' ? existing.addedAt : now
-      const dismissReason = status === 'dismissed' ? (input.dismissReason ?? 'other') : undefined
-      const dismissedAt = status === 'dismissed' ? now : undefined
-      const outcomeUpdatedAt = status === 'picked' && input.outcome !== undefined && input.outcome !== 'pending'
-        ? now
-        : existing?.outcomeUpdatedAt
-      const note = input.note ?? existing?.note
-      const signal = input.signal ?? existing?.signal
-      const cautions = input.cautions ?? existing?.cautions
-      const runId = input.runId ?? existing?.runId
-      const candidate: LuopanCandidate = {
-        productId: input.productId,
-        scopeKey: input.scopeKey,
-        title: input.title,
-        shop: input.shop,
-        category: input.category,
-        url: input.url,
-        image: input.image,
-        ...input.rank === undefined ? {} : { rank: input.rank },
-        ...runId === undefined ? {} : { runId },
-        payAmount: input.payAmount,
-        price: input.price,
-        ...signal === undefined ? {} : { signal },
-        ...cautions === undefined ? {} : { cautions },
-        lane,
-        status,
-        ...dismissReason === undefined ? {} : { dismissReason },
-        ...dismissedAt === undefined ? {} : { dismissedAt },
-        outcome,
-        ...outcomeUpdatedAt === undefined ? {} : { outcomeUpdatedAt },
-        ...note === undefined ? {} : { note },
-        addedAt,
-        source: existing?.source ?? { sessionId, reportId, date },
-      }
-      await table.put(key, candidate)
-
-      if (status === 'dismissed') {
-        const prefTable = handle.table('preferences')
-        const prevPref = prefTable.get(lane) ?? { lane, mutedShops: [], downweightedCategories: [], updatedAt: now }
-        const addedShops = dismissReason === 'shop_unfollowable' && input.muteShop !== false
-          ? addBoundedUnique(prevPref.mutedShops, input.shop)
-          : undefined
-        const addedCategories = dismissReason === 'category_mismatch'
-          ? addBoundedUnique(prevPref.downweightedCategories, input.category)
-          : undefined
-        if (addedShops !== undefined || addedCategories !== undefined) {
-          await prefTable.put(lane, {
-            lane,
-            mutedShops: addedShops ?? prevPref.mutedShops,
-            downweightedCategories: addedCategories ?? prevPref.downweightedCategories,
-            updatedAt: now,
-          })
+      return withLaneLock(lane, async () => {
+        const handle = await domain()
+        const table = handle.table('candidates')
+        const key = candidateKey(lane, input.productId)
+        const existing = table.get(key)
+        const now = Date.now()
+        if (existing === undefined) {
+          const laneEntries = [...table.entries()].filter(([entryKey]) => entryKey.startsWith(`${lane}:`))
+          if (laneEntries.length >= MAX_CANDIDATES) {
+            // Skips accumulate daily; once their cooldown has lapsed they no longer
+            // affect recommendations, so the oldest of them make room before refusing.
+            const cooldownMs = policy.dismissCooldownDays * DAY_MS
+            const expired = laneEntries
+              .filter(([, value]) => value.status === 'dismissed' && now - (value.dismissedAt ?? value.addedAt) >= cooldownMs)
+              .sort(([, left], [, right]) => (left.dismissedAt ?? left.addedAt) - (right.dismissedAt ?? right.addedAt))
+            const needed = laneEntries.length - MAX_CANDIDATES + 1
+            if (expired.length < needed) throw new DeliveryError(409, 'candidate limit reached')
+            for (const [expiredKey] of expired.slice(0, needed)) await table.delete(expiredKey)
+          }
         }
-      }
+        const status = input.status ?? 'picked'
+        const outcome = status === 'picked'
+          ? (input.outcome ?? (existing?.status === 'picked' ? existing.outcome : 'pending'))
+          : 'pending'
+        const addedAt = status === 'picked' && existing?.status === 'picked' ? existing.addedAt : now
+        const dismissReason = status === 'dismissed' ? (input.dismissReason ?? 'other') : undefined
+        const dismissedAt = status === 'dismissed' ? now : undefined
+        const outcomeUpdatedAt = status === 'picked' && input.outcome !== undefined && input.outcome !== 'pending'
+          ? now
+          : existing?.outcomeUpdatedAt
+        const note = input.note ?? existing?.note
+        const signal = input.signal ?? existing?.signal
+        const cautions = input.cautions ?? existing?.cautions
+        const runId = input.runId ?? existing?.runId
+        const candidate: LuopanCandidate = {
+          productId: input.productId,
+          scopeKey: input.scopeKey,
+          title: input.title,
+          shop: input.shop,
+          category: input.category,
+          url: input.url,
+          image: input.image,
+          ...input.rank === undefined ? {} : { rank: input.rank },
+          ...runId === undefined ? {} : { runId },
+          payAmount: input.payAmount,
+          price: input.price,
+          ...signal === undefined ? {} : { signal },
+          ...cautions === undefined ? {} : { cautions },
+          lane,
+          status,
+          ...dismissReason === undefined ? {} : { dismissReason },
+          ...dismissedAt === undefined ? {} : { dismissedAt },
+          outcome,
+          ...outcomeUpdatedAt === undefined ? {} : { outcomeUpdatedAt },
+          ...note === undefined ? {} : { note },
+          addedAt,
+          source: existing?.source ?? { sessionId, reportId, date },
+        }
+        await table.put(key, candidate)
 
-      const annotated = annotateOneCandidate(database(), scopePrefix, candidate, policy.feedbackReminderDays, now)
-      const state = readStateFromHandle(handle, lane, now)
-      return { candidate: annotated, preferences: state.preferences }
+        if (status === 'dismissed') {
+          const prefTable = handle.table('preferences')
+          const prevPref = prefTable.get(lane) ?? { lane, mutedShops: [], downweightedCategories: [], updatedAt: now }
+          const addedShops = dismissReason === 'shop_unfollowable' && input.muteShop !== false
+            ? addBoundedUnique(prevPref.mutedShops, input.shop)
+            : undefined
+          const addedCategories = dismissReason === 'category_mismatch'
+            ? addBoundedUnique(prevPref.downweightedCategories, input.category)
+            : undefined
+          if (addedShops !== undefined || addedCategories !== undefined) {
+            await prefTable.put(lane, {
+              lane,
+              mutedShops: addedShops ?? prevPref.mutedShops,
+              downweightedCategories: addedCategories ?? prevPref.downweightedCategories,
+              updatedAt: now,
+            })
+          }
+        }
+
+        const annotated = annotateOneCandidate(database(), scopePrefix, candidate, policy.feedbackReminderDays, now)
+        const state = readStateFromHandle(handle, lane, now)
+        return { candidate: annotated, preferences: state.preferences }
+      })
     }),
   }), `luopan-report: POST ${CANDIDATES_PUT_PATH}`)
 
@@ -592,26 +615,28 @@ export function registerCandidateRoutes(
       const parsed = outcomeUpdateSchema.safeParse(body)
       if (!parsed.success) throw new DeliveryError(400, 'invalid outcome update')
       const { productId, outcome, note } = parsed.data
-      const handle = await domain()
-      const table = handle.table('candidates')
-      const key = candidateKey(lane, productId)
-      const existing = table.get(key)
-      if (existing === undefined || existing.status !== 'picked') {
-        throw new DeliveryError(404, 'candidate not found')
-      }
-      const now = Date.now()
-      const updated = await table.update(key, (current) => {
-        const mergedNote = note === undefined ? current.note : note
-        return {
-          ...current,
-          outcome,
-          outcomeUpdatedAt: now,
-          ...mergedNote === undefined ? {} : { note: mergedNote },
+      return withLaneLock(lane, async () => {
+        const handle = await domain()
+        const table = handle.table('candidates')
+        const key = candidateKey(lane, productId)
+        const existing = table.get(key)
+        if (existing === undefined || existing.status !== 'picked') {
+          throw new DeliveryError(404, 'candidate not found')
         }
+        const now = Date.now()
+        const updated = await table.update(key, (current) => {
+          const mergedNote = note === undefined ? current.note : note
+          return {
+            ...current,
+            outcome,
+            outcomeUpdatedAt: now,
+            ...mergedNote === undefined ? {} : { note: mergedNote },
+          }
+        })
+        const annotated = annotateOneCandidate(database(), scopePrefix, updated, policy.feedbackReminderDays, now)
+        const state = readStateFromHandle(handle, lane, now)
+        return { candidate: annotated, preferences: state.preferences }
       })
-      const annotated = annotateOneCandidate(database(), scopePrefix, updated, policy.feedbackReminderDays, now)
-      const state = readStateFromHandle(handle, lane, now)
-      return { candidate: annotated, preferences: state.preferences }
     }),
   }), `luopan-report: POST ${CANDIDATES_OUTCOME_PATH}`)
 
@@ -623,29 +648,31 @@ export function registerCandidateRoutes(
       const parsed = preferenceUpdateSchema.safeParse(body)
       if (!parsed.success) throw new DeliveryError(400, 'invalid preferences update')
       const { unmuteShop, restoreCategory, reset } = parsed.data
-      const handle = await domain()
-      const prefTable = handle.table('preferences')
-      const now = Date.now()
-      if (reset === true) {
-        await prefTable.delete(lane)
-      } else {
-        const current = prefTable.get(lane)
-        if (current !== undefined) {
-          const mutedShops = unmuteShop === undefined
-            ? current.mutedShops
-            : current.mutedShops.filter(shop => shop !== unmuteShop)
-          const downweightedCategories = restoreCategory === undefined
-            ? current.downweightedCategories
-            : current.downweightedCategories.filter(cat => cat !== restoreCategory)
-          if (mutedShops.length === 0 && downweightedCategories.length === 0) {
-            await prefTable.delete(lane)
-          } else {
-            await prefTable.put(lane, { lane, mutedShops, downweightedCategories, updatedAt: now })
+      return withLaneLock(lane, async () => {
+        const handle = await domain()
+        const prefTable = handle.table('preferences')
+        const now = Date.now()
+        if (reset === true) {
+          await prefTable.delete(lane)
+        } else {
+          const current = prefTable.get(lane)
+          if (current !== undefined) {
+            const mutedShops = unmuteShop === undefined
+              ? current.mutedShops
+              : current.mutedShops.filter(shop => shop !== unmuteShop)
+            const downweightedCategories = restoreCategory === undefined
+              ? current.downweightedCategories
+              : current.downweightedCategories.filter(cat => cat !== restoreCategory)
+            if (mutedShops.length === 0 && downweightedCategories.length === 0) {
+              await prefTable.delete(lane)
+            } else {
+              await prefTable.put(lane, { lane, mutedShops, downweightedCategories, updatedAt: now })
+            }
           }
         }
-      }
-      const state = readStateFromHandle(handle, lane, now)
-      return { preferences: state.preferences }
+        const state = readStateFromHandle(handle, lane, now)
+        return { preferences: state.preferences }
+      })
     }),
   }), `luopan-report: POST ${CANDIDATES_PREFERENCES_PATH}`)
 
@@ -656,10 +683,12 @@ export function registerCandidateRoutes(
       const { lane } = await laneOf(body)
       const { productId } = body
       if (typeof productId !== 'string' || !PRODUCT_ID.test(productId)) throw new DeliveryError(400, 'invalid productId')
-      const handle = await domain()
-      const removed = await handle.table('candidates').delete(candidateKey(lane, productId))
-      const state = readStateFromHandle(handle, lane, Date.now())
-      return { removed, preferences: state.preferences }
+      return withLaneLock(lane, async () => {
+        const handle = await domain()
+        const removed = await handle.table('candidates').delete(candidateKey(lane, productId))
+        const state = readStateFromHandle(handle, lane, Date.now())
+        return { removed, preferences: state.preferences }
+      })
     }),
   }), `luopan-report: POST ${CANDIDATES_REMOVE_PATH}`)
 }

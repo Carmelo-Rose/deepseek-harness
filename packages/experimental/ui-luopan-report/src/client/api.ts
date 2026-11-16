@@ -57,7 +57,9 @@ const product = z.object({
   image: z.string(), leafCategory: z.string(), categoryL3: z.string(), category: z.string(), industry: z.string(),
   payAmount: z.string(), rankPrevious: z.number().optional(), rankDelta: z.number().optional(),
 })
-const event = product.extend({ eventType: z.string(), rankCurrent: z.number().optional(), price: z.string() })
+const event = product.extend({
+  eventType: z.string(), rankCurrent: z.number().optional(), price: z.string(), runId: z.string().optional(),
+})
 const board = product.extend({
   rank: z.number(), priceRange: z.string(), clicks: z.string(), cardOrderCount: z.string(),
   change: z.enum(['up', 'down', 'new', 'unchanged']),
