@@ -158,6 +158,7 @@ const candidateView = z.object({
   note: z.string().optional(),
   addedAt: z.number(),
   source: z.object({ sessionId: z.string(), reportId: z.string(), date: z.string() }),
+  via: z.enum(['panel', 'chat']).optional(),
   liveCheck: liveCheck.optional(),
   followUpDue: z.boolean().optional(),
 })

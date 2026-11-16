@@ -30,7 +30,7 @@ import {
   listReportBoardScopes,
   selectReportRecommendations,
 } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
-import type { ReportBatch } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
+import type { ReportBatch, ReportRecommendationQuery } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
 import {
   emptyLaneFeedbackState,
   rankRecommendationsForTenant,
@@ -63,7 +63,7 @@ const MAX_LIMIT = 500
 /** Default page size when the request names none. */
 const DEFAULT_LIMIT = 100
 /** Upper bound on primary recommendations returned in a single call. */
-const MAX_RECOMMENDATION_LIMIT = 40
+export const MAX_RECOMMENDATION_LIMIT = 40
 /** Filter substring fields never need to be longer than this. */
 const MAX_FILTER_CHARS = 100
 /** Lane labels, mirrored from the deliveries side for the meta reply. */
@@ -378,37 +378,73 @@ export function registerReportDataRoutes(
       const { sessionId, reportId } = accessOf(body)
       const { batch, runIds } = await authorizeReportAccess(ctx, database, sessionId, reportId)
       const limit = recommendationLimitOf(body, config.recommendationLimit)
-      const reader = candidatesSlot.current
-      const laneState = reader === undefined
-        ? emptyLaneFeedbackState()
-        : await reader.readLaneState(batch.lane, Date.now())
-      const rawCandidates = selectReportRecommendations(database(), {
-        batchId: batch.batchId,
-        runIds,
-        scopePrefix: batch.summary.scopePrefix,
-        historyRounds: config.recommendationHistoryRounds,
-        surgeDeltaThreshold: config.surgeDeltaThreshold,
-        lowPriceCeiling: config.lowPriceCautionMax,
-        highPriceFloor: config.highPriceCautionMin,
-        ultraLowPriceMax: config.ultraLowPriceMax,
-      })
-      const ranked = rankRecommendationsForTenant(
-        rawCandidates,
-        laneState,
-        limit,
-        config.recommendationCategoryCap,
-      )
-      return {
-        items: ranked.items,
-        backups: ranked.backups,
-        totalEligible: ranked.totalEligible,
-        candidatesEnabled: laneState.candidatesEnabled,
-        pickedCount: laneState.pickedCount,
-        pendingFollowUpCount: laneState.pendingFollowUpCount,
-        dueFollowUpCount: laneState.dueFollowUpCount,
-        feedbackReminderDays: config.feedbackReminderDays,
-        preferences: laneState.preferences,
-      }
+      return buildRecommendations(database(), config, candidatesSlot, batch, runIds, limit)
     }),
   }), `luopan-report: POST ${REPORT_RECOMMENDATIONS_PATH}`)
+}
+
+/**
+ * Build the scoring query of one authorized report batch from the configured tunables.
+ * @param config - resolved recommendation tunables.
+ * @param batch - authorized report batch.
+ * @param runIds - the batch's frozen rounds.
+ * @returns the query `selectReportRecommendations` scores.
+ */
+export function recommendationQueryOf(
+  config: RecommendationRouteConfig,
+  batch: ReportBatch,
+  runIds: readonly string[],
+): ReportRecommendationQuery {
+  return {
+    batchId: batch.batchId,
+    runIds,
+    scopePrefix: batch.summary.scopePrefix,
+    historyRounds: config.recommendationHistoryRounds,
+    surgeDeltaThreshold: config.surgeDeltaThreshold,
+    lowPriceCeiling: config.lowPriceCautionMax,
+    highPriceFloor: config.highPriceCautionMin,
+    ultraLowPriceMax: config.ultraLowPriceMax,
+  }
+}
+
+/**
+ * Score one authorized report batch and rank it under the tenant's lane feedback.
+ * The report panel and the Agent tool both answer from this result.
+ * @param db - open read-only compass.db connection.
+ * @param config - resolved recommendation and reminder tunables.
+ * @param candidatesSlot - slot holding the lane feedback reader when `storageDomain` is mounted.
+ * @param batch - authorized report batch.
+ * @param runIds - the batch's frozen rounds.
+ * @param limit - primary basket size, already bounded by the caller.
+ * @returns the primary basket, backups, follow-up counts, and active preferences.
+ */
+export async function buildRecommendations(
+  db: DatabaseSync,
+  config: RecommendationRouteConfig,
+  candidatesSlot: CandidatesReaderSlot,
+  batch: ReportBatch,
+  runIds: readonly string[],
+  limit: number,
+): Promise<ReportRecommendationsReply> {
+  const reader = candidatesSlot.current
+  const laneState = reader === undefined
+    ? emptyLaneFeedbackState()
+    : await reader.readLaneState(batch.lane, Date.now())
+  const ranked = rankRecommendationsForTenant(
+    selectReportRecommendations(db, recommendationQueryOf(config, batch, runIds)),
+    laneState,
+    limit,
+    config.recommendationCategoryCap,
+  )
+  return {
+    items: ranked.items,
+    backups: ranked.backups,
+    totalEligible: ranked.totalEligible,
+    candidatesEnabled: laneState.candidatesEnabled,
+    pickedCount: laneState.pickedCount,
+    pendingFollowUpCount: laneState.pendingFollowUpCount,
+    dueFollowUpCount: laneState.dueFollowUpCount,
+    feedbackReminderDays: config.feedbackReminderDays,
+    preferences: laneState.preferences,
+  }
 }

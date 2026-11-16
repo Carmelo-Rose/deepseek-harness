@@ -29,6 +29,10 @@
  * Deliveries are serialized through one in-plugin queue: read-then-append of
  * the report sequence must not interleave across concurrent requests.
  *
+ * When the composition mounts a tool registry, the plugin also registers the
+ * selection tools in `selection-tools.ts`: `luopan_recommendations` always,
+ * `luopan_candidates` and `luopan_feedback` only beside `storageDomain`.
+ *
  * The returned `url` is a relative deep link `/?session=<id>&report=<n>`;
  * the collector prefixes its configured public base for the WeCom summary,
  * and the web client plus the signed-login redirect own actually resolving
@@ -66,6 +70,7 @@ import { luopanReportsOf, setLuopanReportProjection } from './report-projection.
 import { DeliveryError, sendJson } from './http-util.ts'
 import { registerCandidateRoutes } from './candidates.ts'
 import type { CandidatesReaderSlot } from './candidates.ts'
+import { registerCandidateTools, registerRecommendationTool } from './selection-tools.ts'
 
 export type { LuopanReportPublished, LuopanReportRef, LuopanReportState } from './types.ts'
 
@@ -413,11 +418,20 @@ export function apply(ctx: Context, config: Config): void {
   registerReportDataRoutes(ctx, database, resolved, candidatesSlot)
   // Candidates need durable tenant storage; a composition without it serves
   // the report routes alone, and the panel hides its candidate controls.
+  const selectionTools = { database, config: resolved, candidatesSlot }
+  // The model tools are optional: a composition without a tool registry still
+  // delivers reports and serves the panel.
+  ctx.inject(['tools'], (scope: Context) => {
+    registerRecommendationTool(scope, selectionTools)
+  })
   ctx.inject(['storageDomain'], (scope: Context) => {
-    registerCandidateRoutes(scope, database, {
+    const store = registerCandidateRoutes(scope, database, {
       dismissCooldownDays: resolved.dismissCooldownDays,
       feedbackReminderDays: resolved.feedbackReminderDays,
     }, candidatesSlot)
+    scope.inject(['tools'], (toolScope: Context) => {
+      registerCandidateTools(toolScope, selectionTools, store)
+    })
   })
   ctx.provide('luopanReportAccess', {
     resolve: async (sessionId, reportId) => {

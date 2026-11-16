@@ -62,6 +62,12 @@ export const TEST_OUTCOMES = ['pending', 'hit', 'clicks_no_orders', 'no_traffic'
 /** One post-listing test outcome from {@link TEST_OUTCOMES}. */
 export type LuopanTestOutcome = typeof TEST_OUTCOMES[number]
 
+/** Surfaces that write candidate records: the report panel, or the Agent on the user's word in conversation. */
+export const CANDIDATE_VIAS = ['panel', 'chat'] as const
+
+/** One writing surface from {@link CANDIDATE_VIAS}. */
+export type LuopanCandidateVia = typeof CANDIDATE_VIAS[number]
+
 /** Live board statuses derived by comparing a picked candidate against `compass.db`. */
 export const CANDIDATE_LIVE_STATUSES = [
   'still_climbing',
@@ -270,6 +276,8 @@ export interface LuopanCandidate {
   addedAt: number
   /** The report the product was first screened from. */
   source: { sessionId: string; reportId: string; date: string }
+  /** Surface of the latest screening or outcome write; records written before this field read as `panel`. */
+  via?: LuopanCandidateVia
 }
 
 /** Stored candidate enriched with live `compass.db` board status and reminder state. */

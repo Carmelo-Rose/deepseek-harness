@@ -1141,6 +1141,43 @@ export function countReportBoardRows(db: DatabaseSync, query: ReportBoardQuery):
   return Number(row.total)
 }
 
+/** Coordinates locating one product among a report batch's board snapshots. */
+export interface ReportBoardProductQuery {
+  /** The batch's frozen rounds. */
+  runIds: readonly string[]
+  /** `scope_key` prefix of the batch's lane. */
+  scopePrefix: string
+  /** Exact Douyin product id. */
+  productId: string
+}
+
+/** One product's board row inside a report batch, with the round it was read from. */
+export interface LuopanReportBoardHit extends LuopanBoardRow {
+  /** Snapshot round the row belongs to. */
+  runId: string
+}
+
+/**
+ * Find a product inside a report batch's board snapshots: the newest batch
+ * round that ranked it under the lane scope, and its best rank in that round.
+ * The row carries no previous-round annotation.
+ * @param db - open read-only connection.
+ * @param query - the batch's frozen rounds, lane scope prefix, and exact product id.
+ * @returns the row with its round, or undefined when no batch round ranked the product.
+ */
+export function findReportBoardRow(db: DatabaseSync, query: ReportBoardProductQuery): LuopanReportBoardHit | undefined {
+  if (query.runIds.length === 0) return undefined
+  const runPlaceholders = query.runIds.map(() => '?').join(', ')
+  const row = db.prepare(
+    `SELECT run_id, ${BOARD_COLUMNS} FROM products_snapshot`
+    + ` WHERE run_id IN (${runPlaceholders}) AND ${RANKED_ONLY}`
+    + " AND scope_key LIKE ? ESCAPE '\\' AND product_id = ?"
+    + ' ORDER BY run_id DESC, rank LIMIT 1',
+  ).get(...query.runIds, `${escapeLike(query.scopePrefix)}%`, query.productId) as Record<string, unknown> | undefined
+  if (row === undefined) return undefined
+  return { ...readBoardRow(row), runId: textOf(row.run_id) }
+}
+
 /**
  * List the boards (distinct `scope_key`) a set of rounds captured under any of
  * the given scope prefixes, for the report UI's board selector.

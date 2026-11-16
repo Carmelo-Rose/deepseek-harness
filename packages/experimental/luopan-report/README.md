@@ -106,6 +106,20 @@ Only each tool read's retained result or error.
 
 Tool reads append normal Session request/result history and do not invalidate existing cache entries.
 
+### Selection tools
+
+#### What the model sees
+
+When the composition mounts a tool registry, the plugin registers `luopan_recommendations` (the report's ranked picks with scores, trajectories, and cautions); beside `storageDomain` it also registers `luopan_candidates` (the lane's testing pool with live board status, test outcomes, due follow-ups, and active preferences) and `luopan_feedback` (writes a pick, a skip with its reason, or a test outcome the user stated in conversation). Every call requires `reportId` and is authorized against the calling Session like the browser routes. Reads and writes run the same ranking and candidate operations as the panel; a write accepts only a product id, and its product facts come from the report batch or the stored record. Records keep the surface of their latest write in `via` (`panel` or `chat`).
+
+#### Token effect
+
+A composition that registers these tools carries three more tool schemas on every request; each call retains its text result — at most `recommendationLimit` primary picks plus backups, or the lane's picked records.
+
+#### KV Cache effect
+
+The tool schemas are static, so they extend the cached tool prefix once; calls append normal Session request/result history.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>

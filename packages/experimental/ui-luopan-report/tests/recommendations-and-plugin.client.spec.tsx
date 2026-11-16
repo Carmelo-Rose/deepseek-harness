@@ -1496,4 +1496,71 @@ describe('Recommendations, two-stage feedback, preferences, and attribution UI',
       vi.useRealTimers()
     }
   })
+
+  it('re-reads the testing pool when the reader returns, marks chat-written records, and drops a read overtaken by a write', async () => {
+    const prefs: PreferenceSummary = {
+      mutedShops: [], downweightedCategories: [], boostedCategories: [], spikePenalty: 0, dismissedCount: 0,
+    }
+    const panelPick = makeCandidate({ productId: '1001', title: '面板选入款', followUpDue: false })
+    const chatPick = makeCandidate({ productId: '2002', title: '对话选入款', followUpDue: false, via: 'chat' })
+    let listed: CandidateItem[] = [panelPick]
+    const candidatesList = vi.fn(async () => ({ candidates: listed, feedbackReminderDays: 3, preferences: prefs }))
+    const api: ReportApi = {
+      meta: vi.fn(async () => ({
+        batchId: 'b1', reportId: '1', lane: 'main', laneLabel: '大盘', date: '2026-09-22',
+        executedAt: RUN_ID, runIds: [], eventCount: 0, categoriesCollected: 0,
+        failedCount: 0, baselineCount: 0, noEventCount: 0, l1Counts: {}, includesBacklog: false,
+        scopePrefixes: ['video_order'], scopes: [], scopeCounts: {}, eventTypes: [], candidatesEnabled: true,
+      })),
+      events: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null })),
+      board: vi.fn(async () => ({ rows: [], total: 0, nextCursor: null, runId: '' })),
+      candidatesList,
+      candidatesPut: vi.fn(),
+      candidatesOutcome: vi.fn(async ({ productId, outcome }: CandidatesOutcomeRequest) => ({
+        candidate: makeCandidate({ productId, title: '面板选入款', outcome, followUpDue: false }),
+        preferences: prefs,
+      })),
+      candidatesPreferences: vi.fn(),
+      candidatesRemove: vi.fn(),
+    }
+    render(
+      <ReportPanel
+        {...standardSeat}
+        useTabInfo={() => tabInfo(ADDRESS, { view: 'candidates' })}
+        api={api}
+        prefill={() => 'filled'}
+        t={t}
+      />,
+    )
+    const panelCard = (await screen.findByText('面板选入款')).closest('article')!
+    expect(within(panelCard).queryByText('对话写入')).toBeNull()
+    const panelRoot = screen.getByRole('heading', { name: '大盘 · 09-22' }).closest('section')!
+
+    // The Agent picked a product from the conversation; the pool is read again when the pointer returns
+    listed = [chatPick, panelPick]
+    fireEvent.pointerEnter(panelRoot)
+    const chatCard = (await screen.findByText('对话选入款')).closest('article')!
+    expect(within(chatCard).getByText('对话写入')).toBeTruthy()
+
+    // Returning to the window reads it again
+    const readsBeforeFocus = candidatesList.mock.calls.length
+    fireEvent.focus(window)
+    await waitFor(() => { expect(candidatesList.mock.calls.length).toBe(readsBeforeFocus + 1) })
+
+    // A read that started before an outcome write must not overwrite the write's newer state
+    let releaseStaleRead = (): void => {}
+    let staleReadStarted = false
+    candidatesList.mockImplementationOnce(() => new Promise((resolve) => {
+      staleReadStarted = true
+      releaseStaleRead = () => { resolve({ candidates: [chatPick, panelPick], feedbackReminderDays: 3, preferences: prefs }) }
+    }))
+    fireEvent.pointerEnter(panelRoot)
+    await waitFor(() => { expect(staleReadStarted).toBe(true) })
+    fireEvent.click(within(panelCard).getByRole('button', { name: '✓ 起量出单' }))
+    expect(await within(panelCard).findByText(/高转化偏好/)).toBeTruthy()
+    releaseStaleRead()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(within(panelCard).getByText(/高转化偏好/)).toBeTruthy()
+  })
 })

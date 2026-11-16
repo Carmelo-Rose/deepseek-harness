@@ -15,12 +15,17 @@ import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import Storage from '@deepseek-ai/dsh-storage'
+import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
+import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
@@ -64,6 +69,7 @@ async function boot(options: {
   workspaceRegistry?: object
   created?: unknown[]
   storage?: boolean
+  tools?: boolean
   requestRejection?: () => number | undefined
 } = {}): Promise<{
   base: string
@@ -129,6 +135,9 @@ async function boot(options: {
         "    backend: 'json'",
       ]
       : [],
+    ...options.tools === true
+      ? ["- name: '@deepseek-ai/dsh-system-prompt'", "- name: '@deepseek-ai/dsh-tools'"]
+      : [],
     "- name: '@deepseek-ai/dsh-experimental-luopan-report'",
     '  config:',
     `    tokenFile: '${tokenFile.replaceAll('\\', '/')}'`,
@@ -180,6 +189,8 @@ async function boot(options: {
     ['@deepseek-ai/dsh-storage', Storage],
     ['@deepseek-ai/dsh-storage-json', StorageJson],
     ['@deepseek-ai/dsh-storage-domain', StorageDomain],
+    ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
+    ['@deepseek-ai/dsh-tools', ToolRuntime],
     ['@deepseek-ai/dsh-experimental-luopan-report', LuopanReport],
   ])
   // The Loader reads this table only through `import`; the other module-loader
@@ -215,6 +226,93 @@ function makeReportPoster(base: string, sessionId: string) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ sessionId, reportId: '1', ...body }),
   })
+}
+
+/** Deliver the seeded batch into the main lane's daily Session. */
+async function deliverMainBatch(base: string): Promise<void> {
+  const delivered = await fetch(`${base}${LuopanReport.DELIVERIES_PATH}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+    body: JSON.stringify({
+      version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video'],
+    }),
+  })
+  expect(delivered.status).toBe(200)
+}
+
+/** Build a caller that runs one registered tool as the given Session's Agent, or with no Agent. */
+function makeToolCaller(sessionId: string) {
+  const agent = { session: { id: SessionId(sessionId) } } as never
+  return (name: string, args: Record<string, unknown>, withAgent = true): Promise<ToolExecutionResult> =>
+    executeToolFixture(context!, {
+      signal: new AbortController().signal,
+      callId: ToolCallId(`spec-${name}`),
+      name,
+      arguments: args,
+      ...withAgent ? { agent } : {},
+    })
+}
+
+/** Concatenate the text blocks of one tool result. */
+function toolText(result: ToolExecutionResult): string {
+  return result.content.filter(block => block.type === 'text').map(block => block.text).join('')
+}
+
+/** Read the canonical value of a successful tool result. */
+function toolValue<T>(result: ToolExecutionResult): T {
+  if (result.isError) throw new Error(`tool failed: ${toolText(result)}`)
+  return result.value as T
+}
+
+/**
+ * Seed five frozen events of the delivered batch and three board rounds around it:
+ * `r0` before the batch round, the batch round itself, and a newer round the
+ * live board checks compare picks against.
+ * @returns the batch round id the events and picks are recorded in.
+ */
+function seedBoardRounds(): string {
+  const db = new DatabaseSync(join(root!, 'compass.db'))
+  db.exec(`
+    CREATE TABLE products_snapshot (
+      run_id TEXT, scope_key TEXT, rank INTEGER, product_id TEXT, product_title TEXT,
+      shop_info TEXT, product_url TEXT, image TEXT, price_range TEXT, pay_amount TEXT,
+      clicks TEXT, card_order_count TEXT, leaf_category_name TEXT, category_l3_name TEXT,
+      category_name TEXT, industry_name TEXT
+    );
+    CREATE TABLE ranking_event (
+      id INTEGER PRIMARY KEY, run_id TEXT, scope_key TEXT, event_type TEXT, product_id TEXT,
+      product_title TEXT, shop_info TEXT, product_url TEXT, rank_current INTEGER,
+      rank_previous INTEGER, rank_delta INTEGER, image TEXT, pay_amount TEXT, price TEXT,
+      leaf_category_name TEXT, category_l3_name TEXT, category_name TEXT, industry_name TEXT
+    );
+  `)
+  const r0 = '2026-09-21T17:00:00+08:00'
+  const r1 = RUN_ID
+  const r2 = '2026-09-22T09:00:00+08:00'
+  const insertEvent = db.prepare("INSERT INTO ranking_event VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, '服饰内衣')")
+  insertEvent.run(1, r1, 'video_order_丝巾', 'RANK_UP_100', '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', 8, 120, 112, '5000~7500', '¥59', '丝巾', '丝巾', '配饰')
+  insertEvent.run(2, r1, 'video_order_丝巾', 'RANK_UP_50', '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', 15, 70, 55, '2500~5000', '¥79', '丝巾', '丝巾', '配饰')
+  insertEvent.run(3, r1, 'video_order_丝巾', 'NEW_ENTRY', '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', 22, null, null, '1000~2500', '¥39', '丝巾', '丝巾', '配饰')
+  insertEvent.run(4, r1, 'video_order_帽子', 'RANK_UP_150', '1004', '遮阳渔夫帽', '海风专供店', 'https://example.test/4', 12, 180, 168, '2500~5000', '¥45', '帽子', '帽子', '配饰')
+  insertEvent.run(5, r1, 'video_order_腰带', 'NEW_ENTRY', '1005', '复古牛皮腰带', '皮具源头店', 'https://example.test/5', 18, null, null, '1000~2500', '¥68', '腰带', '腰带', '配饰')
+  for (const id of [1, 2, 3, 4, 5]) {
+    db.prepare('INSERT INTO report_delivery_event VALUES (?, ?)').run(BATCH_ID, id)
+  }
+  const insertSnap = db.prepare("INSERT INTO products_snapshot VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, '500~750', '50~75', ?, ?, ?, '服饰内衣')")
+  insertSnap.run(r0, 'video_order_丝巾', 60, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '2500~5000', '丝巾', '丝巾', '配饰')
+  insertSnap.run(r1, 'video_order_丝巾', 8, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '5000~7500', '丝巾', '丝巾', '配饰')
+  insertSnap.run(r1, 'video_order_丝巾', 15, '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', '¥79', '2500~5000', '丝巾', '丝巾', '配饰')
+  insertSnap.run(r1, 'video_order_丝巾', 22, '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', '¥39', '1000~2500', '丝巾', '丝巾', '配饰')
+  insertSnap.run(r1, 'video_order_帽子', 12, '1004', '遮阳渔夫帽', '海风专供店', 'https://example.test/4', '¥45', '2500~5000', '帽子', '帽子', '配饰')
+  insertSnap.run(r1, 'video_order_腰带', 18, '1005', '复古牛皮腰带', '皮具源头店', 'https://example.test/5', '¥68', '1000~2500', '腰带', '腰带', '配饰')
+  // Newer round r2 after r1: 1001 climbs (#8->#2), 1002 slips (#15->#40),
+  // 1003 holds (#22->#21), and 1004 drops off video_order_帽子.
+  insertSnap.run(r2, 'video_order_丝巾', 2, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '5000~7500', '丝巾', '丝巾', '配饰')
+  insertSnap.run(r2, 'video_order_丝巾', 40, '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', '¥79', '2500~5000', '丝巾', '丝巾', '配饰')
+  insertSnap.run(r2, 'video_order_丝巾', 21, '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', '¥39', '1000~2500', '丝巾', '丝巾', '配饰')
+  insertSnap.run(r2, 'video_order_帽子', 1, '9999', '另一款帽子', '新帽店', '', '¥35', '1000~2500', '帽子', '帽子', '配饰')
+  db.close()
+  return r1
 }
 
 describe('luopan report delivery route (real Loader composition)', () => {
@@ -420,7 +518,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
   })
 
   it('serves no candidate routes when the composition has no storage domain, while still serving recommendations', async () => {
-    const app = await boot()
+    const app = await boot({ tools: true })
     const db = new DatabaseSync(join(root!, 'compass.db'))
     db.exec(`
       CREATE TABLE products_snapshot (run_id TEXT, scope_key TEXT, rank INTEGER);
@@ -462,52 +560,180 @@ describe('luopan report delivery route (real Loader composition)', () => {
     })
     expect(recs.status).toBe(200)
     expect(await recs.json()).toMatchObject({ candidatesEnabled: false, items: [], backups: [], totalEligible: 0 })
+
+    // With a tool registry but no storage domain, only the read of recommendations is offered to the model
+    const toolNames = context!.tools.schemas().map(schema => schema.name)
+    expect(toolNames).toContain('luopan_recommendations')
+    expect(toolNames).not.toContain('luopan_candidates')
+    expect(toolNames).not.toContain('luopan_feedback')
+    const emptyPicks = await makeToolCaller('luopan-main-2026-09-22')('luopan_recommendations', { reportId: '1' })
+    expect(toolText(emptyPicks)).toContain('这份报告没有可推荐的商品。')
+    expect(toolText(emptyPicks)).not.toContain('测款库：')
+  })
+
+  it('serves the selection tools from the panel data: reads match the routes and conversation writes land in the testing pool', async () => {
+    const app = await boot({ storage: true, tools: true })
+    const r1 = seedBoardRounds()
+    // Two products ranked on the batch round without a frozen event: one has no title and no leaf category
+    const db = new DatabaseSync(join(root!, 'compass.db'))
+    const insertBoardOnly = db.prepare("INSERT INTO products_snapshot VALUES (?, 'video_order_帽子', ?, ?, ?, '', '', '', ?, '', '', '', ?, '', '配饰', '')")
+    insertBoardOnly.run(r1, 30, '2001', '', '¥25', '')
+    insertBoardOnly.run(r1, 31, '2002', '榜单上的草帽', '¥29', '帽子')
+    db.close()
+
+    // Records the panel wrote before the tools existed: no `via`, one skip without a reason, one off-batch product with full facts
+    const legacy = {
+      lane: 'main', shop: '', url: '', image: '', payAmount: '', outcome: 'pending',
+      addedAt: Date.parse('2026-09-18T12:00:00+08:00'),
+      source: { sessionId: 'luopan-main-2026-09-18', reportId: '1', date: '2026-09-18' },
+    }
+    await mkdir(join(root!, 'storages'), { recursive: true })
+    await writeFile(join(root!, 'storages', 'luopan_candidates.json'), `${JSON.stringify({
+      unit: { name: 'luopan_candidates', version: 2 },
+      global: null,
+      tables: {
+        candidates: {
+          'main:8001': {
+            ...legacy, productId: '8001', scopeKey: 'video_order_丝巾', title: '老记录丝巾', category: '丝巾',
+            price: '¥19', status: 'picked', note: '老记录',
+          },
+          'main:8002': {
+            ...legacy, productId: '8002', scopeKey: 'video_order_丝巾', title: '老跳过款', category: '丝巾',
+            price: '¥19', status: 'dismissed',
+          },
+          'main:8003': {
+            ...legacy, productId: '8003', scopeKey: 'video_order_腰带', title: '老记录腰带', category: '腰带',
+            price: '¥88', rank: 40, runId: '2026-09-18T01:00:00+08:00', signal: 'steady_climber',
+            cautions: ['flagship_shop'], status: 'dismissed', dismissReason: 'other',
+          },
+        },
+      },
+    }, null, 2)}\n`)
+
+    await deliverMainBatch(app.base)
+    const sessionId = 'luopan-main-2026-09-22'
+    const post = makeReportPoster(app.base, sessionId)
+    const call = makeToolCaller(sessionId)
+    interface Ranked { items: Array<{ productId: string; adjustedScore: number }>; backups: unknown[] }
+    const ranking = (value: Ranked) => value.items.map(item => [item.productId, item.adjustedScore])
+
+    expect(context!.tools.schemas().map(schema => schema.name)).toEqual(
+      expect.arrayContaining(['luopan_recommendations', 'luopan_candidates', 'luopan_feedback']),
+    )
+
+    // Every call is authorized against the calling Session's own reports
+    expect((await call('luopan_recommendations', { reportId: '1' }, false)).isError).toBe(true)
+    const foreign = await call('luopan_candidates', { reportId: '9' })
+    expect(foreign.isError).toBe(true)
+    expect(toolText(foreign)).toContain('当前任务里没有报告 #9')
+    expect((await call('luopan_recommendations', { reportId: '1', limit: 0 })).isError).toBe(true)
+
+    // The testing pool before any conversation write
+    const poolBefore = toolText(await call('luopan_candidates', { reportId: '1' }))
+    expect(poolBefore).toContain('老记录丝巾 [productId=8001]')
+    expect(poolBefore).toContain('选入 2026-09-18 →')
+    expect(poolBefore).toContain('已到回填时间')
+    expect(poolBefore).toContain('面板写入')
+    expect(poolBefore).toContain('备注：老记录')
+    expect(poolBefore).toContain('当前偏好：无')
+    expect(poolBefore).toContain('已跳过 2 款（未列出）')
+    const skippedBefore = toolText(await call('luopan_candidates', { reportId: '1', includeDismissed: true }))
+    expect(skippedBefore).toContain('老跳过款 [productId=8002] · 直接跳过')
+
+    // Recommendations carry the same ranking the panel route serves
+    const panelBefore = await (await post(REPORT_RECOMMENDATIONS_PATH, {})).json() as Ranked
+    const picksBefore = await call('luopan_recommendations', { reportId: '1' })
+    expect(ranking(toolValue<Ranked>(picksBefore))).toEqual(ranking(panelBefore))
+    expect(toolText(picksBefore)).toContain('罗盘推荐选品 · 报告 #1')
+    expect(toolText(picksBefore)).toContain('测款库：在测 1 款，待回填 1 款')
+    expect(toolText(picksBefore)).toContain('真丝小方巾 [productId=1001]')
+    expect(toolText(picksBefore)).toContain('较上轮 +')
+    expect(toolText(picksBefore)).toContain('核实：')
+    expect(toolText(picksBefore)).not.toContain('备选：')
+    const narrowed = await call('luopan_recommendations', { reportId: '1', limit: 2 })
+    expect(toolValue<Ranked>(narrowed).items).toHaveLength(2)
+    expect(toolValue<Ranked>(narrowed).backups.length).toBeGreaterThan(0)
+    expect(toolText(narrowed)).toContain('备选：')
+
+    // Writes are refused for malformed input, missing fields, unknown products, and outcomes on products not picked
+    expect((await call('luopan_feedback', { reportId: '1', productId: 'abc', action: 'pick' })).isError).toBe(true)
+    expect((await call('luopan_feedback', { reportId: '1', productId: '1004', action: 'pick', note: 'x'.repeat(501) })).isError).toBe(true)
+    expect((await call('luopan_feedback', { reportId: '1', productId: '1004', action: 'dismiss' })).isError).toBe(true)
+    expect((await call('luopan_feedback', { reportId: '1', productId: '1004', action: 'outcome' })).isError).toBe(true)
+    const notPicked = await call('luopan_feedback', { reportId: '1', productId: '1002', action: 'outcome', outcome: 'hit' })
+    expect(notPicked.isError).toBe(true)
+    expect(toolText(notPicked)).toContain('candidate not found')
+    const unknownProduct = await call('luopan_feedback', { reportId: '1', productId: '7777', action: 'pick' })
+    expect(unknownProduct.isError).toBe(true)
+    expect(toolText(unknownProduct)).toContain('不在报告 #1 的榜单里')
+
+    // A pick resolves its facts from the scored batch, not from the model
+    const picked = await call('luopan_feedback', { reportId: '1', productId: '1004', action: 'pick', note: '先测一周' })
+    expect(toolText(picked)).toContain('已选入测款库：「遮阳渔夫帽」[productId=1004]')
+    expect(toolText(picked)).toContain('现在的状态：在测款库 · 测款结果：待回填')
+    const flop = toolText(await call('luopan_feedback', { reportId: '1', productId: '1004', action: 'outcome', outcome: 'no_traffic' }))
+    expect(flop).toContain('已回填测款结果：「遮阳渔夫帽」')
+    expect(flop).toContain('单轮冲榜款扣 8 分')
+
+    // Skip reasons change the lane preferences exactly as a panel skip does
+    const skippedCategory = toolText(await call('luopan_feedback', {
+      reportId: '1', productId: '1005', action: 'dismiss', dismissReason: 'category_mismatch',
+    }))
+    expect(skippedCategory).toContain('已跳过：「复古牛皮腰带」')
+    expect(skippedCategory).toContain('跳过原因：品类/风格不做')
+    expect(skippedCategory).toContain('降权类目 腰带')
+    expect(toolText(await call('luopan_feedback', {
+      reportId: '1', productId: '1002', action: 'dismiss', dismissReason: 'shop_unfollowable',
+    }))).toContain('屏蔽店铺 普通服饰店')
+
+    // A product ranked on the batch board without an event is found there; an untitled one keeps its id as the title
+    expect(toolText(await call('luopan_feedback', {
+      reportId: '1', productId: '2001', action: 'dismiss', dismissReason: 'other',
+    }))).toContain('已跳过：「2001」')
+    expect(toolText(await call('luopan_feedback', { reportId: '1', productId: '2002', action: 'pick' })))
+      .toContain('已选入测款库：「榜单上的草帽」')
+
+    // A product outside this batch keeps the facts of its stored record
+    expect(toolText(await call('luopan_feedback', { reportId: '1', productId: '8003', action: 'pick' })))
+      .toContain('已选入测款库：「老记录腰带」')
+    expect(toolText(await call('luopan_feedback', {
+      reportId: '1', productId: '8001', action: 'dismiss', dismissReason: 'already_selling',
+    }))).toContain('跳过原因：已经在售')
+
+    // A hit boosts its category for the next recommendations
+    await call('luopan_feedback', { reportId: '1', productId: '1001', action: 'pick' })
+    expect(toolText(await call('luopan_feedback', { reportId: '1', productId: '1001', action: 'outcome', outcome: 'hit' })))
+      .toContain('加权类目 丝巾')
+
+    // The panel route lists what the conversation wrote, marked as written from chat
+    const listed = await (await post(CANDIDATES_LIST_PATH, {})).json() as {
+      candidates: Array<{ productId: string; via?: string; rank?: number; runId?: string; note?: string; outcome: string }>
+    }
+    const stored = (productId: string) => listed.candidates.find(item => item.productId === productId)
+    expect(stored('1004')).toMatchObject({ via: 'chat', rank: 12, runId: r1, note: '先测一周', outcome: 'no_traffic' })
+    expect(stored('2002')).toMatchObject({ via: 'chat', rank: 31, runId: r1 })
+    expect(stored('8003')).toMatchObject({ via: 'chat', rank: 40 })
+    expect(stored('8002')?.via).toBeUndefined()
+
+    // Both surfaces still agree after the writes, and the tool states the preferences now in force
+    const panelAfter = await (await post(REPORT_RECOMMENDATIONS_PATH, {})).json() as Ranked
+    const picksAfter = await call('luopan_recommendations', { reportId: '1' })
+    expect(ranking(toolValue<Ranked>(picksAfter))).toEqual(ranking(panelAfter))
+    expect(panelAfter.items.map(item => item.productId)).toEqual(['1003'])
+    expect(toolText(picksAfter)).toContain('类目加权')
+    expect(toolText(picksAfter)).toContain('屏蔽店铺 普通服饰店')
+
+    const poolAfter = toolText(await call('luopan_candidates', { reportId: '1', includeDismissed: true }))
+    expect(poolAfter).toContain('真丝小方巾 [productId=1001]')
+    expect(poolAfter).toContain('选入 #8 · 2026-09-22 → 现 #2 仍在爬升')
+    expect(poolAfter).toContain('测款结果：起量出单')
+    expect(poolAfter).toContain('对话写入')
+    expect(poolAfter).toContain('· 品牌/专供跟不了')
   })
 
   it('serves report meta/events/board/recommendations, two-stage feedback, preferences, live board checks, and v1 storage compatibility', async () => {
     const app = await boot({ storage: true })
-    const dbPath = join(root!, 'compass.db')
-    const db = new DatabaseSync(dbPath)
-    db.exec(`
-      CREATE TABLE products_snapshot (
-        run_id TEXT, scope_key TEXT, rank INTEGER, product_id TEXT, product_title TEXT,
-        shop_info TEXT, product_url TEXT, image TEXT, price_range TEXT, pay_amount TEXT,
-        clicks TEXT, card_order_count TEXT, leaf_category_name TEXT, category_l3_name TEXT,
-        category_name TEXT, industry_name TEXT
-      );
-      CREATE TABLE ranking_event (
-        id INTEGER PRIMARY KEY, run_id TEXT, scope_key TEXT, event_type TEXT, product_id TEXT,
-        product_title TEXT, shop_info TEXT, product_url TEXT, rank_current INTEGER,
-        rank_previous INTEGER, rank_delta INTEGER, image TEXT, pay_amount TEXT, price TEXT,
-        leaf_category_name TEXT, category_l3_name TEXT, category_name TEXT, industry_name TEXT
-      );
-    `)
-    const r0 = '2026-09-21T17:00:00+08:00'
-    const r1 = RUN_ID
-    const r2 = '2026-09-22T09:00:00+08:00'
-    const insertEvent = db.prepare("INSERT INTO ranking_event VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, '服饰内衣')")
-    insertEvent.run(1, r1, 'video_order_丝巾', 'RANK_UP_100', '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', 8, 120, 112, '5000~7500', '¥59', '丝巾', '丝巾', '配饰')
-    insertEvent.run(2, r1, 'video_order_丝巾', 'RANK_UP_50', '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', 15, 70, 55, '2500~5000', '¥79', '丝巾', '丝巾', '配饰')
-    insertEvent.run(3, r1, 'video_order_丝巾', 'NEW_ENTRY', '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', 22, null, null, '1000~2500', '¥39', '丝巾', '丝巾', '配饰')
-    insertEvent.run(4, r1, 'video_order_帽子', 'RANK_UP_150', '1004', '遮阳渔夫帽', '海风专供店', 'https://example.test/4', 12, 180, 168, '2500~5000', '¥45', '帽子', '帽子', '配饰')
-    insertEvent.run(5, r1, 'video_order_腰带', 'NEW_ENTRY', '1005', '复古牛皮腰带', '皮具源头店', 'https://example.test/5', 18, null, null, '1000~2500', '¥68', '腰带', '腰带', '配饰')
-    for (const id of [1, 2, 3, 4, 5]) {
-      db.prepare('INSERT INTO report_delivery_event VALUES (?, ?)').run(BATCH_ID, id)
-    }
-    const insertSnap = db.prepare("INSERT INTO products_snapshot VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, '500~750', '50~75', ?, ?, ?, '服饰内衣')")
-    insertSnap.run(r0, 'video_order_丝巾', 60, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '2500~5000', '丝巾', '丝巾', '配饰')
-    insertSnap.run(r1, 'video_order_丝巾', 8, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '5000~7500', '丝巾', '丝巾', '配饰')
-    insertSnap.run(r1, 'video_order_丝巾', 15, '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', '¥79', '2500~5000', '丝巾', '丝巾', '配饰')
-    insertSnap.run(r1, 'video_order_丝巾', 22, '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', '¥39', '1000~2500', '丝巾', '丝巾', '配饰')
-    insertSnap.run(r1, 'video_order_帽子', 12, '1004', '遮阳渔夫帽', '海风专供店', 'https://example.test/4', '¥45', '2500~5000', '帽子', '帽子', '配饰')
-    insertSnap.run(r1, 'video_order_腰带', 18, '1005', '复古牛皮腰带', '皮具源头店', 'https://example.test/5', '¥68', '1000~2500', '腰带', '腰带', '配饰')
-    // Newer round r2 after r1: 1001 climbs (#8->#2), 1002 slips (#15->#40),
-    // 1003 holds (#22->#21), and 1004 drops off video_order_帽子.
-    insertSnap.run(r2, 'video_order_丝巾', 2, '1001', '真丝小方巾', '梵奇旗舰店', 'https://example.test/1', '¥59', '5000~7500', '丝巾', '丝巾', '配饰')
-    insertSnap.run(r2, 'video_order_丝巾', 40, '1002', '羊毛披肩丝巾', '普通服饰店', 'https://example.test/2', '¥79', '2500~5000', '丝巾', '丝巾', '配饰')
-    insertSnap.run(r2, 'video_order_丝巾', 21, '1003', '百搭长丝巾', '普通服饰店2', 'https://example.test/3', '¥39', '1000~2500', '丝巾', '丝巾', '配饰')
-    insertSnap.run(r2, 'video_order_帽子', 1, '9999', '另一款帽子', '新帽店', '', '¥35', '1000~2500', '帽子', '帽子', '配饰')
-    db.close()
+    const r1 = seedBoardRounds()
 
     // Seed a v1 luopan_candidates.json file BEFORE opening the domain to cover v1 -> v2 compatibility.
     await mkdir(join(root!, 'storages'), { recursive: true })

@@ -35,6 +35,7 @@ import {
   CANDIDATES_PUT_PATH,
   CANDIDATES_REMOVE_PATH,
   CANDIDATE_STATUSES,
+  CANDIDATE_VIAS,
   DISMISS_REASONS,
   TEST_OUTCOMES,
 } from './report-api.ts'
@@ -48,9 +49,11 @@ import type {
   LuopanCandidateInput,
   LuopanCandidateLiveCheck,
   LuopanCandidateLiveStatus,
+  LuopanCandidateVia,
   LuopanCandidateView,
   LuopanPreferenceSummary,
   LuopanRecommendedItem,
+  LuopanTestOutcome,
 } from './report-api.ts'
 
 /** A lane keeps at most this many candidate records; a new entry beyond it is refused. */
@@ -119,6 +122,7 @@ const candidateSchema = z.object({
   note: text(500).optional(),
   addedAt: z.number().int().nonnegative(),
   source: z.object({ sessionId: z.string().min(1).max(200), reportId: z.string().min(1).max(9), date: z.string().max(10) }),
+  via: z.enum(CANDIDATE_VIAS).optional(),
 }) as z.ZodType<LuopanCandidate>
 
 const preferencesSchema = z.object({
@@ -176,6 +180,74 @@ export interface LaneFeedbackState {
 /** Handle held by report routes to read lane feedback when `storageDomain` is mounted. */
 export interface CandidatesReader {
   readLaneState(lane: string, now: number): Promise<LaneFeedbackState>
+}
+
+/** Report coordinates a candidate's first screening is attributed to. */
+export interface CandidateWriteSource {
+  sessionId: string
+  reportId: string
+  date: string
+}
+
+/** Fields of one post-testing outcome write. */
+export interface CandidateOutcomeUpdate {
+  productId: string
+  outcome: LuopanTestOutcome
+  /** Replaces the stored note when present. */
+  note?: string | undefined
+}
+
+/**
+ * Lane operations shared by the browser routes and the Agent tools. Callers
+ * authorize the report first and pass its batch's lane and scope prefix.
+ */
+export interface CandidatesStore extends CandidatesReader {
+  /**
+   * Read one stored record.
+   * @param lane - lane of the authorized report.
+   * @param productId - Douyin product id.
+   * @returns the record, or undefined when the lane holds none for the product.
+   */
+  get(lane: string, productId: string): Promise<LuopanCandidate | undefined>
+  /**
+   * List the lane's records, newest first, with live board status and active preferences.
+   * @param lane - lane of the authorized report.
+   * @param scopePrefix - authorized scope prefix used for live board checks.
+   * @returns the annotated records, the reminder threshold, and the preference summary.
+   */
+  list(lane: string, scopePrefix: string): Promise<CandidatesListReply>
+  /**
+   * Save a picked or dismissed record and apply the skip reason's preference effect.
+   * Rejects with `DeliveryError` 409 when the lane is full of live records.
+   * @param lane - lane of the authorized report.
+   * @param scopePrefix - authorized scope prefix used for the live board check.
+   * @param source - report recorded as the origin when the product is new to the lane.
+   * @param input - product facts and screening fields.
+   * @param via - surface making the write.
+   * @returns the stored record with its live status, plus the updated preferences.
+   */
+  put(
+    lane: string,
+    scopePrefix: string,
+    source: CandidateWriteSource,
+    input: LuopanCandidateInput,
+    via: LuopanCandidateVia,
+  ): Promise<CandidatesPutReply>
+  /**
+   * Record the post-testing outcome of a picked record.
+   * Rejects with `DeliveryError` 404 when the product is not picked in the lane.
+   * @param lane - lane of the authorized report.
+   * @param scopePrefix - authorized scope prefix used for the live board check.
+   * @param update - product, outcome, and optional note.
+   * @param via - surface making the write.
+   * @returns the updated record with its live status, plus the updated preferences.
+   */
+  recordOutcome(
+    lane: string,
+    scopePrefix: string,
+    update: CandidateOutcomeUpdate,
+    via: LuopanCandidateVia,
+  ): Promise<CandidatesOutcomeReply>
 }
 
 /** Mutable box linking `ctx.inject(['storageDomain'])` to the always-mounted report routes. */
@@ -428,13 +500,14 @@ export function rankRecommendationsForTenant(
  * @param database - lazy read-only compass.db connection used to authorize reports and check live status.
  * @param policy - configured reminder and dismiss-cooldown thresholds.
  * @param readerSlot - slot shared with `/__luopan/report/recommendations`.
+ * @returns the lane operations the routes run, for the Agent tools to share.
  */
 export function registerCandidateRoutes(
   ctx: Context,
   database: () => DatabaseSync,
   policy: CandidatePolicyConfig,
   readerSlot: CandidatesReaderSlot,
-): void {
+): CandidatesStore {
   let opened: Promise<CandidatesDomain> | undefined
   // A failed open is not cached, so the next request retries instead of failing forever.
   const domain = (): Promise<CandidatesDomain> => (opened ??= ctx.storageDomain.open(luopanCandidatesDomainSpec).catch((error: unknown) => {
@@ -450,21 +523,6 @@ export function registerCandidateRoutes(
 
   const readStateFromHandle = (handle: CandidatesDomain, lane: string, now: number): LaneFeedbackState =>
     summarizeLane(laneRecords(handle, lane), handle.table('preferences').get(lane), policy, now)
-
-  const reader: CandidatesReader = {
-    readLaneState: async (lane, now) => readStateFromHandle(await domain(), lane, now),
-  }
-
-  ctx.effect(() => {
-    readerSlot.current = reader
-    return () => {
-      readerSlot.current = undefined
-      const pending = opened
-      opened = undefined
-      /* v8 ignore next -- teardown swallows an in-flight open rejection already surfaced to its caller */
-      void pending?.then(handle => handle.close(), () => undefined)
-    }
-  }, 'luopan-report: candidates domain')
 
   const laneOf = async (body: Record<string, unknown>): Promise<{
     lane: string
@@ -495,21 +553,154 @@ export function registerCandidateRoutes(
     return run
   }
 
+  const put: CandidatesStore['put'] = (lane, scopePrefix, source, input, via) => withLaneLock(lane, async () => {
+    const handle = await domain()
+    const table = handle.table('candidates')
+    const key = candidateKey(lane, input.productId)
+    const existing = table.get(key)
+    const now = Date.now()
+    if (existing === undefined) {
+      const laneEntries = [...table.entries()].filter(([entryKey]) => entryKey.startsWith(`${lane}:`))
+      if (laneEntries.length >= MAX_CANDIDATES) {
+        // Skips accumulate daily; once their cooldown has lapsed they no longer
+        // affect recommendations, so the oldest of them make room before refusing.
+        const cooldownMs = policy.dismissCooldownDays * DAY_MS
+        const expired = laneEntries
+          .filter(([, value]) => value.status === 'dismissed' && now - (value.dismissedAt ?? value.addedAt) >= cooldownMs)
+          .sort(([, left], [, right]) => (left.dismissedAt ?? left.addedAt) - (right.dismissedAt ?? right.addedAt))
+        const needed = laneEntries.length - MAX_CANDIDATES + 1
+        if (expired.length < needed) throw new DeliveryError(409, 'candidate limit reached')
+        for (const [expiredKey] of expired.slice(0, needed)) await table.delete(expiredKey)
+      }
+    }
+    const status = input.status ?? 'picked'
+    const outcome = status === 'picked'
+      ? (input.outcome ?? (existing?.status === 'picked' ? existing.outcome : 'pending'))
+      : 'pending'
+    const addedAt = status === 'picked' && existing?.status === 'picked' ? existing.addedAt : now
+    const dismissReason = status === 'dismissed' ? (input.dismissReason ?? 'other') : undefined
+    const dismissedAt = status === 'dismissed' ? now : undefined
+    const outcomeUpdatedAt = status === 'picked' && input.outcome !== undefined && input.outcome !== 'pending'
+      ? now
+      : existing?.outcomeUpdatedAt
+    const note = input.note ?? existing?.note
+    const signal = input.signal ?? existing?.signal
+    const cautions = input.cautions ?? existing?.cautions
+    const runId = input.runId ?? existing?.runId
+    const candidate: LuopanCandidate = {
+      productId: input.productId,
+      scopeKey: input.scopeKey,
+      title: input.title,
+      shop: input.shop,
+      category: input.category,
+      url: input.url,
+      image: input.image,
+      ...input.rank === undefined ? {} : { rank: input.rank },
+      ...runId === undefined ? {} : { runId },
+      payAmount: input.payAmount,
+      price: input.price,
+      ...signal === undefined ? {} : { signal },
+      ...cautions === undefined ? {} : { cautions },
+      lane,
+      status,
+      ...dismissReason === undefined ? {} : { dismissReason },
+      ...dismissedAt === undefined ? {} : { dismissedAt },
+      outcome,
+      ...outcomeUpdatedAt === undefined ? {} : { outcomeUpdatedAt },
+      ...note === undefined ? {} : { note },
+      addedAt,
+      source: existing?.source ?? source,
+      via,
+    }
+    await table.put(key, candidate)
+
+    if (status === 'dismissed') {
+      const prefTable = handle.table('preferences')
+      const prevPref = prefTable.get(lane) ?? { lane, mutedShops: [], downweightedCategories: [], updatedAt: now }
+      const addedShops = dismissReason === 'shop_unfollowable' && input.muteShop !== false
+        ? addBoundedUnique(prevPref.mutedShops, input.shop)
+        : undefined
+      const addedCategories = dismissReason === 'category_mismatch'
+        ? addBoundedUnique(prevPref.downweightedCategories, input.category)
+        : undefined
+      if (addedShops !== undefined || addedCategories !== undefined) {
+        await prefTable.put(lane, {
+          lane,
+          mutedShops: addedShops ?? prevPref.mutedShops,
+          downweightedCategories: addedCategories ?? prevPref.downweightedCategories,
+          updatedAt: now,
+        })
+      }
+    }
+
+    const annotated = annotateOneCandidate(database(), scopePrefix, candidate, policy.feedbackReminderDays, now)
+    const state = readStateFromHandle(handle, lane, now)
+    return { candidate: annotated, preferences: state.preferences }
+  })
+
+  const recordOutcome: CandidatesStore['recordOutcome'] = (lane, scopePrefix, update, via) => withLaneLock(lane, async () => {
+    const { productId, outcome, note } = update
+    const handle = await domain()
+    const table = handle.table('candidates')
+    const key = candidateKey(lane, productId)
+    const existing = table.get(key)
+    if (existing === undefined || existing.status !== 'picked') {
+      throw new DeliveryError(404, 'candidate not found')
+    }
+    const now = Date.now()
+    const updated = await table.update(key, (current) => {
+      const mergedNote = note === undefined ? current.note : note
+      return {
+        ...current,
+        outcome,
+        outcomeUpdatedAt: now,
+        via,
+        ...mergedNote === undefined ? {} : { note: mergedNote },
+      }
+    })
+    const annotated = annotateOneCandidate(database(), scopePrefix, updated, policy.feedbackReminderDays, now)
+    const state = readStateFromHandle(handle, lane, now)
+    return { candidate: annotated, preferences: state.preferences }
+  })
+
+  const list: CandidatesStore['list'] = async (lane, scopePrefix) => {
+    const handle = await domain()
+    const now = Date.now()
+    const raw = laneRecords(handle, lane)
+    const state = summarizeLane(raw, handle.table('preferences').get(lane), policy, now)
+    const candidates = annotateCandidates(database(), scopePrefix, raw, policy.feedbackReminderDays, now)
+    return {
+      candidates,
+      feedbackReminderDays: policy.feedbackReminderDays,
+      preferences: state.preferences,
+    }
+  }
+
+  const store: CandidatesStore = {
+    readLaneState: async (lane, now) => readStateFromHandle(await domain(), lane, now),
+    get: async (lane, productId) => (await domain()).table('candidates').get(candidateKey(lane, productId)),
+    list,
+    put,
+    recordOutcome,
+  }
+
+  ctx.effect(() => {
+    readerSlot.current = store
+    return () => {
+      readerSlot.current = undefined
+      const pending = opened
+      opened = undefined
+      /* v8 ignore next -- teardown swallows an in-flight open rejection already surfaced to its caller */
+      void pending?.then(handle => handle.close(), () => undefined)
+    }
+  }, 'luopan-report: candidates domain')
+
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: CANDIDATES_LIST_PATH,
     handler: (req, res) => serve(ctx, req, res, async (body): Promise<CandidatesListReply> => {
       const { lane, scopePrefix } = await laneOf(body)
-      const handle = await domain()
-      const now = Date.now()
-      const raw = laneRecords(handle, lane)
-      const state = summarizeLane(raw, handle.table('preferences').get(lane), policy, now)
-      const candidates = annotateCandidates(database(), scopePrefix, raw, policy.feedbackReminderDays, now)
-      return {
-        candidates,
-        feedbackReminderDays: policy.feedbackReminderDays,
-        preferences: state.preferences,
-      }
+      return list(lane, scopePrefix)
     }),
   }), `luopan-report: POST ${CANDIDATES_LIST_PATH}`)
 
@@ -520,90 +711,7 @@ export function registerCandidateRoutes(
       const { lane, scopePrefix, sessionId, reportId, date } = await laneOf(body)
       const parsed = candidateInputSchema.safeParse(body.candidate)
       if (!parsed.success) throw new DeliveryError(400, 'invalid candidate')
-      const input = parsed.data
-      return withLaneLock(lane, async () => {
-        const handle = await domain()
-        const table = handle.table('candidates')
-        const key = candidateKey(lane, input.productId)
-        const existing = table.get(key)
-        const now = Date.now()
-        if (existing === undefined) {
-          const laneEntries = [...table.entries()].filter(([entryKey]) => entryKey.startsWith(`${lane}:`))
-          if (laneEntries.length >= MAX_CANDIDATES) {
-            // Skips accumulate daily; once their cooldown has lapsed they no longer
-            // affect recommendations, so the oldest of them make room before refusing.
-            const cooldownMs = policy.dismissCooldownDays * DAY_MS
-            const expired = laneEntries
-              .filter(([, value]) => value.status === 'dismissed' && now - (value.dismissedAt ?? value.addedAt) >= cooldownMs)
-              .sort(([, left], [, right]) => (left.dismissedAt ?? left.addedAt) - (right.dismissedAt ?? right.addedAt))
-            const needed = laneEntries.length - MAX_CANDIDATES + 1
-            if (expired.length < needed) throw new DeliveryError(409, 'candidate limit reached')
-            for (const [expiredKey] of expired.slice(0, needed)) await table.delete(expiredKey)
-          }
-        }
-        const status = input.status ?? 'picked'
-        const outcome = status === 'picked'
-          ? (input.outcome ?? (existing?.status === 'picked' ? existing.outcome : 'pending'))
-          : 'pending'
-        const addedAt = status === 'picked' && existing?.status === 'picked' ? existing.addedAt : now
-        const dismissReason = status === 'dismissed' ? (input.dismissReason ?? 'other') : undefined
-        const dismissedAt = status === 'dismissed' ? now : undefined
-        const outcomeUpdatedAt = status === 'picked' && input.outcome !== undefined && input.outcome !== 'pending'
-          ? now
-          : existing?.outcomeUpdatedAt
-        const note = input.note ?? existing?.note
-        const signal = input.signal ?? existing?.signal
-        const cautions = input.cautions ?? existing?.cautions
-        const runId = input.runId ?? existing?.runId
-        const candidate: LuopanCandidate = {
-          productId: input.productId,
-          scopeKey: input.scopeKey,
-          title: input.title,
-          shop: input.shop,
-          category: input.category,
-          url: input.url,
-          image: input.image,
-          ...input.rank === undefined ? {} : { rank: input.rank },
-          ...runId === undefined ? {} : { runId },
-          payAmount: input.payAmount,
-          price: input.price,
-          ...signal === undefined ? {} : { signal },
-          ...cautions === undefined ? {} : { cautions },
-          lane,
-          status,
-          ...dismissReason === undefined ? {} : { dismissReason },
-          ...dismissedAt === undefined ? {} : { dismissedAt },
-          outcome,
-          ...outcomeUpdatedAt === undefined ? {} : { outcomeUpdatedAt },
-          ...note === undefined ? {} : { note },
-          addedAt,
-          source: existing?.source ?? { sessionId, reportId, date },
-        }
-        await table.put(key, candidate)
-
-        if (status === 'dismissed') {
-          const prefTable = handle.table('preferences')
-          const prevPref = prefTable.get(lane) ?? { lane, mutedShops: [], downweightedCategories: [], updatedAt: now }
-          const addedShops = dismissReason === 'shop_unfollowable' && input.muteShop !== false
-            ? addBoundedUnique(prevPref.mutedShops, input.shop)
-            : undefined
-          const addedCategories = dismissReason === 'category_mismatch'
-            ? addBoundedUnique(prevPref.downweightedCategories, input.category)
-            : undefined
-          if (addedShops !== undefined || addedCategories !== undefined) {
-            await prefTable.put(lane, {
-              lane,
-              mutedShops: addedShops ?? prevPref.mutedShops,
-              downweightedCategories: addedCategories ?? prevPref.downweightedCategories,
-              updatedAt: now,
-            })
-          }
-        }
-
-        const annotated = annotateOneCandidate(database(), scopePrefix, candidate, policy.feedbackReminderDays, now)
-        const state = readStateFromHandle(handle, lane, now)
-        return { candidate: annotated, preferences: state.preferences }
-      })
+      return put(lane, scopePrefix, { sessionId, reportId, date }, parsed.data, 'panel')
     }),
   }), `luopan-report: POST ${CANDIDATES_PUT_PATH}`)
 
@@ -614,29 +722,7 @@ export function registerCandidateRoutes(
       const { lane, scopePrefix } = await laneOf(body)
       const parsed = outcomeUpdateSchema.safeParse(body)
       if (!parsed.success) throw new DeliveryError(400, 'invalid outcome update')
-      const { productId, outcome, note } = parsed.data
-      return withLaneLock(lane, async () => {
-        const handle = await domain()
-        const table = handle.table('candidates')
-        const key = candidateKey(lane, productId)
-        const existing = table.get(key)
-        if (existing === undefined || existing.status !== 'picked') {
-          throw new DeliveryError(404, 'candidate not found')
-        }
-        const now = Date.now()
-        const updated = await table.update(key, (current) => {
-          const mergedNote = note === undefined ? current.note : note
-          return {
-            ...current,
-            outcome,
-            outcomeUpdatedAt: now,
-            ...mergedNote === undefined ? {} : { note: mergedNote },
-          }
-        })
-        const annotated = annotateOneCandidate(database(), scopePrefix, updated, policy.feedbackReminderDays, now)
-        const state = readStateFromHandle(handle, lane, now)
-        return { candidate: annotated, preferences: state.preferences }
-      })
+      return recordOutcome(lane, scopePrefix, parsed.data, 'panel')
     }),
   }), `luopan-report: POST ${CANDIDATES_OUTCOME_PATH}`)
 
@@ -691,4 +777,6 @@ export function registerCandidateRoutes(
       })
     }),
   }), `luopan-report: POST ${CANDIDATES_REMOVE_PATH}`)
+
+  return store
 }

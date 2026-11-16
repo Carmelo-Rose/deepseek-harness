@@ -11,6 +11,7 @@ import {
   countReportBoardRows,
   escapeLike,
   findProductTrends,
+  findReportBoardRow,
   getReportBatch,
   getReportBatchEventIds,
   getReportBatchRunIds,
@@ -547,6 +548,15 @@ describe('report batch ledger, recommendations, and live board statuses', () => 
       expect(listReportBoardRows(rdb, {
         runId: RUN_LATEST, scopePrefix: 'video_acc', scopeKey: 'video_acc_面罩', offset: 0, limit: 10,
       }).length).toBeGreaterThan(0)
+      // A product is located in the newest batch round that ranked it, at its best rank there
+      expect(findReportBoardRow(rdb, {
+        runIds: [RUN_OLDEST, RUN_WIDE, RUN_LATEST], scopePrefix: 'video_acc', productId: PRODUCT_CLIMBER,
+      })).toMatchObject({ runId: RUN_LATEST, scopeKey: 'video_acc_面罩', rank: 10, title: '冰丝防晒面罩' })
+      expect(findReportBoardRow(rdb, {
+        runIds: [RUN_WIDE], scopePrefix: 'video_acc', productId: PRODUCT_CLIMBER,
+      })).toMatchObject({ runId: RUN_WIDE, rank: 60 })
+      expect(findReportBoardRow(rdb, { runIds: [], scopePrefix: 'video_acc', productId: PRODUCT_CLIMBER })).toBeUndefined()
+      expect(findReportBoardRow(rdb, { runIds: [RUN_LATEST], scopePrefix: 'video_acc', productId: '1' })).toBeUndefined()
       expect(listReportBoardScopes(rdb, [], ['video_acc'])).toEqual([])
       expect(listReportBoardScopes(rdb, [RUN_LATEST], ['video_acc'])).toEqual(['video_acc_帽子', 'video_acc_面罩'])
 

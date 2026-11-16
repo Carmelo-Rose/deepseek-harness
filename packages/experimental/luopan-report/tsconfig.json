@@ -24,7 +24,13 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../core/tools"
+    },
+    {
       "path": "../../host/webserver"
+    },
+    {
+      "path": "../../llm/llm"
     },
     {
       "path": "../../session/session-persistence"

@@ -195,6 +195,8 @@ function ReportBody(
   const [preferences, setPreferences] = useState<PreferenceSummary>(EMPTY_PREFERENCES)
   const [feedbackReminderDays, setFeedbackReminderDays] = useState(3)
   const [busyProductId, setBusyProductId] = useState<string | null>(null)
+  const [candidateRefresh, setCandidateRefresh] = useState(0)
+  const mutationSeq = useRef(0)
   const toastSeq = useRef(0)
   const catalogRef = useRef<HTMLDivElement>(null)
 
@@ -255,10 +257,19 @@ function ReportBody(
   const canMutateCandidates = candidateApi !== undefined
 
   useEffect(() => {
+    // The Agent can write candidates from the conversation, so the list is read again when the reader returns.
+    const refresh = (): void => { setCandidateRefresh(value => value + 1) }
+    window.addEventListener('focus', refresh)
+    return () => { window.removeEventListener('focus', refresh) }
+  }, [])
+
+  useEffect(() => {
     if (candidateApi === undefined) return
     const controller = new AbortController()
+    const startedAt = mutationSeq.current
     void candidateApi.list({ sessionId, reportId }, controller.signal).then((reply) => {
-      if (!controller.signal.aborted) {
+      // A write that started after this read already holds newer state than the reply.
+      if (!controller.signal.aborted && mutationSeq.current === startedAt) {
         setCandidates(reply.candidates)
         setPreferences(reply.preferences)
         setFeedbackReminderDays(reply.feedbackReminderDays)
@@ -267,7 +278,7 @@ function ReportBody(
       /* Candidate list failure leaves existing items untouched without blocking report reading. */
     })
     return () => { controller.abort() }
-  }, [canMutateCandidates, api.candidatesList, sessionId, reportId])
+  }, [canMutateCandidates, api.candidatesList, sessionId, reportId, candidateRefresh])
 
   useEffect(() => {
     const timer = setTimeout(() => { setSearch(searchInput.trim()) }, 300)
@@ -333,6 +344,7 @@ function ReportBody(
   > => {
     /* v8 ignore next -- UI controls calling this are only rendered when candidateApi is defined */
     if (candidateApi === undefined) return { ok: false }
+    mutationSeq.current += 1
     setBusyProductId(input.productId)
     try {
       const reply = await candidateApi.put({ sessionId, reportId, candidate: input })
@@ -379,6 +391,7 @@ function ReportBody(
     /* v8 ignore next -- UI controls calling this are only rendered when candidateApi is defined */
     if (candidateApi === undefined) return
     logUiAction(props.recordUiAction, 'luopan-report', `outcome:${outcome}`, uiActionTarget(productId))
+    mutationSeq.current += 1
     setBusyProductId(productId)
     void candidateApi.outcome({ sessionId, reportId, productId, outcome }).then((reply) => {
       setCandidates(prev => mergeCandidateEntry(prev, reply.candidate))
@@ -395,6 +408,7 @@ function ReportBody(
     /* v8 ignore next -- UI controls calling this are only rendered when candidateApi is defined */
     if (candidateApi === undefined) return
     logUiAction(props.recordUiAction, 'luopan-report', 'remove-candidate', uiActionTarget(productId))
+    mutationSeq.current += 1
     setBusyProductId(productId)
     void candidateApi.remove({ sessionId, reportId, productId }).then((reply) => {
       setCandidates(prev => prev.filter(item => item.productId !== productId))
@@ -511,7 +525,7 @@ function ReportBody(
     setPreview(image)
   }
 
-  return <section className={css.panel}>
+  return <section className={css.panel} onPointerEnter={() => { setCandidateRefresh(value => value + 1) }}>
     <header className={css.header}>
       <div>
         <h2 title={meta.date} aria-label={`${meta.laneLabel} · ${shortDate(meta.date)}`}>{meta.laneLabel}<span className={css.date}> · {shortDate(meta.date)}</span></h2>

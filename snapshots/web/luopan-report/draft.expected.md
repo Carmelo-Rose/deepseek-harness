@@ -1,7 +1,7 @@
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话":
   - paragraph: "请基于当前任务中的罗盘报告 #1（2026-09-22 {{clock}}）回答。"
   - paragraph: 找出本报告中最值得关注的至多 5 个商品：优先看当前名次靠前且升幅大的商品，以及名次靠前的新进榜商品。
-  - paragraph: 查询罗盘工具时请传 reportId="1"，以这份报告的批次为准。
+  - paragraph: 查询罗盘工具时请传 reportId="1"，以这份报告的批次为准。需要推荐清单用 luopan_recommendations，需要测款库和在榜状态用 luopan_candidates。
   - paragraph
   - paragraph: 回答要求：用中文，全文不超过 400 字。
   - paragraph: 1. 先用一张表逐个给结论：商品、榜单、名次变化、支付金额区间、结论（继续观察或暂不跟进）。

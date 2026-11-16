@@ -50,6 +50,18 @@
 /deepseek-ai-dsh-experimental-luopan-report/model-experience/report-reads/kv-cache-effect:
   en: 19cbe3960281ca2e
   zh: abea83e2096ea9e5
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/selection-tools:
+  en: f9b326664563c08a
+  zh: 7d534c92c00db3e7
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/selection-tools/what-the-model-sees:
+  en: 7364c1938d5c2fa4
+  zh: 599b006c4b346a4f
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/selection-tools/token-effect:
+  en: ab3ce98f42ae0be8
+  zh: 64b9fae0b82e16dd
+/deepseek-ai-dsh-experimental-luopan-report/model-experience/selection-tools/kv-cache-effect:
+  en: f138f260cdd6eab7
+  zh: 53c6deba0fb99120
 /deepseek-ai-dsh-experimental-luopan-report/known-limitations-and-deferred-work:
   en: b67aeb03048ee7b1
   zh: 42488ff5f40cd876
