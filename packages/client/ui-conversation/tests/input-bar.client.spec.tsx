@@ -2490,7 +2490,8 @@ it('preserves DraftEditor DOM identity across Agent, Image Studio, and Video Stu
   expect(b.view.getByRole('textbox')).toBe(editorNode)
   expect(editorNode.textContent).toBe('保留这段提示词')
   expect(b.view.getByTestId('studio-wb').textContent).toBe('image2')
-  expect(b.view.getByRole('button', { name: '生成' })).toBeTruthy()
+  expect(b.view.getByRole('button', { name: '发送消息' })).toBeTruthy()
+  expect(b.view.queryByRole('button', { name: '生成' })).toBeNull()
 
   act(() => {
     b.toolFocusStore.set('generate-video')
@@ -2505,7 +2506,7 @@ it('preserves DraftEditor DOM identity across Agent, Image Studio, and Video Stu
   fireEvent.drop(card, { dataTransfer: { files: [file] } })
   expect(addFiles).toHaveBeenCalledOnce()
 
-  fireEvent.click(b.view.getByRole('button', { name: '生成' }))
+  fireEvent.click(b.view.getByRole('button', { name: '发送消息' }))
   await vi.waitFor(() => { expect(b.sink).toHaveBeenCalledOnce() })
 
   act(() => {

@@ -50,7 +50,27 @@
 }
 .durationValue { font-size: 16px; font-weight: 500; line-height: 24px; }
 .customDuration { display: flex; align-items: center; gap: 8px; }
-.customDuration > span:first-child { flex: 1; }
+.customDuration > span:first-child { flex: none; }
+.durationField { position: relative; display: inline-flex; }
+.durationPopover {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: 240px;
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: 0 0 0 0.5px var(--dsw-alias-border-l2);
+  opacity: 0;
+  pointer-events: none;
+}
+.durationField:hover .durationPopover,
+.durationField:focus-within .durationPopover { opacity: 1; }
 .customDuration input {
   box-sizing: border-box;
   width: 64px;

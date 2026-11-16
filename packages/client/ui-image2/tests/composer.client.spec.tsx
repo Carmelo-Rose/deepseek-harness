@@ -544,6 +544,15 @@ describe('Image2Chip', () => {
     expect(screen.getByRole('button', { name: '参考内容' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '模型' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '清晰度' })).toBeTruthy()
+    const ordered = ['切换创作类型', '参考内容', '模型', '清晰度', '画面比例', '生成张数', '历史']
+      .map(name => screen.getByRole('button', { name }))
+    for (let index = 1; index < ordered.length; index += 1) {
+      const previous = ordered[index - 1]
+      const next = ordered[index]
+      expect(previous !== undefined && next !== undefined
+        && (previous.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+    }
+    expect(document.querySelector('[data-hd-mark]')).toBeNull()
     expect(screen.queryByRole('button', { name: '同时出参考模型（额外 5 个）' })).toBeNull()
     expect(document.querySelector('[class*="referenceBadge"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
@@ -590,6 +599,7 @@ describe('Image2Chip', () => {
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    expect(document.querySelector('[data-hd-mark]')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
@@ -626,6 +636,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(document.querySelector('[data-hd-mark]')).toBeNull()
     expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getByRole('button', { name: '清晰度' }).textContent).toContain('标准')

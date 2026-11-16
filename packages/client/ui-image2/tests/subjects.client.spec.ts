@@ -13,7 +13,9 @@ import type {
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_SUBJECT_SOURCE } from '../src/client/constants.ts'
 import { zh } from '../src/client/locales.ts'
-import { image2ModelLabel, image2SelectEffort, image2SelectModel, image2SelectQuality } from '../src/client/models.ts'
+import {
+  image2ModelLabel, image2SelectEffort, image2SelectModel, image2SelectQuality, image2VisibleHdMark,
+} from '../src/client/models.ts'
 import { planImage2Submission } from '../src/client/prompt.ts'
 import { createImage2SubjectSource } from '../src/client/subject-source.ts'
 import {
@@ -81,6 +83,9 @@ describe('model selection rules', () => {
     expect(image2SelectQuality({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, 'standard'))
       .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
     expect(image2ModelLabel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, t)).toBe('GPT Image 2.6 · 标准')
+    expect(image2VisibleHdMark({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })).toBe(false)
+    expect(image2VisibleHdMark({ model: 'gpt-image-2.5', quality: 'standard' })).toBe(false)
+    expect(image2VisibleHdMark({ model: 'gpt-image-2', quality: 'hd', size: '4K' })).toBe(true)
     expect(image2ModelLabel({ model: 'gpt-image-2', quality: 'hd', size: '4K' }, t)).toBe('GPT Image 2 · 高清 4K')
     expect(image2ModelLabel({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' }, t)).toBe('Nano Banana 2.1 · 高清 2K')
     expect(image2ModelLabel({ model: 'gpt-image-2.5', quality: 'standard' }, t)).toBe('GPT Image 2.5 · 标准')

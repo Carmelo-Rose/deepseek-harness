@@ -6,11 +6,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  width: 100%;
   min-width: 0;
 }
 
 .modeTrigger {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   height: 28px;
@@ -63,11 +65,13 @@
 .controlWrap {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
 }
 
 .control {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
   max-width: 220px;

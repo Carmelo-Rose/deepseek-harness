@@ -13,7 +13,8 @@ import type {
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DirectVideoRequest, VideoModelOption } from '@deepseek-ai/dsh-tool-generate-video/types'
 import {
-  ASPECT_RATIOS, DEFAULT_VIDEO_MODEL, RESOLUTIONS, VIDEO_TOOL_ID, audioReferences, type createVideoStore,
+  ASPECT_RATIOS, DEFAULT_VIDEO_MODEL, RESOLUTIONS, VIDEO_TOOL_ID, audioReferences, resolveComposerDuration,
+  type createVideoStore,
 } from './settings.ts'
 import { VideoDock } from './VideoDock.tsx'
 import { VideoDuration } from './VideoDuration.tsx'
@@ -56,6 +57,8 @@ export function VideoChip({
   const selectedModel = availableModels.find(option => option.id === settings.model) ?? availableModels[0]!
   const current = useRef({ active, settings, modelId: selectedModel.id })
   current.current = { active, settings, modelId: selectedModel.id }
+  const durationText = useRef<string | null>(null)
+  const onDurationText = useCallback((text: string) => { durationText.current = text }, [])
   const [open, setOpen] = useState<'references' | 'model' | 'spec' | 'duration' | null>(null)
   const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
 
@@ -81,16 +84,25 @@ export function VideoChip({
     if (settings.useImages && images > 9) return { kind: 'error', text: t('submit.imageLimit') }
     const audios = audioReferences(settings.audioUrls)
     if (audios === null) return { kind: 'error', text: t('submit.audioInvalid') }
+    const durationMax = settings.resolution === '1080p' ? 10 : 15
+    const duration = resolveComposerDuration(durationText.current ?? String(settings.duration), settings.resolution)
+    if (!duration.ok) {
+      return {
+        kind: 'error',
+        text: t(duration.reason === 'hd' ? 'duration.hdLimit' : 'duration.invalid', { max: durationMax }),
+      }
+    }
+    if (duration.duration !== settings.duration) actions.setDuration(duration.duration)
     const args = {
       prompt: request.text.trim(),
       model: modelId,
       aspectRatio: settings.aspectRatio,
       resolution: settings.resolution,
-      duration: settings.duration,
+      duration: duration.duration,
       referenceAudioUrls: audios,
     }
     return send(request, args, settings.useImages)
-  }), [registerSubmitInterceptor, imageCount, send, remake, t])
+  }), [actions, registerSubmitInterceptor, imageCount, send, remake, t])
 
   if (focus !== null && !active) return null
   if (!active) {
@@ -259,7 +271,7 @@ export function VideoChip({
               </StudioControlButton>
             )}
           >
-            <VideoDuration useStore={useStore} actions={actions} t={t} close={() => { setOpen(null) }} />
+            <VideoDuration useStore={useStore} actions={actions} t={t} onText={onDurationText} close={() => { setOpen(null) }} />
           </Menu>
         </>
       )}
