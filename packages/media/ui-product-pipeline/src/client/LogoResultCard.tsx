@@ -1,6 +1,8 @@
 /** Conversation progress and export location for one logo-removal batch. */
 import { useEffect, useState } from 'react'
-import { Button, IconCheckOutlineRegular, IconCopyOutlineRegular, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular, useClipboardCopy,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LogoRemovalPublication } from '@deepseek-ai/dsh-product-pipeline/types'
 import { LOGO_REMOVAL_PATH } from './logo-api.ts'
@@ -73,11 +75,14 @@ export function LogoResultCard({ node, readStatus, t }:
     <p className={css.summary} aria-live="polite">{t('logo.progressSimple', { completed: data.completedCount, total: data.totalCount })}</p>
     {terminal && incomplete > 0 && <p className={css.notice}>{t('logo.incomplete', { count: incomplete })}</p>}
     {terminal && uncertain > 0 && <p className={css.notice}>{t('logo.review', { count: uncertain })}</p>}
-    {terminal && saved && <div className={css.saved}>
-      <span className={css.savedPath}>{t('logo.saved', { path: data.outputDir })}</span>
-      <div className={css.savedActions}>
-        {zipHref !== null && <a className={css.download} href={zipHref} download aria-label={t('logo.downloadZip.aria')}>{t('logo.downloadZip')}</a>}
-        <Button variant="outline" size="sm" className={css.copyButton}
+    {terminal && saved && <div className={css.savedPanel}>
+      <p className={css.savedPath}>{t('logo.saved', { path: data.outputDir })}</p>
+      <div className={css.actions}>
+        {zipHref !== null && <a className={css.downloadButton} href={zipHref} download aria-label={t('logo.downloadZip.aria')}>
+          <span className={css.buttonIcon} aria-hidden="true"><IconDownloadOutlineRegular size={14} /></span>
+          {t('logo.downloadZip')}
+        </a>}
+        <Button variant="outline" size="sm"
           icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
           onClick={onCopy}>
           {copied ? t('logo.copied') : t('logo.copyPath')}

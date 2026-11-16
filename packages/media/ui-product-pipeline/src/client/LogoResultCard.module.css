@@ -29,42 +29,62 @@
   background: var(--dsw-alias-brand-primary);
   transition: width 0.3s ease;
 }
-.saved {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 8px;
+
+.savedPanel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
 }
+
 .savedPath {
-  flex: 1 1 auto;
-  min-width: 0;
+  margin: 0;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
 }
-.savedActions {
+
+.actions {
   display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
 }
-.download {
+
+.downloadButton {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  padding: 0 4px;
-  border-radius: 4px;
-  color: var(--dsw-alias-label-secondary);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.download:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover);
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-sm);
+  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsh-button-outline-color, var(--dsw-alias-border-l3));
+  background: transparent;
   color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: none;
+  cursor: pointer;
 }
+
+.buttonIcon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
 @media (hover: hover) {
-  .download:hover {
+  .downloadButton:hover {
     background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
   }
 }
-.copyButton { flex: 0 0 auto; }
+
+.downloadButton:focus-visible,
+.card :is(button, a.downloadButton):focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
