@@ -66,9 +66,32 @@
 
 /* Model segment + corner cost badge when parallel reference models are on. */
 .modelChipWrap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.modelAnchor {
   position: relative;
   display: inline-flex;
-  align-items: center;
+}
+
+.hdMark {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  animation: image2-hd-mark 700ms ease-out 1;
+}
+
+@keyframes image2-hd-mark {
+  0% { opacity: 0.4; }
+  40% { color: var(--dsw-alias-label-primary); opacity: 1; }
+  100% { color: var(--dsw-alias-label-secondary); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hdMark { animation: none; }
 }
 
 .modelMenu :global(button:disabled) {

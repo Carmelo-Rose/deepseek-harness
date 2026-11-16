@@ -24,7 +24,9 @@ import {
   image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
   image2SelectPermittedModel, isImage2SelectionPermitted,
 } from './entitlements.ts'
-import { image2QualityTierLabel, image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
+import {
+  image2QualityTierLabel, image2SelectEffort, image2SelectModel, image2SelectQuality, image2VisibleHdMark,
+} from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
@@ -120,7 +122,7 @@ const REFERENCE_MODEL_PREFIX = 'reference-model:'
 /**
  * The Image2 composer control entry. Idle it renders a single ModeChip in the
  * Agent tool row; focused it renders the Studio bottom control bar with the
- * Creation Type switcher, `+ 参考内容`, model, count, ratio, quality, and history.
+ * Creation Type switcher, reference content, model, quality, edge, ratio, count, and history.
  */
 export function Image2Chip({
   useStore, actions, useInput, useToolFocus, useToolRoster, useProjection,
@@ -376,6 +378,7 @@ export function Image2Chip({
         )}
       />
       <span className={css.modelChipWrap}>
+        <span className={css.modelAnchor}>
         <Menu
           open={open === 'model'}
           portal
@@ -468,65 +471,28 @@ export function Image2Chip({
         {includeReferenceModels ? (
           <span className={css.referenceBadge} aria-hidden="true">+{referenceCount}</span>
         ) : null}
+        </span>
+        {image2VisibleHdMark(model) ? (
+          <span
+            className={css.hdMark}
+            data-hd-mark=""
+            key={`${model.model}:${model.quality === 'hd' ? model.size : 'standard'}`}
+            aria-hidden="true"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M1.5 4.25V2.25C1.5 1.84 1.84 1.5 2.25 1.5H4.25" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+              <path d="M9.75 1.5H11.75C12.16 1.5 12.5 1.84 12.5 2.25V4.25" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+              <path d="M12.5 9.75V11.75C12.5 12.16 12.16 12.5 11.75 12.5H9.75" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+              <path d="M4.25 12.5H2.25C1.84 12.5 1.5 12.16 1.5 11.75V9.75" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+            </svg>
+          </span>
+        ) : null}
       </span>
-      {lockedVariants === undefined ? (
-        <QuickMenu
-          open={open === 'variants'}
-          label={t('control.variants')}
-          value={t('control.variants.value', { count: variants })}
-          icon={<IconCopyOutlineRegular size={14} />}
-          selectedId={String(variants)}
-          items={entitlements.variants.map(count => ({
-            id: String(count),
-            label: t('control.variants.value', { count }),
-          }))}
-          onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
-          onSelect={(id) => {
-            actions.setVariants(Number(id) as Image2ModeState['variants'])
-            setOpen(null)
-          }}
-        />
-      ) : (
-        <StudioControlButton
-          label={t('control.variants')}
-          icon={<IconCopyOutlineRegular size={14} />}
-        >
-          {t('control.variants.value', { count: lockedVariants })}
-        </StudioControlButton>
-      )}
-      {lockedAspect === undefined ? (
-        <QuickMenu
-          open={open === 'ratio'}
-          label={t('control.ratio')}
-          value={aspectRatio}
-          icon={<RatioGlyph ratio={aspectRatio} />}
-          selectedId={aspectRatio}
-          items={IMAGE2_ASPECT_RATIOS.map(ratio => ({
-            id: ratio,
-            label: ratio,
-            icon: <RatioGlyph ratio={ratio} />,
-          }))}
-          onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
-          onSelect={(id) => {
-            recordUiAction('image2', 'aspect-ratio', id)
-            actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
-            setOpen(null)
-          }}
-        />
-      ) : (
-        <StudioControlButton
-          label={t('control.ratio')}
-          icon={<RatioGlyph ratio={lockedAspect} />}
-        >
-          {lockedAspect}
-        </StudioControlButton>
-      )}
       <QuickMenu
         open={open === 'quality'}
         label={t('control.quality')}
         value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
         icon={<IconFullscreenOutlineRegular size={14} />}
-        spark={model.quality === 'hd'}
         selectedId={model.quality === 'standard' ? 'standard' : model.size}
         items={[
           ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
@@ -557,6 +523,58 @@ export function Image2Chip({
           }}
         />
       ) : null}
+      {lockedAspect === undefined ? (
+        <QuickMenu
+          open={open === 'ratio'}
+          label={t('control.ratio')}
+          value={aspectRatio}
+          icon={<RatioGlyph ratio={aspectRatio} />}
+          selectedId={aspectRatio}
+          items={IMAGE2_ASPECT_RATIOS.map(ratio => ({
+            id: ratio,
+            label: ratio,
+            icon: <RatioGlyph ratio={ratio} />,
+          }))}
+          onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
+          onSelect={(id) => {
+            recordUiAction('image2', 'aspect-ratio', id)
+            actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
+            setOpen(null)
+          }}
+        />
+      ) : (
+        <StudioControlButton
+          label={t('control.ratio')}
+          icon={<RatioGlyph ratio={lockedAspect} />}
+        >
+          {lockedAspect}
+        </StudioControlButton>
+      )}
+      {lockedVariants === undefined ? (
+        <QuickMenu
+          open={open === 'variants'}
+          label={t('control.variants')}
+          value={t('control.variants.value', { count: variants })}
+          icon={<IconCopyOutlineRegular size={14} />}
+          selectedId={String(variants)}
+          items={entitlements.variants.map(count => ({
+            id: String(count),
+            label: t('control.variants.value', { count }),
+          }))}
+          onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
+          onSelect={(id) => {
+            actions.setVariants(Number(id) as Image2ModeState['variants'])
+            setOpen(null)
+          }}
+        />
+      ) : (
+        <StudioControlButton
+          label={t('control.variants')}
+          icon={<IconCopyOutlineRegular size={14} />}
+        >
+          {t('control.variants.value', { count: lockedVariants })}
+        </StudioControlButton>
+      )}
       <StudioControlButton
         label={t('history.open')}
         tone="secondary"

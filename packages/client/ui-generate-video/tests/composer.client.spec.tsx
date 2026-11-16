@@ -15,7 +15,7 @@ import { VideoDock } from '../src/client/VideoDock.tsx'
 import { VideoTemplates } from '../src/client/VideoTemplates.tsx'
 import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
 import { VideoWorkbench, type VideoWorkbenchProps } from '../src/client/VideoWorkbench.tsx'
-import { VIDEO_TOOL_ID, audioReferences, createVideoStore, videoDraftOf } from '../src/client/settings.ts'
+import { VIDEO_TOOL_ID, audioReferences, createVideoStore, resolveComposerDuration, videoDraftOf } from '../src/client/settings.ts'
 import { VIDEO_STYLE_SPECS, videoStyleSpecOf } from '../src/client/video-styles.ts'
 import { zh } from '../src/client/locales.ts'
 import { apply } from '../src/client/index.ts'
@@ -643,26 +643,56 @@ describe('video composer', () => {
     }
   })
 
-  it('keeps reference settings behind Reference content and selects custom or preset durations', () => {
+  it('keeps reference settings behind Reference content and checks the duration field before send', async () => {
     const h = harness()
     render(<VideoChip {...h.seats} useInput={bindSnapshotSelector(createSnapshotStore({ ...input, attachmentIds: ['a1' as DraftAttachmentId] }))} />)
     expect(screen.queryByRole('checkbox')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.references'] }))
     expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true)
+    expect(screen.getByText(zh['reference.imagesHint'])).toBeTruthy()
+    expect(screen.getByText(zh['composer.audioHint'])).toBeTruthy()
     fireEvent.keyDown(screen.getByRole('checkbox'), { key: 'Escape' })
     expect(screen.queryByRole('checkbox')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '7' } })
+    const field = () => screen.getByRole('textbox', { name: zh['duration.field'] })
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    fireEvent.change(field(), { target: { value: '7' } })
     expect(h.store.getSnapshot().duration).toBe(7)
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '16' } })
-    expect(screen.getByRole('spinbutton').getAttribute('aria-invalid')).toBe('true')
+    fireEvent.change(field(), { target: { value: '' } })
+    expect(field().getAttribute('aria-invalid')).toBe('true')
     expect(h.store.getSnapshot().duration).toBe(7)
+    expect(await h.submit()).toMatchObject({ kind: 'error', text: zh['duration.invalid'] })
+    fireEvent.change(field(), { target: { value: '1.5' } })
+    expect(h.store.getSnapshot().duration).toBe(7)
+    fireEvent.change(field(), { target: { value: '0' } })
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    fireEvent.change(field(), { target: { value: '16' } })
+    expect(field()).toHaveProperty('value', '15')
+    expect(h.store.getSnapshot().duration).toBe(15)
+    expect((await h.submit()) && h.send.mock.calls.at(-1)?.[1]).toMatchObject({ duration: 15 })
     fireEvent.click(screen.getByRole('menuitemradio', { name: '15 秒' }))
     expect(h.store.getSnapshot().duration).toBe(15)
     act(() => { h.store.actions.setResolution('1080p') })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    expect(screen.getByRole('spinbutton').getAttribute('max')).toBe('10')
     expect(screen.queryByRole('menuitemradio', { name: '15 秒' })).toBeNull()
+    fireEvent.change(field(), { target: { value: '12' } })
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    expect(h.store.getSnapshot().duration).toBe(10)
+    expect(await h.submit()).toMatchObject({ kind: 'error', text: zh['duration.hdLimit'] })
+    fireEvent.change(field(), { target: { value: '16' } })
+    expect(field()).toHaveProperty('value', '15')
+    expect(await h.submit()).toMatchObject({ kind: 'error', text: zh['duration.hdLimit'] })
+  })
+
+  it('normalizes a duration above 15 and keeps 1080p above 10 invalid', () => {
+    expect(resolveComposerDuration('', '768p')).toMatchObject({ ok: false, reason: 'invalid' })
+    expect(resolveComposerDuration('abc', '768p')).toMatchObject({ ok: false, reason: 'invalid' })
+    expect(resolveComposerDuration('0', '768p')).toMatchObject({ ok: false, reason: 'invalid' })
+    expect(resolveComposerDuration('1.5', '768p')).toMatchObject({ ok: false, reason: 'invalid' })
+    expect(resolveComposerDuration('16', '768p')).toEqual({ ok: true, duration: 15, text: '15' })
+    expect(resolveComposerDuration('12', '1080p')).toMatchObject({ ok: false, reason: 'hd', text: '12' })
+    expect(resolveComposerDuration('16', '1080p')).toMatchObject({ ok: false, reason: 'hd', text: '15' })
+    expect(resolveComposerDuration('10', '1080p')).toEqual({ ok: true, duration: 10, text: '10' })
   })
 
   it('opens the shared attachment picker and enables selected image references', () => {

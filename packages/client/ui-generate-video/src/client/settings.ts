@@ -79,6 +79,30 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
   })
 }
 
+/** Result of reading the composer's duration field before a video request is sent. */
+export type ComposerDurationCommit =
+  | { ok: true; duration: number; text: string }
+  | { ok: false; reason: 'invalid' | 'hd'; text: string }
+
+/**
+ * Read the duration field for the composer.
+ * Empty, non-numeric, below 1, and non-integer text stay invalid and are not rounded.
+ * A whole number above 15 becomes 15. 1080p still rejects 11–15.
+ * @param raw - the current field text.
+ * @param resolution - the selected video resolution.
+ * @returns the duration to send, or a reason the field cannot be sent.
+ */
+export function resolveComposerDuration(raw: string, resolution: VideoSettings['resolution']): ComposerDurationCommit {
+  const trimmed = raw.trim()
+  if (!/^\d+$/u.test(trimmed)) return { ok: false, reason: 'invalid', text: raw }
+  const parsed = Number(trimmed)
+  if (!Number.isInteger(parsed) || parsed < 1) return { ok: false, reason: 'invalid', text: raw }
+  const duration = parsed > 15 ? 15 : parsed
+  const text = duration === parsed ? trimmed : String(duration)
+  if (resolution === '1080p' && duration > 10) return { ok: false, reason: 'hd', text }
+  return { ok: true, duration, text }
+}
+
 /**
  * Parse the optional reference audio links without sending malformed input.
  * @param value - one public audio URL per line.

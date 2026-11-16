@@ -28,17 +28,17 @@ export function VideoDock({ useStore, actions, t, pickAttachments }: VideoDockPr
       <p className={css.hint}>{t('reference.imagesHint')}</p>
       <Button variant="outline" size="sm" onClick={pickAttachments}>{t('reference.addImages')}</Button>
       <Checkbox checked={settings.useImages} onChange={actions.setUseImages} label={t('composer.useImages')} className={css.reference} />
-      <details className={css.audio}>
-        <summary>{t('composer.audio')}</summary>
+      <div className={css.audio}>
+        <div className={css.sectionHeading}>{t('composer.audio')}</div>
+        <p className={css.hint}>{t('composer.audioHint')}</p>
         <label>
-          <span>{t('composer.audioHint')}</span>
           <textarea rows={3} value={settings.audioUrls} aria-label={t('composer.audio')}
             onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}
             aria-invalid={invalidAudio} placeholder={t('composer.audioPlaceholder')}
             onChange={(event) => { actions.setAudioUrls(event.target.value) }} />
         </label>
         {invalidAudio && <p className={css.error} role="alert">{t('submit.audioInvalid')}</p>}
-      </details>
+      </div>
     </section>
   )
 }

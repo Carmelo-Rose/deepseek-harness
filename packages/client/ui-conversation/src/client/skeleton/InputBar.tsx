@@ -559,9 +559,9 @@ export const InputBar = memo(function InputBar({
         )}
         {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
         {!studioActive && renderSlot('conversation.input.attachments', attachmentOwner)}
-        {/* Keep DraftEditor as the first child of .editorRow. Studio chrome is
-            inserted after it and visually reordered with flex `order`, so Agent
-            ↔ Studio switches do not remount Lexical. */}
+        {/* Keep DraftEditor as the first child of .editorRow. Studio places the
+            workbench above it with flex `order`, so Agent ↔ Studio switches do
+            not remount Lexical. */}
         <div className={clsx(css.editorRow, studioActive && css.editorRowStudio)}>
           <DraftEditor
             classNames={css}
@@ -586,41 +586,6 @@ export const InputBar = memo(function InputBar({
                 pickAttachments,
               }, { only: focusedToolId })}
             </div>
-          )}
-          {studioActive && !(primaryStops ? cancelDenied : promptDenied) && (
-            <button
-              type="button"
-              className={css.studioGenerate}
-              aria-label={primaryStops ? t('input.stop') : sending ? t('studio.generating') : t('studio.generate')}
-              aria-busy={sending}
-              data-sending={sending ? '' : undefined}
-              data-studio-generate
-              disabled={primaryDisabled}
-              onMouseDown={keepFocus}
-              onClick={onPrimary}
-            >
-              {primaryStops ? (
-                <span className={css.studioGenerateLabel}>{t('input.stop')}</span>
-              ) : sending ? (
-                <>
-                  <svg className={css.sendingSpinner} viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-                    <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />
-                    <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                  <span className={css.studioGenerateLabel}>{t('studio.generating')}</span>
-                </>
-              ) : (
-                <>
-                  <span className={css.studioGenerateSub} aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-                      <path d="M8 1.5l1.55 4.2L13.75 7.25l-4.2 1.55L8 13l-1.55-4.2-4.2-1.55 4.2-1.55L8 1.5z" fill="currentColor" />
-                      <path d="M13 1.75l.55 1.45 1.45.55-1.45.55L13 5.75l-.55-1.45-1.45-.55 1.45-.55L13 1.75z" fill="currentColor" />
-                    </svg>
-                  </span>
-                  <span className={css.studioGenerateLabel}>{t('studio.generate')}</span>
-                </>
-              )}
-            </button>
           )}
         </div>
         <div ref={rowRef} className={clsx(css.row, studioActive && css.rowStudio)}>
@@ -711,7 +676,7 @@ export const InputBar = memo(function InputBar({
                 </button>
               </Tooltip>
             )}
-            {studioActive || (primaryStops ? cancelDenied : promptDenied) ? null : (
+            {(primaryStops ? cancelDenied : promptDenied) ? null : (
               <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" delayMs={500} disabled={primaryDisabled} portal>
                 <button
                   type="button"

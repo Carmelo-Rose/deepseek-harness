@@ -476,8 +476,8 @@
 .activity:empty { display: none; }
 .activityExpanded { flex: 1; min-width: 0; }
 
-/* Ordinary Agent mode renders DraftEditor directly in .card via display: contents;
-   Studio mode switches .editorRow into the horizontal workbench + prompt + Generate row. */
+/* Ordinary Agent mode renders DraftEditor directly in .card via display: contents.
+   Studio mode stacks a full-width reference row above a full-width prompt. */
 .editorRow {
   display: contents;
 }
@@ -489,23 +489,25 @@
 
 .editorRowStudio {
   display: flex;
-  flex-wrap: nowrap;
+  flex-direction: column;
   align-items: stretch;
   gap: 10px;
   min-width: 0;
 }
 
 .workbench {
-  display: flex;
-  align-items: center;
+  display: block;
   flex: none;
-  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
   min-width: 0;
   order: 0;
 }
 
 .editorRowStudio .scroll {
-  flex: 1 1 180px;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   min-height: 76px;
   margin-right: 0;
@@ -528,91 +530,14 @@
   line-clamp: 2;
 }
 
-.studioGenerate {
-  box-sizing: border-box;
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  order: 2;
-  width: 78px;
-  min-height: 76px;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-button-info-fill);
-  color: var(--dsw-alias-label-on-color);
-  font-family: var(--dsw-font-family);
-  cursor: pointer;
-  transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
-}
-
-@media (hover: hover) {
-  .studioGenerate:hover:not(:disabled) {
-    background: var(--dsw-alias-button-info-hover);
-  }
-}
-
-.studioGenerate:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-}
-
-.studioGenerate:disabled:not([data-sending]) {
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-tertiary);
-  cursor: default;
-}
-
-.studioGenerate[data-sending]:disabled {
-  opacity: 1;
-  cursor: progress;
-}
-
-.studioGenerateLabel {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-.studioGenerateSub {
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 14px;
-  opacity: 0.85;
-  white-space: nowrap;
-}
-
 .rowStudio {
   padding: 0 2px 2px;
   gap: 8px;
 }
 
 .rowStudio .tools {
+  flex: 1 1 0;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-@media (max-width: 620px) {
-  .editorRowStudio {
-    flex-wrap: wrap;
-  }
-
-  .workbench {
-    width: 100%;
-    overflow-x: auto;
-    padding-bottom: 4px;
-  }
-
-  .editorRowStudio .scroll {
-    flex: 1 1 0;
-    min-width: 160px;
-  }
-
-  .studioGenerate {
-    width: 68px;
-  }
+  min-width: 0;
 }

@@ -1,13 +1,16 @@
 .workbench {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 8px;
-  min-width: 0;
+  width: max-content;
+  min-width: 100%;
 }
 
 .slots {
   display: flex;
   align-items: center;
+  flex: none;
+  flex-wrap: nowrap;
   gap: 8px;
-  min-width: 0;
 }

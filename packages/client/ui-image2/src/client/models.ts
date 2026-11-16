@@ -13,6 +13,28 @@ import type {
 import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EFFORT_TIERS } from './constants.ts'
 
 /**
+ * Whether a tier is shown as high definition.
+ * GPT Image 2.6's only size is HD 1K, and that tier is shown as standard.
+ * The stored selection is unchanged.
+ * @param tier - `standard`, or an HD size.
+ * @param model - the model the tier belongs to.
+ * @returns false for standard and for GPT Image 2.6 HD 1K.
+ */
+function image2TierShownAsHd(tier: 'standard' | Image2HdSize, model: Image2ModelChoice): boolean {
+  return tier !== 'standard' && !(tier === '1K' && model === 'gpt-image-2.6')
+}
+
+/**
+ * Whether the model control should show the high-definition mark.
+ * Uses the same visible-tier rule as `image2QualityTierLabel`, not a translated label.
+ * @param selection - the stored model selection.
+ * @returns true only when the visible tier is high definition.
+ */
+export function image2VisibleHdMark(selection: Image2ModelSelection): boolean {
+  return image2TierShownAsHd(selection.quality === 'standard' ? 'standard' : selection.size, selection.model)
+}
+
+/**
  * Label for one quality tier. HD 1K is GPT Image 2.6's only size; the control
  * and history badge call that tier standard. The stored selection stays
  * `{ quality: 'hd', size: '1K' }`, which is what the vendor request sends.
@@ -28,9 +50,7 @@ export function image2QualityTierLabel(
   t: TranslateNS<'image2'>,
   model: Image2ModelChoice,
 ): string {
-  return tier === 'standard' || (tier === '1K' && model === 'gpt-image-2.6')
-    ? t('quality.standard')
-    : t('quality.hd', { size: tier })
+  return image2TierShownAsHd(tier, model) ? t('quality.hd', { size: tier }) : t('quality.standard')
 }
 
 /**
