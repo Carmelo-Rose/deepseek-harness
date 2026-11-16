@@ -491,7 +491,7 @@ export function CandidatesView(props: CandidatesViewProps) {
             ...(item.followUpDue === true
               ? [{ chip: t('cand.dueTag', { days: feedbackReminderDays }), className: cx(css.metaChip, css.dueChip) }]
               : []),
-            ...(item.via === 'chat' ? [{ chip: t('cand.viaChat'), className: css.metaChip }] : []),
+            ...(item.via === 'chat' ? [{ chip: t('cand.viaChat'), className: cx(css.metaChip) }] : []),
           ]
 
           return <article key={item.productId} className={css.recCard} data-candidate-id={item.productId}>
