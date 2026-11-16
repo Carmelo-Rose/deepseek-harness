@@ -11,7 +11,25 @@
   line-height: 20px;
 }
 
-.title { margin: 0; font-size: inherit; font-weight: 500; }
+.title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.titleMark {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-state-success-primary);
+}
+
 .summary { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .notice { margin: 8px 0 0; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
 .bar {
@@ -30,39 +48,60 @@
   transition: width 0.3s ease;
 }
 
-.savedPanel {
+.location {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin-top: 12px;
-  padding-top: 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  padding: 8px 6px 8px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform);
 }
 
-.savedPath {
-  margin: 0;
+.locationIcon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
   color: var(--dsw-alias-label-secondary);
+}
+
+.locationBody {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.locationLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.locationPath {
   overflow-wrap: anywhere;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
+.copyButton { flex: 0 0 auto; }
 
-.downloadButton {
+.downloadPrimary {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   height: 28px;
+  margin-top: 10px;
   padding: 0 10px;
-  border: 0.5px solid transparent;
+  border: none;
   border-radius: var(--dsw-radius-sm);
-  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsh-button-outline-color, var(--dsw-alias-border-l3));
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
   font-size: 12px;
   line-height: 18px;
   text-decoration: none;
@@ -78,13 +117,12 @@
 }
 
 @media (hover: hover) {
-  .downloadButton:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
+  .downloadPrimary:hover {
+    background: var(--dsw-alias-button-primary-hover);
   }
 }
 
-.downloadButton:focus-visible,
-.card :is(button, a.downloadButton):focus-visible {
+.downloadPrimary:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 2px;
 }

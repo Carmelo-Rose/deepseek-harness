@@ -1,7 +1,8 @@
 /** Conversation progress and export location for one logo-removal batch. */
 import { useEffect, useState } from 'react'
 import {
-  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular, useClipboardCopy,
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
+  IconFolderOpenOutlineRegular, useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { LogoRemovalPublication } from '@deepseek-ai/dsh-product-pipeline/types'
@@ -67,7 +68,10 @@ export function LogoResultCard({ node, readStatus, t }:
   const heading = !terminal ? 'logo.outcome.running' : incomplete > 0 ? 'logo.outcome.partial' : 'logo.outcome.repaired'
   const percent = data.totalCount > 0 ? Math.min(100, Math.round(data.completedCount / data.totalCount * 100)) : terminal ? 100 : 0
   return <section className={css.card}>
-    <h3 className={css.title}>{t(heading)}</h3>
+    <h3 className={css.title}>
+      {terminal && incomplete === 0 && <span className={css.titleMark} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>}
+      {t(heading)}
+    </h3>
     <div className={css.bar} role="progressbar" aria-label={t('logo.chip')}
       aria-valuemin={0} aria-valuemax={Math.max(1, data.totalCount)} aria-valuenow={data.completedCount}>
       <div className={css.fill} style={{ width: `${String(percent)}%` }} />
@@ -75,20 +79,22 @@ export function LogoResultCard({ node, readStatus, t }:
     <p className={css.summary} aria-live="polite">{t('logo.progressSimple', { completed: data.completedCount, total: data.totalCount })}</p>
     {terminal && incomplete > 0 && <p className={css.notice}>{t('logo.incomplete', { count: incomplete })}</p>}
     {terminal && uncertain > 0 && <p className={css.notice}>{t('logo.review', { count: uncertain })}</p>}
-    {terminal && saved && <div className={css.savedPanel}>
-      <p className={css.savedPath}>{t('logo.saved', { path: data.outputDir })}</p>
-      <div className={css.actions}>
-        {zipHref !== null && <a className={css.downloadButton} href={zipHref} download aria-label={t('logo.downloadZip.aria')}>
-          <span className={css.buttonIcon} aria-hidden="true"><IconDownloadOutlineRegular size={14} /></span>
-          {t('logo.downloadZip')}
-        </a>}
-        <Button variant="outline" size="sm"
-          icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
-          onClick={onCopy}>
-          {copied ? t('logo.copied') : t('logo.copyPath')}
-        </Button>
+    {terminal && saved && <div className={css.location}>
+      <span className={css.locationIcon} aria-hidden="true"><IconFolderOpenOutlineRegular size={14} /></span>
+      <div className={css.locationBody}>
+        <span className={css.locationLabel}>{t('logo.savedLabel')}</span>
+        <span className={css.locationPath}>{data.outputDir}</span>
       </div>
+      <Button variant="ghost" size="sm" className={css.copyButton}
+        icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
+        onClick={onCopy}>
+        {copied ? t('logo.copied') : t('logo.copyPath')}
+      </Button>
     </div>}
+    {terminal && zipHref !== null && <a className={css.downloadPrimary} href={zipHref} download aria-label={t('logo.downloadZip.aria')}>
+      <span className={css.buttonIcon} aria-hidden="true"><IconDownloadOutlineRegular size={14} /></span>
+      {t('logo.downloadZip')}
+    </a>}
     {unavailable && <p className={css.notice} role="status">{t('logo.statusUnavailable')}</p>}
   </section>
 }
