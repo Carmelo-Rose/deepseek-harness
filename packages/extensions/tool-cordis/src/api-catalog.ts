@@ -5137,6 +5137,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'uiActionLog',
+    summary: 'Append one catalogued click, or drop it.',
+    description: 'Append one catalogued click, or drop it. The returned promise resolves after the attempt, including a drop or a failed write.',
+    methods: [
+      {
+        signature: '@Remote(\'record\') async record(request: UiActionRecordRequest): Promise<void>',
+        description: 'Validate one browser request and append it when the catalog allows the pair. Unknown pairs, illegal fields, and overlong lines are not written. A filesystem failure is logged at debug and does not reject.',
+        parameters: [{ name: 'request', description: 'Plugin id, action id, optional target, and optional event time.' }],
+        returns: 'Resolves when the attempt has finished.',
+      },
+    ],
+  },
+  {
     key: 'userQuestions',
     summary: '`ctx.userQuestions`: validation plus the scoped answerer waterfall.',
     description: '`ctx.userQuestions`: validation plus the scoped answerer waterfall.',
@@ -12104,6 +12117,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TypertTypeModel',
     declaration: 'export interface TypertTypeModel {\n    readonly name: string;\n    readonly declaration: string;\n}',
+  },
+  {
+    name: 'UiActionRecordRequest',
+    declaration: 'export interface UiActionRecordRequest {\n    readonly plugin: string;\n    readonly action: string;\n    readonly target?: string;\n    readonly at?: number;\n}',
   },
   {
     name: 'UiElement',

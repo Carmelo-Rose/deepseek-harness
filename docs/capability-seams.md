@@ -164,6 +164,8 @@ flowchart LR
   svc_messageFeedback["ctx.messageFeedback<br/>Lifecycle-bound message feedback"]
   pkg_command_feedback["command-feedback"]
   svc_sessionFeedback["ctx.sessionFeedback<br/>Session-level feedback recorder"]
+  pkg_ui_action_log["ui-action-log"]
+  svc_uiActionLog["ctx.uiActionLog<br/>Catalogued interface click log"]
   svc_workspaceRegistry["ctx.workspaceRegistry<br/>Workspace entity registry"]
   pkg_managed_workspaces["managed-workspaces"]
   svc_managedWorkspaces["ctx.managedWorkspaces<br/>Managed Workspace lifecycle"]
@@ -521,6 +523,7 @@ flowchart LR
   pkg_tool_video_to_prompt --> svc_videoPromptAnalysis
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
+  pkg_ui_action_log --> svc_uiActionLog
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
   pkg_video_resolve --> svc_videoResolve
@@ -786,6 +789,7 @@ flowchart LR
 | `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace), [`message-feedback`](../packages/feedback/message-feedback), [`image2-mode`](../packages/media/image2-mode) | - | Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state. |
 | `ctx.messageFeedback` | `core` | [`message-feedback`](../packages/feedback/message-feedback) | - | - | - | Owns per-assistant-message feedback in the canonical Session log, target validation, per-item compare-and-set, and the Host unary Remote contract. Feedback stays outside model history; log export follows the consumer policy. |
 | `ctx.sessionFeedback` | `core` | [`command-feedback`](../packages/feedback/command-feedback) | - | - | - | Records one Session-level remark with its category as a log-only feedback/record event on a live Session through the Host unary Remote contract; the /feedback command shares the same producer. |
+| `ctx.uiActionLog` | `core` | [`ui-action-log`](../packages/feedback/ui-action-log) | - | - | - | Appends one catalogued browser click as one JSONL line under the harness home through the Host unary Remote contract; clicks stay outside the Session log and model history. |
 | `ctx.workspaceRegistry` | `core` | [`workspace`](../packages/workspace/workspace) | - | [`api-workspace-controller`](../packages/api/workspace-controller), [`api-session-controller`](../packages/api/session-controller) | - | Owns WorkspaceId-branded records over the domain facility; stable sessionIds accounts drive Host RPC and GUI projections. |
 | `ctx.managedWorkspaces` | `seam` | [`managed-workspaces`](../packages/workspace/managed-workspaces) | [`managed-workspaces-local`](../packages/workspace/managed-workspaces-local) | [`api-workspace-controller`](../packages/api/workspace-controller), [`api-session-controller`](../packages/api/session-controller) | - | Deployment-owned creation, candidate adoption, per-Session scratch allocation, and journaled retirement without accepting caller-supplied paths. |
 | `ctx.sessionQuery` | `seam` | [`session-query`](../packages/session-query/session-query) | [`session-query-sqlite`](../packages/session-query/session-query-sqlite) | [`session-reference`](../packages/context/session-reference), [`tool-session-query`](../packages/experimental/tool-session-query) | - | The interface supplies exact reads, filters, and traces; its concrete backend adds full-text reconciliation, ranking, snippets, and cursor generations, while the model consumer owns workspace authority and cursor-free rendering. |
