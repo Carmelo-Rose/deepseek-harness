@@ -31,7 +31,16 @@ for (const bundle of BUNDLES) {
     const source = JSON.parse(await readFile(join(root, 'source-map.json'), 'utf8')) as {
       sheet: string
       row: number
-      pages: Array<{ slot: string, detail: number, imageCell: string, promptCell: string, retainedImage: string, width: number, height: number, originalPrompt: string }>
+      pages: Array<{
+        slot: string
+        detail: number
+        imageCell: string
+        promptCell: string
+        retainedImage: string
+        width: number
+        height: number
+        originalPrompt: string
+      }>
     }
     expect(source.sheet).toBe('周强')
     expect(source.row).toBe(bundle.row)
@@ -58,7 +67,8 @@ for (const bundle of BUNDLES) {
       expect(design.master).toBeUndefined()
       expect(design.identityFrom).toBeUndefined()
       expect(design.framing).toBe(page.originalPrompt)
-      const isPerson = bundle.person.includes(slot)
+      const personPages: readonly string[] = bundle.person
+      const isPerson = personPages.includes(slot)
       expect(design.person === true).toBe(isPerson)
       if (!isPerson) expect(design.color).toBe('hero')
       const prompt = buildModelPrompt(template, slot, 0, page.width, page.height)
