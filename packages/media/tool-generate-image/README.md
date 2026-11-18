@@ -29,7 +29,7 @@ Give the model the `generate_image` tool: one call turns its prompt, aspect rati
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `generate_image` | `prompt` (required), `model` (optional `nano-banana-2.1`, otherwise the configured kernel default), `imageSize` (optional `2K` / `4K` HD, otherwise the vendor default), `aspectRatio` (optional enum, defaults `1:1`), `variants` (optional enum `1/2/4/6/8`, defaults `1`), `referenceImageUrls` (optional, at most 6 http(s) URLs) | Sends one kernel request and returns per-slot outcomes: committed images (`attachmentId`, `mediaType`, `width`, `height`) plus failed slots with their last error. When `referenceImageUrls` is omitted, the latest user-attached session images (at most 6, newest kept) are read through `ctx.attachments` and sent as data URLs. |
+| `generate_image` | `prompt` (required), `model` (optional `nano-banana-2.1`, otherwise the configured kernel default), `imageSize` (optional `2K` / `4K` HD, otherwise the vendor default), `aspectRatio` (optional enum, defaults `1:1`), `variants` (optional enum `1/2/4/6/8`, defaults `1`), `referenceImageUrls` (optional, at most 6 http(s) URLs) | Several references are one joint request unless the prompt explicitly asks for the same edit on every source image. That edit sends one kernel request per image, in order, with the same prompt; `perImage` is true, `variants` is the source count, and a failed image keeps its source index. A poster or “分别出两版” stays joint, and `variants` stays the output count. A prompt that asks for both throws `ask_user_question` guidance and does not call the vendor. Omitted `referenceImageUrls` still reuse the latest user images. |
 
 -----
 
@@ -90,6 +90,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <a id="known-limitations-and-deferred-work"></a>
 
 - **No template layer here**: Workbench Image2 templates compile to prompt text plus reference images in the Image2 UI; `templateId` never enters the model-facing schema.
+- **Each-image reading is closed** — only that pattern splits references. The tool does not claim to understand every paraphrase. A conflict tells the model to call `ask_user_question` and generates nothing.
 - **Foreground wait**: `execute()` blocks until every slot ends; long vendor polls make the call duration the slot budget, not a streaming surface.
 - **Auto-references are newest-first**: omitted `referenceImageUrls` takes the latest up-to-6 user-attached images in chronological order, matching the Workbench tool contract.
 

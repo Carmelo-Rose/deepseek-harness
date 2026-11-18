@@ -13,7 +13,9 @@ import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
 import type { ImageGenerationRun, ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
-import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
+import {
+  IMAGE_REFERENCE_CLARIFY_USER_MESSAGE, MAX_REFERENCE_IMAGES, resolveImageReferenceDispatch,
+} from '@deepseek-ai/dsh-image-generation'
 import type {} from '@deepseek-ai/dsh-grsai-model-status'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
@@ -674,6 +676,8 @@ export class Image2ModeService extends TypertRemoteService {
   private templates?: KvTable<Image2SavedTemplateId, Image2SavedTemplate>
   private templateOrder?: DomainGlobal<Image2TemplateOrder>
   private readonly liveJobs = new Map<string, LiveJob>()
+  /** Child requests of one each-image generate. They are not read again. */
+  private readonly eachImageRequests = new WeakSet<Image2GenerateRequest>()
   private readonly backgroundRuns = new Map<Promise<void>, BackgroundRun>()
   private readonly unresolvedJobFailures = new Map<Session, Map<Image2JobId, UnresolvedJobFailure>>()
   private readonly writtenSessions = new Set<Session>()
@@ -867,9 +871,49 @@ export class Image2ModeService extends TypertRemoteService {
   }
 
   /**
+   * Open one job per source image, in order, each with that image alone and
+   * the same prompt. The returned value is the first image's job. A later
+   * image that cannot start throws with its position; jobs already opened
+   * stay, and images not yet started are not treated as succeeded.
+   * @param request - the original generate, with at least two images.
+   * @returns the first image's generate result.
+   */
+  private async generateEachImage(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
+    const images = request.images ?? []
+    let first: Image2GenerateResult | undefined
+    for (let index = 0; index < images.length; index += 1) {
+      const image = images[index]
+      if (image === undefined) {
+        throw new Error(`image2: image ${String(index + 1)} of ${String(images.length)} was not started: missing image`)
+      }
+      const child: Image2GenerateRequest = {
+        ...request,
+        images: [image],
+        variants: 1,
+      }
+      this.eachImageRequests.add(child)
+      try {
+        const result = await this.generate(child)
+        if (!result.ok) {
+          throw new Error(`image2: image ${String(index + 1)} of ${String(images.length)} was not started (${result.error.code})`)
+        }
+        first ??= result
+      } catch (error: unknown) {
+        const reason = error instanceof Error ? error.message : String(error)
+        const marked = reason.startsWith('image2: image ')
+        throw new Error(marked ? reason : `image2: image ${String(index + 1)} of ${String(images.length)} was not started: ${reason}`)
+      }
+    }
+    if (first === undefined) throw new Error('image2: each-image edit had no images')
+    return first
+  }
+
+  /**
    * Start one generation and publish its progress and terminal snapshot.
    * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
    * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
+   *   An explicit each-image edit returns the first image's job and also opens one job per later image, in source order.
+   *   A conflicting prompt throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job starts.
    */
   @Remote('generate')
   async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
@@ -877,6 +921,19 @@ export class Image2ModeService extends TypertRemoteService {
 
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
+    if (!this.eachImageRequests.has(request)) {
+      const decision = resolveImageReferenceDispatch({
+        prompt: request.generationPrompt ?? request.prompt,
+        imageCount: request.images?.length ?? 0,
+        locked: request.slotMasterCount !== undefined
+          || request.inspiration !== undefined
+          || (request.generationPrompt !== undefined && request.generationPrompt !== request.prompt),
+        variants: request.variants,
+        includeReferenceModels: request.includeReferenceModels === true,
+      })
+      if (decision.kind === 'clarify') throw new Error(IMAGE_REFERENCE_CLARIFY_USER_MESSAGE)
+      if (decision.kind === 'each') return this.generateEachImage(request)
+    }
     const receipt = Promise.withResolvers<Image2GenerateResult>()
     const controller = new AbortController()
     const state: BackgroundRun = { controller, session }
