@@ -8234,12 +8234,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2DetectPanelsValue {\n    readonly boxes: readonly Image2PanelBox[];\n}',
   },
   {
+    name: 'Image2EachImageBatch',
+    declaration: 'export interface Image2EachImageBatch {\n    readonly sourceCount: number;\n    readonly entries: readonly Image2EachImageEntry[];\n}',
+  },
+  {
+    name: 'Image2EachImageEntry',
+    declaration: 'export type Image2EachImageEntry = {\n    readonly sourceIndex: number;\n    readonly state: \'started\';\n    readonly jobId: Image2JobId;\n} | {\n    readonly sourceIndex: number;\n    readonly state: \'failed\';\n    readonly error: string;\n} | {\n    readonly sourceIndex: number;\n    readonly state: \'not-run\';\n};',
+  },
+  {
+    name: 'Image2EachImageIncomplete',
+    declaration: 'export interface Image2EachImageIncomplete {\n    readonly code: \'each-image-incomplete\';\n    readonly message: string;\n    readonly entries: readonly Image2EachImageEntry[];\n}',
+  },
+  {
     name: 'Image2Effort',
     declaration: 'export type Image2Effort = (typeof IMAGE2_EFFORT_TIERS)[number];',
   },
   {
     name: 'Image2Failure',
-    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound;',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound | Image2EachImageIncomplete;',
   },
   {
     name: 'Image2GenerateImage',
@@ -8251,11 +8263,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2GenerateResult',
-    declaration: 'export type Image2GenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound>;',
+    declaration: 'export type Image2GenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound | Image2EachImageIncomplete>;',
   },
   {
     name: 'Image2GenerateValue',
-    declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n}',
+    declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n    readonly eachImage?: Image2EachImageBatch;\n}',
   },
   {
     name: 'Image2HdSize',
@@ -8263,7 +8275,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly inspiration?: Image2InspirationUse;\n    readonly favorite: boolean;\n}',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly inspiration?: Image2InspirationUse;\n    readonly sourceIndex?: number;\n    readonly sourceCount?: number;\n    readonly favorite: boolean;\n}',
   },
   {
     name: 'Image2InspirationUse',

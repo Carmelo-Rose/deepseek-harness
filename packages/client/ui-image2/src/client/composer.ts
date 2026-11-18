@@ -504,7 +504,14 @@ export function apply(ctx: Context): void {
     }
     // The carrier succeeded but the Host may still refuse the run; treating that
     // as success would clear the draft and release its images with no job.
-    if (!result.value.ok) return { ok: false, message: t('submit.error.sessionNotFound') }
+    if (!result.value.ok) {
+      // session-not-found has no host sentence. each-image-incomplete does,
+      // and that sentence is what this existing submit error shows.
+      const hostMessage = 'message' in result.value.error && typeof result.value.error.message === 'string'
+        ? result.value.error.message.trim()
+        : ''
+      return { ok: false, message: hostMessage === '' ? t('submit.error.sessionNotFound') : hostMessage }
+    }
     return { ok: true }
   }
 

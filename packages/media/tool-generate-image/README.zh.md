@@ -29,7 +29,7 @@ kind: "package-reference"
 
 | 工具 | 参数 | 行为 |
 |---|---|---|
-| `generate_image` | `prompt`（必填）、`model`（可选 `nano-banana-2.1`，省略使用内核配置的默认模型）、`imageSize`（可选 `2K` / `4K` 高清，省略使用厂商默认分辨率）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6/8`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 多张参考图默认一次联合请求。提示词明确要求每张原图做同一处编辑时，按原图顺序各发一次内核请求，提示词相同；`perImage` 为 true，`variants` 是原图数，失败图保留原图序号。海报或「分别出两版」仍联合，`variants` 仍是输出张数。两种要求同时出现时抛出 `ask_user_question` 指引且不调用厂商。省略 `referenceImageUrls` 时仍复用最近的用户附图。 |
+| `generate_image` | `prompt`（必填）、`model`（可选 `nano-banana-2.1`，省略使用内核配置的默认模型）、`imageSize`（可选 `2K` / `4K` 高清，省略使用厂商默认分辨率）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6/8`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 多张参考图默认一次联合请求。提示词明确要求每张原图做同一处编辑时，按原图顺序各发一次内核请求，提示词相同。`perImage` 为 true，`variants` 是原图数，`sources` 列出每一张原图。`images` 只保留成功图，每张带 `sourceIndex`，不能按数组下标对原图。已经返回结果的失败留在原序号，后面的图仍会生成。请求在快照返回前抛错时停在该张：该序号是 `failed`，其后是 `not-run`，且不再调用。海报或「分别出两版」仍联合，`variants` 仍是输出张数。两种要求同时出现时抛出 `ask_user_question` 指引且不调用厂商。省略 `referenceImageUrls` 时仍复用最近的用户附图。 |
 
 -----
 

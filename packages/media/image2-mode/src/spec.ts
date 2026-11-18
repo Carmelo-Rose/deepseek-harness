@@ -172,6 +172,8 @@ export const image2HistoryItemSchema = z.object({
   references: z.array(imageRefSchema),
   slotMasterCount: variantsSchema.optional(),
   inspiration: image2InspirationUseSchema.optional(),
+  sourceIndex: z.number().int().nonnegative().optional(),
+  sourceCount: z.number().int().positive().optional(),
   favorite: z.boolean(),
 }) as z.ZodType<Image2HistoryItem>
 
@@ -201,6 +203,8 @@ export const image2HistoryDomainSpec = defineDomain({
   // A later in-place widening accepts `errorSource: 'quota'` on a slot or
   // reference result. Older rows stay legal. The value marks a daily-quota
   // refusal and carries no limit or balance.
+  // A later in-place widening accepts optional `sourceIndex` and `sourceCount`
+  // on an each-image row. Older rows stay legal and are joint jobs.
   // Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,

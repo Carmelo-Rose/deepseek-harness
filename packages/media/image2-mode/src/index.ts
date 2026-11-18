@@ -49,6 +49,9 @@ import type {
   Image2DetectPanelsRequest,
   Image2DetectPanelsResult,
   Image2DetectPanelsValue,
+  Image2EachImageBatch,
+  Image2EachImageEntry,
+  Image2EachImageIncomplete,
   Image2Failure,
   Image2GenerateImage,
   Image2GenerateRequest,
@@ -292,6 +295,23 @@ function success<T>(value: T): Image2Success<T> {
 /** Build a frozen business-failure branch. */
 function rejected<E extends Image2Failure>(error: E): Image2Rejected<E> {
   return Object.freeze({ ok: false, error: Object.freeze(error) })
+}
+
+/** Copy an each-image source position onto a job record. Joint jobs omit it. */
+function sourceFields(input: {
+  readonly sourceIndex?: number
+  readonly sourceCount?: number
+}): { readonly sourceIndex: number; readonly sourceCount: number } | Record<string, never> {
+  if (input.sourceIndex === undefined || input.sourceCount === undefined) return {}
+  return { sourceIndex: input.sourceIndex, sourceCount: input.sourceCount }
+}
+
+/** Counts for an each-image edit that stopped before every image had a job. */
+function eachImageIncompleteMessage(entries: readonly Image2EachImageEntry[]): string {
+  const started = entries.filter(entry => entry.state === 'started').length
+  const failed = entries.filter(entry => entry.state === 'failed').length
+  const skipped = entries.filter(entry => entry.state === 'not-run').length
+  return `逐图编辑没有全部开始：已启动 ${String(started)} 张，未能开始 ${String(failed)} 张，未执行 ${String(skipped)} 张。已启动的任务保留，未执行的不会重试。`
 }
 
 /**
@@ -678,6 +698,9 @@ export class Image2ModeService extends TypertRemoteService {
   private readonly liveJobs = new Map<string, LiveJob>()
   /** Child requests of one each-image generate. They are not read again. */
   private readonly eachImageRequests = new WeakSet<Image2GenerateRequest>()
+
+  /** Source position of a child request created by {@link generateEachImage}. */
+  private readonly eachImageSource = new WeakMap<Image2GenerateRequest, { readonly sourceIndex: number; readonly sourceCount: number }>()
   private readonly backgroundRuns = new Map<Promise<void>, BackgroundRun>()
   private readonly unresolvedJobFailures = new Map<Session, Map<Image2JobId, UnresolvedJobFailure>>()
   private readonly writtenSessions = new Set<Session>()
@@ -872,19 +895,28 @@ export class Image2ModeService extends TypertRemoteService {
 
   /**
    * Open one job per source image, in order, each with that image alone and
-   * the same prompt. The returned value is the first image's job. A later
-   * image that cannot start throws with its position; jobs already opened
-   * stay, and images not yet started are not treated as succeeded.
+   * the same prompt. The success value's `jobId` is the first job; `eachImage`
+   * lists every source image. A later image that cannot start stops the rest:
+   * started jobs stay, that image is `failed`, and images not yet called are
+   * `not-run`. Those images are not retried and are not billed.
    * @param request - the original generate, with at least two images.
-   * @returns the first image's generate result.
+   * @returns the first job plus the source map, or `each-image-incomplete`.
    */
   private async generateEachImage(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
     const images = request.images ?? []
-    let first: Image2GenerateResult | undefined
+    const entries: Image2EachImageEntry[] = []
+    let first: Image2Success<Image2GenerateValue> | undefined
+    let stopped = false
     for (let index = 0; index < images.length; index += 1) {
+      if (stopped) {
+        entries.push(Object.freeze({ sourceIndex: index, state: 'not-run' }))
+        continue
+      }
       const image = images[index]
       if (image === undefined) {
-        throw new Error(`image2: image ${String(index + 1)} of ${String(images.length)} was not started: missing image`)
+        entries.push(Object.freeze({ sourceIndex: index, state: 'failed', error: 'missing image' }))
+        stopped = true
+        continue
       }
       const child: Image2GenerateRequest = {
         ...request,
@@ -892,28 +924,45 @@ export class Image2ModeService extends TypertRemoteService {
         variants: 1,
       }
       this.eachImageRequests.add(child)
+      this.eachImageSource.set(child, { sourceIndex: index, sourceCount: images.length })
       try {
         const result = await this.generate(child)
         if (!result.ok) {
-          throw new Error(`image2: image ${String(index + 1)} of ${String(images.length)} was not started (${result.error.code})`)
+          const error = result.error.code === 'each-image-incomplete' ? result.error.message : result.error.code
+          entries.push(Object.freeze({ sourceIndex: index, state: 'failed', error }))
+          stopped = true
+          continue
         }
+        entries.push(Object.freeze({ sourceIndex: index, state: 'started', jobId: result.value.jobId }))
         first ??= result
       } catch (error: unknown) {
         const reason = error instanceof Error ? error.message : String(error)
-        const marked = reason.startsWith('image2: image ')
-        throw new Error(marked ? reason : `image2: image ${String(index + 1)} of ${String(images.length)} was not started: ${reason}`)
+        entries.push(Object.freeze({ sourceIndex: index, state: 'failed', error: reason }))
+        stopped = true
       }
     }
-    if (first === undefined) throw new Error('image2: each-image edit had no images')
-    return first
+    const batch: Image2EachImageBatch = Object.freeze({
+      sourceCount: images.length,
+      entries: Object.freeze(entries),
+    })
+    if (stopped || first === undefined) {
+      const incomplete: Image2EachImageIncomplete = {
+        code: 'each-image-incomplete',
+        message: eachImageIncompleteMessage(entries),
+        entries,
+      }
+      return rejected(incomplete)
+    }
+    return success(Object.freeze({ ...first.value, eachImage: batch }))
   }
 
   /**
    * Start one generation and publish its progress and terminal snapshot.
    * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
    * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
-   *   An explicit each-image edit returns the first image's job and also opens one job per later image, in source order.
+   *   An explicit each-image edit returns the first started job in `jobId` and the full source map in `eachImage`.
    *   A conflicting prompt throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job starts.
+   *   An image that cannot start returns `each-image-incomplete` and does not call the images after it.
    */
   @Remote('generate')
   async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
@@ -982,6 +1031,7 @@ export class Image2ModeService extends TypertRemoteService {
     const references = await this.admitImages(request.images, request.slotMasterCount)
     signal?.throwIfAborted()
     const inspiration = request.inspiration === undefined ? undefined : parseImage2InspirationUse(request.inspiration)
+    const source = this.eachImageSource.get(request)
     return this.startJob({
       session,
       sessionId: request.sessionId,
@@ -991,6 +1041,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       references,
+      ...source === undefined ? {} : source,
       ...inspiration === undefined ? {} : { inspiration },
       ...(request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...request.referenceModels === undefined ? {} : { referenceModels: request.referenceModels },
@@ -1024,6 +1075,7 @@ export class Image2ModeService extends TypertRemoteService {
       aspectRatio: row.aspectRatio,
       variants: row.variants,
       references: row.references,
+      ...sourceFields(row),
       ...(row.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
       ...row.slotMasterCount === undefined ? {} : { slotMasterCount: row.slotMasterCount },
@@ -1051,6 +1103,8 @@ export class Image2ModeService extends TypertRemoteService {
     includeReferenceModels?: boolean
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
+    sourceIndex?: number
+    sourceCount?: number
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
@@ -1067,6 +1121,7 @@ export class Image2ModeService extends TypertRemoteService {
       variants: input.variants,
       ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
       ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
+      ...sourceFields(input),
       snapshot,
     })
     const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(input, jobId, createdAt, snapshot, false)
@@ -1149,6 +1204,8 @@ export class Image2ModeService extends TypertRemoteService {
     slotMasterCount?: Image2VariantCount
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
+    sourceIndex?: number
+    sourceCount?: number
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
@@ -1181,6 +1238,7 @@ export class Image2ModeService extends TypertRemoteService {
       ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
       aspectRatio: input.aspectRatio,
       variants: input.variants,
+      ...sourceFields(input),
       snapshot,
     })
     const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(input, jobId, createdAt, snapshot, true)
@@ -1348,6 +1406,7 @@ export class Image2ModeService extends TypertRemoteService {
         ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
         aspectRatio: row.aspectRatio,
         variants: row.variants,
+        ...sourceFields(row),
         snapshot,
       })
       const quotaDenial = this.admitEntitlements(selection, 1)
@@ -1667,6 +1726,8 @@ export class Image2ModeService extends TypertRemoteService {
     slotMasterCount?: Image2VariantCount
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
+    sourceIndex?: number
+    sourceCount?: number
   }, jobId: Image2JobId, createdAt: number, snapshot: Image2JobSnapshot, referenceModels: boolean): Promise<void> {
     return this.requireTable().put(jobId, Object.freeze({
       jobId,
@@ -1683,6 +1744,7 @@ export class Image2ModeService extends TypertRemoteService {
       references: input.references,
       ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
       ...input.inspiration === undefined ? {} : { inspiration: input.inspiration },
+      ...sourceFields(input),
       favorite: false,
     }))
   }

@@ -534,7 +534,17 @@ describe('Image2ModeService', () => {
       images: [admitted('one'), admitted('two'), admitted('three')],
     })
     expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.eachImage?.entries.map(entry => entry.state)).toEqual(['started', 'started', 'started'])
+    expect(result.value.eachImage?.entries[0]?.state === 'started' ? result.value.eachImage.entries[0].jobId : undefined)
+      .toBe(result.value.jobId)
     expect(bodies.every(body => body.prompt === prompt && Array.isArray(body.images) && body.images.length === 1)).toBe(true)
+    const sourceIndexes: Array<number | undefined> = []
+    for (const event of session.snapshotEvents()) {
+      if (event.type !== 'image2/job-start') continue
+      sourceIndexes.push(event.data.sourceIndex)
+    }
+    expect(sourceIndexes).toEqual([0, 1, 2])
     const succeeded: number[] = []
     for (const event of session.snapshotEvents()) {
       if (event.type !== 'image2/job-end') continue
@@ -545,8 +555,96 @@ describe('Image2ModeService', () => {
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
     expect(listed.value.items).toHaveLength(3)
-    expect(listed.value.items.every(item => item.prompt === prompt && item.references.length === 1 && item.variants === 1)).toBe(true)
-    expect(listed.value.items.filter(item => item.snapshot.slots[0]?.status === 'failed')).toHaveLength(1)
+    expect(listed.value.items.every(item => item.prompt === prompt && item.references.length === 1 && item.variants === 1 && item.sourceCount === 3)).toBe(true)
+    const ordered = [...listed.value.items].sort((left, right) => (left.sourceIndex ?? -1) - (right.sourceIndex ?? -1))
+    expect(ordered.map(item => item.sourceIndex)).toEqual([0, 1, 2])
+    expect(ordered[1]?.snapshot.slots[0]?.status).toBe('failed')
+    const failed = ordered[1]
+    if (failed === undefined) return
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const retried = await ctx.image2.retrySlot({ sessionId: session.id, jobId: failed.jobId, index: 0 })
+    expect(retried.ok).toBe(true)
+    const after = await ctx.image2.list({})
+    const kept = after.ok ? after.value.items.find(item => item.jobId === failed.jobId) : undefined
+    expect(kept?.sourceIndex).toBe(1)
+    expect(kept?.sourceCount).toBe(3)
+    expect(after.ok && after.value.items).toHaveLength(3)
+  })
+
+  it('stops the remaining images when one each-image edit cannot start', async () => {
+    let generates = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      generates += 1
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-each-stop'))
+    const admitted = (name: string): ImageAttachmentRef => ({
+      attachmentId: AttachmentId(`sha256:${name.padEnd(64, 'd').slice(0, 64)}`),
+      mediaType: 'image/png',
+      bytes: 3,
+      width: 8,
+      height: 8,
+    })
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '每张图分别改成白底，保留商品',
+      aspectRatio: '1:1',
+      variants: 1,
+      images: [admitted('one'), { mediaType: 'image/png', data: '!!!' }, admitted('three')],
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error.code).toBe('each-image-incomplete')
+    if (result.error.code !== 'each-image-incomplete') return
+    expect(result.error.entries.map(entry => entry.state)).toEqual(['started', 'failed', 'not-run'])
+    expect(result.error.entries[0]?.state === 'started' ? result.error.entries[0].jobId : undefined).toBeTruthy()
+    expect(generates).toBe(1)
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items).toHaveLength(1)
+    expect(listed.ok && listed.value.items[0]?.sourceIndex).toBe(0)
+    expect(listed.ok && listed.value.items[0]?.sourceCount).toBe(3)
+  })
+
+  it('re-rolls one source image without starting the other images again', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-each-reroll'))
+    const images = [0, 1].map(index => ({
+      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'e').slice(0, 64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 8,
+      height: 8,
+    }))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '每张图分别改成白底，保留商品',
+      aspectRatio: '1:1',
+      variants: 1,
+      images,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const second = result.value.eachImage?.entries[1]
+    expect(second?.state).toBe('started')
+    if (second?.state !== 'started') return
+    const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: second.jobId })
+    expect(again.ok).toBe(true)
+    if (!again.ok) return
+    expect(again.value.eachImage).toBeUndefined()
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items).toHaveLength(3)
+    const rerolled = listed.ok ? listed.value.items.find(item => item.jobId === again.value.jobId) : undefined
+    expect(rerolled?.sourceIndex).toBe(1)
+    expect(rerolled?.sourceCount).toBe(2)
+    expect(rerolled?.references).toHaveLength(1)
+    expect(listed.ok && listed.value.items.filter(item => item.sourceIndex === 0)).toHaveLength(1)
   })
 
   it('sends a poster prompt and a version prompt as one joint reference', async () => {

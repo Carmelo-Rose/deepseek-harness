@@ -280,6 +280,13 @@ describe('generate_image execute()', () => {
     expect(value.variants).toBe(3)
     expect(value.images).toHaveLength(2)
     expect(value.failedSlots.map(slot => slot.index)).toEqual([1])
+    const mapped = out.value as {
+      images: Array<{ sourceIndex?: number }>
+      sources?: Array<{ sourceIndex: number; state: string }>
+    }
+    expect(mapped.images.map(image => image.sourceIndex)).toEqual([0, 2])
+    expect(mapped.sources?.map(source => source.state)).toEqual(['succeeded', 'failed', 'succeeded'])
+    expect(mapped.sources?.map(source => source.sourceIndex)).toEqual([0, 1, 2])
     expect(bodies.every(body => body.prompt === prompt && body.images?.length === 1)).toBe(true)
     expect(bodies.map(body => body.images?.[0])).toEqual([
       urls[0], urls[1], urls[1], urls[1], urls[2],
@@ -320,6 +327,37 @@ describe('generate_image execute()', () => {
     expect(out.isError).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
     expect(out.content.map(block => (block.type === 'text' ? block.text : '')).join('')).toContain('ask_user_question')
+  })
+
+  it('does not call later images after one each-image request fails to start', async () => {
+    let generates = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname !== '/v1/api/generate') return pngResponse()
+      generates += 1
+      return jsonResponse(directResult('https://cdn.example/out.png'))
+    }))
+    const out = await call('generate_image', {
+      prompt: '每张图分别改成白底，保留商品',
+      referenceImageUrls: ['https://img.example/a.png', '/tmp/local.png', 'https://img.example/c.png'],
+    })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected the mapped failure')
+    const value = out.value as {
+      images: Array<{ sourceIndex?: number }>
+      failedSlots: Array<{ index: number }>
+      sources?: Array<{ sourceIndex: number; state: string }>
+    }
+    expect(generates).toBe(1)
+    expect(value.images.map(image => image.sourceIndex)).toEqual([0])
+    expect(value.failedSlots.map(slot => slot.index)).toEqual([1])
+    expect(value.sources?.map(source => [source.sourceIndex, source.state])).toEqual([
+      [0, 'succeeded'],
+      [1, 'failed'],
+      [2, 'not-run'],
+    ])
+    const text = out.content.filter(block => block.type === 'text').map(block => (block as { text?: string }).text).join('')
+    expect(text).toContain('第 3 张：未执行')
   })
 
   it('reuses the latest user session images as references when referenceImageUrls is omitted', async () => {

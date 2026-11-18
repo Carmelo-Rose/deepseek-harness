@@ -570,6 +570,16 @@ export interface Image2JobEventData {
   readonly aspectRatio: Image2AspectRatio
   /** Variant count used for this run. */
   readonly variants: Image2VariantCount
+  /**
+   * Zero-based source image this job edits. Present only on an each-image edit.
+   * Older events omit it; a reader treats absence as one joint job.
+   */
+  readonly sourceIndex?: number
+  /**
+   * How many source images that each-image edit contained. Present with
+   * {@link sourceIndex}.
+   */
+  readonly sourceCount?: number
   /** Whole snapshot at this event, so a window of only later events can still build a Node. */
   readonly snapshot: Image2JobEventSnapshot
 }
@@ -848,10 +858,41 @@ export interface Image2InspirationUse {
   readonly name?: string
 }
 
+/**
+ * One source image in an each-image edit.
+ * `started` has a job. `failed` did not finish creation. `not-run` was not
+ * called, because an earlier image failed to start.
+ */
+export type Image2EachImageEntry =
+  | { readonly sourceIndex: number; readonly state: 'started'; readonly jobId: Image2JobId }
+  | { readonly sourceIndex: number; readonly state: 'failed'; readonly error: string }
+  | { readonly sourceIndex: number; readonly state: 'not-run' }
+
+/** Every source image of one each-image edit, in source order. */
+export interface Image2EachImageBatch {
+  readonly sourceCount: number
+  readonly entries: readonly Image2EachImageEntry[]
+}
+
+/**
+ * An each-image edit stopped because one image did not start.
+ * Already started jobs stay. Later images were not called and are not retried.
+ */
+export interface Image2EachImageIncomplete {
+  readonly code: 'each-image-incomplete'
+  readonly message: string
+  readonly entries: readonly Image2EachImageEntry[]
+}
+
 /** Successful generate value: job id and opening or terminal snapshot, according to the request. */
 export interface Image2GenerateValue {
   readonly jobId: Image2JobId
   readonly snapshot: Image2JobSnapshot
+  /**
+   * Present when this value is only the first started job of an each-image edit.
+   * `jobId` is that first job. `entries` is the whole source map.
+   */
+  readonly eachImage?: Image2EachImageBatch
 }
 
 /** Re-run one slot of an already-settled Image2 job, in place. */
@@ -979,6 +1020,16 @@ export interface Image2HistoryItem {
    * Older rows omit it. Regeneration repeats it.
    */
   readonly inspiration?: Image2InspirationUse
+  /**
+   * Zero-based source image this row edits. Present only on an each-image edit.
+   * History stays newest first; this field is the source order, not the list order.
+   */
+  readonly sourceIndex?: number
+  /**
+   * How many source images that each-image edit contained. Present with
+   * {@link sourceIndex}.
+   */
+  readonly sourceCount?: number
   readonly favorite: boolean
 }
 
@@ -1115,6 +1166,7 @@ export type Image2Failure =
   | Image2JobNotFound
   | Image2SlotNotFound
   | Image2TemplateNotFound
+  | Image2EachImageIncomplete
 
 /** Successful public operation result. */
 export interface Image2Success<T> {
@@ -1131,7 +1183,7 @@ export interface Image2Rejected<E extends Image2Failure> {
 /** Result returned by the Image2 `generate` operation. */
 export type Image2GenerateResult =
   | Image2Success<Image2GenerateValue>
-  | Image2Rejected<Image2SessionNotFound>
+  | Image2Rejected<Image2SessionNotFound | Image2EachImageIncomplete>
 
 /**
  * Result returned by the Image2 `retrySlot` operation: the whole job snapshot
