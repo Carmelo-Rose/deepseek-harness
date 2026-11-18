@@ -1,0 +1,119 @@
+{
+  "file": "平面AI模版提示词库.xlsx",
+  "sha256": "0cd87b0aba77d0698bf981091967aa24c7e1a2f688b7eb344894454f1df1e173",
+  "sheet": "周强",
+  "row": 6,
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageCell": "D6",
+      "promptCell": "E6",
+      "sourceImage": "xl/media/image20.jpeg",
+      "retainedImage": "source-image1.jpg",
+      "width": 790,
+      "height": 1211,
+      "originalPrompt": "一张暖调影棚电商模特特写，构图只保留人物鼻尖以下：微启的豆沙色唇与下颌线，深棕长发垂落。她双手合十贴在脸前，戴着白色长毛绒兔子翻盖半指手套：手套背面垂着两只米金色刺绣兔耳（针织内耳+金线描边），手背处有可翻折的毛绒翻盖，翻盖上缝两块奶白色针织爪印贴片（白色肉垫刺绣），手指从翻盖上方露出，指甲干净自然。她穿米白罗纹毛衣袖口，外搭驼色羊羔绒大衣。暖杏色背景，柔和侧光带发丝轮廓光，白驼配色温暖治愈，8K 写实，绒毛细节丰富。（底部黑条标题后期排版。）"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageCell": "F6",
+      "promptCell": "G6",
+      "sourceImage": "xl/media/image25.jpeg",
+      "retainedImage": "source-image2.jpg",
+      "width": 790,
+      "height": 1091,
+      "originalPrompt": "一张生活场景电商功能演示图。一双戴着白色长毛绒兔子半指手套的手：左手托握一部金色全面屏智能手机，右手伸出裸露的食指点击屏幕上的应用图标（半指设计露出手指可直接触屏），手套上的兔耳与爪印翻盖清晰可见，腕口为米白罗纹弹力收口。背景是温暖虚化的室内咖啡馆：原木桌面、浅色窗帘与家具光斑。午后柔和自然光，暖棕奶油色调，浅景深，焦点在指尖与屏幕，8K 商业摄影质感。（屏幕 UI 与底部「舒适面料/弹力腕口」黑条后期处理。）"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageCell": "H6",
+      "promptCell": "I6",
+      "sourceImage": "xl/media/image30.jpeg",
+      "retainedImage": "source-image3.jpg",
+      "width": 790,
+      "height": 1386,
+      "originalPrompt": "一张韩系氛围感电商详情图，浅灰白排版边距。中央产品微距：一只白色长毛绒兔子手套平放在原木色桌面上，两只米金色刺绣兔耳竖起，针脚与金线描边清晰，翻盖垂下露出奶白爪印刺绣贴片，绒毛纤长丰盈、蓬松柔软，带丝缎微光。柔光箱高调漫射光，阴影极淡，画面干净通透，左上预留标题区（后期加「韩系氛围感 / 「软糯感」面料」），图上预留白色卖点小字位。8K 超高清，材质细节极致真实。"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageCell": "J6",
+      "promptCell": "K6",
+      "sourceImage": "xl/media/image5.jpeg",
+      "retainedImage": "source-image4.jpg",
+      "width": 790,
+      "height": 1574,
+      "originalPrompt": "一张甜美系影棚电商模特展示图。年轻亚洲女性棕色长卷发带刘海，头戴米白毛绒发箍，嘟嘴卖萌表情直视镜头，妆容清透粉嫩；她双手举在脸颊两侧掌心朝外，戴着藕粉色长毛绒兔子翻盖半指手套：手套同色系立体兔耳垂在手背，翻盖上有深一度粉色的爪印刺绣贴片，手指露出。她穿米白高领毛衣外搭奶油色羊羔绒外套。暖杏色背景，柔光平打，粉白低饱和甜美配色，浅景深，8K 写实。（顶部 MODEL SHOW 标题后期加。）"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageCell": "L6",
+      "promptCell": "M6",
+      "sourceImage": "xl/media/image44.jpeg",
+      "retainedImage": "source-image5.jpg",
+      "width": 790,
+      "height": 973,
+      "originalPrompt": "一张杂志留白排版电商图：照片占左侧约四分之三，右侧纯白竖条留白（后期加竖排英文）。画面为女性下半张脸特写：豆沙色唇微启，黑色长发，她双手交叠轻捂在嘴前，戴着杏色/奶茶色长毛绒兔子半指手套，手背翻盖上是卡其色爪印刺绣贴片，两只同色兔耳垂落，手指露出。她穿米白色针织毛衣。暖色虚化室内背景，柔和漫射光，奶茶奶油同色系，温柔高级，8K 绒毛细节真实。"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageCell": "N6",
+      "promptCell": "O6",
+      "sourceImage": "xl/media/image49.jpeg",
+      "retainedImage": "source-image6.jpg",
+      "width": 790,
+      "height": 1281,
+      "originalPrompt": "一张冬日暖阳氛围的模特手部特写。画面中一位女性的双手交叠抬起，手指向上自然伸展：一只手戴着白色长毛绒兔子半指手套，五指从手套口露出、修长干净；另一只手的手套翻盖翻下，展示奶白色针织爪印刺绣贴片与两只米金色刺绣兔耳，绒毛在侧逆光下泛着柔和光晕。她穿米白罗纹袖口外搭奶油色羊羔绒外套，棕色长发边缘透光。暖杏色背景虚化，午后侧逆光，通透温暖，8K 写实，皮肤与绒毛细节细腻。"
+    },
+    {
+      "slot": "07",
+      "detail": 7,
+      "imageCell": "P6",
+      "promptCell": "Q6",
+      "sourceImage": "xl/media/image10.jpeg",
+      "retainedImage": "source-image7.jpg",
+      "width": 790,
+      "height": 1035,
+      "originalPrompt": "一张俯拍平铺电商产品展示图。一双手从画面上方伸入、手背朝下自然平放，戴着深灰色长毛绒兔子翻盖半指手套：立体兔耳内耳为粉色刺绣描边，翻盖上有灰色针织爪印贴片，手指从下方露出，指甲粉嫩；腕口为米白罗纹针织收口。背景铺满驼色长毛绒毯，与灰色手套形成柔和撞色。影棚柔光均匀，绒粒饱满丝丝分明，8K 超高清细节。（顶部 PRODUCT DISPLAY 标题后期加。）"
+    },
+    {
+      "slot": "08",
+      "detail": 8,
+      "imageCell": "R6",
+      "promptCell": "S6",
+      "sourceImage": "xl/media/image15.jpeg",
+      "retainedImage": "source-image8.jpg",
+      "width": 790,
+      "height": 911,
+      "originalPrompt": "一张俯拍平铺电商产品图。一双手手背朝下自然平放于画面两侧，戴着奶茶杏色长毛绒兔子半指手套：米金色刺绣兔耳、卡其色爪印刺绣翻盖贴片，手指向下露出，指甲带淡粉光泽；上方露出米白罗纹毛衣袖口。背景为深驼色长毛绒毯，浅杏与深驼同色系层次。柔和影棚光，绒毛丰盈有微光，构图左右对称，8K 商业静物摄影质感。"
+    },
+    {
+      "slot": "09",
+      "detail": 9,
+      "imageCell": "T6",
+      "promptCell": "U6",
+      "sourceImage": "xl/media/image35.jpeg",
+      "retainedImage": "source-image9.jpg",
+      "width": 790,
+      "height": 942,
+      "originalPrompt": "一张商业产品细节微距摄影。白色长毛绒手套局部特写：两只米金色刺绣兔耳从绒面竖起，耳内为细密针织纹理、外沿金色绣线描边；下方翻盖边缘露出奶白色针织贴片，上面绣着白色肉垫爪印，针脚纤毫毕现；绒毛纤长蓬松带丝缎微光，右下角隐约露出原木桌面一角。极浅景深，焦点在兔耳绣线，影棚高调柔光，干净通透。顶部预留白色横条排版区（后期加「PARTICULARS ♥ 匠心细节」）。8K 超高清。"
+    },
+    {
+      "slot": "10",
+      "detail": 10,
+      "imageCell": "V6",
+      "promptCell": "W6",
+      "sourceImage": "xl/media/image39.jpeg",
+      "retainedImage": "source-image10.jpg",
+      "width": 790,
+      "height": 821,
+      "originalPrompt": "一张白底产品微距摄影。白色长毛绒手套平铺特写：绒面上并排两只水滴形刺绣兔耳贴片，内芯为浅咖色细针织、外沿金棕色绣线勾边，两耳之间露出一道深色缝隙（翻盖开口）；画面左上角隐约可见奶白爪印刺绣贴片一角，底部与右侧衬着驼色毛绒毯边缘。柔光均匀，绒毛丝丝分明，白色干净通透，浅景深，8K 材质细节真实，商业细节图风格。"
+    }
+  ],
+  "usage": "Source images illustrate people, composition and style only. Product reference images supplied at generation are the sole authority for the product. Source images are never used as generation masters."
+}
