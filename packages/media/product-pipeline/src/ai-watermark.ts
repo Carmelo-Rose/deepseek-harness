@@ -117,14 +117,14 @@ async function draw(bytes: Buffer): Promise<Buffer> {
   return await marked.png().toBuffer()
 }
 
-/** Raster of the mark, including the stroke and a 1 px soft shadow toward the corner. */
+/** Low-opacity mark with softened edges and a faint shadow toward the corner. */
 async function markOverlay(fontSize: number, strokeWidth: number): Promise<Buffer> {
   const pad = strokeWidth + 4
   const svgWidth = fontSize * 6 + pad * 2
   const svgHeight = fontSize * 2 + pad * 2
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(svgWidth)}" height="${String(svgHeight)}">` +
     `<text x="${String(pad)}" y="${String(pad + fontSize)}" font-family="${PRODUCT_FONT_STACK}" font-weight="500" ` +
-    `font-size="${String(fontSize)}" fill="#FFFFFF" fill-opacity="0.7" stroke="rgba(0,0,0,0.45)" ` +
+    `font-size="${String(fontSize)}" fill="#FFFFFF" fill-opacity="0.12" stroke="rgba(0,0,0,0.05)" ` +
     `stroke-width="${String(strokeWidth)}" stroke-linejoin="round" paint-order="stroke fill">${WATERMARK_TEXT}</text></svg>`
   const glyph = await sharp(await renderProductSvg(svg)).trim({ threshold: 1 }).png().toBuffer()
   const glyphMeta = await sharp(glyph).metadata()
@@ -143,7 +143,7 @@ async function markOverlay(fontSize: number, strokeWidth: number): Promise<Buffe
   }).composite([
     { input: shadow.png, left: 1, top: 1 },
     { input: glyph, left: 0, top: 0 },
-  ]).png().toBuffer()
+  ]).blur(0.8).png().toBuffer()
 }
 
 /** Black copy of `glyph`'s alpha, softened by a one-pixel blur. */
@@ -151,7 +151,7 @@ async function softShadow(glyph: Buffer): Promise<{ readonly png: Buffer; readon
   const { data, info } = await sharp(glyph).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const pixels = Buffer.alloc(data.length)
   for (let index = 0; index < data.length; index += 4) {
-    pixels[index + 3] = Math.round(data.readUInt8(index + 3) * 0.45)
+    pixels[index + 3] = Math.round(data.readUInt8(index + 3) * 0.06)
   }
   const png = await sharp(pixels, { raw: { width: info.width, height: info.height, channels: 4 } }).blur(0.6).png().toBuffer()
   const meta = await sharp(png).metadata()
