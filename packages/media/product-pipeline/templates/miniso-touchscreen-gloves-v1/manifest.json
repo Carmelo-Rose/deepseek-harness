@@ -1,0 +1,57 @@
+{
+  "version": "miniso-touchscreen-gloves-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "3f2c6b7924dfa1e0e68f8bb540ca77f5cc60870677c9bff69fc16394e97fdcbf",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "3f2c6b7924dfa1e0e68f8bb540ca77f5cc60870677c9bff69fc16394e97fdcbf",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "de204dc64df688fe95537a92cf0e620f073eeb1beb2e8ecdc5d4a5a4414247c2",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "0cb909ea564f632275abcf3b37bc2ba6a5f81e057f0d49cac28f5738a0f7848e",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "28aa01cc97e07396653f27f8d652aefa21f1740d28fad1a987f71e2858e83e2e",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "f7611c72683767fb952b3b7eab666fe8e2f57aea98461caf8d72d9c513065371",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "b8c64278e6195c8c0c550a1f52fc9f97e8bf91cc51d877f3a0c9ad5fae8b6585",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "a85932996958d2372cf1576fc378ae3f401d8382c81f4d7ba6bcd599c0d9e2e4",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "4535731b40f78175b7fc38aeef739f0b6d85c82b181c1da2051274eba5c97e02",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "7652a647b46f9ced851015b9102d517399dfb28a9e0a1349cd501097b49c0245",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "3c4310681069263818b29578a9b40a154271ef758ec8da6a450fb365c2002967",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "2931a295a32cbae4bbc62db435a1564baae772830a2f47ab4cf4312b69b0d11f",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "4386f3a4379bb4c038655bcc096a7f8950c810ac72fbe839f2e5e8f11317d032",
+      "kind": "template"
+    }
+  }
+}

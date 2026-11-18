@@ -1,0 +1,57 @@
+{
+  "version": "miniso-rabbit-gloves-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "986716789dfd38475f866471ee5213038ea932a321f1d65e1b74bd51f05df195",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "986716789dfd38475f866471ee5213038ea932a321f1d65e1b74bd51f05df195",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "16ba55505fd46027eb3be2e532fe2813ef0d181271f5ac7925849320fa796baa",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "2736097e7c8e8a28a87eef470b0334e7067a1350ac31564b36d0202feabf07ac",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "95d18b07c0bb3b41f49a71c1bacffa8487efc83fae4626510f30979f8b522400",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "a18f7ea0b6729125478ff3fc92618114dd33dfd06e619758aee47bda6308c429",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "b08064a7b1fbd1d642f1893c06b6be7186a3e56a1a684e1ec59fe4b655c2f57b",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "23aa20e3f2617a0f198dc4065e52caae2f22a8427ddb18ad0c75ea4cb433cc2d",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "c400ca0c509442ad62b1ee1d5e5fd4ac5e8a0fd522c9668e2f56f8576f486a79",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "f9a45a8b4a896d4bf9de66e047db7adbbf81e2b8a71d8a40bc8857658678f561",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "9bd12b7dfbf299e320f0f99f33046470383e008bfacdc62e8e63ce7fc7b5a909",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "c01ee804667b283317db5ef4ca45ca833721df94ad2d9b87578012148ed0b855",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "066c01504e2be76ae4228ad3801fd8fc3183a51483fcaaaaeab40d4f33633f99",
+      "kind": "template"
+    }
+  }
+}

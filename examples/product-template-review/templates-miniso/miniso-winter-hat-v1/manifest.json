@@ -1,0 +1,57 @@
+{
+  "version": "miniso-winter-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "8108fa3de8a8f3767445e7431dbdc2429264db5495a6314dbf4f09f2f2eb9b5b",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "8108fa3de8a8f3767445e7431dbdc2429264db5495a6314dbf4f09f2f2eb9b5b",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "15d92f26d1df9df401f48fbe1baa7a490cf924fddd1dd30dfc0c70c4a3c33ce5",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "61dd640ec9c5ad575e137739e8954de41cc224ac220a3e0899286a149a655dbd",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "7cea945ca7623f9a40c3fda65231d47907d4dc528bd7d509ee867b0bd2714549",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "2fa47b3f4107589392e64371fed3503fad95e42f81e44f3f5a8448345560b81b",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "bc2149f66d072fc00903348486949aed28000bc8c750b7b7a6db25bd4d834fc8",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "312252c1763d9cbcf721598d9f66deee1c6af86c440d3082c445128c3d6964be",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "23397654fe715a3b081b14612f6198f5fc6762e5cafc754ffe37e833d9bb350b",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "9808c6b632464293be5df7c3eb7f8261d60c4e27257eac7c363abb940bef7e03",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "3639279f0446ca0c849f8a54330ee68fabc235371013f3b4493e627da2138025",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "610208f431bce67c4d30ae70d5035c7c6d35ea3cfe97080f37b7a16a5ea3c18b",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "7d412328a4d87b141b97158b3e18bd2b5f9e91b3b3f8b6d88d5a6400e1e71280",
+      "kind": "template"
+    }
+  }
+}

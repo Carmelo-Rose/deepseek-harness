@@ -16,6 +16,23 @@ const templates = fileURLToPath(new URL('../templates', import.meta.url))
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
 
+/** Person-marked pages per MINISO prompt-only bundle, authored from the workbook prompts. */
+const MINISO_PERSON: Record<string, readonly string[]> = {
+  'miniso-winter-hat-v1': ['01', '04', '05', '06', '07', '08'],
+  'miniso-three-piece-set-v1': ['01', '04', '05', '07', '08'],
+  'miniso-touchscreen-gloves-v1': ['01', '02', '04', '05', '06', '07'],
+  'miniso-antler-gloves-v1': ['01', '02', '03', '04', '05', '06', '07'],
+  'miniso-rabbit-gloves-v1': ['01', '02', '04', '05', '06', '07', '08'],
+}
+/** Shelf category id per MINISO bundle. */
+const MINISO_CATEGORY: Record<string, string> = {
+  'miniso-winter-hat-v1': 'winter-hat',
+  'miniso-three-piece-set-v1': 'three-piece-set',
+  'miniso-touchscreen-gloves-v1': 'gloves',
+  'miniso-antler-gloves-v1': 'gloves',
+  'miniso-rabbit-gloves-v1': 'gloves',
+}
+
 it('adds the business skin-texture wording only to packaged person photographs', async () => {
   const skin = '可见毛孔、细微雀斑、毛孔质感、肤色不均'
   for (const entry of await readdir(templates, { withFileTypes: true })) {
@@ -30,7 +47,8 @@ it('adds the business skin-texture wording only to packaged person photographs',
         : entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
           : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
             : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
-              : ['01', '04', '05', '08', '09', '10']
+              : entry.name.startsWith('miniso-') ? MINISO_PERSON[entry.name]!
+                : ['01', '04', '05', '08', '09', '10']
     for (const [id, slot] of Object.entries(template.modelSlots)) {
       const person = portraits.includes(id)
       expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
@@ -63,6 +81,11 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'scarf-sweet-model-v1': [12, 1],
     'scarf-universal-v1': [9, 1],
     'scarf-pierre-cardin-v1': [9, 1],
+    'miniso-winter-hat-v1': [10, 0],
+    'miniso-three-piece-set-v1': [10, 0],
+    'miniso-touchscreen-gloves-v1': [10, 0],
+    'miniso-antler-gloves-v1': [9, 0],
+    'miniso-rabbit-gloves-v1': [10, 0],
     'hat-fairwhale-v1': [7, 2],
     'scarf-fairwhale-v2': [8, 1],
   }
@@ -78,24 +101,29 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
     const brandId = choice.workflowId === 'scarf-universal-v1' ? 'universal'
       : choice.workflowId === 'scarf-pierre-cardin-v1' ? 'pierre-cardin'
-        : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
+        : choice.workflowId.startsWith('miniso-') ? 'miniso'
+          : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
     const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
-      : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
-        : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
+      : choice.workflowId.startsWith('miniso-') ? MINISO_CATEGORY[choice.workflowId]!
+        : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
+          : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
-      : choice.workflowId === 'hat-it-street-style-v1' ? 6 : 1
+      : choice.workflowId === 'hat-it-street-style-v1' ? 6
+        : choice.workflowId.startsWith('miniso-') ? (choice.workflowId === 'miniso-antler-gloves-v1' ? 9 : 10) : 1
     expect(choice.previews).toHaveLength(sampleCount)
     expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
       .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)
     if (sampleCount === 1) expect(choice.previews[0]).toBe(choice.preview)
-    const sampleNames = choice.workflowId === 'hat-it-street-style-v1'
-      ? ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']
-      : sampleCount > 1
-        ? choice.previews.map((_, index) => choice.workflowId === 'hat-fairwhale-v1' && index === 0
-          ? 'preview.jpg' : `preview-${String(index + 1).padStart(2, '0')}.jpg`)
-        : []
+    const sampleNames = choice.workflowId.startsWith('miniso-')
+      ? choice.previews.map((_, index) => `source-image${index + 1}.jpg`)
+      : choice.workflowId === 'hat-it-street-style-v1'
+        ? ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']
+        : sampleCount > 1
+          ? choice.previews.map((_, index) => choice.workflowId === 'hat-fairwhale-v1' && index === 0
+            ? 'preview.jpg' : `preview-${String(index + 1).padStart(2, '0')}.jpg`)
+          : []
     for (const [index, name] of sampleNames.entries()) {
       const url = choice.previews[index]!
       expect(url.startsWith(name.endsWith('.png') ? 'data:image/png;base64,' : 'data:image/jpeg;base64,')).toBe(true)

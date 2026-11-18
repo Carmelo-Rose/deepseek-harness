@@ -1,0 +1,53 @@
+{
+  "version": "miniso-antler-gloves-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "7420c8399a3ac06d65e7af7c0f22892a706c2eeddb96c9be496977d1e04edba6",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "7420c8399a3ac06d65e7af7c0f22892a706c2eeddb96c9be496977d1e04edba6",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "57a3bac1c3d135e9a3394668b500b28b2b0e90aaafdab2312bac051bb11fbb1b",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "e41813c3dba5f38f7f8dfdbc13400a705722571e7f8200246f29ea65c6c69fd2",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "203f72b48712761bbb3718b47f31c4b49eaa54ed4b0b32202f719c42ec136a75",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "5bde00c0182ae8c090eff690c15f71e10a08626ba3eacf0a9d522444a44254c1",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "6913ae879b6d3b7984db3ef2959581f2a68bf9f0250eb74424bd965a9468184f",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "a23ad1feeee1ec3675ee3119f22229145c14a56048b73506c05793dd7f309a1c",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "1b915118aea7268ab6a056f87c067bdfa119d42b1f0409acaf3cf41ffd1f5bf8",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "a1e52973402755415a08c23f475e87d247e0cb2da547bb9ba38ef153ad4f5c78",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "1c720f7474a2a7de51c05f96c0c6629215ec1285d578be05363dd2dc98f3ed0a",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "e03030550373af98addf057602901e9daf202a5b42e9db7a298f10fe3476e58a",
+      "kind": "template"
+    }
+  }
+}
