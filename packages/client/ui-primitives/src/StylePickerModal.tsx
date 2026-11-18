@@ -51,6 +51,8 @@ export interface StylePickerModalProps {
   readonly emptyText?: string | undefined
   /** Optional trailing controls in the category bar (such as "管理模板"). */
   readonly headerActions?: ReactNode | undefined
+  /** Notice kept with the title, outside the scrolling style list. */
+  readonly notice?: string | undefined
   /** Select one style card. */
   readonly onSelect: (id: string) => void
   /** Dismiss the modal without changing selection. */
@@ -73,6 +75,7 @@ export function StylePickerModal({
   selectedId,
   emptyText,
   headerActions,
+  notice,
   onSelect,
   onClose,
 }: StylePickerModalProps): ReactNode {
@@ -93,6 +96,7 @@ export function StylePickerModal({
       closeLabel={closeLabel}
       className={css.dialog}
       contentClassName={css.content}
+      description={notice !== undefined && notice !== '' ? notice : undefined}
     >
       <div className={css.toolbar}>
         <div className={css.tabs} role="tablist" aria-label={categoriesLabel}>

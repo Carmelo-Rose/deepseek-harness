@@ -1,19 +1,30 @@
 /* Jimeng-inspired visual style-picker modal: category tabs + 5-column portrait card grid. */
 
 .dialog {
+  align-self: stretch;
   width: min(920px, 100%);
   max-height: 100%;
+  min-height: 0;
   padding-bottom: 20px;
 }
 
 .content {
+  flex: 1 1 auto;
   min-height: 0;
-  max-height: 100%;
+  overflow: hidden;
+}
+
+/* Modal body is the last child of the content region. It must shrink so the
+   style list scrolls inside the dialog instead of growing the card. */
+.content > :last-child {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
 }
 
 .toolbar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -76,8 +87,8 @@
 }
 
 .scrollArea {
+  flex: 1 1 auto;
   min-height: 0;
-  max-height: min(62vh, 620px);
   margin: 0 -8px;
   padding: 2px 8px 4px;
   overflow-y: auto;

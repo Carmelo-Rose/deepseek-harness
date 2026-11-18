@@ -18,6 +18,17 @@ export const VIDEO_TEMPLATE_IDS = VIDEO_STYLE_ORDER
 /** One video composer template. */
 export type VideoTemplateId = VideoStyleId
 
+/** One local demo snapshot. It is not a generation result and is not written to the session. */
+export interface VideoDemoResult {
+  styleTitle: string
+  material: string
+  aspect: string
+  resolution: string
+  duration: string
+  model: string
+  prompt: string
+}
+
 /** Settings shared by the composer controls and prompt handoffs. */
 export interface VideoSettings {
   template: VideoTemplateId
@@ -27,6 +38,18 @@ export interface VideoSettings {
   duration: number
   useImages: boolean
   audioUrls: string
+  /** Orientation the user picked for the demo. Null until they choose. */
+  aspectPick: typeof ASPECT_RATIOS[number] | null
+  /** Resolution label the user picked for the demo. Null until they choose. */
+  resolutionPick: typeof RESOLUTIONS[number] | null
+  /** Duration in seconds the user picked for the demo. Null until they choose. */
+  durationPick: number | null
+  /** Planned model id the user picked. Null until they choose. */
+  modelPick: string | null
+  /** Local placeholder material ids. These are not uploaded files. */
+  materials: string[]
+  /** Latest demo feedback, or null before the first demo send. */
+  demoResult: VideoDemoResult | null
 }
 
 type VideoActions = {
@@ -37,6 +60,12 @@ type VideoActions = {
   setDuration: (draft: VideoSettings, value: number) => void
   setUseImages: (draft: VideoSettings, value: boolean) => void
   setAudioUrls: (draft: VideoSettings, value: string) => void
+  setAspectPick: (draft: VideoSettings, value: VideoSettings['aspectPick']) => void
+  setResolutionPick: (draft: VideoSettings, value: VideoSettings['resolutionPick']) => void
+  setDurationPick: (draft: VideoSettings, value: number | null) => void
+  setModelPick: (draft: VideoSettings, value: string | null) => void
+  toggleMaterial: (draft: VideoSettings, id: string) => void
+  setDemoResult: (draft: VideoSettings, value: VideoDemoResult) => void
   restore: (draft: VideoSettings, value: Pick<VideoSettings, 'aspectRatio' | 'resolution' | 'duration'>) => void
 }
 
@@ -54,14 +83,16 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       duration: 5,
       useImages: true,
       audioUrls: '',
+      aspectPick: null,
+      resolutionPick: null,
+      durationPick: null,
+      modelPick: null,
+      materials: [],
+      demoResult: null,
     }),
     actions: {
       setTemplate: (draft, value) => {
         draft.template = value
-        if (value === 'hat-reference-v1') {
-          draft.resolution = '480p'
-          draft.duration = 10
-        }
       },
       setModel: (draft, value: string) => { draft.model = value },
       setAspectRatio: (draft, value: VideoSettings['aspectRatio']) => { draft.aspectRatio = value },
@@ -72,6 +103,16 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setDuration: (draft, value: number) => { draft.duration = value },
       setUseImages: (draft, value: boolean) => { draft.useImages = value },
       setAudioUrls: (draft, value: string) => { draft.audioUrls = value },
+      setAspectPick: (draft, value) => { draft.aspectPick = value },
+      setResolutionPick: (draft, value) => { draft.resolutionPick = value },
+      setDurationPick: (draft, value) => { draft.durationPick = value },
+      setModelPick: (draft, value) => { draft.modelPick = value },
+      toggleMaterial: (draft, id) => {
+        draft.materials = draft.materials.includes(id)
+          ? draft.materials.filter(item => item !== id)
+          : [...draft.materials, id]
+      },
+      setDemoResult: (draft, value) => { draft.demoResult = value },
       restore: (draft, value: Pick<VideoSettings, 'aspectRatio' | 'resolution' | 'duration'>) => {
         Object.assign(draft, value, { template: 'standard', useImages: true, audioUrls: '' })
       },

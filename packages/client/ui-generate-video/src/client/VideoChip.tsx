@@ -1,11 +1,10 @@
-/** Composer video Studio controls and submission validation. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+/** Composer video controls. Submit records a local demo and does not call generation. */
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import {
-  IconClockOutlineRegular, IconFollowsystemOutlineRegular, IconPlusOutlineMedium,
-  IconSparkleRegular, IconVideoGenerateOutlineRegular, Menu, ModeChip,
-  StudioControlBar, StudioControlButton, StudioModeSwitcher,
-  type MenuEntry, type StudioModeOption,
+  IconClockOutlineRegular, IconFollowsystemOutlineRegular, IconSparkleRegular,
+  IconVideoGenerateOutlineRegular, Menu, ModeChip, StudioControlBar, StudioControlButton,
+  type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome,
@@ -13,10 +12,9 @@ import type {
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DirectVideoRequest, VideoModelOption } from '@deepseek-ai/dsh-tool-generate-video/types'
 import {
-  ASPECT_RATIOS, DEFAULT_VIDEO_MODEL, RESOLUTIONS, VIDEO_TOOL_ID, audioReferences, type createVideoStore,
+  ASPECT_RATIOS, RESOLUTIONS, VIDEO_TOOL_ID, type VideoDemoResult, type VideoSettings, type createVideoStore,
 } from './settings.ts'
-import { VideoDock } from './VideoDock.tsx'
-import { VideoDuration } from './VideoDuration.tsx'
+import { videoStyleSpecOf, type VideoStyleId } from './video-styles.ts'
 import css from './VideoDock.module.css'
 
 /** Session operations used by the video input entry. */
@@ -37,60 +35,82 @@ export type VideoChipProps = PropsRuntime<'conversation.input.left'>
   & InjectFace<VideoChipInjected>
   & PropsLocale<'generateVideo'>
 
-/** Select generation parameters while preserving the user's editable prompt. */
+const PLANNED_MODELS = [
+  { id: 'grsai-h3', labelKey: 'composer.model.grsaiH3' },
+  { id: 'wan-3.0', labelKey: 'composer.model.wan30' },
+] as const
+
+const DURATION_PRESETS = [5, 10, 15] as const
+
+function styleTitleOf(id: VideoStyleId, t: VideoChipProps['t']): string {
+  if (id === 'hat-reference-v1') return t('template.hat')
+  if (id === 'standard') return t('template.standard')
+  return t(`style.${id}.title`)
+}
+
+function materialLine(ids: readonly string[], t: VideoChipProps['t']): string {
+  if (ids.length === 0) return t('demo.noMaterial')
+  const labels: string[] = []
+  if (ids.includes('product')) labels.push(t('material.product'))
+  if (ids.includes('reference')) labels.push(t('material.reference'))
+  if (ids.includes('source-video')) labels.push(t('material.sourceVideo'))
+  return labels.join('、')
+}
+
+function demoSnapshot(settings: VideoSettings, text: string, t: VideoChipProps['t']): VideoDemoResult {
+  const model = PLANNED_MODELS.find(item => item.id === settings.modelPick)
+  const aspect = settings.aspectPick
+  const resolution = settings.resolutionPick
+  const duration = settings.durationPick
+  return {
+    styleTitle: styleTitleOf(videoStyleSpecOf(settings.template).id, t),
+    material: materialLine(settings.materials, t),
+    aspect: aspect === null ? t('demo.notPicked') : `${t(aspect)} ${t(`ratio.${aspect}`)}`,
+    resolution: resolution === null ? t('demo.notPicked') : resolution.toUpperCase(),
+    duration: duration === null ? t('demo.notPicked') : t('composer.seconds', { n: duration }),
+    model: model === undefined ? t('demo.notPicked') : `${t(model.labelKey)} · ${t('composer.model.planned')}`,
+    prompt: text.trim() === '' ? t('demo.noPrompt') : text.trim(),
+  }
+}
+
+/**
+ * Select video demo parameters and record a local result when the global composer sends.
+ * This entry does not offer image or Agent switching and does not call a generation service.
+ * @param props - composer focus, video settings, and locale seat.
+ * @returns the inactive video chip, or the active video controls and demo feedback.
+ */
 export function VideoChip({
   useToolFocus, useToolRoster, useVideoModels, useStore, actions, setFocus, setPlaceholder,
-  registerSubmitInterceptor, registerActivation, imageCount, send, remake, t, useInput, pickAttachments,
+  registerSubmitInterceptor, registerActivation, t,
 }: VideoChipProps) {
   const focus = useToolFocus(value => value)
-  const roster = useToolRoster(items => items)
-  const models = useVideoModels(items => items)
+  void useToolRoster(items => items)
+  void useVideoModels(items => items)
   const active = focus === VIDEO_TOOL_ID
   const settings = useStore(value => value)
-  const input = useInput(value => value)
-  const fallbackModels = useMemo<readonly VideoModelOption[]>(
-    () => [{ id: DEFAULT_VIDEO_MODEL, label: t('composer.defaultModel') }],
-    [t],
-  )
-  const availableModels = models.length > 0 ? models : fallbackModels
-  const selectedModel = availableModels.find(option => option.id === settings.model) ?? availableModels[0]!
-  const current = useRef({ active, settings, modelId: selectedModel.id })
-  current.current = { active, settings, modelId: selectedModel.id }
-  const [open, setOpen] = useState<'references' | 'model' | 'spec' | 'duration' | null>(null)
+  const current = useRef({ active, settings })
+  current.current = { active, settings }
+  const [open, setOpen] = useState<'model' | 'spec' | 'duration' | null>(null)
   const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
 
   useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   useEffect(() => {
     if (!active) return
-    setPlaceholder(t(settings.template === 'hat-reference-v1' ? 'composer.hatPlaceholder' : 'composer.placeholder'))
+    setPlaceholder(t('composer.placeholder'))
     return () => { setPlaceholder(null) }
-  }, [active, settings.template, setPlaceholder, t])
+  }, [active, setPlaceholder, t])
 
   useEffect(() => registerSubmitInterceptor(async (request) => {
-    const { active, settings, modelId } = current.current
     if (request.composerFocus !== undefined && request.composerFocus.id !== VIDEO_TOOL_ID) return null
-    if (!active) {
+    if (!current.current.active) {
       return request.composerFocus?.id === VIDEO_TOOL_ID
-        ? { kind: 'error', text: t('submit.modeChanged') } : null
+        ? { kind: 'error', text: t('submit.modeChanged') }
+        : null
     }
-    if (settings.template === 'hat-reference-v1') return remake(request, request.text.trim())
-    if (request.text.trim() === '') return { kind: 'error', text: t('submit.promptRequired') }
-    const images = imageCount(request)
-    if (images !== request.attachmentIds.length) return { kind: 'error', text: t('submit.imagesOnly') }
-    if (settings.useImages && images > 9) return { kind: 'error', text: t('submit.imageLimit') }
-    const audios = audioReferences(settings.audioUrls)
-    if (audios === null) return { kind: 'error', text: t('submit.audioInvalid') }
-    const args = {
-      prompt: request.text.trim(),
-      model: modelId,
-      aspectRatio: settings.aspectRatio,
-      resolution: settings.resolution,
-      duration: settings.duration,
-      referenceAudioUrls: audios,
-    }
-    return send(request, args, settings.useImages)
-  }), [registerSubmitInterceptor, imageCount, send, remake, t])
+    actions.setDemoResult(demoSnapshot(current.current.settings, request.text, t))
+    return { kind: 'error', text: t('preview.cannotGenerate') }
+  }), [registerSubmitInterceptor, actions, t])
 
   if (focus !== null && !active) return null
   if (!active) {
@@ -109,160 +129,149 @@ export function VideoChip({
     )
   }
 
-  const hatRemake = settings.template === 'hat-reference-v1'
-  const hasImageMode = roster.some(tool => tool.id === 'image2')
-  const modeOptions: readonly StudioModeOption[] = [
-    { id: VIDEO_TOOL_ID, label: t('studio.mode.video'), icon: 'video' },
-    ...(hasImageMode ? [{ id: 'image2', label: t('studio.mode.image'), icon: 'image' as const }] : []),
-    { id: 'agent', label: t('studio.mode.agent'), icon: 'agent' },
-  ]
-
-  const ratioTag = t(`ratio.${settings.aspectRatio}`)
-  const resolutionTag = settings.resolution.toUpperCase()
+  const model = PLANNED_MODELS.find(item => item.id === settings.modelPick)
+  const aspectLabel = settings.aspectPick === null
+    ? null
+    : `${t(settings.aspectPick)} ${t(`ratio.${settings.aspectPick}`)}`
+  const resolutionLabel = settings.resolutionPick === null ? null : settings.resolutionPick.toUpperCase()
+  const specParts = [aspectLabel, resolutionLabel].filter((part): part is string => part !== null)
   const specItems: MenuEntry[] = [
     { type: 'label', id: 'spec-orientation', text: t('composer.orientation') },
     ...ASPECT_RATIOS.map(id => ({
       id,
-      label: `${t(`ratio.${id}`)} ${t(id)}`,
+      label: `${t(id)} ${t(`ratio.${id}`)}`,
       icon: <IconFollowsystemOutlineRegular size={14} className={id === 'portrait' ? css.portrait : undefined} />,
     })),
     { type: 'separator', id: 'spec-divider' },
     { type: 'label', id: 'spec-resolution', text: t('composer.resolution') },
-    ...RESOLUTIONS.map(id => ({
-      id,
-      label: id.toUpperCase(),
-    })),
+    ...RESOLUTIONS.map(id => ({ id, label: id.toUpperCase() })),
   ]
+  const demo = settings.demoResult
 
   return (
-    <StudioControlBar className={css.videoChip}>
-      <StudioModeSwitcher
-        headingLabel={t('studio.modeHeader')}
-        triggerLabel={t('studio.modeSwitch')}
-        activeLabel={t('chip.label')}
-        activeIcon="video"
-        selectedId={VIDEO_TOOL_ID}
-        options={modeOptions}
-        onSelect={(id) => {
-          setOpen(null)
-          setFocus(id === 'agent' ? null : id)
-        }}
-      />
-      <Menu
-        open={open === 'references'}
-        portal
-        side="top"
-        compact
-        listClassName={css.parameterMenu}
-        onClose={() => { setOpen(null) }}
-        anchor={(
-          <StudioControlButton
-            label={t('composer.references')}
-            icon={<IconPlusOutlineMedium size={13} />}
-            expanded={open === 'references'}
-            onClick={() => { setOpen(open === 'references' ? null : 'references') }}
-          >
-            {t('composer.references')}
-            {input.attachmentIds.length > 0 ? ` (${String(input.attachmentIds.length)})` : ''}
-          </StudioControlButton>
-        )}
-      >
-        <VideoDock
-          useStore={useStore}
-          actions={actions}
-          t={t}
-          pickAttachments={() => {
-            setOpen(null)
-            pickAttachments(() => { actions.setUseImages(true) })
-          }}
-        />
-      </Menu>
-      <Menu
-        open={open === 'model'}
-        portal
-        side="top"
-        compact
-        selectedId={selectedModel.id}
-        items={availableModels.map(option => ({
-          id: option.id,
-          label: option.label,
-        }))}
-        onSelect={(id) => {
-          actions.setModel(id)
-          setOpen(null)
-        }}
-        onClose={() => { setOpen(null) }}
-        anchor={(
-          <StudioControlButton
-            label={t('composer.model')}
-            icon={<IconSparkleRegular size={14} />}
-            accentIcon
-            spark
-            expanded={open === 'model'}
-            onClick={() => { setOpen(open === 'model' ? null : 'model') }}
-          >
-            {selectedModel.label}
-          </StudioControlButton>
-        )}
-      />
-      {hatRemake ? (
-        <>
-          <StudioControlButton label={t('composer.spec')}>
-            {t('composer.hatSpec')}
-          </StudioControlButton>
-          <StudioControlButton label={t('composer.duration')} icon={<IconClockOutlineRegular size={14} />}>
-            {t('composer.secondsShort', { n: 10 })}
-          </StudioControlButton>
-        </>
-      ) : (
-        <>
-          <Menu
-            open={open === 'spec'}
-            portal
-            side="top"
-            compact
-            selectedIds={[settings.aspectRatio, settings.resolution]}
-            items={specItems}
-            onSelect={(id) => {
-              if (id === 'landscape' || id === 'portrait') actions.setAspectRatio(id)
-              else actions.setResolution(id as '480p' | '768p' | '1080p')
-              setOpen(null)
-            }}
-            onClose={() => { setOpen(null) }}
-            anchor={(
-              <StudioControlButton
-                label={t('composer.spec')}
-                icon={<IconFollowsystemOutlineRegular size={14} className={settings.aspectRatio === 'portrait' ? css.portrait : undefined} />}
-                spark
-                expanded={open === 'spec'}
-                onClick={() => { setOpen(open === 'spec' ? null : 'spec') }}
-              >
-                {`${ratioTag} · ${resolutionTag}`}
-              </StudioControlButton>
-            )}
-          />
-          <Menu
-            open={open === 'duration'}
-            portal
-            side="top"
-            compact
-            listClassName={css.parameterMenu}
-            onClose={() => { setOpen(null) }}
-            anchor={(
-              <StudioControlButton
-                label={t('composer.duration')}
-                icon={<IconClockOutlineRegular size={14} />}
-                expanded={open === 'duration'}
-                onClick={() => { setOpen(open === 'duration' ? null : 'duration') }}
-              >
-                {t('composer.secondsShort', { n: settings.duration })}
-              </StudioControlButton>
-            )}
-          >
-            <VideoDuration useStore={useStore} actions={actions} t={t} close={() => { setOpen(null) }} />
-          </Menu>
-        </>
+    <div className={css.videoEntry}>
+      {demo !== null && (
+        <section className={css.demoPanel} aria-live="polite" data-video-demo-result>
+          <p className={css.demoKicker}>{t('demo.kicker')}</p>
+          <p className={css.demoNotice}>{t('demo.notReal')}</p>
+          <dl className={css.demoList}>
+            <div><dt>{t('demo.style')}</dt><dd>{demo.styleTitle}</dd></div>
+            <div><dt>{t('demo.material')}</dt><dd>{demo.material}</dd></div>
+            <div><dt>{t('demo.aspect')}</dt><dd>{demo.aspect}</dd></div>
+            <div><dt>{t('demo.resolution')}</dt><dd>{demo.resolution}</dd></div>
+            <div><dt>{t('demo.duration')}</dt><dd>{demo.duration}</dd></div>
+            <div><dt>{t('demo.model')}</dt><dd>{demo.model}</dd></div>
+            <div><dt>{t('demo.prompt')}</dt><dd>{demo.prompt}</dd></div>
+          </dl>
+        </section>
       )}
-    </StudioControlBar>
+      <StudioControlBar className={css.videoChip}>
+        <span className={css.identity}>
+          <IconVideoGenerateOutlineRegular size={15} />
+          <span>{t('chip.label')}</span>
+          <span className={css.experimental}>{t('composer.beta')}</span>
+        </span>
+        <StudioControlButton label={t('composer.close')} onClick={() => { setFocus(null) }}>
+          {t('composer.close')}
+        </StudioControlButton>
+        <Menu
+          open={open === 'model'}
+          portal
+          side="top"
+          compact
+          selectedId={settings.modelPick ?? undefined}
+          items={PLANNED_MODELS.map(item => ({
+            id: item.id,
+            label: `${t(item.labelKey)} · ${t('composer.model.planned')}`,
+          }))}
+          onSelect={(id) => {
+            actions.setModelPick(id)
+            setOpen(null)
+          }}
+          onClose={() => { setOpen(null) }}
+          anchor={(
+            <StudioControlButton
+              label={t('composer.model')}
+              icon={<IconSparkleRegular size={14} />}
+              accentIcon
+              spark
+              expanded={open === 'model'}
+              onClick={() => { setOpen(open === 'model' ? null : 'model') }}
+            >
+              {model === undefined ? t('composer.model') : t(model.labelKey)}
+            </StudioControlButton>
+          )}
+        />
+        <Menu
+          open={open === 'spec'}
+          portal
+          side="top"
+          compact
+          selectedIds={[
+            ...(settings.aspectPick === null ? [] : [settings.aspectPick]),
+            ...(settings.resolutionPick === null ? [] : [settings.resolutionPick]),
+          ]}
+          items={specItems}
+          onSelect={(id) => {
+            if (id === 'landscape' || id === 'portrait') actions.setAspectPick(id)
+            else if (id === '480p' || id === '768p' || id === '1080p') actions.setResolutionPick(id)
+            setOpen(null)
+          }}
+          onClose={() => { setOpen(null) }}
+          anchor={(
+            <StudioControlButton
+              label={t('composer.spec')}
+              icon={<IconFollowsystemOutlineRegular size={14} className={settings.aspectPick === 'portrait' ? css.portrait : undefined} />}
+              spark
+              expanded={open === 'spec'}
+              onClick={() => { setOpen(open === 'spec' ? null : 'spec') }}
+            >
+              {specParts.length === 0 ? t('composer.spec') : specParts.join(' · ')}
+            </StudioControlButton>
+          )}
+        />
+        <Menu
+          open={open === 'duration'}
+          portal
+          side="top"
+          compact
+          listClassName={css.parameterMenu}
+          onClose={() => { setOpen(null) }}
+          anchor={(
+            <StudioControlButton
+              label={t('composer.duration')}
+              icon={<IconClockOutlineRegular size={14} />}
+              expanded={open === 'duration'}
+              onClick={() => { setOpen(open === 'duration' ? null : 'duration') }}
+            >
+              {settings.durationPick === null
+                ? t('composer.duration')
+                : t('composer.secondsShort', { n: settings.durationPick })}
+            </StudioControlButton>
+          )}
+        >
+          <section className={css.duration}>
+            <div className={css.sectionHeading}>{t('composer.duration')}</div>
+            <div className={css.durationChoices}>
+              {DURATION_PRESETS.map(seconds => (
+                <button
+                  key={seconds}
+                  type="button"
+                  className={css.durationChoice}
+                  aria-checked={settings.durationPick === seconds}
+                  onClick={() => {
+                    actions.setDurationPick(seconds)
+                    setOpen(null)
+                  }}
+                >
+                  <span className={css.durationValue}>{t('composer.seconds', { n: seconds })}</span>
+                  <span className={css.hint}>{t(`duration.${seconds}`)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </Menu>
+      </StudioControlBar>
+    </div>
   )
 }
