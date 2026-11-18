@@ -44,7 +44,9 @@ The user runs checks on a local runner to control cost. Two runners exist, each 
 7. Recommend one outcome on the task card and in the thread:
    - **重检**: give the exact comment for the user to post. For 开发机 its first line is `@开发机重检` and it carries a line `当前 HEAD：<full SHA>`; for 服务机, follow the user's local convention. The thread does not post it.
    - **可以合并**: the main chat posts the merge card.
-8. A check that has not finished, or a result for another SHA, is not a pass. Report red items the runner did not repair to the user with their command, file, and line; repair them only when the user asks.
+8. A check that has not finished, or a result for another SHA, is not a pass.
+9. The thread does not repair red items the runner left; it writes a repair prompt that the user pastes into another agent. By default write a standalone prompt with the PR number, head branch, current full head SHA, each failure's command, diagnostic, file, and line, the suggested fix, and the commands to rerun. Its red lines: push only a fast-forward to that PR's branch; never use `--force` or `--no-verify`; open no new PR; change no shared configuration or dependencies; never delete tests, weaken assertions, or loosen fixtures; report the new SHA. When the user asks for it, write the prompt instead as a runner command comment for the user to post: first line `@开发机执行档` and a line `当前 HEAD：<full SHA>`.
+10. Leave out of the prompt any failure that is also red on `main`; only record it. A fix that changes another package or adds a public export goes to the user as a question first, not into the prompt.
 
 <!--
 Backup, not enabled: GitHub Actions on a `ci:run` label.
