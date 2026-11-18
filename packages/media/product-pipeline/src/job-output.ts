@@ -121,8 +121,9 @@ export function renderInterruptedProductSetJobOutput(
 /**
  * Render a completed pipeline result for `job_output` and completion notices.
  * Failure reports identify partial delivery, source names, known attempt counts,
- * and safe next actions. Published output includes its copyable directory or ZIP
- * link. Recovery paths and internal slot metadata are omitted.
+ * and safe next actions. Successful shared-directory delivery returns only the
+ * verbatim path fence; other published output includes its directory or ZIP link.
+ * Recovery paths and internal slot metadata are omitted.
  * @param result - settled product-pipeline run.
  * @param download - ZIP link replacing the directory block on upload Hosts.
  * @returns UTF-8 text consumed by the jobs controller.
@@ -135,6 +136,9 @@ export function renderProductSetJobOutput(result: ProductPipelineResult, downloa
     || result.failedBranches.some(branch => branch.branch === 'main')
   const skuFailed = result.failedBranches.some(branch => branch.branch === 'sku')
   if (!imagesFailed && !mainFailed && !skuFailed) {
+    if (download === undefined && result.publishedRoot !== undefined && result.publishedRoot.trim() !== '') {
+      return `\`\`\`${OUTPUT_DIRECTORY_FENCE}\n${result.publishedRoot}\n\`\`\``
+    }
     return withOutputDirectory(`${result.relativePath} ${result.range === 'main' ? '主图' : result.range === 'sku' ? 'SKU' : '套图'}已完成。`, result.publishedRoot, download)
   }
   const delivered = (result.mains.length > 0 && !result.failedBranches.some(branch => branch.branch === 'main'))
