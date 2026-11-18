@@ -1,22 +1,31 @@
 /* Jimeng-inspired visual style-picker modal: category tabs + 5-column portrait card grid. */
 
 .dialog {
-  align-self: stretch;
   width: min(920px, 100%);
   max-height: 100%;
-  min-height: 0;
   padding-bottom: 20px;
 }
 
+/* Video passes `contained`. Image2 leaves these unset, so its dialog keeps the
+   content-sized height and the 62vh list cap below. */
+.dialogContained {
+  align-self: stretch;
+  min-height: 0;
+}
+
 .content {
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.contentContained {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
 
-/* Modal body is the last child of the content region. It must shrink so the
-   style list scrolls inside the dialog instead of growing the card. */
-.content > :last-child {
+.contentContained > :last-child {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -24,7 +33,6 @@
 
 .toolbar {
   display: flex;
-  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -86,14 +94,23 @@
   margin-left: auto;
 }
 
+.contentContained .toolbar {
+  flex: none;
+}
+
 .scrollArea {
-  flex: 1 1 auto;
   min-height: 0;
+  max-height: min(62vh, 620px);
   margin: 0 -8px;
   padding: 2px 8px 4px;
   overflow-y: auto;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.contentContained .scrollArea {
+  flex: 1 1 auto;
+  max-height: none;
 }
 
 .grid {

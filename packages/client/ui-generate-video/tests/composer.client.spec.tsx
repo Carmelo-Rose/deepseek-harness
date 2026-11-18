@@ -380,7 +380,7 @@ describe('video composer', () => {
     expect(h.remake).not.toHaveBeenCalled()
   })
 
-  it('keeps the video entry on video and leaves through the close control', () => {
+  it('lists only video in the creation-type menu', () => {
     const h = harness()
     h.focus.set(null)
     render(<VideoChip {...h.seats} />)
@@ -388,13 +388,13 @@ describe('video composer', () => {
     expect(idle.textContent).toContain('视频生成')
     expect(idle.textContent).toContain(zh['composer.beta'])
     act(() => { h.focus.set(VIDEO_TOOL_ID) })
-    expect(screen.getByText(zh['chip.label'])).toBeTruthy()
     expect(screen.getByText(zh['composer.beta'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['studio.modeSwitch'] }))
+    expect(screen.getByRole('menuitem', { name: zh['studio.mode.video'] })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: zh['studio.mode.image'] })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: zh['studio.mode.agent'] })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
-    expect(h.focus.getSnapshot()).toBeNull()
-    expect(screen.getByRole('button', { name: zh['composer.open'] })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['studio.mode.video'] }))
+    expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
   })
 
   it('records the chosen demo parameters and does not call generation', async () => {
@@ -407,16 +407,15 @@ describe('video composer', () => {
     expect(h.store.getSnapshot().modelPick).toBe('grsai-h3')
 
     fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '竖屏 9:16' }))
-    expect(h.store.getSnapshot().aspectPick).toBe('portrait')
+    fireEvent.click(screen.getByRole('menuitem', { name: '9:16 竖屏' }))
+    expect(h.store.getSnapshot().aspectRatio).toBe('portrait')
     fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
     fireEvent.click(screen.getByRole('menuitem', { name: '1080P' }))
-    expect(h.store.getSnapshot().resolutionPick).toBe('1080p')
-    expect(h.store.getSnapshot().durationPick).toBeNull()
+    expect(h.store.getSnapshot().resolution).toBe('1080p')
 
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.click(screen.getByRole('button', { name: '10 秒' }))
-    expect(h.store.getSnapshot().durationPick).toBe(10)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '10 秒' }))
+    expect(h.store.getSnapshot().duration).toBe(10)
 
     expect(await h.submit()).toMatchObject({ kind: 'error', text: zh['preview.cannotGenerate'] })
     expect(h.send).not.toHaveBeenCalled()
@@ -431,11 +430,7 @@ describe('video composer', () => {
     })
     expect(screen.getByText(zh['demo.notReal'])).toBeTruthy()
     expect(screen.getByText(zh['demo.kicker'])).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
-    expect(h.setPlaceholder).toHaveBeenLastCalledWith(null)
-    expect(screen.queryByText(zh['demo.notReal'])).toBeNull()
-    expect(await h.submit()).toBeNull()
+    expect(h.setPlaceholder).toHaveBeenLastCalledWith(zh['composer.placeholder'])
   })
 
   it('records a demo for an empty prompt without calling generation', async () => {
@@ -460,8 +455,9 @@ describe('video composer', () => {
     const h = harness()
     render(<VideoChip {...h.seats} />)
     act(() => { h.store.actions.setTemplate('hat-reference-v1') })
+    expect(screen.queryByText(zh['template.hat.output'])).toBeNull()
     expect(screen.queryByText('10s')).toBeNull()
-    expect(screen.getByRole('button', { name: zh['composer.duration'] }).textContent).toContain(zh['composer.duration'])
+    expect(screen.getByRole('button', { name: zh['composer.duration'] }).textContent).toContain('5s')
     expect(await h.submit({ text: '' })).toMatchObject({ kind: 'error', text: zh['preview.cannotGenerate'] })
     expect(h.remake).not.toHaveBeenCalled()
     expect(h.send).not.toHaveBeenCalled()
@@ -521,25 +517,26 @@ describe('video composer', () => {
     }
   })
 
-  it('offers named duration presets without a custom range', () => {
+  it('uses the studio duration menu and does not call generation', () => {
     const h = harness()
     render(<VideoChip {...h.seats} />)
-    expect(screen.queryByRole('button', { name: zh['composer.references'] })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.click(screen.getByRole('button', { name: '15 秒' }))
-    expect(h.store.getSnapshot().durationPick).toBe(15)
-    act(() => { h.store.actions.setResolutionPick('1080p') })
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '15 秒' }))
+    expect(h.store.getSnapshot().duration).toBe(15)
+    act(() => { h.store.actions.setResolution('1080p') })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    expect(screen.getByRole('button', { name: '15 秒' })).toBeTruthy()
-    expect(screen.queryByRole('spinbutton')).toBeNull()
+    expect(screen.queryByRole('menuitemradio', { name: '15 秒' })).toBeNull()
+    expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('does not open the shared attachment picker from the video entry', () => {
+  it('opens the reference dock without reading attachments', () => {
     const h = harness()
     const pickAttachments = vi.fn()
     render(<VideoChip {...h.seats} pickAttachments={pickAttachments} />)
-    expect(screen.queryByRole('button', { name: zh['composer.references'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.references'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['reference.addImages'] }))
     expect(pickAttachments).not.toHaveBeenCalled()
+    expect(h.send).not.toHaveBeenCalled()
   })
 
   it('previews legacy VideoTemplates shot sequences and warns before replacing a populated draft', () => {
@@ -562,7 +559,7 @@ describe('video composer', () => {
 })
 
 describe('VideoWorkbench & StylePickerModal', () => {
-  it('selects styles and local placeholders without uploading files or writing the chat draft', () => {
+  it('selects styles into the draft and does not read slot files', () => {
     const store = createVideoStore().create()
     const draftStore = createSnapshotStore(input)
     const setDraft = vi.fn()
@@ -589,8 +586,7 @@ describe('VideoWorkbench & StylePickerModal', () => {
     const { container } = render(<VideoWorkbench {...props} />)
     expect(VIDEO_STYLE_SPECS.length).toBeGreaterThanOrEqual(12)
     expect(container.querySelector('input[type="file"]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['material.product'] }))
-    expect(store.getSnapshot().materials).toEqual(['product'])
+    fireEvent.click(screen.getByRole('button', { name: zh['studio.slot.product'] }))
     expect(onAddFiles).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: '更换风格' }))
@@ -600,18 +596,17 @@ describe('VideoWorkbench & StylePickerModal', () => {
     fireEvent.click(within(modal).getByText('口播推荐种草视频'))
     expect(store.getSnapshot().template).toBe('talking-review')
     expect(store.getSnapshot().duration).toBe(5)
-    expect(setDraft).not.toHaveBeenCalled()
-    expect(draftStore.getSnapshot().draft).toBe('')
+    expect(setDraft).toHaveBeenCalledWith(zh['style.talking-review.prompt'])
 
     fireEvent.click(screen.getByRole('button', { name: '更换风格' }))
     const hatModal = screen.getByRole('dialog', { name: '选择风格' })
     fireEvent.click(within(hatModal).getByRole('tab', { name: '种草口播' }))
     fireEvent.click(within(hatModal).getByText('帽子视频仿拍'))
     expect(store.getSnapshot().template).toBe('hat-reference-v1')
-    expect(screen.getByRole('button', { name: zh['material.product'] })).toBeTruthy()
-    expect(screen.getByRole('button', { name: zh['material.sourceVideo'] })).toBeTruthy()
+    expect(store.getSnapshot().duration).toBe(5)
+    expect(screen.getByRole('button', { name: zh['studio.slot.product'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh['studio.slot.video'] })).toBeTruthy()
     expect(container.querySelector('input[type="file"]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['material.sourceVideo'] }))
-    expect(store.getSnapshot().materials).toEqual(['product', 'source-video'])
+    expect(onAddFiles).not.toHaveBeenCalled()
   })
 })

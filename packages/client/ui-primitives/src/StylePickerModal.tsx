@@ -53,6 +53,11 @@ export interface StylePickerModalProps {
   readonly headerActions?: ReactNode | undefined
   /** Notice kept with the title, outside the scrolling style list. */
   readonly notice?: string | undefined
+  /**
+   * Fill the viewport padding and scroll the style list inside the dialog.
+   * Image2 omits this and keeps the content-sized dialog.
+   */
+  readonly contained?: boolean | undefined
   /** Select one style card. */
   readonly onSelect: (id: string) => void
   /** Dismiss the modal without changing selection. */
@@ -76,6 +81,7 @@ export function StylePickerModal({
   emptyText,
   headerActions,
   notice,
+  contained = false,
   onSelect,
   onClose,
 }: StylePickerModalProps): ReactNode {
@@ -94,8 +100,8 @@ export function StylePickerModal({
       onClose={onClose}
       title={title}
       closeLabel={closeLabel}
-      className={css.dialog}
-      contentClassName={css.content}
+      className={contained ? `${css.dialog} ${css.dialogContained}` : css.dialog}
+      contentClassName={contained ? `${css.content} ${css.contentContained}` : css.content}
       description={notice !== undefined && notice !== '' ? notice : undefined}
     >
       <div className={css.toolbar}>
