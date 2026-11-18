@@ -69,10 +69,10 @@ export function apply(ctx: Context, _config: Config): void {
     ? 'When it carries a 成品下载 line, copy that line verbatim into your reply, as the last '
       + 'thing you say: it is the only way the operator receives the files, so never rewrite the '
       + 'link, and never replace it with prose. '
-    : 'When it carries a 成品目录 fenced block, copy '
-      + 'that block verbatim into your reply, as the last thing you say: the operator opens the '
-      + 'network drive by copying the path out of it, so never rewrite, shorten, translate, or '
-      + 'reformat the path, and never replace the block with prose. '
+    : 'On success with a published directory, reply only with the verbatim path fenced block: '
+      + 'no 成品目录 heading, completion sentence, or counts. For partial, failed, or cancelled '
+      + 'results, report required failures and warnings before the delivery block. Never rewrite, '
+      + 'shorten, translate, or reformat the path, or invent an unpublished path. '
   ctx.tools.register(defineTool({
     name: 'product_set',
     description:

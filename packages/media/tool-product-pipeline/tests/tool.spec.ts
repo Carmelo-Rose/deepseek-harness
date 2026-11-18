@@ -84,7 +84,9 @@ describe('product_set schema', () => {
     // The copyable directory block only reaches the chat if the model is told
     // to reproduce it instead of paraphrasing the path.
     expect(schema?.description).toContain('成品目录')
-    expect(schema?.description).toContain('verbatim')
+    expect(schema?.description).toContain('reply only with the verbatim path fenced block')
+    expect(schema?.description).toContain('no 成品目录 heading, completion sentence, or counts')
+    expect(schema?.description).toContain('For partial, failed, or cancelled results, report required failures and warnings before the delivery block')
   })
 })
 
@@ -104,7 +106,7 @@ describe('product_set execute', () => {
     const value = call.value as { jobId: string }
     await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)
     expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result)
-      .toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
+      .toBe(`\`\`\`text\n${publishedFolder('sku-1')}\n\`\`\``)
   })
   it('starts a background job and publishes a test-mode result', async () => {
     const call = await callProductSet({ relativePath: 'sku-1' })
@@ -120,7 +122,7 @@ describe('product_set execute', () => {
     const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)
     expect(settled.status).toBe('completed')
     const read = await ctx.jobs.read(JobId(value.jobId), owner.id)
-    expect(read.result).toBe(withDirectory('sku-1 套图已完成。', publishedFolder('sku-1')))
+    expect(read.result).toBe(`\`\`\`text\n${publishedFolder('sku-1')}\n\`\`\``)
     expect(read.result).toContain('```text')
   })
 
@@ -160,8 +162,9 @@ describe('renderProductSetJobOutput', () => {
     expect(text).not.toContain('套图已完成')
   })
 
-  it('summarizes a clean run and appends the copyable directory block', () => {
+  it.each(['main', 'sku', 'main-sku', 'images', 'all'] as const)('returns only the path fence for a clean published %s run', (range) => {
     expect(renderProductSetJobOutput({
+      range,
       relativePath: 'sku-1',
       workflowId: 'hat-lookbook-v1',
       stagingRoot: '/tmp/stage',
@@ -173,7 +176,7 @@ describe('renderProductSetJobOutput', () => {
       slots: [],
       failedSlots: [],
       failedBranches: [],
-    })).toBe(withDirectory('sku-1 套图已完成。', '/tmp/detail/sku-1'))
+    })).toBe('```text\n/tmp/detail/sku-1\n```')
   })
 
   it('keeps a UNC published root verbatim in the directory block', () => {
@@ -191,10 +194,19 @@ describe('renderProductSetJobOutput', () => {
       failedSlots: [],
       failedBranches: [],
     })
-    expect(text).toBe(withDirectory('测试333 套图已完成。', publishedRoot))
+    expect(text).toBe(`\`\`\`text\n${publishedRoot}\n\`\`\``)
     // The fence is what gives the chat its copy button; a plain sentence is not enough.
     expect(text.split('\n').at(-1)).toBe('```')
     expect(text).toContain('```text')
+  })
+
+  it.each([undefined, '', '  '])('does not invent a path for an unpublished clean result (%j)', (publishedRoot) => {
+    expect(renderProductSetJobOutput({
+      relativePath: 'sku-1', workflowId: 'hat-lookbook-v1', stagingRoot: '/tmp/stage',
+      ...(publishedRoot === undefined ? {} : { publishedRoot }),
+      warnings: [], mains: [], failedMain: [], skus: [], slots: [],
+      failedSlots: [], failedBranches: [],
+    })).toBe('sku-1 套图已完成。')
   })
 
   it('omits the directory block when nothing was published', () => {

@@ -26,7 +26,7 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
-import { handleProductDownloadHttp, PRODUCT_DOWNLOAD_PATH } from './download.ts'
+import { handleProductDownloadHttp, handleProductPreviewHttp, PRODUCT_DOWNLOAD_PATH, PRODUCT_PREVIEW_PATH } from './download.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService, publishLogoRemovalResult } from './logo-removal.ts'
 import {
@@ -942,7 +942,7 @@ export class ProductPipeline extends Service {
     return { folder: resolveContained(sourceRoot, relativePath, 'sourceRoot'), relativePath }
   }
 
-  /** Mount the ZIP download route, and the upload route on upload Hosts, once a Connection exists. */
+  /** Mount download and preview routes, plus uploads on upload Hosts, once a Connection exists. */
   private registerRoutes(): void {
     this.ctx.inject(['connection'], (scope) => {
       const connection = Reflect.get(scope, 'connection') as ProductPipelineConnection
@@ -952,6 +952,12 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: request => handleProductDownloadHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
       }), 'productPipeline.downloadRoute')
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_PREVIEW_PATH,
+        methods: ['GET', 'HEAD'],
+        requestBody: 'buffered',
+        fetch: request => handleProductPreviewHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
+      }), 'productPipeline.previewRoute')
       if (this.resolved.uploadFolder === undefined) return
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_UPLOAD_PATH,

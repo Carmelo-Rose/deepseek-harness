@@ -91,6 +91,24 @@
       "agentObservation": "已生成；面料微距页，本轮未逐页细检。"
     }
   ],
+  "watermark": {
+    "text": "AI 生成",
+    "position": "bottom-right",
+    "final": { "fillOpacity": 0.12, "strokeOpacity": 0.05, "shadowAlpha": 0.06, "blur": 0.8 },
+    "measuredMaxPixelDelta": { "white": 14, "black": 29, "gray": 12 },
+    "note": "应用户要求两度调淡（0.22→0.12），若隐若现但角落仍可辨认；发布时只加一层，原图/ 不加水印。15 个水印测试与 build:check 通过。"
+  },
+  "rerunRound2": {
+    "instance": "r4 (output-r2, 30min collection / 4h total)",
+    "onlySlots": ["03", "04", "05", "06", "07", "08", "09", "10"],
+    "budget": "20/20 exhausted (14 prior + 6 new for 05-10)",
+    "generated": ["01", "02", "05", "06", "07", "08", "09", "10"],
+    "acceptedNotCollected": ["03", "04"],
+    "publishedFullSet": false,
+    "manualFaintExports": ["01", "02", "03", "04", "05", "06", "07", "08"],
+    "note": "03/04 云端原任务 succeeded 但 resume 一次性查询未提取到 URL（收取缺陷），台账保持 accepted，导致齐套校验失败且后续预留触发预算耗尽；流水线未发布整套。01-08 已从恢复区/原图手动导出淡版水印供人工验收；09/10 已生成在台账但未导出。商品保真修复生效：人物页无熊耳、拼布/织唛/纽扣/黑帽口与实拍一致。",
+    "residualDefects": ["人物页底部横排缩略图版式泄漏（页01/05等）", "页05右侧竖排文字渲染为虚线伪影"]
+  },
   "wordingFixesAppliedPostTrial": [
     "framingRule 增加纯产品/海报/平铺/微距页画面主体必须为当前实拍本身，不得渲染示例商品颜色或造型（针对页02）。",
     "negative 增加禁止画面角落/边缘商品缩略图、圆形小图、第二件展示图或画中画（针对全页角落伪影）。",

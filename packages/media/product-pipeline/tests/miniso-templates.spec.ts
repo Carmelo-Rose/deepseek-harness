@@ -23,8 +23,18 @@ const BUNDLES = [
 const IMAGE_COLUMNS = ['D', 'F', 'H', 'J', 'L', 'N', 'P', 'R', 'T', 'V']
 const PROMPT_COLUMNS = ['E', 'G', 'I', 'K', 'M', 'O', 'Q', 'S', 'U', 'W']
 
+it('uses the catalog winter-hat prompts for private runtime samples', async () => {
+  const template = await loadProductTemplate(join(templatesRoot, 'miniso-winter-hat-v1'))
+  const candidateRoot = fileURLToPath(new URL('../../../../examples/product-template-review/templates-miniso/miniso-winter-hat-v1', import.meta.url))
+  await validateTemplateBundle(candidateRoot, 'miniso-winter-hat-v1')
+  const candidate = await loadProductTemplate(candidateRoot)
+  for (const [slot, width, height] of activeTemplateSlots(template, undefined)) {
+    expect(buildModelPrompt(candidate, slot, 0, width, height)).toBe(buildModelPrompt(template, slot, 0, width, height))
+  }
+})
+
 for (const bundle of BUNDLES) {
-  it(`keeps the ${bundle.id} workbook prompts verbatim in authored page order`, async () => {
+  it(`keeps ${bundle.id} scene prompts in authored page order without example product descriptions`, async () => {
     const root = join(templatesRoot, bundle.id)
     const manifest = await validateTemplateBundle(root, bundle.id)
     const template = await loadProductTemplate(root)
@@ -66,15 +76,16 @@ for (const bundle of BUNDLES) {
       const design = template.modelSlots[slot]!
       expect(design.master).toBeUndefined()
       expect(design.identityFrom).toBeUndefined()
-      expect(design.framing).toBe(page.originalPrompt)
-      const personPages: readonly string[] = bundle.person
-      const isPerson = personPages.includes(slot)
+      expect(design.framing).not.toBe(page.originalPrompt)
+      expect(design.framing).not.toMatch(/小熊|熊耳|鹿角|麋鹿|兔耳|爪印/u)
+      const isPerson = bundle.person.some(personSlot => personSlot === slot)
       expect(design.person === true).toBe(isPerson)
       if (!isPerson) expect(design.color).toBe('hero')
       const prompt = buildModelPrompt(template, slot, 0, page.width, page.height)
-      expect(prompt).toContain(page.originalPrompt)
+      expect(prompt).toContain(design.framing)
+      expect(prompt).not.toContain(page.originalPrompt)
       expect(prompt).toContain('Product references start at image 1')
-      expect(prompt).toContain('当前上传商品实拍的颜色、logo、织唛、图案和版型优先于本页文字中示例商品的描述')
+      expect(prompt).toContain('参考图中没有的部件不得新增')
       expect(prompt).toContain('一律执行为留白')
       expect(prompt).toContain('不要在画面角落或边缘添加商品缩略图')
       expect(prompt.split(SKIN).length - 1).toBe(isPerson ? 1 : 0)
