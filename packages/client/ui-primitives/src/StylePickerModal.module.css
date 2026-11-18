@@ -6,9 +6,28 @@
   padding-bottom: 20px;
 }
 
+/* Video passes `contained`. Image2 leaves these unset, so its dialog keeps the
+   content-sized height and the 62vh list cap below. */
+.dialogContained {
+  align-self: stretch;
+  min-height: 0;
+}
+
 .content {
   min-height: 0;
   max-height: 100%;
+  overflow: hidden;
+}
+
+.contentContained {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contentContained > :last-child {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -75,6 +94,10 @@
   margin-left: auto;
 }
 
+.contentContained .toolbar {
+  flex: none;
+}
+
 .scrollArea {
   min-height: 0;
   max-height: min(62vh, 620px);
@@ -83,6 +106,11 @@
   overflow-y: auto;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.contentContained .scrollArea {
+  flex: 1 1 auto;
+  max-height: none;
 }
 
 .grid {

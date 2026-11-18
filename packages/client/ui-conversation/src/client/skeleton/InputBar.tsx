@@ -75,6 +75,7 @@ export const InputBar = memo(function InputBar({
   const studioLayout = useStudioLayout(active => active)
   const focusedToolId = useToolFocus(id => id)
   const studioActive = studioLayout && sessionId !== undefined && focusedToolId !== null
+  const videoStudio = studioActive && focusedToolId === 'generate-video'
   const toolPlaceholder = useToolPlaceholder(text => text)
   const [activity, setActivity] = useState(false)
   useEffect(() => { setActivity(false) }, [sessionId])
@@ -517,6 +518,7 @@ export const InputBar = memo(function InputBar({
   const onStudioDrop = (e: DragEvent<HTMLDivElement>): void => {
     if (!studioActive || !canAcceptDrop) return
     e.preventDefault()
+    if (focusedToolId === 'generate-video') return
     const dropped = Array.from(e.dataTransfer.files)
     if (dropped.length > 0) intakeFiles(dropped)
   }
@@ -587,7 +589,7 @@ export const InputBar = memo(function InputBar({
               }, { only: focusedToolId })}
             </div>
           )}
-          {studioActive && !(primaryStops ? cancelDenied : promptDenied) && (
+          {studioActive && !videoStudio && !(primaryStops ? cancelDenied : promptDenied) && (
             <button
               type="button"
               className={css.studioGenerate}
@@ -711,7 +713,7 @@ export const InputBar = memo(function InputBar({
                 </button>
               </Tooltip>
             )}
-            {studioActive || (primaryStops ? cancelDenied : promptDenied) ? null : (
+            {(!videoStudio && studioActive) || (primaryStops ? cancelDenied : promptDenied) ? null : (
               <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" delayMs={500} disabled={primaryDisabled} portal>
                 <button
                   type="button"

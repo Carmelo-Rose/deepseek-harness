@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  ComposerFileAttachment, ComposerImageAttachment, ComposerSubmitInterceptor, ComposerSubmitRequest,
+  ComposerFileAttachment, ComposerSubmitInterceptor, ComposerSubmitRequest,
   DraftAttachmentId, InputActions, InputState,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
@@ -87,13 +87,18 @@ describe('video composer', () => {
     act(() => { h.activate() })
 
     expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
-    await waitFor(() => { expect(screen.getByRole('button', { name: zh['studio.modeSwitch'] })).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByRole('button', { name: zh['composer.close'] })).toBeTruthy() })
+    expect(screen.getByText(zh['composer.beta'])).toBeTruthy()
   })
 
-  it('checks the current focus before invoking a captured video handler and loads remote models', async () => {
+  it('checks the current focus before invoking a captured video handler and does not load remote models', async () => {
     const focus = createSnapshotStore<string | null>(VIDEO_TOOL_ID)
     let registered: ComposerSubmitInterceptor | undefined
     const entries: Array<{ name: string; inject?: (sessionId: SessionId) => unknown }> = []
+    const models = vi.fn(async () => ({
+      ok: true,
+      value: [{ id: 'seedance-2.5', label: '即梦 Seedance 2.5' }],
+    }))
     apply({
       effect: (start: () => unknown) => { start() },
       locale: { register: () => () => {}, bind: () => t },
@@ -102,14 +107,7 @@ describe('video composer', () => {
         register: (entry: typeof entries[number]) => { entries.push(entry); return () => {} },
       },
       uiConversation: { events: { register: () => () => {} } },
-      remote: {
-        videoGeneration: {
-          models: vi.fn(async () => ({
-            ok: true,
-            value: [{ id: 'seedance-2.5', label: '即梦 Seedance 2.5' }],
-          })),
-        },
-      },
+      remote: { videoGeneration: { models } },
       conversation: {
         composerToolChip: () => ({ hooks: { toolFocus: focus, toolRoster: createSnapshotStore([]) } }),
         toolFocus: { storeFor: () => focus, set: vi.fn(), registerMode: () => () => {} },
@@ -122,9 +120,8 @@ describe('video composer', () => {
     expect(entries.map(entry => entry.name)).toContain('conversation.input.workbench')
     const injected = entries[0]?.inject?.(sid) as VideoChipInjected
     const unsub = injected.hooks.videoModels.subscribe(() => {})
-    await waitFor(() => {
-      expect(injected.hooks.videoModels.getSnapshot()).toEqual([{ id: 'seedance-2.5', label: '即梦 Seedance 2.5' }])
-    })
+    expect(models).not.toHaveBeenCalled()
+    expect(injected.hooks.videoModels.getSnapshot()).toEqual([])
     unsub()
     const staleHandler = vi.fn(async () => ({ kind: 'success' as const }))
     injected.registerSubmitInterceptor(staleHandler)
@@ -136,66 +133,32 @@ describe('video composer', () => {
     expect(staleHandler).not.toHaveBeenCalled()
   })
 
-  it('keeps the fallback model list when the Remote catalog is missing, empty, or unreachable', async () => {
-    const mount = (remote: unknown) => {
-      const entries: Array<{ inject?: (sessionId: SessionId) => unknown }> = []
-      apply({
-        effect: (start: () => unknown) => {
-          const dispose = start()
-          if (typeof dispose === 'function') (dispose as () => void)()
+  it('does not request a remote model catalog when the video entry subscribes', () => {
+    const modelsFn = vi.fn(async () => ({ ok: true, value: [{ id: 'seedance-2.5', label: '即梦' }] }))
+    const entries: Array<{ inject?: (sessionId: SessionId) => unknown }> = []
+    apply({
+      effect: (start: () => unknown) => { start() },
+      locale: { register: () => () => {}, bind: () => t },
+      slots: {
+        inject: (_name: string, callback: () => unknown) => callback(),
+        register: (entry: { inject?: (sessionId: SessionId) => unknown }) => {
+          entries.push(entry)
+          return () => {}
         },
-        locale: { register: () => () => {}, bind: () => t },
-        slots: {
-          inject: (_name: string, callback: () => unknown) => callback(),
-          register: (entry: { inject?: (sessionId: SessionId) => unknown }) => {
-            entries.push(entry)
-            return () => {}
-          },
-        },
-        uiConversation: { events: { register: () => () => {} } },
-        remote,
-        conversation: {
-          composerToolChip: () => ({ hooks: { toolFocus: createSnapshotStore<string | null>(null), toolRoster: createSnapshotStore([]) } }),
-          toolFocus: { storeFor: () => createSnapshotStore<string | null>(null), set: vi.fn() },
-          registerSubmitInterceptor: () => () => {},
-        },
-      } as never)
-      return (entries[0]?.inject?.(sid) as VideoChipInjected).hooks.videoModels
-    }
-
-    const missing = mount({})
-    const unsubMissing = missing.subscribe(() => {})
-    expect(missing.getSnapshot()).toEqual([])
-    unsubMissing()
-
-    const empty = mount({
-      videoGeneration: { models: vi.fn(async () => ({ ok: true, value: [] })) },
-    })
-    const unsubEmpty = empty.subscribe(() => {})
-    await waitFor(() => { expect(empty.getSnapshot()).toEqual([]) })
-    unsubEmpty()
-
-    const refused = mount({
-      videoGeneration: { models: vi.fn(async () => ({ ok: false })) },
-    })
-    const unsubRefused = refused.subscribe(() => {})
-    await waitFor(() => { expect(refused.getSnapshot()).toEqual([]) })
-    unsubRefused()
-
-    const unreachable = mount({
-      videoGeneration: { models: vi.fn(async () => { throw new Error('catalog down') }) },
-    })
-    const unsubUnreachable = unreachable.subscribe(() => {})
-    await waitFor(() => { expect(unreachable.getSnapshot()).toEqual([]) })
-    unsubUnreachable()
-
-    const modelsFn = vi.fn(async () => ({ ok: true, value: 1 }))
-    const odd = mount({ videoGeneration: { models: modelsFn } })
-    const first = odd.subscribe(() => {})
-    const second = odd.subscribe(() => {})
-    await waitFor(() => { expect(modelsFn).toHaveBeenCalledOnce() })
-    first()
-    second()
+      },
+      uiConversation: { events: { register: () => () => {} } },
+      remote: { videoGeneration: { models: modelsFn } },
+      conversation: {
+        composerToolChip: () => ({ hooks: { toolFocus: createSnapshotStore<string | null>(null), toolRoster: createSnapshotStore([]) } }),
+        toolFocus: { storeFor: () => createSnapshotStore<string | null>(null), set: vi.fn() },
+        registerSubmitInterceptor: () => () => {},
+      },
+    } as never)
+    const listed = (entries[0]?.inject?.(sid) as VideoChipInjected).hooks.videoModels
+    const unsub = listed.subscribe(() => {})
+    expect(modelsFn).not.toHaveBeenCalled()
+    expect(listed.getSnapshot()).toEqual([])
+    unsub()
   })
 
   it('forwards Remote generate, remake, and cancel verbs from slot inject factories', async () => {
@@ -338,58 +301,15 @@ describe('video composer', () => {
       prompt: '镜头', model: 'minimax-h3', aspectRatio: 'landscape' as const,
       resolution: '768p' as const, duration: 5, referenceAudioUrls: [],
     }
-    bound = false
-    await expect(chip.send(baseReq, sendArgs, true)).resolves.toEqual({ kind: 'error', text: zh['submit.unavailable'] })
-    bound = true
-    generate.mockResolvedValueOnce({ ok: false } as never)
-    await expect(chip.send({ ...baseReq, attachmentIds: ['img' as DraftAttachmentId] }, sendArgs, true))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.failed'] })
-    generate.mockResolvedValueOnce({ ok: true, value: { ok: false } } as never)
-    await expect(chip.send(baseReq, sendArgs, false)).resolves.toEqual({ kind: 'error', text: zh['submit.failed'] })
-    await expect(chip.send({ ...baseReq, attachmentIds: ['named' as DraftAttachmentId] }, sendArgs, true))
-      .resolves.toEqual({ kind: 'success' })
-    expect(releaseDraftAttachment).toHaveBeenCalledWith('named')
-    expect(engage).toHaveBeenCalled()
-
-    bound = false
-    await expect(chip.remake(baseReq, 'note')).resolves.toEqual({ kind: 'error', text: zh['submit.unavailable'] })
-    bound = true
-    await expect(chip.remake(baseReq, 'n'.repeat(2001))).resolves.toEqual({ kind: 'error', text: zh['submit.hatNotesLimit'] })
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['roles' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.hatRoles'] })
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['videoType' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.hatVideoType'] })
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['throw' as DraftAttachmentId, 'ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.hatUpload'] })
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['mismatch' as DraftAttachmentId, 'ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.hatRoles'] })
-    remakeRemote.mockResolvedValueOnce({ ok: false, error: { message: 'gateway down' } } as never)
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: 'gateway down' })
-    remakeRemote.mockResolvedValueOnce({ ok: true, value: { ok: false } } as never)
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.unavailable'] })
-    remakeRemote.mockResolvedValueOnce({
-      ok: true, value: { ok: true, value: { status: 'failed', error: 'vendor' } },
-    } as never)
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: 'vendor' })
-    remakeRemote.mockResolvedValueOnce({
-      ok: true, value: { ok: true, value: { status: 'stopped' } },
-    } as never)
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.hatStopped'] })
-    remakeRemote.mockRejectedValueOnce(new Error('network'))
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: 'network' })
-    remakeRemote.mockRejectedValueOnce('nope')
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: 'nope' })
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['unbind' as DraftAttachmentId, 'ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'error', text: zh['submit.unavailable'] })
-    bound = true
-    await expect(chip.remake({ ...baseReq, attachmentIds: ['named' as DraftAttachmentId, 'ok' as DraftAttachmentId] }, 'n'))
-      .resolves.toEqual({ kind: 'success' })
+    const preview = { kind: 'error' as const, text: zh['preview.cannotGenerate'] }
+    await expect(wrapped({ ...baseReq, composerFocus: { id: VIDEO_TOOL_ID, direct: true } })).resolves.toEqual(preview)
+    await expect(chip.send(baseReq, sendArgs, true)).resolves.toEqual(preview)
+    await expect(chip.remake(baseReq, 'note')).resolves.toEqual(preview)
+    expect(generate).not.toHaveBeenCalled()
+    expect(remakeRemote).not.toHaveBeenCalled()
+    expect(engage).not.toHaveBeenCalled()
+    expect(serializeDraftAttachments).not.toHaveBeenCalled()
+    expect(releaseDraftAttachment).not.toHaveBeenCalled()
 
     const prompt = entries.find(entry => entry.name === 'tool.call.videoPrompt.actions')?.inject?.(sid) as { activate: () => void }
     prompt.activate()
@@ -460,134 +380,88 @@ describe('video composer', () => {
     expect(h.remake).not.toHaveBeenCalled()
   })
 
-  it('switches Creation Type between Video, Image, and Agent mode', () => {
+  it('lists only video in the creation-type menu', () => {
     const h = harness()
     h.focus.set(null)
-    const view = render(<VideoChip {...h.seats} />)
+    render(<VideoChip {...h.seats} />)
     const idle = screen.getByRole('button', { name: zh['composer.open'] })
     expect(idle.textContent).toContain('视频生成')
-    expect(zh['composer.open']).toBe('打开生成视频模式')
+    expect(idle.textContent).toContain(zh['composer.beta'])
     act(() => { h.focus.set(VIDEO_TOOL_ID) })
-    const switcher = screen.getByRole('button', { name: zh['studio.modeSwitch'] })
-    expect(switcher.textContent).toContain('视频生成')
-
-    fireEvent.click(switcher)
-    expect(screen.getByText('创作类型')).toBeTruthy()
-    fireEvent.click(screen.getByRole('menuitem', { name: '图片生成' }))
-    expect(h.focus.getSnapshot()).toBe('image2')
-
-    act(() => { h.focus.set(VIDEO_TOOL_ID) })
+    expect(screen.getByText(zh['composer.beta'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['studio.modeSwitch'] }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Agent 模式' }))
-    expect(h.focus.getSnapshot()).toBeNull()
-    expect(screen.getByRole('button', { name: zh['composer.open'] })).toBeTruthy()
-    view.unmount()
+    expect(screen.getByRole('menuitem', { name: zh['studio.mode.video'] })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: zh['studio.mode.image'] })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: zh['studio.mode.agent'] })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['studio.mode.video'] }))
+    expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
   })
 
-  it('selects models, ratio/resolution spec, and duration while preserving draft on exit', async () => {
-    const h = harness([
-      { id: 'minimax-h3', label: 'MiniMax H3' },
-      { id: 'seedance-2.5', label: '即梦 Seedance 2.5' },
-    ])
-    h.store.actions.setDuration(15)
+  it('records the chosen demo parameters and does not call generation', async () => {
+    const h = harness()
     render(<VideoChip {...h.seats} />)
+    expect(screen.getByRole('button', { name: zh['composer.model'] }).textContent).toContain(zh['composer.model'])
 
     fireEvent.click(screen.getByRole('button', { name: zh['composer.model'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.model'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.model'] }))
-    fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.model'] }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '即梦 Seedance 2.5' }))
-    expect(h.store.getSnapshot().model).toBe('seedance-2.5')
+    fireEvent.click(screen.getByRole('menuitem', { name: `${zh['composer.model.grsaiH3']} · ${zh['composer.model.planned']}` }))
+    expect(h.store.getSnapshot().modelPick).toBe('grsai-h3')
 
-    act(() => { h.store.actions.setModel('retired-model') })
-    expect(screen.getByRole('button', { name: zh['composer.model'] }).textContent).toContain('MiniMax H3')
-    act(() => { h.store.actions.setModel('seedance-2.5') })
-
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
-    fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
     fireEvent.click(screen.getByRole('menuitem', { name: '9:16 竖屏' }))
     expect(h.store.getSnapshot().aspectRatio).toBe('portrait')
     fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '480P' }))
-    expect(h.store.getSnapshot().resolution).toBe('480p')
-
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.spec'] }))
     fireEvent.click(screen.getByRole('menuitem', { name: '1080P' }))
     expect(h.store.getSnapshot().resolution).toBe('1080p')
-    expect(screen.getByRole('button', { name: zh['composer.duration'] }).textContent).toContain('10s')
 
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '10 秒' }))
+    expect(h.store.getSnapshot().duration).toBe(10)
 
-    await h.submit()
-    const [, args, images] = h.send.mock.calls[0]!
-    expect(args).toMatchObject({
-      model: 'seedance-2.5',
-      aspectRatio: 'portrait',
-      resolution: '1080p',
-      duration: 10,
+    expect(await h.submit()).toMatchObject({ kind: 'error', text: zh['preview.cannotGenerate'] })
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.remake).not.toHaveBeenCalled()
+    expect(h.store.getSnapshot().demoResult).toMatchObject({
+      aspect: '竖屏 9:16',
+      resolution: '1080P',
+      duration: '10 秒',
+      model: `${zh['composer.model.grsaiH3']} · ${zh['composer.model.planned']}`,
       prompt: '纸飞机掠过云层',
-      referenceAudioUrls: [],
+      material: zh['demo.noMaterial'],
     })
-    expect(images).toBe(true)
-
-    const draft = vi.spyOn(h.seats.inputActions, 'setDraft')
-    fireEvent.click(screen.getByRole('button', { name: zh['studio.modeSwitch'] }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Agent 模式' }))
-    expect(draft).not.toHaveBeenCalled()
-    expect(h.setPlaceholder).toHaveBeenLastCalledWith(null)
-    expect(await h.submit()).toBeNull()
+    expect(screen.getByText(zh['demo.notReal'])).toBeTruthy()
+    expect(screen.getByText(zh['demo.kicker'])).toBeTruthy()
+    expect(h.setPlaceholder).toHaveBeenLastCalledWith(zh['composer.placeholder'])
   })
 
-  it('refuses blank prompts, non-image files, excessive references, and malformed audio', async () => {
+  it('records a demo for an empty prompt without calling generation', async () => {
     const h = harness([])
     render(<VideoChip {...h.seats} />)
-    expect(await h.submit({ text: ' ' })).toMatchObject({ kind: 'error', text: zh['submit.promptRequired'] })
-    h.imageCount.mockReturnValueOnce(0)
-    expect(await h.submit({ attachmentIds: ['file' as ComposerSubmitRequest['attachmentIds'][number]] })).toMatchObject({ kind: 'error', text: zh['submit.imagesOnly'] })
-    expect(await h.submit({ attachmentIds: Array.from({ length: 10 }, (_, i) => String(i) as ComposerSubmitRequest['attachmentIds'][number]) })).toMatchObject({ kind: 'error', text: zh['submit.imageLimit'] })
-    act(() => { h.store.actions.setAudioUrls('not a link') })
-    expect(await h.submit()).toMatchObject({ kind: 'error', text: zh['submit.audioInvalid'] })
+    expect(await h.submit({ text: ' ' })).toMatchObject({ kind: 'error', text: zh['preview.cannotGenerate'] })
+    expect(h.store.getSnapshot().demoResult?.prompt).toBe(zh['demo.noPrompt'])
     expect(h.send).not.toHaveBeenCalled()
+    expect(h.remake).not.toHaveBeenCalled()
   })
 
-  it('sends only the selected reference policy and removes its interceptor on unmount', async () => {
+  it('removes its interceptor on unmount and does not call generation', async () => {
     const h = harness()
     const view = render(<VideoChip {...h.seats} />)
-    act(() => { h.store.actions.setUseImages(false); h.store.actions.setAudioUrls('https://example.com/audio.mp3') })
     await h.submit()
-    expect(h.send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ referenceAudioUrls: ['https://example.com/audio.mp3'] }), false)
+    expect(h.send).not.toHaveBeenCalled()
     view.unmount()
     expect(h.unregister).toHaveBeenCalledOnce()
   })
 
-  it('locks output settings for hat-reference-v1 and restores normal submission afterwards', async () => {
+  it('treats hat remake as a style choice and still returns demo feedback', async () => {
     const h = harness()
     render(<VideoChip {...h.seats} />)
     act(() => { h.store.actions.setTemplate('hat-reference-v1') })
-    expect(h.store.getSnapshot().template).toBe('hat-reference-v1')
-    expect(screen.getByText('自动 · 480P')).toBeTruthy()
-    expect(screen.getByText('10s')).toBeTruthy()
-    expect(h.setPlaceholder).toHaveBeenLastCalledWith(zh['composer.hatPlaceholder'])
-
-    const request: ComposerSubmitRequest = {
-      sessionId: sid, text: '', draftText: '', references: [],
-      attachmentIds: ['image' as DraftAttachmentId, 'video' as DraftAttachmentId],
-      mode: 'queue', signal: new AbortController().signal,
-    }
-    expect(await h.submit(request)).toEqual({ kind: 'success' })
-    expect(h.remake).toHaveBeenCalledWith(request, '')
+    expect(screen.queryByText(zh['template.hat.output'])).toBeNull()
+    expect(screen.queryByText('10s')).toBeNull()
+    expect(screen.getByRole('button', { name: zh['composer.duration'] }).textContent).toContain('5s')
+    expect(await h.submit({ text: '' })).toMatchObject({ kind: 'error', text: zh['preview.cannotGenerate'] })
+    expect(h.remake).not.toHaveBeenCalled()
     expect(h.send).not.toHaveBeenCalled()
-
-    act(() => { h.store.actions.setTemplate('standard') })
-    expect(await h.submit({ text: '普通视频描述', draftText: '普通视频描述' })).toEqual({ kind: 'success' })
-    expect(h.send).toHaveBeenCalledOnce()
+    expect(h.store.getSnapshot().demoResult?.styleTitle).toBe(zh['template.hat'])
   })
 
   it('validates audio next to the field and stages a reverse prompt without sending', () => {
@@ -643,44 +517,26 @@ describe('video composer', () => {
     }
   })
 
-  it('keeps reference settings behind Reference content and selects custom or preset durations', () => {
+  it('uses the studio duration menu and does not call generation', () => {
     const h = harness()
-    render(<VideoChip {...h.seats} useInput={bindSnapshotSelector(createSnapshotStore({ ...input, attachmentIds: ['a1' as DraftAttachmentId] }))} />)
-    expect(screen.queryByRole('checkbox')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.references'] }))
-    expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true)
-    fireEvent.keyDown(screen.getByRole('checkbox'), { key: 'Escape' })
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '7' } })
-    expect(h.store.getSnapshot().duration).toBe(7)
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '16' } })
-    expect(screen.getByRole('spinbutton').getAttribute('aria-invalid')).toBe('true')
-    expect(h.store.getSnapshot().duration).toBe(7)
     fireEvent.click(screen.getByRole('menuitemradio', { name: '15 秒' }))
     expect(h.store.getSnapshot().duration).toBe(15)
     act(() => { h.store.actions.setResolution('1080p') })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    expect(screen.getByRole('spinbutton').getAttribute('max')).toBe('10')
     expect(screen.queryByRole('menuitemradio', { name: '15 秒' })).toBeNull()
+    expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('opens the shared attachment picker and enables selected image references', () => {
+  it('opens the reference dock without reading attachments', () => {
     const h = harness()
-    h.store.actions.setUseImages(false)
-    const pickAttachments = vi.fn((onPicked?: (picked: { ids: readonly DraftAttachmentId[]; remove: () => void }) => void) => {
-      onPicked?.({ ids: [], remove: () => undefined })
-    })
-    render(<VideoChip {...h.seats} pickAttachments={pickAttachments}
-      useToolRoster={bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh['chip.label'] }]))} />)
+    const pickAttachments = vi.fn()
+    render(<VideoChip {...h.seats} pickAttachments={pickAttachments} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.references'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.references'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.references'] }))
-    expect(screen.getByText(zh['reference.imagesHint'])).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['reference.addImages'] }))
-    expect(pickAttachments).toHaveBeenCalledWith(expect.any(Function))
-    expect(h.store.getSnapshot().useImages).toBe(true)
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(pickAttachments).not.toHaveBeenCalled()
+    expect(h.send).not.toHaveBeenCalled()
   })
 
   it('previews legacy VideoTemplates shot sequences and warns before replacing a populated draft', () => {
@@ -703,128 +559,54 @@ describe('video composer', () => {
 })
 
 describe('VideoWorkbench & StylePickerModal', () => {
-  it('switches across talking, showcase, creative, and hat-remake styles with contextual asset slots', () => {
+  it('selects styles into the draft and does not read slot files', () => {
     const store = createVideoStore().create()
     const draftStore = createSnapshotStore(input)
-    const setDraft = vi.fn((text: string) => {
-      draftStore.set({ ...draftStore.getSnapshot(), draft: text })
-    })
+    const setDraft = vi.fn()
     const onAddFiles = vi.fn()
-    const onRemoveAttachment = vi.fn()
-
-    const img0: ComposerImageAttachment = {
-      kind: 'image',
-      id: 'v-img-0' as DraftAttachmentId,
-      file: new File(['0'], 'lipstick.png', { type: 'image/png' }),
-      previewUrl: 'blob:v0',
-    }
-    const img1: ComposerImageAttachment = {
-      kind: 'image',
-      id: 'v-img-1' as DraftAttachmentId,
-      file: new File(['1'], 'creator.png', { type: 'image/png' }),
-      previewUrl: 'blob:v1',
-    }
-    const vid0: ComposerFileAttachment = {
-      kind: 'file',
-      id: 'v-vid-0' as DraftAttachmentId,
-      file: new File(['mp4'], 'source.mp4', { type: 'video/mp4' }),
-    }
-
-    const buildProps = (attachments: VideoWorkbenchProps['attachments']): VideoWorkbenchProps => ({
+    const props: VideoWorkbenchProps = {
       ...standard,
       useInput: bindSnapshotSelector(draftStore),
       inputActions: { ...inputActions, setDraft },
-      attachments,
+      attachments: [],
       canAcceptDrop: true,
       canSubmit: true,
       locked: false,
       uploads: {},
       onAddFiles,
-      onRemoveAttachment,
+      onRemoveAttachment: vi.fn(),
       onRetryFile: vi.fn(),
       uploadFailureText: reason => reason,
       pickAttachments: vi.fn(),
       useStore: bindSnapshotSelector(store),
       actions: store.actions,
       t,
-    })
+    }
 
-    const { rerender, container } = render(<VideoWorkbench {...buildProps([])} />)
+    const { container } = render(<VideoWorkbench {...props} />)
     expect(VIDEO_STYLE_SPECS.length).toBeGreaterThanOrEqual(12)
-    expect(screen.getByRole('button', { name: '更换风格：通用自由创作' })).toBeTruthy()
-
-    const fileA = new File(['a'], 'a.png', { type: 'image/png' })
-    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
-      target: { files: [fileA] },
-    })
-    expect(onAddFiles).toHaveBeenLastCalledWith([fileA])
-
-    rerender(<VideoWorkbench {...buildProps([img0, img1])} />)
-    const extraInputs = container.querySelectorAll('input[type="file"]')
-    fireEvent.change(extraInputs[0] as HTMLInputElement, { target: { files: [fileA] } })
-    fireEvent.change(extraInputs[1] as HTMLInputElement, { target: { files: [fileA] } })
-    for (const btn of screen.getAllByRole('button', { name: '移除' })) fireEvent.click(btn)
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['studio.slot.product'] }))
+    expect(onAddFiles).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: '更换风格' }))
     const modal = screen.getByRole('dialog', { name: '选择风格' })
-    fireEvent.click(within(modal).getByRole('tab', { name: '动态广告' }))
-    fireEvent.click(within(modal).getByText('图片一键转动态'))
-    expect(store.getSnapshot().template).toBe('image-to-motion')
-
-    fireEvent.click(screen.getByRole('button', { name: '更换风格' }))
-    const modalStd = screen.getByRole('dialog', { name: '选择风格' })
-    fireEvent.click(within(modalStd).getByRole('tab', { name: '全部' }))
-    fireEvent.click(within(modalStd).getByText('通用自由创作'))
-    expect(store.getSnapshot().template).toBe('standard')
-    expect(draftStore.getSnapshot().draft).toBe('')
-
-    fireEvent.click(screen.getByRole('button', { name: '更换风格' }))
-    const modalTalk = screen.getByRole('dialog', { name: '选择风格' })
-    fireEvent.click(within(modalTalk).getByRole('tab', { name: '种草口播' }))
-    fireEvent.click(within(modalTalk).getByText('口播推荐种草视频'))
+    expect(within(modal).getByText(zh['preview.cannotGenerate'])).toBeTruthy()
+    fireEvent.click(within(modal).getByRole('tab', { name: '种草口播' }))
+    fireEvent.click(within(modal).getByText('口播推荐种草视频'))
     expect(store.getSnapshot().template).toBe('talking-review')
-    expect(store.getSnapshot().duration).toBe(15)
-    expect(setDraft).toHaveBeenLastCalledWith(zh['style.talking-review.prompt'])
+    expect(store.getSnapshot().duration).toBe(5)
+    expect(setDraft).toHaveBeenCalledWith(zh['style.talking-review.prompt'])
 
-    rerender(<VideoWorkbench {...buildProps([])} />)
-    expect(screen.getByRole('button', { name: '商品' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '角色' })).toBeTruthy()
-    for (const slotInput of container.querySelectorAll('input[type="file"]')) {
-      fireEvent.change(slotInput as HTMLInputElement, { target: { files: [fileA] } })
-    }
-
-    rerender(<VideoWorkbench {...buildProps([img0, img1])} />)
-    for (const slotInput of container.querySelectorAll('input[type="file"]')) {
-      fireEvent.change(slotInput as HTMLInputElement, { target: { files: [fileA] } })
-    }
-    for (const btn of screen.getAllByRole('button', { name: '移除' })) fireEvent.click(btn)
-
-    act(() => { store.actions.setResolution('1080p') })
     fireEvent.click(screen.getByRole('button', { name: '更换风格' }))
-    const modal2 = screen.getByRole('dialog', { name: '选择风格' })
-    fireEvent.click(within(modal2).getByRole('tab', { name: '商品展示' }))
-    fireEvent.click(within(modal2).getByText('产品细节展示视频'))
-    expect(store.getSnapshot().template).toBe('product')
-    expect(setDraft).toHaveBeenLastCalledWith(zh['template.product.prompt'])
-
-    act(() => { draftStore.set({ ...draftStore.getSnapshot(), draft: '用户自定义营销脚本' }) })
-    fireEvent.click(screen.getByRole('button', { name: '更换风格' }))
-    const modal3 = screen.getByRole('dialog', { name: '选择风格' })
-    fireEvent.click(within(modal3).getByRole('tab', { name: '种草口播' }))
-    fireEvent.click(within(modal3).getByText('帽子视频仿拍'))
+    const hatModal = screen.getByRole('dialog', { name: '选择风格' })
+    fireEvent.click(within(hatModal).getByRole('tab', { name: '种草口播' }))
+    fireEvent.click(within(hatModal).getByText('帽子视频仿拍'))
     expect(store.getSnapshot().template).toBe('hat-reference-v1')
-    expect(draftStore.getSnapshot().draft).toBe('用户自定义营销脚本')
-
-    rerender(<VideoWorkbench {...buildProps([])} />)
-    expect(screen.getByRole('button', { name: '参考视频' })).toBeTruthy()
-    for (const slotInput of container.querySelectorAll('input[type="file"]')) {
-      fireEvent.change(slotInput as HTMLInputElement, { target: { files: [fileA] } })
-    }
-
-    rerender(<VideoWorkbench {...buildProps([img0, vid0])} />)
-    for (const slotInput of container.querySelectorAll('input[type="file"]')) {
-      fireEvent.change(slotInput as HTMLInputElement, { target: { files: [fileA] } })
-    }
-    for (const btn of screen.getAllByRole('button', { name: '移除' })) fireEvent.click(btn)
+    expect(store.getSnapshot().duration).toBe(5)
+    expect(screen.getByRole('button', { name: zh['studio.slot.product'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh['studio.slot.video'] })).toBeTruthy()
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+    expect(onAddFiles).not.toHaveBeenCalled()
   })
 })

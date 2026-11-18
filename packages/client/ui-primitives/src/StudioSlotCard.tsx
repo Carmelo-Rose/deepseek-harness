@@ -81,6 +81,11 @@ export interface StudioSlotCardProps {
   readonly multiple?: boolean | undefined
   /** Disable picking, dropping, and removal. */
   readonly disabled?: boolean | undefined
+  /**
+   * Open the file input and accept drops. Defaults to true.
+   * Video passes false so the slot keeps its appearance without reading files.
+   */
+  readonly selectFiles?: boolean | undefined
   /** Receive files picked or dropped directly onto this slot. */
   readonly onSelectFiles: (files: readonly File[]) => void
   /** Clear the current asset from this slot. */
@@ -104,6 +109,7 @@ export function StudioSlotCard({
   accept = 'image/png,image/jpeg,image/webp,image/gif',
   multiple = false,
   disabled = false,
+  selectFiles = true,
   onSelectFiles,
   onRemove,
   className,
@@ -113,6 +119,7 @@ export function StudioSlotCard({
   const filled = (previewUrl !== undefined && previewUrl !== '') || (fileName !== undefined && fileName !== '' && kind === 'video')
 
   const openPicker = (): void => {
+    if (!selectFiles) return
     inputRef.current?.click()
   }
 
@@ -132,7 +139,7 @@ export function StudioSlotCard({
     event.preventDefault()
     event.stopPropagation()
     setDragging(false)
-    if (disabled) return
+    if (disabled || !selectFiles) return
     const dropped = Array.from(event.dataTransfer.files)
     if (dropped.length > 0) onSelectFiles(multiple ? dropped : dropped.slice(0, 1))
   }
@@ -195,20 +202,22 @@ export function StudioSlotCard({
           )}
         </div>
       )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept={accept}
-        multiple={multiple}
-        disabled={disabled}
-        hidden
-        onChange={(event) => {
-          /* v8 ignore next -- HTMLInputElement.files is always a FileList on file inputs */
-          const picked = event.target.files === null ? [] : Array.from(event.target.files)
-          event.target.value = ''
-          if (picked.length > 0) onSelectFiles(multiple ? picked : picked.slice(0, 1))
-        }}
-      />
+      {selectFiles && (
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          multiple={multiple}
+          disabled={disabled}
+          hidden
+          onChange={(event) => {
+            /* v8 ignore next -- HTMLInputElement.files is always a FileList on file inputs */
+            const picked = event.target.files === null ? [] : Array.from(event.target.files)
+            event.target.value = ''
+            if (picked.length > 0) onSelectFiles(multiple ? picked : picked.slice(0, 1))
+          }}
+        />
+      )}
     </div>
   )
 }

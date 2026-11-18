@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>视频生成入口原型（静态，非运行应用）</title>
+  <style>
+    /* Token values copied from packages/client/ui-theme light palette so this
+       file opens without a build. Geometry follows the Studio composer at
+       71420f80050e513482586cc8a2c7c32bceb7fb5f. */
+    :root {
+      --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      --blue-600: rgb(37, 99, 235);
+      --deepseek-100: rgb(228, 237, 253);
+      --deepseek-500: rgb(65, 118, 230);
+      --label: rgb(15, 17, 21);
+      --label-secondary: rgb(97, 102, 107);
+      --caption: rgb(97, 102, 107);
+      --on-color: rgb(255, 255, 255);
+      --layer-2: rgb(255, 255, 255);
+      --input: rgb(255, 255, 255);
+      --menu: rgb(248, 249, 250);
+      --border-l1: rgba(0, 0, 0, 0.04);
+      --border-l2: rgba(0, 0, 0, 0.1);
+      --hover: rgba(38, 49, 72, 0.06);
+      --mask: rgba(0, 0, 0, 0.24);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-panel: 28px;
+      --ease: cubic-bezier(0.4, 0, 0.2, 1);
+      --fast: 0.1s;
+      --elevation-stroke: 0 0 0 0.5px var(--border-l2);
+      --elevation-soft: var(--elevation-stroke), 0 4px 16px 0 rgba(0, 0, 0, 0.03), 0 0 24px 0 rgba(0, 0, 0, 0.03);
+      --elevation-panel: var(--elevation-stroke), 0 3px 8px 0 rgba(0, 0, 0, 0.03), 0 0 16px 0 rgba(0, 0, 0, 0.02);
+      --elevation-prominent: 0 0 0 0.5px var(--border-l1), 0 3px 8px 0 rgba(0, 0, 0, 0.04), 0 0 20px 0 rgba(0, 0, 0, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: rgb(255, 255, 255);
+      color: var(--label);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 24px;
+    }
+
+    .banner {
+      width: min(920px, calc(100% - 32px));
+      margin: 24px auto 10px;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      background: var(--deepseek-100);
+      color: var(--blue-600);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 20px;
+    }
+
+    .stage {
+      width: min(920px, calc(100% - 32px));
+      margin: 0 auto 24px;
+    }
+
+    /* InputBar.module.css .card + .cardStudio */
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+      padding: 12px 12px 8px;
+      border: 0;
+      border-radius: var(--radius-panel);
+      background: var(--input);
+      box-shadow: var(--elevation-soft);
+    }
+
+    /* InputBar.module.css .editorRowStudio */
+    .editorRow {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    /* InputBar.module.css .workbench + VideoWorkbench.module.css */
+    .workbench,
+    .slots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .workbench { flex: none; }
+
+    /* StudioStyleCard.module.css */
+    .styleRoot {
+      position: relative;
+      display: inline-flex;
+      flex: none;
+      width: 76px;
+      height: 76px;
+    }
+
+    .styleCard {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      overflow: hidden;
+      border: 0.5px solid var(--border-l2);
+      border-radius: var(--radius-lg);
+      background: var(--layer-2);
+      color: var(--on-color);
+      cursor: pointer;
+    }
+
+    .styleCard .media {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .changeOverlay {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      z-index: 1;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--mask);
+      color: var(--on-color);
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 14px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .styleRoot:hover .changeOverlay { opacity: 1; }
+
+    .cornerMark {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--mask);
+      color: var(--on-color);
+      pointer-events: none;
+    }
+
+    .styleCaption {
+      position: absolute;
+      inset: auto 0 0;
+      padding: 16px 6px 5px;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, var(--mask) 100%);
+      color: var(--on-color);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 14px;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    .swapBadge {
+      position: absolute;
+      right: -5px;
+      bottom: -5px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: var(--layer-2);
+      box-shadow: var(--elevation-panel);
+      color: var(--label);
+      cursor: pointer;
+    }
+
+    .styleRoot:hover .swapBadge { color: var(--blue-600); }
+    .styleRoot:hover .styleCard { border-color: var(--blue-600); }
+
+    /* StudioSlotCard.module.css */
+    .slot {
+      position: relative;
+      display: inline-flex;
+      flex: none;
+      width: 68px;
+      height: 76px;
+    }
+
+    .empty,
+    .filled {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: var(--radius-lg);
+    }
+
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 4px;
+      border: 0.5px solid var(--border-l2);
+      background: var(--layer-2);
+      color: var(--label-secondary);
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .empty:hover { background: var(--hover); color: var(--label); border-color: rgba(0, 0, 0, 0.16); }
+
+    .slotLabel {
+      max-width: 100%;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 16px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .filled {
+      border: 0.5px solid var(--border-l2);
+      background: var(--layer-2);
+    }
+
+    .filledButton {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .thumb {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .filledCaption {
+      position: absolute;
+      inset: auto 0 0;
+      padding: 12px 5px 4px;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, var(--mask) 100%);
+      color: var(--on-color);
+      font-size: 10px;
+      font-weight: 500;
+      line-height: 13px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    .remove {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: var(--mask);
+      color: var(--on-color);
+      cursor: pointer;
+      opacity: 0;
+    }
+
+    .filled:hover .remove,
+    .remove:focus-visible { opacity: 1; }
+
+    /* InputBar.module.css .editorRowStudio .scroll / .input */
+    .scroll {
+      position: relative;
+      flex: 1 1 180px;
+      min-width: 0;
+      min-height: 76px;
+      border-radius: var(--radius-lg);
+      background: var(--layer-2);
+    }
+
+    .prompt {
+      display: block;
+      width: 100%;
+      min-height: 76px;
+      margin: 0;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: transparent;
+      color: var(--label);
+      font: inherit;
+      line-height: 24px;
+      resize: none;
+      caret-color: var(--blue-600);
+    }
+
+    .prompt:focus { outline: none; }
+    .prompt::placeholder { color: var(--caption); }
+
+    /* InputBar.module.css .studioGenerate, forced disabled */
+    .studioGenerate {
+      display: flex;
+      flex: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      width: 78px;
+      min-height: 76px;
+      padding: 8px 6px;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: var(--layer-2);
+      color: var(--label-secondary);
+      font-family: var(--font);
+      cursor: default;
+    }
+
+    .studioGenerateLabel {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 20px;
+      white-space: nowrap;
+    }
+
+    .studioGenerateNote {
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 14px;
+      white-space: nowrap;
+    }
+
+    /* InputBar.module.css .rowStudio */
+    .row {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      padding: 0 2px 2px;
+      gap: 8px;
+    }
+
+    /* StudioControlBar.module.css */
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .modeTrigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--deepseek-100);
+      color: var(--blue-600);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 20px;
+      white-space: nowrap;
+    }
+
+    .control {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 220px;
+      height: 28px;
+      padding: 0 9px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--label);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 20px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .control:hover,
+    .control[aria-expanded='true'] { background: var(--hover); }
+
+    .control .icon { display: inline-flex; color: var(--label-secondary); }
+    .control[data-accent-icon] .icon,
+    .accentSpark { display: inline-flex; color: var(--blue-600); }
+
+    .control .text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--deepseek-100);
+      color: var(--blue-600);
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 16px;
+    }
+
+    .popover {
+      position: absolute;
+      bottom: calc(100% + 4px);
+      left: 0;
+      z-index: 5;
+      box-sizing: border-box;
+      padding: 4px;
+      border-radius: var(--radius-md);
+      background: var(--menu);
+      box-shadow: var(--elevation-prominent);
+      color: var(--label);
+    }
+
+    .popover[hidden] { display: none; }
+
+    .popover.wide { width: 340px; max-width: calc(100vw - 32px); padding: 0; }
+
+    .menuLabel {
+      padding: 3px 6px;
+      color: var(--label-secondary);
+      font-size: 10px;
+      line-height: 15px;
+    }
+
+    .menuItem {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      width: 100%;
+      min-height: 24px;
+      padding: 2px 6px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--label);
+      font: inherit;
+      font-size: 11px;
+      line-height: 17px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .menuItem:hover:not(:disabled) { background: var(--hover); }
+    .menuItem:disabled { opacity: 0.6; cursor: default; }
+    .menuItem[aria-checked='true'] { background: var(--deepseek-100); }
+
+    .separator {
+      height: 0.5px;
+      margin: 2px 6px;
+      background: var(--border-l2);
+    }
+
+    /* VideoDock.module.css .dock / .duration */
+    .dock,
+    .duration {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .sectionHeading { font-weight: 500; }
+    .hint { margin: 0; color: var(--label-secondary); font-size: 12px; line-height: 1.6; font-weight: 400; }
+
+    .localAdd {
+      align-self: flex-start;
+      height: 28px;
+      padding: 0 10px;
+      border: 0.5px solid var(--border-l2);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--label);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .localAdd:hover { background: var(--hover); }
+
+    .durationChoices { display: flex; gap: 8px; }
+
+    .durationChoice {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px 8px;
+      border: 0.5px solid var(--border-l2);
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--label);
+      font: inherit;
+      text-align: center;
+    }
+
+    .durationChoice:disabled { cursor: default; opacity: 0.7; }
+    .durationValue { font-size: 16px; font-weight: 500; line-height: 24px; }
+
+    .customDuration { display: flex; align-items: center; gap: 8px; }
+    .customDuration > span:first-child { flex: 1; }
+
+    .customDuration input {
+      width: 64px;
+      padding: 6px 8px;
+      border: 0.5px solid var(--border-l2);
+      border-radius: var(--radius-sm);
+      background: var(--hover);
+      color: var(--label);
+      font: inherit;
+      text-align: center;
+    }
+
+    .styleNote {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      z-index: 4;
+      width: 220px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--menu);
+      box-shadow: var(--elevation-prominent);
+      color: var(--label);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .styleNote[hidden] { display: none; }
+
+    .source {
+      width: min(920px, calc(100% - 32px));
+      margin: 0 auto 32px;
+      color: var(--label-secondary);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .source table { width: 100%; border-collapse: collapse; }
+    .source th,
+    .source td {
+      padding: 4px 8px 4px 0;
+      border-bottom: 0.5px solid var(--border-l2);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    button:focus-visible,
+    .prompt:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--blue-600);
+    }
+
+    @media (max-width: 620px) {
+      .editorRow { flex-wrap: wrap; }
+      .workbench { width: 100%; overflow-x: auto; padding-bottom: 4px; }
+      .scroll { flex: 1 1 160px; }
+      .studioGenerate { width: 68px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .styleCard, .swapBadge, .changeOverlay, .empty, .control { transition: none; }
+    }
+  </style>
+</head>
+<body data-static-entry-prototype="true">
+  <p class="banner" role="status">静态入口原型，不是运行应用截图。只保留视频生成。无图片生成 / Agent 切换。生成未接线，不上传，不发出网络请求。grsai H3 与 wan3.0 仅为计划位置，能力待核。</p>
+  <main class="stage">
+    <div class="card" data-composer-card data-studio-card="true">
+      <div class="editorRow">
+        <div class="workbench" data-studio-workbench data-video-workbench>
+          <div class="styleRoot" data-studio-style-card>
+            <button type="button" class="styleCard" id="style-open" aria-label="更换风格：通用自由创作" aria-expanded="false">
+              <svg class="media" viewBox="0 0 240 320" aria-hidden="true">
+                <defs>
+                  <linearGradient id="std" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#dbeafe"/>
+                    <stop offset="50%" stop-color="#e0e7ff"/>
+                    <stop offset="100%" stop-color="#fae8ff"/>
+                  </linearGradient>
+                </defs>
+                <rect width="240" height="320" fill="url(#std)"/>
+                <circle cx="120" cy="152" r="48" fill="#3b82f6" opacity="0.18"/>
+                <polygon points="108,132 108,172 142,152" fill="#2563eb"/>
+              </svg>
+              <span class="changeOverlay">更换风格</span>
+              <span class="cornerMark" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke-width="1"><path d="M5.875 3C5.875 6.33333 7.54167 8 10.875 8C7.54167 8 5.875 9.66667 5.875 13C5.875 9.66667 4.20833 8 0.875 8C4.20833 8 5.875 6.33333 5.875 3Z" stroke="currentColor"/><path d="M12.375 1.55823C12.375 3.39156 13.2917 4.30823 15.125 4.30823C13.2917 4.30823 12.375 5.22489 12.375 7.05823C12.375 5.22489 11.4583 4.30823 9.625 4.30823C11.4583 4.30823 12.375 3.39156 12.375 1.55823Z" stroke="currentColor"/><path d="M12.375 10.4418C12.375 11.7751 13.0417 12.4418 14.375 12.4418C13.0417 12.4418 12.375 13.1084 12.375 14.4418C12.375 13.1084 11.7083 12.4418 10.375 12.4418C11.7083 12.4418 12.375 11.7751 12.375 10.4418Z" stroke="currentColor"/></svg>
+              </span>
+              <span class="styleCaption">通用自由创作</span>
+            </button>
+            <button type="button" class="swapBadge" id="style-swap" aria-label="更换风格" tabindex="-1">
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+                <path d="M3 5.5H12.5L10 3M13 10.5H3.5L6 13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <p class="styleNote" id="style-note" hidden>本变体不打开风格目录，也不套用既有风格的画幅或时长。缩略图只复现默认 standard 槽位外观。</p>
+          </div>
+          <div class="slots" id="slots"></div>
+        </div>
+        <div class="scroll">
+          <label class="visually-hidden" for="prompt" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">提示词</label>
+          <textarea id="prompt" class="prompt" rows="2" placeholder="请描述你想创作的营销视频"></textarea>
+        </div>
+        <button type="button" class="studioGenerate" data-studio-generate disabled aria-disabled="true" aria-label="生成，原型未接生成">
+          <span class="studioGenerateLabel">生成</span>
+          <span class="studioGenerateNote">未接生成</span>
+        </button>
+      </div>
+      <div class="row">
+        <div class="bar" data-studio-control-bar>
+          <span class="modeTrigger" data-studio-mode-static="generate-video" title="本变体无创作类型切换">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke-width="1" aria-hidden="true"><rect x="1.4" y="3.6" width="9.2" height="8.8" rx="1.9" stroke="currentColor"/><path d="M10.6 7.2L13.4 5.4Q14.6 4.7 14.6 6V10Q14.6 11.3 13.4 10.6L10.6 8.8" stroke="currentColor" stroke-linejoin="round"/><path d="M6 5.8Q6.3 7.7 8.2 8Q6.3 8.3 6 10.2Q5.7 8.3 3.8 8Q5.7 7.7 6 5.8Z" fill="currentColor"/></svg>
+            <span>视频生成</span>
+          </span>
+          <span style="position:relative;display:inline-flex">
+            <button type="button" class="control" id="open-references" aria-label="参考内容" aria-haspopup="menu" aria-expanded="false">
+              <span class="icon"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke-width="1.3" aria-hidden="true"><path d="M8 2V14" stroke="currentColor"/><path d="M2 8H14" stroke="currentColor"/></svg></span>
+              <span class="text" id="references-label">参考内容</span>
+            </button>
+            <div class="popover wide" id="menu-references" hidden role="menu" aria-label="参考内容">
+              <section class="dock">
+                <div class="sectionHeading">图片参考</div>
+                <p class="hint">从左侧槽位或下方按钮本地添加，只在本页显示。不上传。可用范围待核。</p>
+                <button type="button" class="localAdd" id="add-images">添加参考图片</button>
+                <p class="hint">音频参考：待核。本页不收集链接。</p>
+              </section>
+            </div>
+          </span>
+          <span style="position:relative;display:inline-flex">
+            <button type="button" class="control" id="open-model" data-accent-icon aria-label="视频模型" aria-haspopup="menu" aria-expanded="false">
+              <span class="icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke-width="1" aria-hidden="true"><path d="M5.875 3C5.875 6.33333 7.54167 8 10.875 8C7.54167 8 5.875 9.66667 5.875 13C5.875 9.66667 4.20833 8 0.875 8C4.20833 8 5.875 6.33333 5.875 3Z" stroke="currentColor"/><path d="M12.375 1.55823C12.375 3.39156 13.2917 4.30823 15.125 4.30823C13.2917 4.30823 12.375 5.22489 12.375 7.05823C12.375 5.22489 11.4583 4.30823 9.625 4.30823C11.4583 4.30823 12.375 3.39156 12.375 1.55823Z" stroke="currentColor"/><path d="M12.375 10.4418C12.375 11.7751 13.0417 12.4418 14.375 12.4418C13.0417 12.4418 12.375 13.1084 12.375 14.4418C12.375 13.1084 11.7083 12.4418 10.375 12.4418C11.7083 12.4418 12.375 11.7751 12.375 10.4418Z" stroke="currentColor"/></svg></span>
+              <span class="text" id="model-label">未选择</span>
+              <span class="accentSpark" aria-hidden="true"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke-width="1"><path d="M5.875 3C5.875 6.33333 7.54167 8 10.875 8C7.54167 8 5.875 9.66667 5.875 13C5.875 9.66667 4.20833 8 0.875 8C4.20833 8 5.875 6.33333 5.875 3Z" stroke="currentColor"/></svg></span>
+            </button>
+            <div class="popover" id="menu-model" hidden role="menu" aria-label="视频模型">
+              <div class="menuLabel">计划位置 · 能力待核</div>
+              <button type="button" class="menuItem" role="menuitemradio" data-model="grsai-h3" aria-checked="false">grsai H3 <span class="tag">计划</span></button>
+              <button type="button" class="menuItem" role="menuitemradio" data-model="wan3" aria-checked="false">wan3.0 <span class="tag">计划</span></button>
+              <p class="hint" style="padding:4px 6px 6px">选中只标记计划位置，不代表参数或可用性已核。</p>
+            </div>
+          </span>
+          <span style="position:relative;display:inline-flex">
+            <button type="button" class="control" id="open-spec" aria-label="比例与清晰度" aria-haspopup="menu" aria-expanded="false">
+              <span class="icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke-width="1" aria-hidden="true"><path d="M13.5 2.5H2.5C1.94772 2.5 1.5 2.94772 1.5 3.5V11.5C1.5 12.0523 1.94772 12.5 2.5 12.5H13.5C14.0523 12.5 14.5 12.0523 14.5 11.5V3.5C14.5 2.94772 14.0523 2.5 13.5 2.5Z" stroke="currentColor"/><path d="M5 14.5H11" stroke="currentColor"/></svg></span>
+              <span class="text">未选择</span>
+              <span class="accentSpark" aria-hidden="true"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke-width="1"><path d="M5.875 3C5.875 6.33333 7.54167 8 10.875 8C7.54167 8 5.875 9.66667 5.875 13C5.875 9.66667 4.20833 8 0.875 8C4.20833 8 5.875 6.33333 5.875 3Z" stroke="currentColor"/></svg></span>
+            </button>
+            <div class="popover" id="menu-spec" hidden role="menu" aria-label="比例与清晰度">
+              <div class="menuLabel">画面方向</div>
+              <button type="button" class="menuItem" disabled>未选择 · 待核</button>
+              <div class="separator"></div>
+              <div class="menuLabel">视频分辨率</div>
+              <button type="button" class="menuItem" disabled>未选择 · 待核</button>
+              <p class="hint" style="padding:4px 6px 6px">不展示既有模型的方向或分辨率。</p>
+            </div>
+          </span>
+          <span style="position:relative;display:inline-flex">
+            <button type="button" class="control" id="open-duration" aria-label="视频时长" aria-haspopup="menu" aria-expanded="false">
+              <span class="icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke-width="1" aria-hidden="true"><path d="M8 14C11.3137 14 14 11.3137 14 8C14 4.68629 11.3137 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14Z" stroke="currentColor"/><path d="M8 4.31V8.46L11 10.08" stroke="currentColor"/></svg></span>
+              <span class="text">未选择</span>
+            </button>
+            <div class="popover wide" id="menu-duration" hidden role="menu" aria-label="视频时长">
+              <section class="duration">
+                <div class="sectionHeading">视频时长</div>
+                <div class="durationChoices">
+                  <button type="button" class="durationChoice" disabled>
+                    <span class="durationValue">待核</span>
+                    <span class="hint">未选择</span>
+                  </button>
+                </div>
+                <label class="customDuration"><span>自定义时长</span><input type="text" disabled placeholder="待核" aria-label="自定义时长"><span>秒</span></label>
+                <p class="hint">时长取值待核。不沿用既有秒数。</p>
+              </section>
+            </div>
+          </span>
+        </div>
+      </div>
+    </div>
+  </main>
+  <details class="source">
+    <summary>源组件对照（71420f8，只读裁剪）</summary>
+    <table>
+      <thead><tr><th>原型区域</th><th>源</th></tr></thead>
+      <tbody>
+        <tr><td>卡片、工作台行、提示词、生成按钮</td><td>InputBar.tsx 545–625；InputBar.module.css 485–617</td></tr>
+        <tr><td>风格卡 + 商品槽</td><td>VideoWorkbench.tsx 124–219；video-styles.ts 324–330 的 standard 只含 product</td></tr>
+        <tr><td>风格卡外观</td><td>StudioStyleCard.tsx 41–82；StudioStyleCard.module.css；封面 video-styles.ts 187–198</td></tr>
+        <tr><td>槽位外观与本地选文件</td><td>StudioSlotCard.tsx 140–213；StudioSlotCard.module.css</td></tr>
+        <tr><td>底栏顺序</td><td>VideoChip.tsx 137–266；StudioControlBar.tsx 217–228</td></tr>
+        <tr><td>视频生成标识（无切换）</td><td>裁掉 StudioModeSwitcher 菜单。源选项在 VideoChip.tsx 112–150，含图片生成与 Agent</td></tr>
+        <tr><td>参考内容</td><td>VideoDock.tsx 25–42 的分区；去掉音频链接输入</td></tr>
+        <tr><td>画幅 / 时长菜单骨架</td><td>VideoChip.tsx 120–135、219–263；VideoDuration.tsx 20–43。取值改为未选择 / 待核</td></tr>
+        <tr><td>模型</td><td>按钮位置对应 VideoChip.tsx 180–207。目录不使用 settings.ts 的 MiniMax H3</td></tr>
+      </tbody>
+    </table>
+  </details>
+  <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+  <script>
+    (function () {
+      var files = []
+      var nextId = 1
+      var openMenu = null
+      var selectedModel = null
+      var styleOpen = false
+      var slotsEl = document.getElementById('slots')
+      var fileInput = document.getElementById('file-input')
+      var replaceIndex = null
+      var referencesLabel = document.getElementById('references-label')
+      var modelLabel = document.getElementById('model-label')
+      var styleNote = document.getElementById('style-note')
+      var styleOpenBtn = document.getElementById('style-open')
+      var LOCAL_CAP = 9
+
+      function icon(kind) {
+        if (kind === 'reference') {
+          return '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke-width="1" aria-hidden="true"><rect x="1.6" y="2.9" width="12.8" height="10.2" rx="1.9" stroke="currentColor"></rect><path d="M8 5.5Q8.35 7.65 10.5 8Q8.35 8.35 8 10.5Q7.65 8.35 5.5 8Q7.65 7.65 8 5.5Z" fill="currentColor"></path></svg>'
+        }
+        return '<svg viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true"><path d="M2.5 3.5H4.2L5.6 10.6C5.72 11.18 6.22 11.6 6.82 11.6H13.1C13.68 11.6 14.18 11.2 14.32 10.64L15.4 6H5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="14.2" r="1.15" fill="currentColor"/><circle cx="12.8" cy="14.2" r="1.15" fill="currentColor"/></svg>'
+      }
+
+      function closeMenus() {
+        openMenu = null
+        document.querySelectorAll('.popover').forEach(function (node) { node.hidden = true })
+        document.querySelectorAll('.control[aria-expanded]').forEach(function (node) { node.setAttribute('aria-expanded', 'false') })
+      }
+
+      function toggleMenu(name, button) {
+        var willOpen = openMenu !== name
+        closeMenus()
+        if (!willOpen) return
+        openMenu = name
+        document.getElementById('menu-' + name).hidden = false
+        button.setAttribute('aria-expanded', 'true')
+      }
+
+      function setStyle(open) {
+        styleOpen = open
+        styleNote.hidden = !open
+        styleOpenBtn.setAttribute('aria-expanded', open ? 'true' : 'false')
+      }
+
+      function render() {
+        referencesLabel.textContent = files.length > 0 ? '参考内容 (' + String(files.length) + ')' : '参考内容'
+        slotsEl.replaceChildren()
+        var product = files[0]
+        slotsEl.appendChild(product ? filledSlot(product, 0, '商品', 'product') : emptySlot('商品', 'product', true))
+        files.slice(1).forEach(function (file, offset) {
+          slotsEl.appendChild(filledSlot(file, offset + 1, '参考图', 'reference'))
+        })
+      }
+
+      function emptySlot(label, kind, multiple) {
+        var wrap = document.createElement('div')
+        wrap.className = 'slot'
+        wrap.setAttribute('data-studio-slot', kind)
+        var button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'empty'
+        button.setAttribute('aria-label', label)
+        button.innerHTML = '<span class="icon">' + icon(kind) + '</span><span class="slotLabel">' + label + '</span>'
+        button.addEventListener('click', function () { pick(null, multiple) })
+        wrap.dataset.slotIndex = 'new'
+        wrap.appendChild(button)
+        return wrap
+      }
+
+      function filledSlot(file, index, label, kind) {
+        var wrap = document.createElement('div')
+        wrap.className = 'slot'
+        wrap.setAttribute('data-studio-slot', kind)
+        wrap.setAttribute('data-filled', 'true')
+        var box = document.createElement('div')
+        box.className = 'filled'
+        var button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'filledButton'
+        button.setAttribute('aria-label', label)
+        var img = document.createElement('img')
+        img.className = 'thumb'
+        img.alt = file.name
+        img.src = file.url
+        var caption = document.createElement('span')
+        caption.className = 'filledCaption'
+        caption.textContent = label
+        button.append(img, caption)
+        button.addEventListener('click', function () { pick(index, false) })
+        var remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'remove'
+        remove.setAttribute('aria-label', '移除')
+        remove.innerHTML = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke-width="1" aria-hidden="true"><path d="M2.5 2.5L13.5 13.5" stroke="currentColor"/><path d="M13.5 2.5L2.5 13.5" stroke="currentColor"/></svg>'
+        remove.addEventListener('click', function (event) {
+          event.stopPropagation()
+          URL.revokeObjectURL(file.url)
+          files.splice(index, 1)
+          render()
+        })
+        box.append(button, remove)
+        wrap.dataset.slotIndex = String(index)
+        wrap.appendChild(box)
+        return wrap
+      }
+
+      function pick(index, multiple) {
+        replaceIndex = index
+        fileInput.multiple = multiple
+        fileInput.value = ''
+        fileInput.click()
+      }
+
+      function takeImages(list) {
+        var batch = []
+        Array.prototype.forEach.call(list, function (file) {
+          if (file.type.indexOf('image/') === 0) batch.push(file)
+        })
+        return batch
+      }
+
+      function adopt(batch) {
+        if (batch.length === 0) return
+        if (replaceIndex === null) {
+          var room = LOCAL_CAP - files.length
+          batch.slice(0, room).forEach(function (file) {
+            files.push({ id: nextId++, name: file.name, url: URL.createObjectURL(file) })
+          })
+        } else {
+          var first = batch[0]
+          var current = files[replaceIndex]
+          if (current) URL.revokeObjectURL(current.url)
+          files[replaceIndex] = { id: nextId++, name: first.name, url: URL.createObjectURL(first) }
+        }
+        render()
+      }
+
+      fileInput.addEventListener('change', function () {
+        adopt(takeImages(fileInput.files || []))
+      })
+
+      document.getElementById('add-images').addEventListener('click', function () {
+        closeMenus()
+        pick(null, true)
+      })
+
+      document.getElementById('open-references').addEventListener('click', function () { toggleMenu('references', this) })
+      document.getElementById('open-model').addEventListener('click', function () { toggleMenu('model', this) })
+      document.getElementById('open-spec').addEventListener('click', function () { toggleMenu('spec', this) })
+      document.getElementById('open-duration').addEventListener('click', function () { toggleMenu('duration', this) })
+
+      document.querySelectorAll('[data-model]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          selectedModel = button.getAttribute('data-model')
+          document.querySelectorAll('[data-model]').forEach(function (item) {
+            item.setAttribute('aria-checked', item === button ? 'true' : 'false')
+          })
+          modelLabel.textContent = button.getAttribute('data-model') === 'grsai-h3' ? 'grsai H3' : 'wan3.0'
+          if (!document.getElementById('model-tag')) {
+            var tag = document.createElement('span')
+            tag.className = 'tag'
+            tag.id = 'model-tag'
+            tag.textContent = '待核'
+            document.getElementById('open-model').querySelector('.accentSpark').after(tag)
+          }
+          closeMenus()
+        })
+      })
+
+      styleOpenBtn.addEventListener('click', function () { setStyle(!styleOpen) })
+      document.getElementById('style-swap').addEventListener('click', function () { setStyle(!styleOpen) })
+
+      document.addEventListener('click', function (event) {
+        if (!event.target.closest('.popover') && !event.target.closest('.control')) closeMenus()
+        if (!event.target.closest('.styleRoot')) setStyle(false)
+      })
+
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          closeMenus()
+          setStyle(false)
+        }
+      })
+
+      document.querySelector('.card').addEventListener('dragover', function (event) {
+        event.preventDefault()
+      })
+      document.querySelector('.card').addEventListener('drop', function (event) {
+        event.preventDefault()
+        var slot = event.target.closest('[data-slot-index]')
+        var marker = slot ? slot.dataset.slotIndex : 'new'
+        replaceIndex = marker === 'new' ? null : Number(marker)
+        adopt(takeImages(event.dataTransfer.files))
+      })
+
+      render()
+    }())
+  </script>
+</body>
+</html>

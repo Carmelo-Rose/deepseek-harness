@@ -2497,15 +2497,17 @@ it('preserves DraftEditor DOM identity across Agent, Image Studio, and Video Stu
   })
   expect(b.view.getByRole('textbox')).toBe(editorNode)
   expect(b.view.getByTestId('studio-wb').textContent).toBe('generate-video')
+  expect(b.view.queryByRole('button', { name: '生成' })).toBeNull()
+  expect(b.view.getByRole('button', { name: '发送消息' })).toBeTruthy()
 
   const card = b.view.container.querySelector('[data-composer-card]') as HTMLElement
   const file = new File(['png'], 'prod.png', { type: 'image/png' })
   fireEvent.dragOver(card, { dataTransfer: { files: [file] } })
   fireEvent.drop(card, { dataTransfer: { files: [] } })
   fireEvent.drop(card, { dataTransfer: { files: [file] } })
-  expect(addFiles).toHaveBeenCalledOnce()
+  expect(addFiles).not.toHaveBeenCalled()
 
-  fireEvent.click(b.view.getByRole('button', { name: '生成' }))
+  fireEvent.click(b.view.getByRole('button', { name: '发送消息' }))
   await vi.waitFor(() => { expect(b.sink).toHaveBeenCalledOnce() })
 
   act(() => {
