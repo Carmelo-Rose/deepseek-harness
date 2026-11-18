@@ -5,7 +5,7 @@ description: Deliver one DeepSeek Harness change in Claude Duet from the user's 
 
 # DSH PR delivery
 
-One request is one task card, one Duet thread, one Issue, and one PR against `main`. The user's main chat is the only entry point: the main chat session opens the card and the thread, posts every decision card, and relays the user's tap to the thread with the user's own message attached. The thread reads code, writes the plan and the change, adds labels, reviews check results, and merges. The main chat session has no repository access, so it never labels, comments, or merges itself.
+One request is one task card, one Duet thread, one Issue, and one PR against `main`. The user's main chat is the only entry point: the main chat session opens the card and the thread, posts every decision card, and relays the user's tap to the thread with the user's own message attached. The thread reads code, writes the plan, implements small changes (see Implement), adds labels, reviews check results, and merges. The main chat session has no repository access, so it never labels, comments, or merges itself.
 
 Read [AGENTS.md](../../../AGENTS.md) and [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) at the stage that uses them. The thread never runs [dsh-check](../dsh-check/SKILL.md); the user runs it on a local runner (see Check).
 
@@ -21,10 +21,23 @@ A tap on a card authorizes only the step the card names, once, for the PR and SH
 
 ## Plan
 
-1. Read the affected code and post the plan as an Issue comment: packages and files, approach, risks, acceptance checks, and change size.
-2. The main chat posts a card with **开工 / 改方案 / 不做**. Write no code before the user taps 开工.
+1. Read the affected code and post the plan as an Issue comment: packages and files, approach, risks, acceptance checks, change size, and the implementation route below.
+2. The main chat posts a card with **开工 / 改方案 / 不做**. Write no code before the user taps 开工. The user may change the route before tapping.
 
 ## Implement
+
+Choose the route by size to conserve the user's Claude quota. The thread implements a change only when all of these hold:
+
+- It touches one workspace package, or one documentation or skill directory.
+- It changes at most 5 files and about 200 lines.
+- It adds no public export.
+- It changes no `SessionEventMap` member, session format, persistence type, or `agent-loop` code.
+- It needs no snapshot re-recording.
+- It changes no dependency or shared configuration.
+
+Otherwise write a standalone implementation prompt for the user to paste into another agent: the Issue number, the plan, the files to change, the acceptance criteria, the self-check commands, and its red lines (link the Issue from the PR; change no shared configuration or dependencies; never delete tests, weaken assertions, or loosen fixtures). After the user names the PR that agent opened, confirm it links the Issue and continue at Check.
+
+When the thread implements:
 
 1. Work on branch `claude/<Issue number>-<short name>` and open a draft PR that links the Issue with `Closes #<Issue number>`, so the merge closes it.
 2. Self-check only the changed scope: package `typecheck` and `lint`, plus the owning behavior tests that [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects for changed behavior. Never run repository-wide aggregates.
