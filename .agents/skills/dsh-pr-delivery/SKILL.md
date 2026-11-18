@@ -1,11 +1,11 @@
 ---
 name: dsh-pr-delivery
-description: Deliver one DeepSeek Harness change in Claude Duet from the user's request through an Issue plan, a draft PR, a check the user runs on a local runner, a SHA-bound review of its result comment, and a merge the user approves on a card. Use in a Duet thread that owns one request; deployment stays with the user.
+description: Deliver one DeepSeek Harness change in Claude Duet from the user's request through a plan, a draft PR, a check the user runs on a local runner, a SHA-bound review of its result comment, and a merge the user approves on a card. Use in a Duet thread that owns one request; deployment stays with the user.
 ---
 
 # DSH PR delivery
 
-One request is one task card, one Duet thread, one Issue, and one PR against `main`. The user's main chat is the only entry point: the main chat session opens the card and the thread, posts every decision card, and relays the user's tap to the thread with the user's own message attached. The thread reads code, writes the plan, implements small changes (see Implement), adds labels, reviews check results, and merges. The main chat session has no repository access, so it never labels, comments, or merges itself.
+One request is one task card, one Duet thread, and one PR against `main`; this workflow opens no GitHub Issue. The user's main chat is the only entry point: the main chat session opens the card and the thread, posts every decision card, and relays the user's tap to the thread with the user's own message attached. The thread reads code, writes the plan, implements small changes (see Implement), adds labels, reviews check results, and merges. The main chat session has no repository access, so it never labels, comments, or merges itself.
 
 Read [AGENTS.md](../../../AGENTS.md) and [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) at the stage that uses them. The thread never runs [dsh-check](../dsh-check/SKILL.md); the user runs it on a local runner (see Check).
 
@@ -15,13 +15,12 @@ A tap on a card authorizes only the step the card names, once, for the PR and SH
 
 ## Request
 
-1. Search the task list and open Issues and PRs for the same work; extend an existing item instead of opening a duplicate.
-2. Otherwise open a GitHub Issue with background, scope, explicit non-goals, and acceptance criteria.
-3. When the request is ambiguous, ask the single most decisive question and record every other default in the Issue.
+1. Search the task list and open PRs for the same work; extend an existing item instead of opening a duplicate.
+2. When the request is ambiguous, ask the single most decisive question and record every other default in the plan.
 
 ## Plan
 
-1. Read the affected code and post the plan as an Issue comment: packages and files, approach, risks, acceptance checks, change size, and the implementation route below.
+1. Read the affected code and post the plan in the thread: background, scope, non-goals, packages and files, approach, risks, acceptance checks, change size, and the implementation route below. Put a one-line summary on the task card. Once the PR exists, its description carries the plan.
 2. The main chat posts a card with **开工 / 改方案 / 不做**. Write no code before the user taps 开工. The user may change the route before tapping.
 
 ## Implement
@@ -35,11 +34,11 @@ Choose the route by size to conserve the user's Claude quota. The thread impleme
 - It needs no snapshot re-recording.
 - It changes no dependency or shared configuration.
 
-Otherwise write a standalone implementation prompt for the user to paste into another agent: the Issue number, the plan, the files to change, the acceptance criteria, the self-check commands, and its red lines (link the Issue from the PR; change no shared configuration or dependencies; never delete tests, weaken assertions, or loosen fixtures). After the user names the PR that agent opened, confirm it links the Issue and continue at Check.
+Otherwise write a standalone implementation prompt for the user to paste into another agent: the plan, the files to change, the acceptance criteria, the self-check commands, and its red lines (write the plan into the PR description; change no shared configuration or dependencies; never delete tests, weaken assertions, or loosen fixtures). After the user names the PR that agent opened, confirm it matches the plan and continue at Check.
 
 When the thread implements:
 
-1. Work on branch `claude/<Issue number>-<short name>` and open a draft PR that links the Issue with `Closes #<Issue number>`, so the merge closes it.
+1. Work on branch `claude/<short name>` and open a draft PR whose description carries the plan. Add `Closes #<number>` only when an existing Issue already covers the request.
 2. Self-check only the changed scope: package `typecheck` and `lint`, plus the owning behavior tests that [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects for changed behavior. Never run repository-wide aggregates.
 3. Write the self-check commands and results into the PR description, then mark the PR ready for review.
 4. Resolve conflicts with `main` on the same PR branch; never open a replacement PR or close the original.
@@ -72,7 +71,7 @@ Backup, not enabled: GitHub Actions on a `ci:run` label.
 
 1. After 可以合并 or the user's 跳过, the main chat posts a card with **合并 / 先不合** that names the PR, its head SHA, and states 没检测 when no check ran.
 2. Immediately before merging, reread the head SHA, base ref, `main` SHA, and draft state. A changed head, base, or `main` SHA voids the tap; ask again with the new SHA. A draft PR is not merge-ready.
-3. Squash-merge, then verify the PR is `MERGED`, the merge commit is on `main`, and the linked Issue closed. Mark the task card 已合并·未发布.
+3. Squash-merge, then verify the PR is `MERGED` and the merge commit is on `main`; when the PR links an Issue, verify it closed. Mark the task card 已合并·未发布.
 4. The repository's automatic head-branch deletion removes the merged remote branch; do not delete branches yourself.
 
 ## Release
