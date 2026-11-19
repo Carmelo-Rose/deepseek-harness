@@ -2,11 +2,13 @@
 
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { VideoModelId, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
 
 /** Settled video view model. */
 export interface GeneratedVideo {
-  aspectRatio: 'landscape' | 'portrait'
-  resolution: string
+  aspectRatio: '16:9' | '9:16' | '21:9' | '4:3' | '1:1' | '3:4'
+  model: VideoModelId | null
+  resolution: VideoResolution
   duration: number
   file: FileAttachmentRef
 }
@@ -22,11 +24,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export function videoOf(block: ToolCallBlock): GeneratedVideo | null {
   if (!('kind' in block) || block.isError || !isRecord(block.meta)) return null
-  const { aspectRatio, resolution, duration, files } = block.meta
-  if (aspectRatio !== 'landscape' && aspectRatio !== 'portrait') return null
-  if (resolution !== '480p' && resolution !== '768p' && resolution !== '1080p') return null
-  if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1
-    || duration > (resolution === '1080p' ? 10 : 15)) return null
+  const { resolution, duration, files, model } = block.meta
+  const aspectRatio = block.meta.aspectRatio === 'landscape' ? '16:9' : block.meta.aspectRatio === 'portrait' ? '9:16' : block.meta.aspectRatio
+  if (aspectRatio !== '16:9' && aspectRatio !== '9:16' && aspectRatio !== '21:9' && aspectRatio !== '4:3' && aspectRatio !== '1:1' && aspectRatio !== '3:4') return null
+  if (resolution !== '480p' && resolution !== '720p' && resolution !== '768p' && resolution !== '1080p') return null
+  if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1 || duration > 15) return null
+  if (model !== undefined && (typeof model !== 'string' || model.length === 0)) return null
+  if (model === undefined && (resolution === '720p' || (resolution === '1080p' && duration > 10))) return null
   if (!Array.isArray(files) || files.length === 0) return null
   const candidate: unknown = isHatRemake(block) ? files.at(-1) : files[0]
   if (!isRecord(candidate)) return null
@@ -36,6 +40,7 @@ export function videoOf(block: ToolCallBlock): GeneratedVideo | null {
   if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes < 0) return null
   return {
     aspectRatio,
+    model: model === undefined ? null : model as VideoModelId,
     resolution,
     duration,
     file: { attachmentId: attachmentId as FileAttachmentRef['attachmentId'], name, bytes },

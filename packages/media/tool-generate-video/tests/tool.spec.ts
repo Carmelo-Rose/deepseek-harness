@@ -88,19 +88,22 @@ describe('generate_video', () => {
       resolution: '768p',
       duration: 5,
       model: 'minimax-h3',
+      promptSkill: true,
       replyType: 'async',
     })
     expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ Authorization: 'Bearer test-key' })
     expect(attachments.saved).toEqual(VIDEO)
     expect(result.value).toMatchObject({
       prompt: '一只纸飞机穿过云层',
-      aspectRatio: 'landscape',
+      model: 'minimax-h3', inputMode: 'references', promptSkill: true,
+      aspectRatio: '16:9',
       resolution: '768p',
       duration: 5,
       video: { attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength },
     })
     expect(result.meta).toEqual({
-      aspectRatio: 'landscape',
+      model: 'minimax-h3', prompt: '一只纸飞机穿过云层', inputMode: 'references', promptSkill: true,
+      aspectRatio: '16:9',
       resolution: '768p',
       duration: 5,
       files: [{ attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength }],
@@ -115,7 +118,7 @@ describe('generate_video', () => {
       return new Response(VIDEO)
     })
     vi.stubGlobal('fetch', fetchMock)
-    expect((await call({ prompt: '海边日落', aspectRatio: 'portrait', duration: 8 })).isError).toBe(false)
+    expect((await call({ prompt: '海边日落', aspectRatio: '9:16', duration: 8 })).isError).toBe(false)
     expect(fetchMock.mock.calls.map(entry => String(entry[0]))).toEqual([
       GENERATE_URL,
       `${RESULT_URL}?id=job-1`,
@@ -157,6 +160,70 @@ describe('generate_video', () => {
     expect(result.content.some(block => block.type === 'text' && block.text.includes(error))).toBe(true)
     expect(fetchMock).toHaveBeenCalledOnce()
     expect(attachments.saved).toBeUndefined()
+  })
+
+  it.each([
+    [Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }), 'fetch failed'],
+    [new Error('socket hang up'), 'submission outcome is unknown'],
+  ])('separates unreachable providers from unknown submit outcomes', async (cause, text) => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed', { cause }) }))
+    const result = await call({ prompt: '纸飞机' })
+    expect(result.isError).toBe(true)
+    expect(result.content.some(block => block.type === 'text' && block.text.includes(text))).toBe(true)
+    expect(attachments.saved).toBeUndefined()
+  })
+
+  it.each([3, 15])('submits Wan at %s seconds with its own ratio and resolution', async duration => {
+    const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => String(input) === GENERATE_URL
+      ? json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] }) : new Response(VIDEO))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ model: 'wan-3.0', prompt: '商品展示', aspectRatio: '1:1', resolution: '1080p', duration })
+    expect(result.isError).toBe(false)
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      model: 'wan-3.0', prompt: '商品展示', aspectRatio: '1:1', resolution: '1080p', duration, replyType: 'async',
+    })
+  })
+
+  it.each([
+    { duration: 2 }, { duration: 16 }, { resolution: '768p' }, { promptSkill: true },
+    { referenceImageUrls: Array.from({ length: 11 }, () => 'https://example.com/image.png') },
+    { referenceAudioUrls: Array.from({ length: 6 }, () => 'https://example.com/audio.mp3') },
+  ])('rejects unsupported Wan settings before submitting: %j', async options => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await call({ model: 'wan-3.0', prompt: '商品展示', ...options })).isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sends a Session-visible reference MP4 with image references and explicit audio policy', async () => {
+    const source = { attachmentId: AttachmentId('reference-video'), name: 'source.mp4', bytes: VIDEO.byteLength }
+    vi.spyOn(attachments, 'readFileStream').mockImplementation(async function* () { yield VIDEO })
+    const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => String(input) === GENERATE_URL
+      ? json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] }) : new Response(VIDEO))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ model: 'wan-3.0', prompt: '商品展示', duration: 15,
+      referenceVideoAttachmentId: source.attachmentId, referenceImageUrls: ['https://example.com/product.png'], startSeconds: 0, requireAudio: false,
+    }, [createUserMessage({ content: [{ type: 'file', attachment: source }], source: { kind: 'user' } })])
+    expect(result.isError).toBe(false)
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toMatchObject({
+      model: 'wan-3.0', resolution: '720p', duration: 15, images: ['https://example.com/product.png'],
+      videos: [{ url: `data:video/mp4;base64,${Buffer.from(VIDEO).toString('base64')}`, startSeconds: 0, requireAudio: false }],
+    })
+  })
+
+  it('rejects a reference video absent from the current user message', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await call({ model: 'wan-3.0', prompt: '商品展示', referenceVideoAttachmentId: 'another-session' })).isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('enforces paired frames and excludes independent references', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await call({ prompt: '商品展示', firstFrame: 'https://example.com/first.png' })).isError).toBe(true)
+    expect((await call({ prompt: '商品展示', firstFrame: 'https://example.com/first.png', lastFrame: 'https://example.com/last.png', referenceAudioUrls: ['https://example.com/a.mp3'] })).isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('uses only the latest direct user request images and honors an explicit empty list', async () => {

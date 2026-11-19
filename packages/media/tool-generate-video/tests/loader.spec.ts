@@ -39,7 +39,7 @@ describe('tool-generate-video through a real Loader composition', () => {
       toolInAssembly: true,
       isError: false,
       value: {
-        prompt: '一只纸飞机穿过云层', aspectRatio: 'portrait', resolution: '768p', duration: 6,
+        model: 'minimax-h3', prompt: '一只纸飞机穿过云层', aspectRatio: '9:16', resolution: '768p', duration: 6,
         video: {
           attachmentId: `sha256:${createHash('sha256').update(MP4).digest('hex')}`,
           name: 'minimax-h3.mp4',
@@ -47,6 +47,6 @@ describe('tool-generate-video through a real Loader composition', () => {
         },
       },
     })
-    expect(report?.renderedText).toBe('已生成视频：6 秒 · 768p · 竖屏 · minimax-h3.mp4')
+    expect(report?.renderedText).toBe('已生成视频：minimax-h3 · 6 秒 · 768p · 9:16 · minimax-h3.mp4')
   }, LOADER_SMOKE_TEST_TIMEOUT_MS)
 })
