@@ -43,6 +43,10 @@ kind: "package-group"
 | [`plugin-recommendations`](plugin-recommendations/README.zh.md) | 在对话中针对明确需求推荐官方插件 | `ctx.pluginRecommendations` |
 | [`client-ui-plugin-recommendations`](client-ui-plugin-recommendations/README.zh.md) | 官方插件卡片正文：目录文本与启用 | — |
 | [`personalized-recommendations`](personalized-recommendations/README.zh.md) | 默认禁用的个性化页面、插件推荐及其操作卡片组合 | — |
+| [`recruitment`](recruitment/README.zh.md) | 结构化岗位评分标尺、多格式简历解析、原文引用核验、确定性算分与 `.xlsx` 导出 | `ctx.recruitment` |
+| [`tool-recruitment`](tool-recruitment/README.zh.md) | 岗位标尺管理、单份或后台批量简历匹配、有界报告读取与 Excel 导出的模型工具 | 在 `ctx.tools` 上注册 `recruitment_job`、`recruitment_match` 与 `recruitment_report` |
+| [`ui-recruitment`](ui-recruitment/README.zh.md) | 输入框快捷模式按钮与支持展开简历原文引用的候选人排行榜卡片 | — |
+| [`recruitment-bundle`](recruitment-bundle/README.zh.md) | 默认禁用的招聘匹配服务、工具与 Web 界面可选组合 | — |
 | [`tool-session-query`](tool-session-query/README.zh.md) | 按工作区授权的模型会话搜索、追踪与事件读取 | — |
 | [`session-search`](session-search/README.zh.md) | 可选实验性全局会话搜索工具 | — |
 | [`ralph-bundle`](ralph-bundle/README.zh.md) | 带隔离 workflow 引擎的可选重复委派 | — |
@@ -112,6 +116,7 @@ kind: "package-group"
 - [实验包发布说明](../../scripts/experimental-package-policy.ts)——默认公开与私有例外。
 - [工作树](../../docs/subsystems/worktrees.zh.md)——显式创建分支与检出目录。
 - [Forges](../../docs/subsystems/forge.zh.md)——变更请求提供方、状态轮询、Session 绑定与面板。
+- [招聘匹配](../../docs/subsystems/recruitment.zh.md)——结构化岗位评分标尺、多格式简历解析、原文引用核验与确定性算分。
 - [计算机操作](../../docs/subsystems/computer-use.zh.md)——桌面提供方选择。
 - [浏览器操作](../../docs/subsystems/browser-use.zh.md)——浏览器提供方选择与 Session 所有权。
 - [实验子树规则](AGENTS.md)——实验状态放宽了什么、不放宽什么。

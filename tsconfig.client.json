@@ -149,6 +149,7 @@
     { "path": "./packages/experimental/ui-tool-luopan" },
     { "path": "./packages/experimental/ui-dewu-sourcing" },
     { "path": "./packages/experimental/ui-luopan-report" },
+    { "path": "./packages/experimental/ui-recruitment" },
     { "path": "./packages/experimental/client-ui-stats" },
     { "path": "./packages/client/ui-dockkit" },
     { "path": "./packages/client/ui-sidebar-right" },

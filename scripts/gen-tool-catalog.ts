@@ -97,6 +97,7 @@ import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import ProductPipeline from '@deepseek-ai/dsh-product-pipeline'
 import * as ToolProductPipeline from '@deepseek-ai/dsh-tool-product-pipeline'
 import * as ToolProductCompliance from '@deepseek-ai/dsh-tool-product-compliance'
+import * as ToolRecruitment from '@deepseek-ai/dsh-tool-recruitment'
 import * as ToolScriptCut from '../packages/media/tool-script-cut/src/index.ts'
 import * as ToolDewuBridge from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import * as ToolDewuSourcing from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
@@ -230,6 +231,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolProductCompliance)
     },
     note: 'Starts Session-owned product-inspection batches and reads retained evidence for follow-up questions. Deployment sources and model settings belong to the optional product-compliance overlay.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-recruitment',
+    dir: 'tool-recruitment',
+    source: 'packages/experimental/tool-recruitment/src/index.ts',
+    requires: ['ctx.tools', 'ctx.recruitment'],
+    writes: ['tool/call', 'tool/result'],
+    async mount(ctx) {
+      ctx.provide('recruitment', {} as never)
+      await ctx.plugin(ToolRecruitment)
+    },
+    note: 'Manages structured job rubrics, screens multi-format candidate resumes with verbatim quote checks, and reads or exports ranked screening batches.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-script-cut', dir: 'tool-script-cut',

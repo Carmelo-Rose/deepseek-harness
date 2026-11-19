@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/ui-recruitment/README.md
+/:
+  en: ebea0e8385567884
+  zh: 84971cc98b16e81b
+/deepseek-ai-dsh-ui-recruitment:
+  en: 2da90129a76dd4ff
+  zh: 7d97b1180f4bb8cc
+/deepseek-ai-dsh-ui-recruitment/summary:
+  en: 65bfec4825004184
+  zh: 1425c0c1155d7cd0
+/deepseek-ai-dsh-ui-recruitment/table-of-contents:
+  en: f3eaa8e9b418b43a
+  zh: 5e4b8833248f5af6
+/deepseek-ai-dsh-ui-recruitment/use-this-package:
+  en: bfc59c00acd2303f
+  zh: 34006ce8273899bc
+/deepseek-ai-dsh-ui-recruitment/further-exploration:
+  en: 2371cc2587d2085f
+  zh: ab82fa246a7760da
+/deepseek-ai-dsh-ui-recruitment/model-experience:
+  en: c1a227364638287a
+  zh: 71a7a663a3105896
+/deepseek-ai-dsh-ui-recruitment/model-experience/kv-cache-effect:
+  en: e8c04b9512a3bb5e
+  zh: ef5f06b8283e91e5
+/deepseek-ai-dsh-ui-recruitment/known-limitations-and-deferred-work:
+  en: 105f371cf293e01e
+  zh: 9d1072c5381c4508
+/deepseek-ai-dsh-ui-recruitment/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

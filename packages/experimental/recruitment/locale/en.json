@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Recruitment matching service",
+    "description": "Persists structured job rubrics, parses multi-format resumes, verifies verbatim evidence quotes, computes deterministic candidate scores, and exports Excel screening sheets."
+  }
+}

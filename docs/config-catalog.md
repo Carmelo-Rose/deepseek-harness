@@ -3902,6 +3902,43 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-pwsh-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-recruitment -->
+<a id="deepseek-aidsh-recruitment"></a>
+
+## `@deepseek-ai/dsh-recruitment`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/recruitment/src/index.ts:69`](../packages/experimental/recruitment/src/index.ts)
+
+```ts config-catalog
+/** Validated deployment configuration for {@link RecruitmentService}. */
+export interface Config {
+  /** Concurrent candidate evaluations within one batch (`1`–`16`). */
+  candidateConcurrency: number
+  /** Maximum candidates evaluated synchronously before delegating to `ctx.jobs`. */
+  syncBatchThreshold: number
+  /** Maximum deduplicated resumes admitted in a single batch. */
+  maxCandidatesPerBatch: number
+  /** Maximum byte size of a single raw resume document. */
+  maxResumeBytes: number
+  /** Minimum extracted characters per PDF page before treating the PDF as scanned. */
+  pdfMinCharsPerPageForTextLayer: number
+  /** Maximum pages rendered for vision OCR per scanned PDF resume. */
+  maxVisionPagesPerResume: number
+  /** Deterministic score threshold (`0`–`100`) for `strong_match`. */
+  strongMatchThreshold: number
+  /** Deterministic score threshold (`0`–`100`) for `potential`. */
+  potentialMatchThreshold: number
+  /** Optional explicit provider id for auxiliary scoring requests; paired with `scoringModel`. */
+  scoringProvider?: string
+  /** Optional explicit model id for auxiliary scoring requests. */
+  scoringModel?: string
+  /** Default UTF-8 byte ceiling for model-facing report queries. */
+  maxReportBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-recruitment -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-repeat-tool-reminder -->
 <a id="deepseek-aidsh-repeat-tool-reminder"></a>
 
@@ -5603,6 +5640,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-ralph -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-recruitment -->
+<a id="deepseek-aidsh-tool-recruitment"></a>
+
+## `@deepseek-ai/dsh-tool-recruitment`
+
+- `inject`: `tools` · `recruitment`
+- `source`: [`packages/experimental/tool-recruitment/src/index.ts:32`](../packages/experimental/tool-recruitment/src/index.ts)
+
+```ts config-catalog
+/** Model-facing output byte budget configuration. */
+export interface Config {
+  /** Maximum UTF-8 bytes emitted by `recruitment_job`, `recruitment_match`, or `recruitment_report`. */
+  maxReportBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-recruitment -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-session-query -->
 <a id="deepseek-aidsh-tool-session-query"></a>
 
@@ -6376,9 +6430,11 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-tool-script-cut` | `tools` · `scriptCut` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
 | `@deepseek-ai/dsh-tools` | `systemPrompt` | [`packages/core/tools/src/index.ts`](../packages/core/tools/src/index.ts) |
+| `@deepseek-ai/dsh-ui-action-log` | — | [`packages/feedback/ui-action-log/src/index.ts`](../packages/feedback/ui-action-log/src/index.ts) |
 | `@deepseek-ai/dsh-ui-image-to-prompt` | — | [`packages/media/ui-image-to-prompt/src/index.ts`](../packages/media/ui-image-to-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-ui-product-compliance` | — | [`packages/media/ui-product-compliance/src/index.ts`](../packages/media/ui-product-compliance/src/index.ts) |
 | `@deepseek-ai/dsh-ui-product-pipeline` | — | [`packages/media/ui-product-pipeline/src/index.ts`](../packages/media/ui-product-pipeline/src/index.ts) |
+| `@deepseek-ai/dsh-ui-recruitment` | — | [`packages/experimental/ui-recruitment/src/index.ts`](../packages/experimental/ui-recruitment/src/index.ts) |
 | `@deepseek-ai/dsh-ui-script-cut` | — | [`packages/media/ui-script-cut/src/index.ts`](../packages/media/ui-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | — | [`packages/media/ui-video-to-prompt/src/index.ts`](../packages/media/ui-video-to-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
@@ -6468,6 +6524,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@deepseek-ai/dsh-plugin-detail` | — | [`packages/util/plugin-detail/src/index.ts`](../packages/util/plugin-detail/src/index.ts) |
 | `@deepseek-ai/dsh-plugin-market-index` | — | [`packages/util/plugin-market-index/src/index.ts`](../packages/util/plugin-market-index/src/index.ts) |
 | `@deepseek-ai/dsh-prompt-reverse` | — | [`packages/media/prompt-reverse/src/index.ts`](../packages/media/prompt-reverse/src/index.ts) |
+| `@deepseek-ai/dsh-recruitment-bundle` | — | [`packages/experimental/recruitment-bundle/src/index.ts`](../packages/experimental/recruitment-bundle/src/index.ts) |
 | `@deepseek-ai/dsh-remote-mock` | — | [`packages/test-support/remote-mock/src/index.ts`](../packages/test-support/remote-mock/src/index.ts) |
 | `@deepseek-ai/dsh-sandbox-windows-acl` | — | [`packages/sandbox/sandbox-windows-acl/src/index.ts`](../packages/sandbox/sandbox-windows-acl/src/index.ts) |
 | `@deepseek-ai/dsh-scope` | — | [`packages/core/scope/src/index.ts`](../packages/core/scope/src/index.ts) |
