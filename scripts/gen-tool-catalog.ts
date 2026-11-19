@@ -838,7 +838,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolGenerateVideo, { apiKey: 'catalog-only' })
     },
     note:
-      'Calls the MiniMax H3 generation and result endpoints directly as a standalone single-purpose tool, then stores the temporary result URL as a durable MP4 attachment.',
+      'Generates MiniMax H3 or Wan 3.0 video through the shared GrsAI adapter, validates model-specific materials and the fifteen-second ceiling, then persists the downloaded MP4 instead of the temporary result URL.',
   },
   {
     pkg: '@deepseek-ai/dsh-experimental-tool-dewu-bridge',

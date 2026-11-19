@@ -118,7 +118,7 @@
     - id: image2-mode
       name: '@deepseek-ai/dsh-image2-mode'
 
-    # MiniMax H3 Remote shares the image-generation deployment secret.
+    # Direct video generation shares the image-generation deployment secret.
     - id: tool-generate-video
       name: '@deepseek-ai/dsh-tool-generate-video'
       config:

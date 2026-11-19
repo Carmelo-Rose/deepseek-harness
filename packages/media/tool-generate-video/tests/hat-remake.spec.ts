@@ -163,6 +163,21 @@ describe('hat reference through real Loader services and local FFmpeg', () => {
     expect(spawnSpy).not.toHaveBeenCalled()
   })
 
+  mediaIt('requires MiniMax H3 before allocating media work when only Wan is enabled', async () => {
+    const fixture = await bootFixture({ sourceDuration: 10, sourceAudioHz: 440, nativeAudioHz: 880 })
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const spawnSpy = vi.spyOn(context!.get('subprocess')!, 'spawn')
+    const config = { ...resolvedConfig(fixture), model: 'wan-3.0', enabledModels: ['wan-3.0'] }
+
+    await expect(remakeHat(context!, config, {
+      source: fixture.source, product: fixture.product, startSeconds: 0, notes: '',
+    }, new AbortController().signal, () => undefined)).rejects.toThrow('MiniMax H3 must be enabled')
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(spawnSpy).not.toHaveBeenCalled()
+  })
+
   mediaIt('stops before vendor analysis when the clip exceeds the shared inline limit', async () => {
     const fixture = await bootFixture({ sourceDuration: 10, sourceAudioHz: 440, nativeAudioHz: 880, maxInlineBase64Bytes: 1 })
     const fetch = vi.fn()
@@ -282,6 +297,9 @@ function resolvedConfig(fixture: Fixture): ResolvedConfig {
     apiKey: 'test-video-key',
     apiKeyEnv: 'UNUSED_TEST_VIDEO_KEY',
     model: 'minimax-h3',
+    enabledModels: ['minimax-h3', 'wan-3.0'],
+    maxReferenceVideoBytes: 8_000_000,
+    maxRequestBytes: 32_000_000,
     replyType: 'json',
     timeoutMs: 30_000,
     pollIntervalMs: 1,

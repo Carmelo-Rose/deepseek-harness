@@ -28,7 +28,7 @@ describe.skipIf(MODE === 'record')('web e2e: generate_video result card', () => 
   beforeAll(async () => {
     const fixture = await readFile(FIXTURE, 'utf8')
     expect(fixtureUserPrompts(fixture)).toEqual([PROMPT])
-    scaffold = await launchWebScaffold({})
+    scaffold = await launchWebScaffold({ extraOverlayPath: fileURLToPath(new URL('./video-models.overlay.yml', import.meta.url)) })
     const ref = await scaffold.ctx.attachments.saveFile({ data: VIDEO, name: 'minimax-h3.mp4' })
     expect(ref).toEqual({
       attachmentId: 'sha256:c43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35',
@@ -87,18 +87,21 @@ describe.skipIf(MODE === 'record')('web e2e: generate_video result card', () => 
     expect(tripwire.warnings).toEqual([])
   }, 60_000)
 
-  it('brings recorded settings back for editing and clamps duration in the assembled composer', async () => {
+  it('restores historical settings and exposes H3’s ten-second 1080p limit', async () => {
     const row = page.locator('[data-video-card]')
     await row.getByRole('button', { name: 'Edit again', exact: true }).click()
-    await page.getByRole('button', { name: 'Choose video template', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Video model', exact: true }).click()
+    await page.getByRole('button', { name: /MiniMax H3/u }).click()
     expect(await page.getByRole('textbox').last().textContent()).toContain('一只纸飞机穿过云层')
-    await page.getByRole('button', { name: 'Video duration', exact: true }).click()
-    await page.getByRole('menuitemradio', { name: '15s', exact: true }).click()
-    await page.getByRole('button', { name: 'Video resolution', exact: true }).click()
-    await page.getByRole('menuitem', { name: '1080p', exact: true }).click()
-    expect(await page.getByRole('button', { name: 'Video duration', exact: true }).textContent()).toContain('10s')
-    await page.getByRole('button', { name: 'Video duration', exact: true }).click()
-    expect(await page.getByRole('menuitemradio', { name: '15s', exact: true }).count()).toBe(0)
+    await page.getByRole('button', { name: 'Video generation settings', exact: true }).click()
+    await page.getByRole('button', { name: '15s', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Video resolution', exact: true }).selectOption('1080p')
+    const duration = page.getByRole('spinbutton', { name: 'Custom duration', exact: true })
+    expect(await duration.getAttribute('aria-invalid')).toBe('true')
+    expect(await duration.getAttribute('max')).toBe('10')
+    await duration.fill('10')
+    expect(await duration.getAttribute('aria-invalid')).toBe('false')
+    expect(await page.getByRole('button', { name: '15s', exact: true }).count()).toBe(0)
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Exit video generation', exact: true }).click()
     expect(await page.getByRole('textbox').last().textContent()).toContain('一只纸飞机穿过云层')

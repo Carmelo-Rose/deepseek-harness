@@ -13,11 +13,7 @@ from deepseek_harness import DeepSeekHarness, HarnessClient, HarnessConfig, Noti
 from deepseek_harness.errors import JsonRpcError
 
 
-def test_preserves_native_video_checkpoints(tmp_path: Path) -> None:
-    fixture = Path(__file__).resolve().parents[3] / "snapshots/web/video-direct-generation/session.v4.jsonl"
-    expected = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()[1:]]
-    script = tmp_path / "native_video_runtime.py"
-    script.write_text("""
+_NATIVE_VIDEO_RUNTIME = """
 import json
 import os
 import sys
@@ -37,10 +33,27 @@ for line in sys.stdin:
     elif method == "shutdown":
         print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {}}), flush=True)
         break
-""".strip())
+""".strip()
+
+
+def test_preserves_native_video_checkpoints(tmp_path: Path) -> None:
+    fixture = Path(__file__).resolve().parents[3] / "snapshots/web/video-direct-generation/session.v4.jsonl"
+    expected = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()[1:]]
+    script = tmp_path / "native_video_runtime.py"
+    script.write_text(_NATIVE_VIDEO_RUNTIME)
     with DeepSeekHarness(cwd=str(tmp_path), _launch_args=(sys.executable, str(script)), env={"VIDEO_FIXTURE": str(fixture)}) as harness:
         result = harness.run("observe the video job", session_id="video-sdk-test")
     assert [event for event in result.events if event["type"] == "video/generation"] == expected
+
+
+def test_preserves_multi_model_video_checkpoints(tmp_path: Path) -> None:
+    fixture = Path(__file__).resolve().parent / "fixtures/native_video_v2.jsonl"
+    expected = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()[1:]]
+    script = tmp_path / "native_video_runtime.py"
+    script.write_text(_NATIVE_VIDEO_RUNTIME)
+    with DeepSeekHarness(cwd=str(tmp_path), _launch_args=(sys.executable, str(script)), env={"VIDEO_FIXTURE": str(fixture)}) as harness:
+        result = harness.run("observe the multi-model video job", session_id="video-v2-sdk-test")
+    assert [event for event in result.events if event["type"] == "video/generation-v2"] == expected
 
 
 def test_high_level_sdk_runs_turn_and_preserves_auto_review_errors(tmp_path: Path) -> None:

@@ -139,7 +139,7 @@
   background: #000;
 }
 
-.player[data-orientation='portrait'] {
+.player:is([data-orientation='9:16'], [data-orientation='3:4']) {
   width: min(100%, 405px);
   aspect-ratio: 9 / 16;
 }

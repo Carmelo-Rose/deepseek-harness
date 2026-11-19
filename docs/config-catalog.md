@@ -4733,43 +4733,44 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-video`
 
 - `inject`: `attachments` · `tools`
-- `source`: [`packages/media/tool-generate-video/src/generation.ts:22`](../packages/media/tool-generate-video/src/generation.ts)
+- `source`: [`packages/media/tool-generate-video/src/generation.ts:19`](../packages/media/tool-generate-video/src/generation.ts)
 
 ```ts config-catalog
-/** Configuration for the `generate_video` tool. */
+/** Video provider configuration. */
 export interface Config {
-  /** Prompt feature that exposes the model tool only to its requesting Agent turn. Omission registers normally. */
+  /** Prompt feature required to expose the model tool; omission registers normally. */
   toolFeature?: string
-  /** Complete vendor generation endpoint. */
+  /** Complete GrsAI generation endpoint. */
   baseUrl?: string
-  /** Complete vendor asynchronous-result endpoint. */
+  /** Complete GrsAI asynchronous-result endpoint. */
   resultUrl?: string
-  /** Literal API key; takes precedence over `apiKeyEnv`. */
+  /** Literal API key, taking precedence over apiKeyEnv. */
   apiKey?: string
-  /** Environment variable containing the API key. */
+  /** Environment variable containing the video-provider credential. */
   apiKeyEnv?: string
-  /** Vendor model identifier. */
+  /** Default supported model; must appear in enabledModels. */
   model?: string
-  /** Vendor response mode; asynchronous polling is the default. */
+  /** Distinct supported model IDs available to callers. */
+  enabledModels?: string[]
+  /** Vendor response mode; async submits once and polls for the result. */
   replyType?: typeof REPLY_TYPES[number]
-  /** Whole tool-call budget in milliseconds. */
+  /** Whole generation budget in milliseconds. */
   timeoutMs?: number
-  /** Delay between asynchronous result requests in milliseconds. */
+  /** Delay between asynchronous result reads in milliseconds. */
   pollIntervalMs?: number
-  /** Maximum downloaded MP4 size. */
+  /** Maximum bytes downloaded for one generated MP4. */
   maxVideoBytes?: number
-  /** Largest source file admitted by the hat-reference template. */
+  /** Maximum source-video bytes admitted by the hat-remake workflow. */
   maxSourceBytes?: number
-  /** Executables resolved in the mounted subprocess provider's execution world. */
+  /** Maximum source MP4 bytes admitted for Wan video references. */
+  maxReferenceVideoBytes?: number
+  /** Maximum complete JSON request bytes after base64 encoding. */
+  maxRequestBytes?: number
+  /** FFmpeg executable resolved in the subprocess provider's execution world. */
   ffmpegCommand?: string
-  /** FFprobe executable resolved in the mounted subprocess execution world. */
+  /** FFprobe executable resolved in the subprocess provider's execution world. */
   ffprobeCommand?: string
-  /**
-   * When false, mount only the `videoGeneration` Remote (composer / direct jobs)
-   * and leave the model-facing `generate_video` tool unregistered. Defaults to
-   * true. The Web bundle sets false for direct generation; product overlays
-   * may set true with toolFeature to require an explicit feature prompt.
-   */
+  /** Register generate_video; false mounts only the direct videoGeneration Remote. */
   registerTool?: boolean
 }
 ```

@@ -27,6 +27,7 @@ import type { RuntimeProcessOptions } from '../src/launch.ts'
 
 const fakeRuntime = fileURLToPath(new URL('./fake-runtime.ts', import.meta.url))
 const nativeVideoFixture = fileURLToPath(new URL('../../../../snapshots/web/video-direct-generation/session.v4.jsonl', import.meta.url))
+const nativeVideoV2Fixture = fileURLToPath(new URL('./fixtures/native-video-v2.jsonl', import.meta.url))
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -70,6 +71,15 @@ describe('DeepSeekHarness', () => {
     const harness = harnessWith({ FAKE_VIDEO_FIXTURE: nativeVideoFixture })
     const result = await harness.run('observe the video job')
     expect(result.events.filter(event => event.type === 'video/generation').map(event => ({ type: event.type, data: event.data })))
+      .toEqual(expected)
+  })
+
+  it('preserves multi-model video checkpoints with explicit source and output roles', async () => {
+    const expected = (await readFile(nativeVideoV2Fixture, 'utf8')).trim().split('\n').slice(1)
+      .map(line => JSON.parse(line) as { type: string; data: object })
+    const harness = harnessWith({ FAKE_VIDEO_FIXTURE: nativeVideoV2Fixture })
+    const result = await harness.run('observe the multi-model video job')
+    expect(result.events.filter(event => event.type === 'video/generation-v2').map(event => ({ type: event.type, data: event.data })))
       .toEqual(expected)
   })
 

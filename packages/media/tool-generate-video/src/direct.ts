@@ -3,13 +3,17 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { z } from 'zod'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
+import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { configuredVideoModels } from './models.ts'
+import type { VideoModelCatalog, VideoModelId } from './models.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { Config, generateVideo, resolveRequest } from './generation.ts'
+import { Config, generateVideo, resolveRequest, videoConfigured } from './generation.ts'
+import type { VideoJobDataV2, SavedVideoInput } from './direct-types.ts'
 import type { ResolvedConfig } from './generation.ts'
 import type { CancelVideoRequest, CancelVideoResult, DirectHatRemakeRequest, DirectVideoRequest, DirectVideoResult, HatRemakeCheckpoint, OpenVideoJobs, VideoJobData, VideoJobId } from './direct-types.ts'
 import { remakeHat } from './hat-remake.ts'
@@ -20,7 +24,7 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-const stateSchema = z.object({ jobs: z.array(z.object({
+const legacyJobSchema = z.object({
   jobId: z.string().min(1).transform(value => value as VideoJobId), prompt: z.string(),
   aspectRatio: z.enum(['landscape', 'portrait']), resolution: z.enum(['480p', '768p', '1080p']),
   duration: z.number().int().min(1).max(15),
@@ -29,7 +33,32 @@ const stateSchema = z.object({ jobs: z.array(z.object({
     analysis: z.string().optional(), audio: z.enum(['original', 'none']), lipSync: z.literal('unreviewed'),
     sourceStartSeconds: z.number().nonnegative(), referencePrompt: z.string().optional(), referenceTaskId: z.string().optional(),
   }).optional(),
-})).readonly() })
+})
+const attachmentIdSchema = z.string().min(1).transform(value => value as FileAttachmentRef['attachmentId'])
+const fileSchema = z.object({ attachmentId: attachmentIdSchema, name: z.string(), bytes: z.number().nonnegative() })
+const imageSchema = z.object({ attachmentId: attachmentIdSchema,
+  mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+  name: z.string().optional(), bytes: z.number().nonnegative(), width: z.number(), height: z.number(),
+  originalDimensions: z.object({ width: z.number(), height: z.number() }).optional(),
+}).transform(({ name, originalDimensions, ...image }) => ({ ...image,
+  ...(name === undefined ? {} : { name }), ...(originalDimensions === undefined ? {} : { originalDimensions }),
+}))
+const currentJobSchema = z.object({
+  jobId: z.string().min(1).transform(value => value as VideoJobId), prompt: z.string(),
+  model: z.string().min(1).transform(value => value as VideoModelId),
+  aspectRatio: z.enum(['16:9', '9:16', '21:9', '4:3', '1:1', '3:4']),
+  resolution: z.enum(['480p', '720p', '768p', '1080p']), duration: z.number().int().min(1).max(15),
+  inputMode: z.enum(['references', 'frames', 'video-reference']), seed: z.number().optional(), promptSkill: z.boolean().optional(),
+  input: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('references'), images: z.array(imageSchema) }),
+    z.object({ kind: z.literal('frames'), firstFrame: imageSchema, lastFrame: imageSchema }),
+    z.object({ kind: z.literal('video-reference'), images: z.array(imageSchema), video: fileSchema,
+      startSeconds: z.number().nonnegative(), requireAudio: z.boolean() }),
+  ]),
+}).transform(({ seed, promptSkill, ...job }) => ({ ...job,
+  ...(seed === undefined ? {} : { seed }), ...(promptSkill === undefined ? {} : { promptSkill }),
+}))
+const stateSchema = z.object({ jobs: z.array(z.union([currentJobSchema, legacyJobSchema])).readonly() })
 
 /**
  * Retain only jobs that have no terminal checkpoint.
@@ -38,17 +67,24 @@ const stateSchema = z.object({ jobs: z.array(z.object({
  * @returns the complete next projection state.
  */
 export function foldOpenVideoJobs(state: OpenVideoJobs, event: SessionEvent): OpenVideoJobs {
-  if (event.type !== 'video/generation') return state
-  const { jobId, prompt, aspectRatio, resolution, duration, status, remake } = event.data
-  const jobs = state.jobs.filter(job => job.jobId !== jobId)
-  return { jobs: status === 'running' ? [...jobs, { jobId, prompt, aspectRatio, resolution, duration,
-    ...(remake === undefined ? {} : { remake }) }] : jobs }
+  if (event.type !== 'video/generation' && event.type !== 'video/generation-v2') return state
+  const data = event.data
+  const jobs = state.jobs.filter(job => job.jobId !== data.jobId)
+  if (data.status !== 'running') return { jobs }
+  if ('model' in data) {
+    const { model, jobId, prompt, aspectRatio, resolution, duration, inputMode, input, seed, promptSkill } = data
+    return { jobs: [...jobs, { model, jobId, prompt, aspectRatio, resolution, duration, inputMode, input,
+      ...(seed === undefined ? {} : { seed }), ...(promptSkill === undefined ? {} : { promptSkill }) }] }
+  }
+  const { jobId, prompt, aspectRatio, resolution, duration, remake } = data
+  return { jobs: [...jobs, { jobId, prompt, aspectRatio, resolution, duration,
+    ...(remake === undefined ? {} : { remake }) }] }
 }
 
 /** Open direct-video jobs projection used by restart recovery and tests. */
 export const openVideoJobsProjection = {
   key: 'openVideoJobs',
-  stateVersion: 1,
+  stateVersion: 2,
   stateSchema,
   init: (): OpenVideoJobs => ({ jobs: [] }),
   apply: foldOpenVideoJobs,
@@ -62,7 +98,7 @@ interface VideoRun {
 
 /** Shared direct-video service; jobs remain alive when the browser changes chats. */
 export class VideoGenerationService extends TypertRemoteService {
-  static inject = ['sessions', 'attachments', 'sessionProjections']
+  static inject = ['sessions', 'attachments', 'sessionProjections', 'agents']
   static Config = Config
   private readonly runs = new Map<VideoJobId, VideoRun>()
   private accepting = true
@@ -82,7 +118,9 @@ export class VideoGenerationService extends TypertRemoteService {
       void openJobs.then((handle) => {
         if (ctx.sessions.get(session.id) !== session) return
         for (const job of handle.stateOf(session).jobs) {
-          if (!this.runs.has(job.jobId)) session.append('video/generation', { ...job, content: [], status: 'stopped', reason: 'restart' })
+          if (this.runs.has(job.jobId)) continue
+          if ('model' in job) session.append('video/generation-v2', { ...job, content: [], status: 'stopped', reason: 'restart' })
+          else session.append('video/generation', { ...job, content: [], status: 'stopped', reason: 'restart' })
         }
       }, (error: unknown) => {
         ctx.logger.warn(`videoGeneration: open-job projection is unavailable: ${String(error)}`)
@@ -97,26 +135,68 @@ export class VideoGenerationService extends TypertRemoteService {
   }
 
   /**
+   * Read enabled model capabilities without exposing credentials.
+   * @returns the configured catalog and credential availability.
+   */
+  @Remote('models')
+  models(): VideoModelCatalog {
+    const models = configuredVideoModels(this.config)
+    return { models, defaultModel: models.find(model => model.id === this.config.model)!.id, configured: videoConfigured(this.config) }
+  }
+
+  /**
    * Generate directly without an LLM turn, logging status and the durable output.
    * @param request - selected settings, reference uploads, and destination Session.
    * @returns terminal job data, or a missing-Session refusal.
    */
-  @Remote('generate')
+  @Remote({ resources: { session: request => request.sessionId } })
   async generate(request: DirectVideoRequest): Promise<DirectVideoResult> {
     this.assertAccepting()
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return { ok: false, error: { code: 'session-not-found' } }
-    const args = { ...request, referenceAudioUrls: [...request.referenceAudioUrls] }
-    const resolved = resolveRequest(args)
-    if (request.images.length > 9) throw new Error('videoGeneration: at most 9 reference images are supported')
-    const refs = await admitEncodedImages(this.ctx.attachments, request.images)
+    const material = request.input
+    if (material.kind !== 'references' && material.kind !== 'frames' && material.kind !== 'video-reference') {
+      throw new Error('videoGeneration: unsupported material mode')
+    }
+    const args = { ...request, inputMode: material.kind,
+      referenceAudioUrls: material.kind === 'references' ? [...material.audioUrls] : [],
+      ...(material.kind === 'video-reference' ? { startSeconds: material.startSeconds, requireAudio: material.requireAudio } : {}),
+    }
+    const resolved = resolveRequest(args, this.config)
+    const encoded = material.kind === 'frames' ? [material.firstFrame, material.lastFrame] : material.images
+    const model = configuredVideoModels(this.config).find(value => value.id === resolved.model)!
+    if (encoded.length > (material.kind === 'frames' ? 2 : model.maxImages)) throw new Error('videoGeneration: too many reference images')
+    let sourceVideo: FileAttachmentRef | undefined
+    if (material.kind === 'video-reference') {
+      if (typeof material.requireAudio !== 'boolean') throw new Error('videoGeneration: requireAudio must be a boolean')
+      const agent = this.ctx.agents.get(session.id)
+      const uploads = this.ctx.get('fileUploads')
+      const source = agent?.session === session ? uploads?.resolve(agent, material.videoReceiptId) : undefined
+      if (source?.type !== 'file') throw new Error('videoGeneration: reference video was not uploaded for this Session')
+      if (!/\.mp4$/iu.test(source.attachment.name) || source.attachment.bytes > this.config.maxReferenceVideoBytes) {
+        throw new Error('videoGeneration: reference must be an MP4 within the configured byte limit')
+      }
+      sourceVideo = source.attachment
+    }
+    const refs = await admitEncodedImages(this.ctx.attachments, encoded)
     this.assertAccepting()
+    if (this.ctx.sessions.get(session.id) !== session) return { ok: false, error: { code: 'session-not-found' } }
+    const input: SavedVideoInput = material.kind === 'frames'
+      ? { kind: 'frames', firstFrame: refs[0]!, lastFrame: refs[1]! }
+      : material.kind === 'video-reference'
+        ? { kind: 'video-reference', images: refs, video: sourceVideo!, startSeconds: material.startSeconds, requireAudio: material.requireAudio }
+        : { kind: 'references', images: refs }
     const jobId = randomUUID() as VideoJobId
     const settings = {
-      jobId, prompt: resolved.prompt, aspectRatio: resolved.aspectRatio,
-      resolution: resolved.resolution, duration: resolved.duration,
+      jobId, model: resolved.model, prompt: resolved.prompt, aspectRatio: resolved.aspectRatio,
+      resolution: resolved.resolution, duration: resolved.duration, inputMode: material.kind, input,
+      ...(resolved.seed === undefined ? {} : { seed: resolved.seed }),
+      ...(resolved.promptSkill === undefined ? {} : { promptSkill: resolved.promptSkill }),
     }
-    const content = refs.map(attachment => ({ type: 'image' as const, attachment }))
+    const content: VideoJobDataV2['content'] = [
+      ...refs.map(attachment => ({ type: 'image' as const, attachment })),
+      ...(sourceVideo === undefined ? [] : [{ type: 'file' as const, attachment: sourceVideo }]),
+    ]
     const controller = new AbortController()
     const timeout = AbortSignal.timeout(this.config.timeoutMs)
     const signal = AbortSignal.any([controller.signal, timeout])
@@ -124,17 +204,17 @@ export class VideoGenerationService extends TypertRemoteService {
     const done = new Promise<void>((resolve) => { complete = resolve })
     this.runs.set(jobId, { sessionId: request.sessionId, controller, done })
     try {
-      session.append('video/generation', { ...settings, content, status: 'running' })
-      let checkpoint: VideoJobData
+      session.append('video/generation-v2', { ...settings, content, status: 'running' })
+      let checkpoint: VideoJobDataV2
       try {
-        const result = await generateVideo(this.ctx, this.config, args, refs, signal)
-        checkpoint = { ...settings, status: 'succeeded', content: [...content, { type: 'file', attachment: result.video }] }
+        const result = await generateVideo(this.ctx, this.config, args, refs, signal, sourceVideo)
+        checkpoint = { ...settings, status: 'succeeded', output: result.video, content: [...content, { type: 'file', attachment: result.video }] }
       } catch (error) {
         checkpoint = signal.aborted
           ? { ...settings, content, status: 'stopped', reason: timeout.aborted ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
           : { ...settings, content, status: 'failed', error: error instanceof Error ? error.message : String(error) }
       }
-      session.append('video/generation', checkpoint)
+      session.append('video/generation-v2', checkpoint)
       return { ok: true, value: checkpoint }
     } finally {
       this.runs.delete(jobId)
@@ -208,7 +288,7 @@ export class VideoGenerationService extends TypertRemoteService {
    * @param request - job and owning Session identities.
    * @returns whether the live run accepted the stop, or an ownership refusal.
    */
-  @Remote('cancel')
+  @Remote({ resources: { session: request => request.sessionId } })
   cancel(request: CancelVideoRequest): Promise<CancelVideoResult> {
     const run = this.runs.get(request.jobId)
     if (run === undefined) return Promise.resolve({ ok: true, value: { stopped: false } })

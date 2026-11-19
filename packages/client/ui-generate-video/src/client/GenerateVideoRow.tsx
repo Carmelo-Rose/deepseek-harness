@@ -94,7 +94,10 @@ export function GenerateVideoRow({
       {!running && !hatRemake && reusable !== null && (
         <div className={css.actions}>
           <Button size="sm" variant="outline" onClick={() => {
-            actions.restore(reusable)
+            actions.restore(video === null || video.model === null ? reusable : { ...reusable,
+              model: video.model,
+              aspectRatio: video.aspectRatio, resolution: video.resolution, duration: video.duration,
+            })
             inputActions.setDraft(reusable.prompt)
             activate()
           }}>{t('editAgain')}</Button>
@@ -103,7 +106,7 @@ export function GenerateVideoRow({
       )}
       {video !== null && source !== undefined && (
         <div className={css.result}>
-          <div className={css.player} data-orientation={video.aspectRatio}>
+          <div className={css.player} data-orientation={video.aspectRatio} style={{ aspectRatio: video.aspectRatio.replace(':', ' / ') }}>
             <video
               controls
               playsInline
@@ -114,10 +117,10 @@ export function GenerateVideoRow({
           </div>
           {playbackFailed && <p className={css.feedback}>{t('playbackError')}</p>}
           <div className={css.resultFooter}>
-            <span className={css.meta}>{t('meta', {
+            <span className={css.meta}>{video.model ?? t('models.unknown')} · {t('meta', {
               duration: video.duration,
               resolution: video.resolution,
-              orientation: t(video.aspectRatio),
+              orientation: video.aspectRatio,
             })}</span>
             <a className={css.download} href={source} download={video.file.name}>
               <IconDownloadOutlineRegular size={14} />

@@ -3,4 +3,7 @@ import { directToolLifecycleTests } from '../../ui-conversation/tests/direct-too
 import { apply } from '../src/client/index.ts'
 import { VIDEO_TOOL_ID } from '../src/client/settings.ts'
 
-directToolLifecycleTests(apply, VIDEO_TOOL_ID)
+directToolLifecycleTests((ctx) => {
+  ctx.provide('resources', { register: () => () => {} } as never)
+  apply(ctx)
+}, VIDEO_TOOL_ID)

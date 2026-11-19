@@ -1,5 +1,5 @@
 ---
-description: "The model-facing generate_video tool: generates a MiniMax H3 short video, polls asynchronous work, and persists the resulting MP4 as a durable attachment."
+description: "The model-facing generate_video tool: generates MiniMax H3 or Wan 3.0 video, polls asynchronous work, and persists the resulting MP4 as a durable attachment."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Generate a MiniMax H3 video from a prompt, orientation, resolution, duration, and optional image or audio references. The model-facing `generate_video` tool and direct Web requests share vendor submission, polling, MP4 validation, and durable attachment storage; expiring vendor URLs never enter Session data. Omitted tool image URLs use up to nine images from the latest direct user message; direct requests use only their own uploaded images.
+Generate a MiniMax H3 or Wan 3.0 video with model-specific output settings and reference materials. Both models generate at most fifteen seconds; H3 at 1080p is limited to ten seconds. Wan accepts a Session-owned reference MP4 with optional images. The tool and direct Web requests share request validation, GrsAI submission, polling and durable MP4 storage. Provider result URLs and encoded video bytes never enter Session data.
 
 ## Table of Contents
 
@@ -27,14 +27,18 @@ Generate a MiniMax H3 video from a prompt, orientation, resolution, duration, an
 
 | Tool | Args | Behavior |
 |---|---|---|
-| `generate_video` | `prompt` (required); `aspectRatio` (`landscape`/`portrait`, default `landscape`); `resolution` (`480p`/`768p`/`1080p`, default `768p`); `duration` (default 5 seconds); optional integer `seed`; up to 9 `referenceImageUrls`; up to 3 `referenceAudioUrls` | Submits MiniMax H3 generation, polls asynchronous jobs, downloads and validates the first MP4, and returns a durable file attachment. `1080p` accepts at most 10 seconds; other resolutions accept at most 15. Omitted image URLs use only images in the latest direct user message; an explicit empty list disables references. |
+| `generate_video` | Required `prompt`; optional enabled `model`, numeric `aspectRatio`, `resolution`, `duration`, `seed`, H3-only `promptSkill`; image/audio URLs, paired `firstFrame`/`lastFrame`, or a current-message `referenceVideoAttachmentId` with `startSeconds`/`requireAudio` | Validates the selected model's limits, submits once, polls, and persists the first MP4. Omitted image URLs use the latest direct user message's images; an explicit empty list disables them. Frames exclude other reference materials; video references exclude separate audio. |
+
+H3 supports `16:9`/`9:16`, 480p/768p/1080p, 1–15 seconds (1080p: 1–10), nine images and three audio references. Wan supports `16:9`/`9:16`/`21:9`/`4:3`/`1:1`/`3:4`, 480p/720p/1080p, 3–15 seconds, ten images and five audio references of at most fifteen seconds each. Defaults are five seconds and `16:9`, with 768p for H3 and 720p for Wan. The provider validates remote audio duration.
+
+Wan reference-video requests carry one MP4 encoded by the Host as a data URI in `videos[].url`, with an explicit start offset and sound policy. Direct callers supply a Session-owned upload receipt; the model tool selects a file attached to the latest user message. Source and output attachment roles remain separate. The input byte limit and complete encoded-request limit apply before provider submission. Video references can accompany images, but not frames or independent audio in this interface.
 
 -----
 
 <a id="config"></a>
 ## Config
 
-With Session and Session Projection services mounted, the package also provides a generated video Remote for the [Web composer](../../client/ui-generate-video/README.md). Direct requests use the same provider configuration without an LLM Turn. Their running and terminal checkpoints retain the prompt, output settings, reference images, and durable MP4 for Session replay. Provider failures become failed checkpoints; local cancellation becomes a stopped checkpoint. Restoring a Session after a Host restart stops abandoned jobs without submitting another vendor request.
+With Session, Session Projection and Agent services mounted, the package also provides a generated video Remote for the [Web composer](../../client/ui-generate-video/README.md). Direct requests use the same provider configuration without an LLM Turn. Their running and terminal checkpoints retain the prompt, output settings, reference images, and durable MP4 for Session replay. Provider failures become failed checkpoints; local cancellation becomes a stopped checkpoint. Restoring a Session after a Host restart stops abandoned jobs without submitting another vendor request.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -43,7 +47,10 @@ With Session and Session Projection services mounted, the package also provides 
 | `resultUrl` | `https://grsai.dakka.com.cn/v1/api/result` | Complete asynchronous-result endpoint. |
 | `apiKey` | unset | Literal API key; overrides `apiKeyEnv`. |
 | `apiKeyEnv` | `MONO_IMAGE_API_KEY` | API-key environment variable, shared with image generation by default. |
-| `model` | `minimax-h3` | Vendor model id. |
+| `model` | `minimax-h3` | Default supported model; must be enabled. |
+| `enabledModels` | `[minimax-h3, wan-3.0]` | Distinct models offered to callers; unknown IDs fail configuration. |
+| `maxReferenceVideoBytes` | `33554432` | Maximum reference MP4 bytes, checked before encoding and while reading. |
+| `maxRequestBytes` | `134217728` | Maximum complete JSON request bytes after base64 encoding. |
 | `replyType` | `async` | `async` polling or vendor `json` response mode. |
 | `timeoutMs` | `1200000` | Whole call budget. |
 | `pollIntervalMs` | `5000` | Delay between result reads. |
@@ -66,7 +73,7 @@ The Web composer’s `hat-reference-v1` template calls `videoGeneration.remake` 
 
 For Grsai deployments where synchronous image requests outlast the connection timeout, set `MONO_IMAGE_REPLY_TYPE=async` in the Web Host environment. `MONO_IMAGE_TIMEOUT_MS` configures the shared image service budget (default 180000); `MONO_IMAGE_MAX_ATTEMPTS=1` disables vendor resubmission inside an image run (default 3). Analysis uses the configured `VIDEO_VISION_*` endpoint; tenants only select the template and attach the two media files. The template is independent of OpenMontage.
 
-The workflow requires `fileUploads`, `fs`, `subprocess`, `videoPromptAnalysis` and `imageGeneration`, FFmpeg/FFprobe, and an execution filesystem shared with the Host. `maxSourceBytes` defaults to 100 MiB; `ffmpegCommand` and `ffprobeCommand` select deployment executables. Unsupported multi-shot or multi-presenter clips stop before reference generation. Failed or interrupted jobs never automatically submit a replacement job. Up to three reference-image runs and one video run may be billable; the image provider owns its configured retry policy.
+The workflow requires an enabled `minimax-h3` model, `fileUploads`, `fs`, `subprocess`, `videoPromptAnalysis` and `imageGeneration`, FFmpeg/FFprobe, and an execution filesystem shared with the Host. `maxSourceBytes` defaults to 100 MiB; `ffmpegCommand` and `ffprobeCommand` select deployment executables. Unsupported multi-shot or multi-presenter clips stop before reference generation. Failed or interrupted jobs never automatically submit a replacement job. Up to three reference-image runs and one video run may be billable; the image provider owns its configured retry policy.
 
 The plan checks its inlined analysis clip against the shared `maxInlineBase64Bytes` ceiling before paid image or video generation. The preview is a generative remake. Identity, product lettering, occlusion consistency and lip sync need human review; original-audio muxing preserves the recording, not mouth movements. Source dialogue is not rewritten for the new product.
 
@@ -93,7 +100,7 @@ Prefix-stable while the schema is unchanged.
 
 #### What the model sees
 
-Success returns a compact Chinese text summary containing duration, resolution, orientation, and filename. The canonical result and persisted `tool/result.meta` carry only the durable attachment reference and display fields; vendor URLs and MP4 bytes are absent. Validation, vendor, timeout, and storage failures return an error tool result so the model can explain the failure or ask for a revised prompt.
+Success returns a compact Chinese text summary containing the model, duration, resolution, ratio, and filename. The canonical result and persisted `tool/result.meta` carry only the durable attachment reference and display fields; vendor URLs and MP4 bytes are absent. Validation, vendor, timeout, and storage failures return an error tool result so the model can explain the failure or ask for a revised prompt.
 
 #### Token effect
 
