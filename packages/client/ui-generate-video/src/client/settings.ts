@@ -79,7 +79,8 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
         draft.requireModelSelection = false
         if (draft.aspectRatio === null || !model.aspectRatios.includes(draft.aspectRatio)) draft.aspectRatio = model.defaults.aspectRatio
         const range = model.resolutions.find(value => value.id === draft.resolution)
-          ?? model.resolutions.find(value => value.id === model.defaults.resolution)!
+          ?? model.resolutions.find(value => value.id === model.defaults.resolution)
+        if (range === undefined) throw new Error('video settings: model catalog is missing its default resolution')
         draft.resolution = range.id
         draft.duration = Math.max(range.minSeconds, Math.min(draft.duration, range.maxSeconds))
       },

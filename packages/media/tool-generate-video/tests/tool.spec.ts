@@ -173,7 +173,7 @@ describe('generate_video', () => {
     expect(attachments.saved).toBeUndefined()
   })
 
-  it.each([3, 15])('submits Wan at %s seconds with its own ratio and resolution', async duration => {
+  it.each([3, 15])('submits Wan at %s seconds with its own ratio and resolution', async (duration) => {
     const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => String(input) === GENERATE_URL
       ? json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] }) : new Response(VIDEO))
     vi.stubGlobal('fetch', fetchMock)
@@ -188,7 +188,7 @@ describe('generate_video', () => {
     { duration: 2 }, { duration: 16 }, { resolution: '768p' }, { promptSkill: true },
     { referenceImageUrls: Array.from({ length: 11 }, () => 'https://example.com/image.png') },
     { referenceAudioUrls: Array.from({ length: 6 }, () => 'https://example.com/audio.mp3') },
-  ])('rejects unsupported Wan settings before submitting: %j', async options => {
+  ])('rejects unsupported Wan settings before submitting: %j', async (options) => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     expect((await call({ model: 'wan-3.0', prompt: '商品展示', ...options })).isError).toBe(true)

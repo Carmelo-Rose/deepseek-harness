@@ -17,7 +17,8 @@ function directData(data: VideoJobData | VideoJobDataV2, seq: SessionSeq, time: 
   const remake = 'remake' in data ? data.remake : undefined
   const modelSettings = 'model' in data ? { model: data.model, inputMode: data.inputMode,
     ...(data.input.kind === 'video-reference' ? { startSeconds: data.input.startSeconds, requireAudio: data.input.requireAudio } : {}),
-    ...(data.seed === undefined ? {} : { seed: data.seed }), ...(data.promptSkill === undefined ? {} : { promptSkill: data.promptSkill }) } : {}
+    ...(data.seed === undefined ? {} : { seed: data.seed }),
+    ...(data.promptSkill === undefined ? {} : { promptSkill: data.promptSkill }) } : {}
   const argsRaw = JSON.stringify({
     prompt: data.prompt, aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration, ...modelSettings,
     ...(remake === undefined ? {} : { templateId: remake.templateId }),

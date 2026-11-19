@@ -21,7 +21,7 @@ export const inject = ['attachments', 'tools']
  * @param value - resolved output and durable file name.
  * @returns a compact model-visible result.
  */
-export function summaryText(value: Pick<GenerateVideoValue, 'model' | 'aspectRatio' | 'resolution' | 'duration'> & { video: { name: string } }): string {
+export function summaryText(value: { model: string; aspectRatio: GenerateVideoValue['aspectRatio']; resolution: GenerateVideoValue['resolution']; duration: GenerateVideoValue['duration']; video: { name: string } }): string {
   return `已生成视频：${value.model} · ${String(value.duration)} 秒 · ${value.resolution} · ${value.aspectRatio} · ${value.video.name}`
 }
 

@@ -101,7 +101,7 @@ export function apply(ctx: Context): void {
           if (materials.inputMode !== 'frames' && (materials.inputMode !== 'references' || materials.useImages)
             && attachments.length - files.length > materials.maxImages) return { kind: 'error' as const, text: t('materials.tooManyImages', { n: materials.maxImages }) }
           if (materials.inputMode !== 'video-reference' && files.length > 0) return { kind: 'error' as const, text: t('submit.imagesOnly') }
-          if (materials.inputMode === 'video-reference' && (files.length !== 1 || !/\.mp4$/iu.test(files[0]!.file.name))) {
+          if (materials.inputMode === 'video-reference' && (files.length !== 1 || !files[0] || !/\.mp4$/iu.test(files[0].file.name))) {
             return { kind: 'error' as const, text: t('materials.videoRequired') }
           }
           if (materials.inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex

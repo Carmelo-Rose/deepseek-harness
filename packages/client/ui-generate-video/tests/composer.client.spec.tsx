@@ -49,9 +49,9 @@ function harness() {
     useToolFocus: bindSnapshotSelector(focus),
     useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh['chip.label'] }])),
     useResource: (() => ({ status: 'live', value: catalog, failure: undefined })) as VideoChipProps['useResource'],
-    reloadModels: vi.fn(), registerActivation: callback => { activate = callback; return () => { activate = undefined } },
-    setFocus: next => { focus.set(next) }, setPlaceholder, send, remake, t,
-    registerSubmitInterceptor: fn => { interceptor = fn; return unregister },
+    reloadModels: vi.fn(), registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
+    setFocus: (next) => { focus.set(next) }, setPlaceholder, send, remake, t,
+    registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
     store, focus, seats, send, remake, setPlaceholder, unregister,
@@ -99,7 +99,7 @@ describe('video composer', () => {
     expect(h.send.mock.calls[0]?.[1]).not.toHaveProperty('promptSkill')
   })
 
-  it.each([2, 16])('refuses Wan duration %s without sending', async duration => {
+  it.each([2, 16])('refuses Wan duration %s without sending', async (duration) => {
     const h = harness()
     h.store.actions.setModel(videoModel('wan-3.0'))
     h.store.actions.setDuration(duration)
@@ -108,7 +108,7 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it.each([3, 15])('accepts Wan duration %s at 1080p', async duration => {
+  it.each([3, 15])('accepts Wan duration %s at 1080p', async (duration) => {
     const h = harness()
     h.store.actions.setModel(videoModel('wan-3.0'))
     h.store.actions.setResolution('1080p')

@@ -4,7 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { z } from 'zod'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { configuredVideoModels } from './models.ts'
+import { configuredVideoModels, videoModel } from './models.ts'
 import type { VideoModelCatalog, VideoModelId } from './models.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
@@ -50,9 +50,9 @@ const currentJobSchema = z.object({
   resolution: z.enum(['480p', '720p', '768p', '1080p']), duration: z.number().int().min(1).max(15),
   inputMode: z.enum(['references', 'frames', 'video-reference']), seed: z.number().optional(), promptSkill: z.boolean().optional(),
   input: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('references'), images: z.array(imageSchema) }),
+    z.object({ kind: z.literal('references'), images: z.array(imageSchema).readonly() }),
     z.object({ kind: z.literal('frames'), firstFrame: imageSchema, lastFrame: imageSchema }),
-    z.object({ kind: z.literal('video-reference'), images: z.array(imageSchema), video: fileSchema,
+    z.object({ kind: z.literal('video-reference'), images: z.array(imageSchema).readonly(), video: fileSchema,
       startSeconds: z.number().nonnegative(), requireAudio: z.boolean() }),
   ]),
 }).transform(({ seed, promptSkill, ...job }) => ({ ...job,
@@ -141,7 +141,7 @@ export class VideoGenerationService extends TypertRemoteService {
   @Remote('models')
   models(): VideoModelCatalog {
     const models = configuredVideoModels(this.config)
-    return { models, defaultModel: models.find(model => model.id === this.config.model)!.id, configured: videoConfigured(this.config) }
+    return { models, defaultModel: videoModel(this.config.model).id, configured: videoConfigured(this.config) }
   }
 
   /**
@@ -155,16 +155,13 @@ export class VideoGenerationService extends TypertRemoteService {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return { ok: false, error: { code: 'session-not-found' } }
     const material = request.input
-    if (material.kind !== 'references' && material.kind !== 'frames' && material.kind !== 'video-reference') {
-      throw new Error('videoGeneration: unsupported material mode')
-    }
     const args = { ...request, inputMode: material.kind,
       referenceAudioUrls: material.kind === 'references' ? [...material.audioUrls] : [],
       ...(material.kind === 'video-reference' ? { startSeconds: material.startSeconds, requireAudio: material.requireAudio } : {}),
     }
     const resolved = resolveRequest(args, this.config)
     const encoded = material.kind === 'frames' ? [material.firstFrame, material.lastFrame] : material.images
-    const model = configuredVideoModels(this.config).find(value => value.id === resolved.model)!
+    const model = videoModel(resolved.model)
     if (encoded.length > (material.kind === 'frames' ? 2 : model.maxImages)) throw new Error('videoGeneration: too many reference images')
     let sourceVideo: FileAttachmentRef | undefined
     if (material.kind === 'video-reference') {
@@ -181,11 +178,21 @@ export class VideoGenerationService extends TypertRemoteService {
     const refs = await admitEncodedImages(this.ctx.attachments, encoded)
     this.assertAccepting()
     if (this.ctx.sessions.get(session.id) !== session) return { ok: false, error: { code: 'session-not-found' } }
-    const input: SavedVideoInput = material.kind === 'frames'
-      ? { kind: 'frames', firstFrame: refs[0]!, lastFrame: refs[1]! }
-      : material.kind === 'video-reference'
-        ? { kind: 'video-reference', images: refs, video: sourceVideo!, startSeconds: material.startSeconds, requireAudio: material.requireAudio }
-        : { kind: 'references', images: refs }
+    let input: SavedVideoInput
+    if (material.kind === 'frames') {
+      const [firstFrame, lastFrame] = refs
+      if (firstFrame === undefined || lastFrame === undefined) {
+        throw new Error('videoGeneration: both firstFrame and lastFrame are required')
+      }
+      input = { kind: 'frames', firstFrame, lastFrame }
+    } else if (material.kind === 'video-reference') {
+      if (sourceVideo === undefined) {
+        throw new Error('videoGeneration: reference video was not uploaded for this Session')
+      }
+      input = { kind: 'video-reference', images: refs, video: sourceVideo, startSeconds: material.startSeconds, requireAudio: material.requireAudio }
+    } else {
+      input = { kind: 'references', images: refs }
+    }
     const jobId = randomUUID() as VideoJobId
     const settings = {
       jobId, model: resolved.model, prompt: resolved.prompt, aspectRatio: resolved.aspectRatio,

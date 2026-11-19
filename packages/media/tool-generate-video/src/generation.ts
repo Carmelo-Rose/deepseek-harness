@@ -191,7 +191,7 @@ export function resolveRequest(args: GenerateVideoArgs, config: Pick<ResolvedCon
     ...(args.seed === undefined ? {} : { seed: args.seed }),
     ...(model.promptSkill ? { promptSkill: args.promptSkill ?? true } : {}),
     ...(images.length ? { images } : {}), ...(audios.length ? { audios } : {}),
-    ...(args.firstFrame === undefined ? {} : { firstFrame: args.firstFrame, lastFrame: args.lastFrame! }),
+    ...(args.firstFrame === undefined || args.lastFrame === undefined ? {} : { firstFrame: args.firstFrame, lastFrame: args.lastFrame }),
   }
 }
 
@@ -258,13 +258,17 @@ async function *videoChunks(response: Response, maxBytes: number): AsyncIterable
 export async function generateVideo(ctx: Context, config: ResolvedConfig, args: GenerateVideoArgs,
   references: readonly ImageAttachmentRef[], signal: AbortSignal, sourceVideo?: FileAttachmentRef): Promise<GenerateVideoValue> {
   assertVideoConfigured(config)
-  const apiKey = config.apiKey?.trim() || process.env[config.apiKeyEnv]!.trim()
+  const apiKey = config.apiKey?.trim() || process.env[config.apiKeyEnv]?.trim()
+  if (!apiKey) throw new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
   const request = resolveRequest(args, config)
   if (request.inputMode === 'frames') {
     if (request.firstFrame === undefined) {
-      if (references.length !== 2) throw new Error('generate_video: both firstFrame and lastFrame are required')
-      request.firstFrame = await imageDataUrl(ctx, references[0]!, signal)
-      request.lastFrame = await imageDataUrl(ctx, references[1]!, signal)
+      const [firstFrame, lastFrame] = references
+      if (references.length !== 2 || firstFrame === undefined || lastFrame === undefined) {
+        throw new Error('generate_video: both firstFrame and lastFrame are required')
+      }
+      request.firstFrame = await imageDataUrl(ctx, firstFrame, signal)
+      request.lastFrame = await imageDataUrl(ctx, lastFrame, signal)
     } else if (references.length) throw new Error('generate_video: explicit frames cannot be combined with attached images')
   } else if (args.referenceImageUrls === undefined && references.length) {
     if (references.length > videoModel(request.model).maxImages) throw new Error('generate_video: too many reference images')
@@ -272,7 +276,8 @@ export async function generateVideo(ctx: Context, config: ResolvedConfig, args: 
   }
   if (request.inputMode === 'video-reference') {
     if (sourceVideo === undefined) throw new Error('generate_video: reference video is required')
-    request.videos = [{ url: await videoDataUrl(ctx, sourceVideo, config, signal), startSeconds: args.startSeconds ?? 0, requireAudio: args.requireAudio ?? false }]
+    request.videos = [{ url: await videoDataUrl(ctx, sourceVideo, config, signal),
+      startSeconds: args.startSeconds ?? 0, requireAudio: args.requireAudio ?? false }]
   } else if (sourceVideo !== undefined) throw new Error('generate_video: reference video requires video-reference mode')
   const temporaryUrl = await generateVideoUrl(config, apiKey, request, signal)
   const response = await fetch(temporaryUrl, { redirect: 'follow', signal })

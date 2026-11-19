@@ -33,7 +33,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const input = useInput(value => value)
   const catalog = useResource<'video-models'>(active ? 'dsh-resource://video-models/catalog' : '')
   const hat = settings.workflow === 'hat-reference-v1'
-  const model = catalog.value?.models.find(value => value.id === (hat ? 'minimax-h3' : settings.model ?? catalog.value.defaultModel))
+  const model = catalog.value?.models.find(value => value.id === (hat ? 'minimax-h3' : settings.model ?? catalog.value?.defaultModel))
   const ready = catalog.status === 'live' && catalog.value?.configured === true && model !== undefined
   const current = useRef({ active, settings, model, ready })
   current.current = { active, settings, model, ready }
@@ -107,23 +107,23 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
         anchor={<ModeChip.Segment kind="param" label={t('composer.settings')} expanded={open === 'parameters'} onClick={() => { setOpen(open === 'parameters' ? null : 'parameters') }}>
           {hat ? t('template.hatShort') : `${ratio ?? '—'} · ${resolution ?? '—'} · ${t('composer.seconds', { n: settings.duration })}`}
         </ModeChip.Segment>}>
-        <section className={css.dock} onKeyDown={event => { if (event.key !== 'Escape') event.stopPropagation() }}>
+        <section className={css.dock} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}>
           <label className={css.field}><span>{t('parameters.workflow')}</span><select value={settings.workflow}
-            onChange={event => { actions.setWorkflow(event.target.value as VideoSettings['workflow']) }}>
+            onChange={(event) => { actions.setWorkflow(event.target.value as VideoSettings['workflow']) }}>
             {VIDEO_TEMPLATE_IDS.map(id => <option value={id} key={id}>{t(id === 'standard' ? 'template.standard' : 'template.hat')}</option>)}
           </select></label>
           {hat ? <p>{t('template.hat.output')}</p> : model !== undefined && <>
-            <label className={css.field}><span>{t('composer.orientation')}</span><select value={ratio} onChange={event => { actions.setAspectRatio(event.target.value as VideoAspectRatio) }}>
+            <label className={css.field}><span>{t('composer.orientation')}</span><select value={ratio} onChange={(event) => { actions.setAspectRatio(event.target.value as VideoAspectRatio) }}>
               {model.aspectRatios.map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            <label className={css.field}><span>{t('composer.resolution')}</span><select value={resolution} onChange={event => { actions.setResolution(event.target.value as VideoResolution) }}>
+            <label className={css.field}><span>{t('composer.resolution')}</span><select value={resolution} onChange={(event) => { actions.setResolution(event.target.value as VideoResolution) }}>
               {model.resolutions.map(value => <option key={value.id} value={value.id}>{value.id}</option>)}
             </select></label>
             <VideoDuration useStore={useStore} actions={actions} t={t} model={model} />
             <details><summary>{t('composer.templates')}</summary><VideoTemplates useStore={useStore} actions={actions} t={t} hasDraft={input.draft.trim() !== ''}
-              setDraft={text => { inputActions.setDraft(text) }} close={() => { setOpen(null) }} /></details>
+              setDraft={(text) => { inputActions.setDraft(text) }} close={() => { setOpen(null) }} /></details>
             <details><summary>{t('parameters.advanced')}</summary>
-              <label className={css.field}><span>{t('parameters.seed')}</span><input value={settings.seed} inputMode="numeric" onChange={event => { actions.setSeed(event.target.value) }} /></label>
+              <label className={css.field}><span>{t('parameters.seed')}</span><input value={settings.seed} inputMode="numeric" onChange={(event) => { actions.setSeed(event.target.value) }} /></label>
               {model.promptSkill && <Checkbox checked={settings.promptSkill} onChange={actions.setPromptSkill} label={t('parameters.optimize')} />}
             </details>
           </>}
@@ -132,7 +132,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
       <Menu open={open === 'references'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
         anchor={<ModeChip.Segment kind="param" label={t('composer.references')} expanded={open === 'references'} icon={<IconPaperclipOutlineRegular size={14} />}
           onClick={() => { setOpen(open === 'references' ? null : 'references') }}>{t('composer.references')}{input.attachmentIds.length > 0 ? ` ${input.attachmentIds.length}` : ''}</ModeChip.Segment>}>
-        {model !== undefined && <div onKeyDown={event => { if (event.key !== 'Escape') event.stopPropagation() }}><VideoDock useStore={useStore} actions={actions} t={t} model={model} attachmentCount={input.attachmentIds.length}
+        {model !== undefined && <div onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}><VideoDock useStore={useStore} actions={actions} t={t} model={model} attachmentCount={input.attachmentIds.length}
           pickAttachments={() => { setOpen(null); pickAttachments(() => { actions.setUseImages(true) }) }} /></div>}
       </Menu>
       <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); setFocus(null) }} />

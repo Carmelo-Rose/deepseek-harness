@@ -53,7 +53,8 @@ function notSubmitted(error: unknown): boolean {
  * @param signal - cancellation shared with the owning generation operation.
  * @returns a temporary result URL for immediate durable download.
  */
-export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, request: VideoRequest, signal: AbortSignal): Promise<string> {
+export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, request: VideoRequest,
+  signal: AbortSignal): Promise<string> {
   const { model, prompt, resolution, duration, seed, promptSkill, images, audios, firstFrame, lastFrame, videos } = request
   const aspectRatio = model === 'minimax-h3'
     ? request.aspectRatio === '9:16' ? 'portrait' : 'landscape'

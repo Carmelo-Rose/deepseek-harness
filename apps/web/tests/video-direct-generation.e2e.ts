@@ -42,7 +42,7 @@ describe('native video generation', () => {
     })
     cleanupActions.push(async () => {
       if (!server.listening) return
-      await new Promise<void>((resolve, reject) => { server.close(error => { if (error) reject(error); else resolve() }) })
+      await new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve() }) })
     })
     await new Promise<void>((resolve, reject) => {
       const listening = () => { server.off('error', failed); resolve() }
@@ -112,7 +112,7 @@ describe('native video generation', () => {
       .split(basename(scaffold.workspaceCwd)).join('{{workspace}}'), webSnapshotMode())
   })
 
-  it.each(['MiniMax H3', 'Wan 3.0'] as const)('submits %s directly and preserves downloadable history after reload', async model => {
+  it.each(['MiniMax H3', 'Wan 3.0'] as const)('submits %s directly and preserves downloadable history after reload', async (model) => {
     await page.getByRole('button', { name: 'Edit again', exact: true }).click()
     await chooseModel(model)
     await page.getByRole('button', { name: 'Video generation settings', exact: true }).click()
