@@ -1575,7 +1575,7 @@ export class ProductPipeline extends Service {
           await this.flushOwnerSession(session, record.id)
           return true
         },
-      })
+      }, this.delivery === 'download')
       if (this.jobsClosing || this.storageContext !== storageCtx) { await jobs.close(); throw new Error('product-pipeline: backend closed during job storage initialization') }
       await jobs.restore()
       return jobs

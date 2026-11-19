@@ -86,6 +86,7 @@ describe('product_set schema', () => {
     expect(schema?.description).toContain('成品目录')
     expect(schema?.description).toContain('reply only with the verbatim path fenced block')
     expect(schema?.description).toContain('no 成品目录 heading, completion sentence, or counts')
+    expect(schema?.description).toContain('sends no completion notice')
     expect(schema?.description).toContain('For partial, failed, or cancelled results, report required failures and warnings before the delivery block')
   })
 })
@@ -117,7 +118,7 @@ describe('product_set execute', () => {
     expect(text).toContain('started background product-set job')
     expect(text).toContain('completion notice')
     expect(text).toContain('job_output once')
-    expect(text).toContain('开始做了，做好告诉你')
+    expect(text).toContain('开始做了，完成后结果卡会显示成品路径')
 
     const settled = await ctx.jobs.wait(JobId(value.jobId), 10_000, owner.id)
     expect(settled.status).toBe('completed')
