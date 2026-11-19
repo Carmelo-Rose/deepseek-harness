@@ -185,9 +185,11 @@ export class ProductJobs implements ExternalJobProvider {
    * @param ctx - effect owner and diagnostic logger.
    * @param domain - exclusively opened authoritative storage.
    * @param executor - vendor execution and owner Session event recording.
+   * @param notifyOnSuccess - whether succeeded settlements enter the completion outbox; path-delivery
+   * deployments deliver success through the Session result card instead.
    */
   constructor(private readonly ctx: Context, readonly domain: Domain<typeof productJobsDomain>,
-    private readonly executor: ProductJobExecutor) {}
+    private readonly executor: ProductJobExecutor, private readonly notifyOnSuccess: boolean) {}
 
   /**
    * Allocate and durably admit a frozen job before returning its public identity.
@@ -384,7 +386,8 @@ export class ProductJobs implements ExternalJobProvider {
   }
   pendingCompletions(owner: SessionId): readonly JobView[] {
     return [...this.domain.table('jobs').entries()].flatMap(([, record]) =>
-      record.owner === owner && !record.noticeAck && !record.removed && terminal(record.status) ? [view(record)] : [])
+      record.owner === owner && !record.noticeAck && !record.removed && terminal(record.status)
+      && (this.notifyOnSuccess || record.settled?.overall !== 'succeeded') ? [view(record)] : [])
   }
   async acknowledgeCompletion(id: JobId, owner: SessionId): Promise<void> {
     this.access(id, owner)

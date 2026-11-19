@@ -1,6 +1,6 @@
 /** Explicit partial results and source-limited manual retries for product image jobs. */
-import { useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useState } from 'react'
+import { Button, ImageLightbox, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ProductPipelineJobSettledEventData } from '@deepseek-ai/dsh-product-pipeline/types'
 import { uiActionTarget, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
@@ -8,8 +8,28 @@ import { productSetUserMessage } from './prompt.ts'
 import type {} from './result-definition.ts'
 import css from './ProductResultCard.module.css'
 
-/** Composer action scoped to the receiving Session; it never submits the request. */
+/** Current published directory and image entries, not a historical image archive. */
+export interface ProductResultPreview {
+  readonly directory: string
+  readonly files: readonly string[]
+}
+
+/** Composer and published-file reads scoped to the receiving result. */
 export interface ProductResultActions {
+  /**
+   * Read the current published directory and image list.
+   * @param relativePath - source-relative product folder.
+   * @param signal - cancelled when the result leaves the page.
+   * @returns current output; rejects when unavailable.
+   */
+  readonly readPreview: (relativePath: string, signal: AbortSignal) => Promise<ProductResultPreview>
+  /**
+   * Resolve a published image to its authenticated HTTP route.
+   * @param relativePath - source-relative product folder.
+   * @param file - published image entry.
+   * @returns document-relative image URL.
+   */
+  readonly previewHref: (relativePath: string, file: string) => string
   /**
    * Insert the retry request into an empty composer without submitting it.
    * @param text - request limited to safe failed main-image sources.
@@ -25,11 +45,34 @@ export interface ProductResultActions {
  * @param props - persistent outcome, translated copy, and a manual draft action.
  * @returns a result card whose retry request includes only safe failed main sources.
  */
-export function ProductResultCard({ node, prefillRetry, recordUiAction = () => undefined, t }:
+export function ProductResultCard({ node, prefillRetry, readPreview, previewHref, recordUiAction = () => undefined, t }:
   Pick<PropsRuntime<'conversation.chat.node', 'product-pipeline-result'>, 'node'>
   & PropsLocale<'productPipeline'> & ProductResultActions) {
   const result: ProductPipelineJobSettledEventData = node.data
   const [feedback, setFeedback] = useState<'filled' | 'occupied' | undefined>()
+  const [preview, setPreview] = useState<ProductResultPreview>()
+  const [unavailable, setUnavailable] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [cursor, setCursor] = useState<number | null>(null)
+  const closePreview = useCallback(() => { setCursor(null) }, [])
+  const hasOutput = result.publishedFiles.length > 0
+  useEffect(() => {
+    const abort = new AbortController()
+    setPreview(undefined)
+    setUnavailable(false)
+    setCursor(null)
+    if (hasOutput) {
+      void readPreview(result.relativePath, abort.signal).then((value) => {
+        if (!abort.signal.aborted) setPreview(value)
+      }, () => {
+        if (!abort.signal.aborted) setUnavailable(true)
+      })
+    }
+    return () => { abort.abort() }
+  }, [hasOutput, result.jobId, result.relativePath, readPreview, attempt])
+  const files = preview?.files.filter(file => result.publishedFiles.includes(file)) ?? []
+  const file = cursor === null ? undefined : files[cursor]
+  const { copied, onCopy } = useClipboardCopy(preview?.directory ?? '')
   const failures = result.main?.failed ?? []
   const retryStems = failures.filter(frame => frame.retryable).map(frame => frame.stem)
   const selected = result.branches.filter(branch => branch.status !== 'not-selected')
@@ -43,34 +86,69 @@ export function ProductResultCard({ node, prefillRetry, recordUiAction = () => u
     ].join('\n'))
     setFeedback(prefillRetry(text))
   }
-  return <section className={css.card} aria-label={t('result.title')} data-product-result={result.jobId}>
-    <div className={css.heading}>
-      <span className={css.title}>{t('result.title')}</span>
-      <span className={css.status} data-outcome={result.overall}>{t(`result.${result.overall}`)}</span>
+  return <section className={css.card} aria-label={t('result.title')} data-product-result={result.jobId}
+    onErrorCapture={() => { closePreview(); setUnavailable(true) }}>
+    <div className={css.location}>
+      <code className={css.path}>{preview?.directory ?? result.relativePath}</code>
+      {hasOutput && <div className={css.controls}>
+        <Button variant="ghost" size="sm" disabled={preview === undefined} onClick={onCopy}>
+          {copied ? t('result.copied') : t('result.copy')}
+        </Button>
+        <Button variant="outline" size="sm" disabled={unavailable || files.length === 0} onClick={() => {
+          recordUiAction('product-pipeline', 'preview', uiActionTarget(result.jobId))
+          setCursor(0)
+        }}>{preview === undefined && !unavailable ? t('result.preview.loading') : t('result.preview')}</Button>
+      </div>}
     </div>
-    <p className={css.path}>{result.relativePath}</p>
-    {result.main !== undefined && <p className={css.summary}>
-      {t('result.main.count', { completed: result.main.completed, total: result.main.planned })}
-    </p>}
-    <ul className={css.branches}>{selected.map(branch => <li key={branch.branch}>
-      {t(`result.branch.${branch.branch}`)}{t('result.separator')}{t(branch.status === 'succeeded'
-        ? 'result.branch.succeeded' : 'result.branch.failed')}
-    </li>)}</ul>
-    {failures.length > 0 && <ul className={css.failures} aria-label={t('result.failures')}>
-      {failures.map(frame => <li key={frame.stem} className={css.failure}>
-        <span className={css.file}>{frame.name}</span>
-        <span>{frame.attempts === null ? t('result.attempts.unknown') : t('result.attempts', { count: frame.attempts })}</span>
-        <span className={css.reason}>{t(`result.reason.${frame.reasonCode}`)}</span>
-      </li>)}
-    </ul>}
-    {legacyFailures.length > 0 && <ul className={css.failures} aria-label={t('result.failures')}>
-      {legacyFailures.map(name => <li key={name} className={css.failure}><span className={css.file}>{name}</span></li>)}
-    </ul>}
-    {failures.some(frame => !frame.retryable) && <p className={css.hint}>{t('result.verify')}</p>}
-    {retryStems.length > 0 && <div className={css.actions}>
-      <Button variant="outline" size="sm" onClick={retry}>{t('result.retry')}</Button>
-      <span className={css.hint}>{t('result.retry.hint')}</span>
+    {hasOutput && unavailable && <div className={css.notice} role="status">
+      <span>{t('result.preview.failed')}</span>
+      <Button variant="ghost" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('picker.retry')}</Button>
     </div>}
-    {feedback !== undefined && <p className={css.hint} role="status">{t(`result.prefill.${feedback}`)}</p>}
+    {preview !== undefined && files.length === 0 && <p className={css.hint} role="status">{t('result.preview.empty')}</p>}
+    {result.overall !== 'succeeded' && <details className={css.details}>
+      <summary className={css.status} data-outcome={result.overall}>{t(`result.${result.overall}`)}</summary>
+      {result.main !== undefined && <p className={css.summary}>
+        {t('result.main.count', { completed: result.main.completed, total: result.main.planned })}
+      </p>}
+      <ul className={css.branches}>{selected.map(branch => <li key={branch.branch}>
+        {t(`result.branch.${branch.branch}`)}{t('result.separator')}{t(branch.status === 'succeeded'
+          ? 'result.branch.succeeded' : 'result.branch.failed')}
+      </li>)}</ul>
+      {failures.length > 0 && <ul className={css.failures} aria-label={t('result.failures')}>
+        {failures.map(frame => <li key={frame.stem} className={css.failure}>
+          <span className={css.file}>{frame.name}</span>
+          <span>{frame.attempts === null ? t('result.attempts.unknown') : t('result.attempts', { count: frame.attempts })}</span>
+          <span className={css.reason}>{t(`result.reason.${frame.reasonCode}`)}</span>
+        </li>)}
+      </ul>}
+      {legacyFailures.length > 0 && <ul className={css.failures} aria-label={t('result.failures')}>
+        {legacyFailures.map(name => <li key={name} className={css.failure}><span className={css.file}>{name}</span></li>)}
+      </ul>}
+      {failures.some(frame => !frame.retryable) && <p className={css.hint}>{t('result.verify')}</p>}
+      {retryStems.length > 0 && <div className={css.actions}>
+        <Button variant="outline" size="sm" onClick={retry}>{t('result.retry')}</Button>
+        <span className={css.hint}>{t('result.retry.hint')}</span>
+      </div>}
+      {feedback !== undefined && <p className={css.hint} role="status">{t(`result.prefill.${feedback}`)}</p>}
+    </details>}
+    {file !== undefined && cursor !== null && <ImageLightbox
+      src={previewHref(result.relativePath, file)} alt={file}
+      labels={{
+        dialog: t('result.preview'), close: t('template.preview.close'),
+        ...(files.length > 1 ? {
+          prev: t('template.preview.prev'), next: t('template.preview.next'),
+          position: t('template.preview.position', { n: cursor + 1, total: files.length }),
+        } : {}),
+      }}
+      onClose={closePreview}
+      {...(files.length > 1 ? {
+        onPrev: () => { setCursor((cursor - 1 + files.length) % files.length) },
+        onNext: () => { setCursor((cursor + 1) % files.length) },
+        thumbnails: files.map((entry, index) => ({
+          src: previewHref(result.relativePath, entry), label: t('template.preview.thumb', { n: index + 1 }),
+        })),
+        thumbnailIndex: cursor, onSelectThumbnail: setCursor,
+      } : {})}
+    />}
   </section>
 }

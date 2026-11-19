@@ -15,6 +15,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideo from '../src/index.ts'
 import type { DirectVideoRequest, OpenVideoJobs, VideoJobId } from '../src/direct-types.ts'
+import { videoModel } from '../src/models.ts'
 import { openVideoJobsProjection } from '../src/direct.ts'
 import { TestAttachments } from './attachments.ts'
 
@@ -69,8 +70,8 @@ describe('direct video jobs', () => {
   })
 
   const request = (over: Partial<DirectVideoRequest> = {}): DirectVideoRequest => ({
-    sessionId: sid, prompt: '纸飞机掠过云层', aspectRatio: 'portrait', resolution: '768p', duration: 5,
-    images: [], referenceAudioUrls: [], ...over,
+    sessionId: sid, model: videoModel('minimax-h3').id, prompt: '纸飞机掠过云层', aspectRatio: '9:16', resolution: '768p', duration: 5,
+    input: { kind: 'references', images: [], audioUrls: [] }, ...over,
   })
 
   async function receivingAgent(id: string): Promise<{ agent: Agent; dispose: () => Promise<void> }> {
@@ -125,7 +126,7 @@ describe('direct video jobs', () => {
     vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate' ? JSON_RESPONSE() : new Response(VIDEO)))
     const result = await ctx.get('videoGeneration')!.generate(request())
     expect(result).toMatchObject({ ok: true, value: { status: 'succeeded', content: [{ type: 'file', attachment: { name: 'minimax-h3.mp4' } }] } })
-    expect(session.snapshotEvents().map(event => event.type)).toEqual(['video/generation', 'video/generation'])
+    expect(session.snapshotEvents().map(event => event.type)).toEqual(['video/generation-v2', 'video/generation-v2'])
     expect(await openJobsOf(session)).toEqual({ jobs: [] })
     expect(ctx.get('llm')).toBeUndefined()
     await fiber.dispose()
@@ -165,7 +166,7 @@ describe('direct video jobs', () => {
     expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({
       ok: true, value: { status: 'failed', error: 'generate_video: vendor failed: generation rejected' },
     })
-    expect(session.snapshotEvents().map(event => event.type === 'video/generation' ? event.data.status : event.type))
+    expect(session.snapshotEvents().map(event => event.type === 'video/generation-v2' ? event.data.status : event.type))
       .toEqual(['running', 'failed'])
     expect(await openJobsOf(session)).toEqual({ jobs: [] })
   })
@@ -215,6 +216,51 @@ describe('direct video jobs', () => {
     await vi.waitFor(() => {
       const closing = restored.snapshotEvents().filter(event => event.type === 'video/generation').at(-1)
       expect(closing).toMatchObject({ type: 'video/generation', data: { jobId: 'abandoned-video', status: 'stopped', reason: 'restart' } })
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('publishes enabled model capabilities without credentials', () => {
+    const catalog = ctx.get('videoGeneration')!.models()
+    expect(catalog.models.map(model => model.id)).toEqual(['minimax-h3', 'wan-3.0'])
+    expect(catalog.configured).toBe(true)
+    expect(JSON.stringify(catalog)).not.toContain('test-key')
+  })
+
+  it('admits a Wan reference receipt only for its owning Session and records a separate output', async () => {
+    const owner = await receivingAgent('wan-upload-owner')
+    const other = await receivingAgent('wan-upload-other')
+    try {
+      const uploaded = await ctx.get('fileUploads')!.upload(owner.agent, {
+        data: Buffer.from(VIDEO).toString('base64'), name: 'reference.mp4',
+      }, new AbortController().signal)
+      const fetch = vi.fn(async input => String(input) === 'https://video.example/generate' ? JSON_RESPONSE() : new Response(VIDEO))
+      vi.stubGlobal('fetch', fetch)
+      const input = { kind: 'video-reference' as const, images: [], videoReceiptId: uploaded.receiptId, startSeconds: 0, requireAudio: false }
+      await expect(ctx.get('videoGeneration')!.generate(request({ sessionId: other.agent.session.id,
+        model: videoModel('wan-3.0').id, resolution: '720p', input }))).rejects.toThrow('not uploaded for this Session')
+      expect(fetch).not.toHaveBeenCalled()
+      vi.spyOn(ctx.attachments, 'readFileStream').mockImplementation(async function* () { yield VIDEO })
+      const result = await ctx.get('videoGeneration')!.generate(request({ sessionId: owner.agent.session.id,
+        model: videoModel('wan-3.0').id, resolution: '720p', duration: 15, input }))
+      expect(result).toMatchObject({ ok: true, value: { model: 'wan-3.0', status: 'succeeded',
+        input: { kind: 'video-reference', video: { name: 'reference.mp4' } }, output: { name: 'wan-3.0.mp4' } } })
+    } finally { await other.dispose(); await owner.dispose() }
+  })
+
+  it('closes abandoned multi-model jobs without resubmission', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const original = ctx.sessions.create(SessionId('original-wan-session'))
+    original.append('video/generation-v2', {
+      model: videoModel('wan-3.0').id, jobId: 'abandoned-wan' as VideoJobId,
+      prompt: '商品', aspectRatio: '1:1', resolution: '1080p', duration: 15,
+      inputMode: 'references', input: { kind: 'references', images: [] }, status: 'running', content: [],
+    })
+    const restored = ctx.sessions.create(sid, { seed: original.snapshotEvents() })
+    await vi.waitFor(() => {
+      expect(restored.snapshotEvents().filter(event => event.type === 'video/generation-v2').at(-1)?.data)
+        .toMatchObject({ model: 'wan-3.0', status: 'stopped', reason: 'restart', duration: 15 })
     })
     expect(fetch).not.toHaveBeenCalled()
   })

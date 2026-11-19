@@ -5189,7 +5189,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Shared direct-video service; jobs remain alive when the browser changes chats.',
     methods: [
       {
-        signature: '@Remote(\'generate\') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>',
+        signature: '@Remote(\'models\') models(): VideoModelCatalog',
+        description: 'Read enabled model capabilities without exposing credentials.',
+        parameters: [],
+        returns: 'the configured catalog and credential availability.',
+      },
+      {
+        signature: '@Remote({ resources: { session: request => request.sessionId } }) async generate(request: DirectVideoRequest): Promise<DirectVideoResult>',
         description: 'Generate directly without an LLM turn, logging status and the durable output.',
         parameters: [{ name: 'request', description: 'selected settings, reference uploads, and destination Session.' }],
         returns: 'terminal job data, or a missing-Session refusal.',
@@ -5201,7 +5207,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the terminal durable preview checkpoint; failures never resubmit automatically.',
       },
       {
-        signature: '@Remote(\'cancel\') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>',
+        signature: '@Remote({ resources: { session: request => request.sessionId } }) cancel(request: CancelVideoRequest): Promise<CancelVideoResult>',
         description: 'Stop local waiting and download without cancelling the provider\'s task.',
         parameters: [{ name: 'request', description: 'job and owning Session identities.' }],
         returns: 'whether the live run accepted the stop, or an ownership refusal.',
@@ -7607,12 +7613,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DirectVideoFailure = {\n    readonly code: \'session-not-found\' | \'job-not-found\';\n};',
   },
   {
+    name: 'DirectVideoInput',
+    declaration: 'export type DirectVideoInput = {\n    readonly kind: \'references\';\n    readonly images: readonly EncodedImageAttachment[];\n    readonly audioUrls: readonly string[];\n} | {\n    readonly kind: \'frames\';\n    readonly firstFrame: EncodedImageAttachment;\n    readonly lastFrame: EncodedImageAttachment;\n} | {\n    readonly kind: \'video-reference\';\n    readonly images: readonly EncodedImageAttachment[];\n    readonly videoReceiptId: FileUploadReceiptId;\n    readonly startSeconds: number;\n    readonly requireAudio: boolean;\n};',
+  },
+  {
     name: 'DirectVideoRequest',
-    declaration: 'export interface DirectVideoRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n    readonly images: readonly EncodedImageAttachment[];\n    readonly referenceAudioUrls: readonly string[];\n}',
+    declaration: 'export interface DirectVideoRequest {\n    readonly sessionId: SessionId;\n    readonly model: VideoModelId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n    readonly input: DirectVideoInput;\n    readonly seed?: number;\n    readonly promptSkill?: boolean;\n}',
   },
   {
     name: 'DirectVideoResult',
-    declaration: 'export type DirectVideoResult = {\n    readonly ok: true;\n    readonly value: VideoJobData;\n} | {\n    readonly ok: false;\n    readonly error: DirectVideoFailure;\n};',
+    declaration: 'export type DirectVideoResult = {\n    readonly ok: true;\n    readonly value: VideoJobData | VideoJobDataV2;\n} | {\n    readonly ok: false;\n    readonly error: DirectVideoFailure;\n};',
   },
   {
     name: 'Domain',
@@ -10203,6 +10213,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SandboxPolicyRequest {\n    session?: Session;\n    mode?: SandboxMode;\n}',
   },
   {
+    name: 'SavedVideoInput',
+    declaration: 'export type SavedVideoInput = {\n    readonly kind: \'references\';\n    readonly images: readonly ImageAttachmentRef[];\n} | {\n    readonly kind: \'frames\';\n    readonly firstFrame: ImageAttachmentRef;\n    readonly lastFrame: ImageAttachmentRef;\n} | {\n    readonly kind: \'video-reference\';\n    readonly images: readonly ImageAttachmentRef[];\n    readonly video: FileAttachmentRef;\n    readonly startSeconds: number;\n    readonly requireAudio: boolean;\n};',
+  },
+  {
     name: 'SaveFileAttachment',
     declaration: 'export interface SaveFileAttachment {\n    data: Uint8Array;\n    name?: string;\n}',
   },
@@ -12176,11 +12190,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VideoAspectRatio',
-    declaration: 'export type VideoAspectRatio = typeof VIDEO_ASPECT_RATIOS[number];',
+    declaration: 'export type VideoAspectRatio = \'16:9\' | \'9:16\' | \'21:9\' | \'4:3\' | \'1:1\' | \'3:4\';',
+  },
+  {
+    name: 'VideoInputMode',
+    declaration: 'export type VideoInputMode = \'references\' | \'frames\' | \'video-reference\';',
   },
   {
     name: 'VideoJobData',
     declaration: 'export type VideoJobData = VideoJobSettings & {\n    readonly content: readonly (FileBlock | ImageBlock)[];\n} & ({\n    readonly status: \'running\';\n} | {\n    readonly status: \'succeeded\';\n} | {\n    readonly status: \'failed\';\n    readonly error: string;\n} | {\n    readonly status: \'stopped\';\n    readonly reason: \'user\' | \'restart\' | \'timeout\' | \'dispose\';\n});',
+  },
+  {
+    name: 'VideoJobDataV2',
+    declaration: 'export type VideoJobDataV2 = VideoJobSettingsV2 & {\n    readonly content: readonly (FileBlock | ImageBlock)[];\n} & ({\n    readonly status: \'running\';\n} | {\n    readonly status: \'succeeded\';\n    readonly output: FileAttachmentRef;\n} | {\n    readonly status: \'failed\';\n    readonly error: string;\n} | {\n    readonly status: \'stopped\';\n    readonly reason: \'user\' | \'restart\' | \'timeout\' | \'dispose\';\n});',
   },
   {
     name: 'VideoJobId',
@@ -12188,11 +12210,31 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'VideoJobSettings',
-    declaration: 'export interface VideoJobSettings {\n    readonly jobId: VideoJobId;\n    readonly prompt: string;\n    readonly aspectRatio: VideoAspectRatio;\n    readonly resolution: VideoResolution;\n    readonly duration: number;\n    readonly remake?: HatRemakeCheckpoint | undefined;\n}',
+    declaration: 'export interface VideoJobSettings {\n    readonly jobId: VideoJobId;\n    readonly prompt: string;\n    readonly aspectRatio: \'landscape\' | \'portrait\';\n    readonly resolution: \'480p\' | \'768p\' | \'1080p\';\n    readonly duration: number;\n    readonly remake?: HatRemakeCheckpoint | undefined;\n}',
+  },
+  {
+    name: 'VideoJobSettingsV2',
+    declaration: 'export interface VideoJobSettingsV2 extends VideoOutputSettings {\n    readonly jobId: VideoJobId;\n    readonly input: SavedVideoInput;\n}',
+  },
+  {
+    name: 'VideoModelCatalog',
+    declaration: 'export interface VideoModelCatalog {\n    readonly models: readonly VideoModelDescriptor[];\n    readonly defaultModel: VideoModelId;\n    readonly configured: boolean;\n}',
+  },
+  {
+    name: 'VideoModelDescriptor',
+    declaration: 'export interface VideoModelDescriptor {\n    readonly id: VideoModelId;\n    readonly displayName: string;\n    readonly aspectRatios: readonly VideoAspectRatio[];\n    readonly resolutions: readonly {\n        readonly id: VideoResolution;\n        readonly minSeconds: number;\n        readonly maxSeconds: number;\n    }[];\n    readonly maxImages: number;\n    readonly maxAudios: number;\n    readonly maxAudioSeconds?: number;\n    readonly inputModes: readonly VideoInputMode[];\n    readonly promptSkill: boolean;\n    readonly defaults: {\n        readonly aspectRatio: VideoAspectRatio;\n        readonly resolution: VideoResolution;\n        readonly duration: number;\n    };\n}',
+  },
+  {
+    name: 'VideoModelId',
+    declaration: 'export type VideoModelId = Branded<\'VideoModelId\'>;',
+  },
+  {
+    name: 'VideoOutputSettings',
+    declaration: 'export interface VideoOutputSettings {\n    model: VideoModelId;\n    prompt: string;\n    aspectRatio: VideoAspectRatio;\n    resolution: VideoResolution;\n    duration: number;\n    inputMode: VideoInputMode;\n    seed?: number;\n    promptSkill?: boolean;\n}',
   },
   {
     name: 'VideoResolution',
-    declaration: 'export type VideoResolution = typeof VIDEO_RESOLUTIONS[number];',
+    declaration: 'export type VideoResolution = \'480p\' | \'720p\' | \'768p\' | \'1080p\';',
   },
   {
     name: 'VideoResolveProvider',

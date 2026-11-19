@@ -11,7 +11,7 @@ kind: "package-reference"
 
 网关模型策略可独立指定角度识别模型；云主图整品识别和详情分类继续使用既有分类器配置。
 
-云端 Image2 从完整商品原图生成主图，SKU 在本地抠图与 WhiteField 出图前区分款式。主图、SKU 和详情成品独立交付到 `detailRoot`，右下角带「AI 生成」水印，`原图/` 保持无水印。水印在发布时只加一层；加不上水印的成品不会发布。云端主图要求商品根目录、附件存储、视觉分类器和生图厂商；本地分支还要求 ComfyUI 与 Toolbox 网关。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 挂载商品工具和选择面板。
+云端 Image2 从完整商品原图生成主图，SKU 在本地抠图与 WhiteField 出图前区分款式。主图、SKU 和详情成品独立交付到 `detailRoot`，右下角带淡色「AI 生成」水印，`原图/` 保持无水印。云端主图要求商品根目录、附件存储、视觉分类器和生图厂商；本地分支还要求 ComfyUI 与 Toolbox 网关。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 挂载商品工具和选择面板。
 
 ## 目录
 
@@ -52,13 +52,15 @@ kind: "package-reference"
 
 输入框入口把文件夹发送到按日期命名的独立会话，不触发模型回合。Host 接受前显示上传进度，接受后显示处理进度。`logoRemovalConcurrency` 限制单个 Host 内所有批次的并发处理数，Web overlay 使用四路并发。配置 `logoOutputDir` 后，成品直接保存到 `<logoOutputDir>/<上传相对路径>`，不同上传文件夹中的同名文件互不覆盖；后一批次会覆盖前一批次的同名相对路径。导出失败会将该图片标为失败，同时保留本地成品；重试已有成品只重试导出。overlay 默认使用 `P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo`，不再随 `detailRoot` 变化，可用 `PRODUCT_LOGO_OUTPUT_DIR` 覆盖。`GET /api/product-pipeline/logo-removal?batch=` 仅查看已有批次进度；会话结果卡片提供 `GET ?op=zip&batch=&ids=` 下载已完成图片的 ZIP。该页面不提供手工框选。
 
-Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路由。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
+Host 带 Connection 时，内核挂载需鉴权的下载、图片预览路由及可选上传路由。`GET|HEAD /api/product-pipeline/preview?relativePath=` 返回当前成品目录和位图条目；添加 `&file=` 可读取列表中的一张 JPG/JPEG/PNG/WebP 图片。预览排除私有文件和越界链接，禁用缓存与内容嗅探，不启动生成。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
+
+主图、SKU 与详情成品右下角带低对比度、柔化边缘的「AI 生成」水印（12% 白色填充，搭配低透明度描边和阴影），`原图/` 保持无水印。水印在发布时只加一层；加不上水印的成品不会发布。
 
 云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2-vip`，`cloudMainImageSize` 2K 档）请求一张 1:1 图，保存为 `cloudMainOutputSize`（默认 1440×1440）PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
 
 商品套图不受账号模型白名单和每日图片额度限制：Host 不查询 `entitlementPolicy`，云端生成器接受的任何型号都可以配置。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。厂商自己把已接单任务报告为失败时，该原图在 `cloudMainFailedTaskRetryDelayMs` 之后最多获得 `cloudMainFailedTaskRetries` 个替换任务；每个替换任务都重复新提交的所有者检查、模型输入日志和检查点，等待会超过作业时限时不再启动替换任务。每个失败任务连同厂商消息和原始 JSON 失败体保存在检查点的 `failureLog`，最终失败会报告已重试次数。这些字段出现之前冻结的作业从不重试。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。时限不会重置；失败或取消后仍保留已交付文件的哈希记录。
 
-原所属会话可在重启后通过 `job_output` 再次读取终态商品结果。持久读取标记不会移除结果；完成通知在交付到 Session 后另行确认。
+原所属会话可在重启后通过 `job_output` 再次读取终态商品结果。持久读取标记不会移除结果；完成通知在交付到 Session 后另行确认。路径交付下，成功结算不进入完成通知队列：Session 结算事件及其结果卡即交付，不产生通知或汇报轮。下载交付与非成功结果保留通知流程。
 
 模板使用数据保存在 `product_template_usage` domain，按 `gatewayWorkspaceId` 和 `workflowId` 区分；各租户须配置不同的 workspace id。包含详情页的生产任务通过校验并取得文件夹执行名额后，在生成前记录一次启动，后续失败或取消仍保留。手动重试详情页计为新的一次启动，页内自动重试不重复计数。预览、仅主图／SKU、进入执行前拒绝或取消的请求及 `testMode` 均不计数。新模板进入目录后无需额外统计配置。次数从启用此功能开始累积，不推算过去的使用量。记录和查询要求挂载 `storage-domain` 及其存储提供者；存储不可用时在生成前拒绝操作。次数沿用配置存储实例的范围，不汇总不同部署。
 
@@ -66,11 +68,13 @@ Host 带 Connection 时，内核挂载需鉴权的下载路由及可选上传路
 
 SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 `fonts/` 的思源黑体 CN（Source Han Sans CN）绘制：Light 300、Regular 400、Medium 500、Bold 700。每个进程把只包含该目录的 fontconfig 文件写进私有临时目录，再在子进程初始化 fontconfig 之前用这份文件启动子进程；子进程不加载宿主机字体文件，父进程环境保持不变，空闲子进程不会拖住本进程，停止信号会删掉该目录。西文使用同一套字形。粗体用 Bold，正文用 Regular，细字用 Light，字重 500 用 Medium。缺少字体文件或临时目录不可写时，在第一次付费生图请求之前失败，并且不会重试；构图过程中的字体失败会停掉这次运行的其余页面，不再发起下一次付费请求。
 
-没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v2/`、`hat-closeup-ulzzang-v2/`、`hat-it-street-style-v1/`、`hat-heart-u-v2/`、`hat-rainbow-v2/`、`hat-s-mark-v2/`、`hat-k-street-v2/`）；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
+没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v2/`、`hat-closeup-ulzzang-v2/`、`hat-it-street-style-v1/`、`hat-heart-u-v2/`、`hat-rainbow-v2/`、`hat-s-mark-v2/`、`hat-k-street-v2/`），名创纯提示词模板包（`miniso-winter-hat-v1/`、`miniso-three-piece-set-v1/`、`miniso-touchscreen-gloves-v1/`、`miniso-antler-gloves-v1/`、`miniso-rabbit-gloves-v1/`）也在同一目录；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
 
 选择器在「型麦-IT棒球帽」货架直接展示正式模板 `hat-closeup-ulzzang-v2`（「年轻人群25-40」）和 `hat-it-street-style-v1`（「男女街头穿搭」）。其中原有 `hat-closeup-ulzzang-v2` 支持详情图和整套；整套使用所选主图来源与本地 SKU，详情图使用此模板。它的四张付费人像页逐字使用提供的四段提示词作为各页取景描述；生图请求另加商品参考图保真约束与输出尺寸。其余实验性帽子和围巾模板收在折叠的 Beta 实验区。已移除的商品近景和极简品牌画册模板既不展示也不能调用。详情模板保留各自的页序和固定信息页；旧模板 `hat-62604171-v2` 仍可调用，保持十一页。
 
 `hat-it-street-style-v1` 支持详情图和整套，依工作簿详情顺序生成三张女性、三张男性独立人像。第 01–03、06 页为 1086×1448，第 04–05 页为 1254×1254。第 09 页以既有 790×688 洗护素材加当前商品配色平铺 610 像素组成；第 10 页用当前商品细节实拍或现有回退素材拼成 790×1026。六页取景正文与工作簿及 `source-map.json` 逐字一致，包含占位符；提示词组装器在正文之外添加商品参考图约束。六张未改动的源图仅作风格记录，不作为生图参考。帽子颜色、文字、刺绣、版型和材质只由当前商品实拍决定；商品本体的 logo 与织唛不是页面文字或水印，须保留。实际生成保真度仍需视觉验收。
+
+名创货架（`miniso`，order 3）列出五套纯提示词 beta 模板，仅支持 `images`：`miniso-winter-hat-v1`（冬帽）、`miniso-three-piece-set-v1`（三合一），以及共享手套品类的 `miniso-touchscreen-gloves-v1`、`miniso-antler-gloves-v1`（九页）和 `miniso-rabbit-gloves-v1`。每页都是 `model` 槽，没有母版、overlay、固定信息页或参数卡。`source-map.json` 保留工作簿提示词原文（sheet `周强`，第 2–6 行）、图片锚点、提示词单元格、JPEG 与尺寸。运行时取景保留场景、动作、构图和光线，但移除示例商品的配色、材质、装饰与结构描述。当前商品实拍是唯一外观参考；动作不得导致新增缺失部件或改变商品结构。保留源图仅作风格记录，不作为生图参考。预留排版区与注明后期处理的文字保持留白；只渲染页面明确印出的引号内文案。禁止擅加角落商品缩略图；冬帽海报保留底部横排小图，采用与中央商品相同的参考色位。人像页添加皮肤质感指令；静物与面料微距页用 `color: hero`。提示词约束不保证商品保真，每张生成图须与上传原图逐页对照后才能验收。[冬帽评审 overlay](../../../examples/web-cordis/product-pipeline-miniso-winter-hat.cordis.yml) 与[评审记录](../../../examples/product-template-review/miniso-winter-hat-review.json) 记录实际采样证据和未解决的偏差。
 
 `scarf-universal-v1`（围巾·通用）在通用／围巾货架作为正式模板展示，仅支持 `images`。十页依次包含四张冬日木屋／雪景人像、一张静物、四张面料／流苏细节，以及本地绘制的 790×730 参数卡。`source-map.json` 固定工作表单元格、页号与 JPEG 后缀的映射；第 10 页来自 `_08` 后缀，不按文件排序。裁切的造型参考只提供人物、构图、场景与光线；颜色、织纹、流苏与织唛仅以当前商品实拍为准。固定叠图提供标题、边框和第 09 页白色分隔带。生成照片保留当前商品实拍中可见的 logo、品牌文字和织唛；禁止添加页面文字和水印的要求不适用于这些商品本体细节。输出文案不包含样例品牌、货号、材质与性能声称。`detail.parameterPage.alwaysPresent` 保留第 10 页和五个字段标签，缺失值留空；选择器不提供关闭选项。参数底图保留原始背景、标题、标签和备注，仅填充五项参数值区域。每项参数须容纳于固定行，多行或过长文本在生成前拒绝。参数在本地绘制，不发送给生图模型。正式使用前须经授权完成视觉验收，核对参考风格与实际商品细节。
 
