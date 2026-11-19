@@ -28,7 +28,6 @@
     "native/**", // The imported landlock-run subtree has its own gates; see native/README.md.
     ".agents/templates/**", // Copy-source scaffold — not a workspace package; its tsconfig resolves only after copy to packages/*/*.
     "**/*.js",
-    "**/*.mjs",
     "**/*.config.ts", // Tool and app configs are outside the repository TypeScript programs.
     "packages/client/tsdown.client.ts" // Shared client build preset, also outside a TypeScript program.
   ],
@@ -355,6 +354,40 @@
       "plugins": [
         "typescript"
       ]
+    },
+    {
+      // Maintained `.mjs` scripts: the syntax-only rules that find defects. Oxlint resolves no TypeScript
+      // program for them, so the type-aware and stylistic overrides above cannot apply, and their globs
+      // list `{ts,tsx}`; without this block a `.mjs` script matches no rule at all.
+      // `ignoreReadBeforeAssign`: scripts hand a forward-declared binding to a callback created before the
+      // assignment, which `const` cannot express. `ignoreRestSiblings`: omit-by-rest projection is the
+      // standard plain-JS field filter. Both stay strict in the TypeScript overrides, where neither idiom occurs.
+      "files": [
+        "**/*.mjs"
+      ],
+      "rules": {
+        "no-var": "error",
+        "prefer-const": [
+          "error",
+          {
+            "ignoreReadBeforeAssign": true
+          }
+        ],
+        "prefer-rest-params": "error",
+        "prefer-spread": "error",
+        "no-array-constructor": "error",
+        "no-unused-expressions": "error",
+        "no-unused-vars": [
+          "error",
+          {
+            "argsIgnorePattern": "^_",
+            "varsIgnorePattern": "^_",
+            "caughtErrorsIgnorePattern": "^_",
+            "ignoreRestSiblings": true
+          }
+        ],
+        "no-useless-constructor": "error"
+      }
     }
   ]
 }

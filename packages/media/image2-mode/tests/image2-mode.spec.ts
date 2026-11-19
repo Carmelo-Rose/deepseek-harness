@@ -1,10 +1,11 @@
 import { Buffer } from 'node:buffer'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import { Context, Service } from '@deepseek-ai/cordis'
+import type { Fiber } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
@@ -19,16 +20,22 @@ import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
-import { image2JobEventValueOf, image2ReferenceChoices } from '../src/types.ts'
+import {
+  IMAGE2_EFFORT_MODELS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_EFFORT_TIERS,
+  image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices,
+} from '../src/types.ts'
 import Image2ModeService, {
   image2OpenJobsProjection, image2SlotReferences, isImage2ModelSelection, resolveImage2Model,
 } from '../src/index.ts'
+import { IMAGE2_BUILTIN_INSPIRATION } from '../src/inspiration-builtins.ts'
+import { IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE, IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE } from '../src/inspiration-usage.ts'
 import { image2HistoryItemSchema, image2SavedTemplateSchema } from '../src/spec.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'
 
 let ctx: Context
+let image2Fiber: Fiber
 let root: string | undefined
 const contexts: Context[] = []
 
@@ -73,6 +80,13 @@ const jsonResponse = (value: unknown): Response =>
 const pngResponse = (): Response =>
   new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/png' } })
 
+const stubOkVendor = (): void => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+    String(input).endsWith('/generate')
+      ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+      : pngResponse()))
+}
+
 async function mount(): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-image2-mode-'))
   const next = new Context()
@@ -87,7 +101,7 @@ async function mount(): Promise<Context> {
     apiKeyEnv: API_KEY_ENV,
     pollIntervalMs: 1,
   })
-  await next.plugin(Image2ModeService)
+  image2Fiber = await next.plugin(Image2ModeService)
   process.env[API_KEY_ENV] = 'sk-test'
   return next
 }
@@ -110,14 +124,71 @@ afterEach(async () => {
 describe('Image2ModeService', () => {
   it('keeps Nano Banana 2.1 in active references and excludes retired Nano Banana 2', () => {
     expect(image2ReferenceChoices('gpt-image-2')).toEqual([
-      'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+      'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('gpt-image-2.5')).toEqual([
-      'gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+      'gpt-image-2', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+    ])
+    expect(image2ReferenceChoices('gpt-image-2.6')).toEqual([
+      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(image2ReferenceChoices('nano-banana-2.1')).toEqual([
-      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite',
+      'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite',
     ])
+  })
+
+  it('writes GPT Image 2.6 reference results on referenceModelsV4 and keeps older lists on their fields', () => {
+    const snapshot = {
+      slots: [],
+      succeeded: 0,
+      failed: 0,
+      stopped: false,
+      model: 'gpt-image-2.5',
+    }
+    const event = {
+      jobId: '00000000-0000-4000-8000-000000000026' as Image2JobId,
+      prompt: '参考字段',
+      aspectRatio: '1:1' as const,
+      variants: 1 as const,
+    }
+    const withBanana = image2JobEventDataOf({
+      ...event,
+      snapshot: { ...snapshot, referenceModels: [{ model: 'nano-banana-2.1', status: 'generating' }] },
+    })
+    expect(withBanana.snapshot.referenceModelsV3?.map(item => item.model)).toEqual(['nano-banana-2.1'])
+    expect(withBanana.snapshot.referenceModelsV4).toBeUndefined()
+    const with26 = image2JobEventDataOf({
+      ...event,
+      snapshot: {
+        ...snapshot,
+        referenceModels: [
+          { model: 'gpt-image-2', status: 'generating' },
+          { model: 'gpt-image-2.6', status: 'generating' },
+        ],
+      },
+    })
+    expect(with26.snapshot.referenceModelsV4?.map(item => item.model)).toEqual(['gpt-image-2', 'gpt-image-2.6'])
+    expect(with26.snapshot.referenceModelsV3).toBeUndefined()
+    expect(image2JobEventValueOf(with26).snapshot.referenceModels?.map(item => item.model))
+      .toEqual(['gpt-image-2', 'gpt-image-2.6'])
+    expect(image2JobEventValueOf(withBanana).snapshot.referenceModels?.map(item => item.model))
+      .toEqual(['nano-banana-2.1'])
+  })
+
+  it('offers GPT Image 2.6 as a reference for other model families and omits it for the GPT Image 2.6 family', () => {
+    expect(image2ReferenceChoices('gpt-image-2')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.5')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.5-sunburst')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('nano-banana-2.1')).toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.6')).not.toContain('gpt-image-2.6')
+    expect(image2ReferenceChoices('gpt-image-2.6')).not.toContain('gpt-image-2.5-sunburst')
+  })
+
+  it('keeps GPT Image 2.5 as a reference for the GPT Image 2.6 family and omits GPT Image 2.6', () => {
+    expect(image2ReferenceChoices('gpt-image-2.6')).toContain('gpt-image-2.5')
+    for (const primary of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const) {
+      expect(image2ReferenceChoices(primary)).toEqual(image2ReferenceChoices('gpt-image-2.6'))
+    }
   })
 
   it('publishes the Gateway namespace and Remote method names', () => {
@@ -178,6 +249,230 @@ describe('Image2ModeService', () => {
       .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId } })
   })
 
+  it.each([false, true])('acknowledges a created job while its images are still generating (references: %s)', async (includeReferenceModels) => {
+    const vendor = Promise.withResolvers<undefined>()
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      await vendor.promise
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId(`image2-start-${String(includeReferenceModels)}`))
+    const accepted = vi.fn()
+    const pending = ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '3:4',
+      variants: 4,
+      includeReferenceModels,
+      returnOnStart: true,
+    }).then((result) => { accepted(result); return result })
+    try {
+      await vi.waitFor(() => {
+        expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(true)
+      })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(accepted).toHaveBeenCalledOnce()
+      const result = await pending
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.value.snapshot.succeeded).toBe(0)
+      expect(session.snapshotEvents().some(event => event.type === 'image2/job-end')).toBe(false)
+
+      vendor.resolve(undefined)
+      await vi.waitFor(() => {
+        const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+        expect(end?.type).toBe('image2/job-end')
+        if (end?.type === 'image2/job-end') expect(end.data.jobId).toBe(result.value.jobId)
+      })
+    } finally {
+      vendor.resolve(undefined)
+      await pending
+    }
+  })
+
+  it('rejects a request before acknowledging when generation cannot start', async () => {
+    const session = ctx.sessions.create(SessionId('image2-start-refused'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '', aspectRatio: '1:1', variants: 1, returnOnStart: true,
+    })).rejects.toThrow('prompt')
+    expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(false)
+  })
+
+  it('does not start a queued regeneration after profile shutdown begins', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-regenerate-shutdown'))
+    const first = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+    })
+    if (!first.ok) throw new Error('initial job failed')
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate')
+    const reroll = ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
+    const rejected = expect(reroll).rejects.toBeDefined()
+    await ctx.parallel('app-boot/before-shutdown')
+    await rejected
+    expect(generate).not.toHaveBeenCalled()
+  })
+
+  it('reports a flush failure for an image job that just finished', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate')
+        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+        : pngResponse()))
+    const session = ctx.sessions.create(SessionId('image2-completed-shutdown'))
+    await ctx.image2.generate({ sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1 })
+    const failure = new Error('session flush failed')
+    ctx.on('session/flush', () => { throw failure })
+    await expect(ctx.parallel('app-boot/before-shutdown')).rejects.toMatchObject({
+      errors: [{ errors: [failure] }],
+    })
+  })
+
+  it('does not fail profile shutdown when image admission is interrupted before a job starts', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    vi.spyOn(ctx.attachments, 'validateImage').mockImplementation(async () => {
+      entered.resolve(undefined)
+      await release.promise
+    })
+    const session = ctx.sessions.create(SessionId('image2-admission-shutdown'))
+    const pending = ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+      images: [{ mediaType: 'image/png', data: 'AQID' }], returnOnStart: true,
+    })
+    const rejected = expect(pending).rejects.toBeDefined()
+    try {
+      await entered.promise
+      const closing = ctx.parallel('app-boot/before-shutdown')
+      release.resolve(undefined)
+      await closing
+      await rejected
+      expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(false)
+    } finally {
+      release.resolve(undefined)
+      await rejected
+    }
+  })
+
+  it('shows an unexpected failure after acknowledgement without losing completed slots', async () => {
+    const finished = Promise.withResolvers<ImageGenerationSnapshot>()
+    let update: ((snapshot: ImageGenerationSnapshot) => void) | undefined
+    const image: ImageAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'ab'.repeat(32)}`), mediaType: 'image/png',
+      bytes: 3, width: 64, height: 64,
+    }
+    const initial: ImageGenerationSnapshot = {
+      slots: [{ index: 0, status: 'generating', attempt: 1 }, { index: 1, status: 'generating', attempt: 1 }],
+      succeeded: 0, failed: 0, stopped: false, model: 'gpt-image-2.5',
+    }
+    vi.spyOn(ctx.imageGeneration, 'generate').mockImplementation((_request, options) => {
+      update = options?.onUpdate
+      queueMicrotask(() => { update?.(initial) })
+      return { result: finished.promise, cancel() {} }
+    })
+    const session = ctx.sessions.create(SessionId('image2-background-failure'))
+    try {
+      const accepted = await ctx.image2.generate({
+        sessionId: session.id, prompt: '两张', aspectRatio: '1:1', variants: 2, returnOnStart: true,
+      })
+      expect(accepted.ok).toBe(true)
+      update?.({
+        ...initial,
+        slots: [{ index: 0, status: 'succeeded', attempt: 1, image }, initial.slots[1]!],
+        succeeded: 1,
+      })
+      finished.reject(new Error('generation interrupted'))
+      await vi.waitFor(() => {
+        const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+        expect(end?.type).toBe('image2/job-end')
+        if (end?.type !== 'image2/job-end') return
+        expect(end.data.snapshot).toMatchObject({
+          succeeded: 1, failed: 1,
+          slots: [{ status: 'succeeded', image }, { status: 'failed', error: 'generation interrupted', errorSource: 'local' }],
+        })
+      })
+    } finally {
+      finished.reject(new Error('test cleanup'))
+    }
+  })
+
+  it('waits for an acknowledged job before closing its storage', async () => {
+    const vendor = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    const aborted = Promise.withResolvers<undefined>()
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      init?.signal?.addEventListener('abort', () => { aborted.resolve(undefined) }, { once: true })
+      entered.resolve(undefined)
+      await vendor.promise
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-background-dispose'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, returnOnStart: true,
+    })
+    expect(result.ok).toBe(true)
+    await entered.promise
+    let disposed = false
+    const closing = image2Fiber.dispose().then(() => { disposed = true })
+    try {
+      await aborted.promise
+      expect(disposed).toBe(false)
+      vendor.resolve(undefined)
+      await closing
+      expect(session.snapshotEvents().map(event => event.type)).toContain('image2/job-end')
+    } finally {
+      vendor.resolve(undefined)
+      await closing
+    }
+  })
+
+  it('waits for every reference run if a progress write fails', async () => {
+    const runs: PromiseWithResolvers<ImageGenerationSnapshot>[] = []
+    vi.spyOn(ctx.imageGeneration, 'generate').mockImplementation(() => {
+      const run = Promise.withResolvers<ImageGenerationSnapshot>()
+      runs.push(run)
+      return { result: run.promise, cancel() {} }
+    })
+    const session = ctx.sessions.create(SessionId('image2-background-progress-failure'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+      includeReferenceModels: true, returnOnStart: true,
+    })
+    expect(result.ok).toBe(true)
+    expect(runs).toHaveLength(6)
+    vi.spyOn(session, 'append').mockImplementationOnce(() => { throw new Error('progress write failed') })
+    runs[0]!.reject(new Error('primary run failed'))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+
+    let disposed = false
+    const closing = image2Fiber.dispose().then(() => { disposed = true })
+    try {
+      if (!result.ok) throw new Error('job was not accepted')
+      await expect(ctx.image2.cancel({ sessionId: session.id, jobId: result.value.jobId }))
+        .resolves.toEqual({ ok: true, value: { cancelled: true } })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(disposed).toBe(false)
+    } finally {
+      for (const run of runs.slice(1)) {
+        run.resolve({
+          slots: [{ index: 0, status: 'failed', attempt: 1, error: 'test cleanup' }],
+          succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+        })
+      }
+      await closing
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+    }
+    const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+    expect(end?.type).toBe('image2/job-end')
+    if (end?.type === 'image2/job-end') {
+      expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed', error: 'primary run failed' }])
+      expect(image2JobEventValueOf(end.data).snapshot.referenceModels).toHaveLength(5)
+    }
+  })
+
   it('writes start/progress/end events and persists history', async () => {
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
@@ -228,21 +523,23 @@ describe('Image2ModeService', () => {
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(bodies).toHaveLength(6)
+    expect(bodies).toHaveLength(7)
     expect(bodies.every(body => body.prompt === '参考图1中的纸船在海面上' && body.aspectRatio === '16:9')).toBe(true)
     expect(bodies.filter(body => body.model === 'gpt-image-2.5')).toHaveLength(2)
-    for (const model of ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
+    for (const model of ['gpt-image-2', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
       expect(bodies.filter(body => body.model === model)).toHaveLength(1)
       const body = bodies.find(candidate => candidate.model === model)
       if (body === undefined) continue
       if (model === 'nano-banana-2.1') expect(body.imageSize).toBe('2K')
+      else if (model === 'gpt-image-2.6') expect(body.imageSize).toBe('1K')
       else expect(body).not.toHaveProperty('imageSize')
       expect(body).not.toHaveProperty('quality')
     }
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('succeeded'))
     const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
-    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV3?.map(item => item.status) : undefined)
-      .toEqual(Array(4).fill('generating'))
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV4?.map(item => item.status) : undefined)
+      .toEqual(Array(5).fill('generating'))
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV3 : undefined).toBeUndefined()
     const end = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
     expect(end?.type === 'image2/job-end' ? end.data.includeReferenceModels : undefined).toBe(true)
     const history = await ctx.image2.list({})
@@ -251,7 +548,7 @@ describe('Image2ModeService', () => {
     expect(retry.ok).toBe(true)
     const retryEvent = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
     expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.includeReferenceModels : undefined).toBe(true)
-    expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.snapshot.referenceModelsV3?.length : undefined).toBe(4)
+    expect(retryEvent?.type === 'image2/job-end' ? retryEvent.data.snapshot.referenceModelsV4?.length : undefined).toBe(5)
   })
 
   it('keeps an explicit subset through regeneration and treats an empty subset as no references', async () => {
@@ -313,8 +610,8 @@ describe('Image2ModeService', () => {
       ['data:image/png;base64,AQ=='],
       ['data:image/png;base64,Ag=='],
     ])
-    expect(refBodies).toHaveLength(4)
-    expect(refBodies.map(body => body.images)).toEqual(Array(4).fill(['data:image/png;base64,AQ==']))
+    expect(refBodies).toHaveLength(5)
+    expect(refBodies.map(body => body.images)).toEqual(Array(5).fill(['data:image/png;base64,AQ==']))
     expect(bodyList.every(body => body.prompt === '以首张图为主体' && body.aspectRatio === '3:4')).toBe(true)
   })
 
@@ -340,9 +637,9 @@ describe('Image2ModeService', () => {
     expect(called.filter(model => model === 'nano-banana-fast')).toHaveLength(3)
     expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
     expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
-      'succeeded', 'failed', 'succeeded', 'succeeded',
+      'succeeded', 'succeeded', 'failed', 'succeeded', 'succeeded',
     ])
-    expect(result.value.snapshot.referenceModels?.[1]).toMatchObject({
+    expect(result.value.snapshot.referenceModels?.[2]).toMatchObject({
       model: 'nano-banana-fast', status: 'failed', errorSource: 'vendor',
     })
   })
@@ -970,6 +1267,11 @@ describe('Image2 model routing', () => {
     [{ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.5', undefined, undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.5-sunburst', '2K', undefined],
     [{ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.5-sunburst', '4K', undefined],
+    [{ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, 'gpt-image-2.6', '1K', undefined],
+    [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' }, 'gpt-image-2.6-flare', '2K', undefined],
+    [{ model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K' }, 'gpt-image-2.6-flare', '4K', undefined],
+    [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K' }, 'gpt-image-2.6-sunburst', '2K', undefined],
+    [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.6-sunburst', '4K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '2K' }, 'nano-banana-2.1', '2K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '4K' }, 'nano-banana-2.1', '4K', undefined],
   ] as const
@@ -985,7 +1287,20 @@ describe('Image2 model routing', () => {
     }
     expect(isImage2ModelSelection({ model: 'nano-banana-pro', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '1K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'nano-banana-2.1', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'standard' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '2K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '4K' })).toBe(false)
+    expect(IMAGE2_HD_SIZES).toEqual(['1K', '2K', '4K'])
+    expect(IMAGE2_MODEL_CAPABILITIES['gpt-image-2.6'].hdSizes).toEqual(['1K'])
+    for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const) {
+      expect(IMAGE2_MODEL_CAPABILITIES[model].hdSizes).toEqual(['2K', '4K'])
+      expect(isImage2ModelSelection({ model, quality: 'standard' })).toBe(false)
+      expect(isImage2ModelSelection({ model, quality: 'hd', size: '1K' })).toBe(false)
+      expect(isImage2ModelSelection({ model, quality: 'hd', size: '3K' })).toBe(false)
+    }
     expect(isImage2ModelSelection({ model: 'nano-banana-2.1', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '4K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'standard' })).toBe(false)
@@ -1011,6 +1326,94 @@ describe('Image2 model routing', () => {
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'standard', background: 'blur' })).toBe(false)
   })
 
+  it('resolves effort on the GPT Image 2.6 Flare and Sunburst routes, where auto sends nothing', () => {
+    for (const model of ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const) {
+      expect(resolveImage2Model({ model, quality: 'hd', size: '2K', effort: 'auto' }))
+        .toEqual({ model, imageSize: '2K' })
+      expect(resolveImage2Model({ model, quality: 'hd', size: '2K', effort: 'high' }))
+        .toEqual({ model, imageSize: '2K', quality: 'high' })
+      expect(IMAGE2_MODEL_EFFORT_TIERS[model]).toEqual(['auto', 'low', 'medium', 'high'])
+      expect(IMAGE2_EFFORT_MODELS).toContain(model)
+    }
+  })
+
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'refuses %s at 1K before any vendor request',
+    async (model) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      const session = ctx.sessions.create(SessionId(`image2-${model}-1k-refused`))
+      await expect(ctx.image2.generate({
+        sessionId: session.id,
+        prompt: '一只猫',
+        model: { model, quality: 'hd', size: '1K' },
+        aspectRatio: '9:16',
+        variants: 1,
+      })).rejects.toThrow(/supported model\/quality pair/u)
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['gpt-image-2.6-flare', '2K', '1152x2048'],
+    ['gpt-image-2.6-sunburst', '4K', '2160x3840'],
+  ] as const)('sends %s at %s as pixel dimensions and stores it in modelV5', async (model, size, pixels) => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId(`image2-${model}-${size}`))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      model: { model, quality: 'hd', size, effort: 'medium' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(bodies[0]).toMatchObject({ model, aspectRatio: pixels, quality: 'medium' })
+    expect(bodies[0]).not.toHaveProperty('imageSize')
+    expect(bodies[0]).not.toHaveProperty('outputFormat')
+    expect(result.value.snapshot).toMatchObject({ model, imageSize: size })
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type === 'image2/job-start' ? start.data.modelV5 : undefined)
+      .toEqual({ model, quality: 'hd', size, effort: 'medium' })
+    for (const field of ['model', 'modelV2', 'modelV3', 'modelV4'] as const) {
+      expect(start?.type === 'image2/job-start' ? start.data[field] : undefined).toBeUndefined()
+    }
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.model).toEqual({ model, quality: 'hd', size, effort: 'medium' })
+  })
+
+  it('round-trips a modelV5 selection at the job and slot level without touching older fields', () => {
+    const selection = { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K', effort: 'low' } as const
+    const retried = { model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K' } as const
+    const data = image2JobEventDataOf({
+      jobId: '00000000-0000-4000-8000-0000000000a5' as Image2JobId,
+      prompt: 'v5',
+      aspectRatio: '1:1',
+      variants: 2,
+      model: selection,
+      snapshot: {
+        slots: [
+          { index: 0, status: 'succeeded', attempt: 1 },
+          { index: 1, status: 'succeeded', attempt: 2, model: retried },
+        ],
+        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.6-sunburst', imageSize: '2K',
+      },
+    })
+    expect(data.modelV5).toEqual(selection)
+    expect(data.model).toBeUndefined()
+    expect(data.snapshot.slots[1]?.modelV5).toEqual(retried)
+    expect(data.snapshot.slots[0]?.modelV5).toBeUndefined()
+    const value = image2JobEventValueOf(data)
+    expect(value.model).toEqual(selection)
+    expect(value.snapshot.slots[1]?.model).toEqual(retried)
+  })
+
   it('records a 2K HD run on the snapshot and encodes it as pixel dimensions on the body', async () => {
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
@@ -1031,6 +1434,43 @@ describe('Image2 model routing', () => {
     expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.5-sunburst', aspectRatio: '1152x2048', quality: 'medium' })
     expect(bodies[0]).not.toHaveProperty('imageSize')
     expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.5-sunburst', imageSize: '2K' })
+  })
+
+  it('sends GPT Image 2.6 at 1K as a ratio tag plus imageSize and stores a GIF result', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) {
+        return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/gif' } })
+      }
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.gif' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-gpt-26-gif'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+      aspectRatio: '9:16',
+      variants: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(bodies[0]).toMatchObject({ model: 'gpt-image-2.6', aspectRatio: '9:16', imageSize: '1K' })
+    expect(bodies[0]).not.toHaveProperty('outputFormat')
+    expect(bodies[0]).not.toHaveProperty('output_format')
+    expect(bodies[0]).not.toHaveProperty('frame_count')
+    expect(bodies[0]).not.toHaveProperty('frame_duration_ms')
+    expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.6', imageSize: '1K' })
+    expect(result.value.snapshot.slots[0]?.image?.mediaType).toBe('image/gif')
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type === 'image2/job-start' ? start.data.modelV4 : undefined)
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(start?.type === 'image2/job-start' ? start.data.model : undefined).toBeUndefined()
+    expect(start?.type === 'image2/job-start' ? start.data.modelV2 : undefined).toBeUndefined()
+    expect(start?.type === 'image2/job-start' ? start.data.modelV3 : undefined).toBeUndefined()
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(listed.ok && listed.value.items[0]?.snapshot.slots[0]?.image?.mediaType).toBe('image/gif')
   })
 
   it('sends the resolved model and size, and records both on the snapshot', async () => {
@@ -1150,12 +1590,6 @@ describe('Image2 model routing', () => {
 })
 
 describe('Image2 regenerate', () => {
-  const okFetch = (): void => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
-      String(input).endsWith('/generate')
-        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-        : pngResponse()))
-  }
 
   it('keeps legacy standard history and templates readable while replaying at 2K', async () => {
     const bodies: Record<string, unknown>[] = []
@@ -1207,7 +1641,7 @@ describe('Image2 regenerate', () => {
   })
 
   it('re-rolls a recorded job as a new job on the same recorded parameters', async () => {
-    okFetch()
+    stubOkVendor()
     const session = ctx.sessions.create(SessionId('image2-reroll'))
     const first = await ctx.image2.generate({
       sessionId: session.id,
@@ -1268,13 +1702,14 @@ describe('Image2 regenerate', () => {
     })
     expect(first.ok).toBe(true)
     if (!first.ok) return
-    expect(models).toHaveLength(5)
+    expect(models).toHaveLength(6)
     const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
     expect(first.value.snapshot.referenceModels?.map(item => item.model)).toEqual([
-      reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
+      reference, 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
     ])
     expect(models.filter(model => model === primary)).toHaveLength(1)
     expect(models.filter(model => model === reference)).toHaveLength(1)
+    expect(models.filter(model => model === 'gpt-image-2.6')).toHaveLength(1)
     expect(models.filter(model => model === 'nano-banana-2.1')).toHaveLength(1)
     expect(bananaSizes).toEqual(['2K'])
     const listed = await ctx.image2.list({})
@@ -1282,18 +1717,19 @@ describe('Image2 regenerate', () => {
     models.length = 0
     const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
     expect(again.ok).toBe(true)
-    expect(models).toHaveLength(5)
+    expect(models).toHaveLength(6)
     expect(bananaSizes).toEqual(['2K', '2K'])
-    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
+    for (const model of [reference, 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1']) {
       expect(models.filter(actual => actual === model)).toHaveLength(1)
     }
     const starts = session.snapshotEvents().filter(event => event.type === 'image2/job-start')
     expect(starts).toHaveLength(2)
     expect(starts.every(event => image2JobEventValueOf(event.data).snapshot.referenceModels?.[0]?.model === reference))
       .toBe(true)
-    expect(starts[0]?.data.snapshot.referenceModelsV3?.[0]?.model).toBe(reference)
+    expect(starts[0]?.data.snapshot.referenceModelsV4?.[0]?.model).toBe(reference)
     expect(starts[0]?.data.snapshot.referenceModels).toBeUndefined()
     expect(starts[0]?.data.snapshot.referenceModelsV2).toBeUndefined()
+    expect(starts[0]?.data.snapshot.referenceModelsV3).toBeUndefined()
     expect(starts[1]?.type === 'image2/job-start' ? starts[1].data.includeReferenceModels : undefined).toBe(true)
   })
 
@@ -1319,7 +1755,7 @@ describe('Image2 regenerate', () => {
     expect(primary).toBeDefined()
     expect(primary?.imageSize).toBe('2K')
     expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual([
-      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite',
+      'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite',
     ])
     expect(bodies.some(body => body.model === 'nano-banana-2')).toBe(false)
     expect(bodies.filter(body => body.model === 'nano-banana-2.1')).toHaveLength(1)
@@ -1330,9 +1766,11 @@ describe('Image2 regenerate', () => {
     expect(start?.type === 'image2/job-start' ? start.data.model : undefined).toBeUndefined()
     expect(start?.type === 'image2/job-start' ? start.data.modelV2 : undefined).toBeUndefined()
     expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModels : undefined).toBeUndefined()
-    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV2?.map(item => item.model) : undefined)
-      .toEqual(['gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2-lite'])
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV2 : undefined).toBeUndefined()
     expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV3 : undefined).toBeUndefined()
+    expect(start?.type === 'image2/job-start' ? start.data.snapshot.referenceModelsV4?.map(item => item.model) : undefined)
+      .toEqual(['gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite'])
+    expect(bodies.find(body => body.model === 'gpt-image-2.6')?.imageSize).toBe('1K')
     const listed = await ctx.image2.list({})
     expect(listed.ok && listed.value.items[0]?.model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
   })
@@ -1726,6 +2164,52 @@ describe('Image2 restart recovery', () => {
     await ctx.plugin(SessionProjectionRegistry)
   })
 
+  it('stops a recovery poll and records its terminal state before profile shutdown', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    vi.stubGlobal('fetch', vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      entered.resolve(undefined)
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { reject(new Error('recovery aborted')) }, { once: true })
+      })
+    }))
+    const generating = [
+      { index: 0, status: 'generating', attempt: 1, taskId: 'task-7' },
+      { index: 1, status: 'generating', attempt: 1 },
+    ]
+    const session = ctx.sessions.create(SessionId('image2-recovery-shutdown'), {
+      meta: header('image2-recovery-shutdown'),
+      seed: [jobEvent('image2/job-start', 0, generating)],
+    })
+    await entered.promise
+    await ctx.parallel('app-boot/before-shutdown')
+    const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
+    expect(end?.type).toBe('image2/job-end')
+    if (end?.type === 'image2/job-end') expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed' }, { status: 'failed' }])
+  })
+
+  it('reports a completed recovery whose terminal event could not be recorded', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input).includes('/result')) return jsonResponse({ results: [{ url: 'https://cdn.example/late.png' }] })
+      return pngResponse()
+    }))
+    const generating = [
+      { index: 0, status: 'generating', attempt: 1, taskId: 'task-7' },
+      { index: 1, status: 'generating', attempt: 1 },
+    ]
+    const warning = vi.spyOn(ctx.logger, 'warn')
+    const session = ctx.sessions.create(SessionId('image2-recovery-write-failure'), {
+      meta: header('image2-recovery-write-failure'),
+      seed: [jobEvent('image2/job-start', 0, generating)],
+    })
+    const append = session.append.bind(session)
+    vi.spyOn(session, 'append').mockImplementation((type, data, ...opts) => {
+      if (type === 'image2/job-end') throw new Error('recovery end write failed')
+      return Reflect.apply(append, session, [type, data, ...opts]) as ReturnType<typeof session.append>
+    })
+    await vi.waitFor(() => { expect(warning).toHaveBeenCalled() })
+    await expect(ctx.parallel('app-boot/before-shutdown')).rejects.toThrow()
+  })
+
   it('collects a checkpointed vendor task and fails the slot that never got one', async () => {
     const calls: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
@@ -1796,5 +2280,196 @@ describe('Image2 restart recovery', () => {
     expect(checkpointed).toBe(true)
     const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
     expect(end?.type === 'image2/job-end' ? end.data.snapshot.slots[0] : undefined).not.toHaveProperty('taskId')
+  })
+})
+
+describe('inspiration template usage', () => {
+  const builtin = { id: 'tpl-ecommerce', origin: 'builtin' as const, name: '电商详情页' }
+  const saved = { id: 'saved-1', origin: 'saved' as const, name: '我的棚拍' }
+
+  interface UsageEntry { id: string; origin: string; name: string; count: number; updatedAt: string }
+
+  async function usage(): Promise<{ version: number; entries: UsageEntry[] }> {
+    const text = await readFile(join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE), 'utf8')
+    return JSON.parse(text) as { version: number; entries: UsageEntry[] }
+  }
+
+  it('adds one built-in use when a generate is sent, including several variants', async () => {
+    stubOkVendor()
+    const session = ctx.sessions.create(SessionId('image2-inspiration-builtin'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 4,
+      inspiration: builtin,
+    })
+    expect(result.ok).toBe(true)
+    const file = await usage()
+    expect(file.version).toBe(1)
+    expect(file.entries).toEqual([expect.objectContaining({
+      id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页', count: 1,
+    })])
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.inspiration).toEqual(builtin)
+  })
+
+  it('adds one saved use and leaves a generate without a template at zero', async () => {
+    stubOkVendor()
+    const session = ctx.sessions.create(SessionId('image2-inspiration-saved'))
+    await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+    })
+    expect((await usage()).entries).toEqual([])
+    await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: saved,
+    })
+    expect((await usage()).entries).toEqual([expect.objectContaining({
+      id: 'saved-1', origin: 'saved', name: '我的棚拍', count: 1,
+    })])
+  })
+
+  it('counts a dispatched generate that the vendor rejects, and does not count slot retry', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      return new Response('nope', { status: 500 })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-inspiration-fail'))
+    const failed = await ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: builtin,
+    })
+    expect(failed.ok).toBe(true)
+    if (!failed.ok) return
+    expect(failed.value.snapshot.failed).toBeGreaterThan(0)
+    expect((await usage()).entries[0]?.count).toBe(1)
+    const retried = await ctx.image2.retrySlot({ sessionId: session.id, jobId: failed.value.jobId, index: 0 })
+    expect(retried.ok).toBe(true)
+    expect((await usage()).entries[0]?.count).toBe(1)
+    const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: failed.value.jobId })
+    expect(again.ok).toBe(true)
+    expect((await usage()).entries).toEqual([expect.objectContaining({ id: 'tpl-ecommerce', count: 2 })])
+  })
+
+  it('counts a reference-model generate once', async () => {
+    stubOkVendor()
+    const session = ctx.sessions.create(SessionId('image2-inspiration-refs'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      includeReferenceModels: true,
+      inspiration: builtin,
+    })
+    expect(result.ok).toBe(true)
+    expect((await usage()).entries).toEqual([expect.objectContaining({ id: 'tpl-ecommerce', count: 1 })])
+  })
+
+  it('does not call the kernel when the usage file cannot be written', async () => {
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate')
+    const path = join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE)
+    await rm(path, { force: true })
+    await mkdir(path)
+    const session = ctx.sessions.create(SessionId('image2-inspiration-blocked'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: builtin,
+    })).rejects.toThrow()
+    expect(generate).not.toHaveBeenCalled()
+  })
+
+  it('rejects an inspiration value the wire cannot name before generating', async () => {
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate')
+    const session = ctx.sessions.create(SessionId('image2-inspiration-invalid'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '一只猫',
+      aspectRatio: '1:1',
+      variants: 1,
+      inspiration: { id: 'tpl-ecommerce', origin: 'nope' as 'builtin' },
+    })).rejects.toThrow('image2: inspiration template is invalid')
+    expect(generate).not.toHaveBeenCalled()
+    expect((await usage()).entries).toEqual([])
+  })
+
+  it('backfills identifiable history on the next open and skips rows it cannot name', async () => {
+    const session = ctx.sessions.create(SessionId('image2-inspiration-backfill'))
+    const history = ctx.storageDomain.get('image2_history')
+    const templates = ctx.storageDomain.get('image2_templates')
+    if (history === undefined || templates === undefined) throw new Error('Image2 domains not open')
+    const prompt = IMAGE2_BUILTIN_INSPIRATION[0]?.prompt
+    if (prompt === undefined) throw new Error('missing built-in prompt')
+    const dispatched = image2HistoryItemSchema.parse({
+      jobId: '00000000-0000-4000-8000-000000000091', createdAt: 1, sessionId: session.id,
+      prompt, generationPrompt: prompt,
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      aspectRatio: '1:1', variants: 1,
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 1, error: 'vendor exploded', errorSource: 'vendor' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+      references: [], favorite: false,
+    })
+    const unnamed = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000092',
+      prompt: '改过的提示词',
+      generationPrompt: '改过的提示词',
+    })
+    const quota = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000093',
+      snapshot: {
+        slots: [{ index: 0, status: 'failed', attempt: 0, error: '今日额度已用完（gpt-image-2.5 每天 1 张），明天重置后可继续生成' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+    })
+    const quotaMarked = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000096',
+      snapshot: {
+        slots: [{
+          index: 0, status: 'failed', attempt: 0,
+          error: '生成失败：服务商报错，请稍后再试', errorSource: 'quota',
+        }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+    })
+    const providerText = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000097',
+      snapshot: {
+        slots: [{
+          index: 0, status: 'failed', attempt: 1,
+          error: '生成失败：服务商报错，请稍后再试', errorSource: 'vendor',
+        }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
+      },
+    })
+    const template = image2SavedTemplateSchema.parse({
+      id: '00000000-0000-4000-8000-000000000094', createdAt: 2,
+      title: '我的棚拍', prompt: '只属于这个模板的提示词',
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
+    })
+    const fromSaved = image2HistoryItemSchema.parse({
+      ...dispatched,
+      jobId: '00000000-0000-4000-8000-000000000095',
+      prompt: template.prompt,
+      generationPrompt: template.prompt,
+    })
+    await history.table('jobs').put(dispatched.jobId, dispatched)
+    await history.table('jobs').put(unnamed.jobId, unnamed)
+    await history.table('jobs').put(quota.jobId, quota)
+    await history.table('jobs').put(quotaMarked.jobId, quotaMarked)
+    await history.table('jobs').put(providerText.jobId, providerText)
+    await templates.table('templates').put(template.id, template)
+    await history.table('jobs').put(fromSaved.jobId, fromSaved)
+    await rm(join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE), { force: true })
+    await image2Fiber.dispose()
+    image2Fiber = await ctx.plugin(Image2ModeService)
+    const file = await usage()
+    expect(file.entries).toEqual([
+      expect.objectContaining({ id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页', count: 2 }),
+      expect.objectContaining({ id: template.id, origin: 'saved', name: '我的棚拍', count: 1 }),
+    ])
   })
 })

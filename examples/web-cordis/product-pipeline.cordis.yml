@@ -50,6 +50,10 @@
           - 型麦-得物-品牌/【详情页】-待审
           - 型麦-得物-品牌/【原图】-待制作
         detailRoot: !!js process.env.PRODUCT_DETAIL_ROOT
+        # 工作存储落本地盘；成品按批次导出到去logo目录，保留上传的相对文件夹。
+        logoStoreDir: !!js process.env.PRODUCT_LOGO_STORE_DIR || 'D:\\hyk_sort\\dev-data\\logo-removal'
+        logoOutputDir: !!js process.env.PRODUCT_LOGO_OUTPUT_DIR || 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo'
+        logoRemovalConcurrency: 4
         templatesDir: !!js process.env.PRODUCT_TEMPLATES_DIR
         outputFolderLayout: flat
         comfyUrl: !!js process.env.COMFYUI_URL
@@ -90,11 +94,12 @@
         # Host 跑在 session 0（没桌面），直接拉起的 Chrome 看不见、没法登录。
         # 改走服务机上 /RU AILAB /IT 的交互式计划任务，Chrome 落到桌面。
         chromeStartTask: !!js process.env.ALI_BRIDGE_CHROME_TASK ?? 'DSH Chrome 1688 CDP'
-        judgeApiKeyEnv: DEEPSEEK_API_KEY
+        judgeApiKeyEnv: !!js process.env.DEWU_JUDGE_API_KEY_ENV || 'DEEPSEEK_API_KEY'
         judgeBaseUrl: !!js process.env.DEWU_JUDGE_BASE_URL || 'https://api.deepseek.com'
         judgeModel: !!js process.env.DEWU_JUDGE_MODEL || 'deepseek-flash'
         judgeTimeoutMs: !!js Number(process.env.DEWU_JUDGE_TIMEOUT_MS || 90000)
         devices: !!js (process.env.DEWU_SERIALS || '').split(',').map(s => s.trim()).filter(Boolean)
+        qualifiedRechecks: !!js Number(process.env.DEWU_QUALIFIED_RECHECKS ?? 1)
         dewu:
           bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
     # 罗盘榜单看板：只读采集器的 compass.db，不碰采集、不写库。
@@ -104,3 +109,31 @@
         dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\workspace\\claude\\code\\luopan\\data\\compass.db'
     - id: ui-tool-luopan
       name: '@deepseek-ai/dsh-experimental-ui-tool-luopan'
+    # 商品违禁检测：复用 9333 上带 PDD 登录态的共享 Chrome；CDP 掉了自动启动 9333 任务，9334 是本 Host 的 CONNECT 隧道。
+    - id: product-compliance
+      name: '@deepseek-ai/dsh-product-compliance'
+      config:
+        logoReferences: !!js "[{ id: 'miniso-wordmark', path: process.env.PRODUCT_COMPLIANCE_LOGO_REFERENCE || 'D:/hyk_sort/dev-data/product-compliance/logo-standards/miniso-wordmark.png' }]"
+        # Main-image templates; other sizes with the same aspect ratio, such as 800×800, use the rectangle scaled.
+        logoPlacements:
+          - { width: 1440, height: 1440, box: { x: 55, y: 58, width: 317, height: 71 } }
+          - { width: 1440, height: 1920, box: { x: 55, y: 58, width: 317, height: 71 } }
+          - { width: 800, height: 800, box: { x: 31, y: 32, width: 176, height: 39 } }
+        masterWorkbookPath: !!js process.env.PRODUCT_COMPLIANCE_MASTER_PATH || 'D:/hyk_sort/data/product-compliance/名创爆款.xlsx'
+        roots: !!js "[{ id: 'p', label: 'P盘', path: process.env.PRODUCT_COMPLIANCE_P_ROOT || process.env.PRODUCT_DETAIL_ROOT || 'P:/团队空间/包罗/【Agent生成导出-待审】' }, { id: 'z', label: 'Z盘', path: process.env.PRODUCT_COMPLIANCE_Z_ROOT || process.env.PRODUCT_SOURCE_ROOT || 'Z:/' }]"
+        visionBaseUrl: !!js process.env.PRODUCT_COMPLIANCE_VISION_BASE_URL || 'https://api.deepseek.com'
+        visionModel: !!js process.env.PRODUCT_COMPLIANCE_VISION_MODEL || 'deepseek-flash'
+        visionApiKeyEnv: !!js process.env.PRODUCT_COMPLIANCE_VISION_KEY_ENV || 'DEEPSEEK_API_KEY'
+        visionDisableThinking: !!js (process.env.PRODUCT_COMPLIANCE_VISION_BASE_URL || 'https://api.deepseek.com').includes('deepseek')
+        browserCdpUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_CDP_URL || 'http://127.0.0.1:9333'
+        browserTunnelUrl: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_URL || 'http://127.0.0.1:9334'
+        browserTunnelListenPort: !!js Number(process.env.PRODUCT_COMPLIANCE_BROWSER_TUNNEL_PORT || 9334)
+        browserStartTask: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_START_TASK || 'pdd-compliance-chrome-9333-stable'
+        browserStartTimeoutMs: !!js Number(process.env.PRODUCT_COMPLIANCE_BROWSER_START_TIMEOUT_MS || 30000)
+        browserAllowFakeIp: !!js process.env.PRODUCT_COMPLIANCE_ALLOW_FAKE_IP === '1'
+        browserDnsServers: !!js "process.env.PRODUCT_COMPLIANCE_DNS_SERVERS ? process.env.PRODUCT_COMPLIANCE_DNS_SERVERS.split(',').map(value => value.trim()) : []"
+        browserProfileDir: !!js process.env.PRODUCT_COMPLIANCE_BROWSER_DIR || 'D:\\hyk_sort\\dev-data\\product-compliance-browser'
+    - id: tool-product-compliance
+      name: '@deepseek-ai/dsh-tool-product-compliance'
+    - id: ui-product-compliance
+      name: '@deepseek-ai/dsh-ui-product-compliance'

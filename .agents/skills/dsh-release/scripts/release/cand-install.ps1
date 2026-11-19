@@ -32,7 +32,11 @@ try {
 $liveBundle = @(Get-ChildItem "$LiveRel\tarballs" -Filter 'baoluo-deployment-bundle-*.tgz')
 if ($liveBundle.Count -ne 1) { throw "expected exactly one deployment bundle in $LiveRel\tarballs, found $($liveBundle.Count)" }
 Step 'assemble package.json + bundle + seeded lock' {
-  node "$tmp\cand-assemble.mjs" $Rel $liveBundle[0].FullName "$LiveRel\package-lock.json"
+  & "$Work\node_modules\.bin\tsx.cmd" "$tmp\cand-assemble.mjs" $Rel $liveBundle[0].FullName "$LiveRel\package-lock.json" $Work
+}
+
+Step 'pin live vitest via overrides (npm otherwise fails with: null reading children)' {
+  node "$tmp\pin-vitest.cjs" $LiveRel $Rel
 }
 
 Push-Location $Rel

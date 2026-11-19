@@ -5,6 +5,7 @@
 
 import sharp from 'sharp'
 import { openAiContentText } from '@deepseek-ai/dsh-llm/content'
+import { managedBaseUrl, readManagedKey, readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type { ResolvedProductAngle } from './angle-resolve.ts'
 
 /** OpenAI-compatible DeepSeek endpoint used when cordis.yml omits `angleVisionBaseUrl`. */
@@ -24,10 +25,25 @@ export interface AngleVisionConfig {
   readonly baseUrl: string
   readonly model: string
   readonly apiKeyEnv: string
+  /** Request-local credential for an explicitly managed angle route. */
+  readonly apiKey?: string
+  /** Select the Qianwen thinking parameter on managed angle requests. */
+  readonly qianwen?: boolean
   readonly minConfidence: number
   readonly timeoutMs: number
   /** Send `thinking: {type: 'disabled'}` so a reasoning model cannot spend the response-token budget before answering. */
   readonly disableThinking?: boolean | undefined
+}
+
+/**
+ * Resolve only the angle-classification route; other image classifiers keep their original configuration.
+ * @param config - deployment angle-vision settings.
+ * @returns the managed Qianwen angle settings, or `config` when no route is assigned.
+ */
+export function resolveManagedAngleVision(config: AngleVisionConfig): AngleVisionConfig {
+  const route = readManagedModelRoute('productAngle')
+  return route ? { ...config, baseUrl: managedBaseUrl(route), model: route.model,
+    apiKey: readManagedKey(route), qianwen: true } : config
 }
 
 const SLOT_LABELS: Readonly<Record<number, string>> = {
@@ -72,6 +88,7 @@ type VisionJson = {
  * @returns the key when set and non-empty.
  */
 export function resolveAngleVisionApiKey(config: AngleVisionConfig): string | undefined {
+  if (config.apiKey) return config.apiKey
   const value = process.env[config.apiKeyEnv]
   return value !== undefined && value.length > 0 ? value : undefined
 }
@@ -259,7 +276,7 @@ async function requestAngleVision(
   const body = JSON.stringify({
     model: config.model,
     max_tokens: prompt.maxTokens,
-    thinking: { type: 'disabled' },
+    ...(config.qianwen ? { enable_thinking: false } : { thinking: { type: 'disabled' } }),
     messages: [
       { role: 'system', content: prompt.instruction },
       {

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-10-29-pinduoduo-preview-title.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-29-pinduoduo-preview-title.md
+/agent-note-pinduoduo-buyer-preview-title:
+  en: e4f6227d2c603120
+  zh: 74025e9ac868c896
+/agent-note-pinduoduo-buyer-preview-title/problem:
+  en: 373ffac1a7881ee0
+  zh: 63e5db67ccbc737a
+/agent-note-pinduoduo-buyer-preview-title/decision:
+  en: 7c2dae2a1574e886
+  zh: 0968b17b06f21406
+/agent-note-pinduoduo-buyer-preview-title/alternatives-considered:
+  en: fe04a392986334f5
+  zh: 3baf5d874fa093c2
+/agent-note-pinduoduo-buyer-preview-title/consequences:
+  en: d84ed322ddbab337
+  zh: c300d6a3b5cb2253

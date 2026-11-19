@@ -1,0 +1,73 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{INPUT_IMAGE}}"
+    }
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{MASK_IMAGE}}"
+    }
+  },
+  "3": {
+    "class_type": "ImageToMask",
+    "inputs": {
+      "image": ["2", 0],
+      "channel": "red"
+    }
+  },
+  "4": {
+    "class_type": "InpaintCrop",
+    "inputs": {
+      "image": ["1", 0],
+      "mask": ["3", 0],
+      "context_expand_pixels": 0,
+      "context_expand_factor": 3,
+      "fill_mask_holes": false,
+      "blur_mask_pixels": 0,
+      "invert_mask": false,
+      "blend_pixels": 0,
+      "rescale_algorithm": "bicubic",
+      "mode": "free size",
+      "force_width": 512,
+      "force_height": 512,
+      "rescale_factor": 1,
+      "min_width": 64,
+      "min_height": 64,
+      "max_width": 2048,
+      "max_height": 2048,
+      "padding": 8
+    }
+  },
+  "5": {
+    "class_type": "LaMaInpaint",
+    "inputs": {
+      "image": ["4", 1],
+      "mask": ["4", 2],
+      "lama_model": ["8", 0]
+    }
+  },
+  "8": {
+    "class_type": "LoadLaMaModel",
+    "inputs": {
+      "model_name": "big-lama.pt"
+    }
+  },
+  "6": {
+    "class_type": "InpaintStitch",
+    "inputs": {
+      "stitch": ["4", 0],
+      "inpainted_image": ["5", 0],
+      "rescale_algorithm": "bicubic"
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["6", 0],
+      "filename_prefix": "logo-inpaint"
+    }
+  }
+}

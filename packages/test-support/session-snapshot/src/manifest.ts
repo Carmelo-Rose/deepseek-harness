@@ -29,14 +29,14 @@ export interface SnapshotHeaderManifest {
   promptChanges?: number
 }
 
-/** Replay facts that cannot be reconstructed from successful model chunks. */
+/** Scenario behavior absent from the selected fixture, including retained-program adaptations. */
 export interface SnapshotReplayManifest {
   /** A scenario-local `replay.override.json` replaces or patches the recorded model script. */
   override: true
 }
 
 /** Host requirements for a scenario's process-level controller. */
-export type SnapshotPlatform = 'posix' | 'pwsh'
+export type SnapshotPlatform = 'posix' | 'pwsh' | 'win32'
 
 /** Deployment permission preset selected before the scenario starts. */
 export type SnapshotPermission = 'read-only' | 'workspace-write' | 'danger-full-access'
@@ -145,7 +145,7 @@ export function writesCurrentSessionFixtures(
 
 const PROFILES = new Set<SnapshotProfile>(['headless', 'sdk', 'sdk-minimal', 'acp', 'web'])
 const RECORDINGS = new Set<SnapshotRecording>(['live', 'authored'])
-const PLATFORMS = new Set<SnapshotPlatform>(['posix', 'pwsh'])
+const PLATFORMS = new Set<SnapshotPlatform>(['posix', 'pwsh', 'win32'])
 const PERMISSIONS = new Set<SnapshotPermission>(['read-only', 'workspace-write', 'danger-full-access'])
 const SESSION_FORMAT_COVERAGE = new Set<SnapshotSessionFormatCoverage>([
   'multi-hop',
@@ -293,7 +293,7 @@ export function parseSnapshotManifest(source: string, path = 'snapshot.yml'): Sn
     let platform: SnapshotPlatform | undefined
     if (root.platform !== undefined) {
       if (typeof root.platform !== 'string' || !PLATFORMS.has(root.platform as SnapshotPlatform)) {
-        throw new Error('manifest.platform must be posix or pwsh')
+        throw new Error('manifest.platform must be posix, pwsh, or win32')
       }
       platform = root.platform as SnapshotPlatform
     }

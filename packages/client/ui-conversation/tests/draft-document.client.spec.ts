@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Structured draft import, persistence, and reference restoration through the real input shell. */
 import { setImmediate } from 'node:timers/promises'
+import { cleanup, render } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { $getRoot, $nodesOfType, REDO_COMMAND, UNDO_COMMAND } from 'lexical'
@@ -266,6 +267,41 @@ describe('draft documents in the input shell', () => {
       appearance: reference.appearance, clipboardText: reference.clipboardText, invalid: reference.invalid ?? false,
     })))
     expect(new Set(shell.snapshot.occurrences.map(occurrence => occurrence.occurrenceId)).size).toBe(5)
+  })
+
+  it('restores an @subject chip with the same thumbnail face as an inserted chip', () => {
+    const insert = {
+      source: 'image2-subject',
+      ref: 'image2-subject-1',
+      label: '测试杯',
+      thumbnailUrl: 'blob:cup',
+      clipboardText: '@测试杯',
+    }
+    const shell = makeShell()
+    shell.setDraft(documentOf(insert))
+    let inserted!: ReferenceChipNode
+    shell.editor.update(() => {
+      inserted = new ReferenceChipNode(insert)
+    }, { discrete: true })
+    const stored = parseStoredDraft(JSON.parse(JSON.stringify(shell.draftSnapshot)))
+    expect(stored?.references[0]).toMatchObject({
+      source: insert.source, ref: insert.ref, label: insert.label, thumbnailUrl: insert.thumbnailUrl,
+    })
+    shell.editor.getEditorState().read(() => {
+      const restored = $nodesOfType(ReferenceChipNode)[0]
+      expect(restored).toBeDefined()
+      if (restored === undefined) return
+      expect(restored.getThumbnailUrl()).toBe(insert.thumbnailUrl)
+      expect(restored.getLabel()).toBe(insert.label)
+      expect(restored.getSource()).toBe(insert.source)
+      expect(restored.getTextContent()).toBe(insert.clipboardText)
+      const restoredView = render(restored.decorate())
+      const insertedView = render(inserted.decorate())
+      expect(restoredView.container.querySelector('img')?.getAttribute('src')).toBe('blob:cup')
+      expect(restoredView.container.querySelector('img')?.className).toBe(insertedView.container.querySelector('img')?.className)
+      expect(restoredView.container.innerHTML).toBe(insertedView.container.innerHTML)
+    })
+    cleanup()
   })
 
   it('restores semantic references after JSON persistence into another shell', () => {
@@ -620,26 +656,30 @@ describe('draft documents in the input shell', () => {
     }
   })
 
-  it.each(['detached default-send', 'attachment'] as const)(
-    'refuses draft initialization during a %s flight despite its editable phase', async (kind) => {
+  it.each(['message', 'attachment-only message'] as const)(
+    'refuses draft initialization and attachments while a %s waits for the Host', async (kind) => {
       const outcome = Promise.withResolvers<SubmitOutcome>()
       const started = Promise.withResolvers<undefined>()
       const sink = vi.fn<SessionInputDeps['defaultSink']>(() => { started.resolve(undefined); return outcome.promise })
       const shell = makeShell({ defaultSink: sink })
       try {
         const sentAttachment = 'sent-image' as DraftAttachmentId
-        if (kind === 'attachment') shell.addAttachments([sentAttachment])
+        const attachmentOnly = kind === 'attachment-only message'
+        if (attachmentOnly) shell.addAttachments([sentAttachment])
         else shell.setDraft('outbound message')
         shell.submit()
         await started.promise
         expect(sink).toHaveBeenCalledOnce()
-        expect(sink.mock.calls[0]?.[1]).toEqual(kind === 'attachment' ? [sentAttachment] : [])
-        shell.setDraft(documentOf('next message ', file))
-        shell.addAttachments(['next-image' as DraftAttachmentId])
-        expect(shell.snapshot.phase).toBe('plain')
+        expect(sink.mock.calls[0]?.[1]).toEqual(attachmentOnly ? [sentAttachment] : [])
+        expect(shell.snapshot.phase).toBe('sending')
+        expect(shell.addAttachments(['next-image' as DraftAttachmentId])).toBe(false)
+        expect(shell.removeAttachment(sentAttachment)).toBe(false)
         expectInitializationBlocked(shell)
         outcome.resolve({ kind: 'error', text: 'flight rejected' })
         await vi.waitFor(() => { expect(shell.notices.getSnapshot()?.text).toBe('flight rejected') })
+        expect(shell.snapshot).toMatchObject({
+          phase: 'plain', draft: attachmentOnly ? '' : 'outbound message', attachmentIds: attachmentOnly ? [sentAttachment] : [],
+        })
         expect(shell.requestDraftInitialization({ prompt: 'after settlement', clearPreviousDraft: true })).toBe('applied')
       } finally {
         shell.dispose()
@@ -648,6 +688,35 @@ describe('draft documents in the input shell', () => {
       }
     },
   )
+
+  it('settles a message the moment its sink reports the Host acceptance, before the sink resolves', async () => {
+    const outcome = Promise.withResolvers<SubmitOutcome>()
+    let accept: (() => void) | undefined
+    const sink = vi.fn<SessionInputDeps['defaultSink']>((_text, _ids, _mode, _signal, _projection, onAccept) => {
+      accept = onAccept
+      return outcome.promise
+    })
+    const shell = makeShell({ defaultSink: sink })
+    const sentAttachment = 'sent-image' as DraftAttachmentId
+    try {
+      shell.addAttachments([sentAttachment])
+      shell.setDraft('accepted early')
+      shell.submit()
+      await vi.waitFor(() => { expect(accept).toBeDefined() })
+      expect(shell.snapshot.phase).toBe('sending')
+      accept?.()
+      // In the same call, so the editor has shrunk before the Session renders the echo.
+      expect(shell.snapshot).toMatchObject({ phase: 'plain', draft: '', attachmentIds: [] })
+      outcome.resolve({ kind: 'success' })
+      await outcome.promise
+      await Promise.resolve()
+      expect(shell.snapshot).toMatchObject({ phase: 'plain', draft: '', attachmentIds: [] })
+    } finally {
+      shell.dispose()
+      outcome.resolve({ kind: 'error' })
+      await outcome.promise
+    }
+  })
 
   it('matches a delayed skill lexicon against the current editable document without changing references', async () => {
     const lexicon = createSnapshotStore<ReadonlyMap<'/' | '@', readonly string[]>>(new Map())
@@ -690,7 +759,7 @@ describe('draft documents in the input shell', () => {
     expect(chips(shell)).toMatchObject([{ ref: file.ref, appearance: 'file' }])
   })
 
-  it('restores and persists failed structured sends in submission order after reversed settlement', async () => {
+  it('keeps a structured message and its persisted draft until the Host accepts a retry', async () => {
     const first = Promise.withResolvers<SubmitOutcome>()
     const second = Promise.withResolvers<SubmitOutcome>()
     const provider = triggerProvider(createSnapshotStore<ReadonlyMap<'/' | '@', readonly string[]>>(new Map()))
@@ -699,24 +768,24 @@ describe('draft documents in the input shell', () => {
     const shell = makeShell({ inputTriggers: () => provider, defaultSink: sink })
     const write = vi.fn<(draft: DraftSnapshot) => void>()
     shell.bindDraftPersistence(write)
-    const firstDraft = documentOf('first 🙂 ', file)
-    const secondDraft = documentOf('second ', session)
+    const draft = documentOf('first 🙂 ', file, ' and ', session)
     try {
-      shell.setDraft(firstDraft)
+      shell.setDraft(draft)
       shell.submit()
-      shell.setDraft(secondDraft)
+      await vi.waitFor(() => { expect(sink).toHaveBeenCalledTimes(1) })
+      expect(shell.draftSnapshot).toEqual(draft)
+      expect(write).toHaveBeenLastCalledWith(draft)
+      first.resolve({ kind: 'error', text: 'first rejected' })
+      await vi.waitFor(() => { expect(shell.snapshot.phase).toBe('plain') })
+      expect(shell.draftSnapshot).toEqual(draft)
+      expect(parseStoredDraft(JSON.parse(JSON.stringify(write.mock.calls.at(-1)?.[0])))).toEqual(draft)
+      expect(chips(shell)).toMatchObject([{ ref: file.ref }, { ref: session.ref }])
+
       shell.submit()
       await vi.waitFor(() => { expect(sink).toHaveBeenCalledTimes(2) })
-      expect(shell.draftSnapshot).toEqual({ text: '', references: [] })
-      second.resolve({ kind: 'error', text: 'second rejected' })
-      await vi.waitFor(() => { expect(shell.draftSnapshot).toEqual(secondDraft) })
-      expect(write).toHaveBeenLastCalledWith(secondDraft)
-      first.resolve({ kind: 'error', text: 'first rejected' })
-      const expected = documentOf('first 🙂 ', file, '\n\nsecond ', session)
-      await vi.waitFor(() => { expect(shell.draftSnapshot).toEqual(expected) })
-      expect(write).toHaveBeenLastCalledWith(expected)
-      expect(parseStoredDraft(JSON.parse(JSON.stringify(write.mock.calls.at(-1)?.[0])))).toEqual(expected)
-      expect(chips(shell)).toMatchObject([{ ref: file.ref }, { ref: session.ref }])
+      second.resolve({ kind: 'success' })
+      await vi.waitFor(() => { expect(shell.draftSnapshot).toEqual({ text: '', references: [] }) })
+      expect(write).toHaveBeenLastCalledWith({ text: '', references: [] })
       expect(shell.requestDraftInitialization({ prompt: 'next', clearPreviousDraft: true })).toBe('applied')
     } finally {
       shell.dispose()
@@ -750,7 +819,7 @@ describe('draft documents in the input shell', () => {
         shell.submit()
         const signal = await started.promise
         expect(signal.aborted).toBe(false)
-        expect(shell.snapshot.phase).toBe('plain')
+        expect(shell.snapshot.phase).toBe('sending')
         expectInitializationBlocked(shell)
         shell.bindDraftPersistence(write)
 
@@ -810,5 +879,16 @@ describe('plain-text reference catalogs', () => {
     expect(scanTextRefs('@"some folder/ trailing', new Map())).toEqual([
       { start: 0, end: 14, trigger: '@' },
     ])
+  })
+
+  it('matches whole file and folder path tokens, never a directory prefix', () => {
+    const slices = (text: string) => scanTextRefs(text, new Map()).map(range => text.slice(range.start, range.end))
+    expect(slices('@src/deep/file.txt， @"/a/nv/SM100 ISA.html" 看 @"a/ b.md"。 @src/.env @C:\\src\\a.ts @src/de'))
+      .toEqual(['@src/deep/file.txt', '@"/a/nv/SM100 ISA.html"', '@"a/ b.md"', '@src/.env', '@C:\\src\\a.ts', '@src/de'])
+    expect(slices('@"dir a/" @src/deep/。 @dir/ 请看 @"src/"，然后 @"open dir/ x'))
+      .toEqual(['@"dir a/"', '@src/deep/', '@dir/', '@"src/"', '@"open dir/'])
+    expect(slices('@person @"" @"a/b')).toEqual([])
+    expect(slices('@"open @')).toEqual([])
+    expect(slices('drill @"open dir/。')).toEqual(['@"open dir/'])
   })
 })

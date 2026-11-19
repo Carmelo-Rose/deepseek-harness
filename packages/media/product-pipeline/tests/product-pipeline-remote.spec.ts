@@ -358,9 +358,10 @@ describe('productPipeline Remote', () => {
     await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[0] })).resolves.toEqual({
       ok: true, value: { browseFolders, candidates: [{ relativePath: '品牌A/待制作/sku-1', hasPublishedOutput: false }] },
     })
-    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[1] })).resolves.toMatchObject({
-      ok: false, error: { code: 'invalid-request' },
-    })
+    const unavailable = await mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[1] })
+    expect(unavailable).toMatchObject({ ok: false, error: { code: 'root-unavailable', reason: 'missing' } })
+    if (unavailable.ok) throw new Error('expected an absent business folder to be rejected')
+    expect(unavailable.error.message).not.toContain(sourceRoot)
   })
 
   it('rejects listCandidates when sourceRoot is unset', async () => {

@@ -458,6 +458,90 @@ function collectOutputFiles(outputs: Record<string, Record<string, unknown>>): C
   return files
 }
 
+/** Workflow file stem for the logo-crop LaMa graph. */
+export const LOGO_INPAINT_WORKFLOW_KIND = 'logo-inpaint'
+
+/**
+ * API-format graph for one logo crop.
+ * InpaintCrop grows the mask by 3× (`context_expand_factor` 3 adds twice the
+ * mask size, half on each side). LaMaInpaint fills that crop with `big-lama.pt`.
+ * InpaintStitch writes the crop back with blend 0 so unmasked pixels stay put.
+ * The caller still copies only the original box onto the source raster.
+ *
+ * Requires `LoadLaMaModel(model_name)` and `LaMaInpaint(image, mask, lama_model)`.
+ * @returns the workflow template. `{{INPUT_IMAGE}}` and `{{MASK_IMAGE}}` are filled by {@link loadComfyWorkflow}.
+ */
+export function logoInpaintWorkflowTemplate(): Record<string, unknown> {
+  return {
+    '1': { class_type: 'LoadImage', inputs: { image: '{{INPUT_IMAGE}}' } },
+    '2': { class_type: 'LoadImage', inputs: { image: '{{MASK_IMAGE}}' } },
+    '3': { class_type: 'ImageToMask', inputs: { image: ['2', 0], channel: 'red' } },
+    '4': {
+      class_type: 'InpaintCrop',
+      inputs: {
+        image: ['1', 0],
+        mask: ['3', 0],
+        context_expand_pixels: 0,
+        context_expand_factor: 3,
+        fill_mask_holes: false,
+        blur_mask_pixels: 0,
+        invert_mask: false,
+        blend_pixels: 0,
+        rescale_algorithm: 'bicubic',
+        mode: 'free size',
+        force_width: 512,
+        force_height: 512,
+        rescale_factor: 1,
+        min_width: 64,
+        min_height: 64,
+        max_width: 2048,
+        max_height: 2048,
+        padding: 8,
+      },
+    },
+    '5': {
+      class_type: 'LaMaInpaint',
+      inputs: { image: ['4', 1], mask: ['4', 2], lama_model: ['8', 0] },
+    },
+    '8': { class_type: 'LoadLaMaModel', inputs: { model_name: 'big-lama.pt' } },
+    '6': {
+      class_type: 'InpaintStitch',
+      inputs: { stitch: ['4', 0], inpainted_image: ['5', 0], rescale_algorithm: 'bicubic' },
+    },
+    '7': { class_type: 'SaveImage', inputs: { images: ['6', 0], filename_prefix: 'logo-inpaint' } },
+  }
+}
+
+/**
+ * Upload one crop and its red mask, run {@link LOGO_INPAINT_WORKFLOW_KIND}, and return the stitched bytes.
+ * @param client - resolved ComfyUI HTTP client.
+ * @param workflowsDir - directory containing `logo-inpaint.json`.
+ * @param image - PNG bytes of the crop.
+ * @param mask - PNG bytes whose red channel marks the box.
+ * @param signal - caller cancellation.
+ * @returns the saved image bytes. The caller checks the size before pasting.
+ */
+export async function runLogoInpaint(
+  client: ComfyClient,
+  workflowsDir: string,
+  image: Uint8Array,
+  mask: Uint8Array,
+  signal: AbortSignal,
+): Promise<Buffer> {
+  const stamp = randomUUID()
+  const imageName = await uploadComfyInput(client, image, `logo-crop-${stamp}.png`, 'image/png', signal)
+  const maskName = await uploadComfyInput(client, mask, `logo-mask-${stamp}.png`, 'image/png', signal)
+  const workflow = await loadComfyWorkflow(workflowsDir, LOGO_INPAINT_WORKFLOW_KIND, {
+    INPUT_IMAGE: imageName,
+    MASK_IMAGE: maskName,
+  })
+  const result = await runComfyWorkflow(client, workflow, signal)
+  const file = result.outputs[0]
+  /* v8 ignore next -- a succeeded Comfy workflow always includes a saved image */
+  if (file === undefined) throw new Error('product-pipeline: logo inpaint returned no image')
+  return await downloadComfyOutput(client, file, signal)
+}
+
 function asSavedOutput(item: unknown): Omit<ComfyOutputFile, 'nodeId'> | undefined {
   if (typeof item !== 'object' || item === null) return undefined
   if (!('filename' in item) || typeof item.filename !== 'string') return undefined

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-release-notes",
   "description": "Confirmed release notes: a first-open dialog for the latest version and a General settings changelog",
-  "version": "0.2.1-rc.3",
+  "version": "0.2.2-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -45,7 +45,10 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "peerDependencies": {

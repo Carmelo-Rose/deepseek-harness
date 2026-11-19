@@ -1,7 +1,7 @@
 /**
  * Shared stdin/stdout helpers for Cursor and Claude Code check-gate hooks.
  *
- * Cursor's `beforeShellExecution` uses `permission: allow|deny`; its
+ * Cursor's `beforeShellExecution` uses the `permission` field; its
  * `beforeSubmitPrompt` uses `continue: true|false` instead. Claude Code
  * PreToolUse uses `hookSpecificOutput.permissionDecision`. Prompt tracking
  * for Claude exits 0 with empty stdout when authorization is applied.
@@ -42,23 +42,6 @@ export function isCursorDialect(input) {
 }
 
 /**
- * Extract the shell command string from Cursor or Claude PreToolUse payloads.
- *
- * @param {Record<string, unknown>} input The hook stdin object.
- * @returns {string} The command to classify, or `''` when absent.
- */
-export function extractShellCommand(input) {
-  if (typeof input.command === 'string') return input.command
-  const toolInput = input.tool_input
-  if (typeof toolInput === 'string') return toolInput
-  if (typeof toolInput === 'object' && toolInput !== null && !Array.isArray(toolInput)) {
-    const command = /** @type {Record<string, unknown>} */ (toolInput).command
-    if (typeof command === 'string') return command
-  }
-  return ''
-}
-
-/**
  * Emit an allow decision for the active dialect.
  *
  * @param {'cursor' | 'claude'} [dialect='cursor'] The response dialect.
@@ -74,32 +57,6 @@ export function allowResponse(dialect = 'cursor') {
     })}\n`
   }
   return '{"permission":"allow"}\n'
-}
-
-/**
- * Emit a deny decision for the active dialect.
- *
- * @param {'cursor' | 'claude'} dialect The response dialect.
- * @param {string} userMessage Human-visible denial text.
- * @param {string} agentMessage Model-visible denial text.
- * @returns {string} JSON stdout with a trailing newline.
- */
-export function denyResponse(dialect, userMessage, agentMessage) {
-  if (dialect === 'claude') {
-    return `${JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: agentMessage,
-      },
-      systemMessage: userMessage,
-    })}\n`
-  }
-  return `${JSON.stringify({
-    permission: 'deny',
-    user_message: userMessage,
-    agent_message: agentMessage,
-  })}\n`
 }
 
 /**

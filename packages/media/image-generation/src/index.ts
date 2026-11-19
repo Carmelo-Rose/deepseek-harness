@@ -72,12 +72,16 @@ export type ImageGenerationErrorSource = SlotFailureSource
  * instead of a ratio tag: they reject ratio tags like `3:4` / `9:16` and want a
  * `WIDTHxHEIGHT` string. `gpt-image-2-vip` has no `imageSize` field;
  * `gpt-image-2.5-flare` / `-sunburst` ignore it. The kernel drops `imageSize`
- * for all three. Verified against the live MONO_IMAGE vendor on 2026-09-09.
+ * for all of them. Verified against the live MONO_IMAGE vendor on 2026-09-09;
+ * `gpt-image-2.6-flare` / `-sunburst` follow the vendor doc's "Group B" rule
+ * (1K–4K pixel values, ratio strings rejected), added 2026-11-08.
  */
 const PIXEL_DIMENSION_MODELS: ReadonlySet<string> = new Set([
   'gpt-image-2-vip',
   'gpt-image-2.5-flare',
   'gpt-image-2.5-sunburst',
+  'gpt-image-2.6-flare',
+  'gpt-image-2.6-sunburst',
 ])
 
 /**

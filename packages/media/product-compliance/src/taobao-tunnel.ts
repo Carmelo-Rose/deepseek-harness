@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, get, type Server } from 'node:http'
 import { connect, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
+import { inspectionTunnelUrl } from './pinduoduo-policy.ts'
 import { resolveTaobaoAddresses, TaobaoCollectorError } from './taobao-policy.ts'
 
 /** Bounds shared by connections to one inspection tunnel. */
@@ -122,7 +123,7 @@ export class TaobaoTunnel {
     const signal = AbortSignal.any([controller.signal, this.lifetime.signal, AbortSignal.timeout(this.options.timeoutMs)])
     let upstream: Socket | undefined
     try {
-      const addresses = await resolveTaobaoAddresses(`https://${authority}/`, this.options.dnsServers, this.options.allowFakeIp, signal)
+      const addresses = await resolveTaobaoAddresses(`https://${authority}/`, this.options.dnsServers, this.options.allowFakeIp, signal, inspectionTunnelUrl)
       signal.throwIfAborted()
       const address = addresses[0]
       if (address === undefined) throw new TaobaoCollectorError('blocked-network')

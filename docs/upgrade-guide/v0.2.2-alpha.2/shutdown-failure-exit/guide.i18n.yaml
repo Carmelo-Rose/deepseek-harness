@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-alpha.2/shutdown-failure-exit/guide.md
+/:
+  en: 7b356c5b7a3aebf9
+  zh: 768311e6462a64b6
+/handle-shutdown-failure-exit-codes:
+  en: bf7d223e469f2495
+  zh: 809458557e7b773d
+/handle-shutdown-failure-exit-codes/change:
+  en: a17097c62b990149
+  zh: d78469e2e906eda7
+/handle-shutdown-failure-exit-codes/migration:
+  en: 0ca1dd62788ea822
+  zh: 9af794d9b2815ec7

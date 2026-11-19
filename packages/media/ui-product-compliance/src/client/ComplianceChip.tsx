@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconFolderOpenOutlineRegular, IconPaperclipOutlineRegular, IconWarningOutlineRegular, ModeChip,
+  Button, IconFolderOpenOutlineRegular, IconPaperclipOutlineRegular, IconWarningOutlineRegular, Modal, ModeChip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
@@ -10,10 +10,12 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { complianceDraft, routeComplianceDraft } from './prompt.ts'
-import { suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
+import { isComplianceFolderMaterial, suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
 import { MaterialOrganizer } from './MaterialOrganizer.tsx'
-import { readDroppedFolders } from './drop-folders.ts'
+import { readDroppedFolders } from '@deepseek-ai/dsh-util-file-drag'
 import type { ComplianceSubmissionOutcome, ComplianceSubmissionProblem } from './submission.ts'
+import type { ComplianceIntakeState } from './intake-state.ts'
+import type { ComplianceReportId, ComplianceSharedListing } from '@deepseek-ai/dsh-product-compliance/types'
 import css from './compliance.module.css'
 
 const TOOL_ID = 'product-compliance'
@@ -29,7 +31,11 @@ export interface ComplianceChipInjected {
   readonly materials: (ids: readonly DraftAttachmentId[]) => readonly ComplianceMaterial[]
   readonly createDrafts: (files: readonly File[]) => readonly DraftAttachmentId[]
   readonly releaseDrafts: (ids: readonly DraftAttachmentId[]) => void
-  readonly hooks: { readonly toolFocus: ObservableSnapshot<string | null> }
+  readonly takeReview: () => boolean
+  readonly setUncertain: (uncertain: boolean) => void
+  readonly listShared?: () => Promise<readonly ComplianceSharedListing[]>
+  readonly openShared?: (reportId: ComplianceReportId) => void
+  readonly hooks: { readonly toolFocus: ObservableSnapshot<string | null>; readonly intake: ObservableSnapshot<ComplianceIntakeState> }
 }
 
 /** Framework-owned composer seats plus the compliance actions. */
@@ -37,13 +43,14 @@ export type ComplianceChipProps = PropsRuntime<'conversation.input.left'>
   & PropsLocale<'productCompliance'> & InjectFace<ComplianceChipInjected>
 
 /**
- * Route text, links, screenshots, ordinary files, ZIP files, and one folder through direct inspection.
+ * Route text, links, screenshots, ordinary files, ZIP files, and local folders through direct inspection.
  * @param props - composer scope, focus source, and Session-bound inspection callbacks.
  * @returns the standard mode chip and its hidden folder picker.
  */
 export function ComplianceChip({
   inputActions, useInput, pickAttachments, setFocus, focusInput, registerSubmitInterceptor,
-  submit, materials, createDrafts, releaseDrafts, useToolFocus, registerActivation, sessionId, t,
+  submit, materials, createDrafts, releaseDrafts, useToolFocus, useIntake, takeReview, setUncertain, registerActivation, sessionId, t,
+  listShared, openShared,
 }: ComplianceChipProps) {
   const focusedId = useToolFocus(value => value)
   const active = focusedId === TOOL_ID
@@ -52,9 +59,10 @@ export function ComplianceChip({
   const current = useRef({ active })
   current.current = { active }
   const folderInput = useRef<HTMLInputElement | null>(null)
-  const [folderIds, setFolderIds] = useState<readonly DraftAttachmentId[]>([])
   const [folderProblem, setFolderProblem] = useState<string | null>(null)
   const [submitProblem, setSubmitProblem] = useState<string | null>(null)
+  const [received, setReceived] = useState<readonly ComplianceSharedListing[] | null>(null)
+  const inbox = listShared === undefined || openShared === undefined ? undefined : { listShared, openShared }
   const [organizer, setOrganizer] = useState<{
     readonly materials: readonly ComplianceMaterial[]
     readonly text: string | undefined
@@ -62,7 +70,8 @@ export function ComplianceChip({
     readonly cancel: () => void
   } | null>(null)
   const attempt = useRef<{ abort: () => void } | null>(null)
-  const folderCount = attachmentIds.filter(id => folderIds.includes(id)).length
+  const folderCount = materials(attachmentIds).filter(isComplianceFolderMaterial).length
+  const uncertain = useIntake(state => state.uncertain)
   const draftRoute = routeComplianceDraft(draft, attachmentIds.length > 0)
   const activate = useCallback(() => {
     setSubmitProblem(null)
@@ -71,17 +80,21 @@ export function ComplianceChip({
     focusInput()
   }, [draft, focusInput, inputActions, setFocus])
 
-  const chooseFolder = useCallback((files: readonly File[]): void => {
-    if (files.length === 0) return
+  const chooseFolder = useCallback((files: readonly File[], picked = false): void => {
+    if (!current.current.active || files.length === 0) return
     setFolderProblem(null)
+    const selected = files.filter(file => (!picked && !file.webkitRelativePath) || /\.(?:jpe?g|png|webp)$/i.test(file.name))
+    if (selected.length === 0) {
+      setFolderProblem(t('noFolderImages'))
+      return
+    }
     try {
-      const ids = createDrafts([...files])
+      const ids = createDrafts(selected)
       if (!inputActions.addAttachments(ids)) {
         releaseDrafts(ids)
         setFolderProblem(t('submit.attachmentsBusy'))
         return
       }
-      setFolderIds(previous => [...previous, ...ids])
     } catch (error: unknown) {
       void error
       setFolderProblem(t('fileReadFailed'))
@@ -122,6 +135,11 @@ export function ComplianceChip({
         ? { kind: 'error', text: t('submit.modeChanged') } : null
     }
     if (attempt.current !== null) return { kind: 'error', text: t('submit.attachmentsBusy') }
+    if (uncertain) {
+      setSubmitProblem(t('submit.unknownOutcome'))
+      return { kind: 'error' }
+    }
+    const review = takeReview()
     setSubmitProblem(null)
     const controller = new AbortController()
     const captured = { ...request, signal: AbortSignal.any([request.signal, controller.signal]) }
@@ -141,7 +159,11 @@ export function ComplianceChip({
       if (route.kind === 'materials' && request.attachmentIds.length > 0) {
         const capturedMaterials = materials(request.attachmentIds)
         if (capturedMaterials.length !== request.attachmentIds.length) outcome = { kind: 'error', text: t('uploadFailed') }
-        else outcome = await new Promise<ComplianceSubmissionOutcome>((resolve) => {
+        else if (!review && capturedMaterials.every(isComplianceFolderMaterial)) {
+          outcome = await submit(captured, {
+            materials: capturedMaterials, groups: suggestedComplianceGroups(capturedMaterials, route.text, t('organizer.textProduct')),
+          })
+        } else outcome = await new Promise<ComplianceSubmissionOutcome>((resolve) => {
           settle = resolve
           setOrganizer({ materials: capturedMaterials, text: route.text, cancel,
             start: async (selection) => {
@@ -150,8 +172,11 @@ export function ComplianceChip({
               try { result = await submit(captured, selection) }
               catch (error: unknown) { void error; result = { kind: 'error', text: t('operationFailed') } }
               finally { submitting = false }
+              if (result.kind === 'error' && result.uncertain === true) setUncertain(true)
               if (controller.signal.aborted) { resolve(result); return undefined }
-              if (result.kind === 'error') return { text: result.text ?? t('operationFailed'), uncertain: result.uncertain === true }
+              if (result.kind === 'error') {
+                return { text: result.text ?? t('operationFailed'), uncertain: result.uncertain === true }
+              }
               setOrganizer(null)
               resolve(result)
               return undefined
@@ -166,18 +191,17 @@ export function ComplianceChip({
       request.signal.removeEventListener('abort', onAbort)
       attempt.current = null
     }
+    if (outcome.kind === 'error' && outcome.uncertain === true) setUncertain(true)
     if (controller.signal.aborted) return outcome.kind === 'success' || outcome.uncertain === true ? outcome : { kind: 'error' }
     if (outcome.kind === 'error') {
       setSubmitProblem(outcome.text ?? t('operationFailed'))
       return { kind: 'error' }
     }
-    const sent = new Set(request.attachmentIds)
-    setFolderIds(ids => ids.filter(id => !sent.has(id)))
     setFolderProblem(null)
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- the ref can change while submit awaits
     if (current.current.active) setFocus(null)
     return outcome
-  }), [materials, registerSubmitInterceptor, setFocus, submit, t])
+  }), [materials, registerSubmitInterceptor, setFocus, setUncertain, submit, t, takeReview, uncertain])
 
   if (focusedId !== null && !active) return null
 
@@ -200,11 +224,22 @@ export function ComplianceChip({
       </>}
     </ModeChip>
     {active && draftRoute.kind === 'links' && <span className={css.hint}>{t('composer.linkCount', { count: draftRoute.urls.length })}</span>}
-    {active && <input ref={folderInput} type="file" multiple hidden {...{ webkitdirectory: '' }}
+    {active && <input ref={folderInput} type="file" hidden {...{ webkitdirectory: '' }}
       aria-label={t('selectFolder')} onChange={(event) => {
-        chooseFolder(Array.from(event.currentTarget.files ?? []))
+        chooseFolder(Array.from(event.currentTarget.files ?? []), true)
         event.currentTarget.value = ''
       }} />}
+    {inbox !== undefined && <Button size="sm" onClick={() => {
+      void inbox.listShared().then(setReceived, () => { setReceived([]) })
+    }}>{t('forward.received')}</Button>}
+    {inbox !== undefined && received !== null && <Modal open title={t('forward.received')} description={t('forward.shareHint')} closeLabel={t('forward.close')} onClose={() => { setReceived(null) }}>
+      {received.length === 0 ? <p className={css.hint}>{t('forward.receivedEmpty')}</p> : <ul className={css.forwardList}>
+        {received.map(item => <li key={item.reportId}>
+          <span>{t('overview.fix')} {item.fix} · {t('overview.confirm')} {item.confirm} · {t('overview.unchecked')} {item.unchecked}</span>
+          <Button size="sm" onClick={() => { inbox.openShared(item.reportId); setReceived(null) }}>{t('forward.openShared')}</Button>
+        </li>)}
+      </ul>}
+    </Modal>}
     {(submitProblem ?? folderProblem) !== null
       && <span className={css.notice} role="status">{submitProblem ?? folderProblem}</span>}
   </>

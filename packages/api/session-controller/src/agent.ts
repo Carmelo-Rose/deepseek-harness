@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent, AgentOptions, AgentSetup } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentOptions, AgentSetup, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
@@ -12,8 +12,36 @@ import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import { isSessionListActivity } from './activity.ts'
+import { isSharedFreePoolModel } from './model-choice.ts'
+import type { ModelCatalog, ModelSelection } from './types.ts'
+
+function agentSelection(selection: ModelSelection): AgentModelSelection {
+  const effort = selection.reasoningEffort
+  return {
+    provider: selection.provider,
+    model: selection.model,
+    ...(effort === undefined ? {} : { reasoningEffort: ReasoningEffortId(effort) }),
+  }
+}
+
+function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
+  return left.provider === right.provider
+    && left.model === right.model
+    && left.reasoningEffort === right.reasoningEffort
+}
+
+/** Apply a deployment selection once, before each ordinary conversation turn. */
+function installManagedModelSelection(ctx: Context): void {
+  ctx.on('agent/turn-starting', ({ agent }) => {
+    const route = readManagedModelRoute('conversation')
+    if (route !== undefined) agent.model.select({ provider: route.provider === 'qianwen-plan' ? 'baoluo-qianwen-plan' : 'baoluo-qianwen', model: route.model })
+    else if (agent.model.current()?.provider === 'baoluo-qianwen' || agent.model.current()?.provider === 'baoluo-qianwen-plan') agent.model.select(ctx.agentDefaultModel.currentSelection())
+  })
+}
 
 /** Cold Session identity absent from persistence. */
 export class ApiSessionNotFound extends Error {}
@@ -130,21 +158,11 @@ export type ApiSessionAgentResult =
 
 /**
  * Test whether generic Session routing must leave an identity to subagent routing.
- * @param ctx - Host context carrying the Agent ownership registry.
- * @param session - attached or live Session whose ownership is tested.
- * @param agent - live Agent when one exists for the Session.
+ * @param session - Attached or live Session whose origin is tested.
  * @returns whether subagent routing owns the Session identity.
  */
-export function hasApiSessionSubagentOwner(
-  ctx: Context,
-  session: Pick<Session, 'header'>,
-  agent: Agent | undefined,
-): boolean {
-  if (session.header.origin === 'subagent') return true
-  const parentId = session.header.parentSession
-  if (parentId === undefined || agent === undefined) return false
-  const parent = ctx.agents.get(parentId)
-  return parent !== undefined && ctx.agents.isOwnedBy(agent.id, parent)
+export function hasApiSessionSubagentOwner(session: Pick<Session, 'header'>): boolean {
+  return session.header.origin === 'subagent'
 }
 
 /**
@@ -165,6 +183,12 @@ export class ApiSessionAgentController {
   private readonly resumes = new Map<SessionId, Promise<Agent>>()
   private readonly claims = new Map<SessionId, Promise<void>>()
   private readonly imageAdmissionChains = new WeakMap<Agent, Promise<void>>()
+  /** Route used when the deployment default is a shared free-pool model and a non-free model is listed. */
+  private stableDefault: AgentModelSelection | undefined
+  /** Catalog default recorded by the latest `modelCatalog` call, including when it matches the deployment default. */
+  private catalogDefault: AgentModelSelection | undefined
+  /** Whether the last catalog listed a model outside the shared free pool. */
+  private catalogHasNonFree = false
 
   /**
    * @param ctx - Host context carrying Agent, model, persistence, and Typert services.
@@ -219,7 +243,7 @@ export class ApiSessionAgentController {
     const live = this.liveAgent(sessionId)
     if (live !== undefined) return live
     const attached = this.ctx.sessions.get(sessionId)
-    if (attached !== undefined && hasApiSessionSubagentOwner(this.ctx, attached, undefined)) {
+    if (attached !== undefined && hasApiSessionSubagentOwner(attached)) {
       return { error: apiSessionSubagentOwnershipError(sessionId) }
     }
 
@@ -244,7 +268,7 @@ export class ApiSessionAgentController {
       const raced = this.liveAgent(sessionId)
       if (raced !== undefined) return raced
       const racedSession = this.ctx.sessions.get(sessionId)
-      if (racedSession !== undefined && hasApiSessionSubagentOwner(this.ctx, racedSession, undefined)) {
+      if (racedSession !== undefined && hasApiSessionSubagentOwner(racedSession)) {
         return { error: apiSessionSubagentOwnershipError(sessionId) }
       }
       if (error instanceof Error && error.name === 'SessionAlreadyOwnedError') {
@@ -265,9 +289,11 @@ export class ApiSessionAgentController {
    * while it is still reusable. A reused Session runs the requested preset, or
    * the configured default when the request names none; the preset it recorded
    * is not resolved, and a change is logged as `agent-preset/selected` before
-   * the Agent is published. A named Session that has started a turn, fails the
-   * caller's placement rule, or is written by another owner stays unchanged,
-   * and a new Session is created instead. Requests naming one identity run in
+   * the Agent is published. A reused blank Session whose recorded model differs
+   * from the catalog default is selected onto that default. A named
+   * Session that has started a turn, fails the caller's placement rule, or is
+   * written by another owner stays unchanged, and a new Session is created
+   * instead. Requests naming one identity run in
    * arrival order, including their preset resolution, and check the named
    * Session's directory and ownership before resolving the preset.
    * @param request - optional Session to reuse, directory, preset, and placement rule.
@@ -312,13 +338,14 @@ export class ApiSessionAgentController {
   async composeAgent(presetId: string | undefined): Promise<ApiSessionComposition> {
     const presets = this.ctx.get('agentPresets')
     if (presets === undefined) {
-      return { setup: (agentCtx) => { installModelSelection(agentCtx) } }
+      return { setup: (agentCtx) => { installModelSelection(agentCtx); installManagedModelSelection(agentCtx) } }
     }
     const resolvedId = (await presets.resolve(presetId)).id
     return {
       agentPreset: resolvedId,
       setup: async (agentCtx) => {
         installModelSelection(agentCtx)
+        installManagedModelSelection(agentCtx)
         await presets.mount(agentCtx, resolvedId)
       },
     }
@@ -327,7 +354,7 @@ export class ApiSessionAgentController {
   private liveAgent(sessionId: SessionId): ApiSessionAgentResult | undefined {
     const agent = this.ctx.agents.get(sessionId)
     if (agent === undefined) return undefined
-    return hasApiSessionSubagentOwner(this.ctx, agent.session, agent)
+    return hasApiSessionSubagentOwner(agent.session)
       ? { error: apiSessionSubagentOwnershipError(sessionId) }
       : { agent }
   }
@@ -353,13 +380,12 @@ export class ApiSessionAgentController {
     if (observation.header.id !== sessionId || observation.header.cwd === undefined) {
       throw new ApiSessionNotFound(`session "${sessionId}" not found`)
     }
-    if (hasApiSessionSubagentOwner(this.ctx, { header: observation.header }, undefined)) {
+    if (hasApiSessionSubagentOwner({ header: observation.header })) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
     const composition = await this.composeAgent(this.presetForObservation(observation))
     const published = this.ctx.sessions.get(sessionId)
-    const live = this.ctx.agents.get(sessionId)
-    if (published !== undefined && hasApiSessionSubagentOwner(this.ctx, published, live)) {
+    if (published !== undefined && hasApiSessionSubagentOwner(published)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
     return (await this.ctx.agents.resume({
@@ -384,7 +410,7 @@ export class ApiSessionAgentController {
   private async claim(sessionId: SessionId, request: ApiSessionCreateRequest): Promise<Agent> {
     const attached = this.ctx.sessions.get(sessionId)
     const live = this.ctx.agents.get(sessionId)
-    if (attached !== undefined && hasApiSessionSubagentOwner(this.ctx, attached, live)) {
+    if (attached !== undefined && hasApiSessionSubagentOwner(attached)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
     if (live !== undefined) {
@@ -404,7 +430,7 @@ export class ApiSessionAgentController {
     let reusable: boolean
     {
       using observed = observation
-      if (hasApiSessionSubagentOwner(this.ctx, { header: observed.header }, undefined)) {
+      if (hasApiSessionSubagentOwner({ header: observed.header })) {
         throw new ApiSessionSubagentOwnership(sessionId)
       }
       if (observed.header.cwd !== request.cwd) {
@@ -416,11 +442,12 @@ export class ApiSessionAgentController {
     if (!reusable) return this.createMinted(request.cwd, composition)
     this.assertPresetApplicable(sessionId, request.agentPreset)
     try {
-      return (await this.ctx.agents.resume({
+      const agent = (await this.ctx.agents.resume({
         resumeSessionId: sessionId,
         agentOptions: this.agentOptions(),
         setup: this.reuseSetup(composition),
       })).agent
+      return this.alignReusedBlank(agent)
     } catch (error: unknown) {
       if (error instanceof ApiSessionStartedSinceObserved) return this.createMinted(request.cwd, composition)
       if (!(error instanceof Error) || error.name !== 'SessionAlreadyOwnedError') throw error
@@ -442,14 +469,14 @@ export class ApiSessionAgentController {
     const current = this.presetForSession(live.session)
     const presets = this.ctx.get('agentPresets')
     const target = composition.agentPreset
-    if (presets === undefined || target === undefined || target === current) return live
+    if (presets === undefined || target === undefined || target === current) return this.alignReusedBlank(live)
     try {
       await presets.select(live, target)
     } catch (error: unknown) {
       if (remoteErrorOf(error)?.code !== 'agent-preset/locked') throw error
       return undefined
     }
-    return live
+    return this.alignReusedBlank(live)
   }
 
   /** Setup that re-checks blankness under the acquired writer, then records a preset change before publication. */
@@ -463,6 +490,23 @@ export class ApiSessionAgentController {
       }
       return commit
     }
+  }
+
+  /**
+   * Point a reused blank Session at the catalog default.
+   * A Session with no recorded selection already follows that route. A recorded
+   * choice is replaced only after `modelCatalog` has chosen the default, including
+   * when that default already matches the deployment selection.
+   * @param agent - blank Session being opened again as a new conversation.
+   * @returns the same Agent after any selection write.
+   */
+  private alignReusedBlank(agent: Agent): Agent {
+    const preferred = this.catalogDefault
+    if (preferred === undefined || !this.isBlank(agent.session)) return agent
+    const current = agent.model.current()
+    if (current !== undefined && sameRoute(current, preferred)) return agent
+    agent.model.select(preferred)
+    return agent
   }
 
   /** Whether the owning Session list still treats this Session as blank. */
@@ -501,13 +545,44 @@ export class ApiSessionAgentController {
     })).agent
   }
 
+  /**
+   * Remember the catalog default a Session with no recorded selection should follow.
+   * @param catalog - freshly built model catalog.
+   */
+  noteCatalog(catalog: ModelCatalog): void {
+    const configured = this.ctx.agentDefaultModel.currentSelection()
+    const preferred = catalog.default
+    this.catalogDefault = agentSelection(preferred)
+    this.stableDefault = sameRoute(preferred, configured) ? undefined : this.catalogDefault
+    this.catalogHasNonFree = catalog.groups.some(group =>
+      group.models.some(model => !isSharedFreePoolModel(model.id)))
+  }
+
+  /**
+   * Report whether a successful selection may replace the process-wide default.
+   * A shared free-pool model stays session-local while a non-free model is listed.
+   * @param modelId - model id the Session just selected.
+   * @returns whether `saveSelection` should run.
+   */
+  shouldPersistDefault(modelId: string): boolean {
+    return !(isSharedFreePoolModel(modelId) && this.catalogHasNonFree)
+  }
+
+  /**
+   * Read the route a Session with no recorded selection follows.
+   * @returns the stable catalog default, or the configured selection when that default is already stable.
+   */
+  effectiveSelection(): AgentModelSelection {
+    return this.stableDefault ?? this.ctx.agentDefaultModel.currentSelection()
+  }
+
   private agentOptions(): AgentOptions {
-    const defaults = this.ctx.agentDefaultModel
-    // A Session that records no selection or request follows default changes.
+    const read = (): AgentModelSelection => this.effectiveSelection()
+    // A Session that records no selection or request follows this route, including a later catalog refresh.
     return {
-      get provider() { return defaults.currentSelection().provider },
-      get model() { return defaults.currentSelection().model },
-      get reasoningEffort() { return defaults.currentSelection().reasoningEffort },
+      get provider() { return read().provider },
+      get model() { return read().model },
+      get reasoningEffort() { return read().reasoningEffort },
     }
   }
 

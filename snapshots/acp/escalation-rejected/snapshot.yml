@@ -6,3 +6,4 @@ recording: live
 header:
   class: acp-default
 permission: workspace-write
+platform: posix

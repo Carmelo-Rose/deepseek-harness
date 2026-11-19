@@ -69,9 +69,8 @@
   margin: -6px 2px;
   border: 0;
   background: none;
-  /* deepseek-400, brightened at the designer's request, reads as the action
-     against the always-dark toast surface without an underline. */
-  color: var(--dsw-static-deepseek-400);
+  /* Reads as the action against the always-dark toast surface without an underline. */
+  color: var(--dsw-alias-toast-action);
   font: inherit;
   line-height: inherit;
   cursor: pointer;

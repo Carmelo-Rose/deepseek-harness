@@ -9,7 +9,7 @@ import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@deepseek
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2JobId, Image2JobSlot,
+  Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2InspirationUse, Image2JobId, Image2JobSlot,
   Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice,
   Image2ReferenceModelResult, Image2SavedTemplate,
   Image2SavedTemplateId, Image2TemplateOrder, Image2VariantCount,
@@ -74,7 +74,7 @@ const modelSelectionSchema = z.union(
 const resultFields = {
   image: imageRefSchema.optional(),
   error: z.string().optional(),
-  errorSource: z.union([z.literal('vendor'), z.literal('local')]).optional(),
+  errorSource: z.union([z.literal('vendor'), z.literal('local'), z.literal('quota')]).optional(),
   errorDetail: z.string().optional(),
   taskId: z.string().optional(),
 }
@@ -134,6 +134,28 @@ const variantsSchema = z.union([
   z.literal(8),
 ]) satisfies z.ZodType<Image2VariantCount>
 
+/** Runtime schema for the inspiration template a generate carried. */
+export const image2InspirationUseSchema = z.object({
+  id: z.string().min(1).max(200),
+  origin: z.union([z.literal('builtin'), z.literal('saved')]),
+  name: z.string().max(200).optional(),
+}).strict() as z.ZodType<Image2InspirationUse>
+
+/**
+ * Read an inspiration template off a generate request.
+ * @param value - the wire field. Callers pass a value that is present.
+ * @returns the validated template identity.
+ */
+export function parseImage2InspirationUse(value: Image2InspirationUse): Image2InspirationUse {
+  const parsed = image2InspirationUseSchema.safeParse(value)
+  if (!parsed.success) throw new Error('image2: inspiration template is invalid')
+  return Object.freeze({
+    id: parsed.data.id,
+    origin: parsed.data.origin,
+    ...parsed.data.name === undefined || parsed.data.name === '' ? {} : { name: parsed.data.name },
+  })
+}
+
 /** Runtime schema for one workspace history row. */
 export const image2HistoryItemSchema = z.object({
   jobId: z.uuid().transform(value => value as Image2JobId),
@@ -149,6 +171,7 @@ export const image2HistoryItemSchema = z.object({
   snapshot: snapshotSchema,
   references: z.array(imageRefSchema),
   slotMasterCount: variantsSchema.optional(),
+  inspiration: image2InspirationUseSchema.optional(),
   favorite: z.boolean(),
 }) as z.ZodType<Image2HistoryItem>
 
@@ -169,7 +192,16 @@ export const image2HistoryDomainSpec = defineDomain({
   // optional fields. A later in-place widening added the optional per-slot
   // and per-reference-model vendor `taskId`. A later in-place widening
   // accepts `nano-banana-2.1` on the model and reference-model unions; older
-  // rows stay legal. Pre-release stance: no
+  // rows stay legal. A later in-place widening accepts `gpt-image-2.6` at HD
+  // 1K, on the reference-model union, and as `1K` on snapshot `imageSize`.
+  // Other models' stored
+  // quality arms stay on their own capability lists, so a 1K size on those
+  // models still fails the row schema. A later in-place widening accepts optional
+  // `inspiration` (template id, origin, and display name). Older rows stay legal.
+  // A later in-place widening accepts `errorSource: 'quota'` on a slot or
+  // reference result. Older rows stay legal. The value marks a daily-quota
+  // refusal and carries no limit or balance.
+  // Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,
   // Retired selections from a local Seedream trial (or any other dropped UI

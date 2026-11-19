@@ -26,6 +26,8 @@ export interface ComposerToolFocusOptions {
    * model + reasoning seats do not apply while it is held. Defaults to false.
    */
   readonly hidesModelSeat?: boolean
+  /** Require the focused entry to claim Send even when it uses the model seat. */
+  readonly requiresSubmitInterceptor?: boolean
   /** Registered tool feature the composer attaches to prompts sent while this entry holds focus. */
   readonly promptToolFeature?: string
 }
@@ -57,6 +59,12 @@ export interface ComposerToolFocus {
    */
   modelSeatHiddenFor(sessionId: SessionId): SnapshotStore<boolean>
   /**
+   * Whether Send must be claimed by a focused-entry interceptor.
+   * @param sessionId - The session submitting its prompt.
+   * @returns A session-scoped flag.
+   */
+  submitInterceptorRequiredFor(sessionId: SessionId): SnapshotStore<boolean>
+  /**
    * Read the focused entry's prompt-local tool selection for a Send attempt.
    * @param sessionId - the session submitting its prompt.
    * @returns the feature to capture, or undefined for ordinary tools.
@@ -73,6 +81,7 @@ export interface ComposerToolFocus {
 export class ComposerToolFocusRegistry implements ComposerToolFocus {
   private readonly stores = new Map<SessionId, SnapshotStore<string | null>>()
   private readonly modelSeatHidden = new Map<SessionId, SnapshotStore<boolean>>()
+  private readonly submitInterceptorRequired = new Map<SessionId, SnapshotStore<boolean>>()
   private readonly promptToolFeatures = new Map<SessionId, string>()
 
   /** @inheritdoc */
@@ -80,6 +89,9 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
     if (id === null || options?.promptToolFeature === undefined) this.promptToolFeatures.delete(sessionId)
     else this.promptToolFeatures.set(sessionId, options.promptToolFeature)
     const hidden = id !== null && options?.hidesModelSeat === true
+    const required = id !== null && (hidden || options?.requiresSubmitInterceptor === true)
+    const requiredStore = this.submitInterceptorRequiredFor(sessionId)
+    if (requiredStore.getSnapshot() !== required) requiredStore.set(required)
     const seatStore = this.modelSeatHiddenFor(sessionId)
     if (seatStore.getSnapshot() !== hidden) seatStore.set(hidden)
     const store = this.storeFor(sessionId)
@@ -105,6 +117,11 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
   }
 
   /** @inheritdoc */
+  submitInterceptorRequiredFor(sessionId: SessionId): SnapshotStore<boolean> {
+    return sessionSnapshotStore(this.submitInterceptorRequired, sessionId, false)
+  }
+
+  /** @inheritdoc */
   promptToolFeatureFor(sessionId: SessionId): string | undefined {
     return this.promptToolFeatures.get(sessionId)
   }
@@ -113,6 +130,7 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
   forget(sessionId: SessionId): void {
     this.stores.delete(sessionId)
     this.modelSeatHidden.delete(sessionId)
+    this.submitInterceptorRequired.delete(sessionId)
     this.promptToolFeatures.delete(sessionId)
   }
 }

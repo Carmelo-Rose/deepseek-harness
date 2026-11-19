@@ -12,6 +12,11 @@ import type { TaobaoTransportRequest, TaobaoTransportResponse } from '../src/tao
 const launch = vi.hoisted(() => vi.fn())
 const connect = vi.hoisted(() => vi.fn())
 vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: launch, connectOverCDP: connect } }))
+const ensureCdpBrowser = vi.hoisted(() => vi.fn<(
+  options: { cdpUrl: string; startTask: string; timeoutMs: number },
+  signal: AbortSignal,
+) => Promise<'ready' | 'started' | 'disabled' | 'unavailable'>>())
+vi.mock('../src/browser-start.ts', () => ({ ensureCdpBrowser }))
 const report = 'fixture-report' as ComplianceReportId
 const source = 'https://item.taobao.com/item.htm?id=123456'
 const emptyDom: TaobaoDom = { title: '', itemId: '', main: [], sku: [], detail: [], detailText: '', payloads: [], challenge: false, truncated: false }
@@ -125,6 +130,13 @@ let transport: ReturnType<typeof vi.fn<(request: TaobaoTransportRequest) => Prom
 const io = { saveFile: vi.fn(async (_data: Uint8Array, name: string) => ({ attachmentId: 'attachment' as import('@deepseek-ai/dsh-attachment/types').FileAttachmentRef['attachmentId'], name, bytes: 1 })) }
 const collect = (url = source, signal = new AbortController().signal) => collector.collect(report, url, io, signal)
 const reply = (body = '', contentType = 'text/html', status = 200): TaobaoTransportResponse => ({ status, headers: { 'content-type': contentType }, body: Buffer.from(body) })
+
+async function beforeDeadline<T>(pending: Promise<T>): Promise<T | 'not-settled'> {
+  const timeout = Promise.withResolvers<'not-settled'>()
+  const timer = setTimeout(() => { timeout.resolve('not-settled') }, 2000)
+  try { return await Promise.race([pending, timeout.promise]) }
+  finally { clearTimeout(timer) }
+}
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-taobao-unit-'))
@@ -496,13 +508,14 @@ function sharedBrowser(contexts: unknown[] = [browser.context]) {
     disconnect,
   }
 }
-function sharedCollector(): TaobaoCollector {
-  return new TaobaoCollector({ cdpUrl, channel: 'chrome', timeoutMs: 30_000, settleMs: 1,
+function sharedCollector(startTask?: string): TaobaoCollector {
+  return new TaobaoCollector({ cdpUrl, ...(startTask === undefined ? {} : { startTask }),
+    channel: 'chrome', timeoutMs: 30_000, settleMs: 1,
     maxFileBytes: 100_000, maxTotalBytes: 200_000, maxImagePixels: 100_000, maxAssets: 20, controlLeaseMs: 1000 }, transport)
 }
 
 describe('Taobao shared Chrome attachment', () => {
-  beforeEach(() => { connect.mockReset() })
+  beforeEach(() => { connect.mockReset(); ensureCdpBrowser.mockReset() })
 
   it('attaches to the shared Chrome, opens and closes only its own tabs, and never launches a private profile', async () => {
     const shared = sharedBrowser()
@@ -511,9 +524,10 @@ describe('Taobao shared Chrome attachment', () => {
     await collect()
     expect(connect).toHaveBeenCalledWith(cdpUrl, { timeout: 15_000 })
     expect(launch).not.toHaveBeenCalled()
+    expect(ensureCdpBrowser).not.toHaveBeenCalled()
     expect(browser.context.newPage).toHaveBeenCalledOnce()
     expect(browser.page.setViewportSize).toHaveBeenCalledOnce()
-    browser.page.close.mockRejectedValueOnce(new Error('tab already gone'))
+    browser.page.close.mockImplementationOnce(async () => { browser.page.isClosed.mockReturnValue(true); throw new Error('tab already gone') })
     shared.close.mockRejectedValueOnce(new Error('shared Chrome already gone'))
     await collector.close()
     expect(browser.page.close).toHaveBeenCalled()
@@ -539,14 +553,14 @@ describe('Taobao shared Chrome attachment', () => {
     expect(browser.context.routeWebSocket).not.toHaveBeenCalled()
   })
 
-  it('keeps one login tab across a release and resets its state when the shared Chrome disconnects', async () => {
+  it('opens a fresh login tab after closing and resets its state when shared Chrome disconnects', async () => {
     const shared = sharedBrowser()
     connect.mockResolvedValue(shared)
     collector = sharedCollector()
     const first = await collector.beginLogin()
     await collector.endLogin(first.controlId)
     const second = await collector.beginLogin()
-    expect(browser.context.newPage).toHaveBeenCalledOnce()
+    expect(browser.context.newPage).toHaveBeenCalledTimes(2)
     expect(browser.page.goto).toHaveBeenLastCalledWith(expect.stringContaining('login.taobao.com'), expect.any(Object))
     shared.disconnect()
     await collector.endLogin(second.controlId)
@@ -571,6 +585,59 @@ describe('Taobao shared Chrome attachment', () => {
     collector = sharedCollector()
     await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
     expect(launch).not.toHaveBeenCalled()
+    expect(ensureCdpBrowser).not.toHaveBeenCalled()
+  })
+
+  it('starts the shared Chrome through the configured task and retries the attachment', async () => {
+    connect.mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:9333')).mockResolvedValueOnce(sharedBrowser())
+    ensureCdpBrowser.mockResolvedValueOnce('started')
+    collector = sharedCollector('dsh-test-task')
+    await collect()
+    expect(ensureCdpBrowser).toHaveBeenCalledWith({ cdpUrl, startTask: 'dsh-test-task', timeoutMs: 30_000 }, expect.any(AbortSignal))
+    expect(connect).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries once when the helper reports CDP ready after the first attach failed', async () => {
+    connect.mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:9333')).mockResolvedValueOnce(sharedBrowser())
+    ensureCdpBrowser.mockResolvedValueOnce('ready')
+    collector = sharedCollector('dsh-test-task')
+    await collect()
+    expect(connect).toHaveBeenCalledTimes(2)
+  })
+
+  it('fails closed and logs the original error when the start task cannot bring CDP up', async () => {
+    connect.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:9333'))
+    ensureCdpBrowser.mockResolvedValueOnce('unavailable')
+    const onError = vi.fn()
+    collector = new TaobaoCollector({ cdpUrl, startTask: 'dsh-test-task', channel: 'chrome',
+      timeoutMs: 30_000, settleMs: 1, maxFileBytes: 100_000, maxTotalBytes: 200_000, maxImagePixels: 100_000, maxAssets: 20,
+      controlLeaseMs: 1000, onError }, transport)
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(ensureCdpBrowser).toHaveBeenCalledOnce()
+    expect(onError).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenNthCalledWith(1, expect.objectContaining({ message: 'connect ECONNREFUSED 127.0.0.1:9333' }))
+  })
+
+  it('fails closed when the start helper itself rejects', async () => {
+    connect.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:9333'))
+    ensureCdpBrowser.mockRejectedValueOnce(new Error('schtasks failed'))
+    collector = sharedCollector('dsh-test-task')
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails closed and logs the retry when a successful start still cannot attach', async () => {
+    connect.mockRejectedValueOnce(new Error('first')).mockRejectedValueOnce(new Error('second'))
+    ensureCdpBrowser.mockResolvedValueOnce('started')
+    const onError = vi.fn()
+    collector = new TaobaoCollector({ cdpUrl, startTask: 'dsh-test-task', channel: 'chrome',
+      timeoutMs: 30_000, settleMs: 1, maxFileBytes: 100_000, maxTotalBytes: 200_000, maxImagePixels: 100_000, maxAssets: 20,
+      controlLeaseMs: 1000, onError }, transport)
+    await expect(collect()).rejects.toMatchObject({ code: 'browser-unavailable' })
+    expect(connect).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenNthCalledWith(1, expect.objectContaining({ message: 'second' }))
   })
 
   it('reads account state and nickname from the shared cookies without navigating', async () => {
@@ -662,11 +729,12 @@ describe('Taobao login window and browser fallbacks', () => {
   })
 
   it('reuses the open login tab after a release and ignores a stale control when closing', async () => {
+    browser.context.pages.mockReturnValue([])
     await collect()
     await collector.release(report)
     const first = await collector.beginLogin()
     expect(browser.context.newPage).toHaveBeenCalledOnce()
-    browser.page.close.mockRejectedValueOnce(new Error('tab already gone'))
+    browser.page.close.mockImplementationOnce(async () => { browser.page.isClosed.mockReturnValue(true); throw new Error('tab already gone') })
     await collector.endLogin('stale-control' as ComplianceControlId)
     await collector.endLogin(first.controlId)
     await collector.endLogin(first.controlId)
@@ -690,8 +758,8 @@ describe('Taobao private profile ownership', () => {
 })
 
 describe('Taobao teardown and bounded capture callbacks', () => {
-  it('contains mouse and old-tab close failures during release', async () => {
-    browser.page.close.mockRejectedValueOnce(new Error('old tab already closed'))
+  it('contains mouse failures during release', async () => {
+    browser.context.pages.mockReturnValue([])
     await collect()
     const id = (await collector.takeControl(report)).controlId
     expect(() => collect()).toThrow('Another product')
@@ -755,6 +823,513 @@ describe('Taobao teardown and bounded capture callbacks', () => {
     await collect()
     expect(transport).toHaveBeenCalledTimes(4)
   })
+})
+
+it('caches image responses for the active page task only', async () => {
+  const imageUrl = 'https://img.alicdn.com/a.png'
+  const body = new Uint8Array([7, 8, 9])
+  transport.mockResolvedValue({ status: 200, headers: { 'content-type': 'image/png' }, body })
+  const seen = await collector.withPage(report, new AbortController().signal, input => new URL(input), async () => {
+    await browser.send({ url: imageUrl })
+    return collector.pageImages().get(imageUrl)
+  }, settings.timeoutMs)
+  expect(seen).toEqual({ body, mediaType: 'image/png' })
+  expect(collector.pageImages().get(imageUrl)).toBeUndefined()
+})
+
+it('aborts and drains a page task before releasing its report', async () => {
+  const entered = Promise.withResolvers<AbortSignal>()
+  const finishing = Promise.withResolvers<undefined>()
+  const closeFinished = Promise.withResolvers<undefined>()
+  browser.page.close.mockImplementationOnce(async () => { await closeFinished.promise })
+  const pending = collector.withPage(report, new AbortController().signal, input => new URL(input), async (_page, taskSignal) => {
+    entered.resolve(taskSignal)
+    await new Promise<void>((resolve) => { taskSignal.addEventListener('abort', () => { resolve() }, { once: true }) })
+    await finishing.promise
+    taskSignal.throwIfAborted()
+  }, settings.timeoutMs).catch((error: unknown) => error)
+  try {
+    const taskSignal = await entered.promise
+    expect(taskSignal).toBeInstanceOf(AbortSignal)
+    let released = false
+    const release = collector.release(report).then(() => { released = true })
+    expect(taskSignal.aborted).toBe(true)
+    await Promise.resolve()
+    expect(released).toBe(false)
+    finishing.resolve(undefined)
+    await Promise.resolve()
+    expect(released).toBe(false)
+    closeFinished.resolve(undefined)
+    await release
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+  } finally {
+    finishing.resolve(undefined)
+    closeFinished.resolve(undefined)
+    await collector.release(report)
+    await pending
+  }
+})
+
+it('reports the page task deadline when the task observes cancellation', async () => {
+  const pending = collector.withPage(report, new AbortController().signal, input => new URL(input), async (_page, taskSignal) => {
+    await new Promise<void>((resolve) => { taskSignal.addEventListener('abort', () => { resolve() }, { once: true }) })
+    taskSignal.throwIfAborted()
+  }, 20)
+  await expect(pending).rejects.toMatchObject({ code: 'timeout' })
+})
+
+it('does not return a page result after its deadline expired', async () => {
+  const pending = collector.withPage(report, new AbortController().signal, input => new URL(input), async (_page, taskSignal) => {
+    await new Promise<void>((resolve) => { taskSignal.addEventListener('abort', () => { resolve() }, { once: true }) })
+    return 'late result'
+  }, 20)
+  await expect(pending).rejects.toMatchObject({ code: 'timeout' })
+})
+
+it('waits for a late browser context and closes it after cancellation', async () => {
+  const entered = Promise.withResolvers<undefined>()
+  const launched = Promise.withResolvers<typeof browser.context>()
+  launch.mockImplementationOnce(async () => { entered.resolve(undefined); return await launched.promise })
+  const controller = new AbortController()
+  const task = vi.fn(async () => 'unexpected')
+  const pending = collector.withPage(report, controller.signal, input => new URL(input), task, settings.timeoutMs)
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    controller.abort()
+    const closing = collector.close()
+    launched.resolve(browser.context)
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+    await closing
+    expect(task).not.toHaveBeenCalled()
+    expect(browser.context.newPage).not.toHaveBeenCalled()
+    expect(browser.context.close).toHaveBeenCalledOnce()
+  } finally {
+    launched.resolve(browser.context)
+    await collector.close()
+    await pending
+  }
+})
+
+it('closes a page acquired after release before allowing another report', async () => {
+  const entered = Promise.withResolvers<undefined>()
+  const opened = Promise.withResolvers<typeof browser.page>()
+  browser.context.newPage.mockImplementationOnce(async () => { entered.resolve(undefined); return await opened.promise })
+  const task = vi.fn(async () => 'unexpected')
+  const pending = collector.withPage(report, new AbortController().signal, input => new URL(input), task, settings.timeoutMs)
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    const releasing = collector.release(report)
+    opened.resolve(browser.page)
+    await releasing
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+    expect(task).not.toHaveBeenCalled()
+    expect(browser.page.close).toHaveBeenCalledOnce()
+    let next: Promise<string> | undefined
+    await vi.waitFor(() => {
+      next = collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+        input => new URL(input), async () => 'ok', settings.timeoutMs)
+    })
+    expect(await next).toBe('ok')
+  } finally {
+    opened.resolve(browser.page)
+    await pending
+  }
+})
+
+it('cancels while browser initialization is pending and quarantines the late context', async () => {
+  const entered = Promise.withResolvers<undefined>()
+  const launched = Promise.withResolvers<typeof browser.context>()
+  launch.mockImplementationOnce(async () => { entered.resolve(undefined); return await launched.promise })
+  const controller = new AbortController()
+  const task = vi.fn(async () => 'unexpected')
+  const pending = collector.withPage(report, controller.signal, input => new URL(input), task, settings.timeoutMs)
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    controller.abort()
+    const result = await beforeDeadline(pending)
+    expect(result).toMatchObject({ name: 'AbortError' })
+    await collector.release(report)
+    expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+      input => new URL(input), task, settings.timeoutMs)).toThrow('Another product')
+    const closing = collector.close()
+    launched.resolve(browser.context)
+    await closing
+    expect(task).not.toHaveBeenCalled()
+    expect(browser.context.close).toHaveBeenCalledOnce()
+  } finally {
+    launched.resolve(browser.context)
+    await pending
+    await collector.close()
+  }
+})
+
+it('cancels while a shared browser page is pending and closes only the late page', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const entered = Promise.withResolvers<undefined>()
+  const opened = Promise.withResolvers<typeof browser.page>()
+  const closingPage = Promise.withResolvers<undefined>()
+  const pageClosed = Promise.withResolvers<undefined>()
+  browser.context.newPage.mockImplementationOnce(async () => { entered.resolve(undefined); return await opened.promise })
+  browser.page.close.mockImplementationOnce(async () => { closingPage.resolve(undefined); await pageClosed.promise })
+  const controller = new AbortController()
+  const task = vi.fn(async () => 'unexpected')
+  const pending = collector.withPage(report, controller.signal, input => new URL(input), task, settings.timeoutMs)
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    controller.abort()
+    const result = await beforeDeadline(pending)
+    expect(result).toMatchObject({ name: 'AbortError' })
+    await collector.release(report)
+    expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+      input => new URL(input), task, settings.timeoutMs)).toThrow('Another product')
+    opened.resolve(browser.page)
+    await closingPage.promise
+    expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+      input => new URL(input), task, settings.timeoutMs)).toThrow('Another product')
+    pageClosed.resolve(undefined)
+    await collector.close()
+    expect(task).not.toHaveBeenCalled()
+    expect(browser.page.close).toHaveBeenCalledOnce()
+    expect(browser.context.close).not.toHaveBeenCalled()
+    expect(shared.close).toHaveBeenCalledOnce()
+  } finally {
+    opened.resolve(browser.page)
+    pageClosed.resolve(undefined)
+    await pending
+    await collector.close()
+  }
+})
+
+it('closes a late shared page when its setup rejects after cancellation', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const entered = Promise.withResolvers<undefined>()
+  const setup = Promise.withResolvers<undefined>()
+  const closed = Promise.withResolvers<undefined>()
+  browser.page.setViewportSize.mockImplementationOnce(async () => { entered.resolve(undefined); await setup.promise })
+  browser.page.close.mockImplementationOnce(async () => { closed.resolve(undefined) })
+  const controller = new AbortController()
+  const pending = collector.withPage(report, controller.signal, input => new URL(input), async () => 'unexpected', settings.timeoutMs)
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    controller.abort()
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+    await collector.release(report)
+    setup.reject(new Error('late setup failed'))
+    const result = await beforeDeadline(closed.promise.then(() => 'closed'))
+    expect(result).toBe('closed')
+    await collector.close()
+    expect(browser.context.close).not.toHaveBeenCalled()
+  } finally {
+    setup.reject(new Error('late setup failed'))
+    await pending
+    await collector.close()
+  }
+})
+
+it('does not initialize a browser for an already-cancelled page task', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  await expect(collector.withPage(report, controller.signal, input => new URL(input), async () => 'unexpected', settings.timeoutMs))
+    .rejects.toMatchObject({ name: 'AbortError' })
+  expect(launch).not.toHaveBeenCalled()
+})
+
+it('recovers after an abandoned context initialization fails', async () => {
+  const entered = Promise.withResolvers<undefined>()
+  const launched = Promise.withResolvers<typeof browser.context>()
+  launch.mockImplementationOnce(async () => { entered.resolve(undefined); return await launched.promise })
+  const controller = new AbortController()
+  const pending = collector.withPage(report, controller.signal, input => new URL(input), async () => 'unexpected', settings.timeoutMs)
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    controller.abort()
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+    await collector.release(report)
+    launched.reject(new Error('late initialization failed'))
+    let next: Promise<string> | undefined
+    await vi.waitFor(() => {
+      next = collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+        input => new URL(input), async () => 'ok', settings.timeoutMs)
+    })
+    expect(await next).toBe('ok')
+  } finally {
+    launched.reject(new Error('late initialization failed'))
+    await pending
+  }
+})
+
+it('refuses a new report when a late page could not be closed', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  const logged = Promise.withResolvers<undefined>()
+  collector = new TaobaoCollector({ ...settings, cdpUrl, onError: () => { logged.resolve(undefined) } }, transport)
+  const entered = Promise.withResolvers<undefined>()
+  const opened = Promise.withResolvers<typeof browser.page>()
+  browser.context.newPage.mockImplementationOnce(async () => { entered.resolve(undefined); return await opened.promise })
+  browser.page.close.mockRejectedValueOnce(new Error('cannot close late page'))
+  const controller = new AbortController()
+  const pending = collector.withPage(report, controller.signal, input => new URL(input), async () => 'unexpected', settings.timeoutMs)
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    controller.abort()
+    expect(await beforeDeadline(pending)).toMatchObject({ name: 'AbortError' })
+    await collector.release(report)
+    opened.resolve(browser.page)
+    await logged.promise
+    expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+      input => new URL(input), async () => 'unexpected', settings.timeoutMs)).toThrow('Another product')
+    await collector.close()
+    expect(browser.page.close).toHaveBeenCalledTimes(2)
+    expect(browser.context.close).not.toHaveBeenCalled()
+  } finally {
+    opened.resolve(browser.page)
+    await pending
+    await collector.close()
+  }
+})
+
+it('fails a completed shared-page task and blocks reuse when its page cannot close', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  const error = new Error('shared page close failed')
+  const onError = vi.fn()
+  collector = new TaobaoCollector({ ...settings, cdpUrl, onError }, transport)
+  browser.page.close.mockRejectedValueOnce(error)
+  await expect(collector.withPage(report, new AbortController().signal, input => new URL(input), async () => 'ok', settings.timeoutMs))
+    .rejects.toMatchObject({ code: 'browser-operation' })
+  expect(onError).toHaveBeenCalledWith(error)
+  await collector.release(report)
+  expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+    input => new URL(input), async () => 'unexpected', settings.timeoutMs)).toThrow('Another product')
+  await collector.close()
+  expect(browser.context.close).not.toHaveBeenCalled()
+})
+
+it('blocks reuse after cancellation when closing the shared page fails', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  const error = new Error('cancelled page close failed')
+  const onError = vi.fn()
+  collector = new TaobaoCollector({ ...settings, cdpUrl, onError }, transport)
+  const entered = Promise.withResolvers<undefined>()
+  const controller = new AbortController()
+  browser.page.close.mockRejectedValueOnce(error)
+  const pending = collector.withPage(report, controller.signal, input => new URL(input), async (_page, signal) => {
+    entered.resolve(undefined)
+    await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+    signal.throwIfAborted()
+  }, settings.timeoutMs)
+  await entered.promise
+  controller.abort()
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  expect(onError).toHaveBeenCalledWith(error)
+  await collector.release(report)
+  expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+    input => new URL(input), async () => 'unexpected', settings.timeoutMs)).toThrow('Another product')
+  await collector.close()
+  expect(browser.context.close).not.toHaveBeenCalled()
+})
+
+it('keeps shared browser isolation when logout cannot close an owned page, then permits retry', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  const onError = vi.fn()
+  collector = new TaobaoCollector({ ...settings, cdpUrl, onError }, transport)
+  browser.page.close.mockRejectedValueOnce(new Error('initial close failed')).mockRejectedValueOnce(new Error('logout close failed'))
+  await expect(collector.withPage(report, new AbortController().signal, input => new URL(input), async () => 'ok', settings.timeoutMs))
+    .rejects.toMatchObject({ code: 'browser-operation' })
+  await collector.release(report)
+  await expect(collector.logout()).rejects.toMatchObject({ code: 'browser-operation' })
+  expect(shared.close).not.toHaveBeenCalled()
+  expect(browser.context.close).not.toHaveBeenCalled()
+  expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+    input => new URL(input), async () => 'unexpected', settings.timeoutMs)).toThrow('Another product')
+  await collector.logout()
+  expect(shared.close).toHaveBeenCalledOnce()
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'logout close failed' }))
+})
+
+it('blocks reuse when a login page remains open after closing the login window', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const control = await collector.beginLogin()
+  browser.page.close.mockRejectedValueOnce(new Error('login page remains open'))
+  await expect(collector.endLogin(control.controlId)).rejects.toMatchObject({ code: 'browser-operation' })
+  expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+    input => new URL(input), async () => 'unexpected', settings.timeoutMs)).toThrow('Another product')
+  await collector.close()
+  expect(browser.context.close).not.toHaveBeenCalled()
+})
+
+it('blocks a Taobao capture when the previous owned page cannot close', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  await collect()
+  browser.page.close.mockRejectedValueOnce(new Error('previous page remains open'))
+  await expect(collect()).rejects.toMatchObject({ code: 'browser-operation' })
+  await collector.release(report)
+  expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+    input => new URL(input), async () => 'unexpected', settings.timeoutMs)).toThrow('Another product')
+  await collector.close()
+  expect(browser.context.close).not.toHaveBeenCalled()
+})
+
+it('keeps the browser busy until the login page finishes closing', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const control = await collector.beginLogin()
+  const started = Promise.withResolvers<undefined>()
+  const finished = Promise.withResolvers<undefined>()
+  browser.page.close.mockImplementationOnce(async () => { started.resolve(undefined); await finished.promise })
+  const ending = collector.endLogin(control.controlId)
+  let unexpected: Promise<string> | undefined
+  try {
+    await started.promise
+    expect(() => {
+      unexpected = collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+        input => new URL(input), async () => 'unexpected', settings.timeoutMs)
+    }).toThrow('Another product')
+    await expect(collector.beginLogin()).rejects.toMatchObject({ code: 'browser-busy' })
+    finished.resolve(undefined)
+    await ending
+    expect(await collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+      input => new URL(input), async () => 'ok', settings.timeoutMs)).toBe('ok')
+  } finally {
+    finished.resolve(undefined)
+    await ending.catch(() => undefined)
+    await unexpected?.catch(() => undefined)
+  }
+})
+
+it('waits for a pending login page before disconnecting shared Chrome on logout', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const entered = Promise.withResolvers<undefined>()
+  const opened = Promise.withResolvers<typeof browser.page>()
+  browser.context.newPage.mockImplementationOnce(async () => { entered.resolve(undefined); return await opened.promise })
+  const beginning = collector.beginLogin().catch((error: unknown) => error)
+  try {
+    await entered.promise
+    const loggingOut = collector.logout()
+    const early = await Promise.race([loggingOut.then(() => 'closed'),
+      new Promise<'waiting'>((resolve) => { setTimeout(() => { resolve('waiting') }, 100) })])
+    expect(early).toBe('waiting')
+    expect(shared.close).not.toHaveBeenCalled()
+    opened.resolve(browser.page)
+    await beginning
+    await loggingOut
+    expect(browser.page.close).toHaveBeenCalled()
+    expect(browser.context.close).not.toHaveBeenCalled()
+    expect(shared.close).toHaveBeenCalledOnce()
+  } finally {
+    opened.resolve(browser.page)
+    await beginning
+  }
+})
+
+it('blocks reuse when a private browser context fails to close during logout', async () => {
+  const error = new Error('private context remains open')
+  const onError = vi.fn()
+  collector = new TaobaoCollector({ ...settings, onError }, transport)
+  await collect()
+  await collector.release(report)
+  browser.context.close.mockRejectedValueOnce(error)
+  await expect(collector.logout()).rejects.toMatchObject({ code: 'browser-operation' })
+  expect(onError).toHaveBeenCalledWith(error)
+  expect(() => collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+    input => new URL(input), async () => 'unexpected', settings.timeoutMs)).toThrow('Another product')
+  await collector.logout()
+  expect(await collector.withPage('next' as ComplianceReportId, new AbortController().signal,
+    input => new URL(input), async () => 'ok', settings.timeoutMs)).toBe('ok')
+})
+
+it('closes an owned login page to interrupt navigation before collector shutdown', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const entered = Promise.withResolvers<undefined>()
+  const navigation = Promise.withResolvers<undefined>()
+  browser.page.goto.mockImplementationOnce(async () => { entered.resolve(undefined); await navigation.promise; throw new Error('page closed') })
+  browser.page.close.mockImplementationOnce(async () => { navigation.resolve(undefined) })
+  const opening = collector.beginLogin().catch((error: unknown) => error)
+  try {
+    await entered.promise
+    const closing = collector.close()
+    expect(await beforeDeadline(closing)).not.toBe('not-settled')
+    expect(browser.page.close).toHaveBeenCalled()
+    expect(await opening).toMatchObject({ code: 'browser-operation' })
+    expect(browser.context.close).not.toHaveBeenCalled()
+  } finally {
+    navigation.resolve(undefined)
+    await opening
+    await collector.close().catch(() => undefined)
+  }
+})
+
+it('closes the login page to unblock in-flight control before collector shutdown', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const control = await collector.beginLogin()
+  const entered = Promise.withResolvers<undefined>()
+  const motion = Promise.withResolvers<undefined>()
+  browser.page.mouse.move.mockImplementationOnce(async () => { entered.resolve(undefined); await motion.promise; throw new Error('page closed') })
+  browser.page.close.mockImplementationOnce(async () => { motion.resolve(undefined) })
+  const moving = collector.input('taobao-login' as ComplianceReportId, control.controlId, { kind: 'move', x: 1, y: 1 })
+    .catch((error: unknown) => error)
+  try {
+    await entered.promise
+    const ending = collector.endLogin(control.controlId).catch((error: unknown) => error)
+    const closing = collector.close()
+    expect(await beforeDeadline(closing)).not.toBe('not-settled')
+    await moving
+    await ending
+    expect(browser.page.close).toHaveBeenCalled()
+    expect(browser.context.close).not.toHaveBeenCalled()
+  } finally {
+    motion.resolve(undefined)
+    await moving
+    await collector.close().catch(() => undefined)
+  }
+})
+
+it('clears shared cookies after pending login navigation has stopped', async () => {
+  const shared = sharedBrowser()
+  connect.mockResolvedValue(shared)
+  collector = sharedCollector()
+  const entered = Promise.withResolvers<undefined>()
+  const navigation = Promise.withResolvers<undefined>()
+  const events: string[] = []
+  browser.page.goto.mockImplementationOnce(async () => { entered.resolve(undefined); await navigation.promise; events.push('navigation'); throw new Error('page closed') })
+  browser.page.close.mockImplementationOnce(async () => { navigation.resolve(undefined) })
+  browser.context.clearCookies.mockImplementationOnce(async () => { events.push('clear') })
+  const opening = collector.beginLogin().catch((error: unknown) => error)
+  try {
+    await entered.promise
+    const logout = collector.logout()
+    expect(await beforeDeadline(logout)).not.toBe('not-settled')
+    await opening
+    expect(events).toEqual(['navigation', 'clear'])
+    expect(browser.context.close).not.toHaveBeenCalled()
+  } finally {
+    navigation.resolve(undefined)
+    await opening
+  }
 })
 
 it('awaits a rejected navigation when its report is released', async () => {

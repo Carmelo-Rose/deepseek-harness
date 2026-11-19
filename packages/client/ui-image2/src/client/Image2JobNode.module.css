@@ -1,5 +1,5 @@
-/* Settled-batch actions: re-roll and save-as-template sit where the stop
-   control used to, which is where the reader already looks when a run ends. */
+/* Settled-batch actions: edit again, re-roll, and save-as-template sit where
+   the stop control used to, which is where the reader already looks when a run ends. */
 .actions {
   display: flex;
   flex: none;

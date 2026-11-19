@@ -1,18 +1,20 @@
 /**
- * One-click ZIP of a published product set, so operators who cannot open the
- * output drive still receive 主图/SKU/images. Only the deliverable folders and
- * top-level files are archived; recovery records, publish stages, and backups
- * never leave the Host.
+ * ZIP download and raster-image preview of a published product set for operators
+ * who cannot open the output drive. Only deliverable folders and top-level files
+ * are exposed; recovery records, publish stages, and backups stay on the Host.
  * @module @deepseek-ai/dsh-product-pipeline/download
  */
 
 import { createReadStream, type Dirent } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readFile, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { Zip, ZipPassThrough } from 'fflate'
 
 /** Host route answering one product's deliverable ZIP. */
 export const PRODUCT_DOWNLOAD_PATH = '/api/product-pipeline/download'
+
+/** Host route listing and serving published raster images for preview. */
+export const PRODUCT_PREVIEW_PATH = '/api/product-pipeline/preview'
 
 /** Published folders that make up the deliverable. */
 const DELIVERABLE_DIRS = ['主图', 'SKU', 'images']
@@ -182,6 +184,77 @@ export async function handleProductDownloadHttp(
   }
   if (request.method === 'HEAD') return new Response(null, { status: 200, headers })
   return new Response(streamProductDeliverablesZip(files, request.signal), { status: 200, headers })
+}
+
+function previewMime(entry: string): string | undefined {
+  switch (path.posix.extname(entry).toLowerCase()) {
+    case '.jpg':
+    case '.jpeg': return 'image/jpeg'
+    case '.png': return 'image/png'
+    case '.webp': return 'image/webp'
+    default: return undefined
+  }
+}
+
+/**
+ * Answer an authenticated published-image preview request without changing product state.
+ * @param request - `GET|HEAD ?relativePath=` lists image entries; `&file=` selects an exact listed entry.
+ * @param resolve - validates the product path and returns its absolute published folder.
+ * @returns a JSON directory listing or image bytes; 400 for invalid paths, 404 for missing,
+ * unlisted or non-raster images, and 500 for unreadable output, without internal error paths.
+ * All responses disable caching and sniffing; HEAD never returns a body.
+ */
+export async function handleProductPreviewHttp(
+  request: Request,
+  resolve: (relativePath: string) => { readonly detailFolder: string },
+): Promise<Response> {
+  const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+  const respond = (body: BodyInit, status: number, mime = 'text/plain; charset=utf-8'): Response =>
+    new Response(request.method === 'HEAD' ? null : body, {
+      status, headers: { ...headers, 'content-type': mime },
+    })
+  const params = new URL(request.url).searchParams
+  const relativePath = params.get('relativePath') ?? ''
+  if (relativePath.trim() === '' || relativePath.includes('\0')) {
+    return respond('product-pipeline: invalid relativePath', 400)
+  }
+  let target
+  try {
+    target = resolve(relativePath)
+  } catch {
+    // Resolver failures may contain Host paths; the HTTP response owns redaction.
+    return respond('product-pipeline: invalid relativePath', 400)
+  }
+  const entry = params.get('file')
+  if (entry !== null && (entry.includes('\\') || entry.includes(':') || entry.includes('\0')
+    || entry.split('/').some(segment => segment === '' || segment === '.' || segment === '..'))) {
+    return respond('product-pipeline: invalid image path', 400)
+  }
+  try {
+    const files = (await listProductDeliverables(target.detailFolder))
+      .filter(file => previewMime(file.entry) !== undefined)
+    if (entry === null) {
+      if (files.length === 0) return respond('product-pipeline: no published images', 404)
+      return respond(JSON.stringify({ directory: target.detailFolder, files: files.map(file => file.entry) }),
+        200, 'application/json; charset=utf-8')
+    }
+    const file = files.find(file => file.entry === entry)
+    if (file === undefined) return respond('product-pipeline: image not found', 404)
+    const directory = await realpath(target.detailFolder)
+    const absolute = await realpath(file.absolute)
+    const relative = path.relative(directory, absolute)
+    if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      return respond('product-pipeline: image not found', 404)
+    }
+    // Read before returning headers so an unreadable file is a 500, not a truncated 200.
+    const bytes = await readFile(absolute, { signal: request.signal })
+    return respond(bytes, 200, previewMime(file.entry))
+  } catch (error: unknown) {
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
+      return respond('product-pipeline: image not found', 404)
+    }
+    return respond('product-pipeline: published images are unreadable', 500)
+  }
 }
 
 /**

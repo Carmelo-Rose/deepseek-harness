@@ -4,9 +4,10 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { Image2HistoryItem } from '@deepseek-ai/dsh-image2-mode/types'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TOOL_ID } from './constants.ts'
+import { Image2ReeditConfirm } from './Image2ReeditConfirm.tsx'
+import type { Image2ReeditResult, Image2RefillSettings } from './reedit.ts'
 import { Image2HistoryDialog, type Image2HistoryVerbs } from './Image2History.tsx'
 import { Image2TemplatesDialog, Image2TemplateTrack, type Image2TemplateVerbs } from './Image2Templates.tsx'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
@@ -25,8 +26,8 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
   listReferences: () => readonly ComposerImageAttachment[]
   /** This Session's newest successful generations, for the subject panel. */
   listSubjectHistory: () => Promise<readonly Image2HistoryPick[]>
-  /** Session-authorized loader for a durable image version. */
-  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant, sessionId?: SessionId) => Promise<string>
+  /** Load a durable image version through the current Session's read scope. */
+  loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
   /** Create one Session subject from the panel's pick. */
   createSubject: (name: string, pick: Image2SubjectPick) => void
   /** Close the subject creation panel. */
@@ -37,6 +38,17 @@ export interface Image2DockInjected extends Image2HistoryVerbs, Image2TemplateVe
   clearTemplateReveal: () => void
   /** Give Image2 this Session's composer, exactly as picking its chip does. */
   takeFocus: () => void
+  /**
+   * Fill the composer from one history row. The job card's edit again uses this
+   * same verb: occupied composers confirm first, and nothing is sent.
+   */
+  reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => Promise<Image2ReeditResult>
+  /**
+   * Register the live mode-store restore so edit again can write settings
+   * from outside this dock.
+   * @returns the unbind called when this dock unmounts.
+   */
+  bindRefill: (restore: (next: Image2RefillSettings) => void) => () => void
   hooks: {
     /** Composer tool focus source; the dock rides the same focus as the chip. */
     toolFocus: ObservableSnapshot<string | null>
@@ -72,7 +84,7 @@ export function Image2Dock({
   sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
   useSavedTemplates, refreshTemplates, attachImages, listHistory, setFavorite, deleteJob, saveTemplate,
   renameTemplate, deleteTemplate, setTemplateOrder, useTemplateReveal, clearTemplateReveal, takeFocus,
-  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, t,
+  listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, reedit, bindRefill, t,
 }: Image2DockProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -87,6 +99,7 @@ export function Image2Dock({
   const revealTimer = useRef<number | null>(null)
   const revealSeq = useRef<number | null>(reveal?.seq ?? null)
   const [subjectHistory, setSubjectHistory] = useState<readonly Image2HistoryPick[]>([])
+  const [confirmJob, setConfirmJob] = useState<Image2JobId | null>(null)
   // View scrolls the track when it is showing, and opens Manage templates when
   // the track is folded. Folding after the first generation is unchanged.
   const trackVisible = session.blank && !generated
@@ -129,6 +142,10 @@ export function Image2Dock({
   useEffect(() => () => {
     if (revealTimer.current !== null) window.clearTimeout(revealTimer.current)
   }, [])
+
+  // The job card's edit again writes this session's mode store through the
+  // restore the renderer handed this dock. Register it for the plugin verb.
+  useEffect(() => bindRefill(actions.restore), [bindRefill, actions.restore])
 
   const refresh = useCallback(() => {
     void refreshTemplates().catch(() => {
@@ -181,7 +198,21 @@ export function Image2Dock({
 
   if (!active) return null
 
-  const closeHistory = (): void => { actions.setHistoryOpen(false) }
+  const closeHistory = (): void => {
+    setConfirmJob(null)
+    actions.setHistoryOpen(false)
+  }
+
+  const finishReedit = (jobId: Image2JobId, replace: boolean): void => {
+    const pending = replace ? reedit(jobId, { replace: true }) : reedit(jobId)
+    void pending.then((result) => {
+      if (result.kind === 'needs-confirm') {
+        setConfirmJob(jobId)
+        return
+      }
+      closeHistory()
+    })
+  }
 
   const createFirstFromHistory = (): void => {
     closeHistory()
@@ -192,17 +223,7 @@ export function Image2Dock({
   }
 
   const restore = (item: Image2HistoryItem): void => {
-    actions.restore({
-      templateId: null,
-      model: item.model,
-      includeReferenceModels: item.includeReferenceModels === true,
-      referenceModels: item.referenceModels ?? null,
-      aspectRatio: item.aspectRatio,
-      variants: item.variants,
-    })
-    inputActions?.setDraft(item.prompt)
-    if (item.references.length > 0) void attachImages(item.references)
-    closeHistory()
+    finishReedit(item.jobId, false)
   }
 
   // The track shows only on a blank Session's first Image2 use; once it
@@ -260,6 +281,14 @@ export function Image2Dock({
         verbs={historyVerbs}
         t={t}
       />
+      {confirmJob !== null && (
+        <Image2ReeditConfirm
+          open
+          onReplace={() => { finishReedit(confirmJob, true) }}
+          onCancel={() => { setConfirmJob(null) }}
+          t={t}
+        />
+      )}
       <SubjectPanel
         open={subjectPanelOpen}
         references={listReferences()}

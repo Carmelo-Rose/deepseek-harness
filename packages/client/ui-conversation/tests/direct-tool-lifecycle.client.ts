@@ -83,7 +83,8 @@ export function directToolLifecycleTests(apply: (ctx: Context) => void, id: stri
         expect(b.shell.snapshot.draft).toBe('original direct request')
         expect(b.runtime.sessions.binding(b.sessionId)).toBeDefined()
         b.shell.submit()
-        expect(b.shell.snapshot.draft).toBe('')
+        // Send owns the draft only after the attempt settles, so a gated attempt leaves it in view.
+        expect(b.shell.snapshot.draft).toBe('original direct request')
         await vi.waitFor(() => { expect(b.entered).toHaveBeenCalledOnce() })
         if (withdrawal === 'plugin') await b.plugin.dispose()
         else { b.runtime.root.release(); await b.runtime.flush() }
@@ -91,8 +92,10 @@ export function directToolLifecycleTests(apply: (ctx: Context) => void, id: stri
         expect(b.conversation.toolFocus.storeFor(b.sessionId).getSnapshot()).toBeNull()
         expect(b.conversation.toolFocus.modelSeatHiddenFor(b.sessionId).getSnapshot()).toBe(false)
         b.gate.resolve(null)
-        await vi.waitFor(() => { expect(b.shell.snapshot.draft).toBe('original direct request') })
-        expect(b.shell.notices.getSnapshot()).toMatchObject({ level: 'error', text: zh['error.composerToolChanged'] })
+        await vi.waitFor(() => {
+          expect(b.shell.notices.getSnapshot()).toMatchObject({ level: 'error', text: zh['error.composerToolChanged'] })
+          expect(b.shell.snapshot.draft).toBe('original direct request')
+        })
         expect(b.prompt).not.toHaveBeenCalled()
         expect(b.beginSubmission).not.toHaveBeenCalled()
         expect(b.handler).not.toHaveBeenCalled()

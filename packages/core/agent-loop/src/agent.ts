@@ -32,7 +32,7 @@ import type { Scope } from '@deepseek-ai/dsh-scope'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { EpochHeader, RequestContext, Session, SessionId, SessionSeq, TurnEndReason, UserMessage } from '@deepseek-ai/dsh-session'
 import { canonicalHeader, headerEquals, ToolCallRecovery } from '@deepseek-ai/dsh-session'
-import { joinContextSections, renderContextSections, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
+import { renderContextSections, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import { ToolActivationError, ToolBatchExecutionError } from '@deepseek-ai/dsh-tools'
 import type { ResolvedToolSet } from '@deepseek-ai/dsh-tools'
@@ -41,6 +41,14 @@ import { ReactLoopInbox } from './inbox.ts'
 import { RuntimeContextProjection } from './runtime-context.ts'
 import { AssistantStreamAttempt } from './assistant-stream.ts'
 import { SystemPromptProjection } from './runtime-context.ts'
+
+/** Projected facts consumed by this driver; registration stays with the factory. */
+interface LoopProjections {
+  /** Current model selection, including pending changes. */
+  readonly modelSelection: () => ModelSelectionProjectionState
+  /** Current queued and claimed input. */
+  readonly inbox: () => InboxState
+}
 
 type Phase =
   | { kind: 'idle'; lastTurn: number }
@@ -69,7 +77,7 @@ type PreparedStep =
 function retryDeadlineError(failure: LlmFailure | undefined): LlmError {
   return failure === undefined
     ? new LlmError('model-request retry deadline elapsed', 'TIMEOUT')
-    : new LlmError(failure.message, failure.code, failure)
+    : LlmError.fromFailure(failure)
 }
 
 function isRetryDeadlineAbort(error: unknown, deadline: AbortController | undefined): boolean {
@@ -143,16 +151,16 @@ export class ReactLoopAgent implements Agent {
     public readonly id: SessionId,
     public readonly options: AgentOptions,
     public readonly session: Session,
-    readModel: () => ModelSelectionProjectionState,
-    readInbox: () => InboxState,
+    projections: LoopProjections,
     lastTurn: number,
+    private readonly lifetimeSignal: AbortSignal,
   ) {
     this.requestSurfaceGeneration = session.surface.contentGeneration
     this.dispatch = agentEvents(loopCtx, this)
     this.scope = createScope(loopCtx, this)
     this.ctx = this.scope.ctx
-    this.model = new AgentModel(readModel, session, options)
-    this.inbox = new ReactLoopInbox(readInbox, session, this.dispatch)
+    this.model = new AgentModel(projections.modelSelection, session, options)
+    this.inbox = new ReactLoopInbox(projections.inbox, session, this.dispatch)
     this.phase = { kind: 'idle', lastTurn }
     this.runtimeContext = new RuntimeContextProjection(this.ctx, session)
     this.systemPrompt = new SystemPromptProjection(session)
@@ -200,11 +208,15 @@ export class ReactLoopAgent implements Agent {
   }
 
   cancel(cause: AgentCancelCause, options: CancelOptions = {}): void {
-    if (!options.keepInbox) {
-      this.inbox.clear()
-      if (this.phase.kind !== 'idle') this.phase.wakeRequested = false
+    try {
+      if (!options.keepInbox) this.inbox.clear()
+    } finally {
+      // Queue persistence must not prevent cancellation of admitted work.
+      if (this.phase.kind !== 'idle') {
+        if (!options.keepInbox) this.phase.wakeRequested = false
+        this.phase.abort.abort(cause)
+      }
     }
-    if (this.phase.kind !== 'idle') this.phase.abort.abort(cause)
   }
 
   runMaintenance<T>(job: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -239,6 +251,7 @@ export class ReactLoopAgent implements Agent {
    *   the inbox insertion so a reentrant cancel cannot reclassify it.
    */
   private wakeDriver(wakeAfterAbort = false): void {
+    if (this.lifetimeSignal.aborted) return
     if (this.phase.kind !== 'idle') {
       // Maintenance and aborted drivers cannot deliver the wake: latch it for
       // replay at convergence. Live drivers claim queued work themselves;
@@ -308,7 +321,7 @@ export class ReactLoopAgent implements Agent {
         'agent/pre-step', { messages: claimed, ...position, signal, modelSelection: selection },
         (): Promise<PreStepDecision> => {
           const sections = renderContextSections(assembly)
-          const context = this.runtimeContext.project(joinContextSections(sections), sections)
+          const context = this.runtimeContext.project(sections)
           return Promise.resolve<PreStepDecision>({
             kind: 'enter',
             messages: context === undefined ? claimed : [...claimed, context],
@@ -352,6 +365,8 @@ export class ReactLoopAgent implements Agent {
     let turnEnds: TurnEndReason | null = null
     let target: InboxTarget = 'next-turn'
     try {
+      this.dispatch.emit('agent/turn-starting', { turn, signal })
+      signal.throwIfAborted()
       while (true) {
         signal.throwIfAborted()
         const step = phase.step + 1
@@ -482,7 +497,7 @@ export class ReactLoopAgent implements Agent {
           ...assembleContextFor(this, requestSignal), modelSelection: decision.selection,
         })
         const sections = renderContextSections(currentContext)
-        const context = this.runtimeContext.project(joinContextSections(sections), sections)
+        const context = this.runtimeContext.project(sections)
         requestSignal.throwIfAborted()
         const startsRequestSeries = firstAttempt && decision.startsRequestSeries === true
         const commits = this.systemPrompt.project(renderedPrompt, {
@@ -603,7 +618,7 @@ export class ReactLoopAgent implements Agent {
             signal.throwIfAborted()
             requestSignal.throwIfAborted()
             if (action?.kind !== 'retry') {
-              throw new LlmError(finish.failure.message, finish.failure.code, finish.failure)
+              throw LlmError.fromFailure(finish.failure)
             }
             if (action.deadline !== undefined) {
               retryDeadline = retryDeadline === undefined

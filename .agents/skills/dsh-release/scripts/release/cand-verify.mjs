@@ -1,6 +1,5 @@
 // cand-verify.mjs - static checks on an installed candidate runtime, then write the origin record file + RELEASE-NOTES.md.
 // usage: node cand-verify.mjs <release dir> <built clone dir> <commit sha> <gateway release dir>
-import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -43,19 +42,42 @@ notes.push(`frontend bundles: ${bundles.join(', ')}; ModeChip present: ${String(
 const patchFiles = []
 const walk = dir => {
   for (const name of readdirSync(dir)) {
-    if (['node_modules', 'dist', 'catalog'].includes(name)) continue
+    // `tests` holds the gateway's own test fixtures (copies of old base/web patches), not patches any tenant loads.
+    // 2026-11-14: they still named packages upstream 0.2.2-rc.2 had merged away, which failed this check falsely.
+    if (['node_modules', 'dist', 'catalog', 'tests'].includes(name)) continue
     const full = join(dir, name)
     if (statSync(full).isDirectory()) walk(full)
     else if (/\.(ya?ml)$/.test(name)) patchFiles.push(full)
   }
 }
 walk(gw)
+// The runtime's own base and web-app patches are what every tenant actually loads first; check them directly rather than
+// through the gateway's test fixtures (which used to stand in for them).
+for (const base of ['dsh-base', 'dsh-web-app']) {
+  const own = join(scoped, base, 'cordis.patch.yml')
+  if (existsSync(own)) patchFiles.push(own)
+}
 const referenced = new Set()
 for (const file of patchFiles) for (const match of readFileSync(file, 'utf8').matchAll(/@deepseek-ai\/[a-z0-9][a-z0-9.-]*/g)) referenced.add(match[0].replace(/[.-]+$/, ''))
 for (const name of [...referenced].sort()) {
   check(existsSync(join(scoped, name.slice('@deepseek-ai/'.length), 'package.json')), `patch references ${name}, which is not installed`)
 }
 notes.push(`${String(referenced.size)} packages referenced by the production patches, all checked`)
+
+// 3b. lazy chunks: a client bundle loads `require.async("./client.<name>.js")` on demand. The build writes the chunk
+// next to client.js, but `pnpm pack` ships only what the package `files` list names. 2026-11-06 the inventory
+// reconciliation Worker chunk was left out, so the feature failed with "unavailable" while the chip still rendered.
+let chunkRefs = 0
+for (const name of readdirSync(scoped).sort()) {
+  const lib = join(scoped, name, 'lib')
+  const entry = join(lib, 'client.js')
+  if (!existsSync(entry)) continue
+  for (const match of readFileSync(entry, 'utf8').matchAll(/require\.async\(\s*["']\.\/([\w.-]+\.js)["']\s*\)/g)) {
+    chunkRefs += 1
+    check(existsSync(join(lib, match[1])), `${name}/lib/client.js loads ${match[1]} on demand, but the installed package does not contain it (add "lib/client.*.js" to its package.json files)`)
+  }
+}
+notes.push(`${String(chunkRefs)} lazy chunk reference(s) in installed client bundles, all present`)
 
 // 4. installed versions, and nested copies (a nested @deepseek-ai copy means a range did not resolve to the packed tarball)
 const versions = {}

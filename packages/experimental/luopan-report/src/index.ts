@@ -15,8 +15,7 @@
  *      The batch's `beijing_time` decides the Beijing calendar date, which
  *      makes the Session id deterministic: `luopan-<lane>-<YYYY-MM-DD>`.
  *   2. `sessionController.create({ sessionId, workspaceId })` creates the
- *      daily Session on the first delivery of the day and adopts/resumes it
- *      on every later one; the first delivery also sets the title
+ *      daily Session on the first delivery; later deliveries resume it. The first also sets the title
  *      `罗盘<laneLabel> · <date>`.
  *   3. A host-only Session projection (`luopanReports`) folds every
  *      published card into a batch → reportId index. A repeated `batchId`
@@ -260,14 +259,23 @@ async function deliver(
   if (workspaceName !== '' && workspace === undefined) {
     throw new DeliveryError(400, `workspace ${JSON.stringify(workspaceName)} resolves to nothing in this tenant`)
   }
-  await ctx.sessionController.create({
-    sessionId,
-    ...workspace === undefined ? {} : { workspaceId: workspace.id },
-  })
-  const session = ctx.sessions.get(sessionId)
+  let session = ctx.sessions.get(sessionId)
+  if (session === undefined && await ctx.sessionPersistence.stat(sessionId) !== undefined) {
+    const result = await ctx.sessionController.resolveAgent(sessionId)
+    if ('error' in result) throw result.error
+    session = result.agent.session
+  } else if (session === undefined) {
+    const created = await ctx.sessionController.create({
+      sessionId,
+      ...workspace === undefined ? {} : { workspaceId: workspace.id },
+    })
+    if (created.sessionId !== sessionId) throw new DeliveryError(502, `session ${sessionId} was not created`)
+    session = ctx.sessions.get(sessionId)
+  }
   if (session === undefined) {
     throw new DeliveryError(502, `session ${sessionId} is unavailable right after create`)
   }
+  if (workspace !== undefined) await workspace.attachSession(sessionId)
 
   const reports = luopanReportsOf(ctx, session)
   const existing = reports.find(ref => ref.batchId === delivery.batchId)

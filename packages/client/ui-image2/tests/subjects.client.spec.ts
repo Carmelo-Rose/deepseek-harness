@@ -13,7 +13,7 @@ import type {
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_SUBJECT_SOURCE } from '../src/client/constants.ts'
 import { zh } from '../src/client/locales.ts'
-import { image2SelectEffort, image2SelectModel, image2SelectQuality } from '../src/client/models.ts'
+import { image2ModelLabel, image2SelectEffort, image2SelectModel, image2SelectQuality } from '../src/client/models.ts'
 import { planImage2Submission } from '../src/client/prompt.ts'
 import { createImage2SubjectSource } from '../src/client/subject-source.ts'
 import {
@@ -68,6 +68,49 @@ describe('model selection rules', () => {
     expect(image2SelectModel(hd, 'gpt-image-2.5'))
       .toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
+
+  it('lands GPT Image 2.6 on HD 1K and keeps other sizes off that model', () => {
+    expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'gpt-image-2.6'))
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(image2SelectModel(
+      { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
+      'gpt-image-2.6',
+    )).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, '4K'))
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(image2SelectQuality({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, 'standard'))
+      .toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(image2ModelLabel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, t)).toBe('GPT Image 2.6 · 标准')
+    expect(image2ModelLabel({ model: 'gpt-image-2', quality: 'hd', size: '4K' }, t)).toBe('GPT Image 2 · 高清 4K')
+    expect(image2ModelLabel({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' }, t)).toBe('Nano Banana 2.1 · 高清 2K')
+    expect(image2ModelLabel({ model: 'gpt-image-2.5', quality: 'standard' }, t)).toBe('GPT Image 2.5 · 标准')
+  })
+
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'lands %s on HD 2K, keeps 1K off that model, and carries a legal size and effort',
+    (model) => {
+      expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, model))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectModel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, model))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' }, model))
+        .toEqual({ model, quality: 'hd', size: '4K', effort: 'high' })
+      // 2.5 Sunburst's `xhigh` / `max` are not tiers of these routes, so they do not carry.
+      expect(image2SelectModel({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'max' }, model))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectQuality({ model, quality: 'hd', size: '2K' }, '1K'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectQuality({ model, quality: 'hd', size: '4K' }, '2K'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectQuality({ model, quality: 'hd', size: '2K' }, 'standard'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectEffort({ model, quality: 'hd', size: '2K' }, 'xhigh'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectEffort({ model, quality: 'hd', size: '2K', effort: 'low' }, 'auto'))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2ModelLabel({ model, quality: 'hd', size: '2K' }, t)).toContain('高清 2K')
+    },
+  )
 
   it('defaults Nano Banana 2.1 to 2K and retains an available 4K selection', () => {
     expect(image2SelectModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1'))

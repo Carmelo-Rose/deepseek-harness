@@ -1,0 +1,13 @@
+version: 1
+scenario: windows-fs-escalation-approved
+profile: acp
+composition: acp-windows
+recording: authored
+header:
+  class: acp-windows
+platform: win32
+permission: workspace-write
+workspace:
+  final: true
+replay:
+  override: true

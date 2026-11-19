@@ -25,6 +25,6 @@ The first product-compliance build gave every tenant its own persistent Chrome p
 
 - One account is a single point of failure. When it logs out, every tenant sees the login prompt until someone scans again, either from the dialog or on the server screen.
 - Checks from all tenants share one Chrome process. Each holds its own tab, and the existing per-process control lease still serializes navigation.
-- The AILAB server's Clash runs TUN fake-ip, which resolves every domain to `198.18.0.0/15`. The pinned public-address check would therefore block all Taobao traffic. `browserAllowFakeIp` (`PRODUCT_COMPLIANCE_ALLOW_FAKE_IP=1`) admits that range for allowed Taobao and Alibaba hosts only, and it is off by default.
+- The AILAB server's Clash runs TUN fake-ip, which resolves every domain to `198.18.0.0/15`. The pinned public-address check would therefore block admitted tunnel traffic. `browserAllowFakeIp` (`PRODUCT_COMPLIANCE_ALLOW_FAKE_IP=1`) admits that range for hosts the shared tunnel admits, and it is off by default.
 - The same deployment uses DeepSeek for assessment, which must run with `visionDisableThinking`; otherwise thinking uses up the output budget and the assessment comes back empty.
 - The [checklist report](../feature/2026-10-22-product-inspection-checklist-report.md) is unchanged by where the browser runs.

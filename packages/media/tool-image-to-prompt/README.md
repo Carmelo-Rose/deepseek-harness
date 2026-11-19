@@ -7,10 +7,9 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a Chinese text-to-image prompt describing its subject, style, composition, lighting, tone, and lens/texture, by calling a configurable OpenAI-compatible vision endpoint. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`, following the same shape as [`dsh-web-search-exa`](../../web/web-search-exa/README.md). The reverse-prompt instruction is fixed and always Chinese.
+The model-facing `image_to_prompt` tool: reverse-engineers an image URL into a Chinese text-to-image prompt describing its subject, style, composition, lighting, tone, and lens/texture, by calling a configurable OpenAI-compatible vision endpoint. It is a standalone single-purpose tool plugin (no capability seam): the vendor call lives directly inside this package's `execute()`. The reverse-prompt instruction is fixed and always Chinese.
 
 ## Summary
-
 
 Give the model the `image_to_prompt` tool: one call turns an image — a URL, a data URL, or the latest user-attached session image — into a single always-Chinese text-to-image prompt covering subject, style, composition, lighting, tone, and lens or texture. Config points it at any OpenAI-compatible vision endpoint, and an optional `focus` appends a “特别侧重” line to the fixed instruction. Choose it when the model must describe an existing image for re-generation; it returns plain text the session model can output directly.
 
@@ -35,6 +34,8 @@ Give the model the `image_to_prompt` tool: one call turns an image — a URL, a 
 
 <a id="config"></a>
 ## Config
+
+The gateway model policy can select a Qianwen model for each image reverse request; without a policy the configured endpoint and credential remain in use.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -101,7 +102,7 @@ Append-only; the result follows the reusable request prefix and does not invalid
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`, modeled on `dsh-web-search-exa`. Keep the reverse-prompt instruction and its optional `focus` suffix Chinese-only and in sync with the shipped default model.
+A standalone single-purpose tool (no capability seam): the vendor call lives directly in this package's `execute()`. Keep the reverse-prompt instruction and its optional `focus` suffix Chinese-only and in sync with the shipped default model.
 
 No runtime invariant companion is published; the package registers one stateless tool with no independent event sequence or mutable data relation beyond the tool registry's own contracts.
 

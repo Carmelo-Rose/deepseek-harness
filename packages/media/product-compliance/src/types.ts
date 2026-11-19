@@ -28,15 +28,48 @@ export interface ComplianceMaterialGroup {
   readonly paths: readonly string[]
   readonly text?: string | undefined
 }
+/** Files selected together from one browser folder, independently of product assignments. */
+export interface ComplianceFolderOrigin {
+  readonly name: string
+  readonly paths: readonly string[]
+}
+/** One submitted material occurrence in the admitted user message. */
+export interface ComplianceSubmittedMaterial {
+  readonly contentIndex: number
+  readonly attachmentId: AttachmentId
+  readonly relativePath: string
+}
+/** Original folder selection retained with its admitted message attachments. */
+export interface ComplianceSubmittedFolder {
+  readonly name: string
+  readonly bytes: number
+  readonly materials: readonly ComplianceSubmittedMaterial[]
+}
+/** User input submitted through direct product inspection with its original folders. */
+export interface ComplianceSubmissionSource {
+  readonly kind: 'user'
+  readonly toolFeature: 'product-compliance'
+  readonly folders: readonly ComplianceSubmittedFolder[]
+}
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    /** Original folder membership accompanying direct inspection input. */
+    'product-compliance-submission': ComplianceSubmissionSource
+  }
+}
 /** A source selected for one batch. Host absolute paths are never accepted. */
 export type ComplianceSource =
   | { readonly kind: 'links'; readonly urls: readonly string[] }
+  | { readonly kind: 'report'; readonly reportId: ComplianceReportId }
   | { readonly kind: 'materials'; readonly files: readonly ComplianceUpload[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping; readonly groups?: readonly ComplianceMaterialGroup[] | undefined }
   | { readonly kind: 'session'; readonly attachmentIds: readonly AttachmentId[]; readonly text?: string | undefined; readonly name?: string | undefined; readonly grouping: ComplianceGrouping }
   | { readonly kind: 'drive'; readonly rootId: string; readonly relativePath: string; readonly grouping: ComplianceGrouping }
 /** Start one inspection using the receiving Agent's Session. */
 export interface ComplianceStartRequest {
   readonly source: ComplianceSource
+  /** Original browser-folder membership, recorded separately from product grouping. */
+  readonly folderOrigins?: readonly ComplianceFolderOrigin[] | undefined
   readonly partOverrides?: readonly { readonly relativePath: string; readonly part: CompliancePart }[] | undefined
   /** Original composer text to record with admitted attachments without a chat turn; omission records no extra message. */
   readonly userText?: string | undefined
@@ -76,7 +109,16 @@ export interface ComplianceAsset {
 /** Finding classification; uncertainty never means a completed clean check. */
 export type ComplianceFindingStatus = 'issue' | 'suspected' | 'needs-evidence' | 'unchecked'
 /** Coordinates on the orientation-corrected original image, in pixels. */
-export interface ComplianceBox { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+export interface ComplianceBox {
+  /** Left edge. */
+  readonly x: number
+  /** Top edge. */
+  readonly y: number
+  /** Width. */
+  readonly width: number
+  /** Height. */
+  readonly height: number
+}
 /** Recognition evidence admitted separately from shop and platform content. */
 export interface ComplianceRecognition {
   readonly key: string
@@ -93,6 +135,7 @@ export interface ComplianceRecognition {
 /** One traceable business-rule observation. */
 export interface ComplianceFinding {
   readonly id: string
+  /** Affected business rule; new unchecked results reserve source-coverage for material or whole-assessment failures. */
   readonly ruleId: string
   readonly status: ComplianceFindingStatus
   readonly summary: string
@@ -102,7 +145,7 @@ export interface ComplianceFinding {
     readonly quote: string
     readonly location: string
     readonly box?: ComplianceBox | undefined
-    /** Additional grounded statements needed to reproduce a parameter comparison. */
+    /** Other source locations for the same observation or a comparison. */
     readonly related?: readonly { readonly assetId: ComplianceAssetId; readonly quote: string; readonly location: string }[] | undefined
   }
 }
@@ -121,6 +164,22 @@ export interface ComplianceProduct {
   readonly assets: readonly ComplianceAsset[]
   readonly coverage: readonly ComplianceCoverage[]
   readonly findings: readonly ComplianceFinding[]
+  /** Digest of the reference rows used in this inspection; absent if the workbook was unavailable. */
+  readonly masterVersion?: string | undefined
+  /** Workbook row explicitly selected by the operator for this product. */
+  readonly masterSelectedRow?: number | undefined
+  /** Reference values actually used, retained for review even when the source workbook changes. */
+  readonly masterRecord?: {
+    readonly sheet: string
+    readonly row: number
+    readonly code: string
+    readonly name: string
+    readonly composition: string
+    readonly size: string
+    /** Unit used for bare workbook dimensions; absent in reports that did not retain this setting. */
+    readonly sizeDefaultUnit?: 'mm' | 'cm' | 'm' | undefined
+    readonly approval: 'checked' | 'unchecked' | 'unknown'
+  } | undefined
   readonly error?: string | undefined
   /** Successful image recognition retained for safe partial retries; absent in earlier reports. */
   readonly recognition?: readonly ComplianceRecognition[] | undefined
@@ -236,6 +295,91 @@ export interface CompliancePublished {
   /** Per-product conclusions; absent in previously recorded publications. */
   readonly items?: readonly CompliancePublishedItem[]
 }
+/** One configured WeCom member as shown before a send. `userId` is empty until operations fills the address-book id. */
+export interface ComplianceWecomRecipientView {
+  /** Address-book UserID. Empty when the member has not been identified yet. */
+  readonly userId: string
+  /** Human-readable label. This is never sent as `touser`. */
+  readonly label: string
+  /** Whether `userId` is present and is not the display name. */
+  readonly ready: boolean
+  /** When this report was last sent to this UserID. */
+  readonly sentAt?: number
+}
+/** One configured dsh account that may receive this report. */
+export interface ComplianceShareRecipientView {
+  /** Logged-in account id. Callers never supply their own identity. */
+  readonly accountId: string
+  /** Human-readable label stored beside the account id. */
+  readonly label: string
+  /** Whether this report is already shared with the account. */
+  readonly shared: boolean
+}
+/** Recipients available for one owned report. Secrets are not included. */
+export interface ComplianceForwardOptions {
+  /** Whether both WeCom credential environment variables are non-empty. Demo mode is ready without them. */
+  readonly wecomReady: boolean
+  /**
+   * True only while the deployment demo switch is on.
+   * Absent on a live deployment. Demo mode lists only the configured demo members and does not call WeCom.
+   */
+  readonly wecomDemo?: boolean
+  /**
+   * Set only after a live department read failed. Absent when credentials are missing, demo mode is on,
+   * or the member list was read. The dialog shows one localized line and does not send.
+   */
+  readonly wecomBlock?: 'forbidden' | 'untrusted-ip' | 'network' | 'unavailable'
+  readonly wecom: readonly ComplianceWecomRecipientView[]
+  readonly share: readonly ComplianceShareRecipientView[]
+  /**
+   * True when this Host was launched with `DSH_GATEWAY_USER`.
+   * The workbench list then comes from the gateway directory. The share token is not included.
+   */
+  readonly gateway?: true
+  /** Gateway login for this Host, including the operator. Absent outside a gateway launch. */
+  readonly gatewayUser?: string
+}
+/** Send one owned report to one configured WeCom UserID. */
+export interface ComplianceWecomForwardRequest extends ComplianceReportRequest {
+  /** Address-book UserID selected from the configured list. */
+  readonly userId: string
+  /** Set after the operator confirms a repeat send of the same report to the same UserID. */
+  readonly confirmRepeat?: boolean
+}
+/** Acknowledgement that WeCom accepted the overview image, the KPI text, and the Excel file, or that demo mode only simulated that send. */
+export interface ComplianceWecomForwardResult {
+  readonly sent: true
+  readonly userId: string
+  /** Present only when the server simulated the send and did not call WeCom. */
+  readonly demo?: true
+}
+/** Grant this report to one configured dsh account, or ask the gateway to copy it to the named logins. */
+export type ComplianceShareRequest = ComplianceReportRequest & (
+  | { readonly accountId: string }
+  | { readonly recipients: readonly string[] }
+)
+/**
+ * Failure reason returned by the gateway for one login.
+ * Unknown values are stored as `internal` and are not the gateway's original text.
+ */
+export type ShareFailureReason =
+  | 'unknown_user' | 'self' | 'recipient_unavailable' | 'rejected' | 'too_large' | 'incomplete' | 'internal'
+/** One gateway login after a workbench send. Gateway error text is not included. */
+export interface ComplianceSharePersonResult {
+  readonly name: string
+  readonly ok: boolean
+  /** Present when `ok` is false. Absent when the login received the report. */
+  readonly reason?: ShareFailureReason
+}
+/** A report the signed-in account may open. */
+export interface ComplianceSharedListing {
+  readonly reportId: ComplianceReportId
+  readonly ownerSessionId: SessionId
+  readonly updatedAt: number
+  readonly fix: number
+  readonly confirm: number
+  readonly unchecked: number
+}
 /** Taobao browser readiness shown before a batch starts. */
 export type ComplianceAccount =
   | { readonly state: 'logged-in'; readonly nick?: string }
@@ -249,6 +393,17 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     /** Actionable setup and source failures; clients localize the stable reason. */
     'product-compliance/unavailable': {
       readonly reason: 'model-configuration' | 'browser-configuration' | 'source-unavailable' | 'browser-busy' | 'report-configuration'
+    }
+    /**
+     * Report forward failed. `wecomCode` and `wecomError` are present only when WeCom returned them.
+     * Credential values are never included.
+     */
+    'product-compliance/forward': {
+      readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
+        | 'rate-limited' | 'wecom-rejected' | 'in-progress' | 'not-shared' | 'sign-in-required' | 'unknown-account'
+        | 'gateway-rejected' | 'gateway-too-large'
+      readonly wecomCode?: number
+      readonly wecomError?: string
     }
   }
 }

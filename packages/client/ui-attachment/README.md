@@ -25,13 +25,15 @@ This package renders everything the conversation UI shows about attachments: one
 <a id="use-this-package"></a>
 ## Use this package
 
-Image drag actions and the composer’s original-file reader arrive through slot injection from [ui-file-drag](../ui-file-drag/README.md). The image gallery Factory also receives these actions through its declared inject face; custom Factory replacements must supply that face.
+Image drag actions and the composer’s original-file reader arrive through slot injection from [ui-file-drag](../ui-file-drag/README.md). The image gallery Factory also receives these actions through its declared inject face; custom Factory replacements must supply that face. `MessageImage` and `ImageGallery` require the ordinary `getTriggerProps` factory; they bind each image and pass the same `contextMenuProps` to its thumbnail and lightbox.
 
 Mount this plugin alongside [`ui-conversation`](../ui-conversation/README.md) and [`ui-tool`](../ui-tool/README.md) when tool results need an image gallery. It waits for their slot declarations and registers its components into them. Users then see the mixed draft-attachment rail, DeepSeek Web file cards with upload controls, the drop overlay with its limits line, message images sized by count, the tool card's gallery, and the Escape/mask/close lightbox.
 
 ### Draft attachments
 
 Images and generic files retain pick order in one non-wrapping horizontal rail. Every item is 64px high: an image is a 64px square thumbnail, while a generic file is a 240px-wide DeepSeek Web card with a 16px radius, blue gradient document glyph, filename, and uppercase extension plus byte size. Edge arrows page hidden overflow, the scrollbar stays hidden, and a newly added item is revealed at the rail's end. Uploading replaces a file glyph with a spinner and shows byte progress when the carrier reports it, with an indeterminate bar before the first report; failure shows retry, and removal controls appear on hover or keyboard focus while remaining visible on touch devices. An uploading image shows the same progress bar along its thumbnail's bottom edge, and a failed image upload turns the thumbnail into its retry control, except an image the Host refused, whose thumbnail explains the refusal in a tooltip that a tap or click also pins and leaves removal as the way out. Clicking an image opens the original.
+
+A composer mode can elect `conversation.input.attachments.presentation` to group its own materials. The reusable `conversation.attachments.rail` Factory renders any remaining drafts without installing another document drop handler. Image2's structured attachment presentation retains precedence.
 
 ### Message images and the lightbox
 
@@ -81,6 +83,8 @@ Read these pages when the attachment surface is not enough. They move from the s
 - [Client package map](../README.md) — adjacent browser UI packages.
 
 -----
+
+Message images and original previews forward context gestures through the shared gallery to [ui-context-menu](../ui-context-menu/README.md). Durable targets carry an authorized original-URL loader that runs only when a menu action is selected, including while the lightbox still displays a derivative. Opening a thumbnail menu does not load the original. Local submission previews use their existing URL directly.
 
 <a id="model-experience"></a>
 ## Model Experience

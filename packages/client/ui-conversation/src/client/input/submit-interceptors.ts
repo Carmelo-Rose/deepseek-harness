@@ -31,7 +31,7 @@ export interface ComposerSubmitReference {
 export interface ComposerSubmitFocus {
   /** Focused composer entry, or null for ordinary chat. */
   readonly id: string | null
-  /** Whether the entry owns a direct submit path and requires an interceptor. */
+  /** Whether the focused entry requires an interceptor to handle Send. */
   readonly direct: boolean
 }
 

@@ -1,7 +1,7 @@
 // latest-spawn.mjs [--since=<ISO>] - READ-ONLY: for every tenant, look ONLY at the log section after the LAST
 // "=== <ISO> spawn on port N ===" marker, and report error lines / "did not activate" warnings in it.
 // Reason: gateway-backend.log keeps history across spawns; matching the whole file (or its mtime) reports old errors as new.
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 const DATA = process.env.DSH_GATEWAY_DATA || 'D:\\hyk_sort\\dsh-lan'
 const sinceArg = process.argv.find(a => a.startsWith('--since='))?.slice(8)

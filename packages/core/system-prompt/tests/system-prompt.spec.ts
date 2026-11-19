@@ -17,16 +17,16 @@ const IDENTITY = 'You are an AI agent powered by DeepSeek Harness.'
 const SECTION_ORDER_NAMES = [
   'HARNESS_IDENTITY', 'DEPLOYMENT_PERSONA_PREFIX',
   'PLAN_POLICY', 'TEAM_POLICY', 'PTC_ONLY', 'FILE_REFERENCE', 'TOOL_BASH',
-  'TOOL_PWSH', 'TOOL_READ', 'TOOL_WRITE', 'TOOL_EDIT', 'TOOL_GLOB',
-  'TOOL_GREP', 'TOOL_JOBS', 'TOOL_PTY', 'TOOL_WEB_SEARCH', 'TOOL_WEB_FETCH',
-  'TOOL_LSP', 'TOOL_SESSION_QUERY', 'TOOL_GOAL', 'TOOL_WORKFLOW',
+  'TOOL_PWSH', 'TOOL_READ', 'TOOL_WRITE', 'TOOL_EDIT', 'TOOL_APPLY_PATCH', 'TOOL_GLOB',
+  'TOOL_GREP', 'TOOL_JOBS', 'TOOL_PTY', 'TOOL_PTY_PANEL', 'TOOL_WEB_SEARCH', 'TOOL_WEB_FETCH',
+  'TOOL_LSP', 'TOOL_SESSION_QUERY', 'TOOL_GOAL', 'TOOL_SCHEDULE', 'TOOL_WORKFLOW',
   'TOOL_RALPH', 'TOOL_SUBAGENT', 'TOOL_REPORT', 'TOOLS_SDK',
   'DELIVERABLE_FILE_REFERENCES', 'STRUCTURED_OUTPUT',
   'HARNESS_SOURCE', 'WEB_SURFACE', 'DEPLOYMENT_PERSONA_SUFFIX',
 ] as const satisfies readonly PromptSectionOrderName[]
 const CONTEXT_ORDER_NAMES = [
   'WORKING_DIRECTORY',
-  'SANDBOX_POLICY', 'APPROVAL_POLICY', 'SUBAGENT_DELEGATION', 'TEAM_IDENTITY',
+  'SANDBOX_POLICY', 'APPROVAL_POLICY', 'SUBAGENT_DELEGATION',
   'HARNESS_SOURCE', 'WEB_SURFACE',
 ] as const satisfies readonly PromptContextOrderName[]
 function contributed(assembly: PromptAssembly): PromptAssembly['sections'] {
@@ -47,14 +47,15 @@ describe('SystemPrompt', () => {
     try {
       expect(SystemPrompt.Config({}).interactionPreference?.get()).toBe('default')
       const fiber = await ctx.plugin(SystemPrompt, { interactionPreference: 'default', personaPrefix: 'You are DeepSeek Harness.' })
-      const resolved = fiber.config as Required<Pick<Config, 'interactionPreference'>>
+      const interactionPreference = (fiber.effectiveConfig as Config).interactionPreference
+      if (interactionPreference === undefined) throw new Error('SystemPrompt.Config did not initialize interactionPreference')
       ctx.systemPrompt.tools(() => ({ schemas: [{ name: 'keep_available', description: 'Existing tool', parameters: {} }] }))
       const defaults = await ctx.systemPrompt.assemble()
       expect(renderPrompt(defaults)).toBe(`${IDENTITY}\n\nYou are DeepSeek Harness.`)
       expect(renderPrompt(defaults)).not.toContain(CONCISE_ANSWER_STYLE)
 
       // A settings write commits this volatile reference in place; the next assemble reads it.
-      updateVolatile(resolved.interactionPreference, createVolatile('concise'))
+      updateVolatile(interactionPreference, createVolatile('concise'))
       const concise = await ctx.systemPrompt.assemble()
       const rendered = renderPrompt(concise)
       expect(rendered.startsWith(`${IDENTITY}\n\nYou are DeepSeek Harness.\n\n`)).toBe(true)
@@ -68,7 +69,7 @@ describe('SystemPrompt', () => {
       expect(sealed.sections.map(section => section.name)).toEqual(['sealed', 'harness:interaction-preference'])
       expect(sealed.tools).toEqual(defaults.tools)
 
-      updateVolatile(resolved.interactionPreference, createVolatile('default'))
+      updateVolatile(interactionPreference, createVolatile('default'))
       const restored = await ctx.systemPrompt.assemble()
       expect(renderPrompt(restored)).toBe('Only this.')
       expect(restored.sections).toEqual([{ name: 'sealed', text: 'Only this.' }])

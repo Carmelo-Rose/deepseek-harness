@@ -1,0 +1,16 @@
+version: 1
+scenario: windows-image-compaction
+profile: acp
+composition: windows-image-compaction
+recording: authored
+header:
+  class: windows-image-compaction
+  pin: true
+  toolSchemasSource: windows-fs-same-mode
+platform: win32
+permission: danger-full-access
+input:
+  attachments:
+    - id: sha256:b1ff9c8ea3a780bad09b346c423d2d0e46815926879b18e841d928376a946640
+      mediaType: image/png
+      data: iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElFTkSuQmCC

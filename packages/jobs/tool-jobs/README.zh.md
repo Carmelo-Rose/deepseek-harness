@@ -35,6 +35,8 @@ kind: "package-reference"
 
 三个工具依次返回 `{ text, job }`、`PublicJobSnapshot[]` 与 `{ outcome: 'cancellation-requested' | 'already-finished', job }`。公共快照携带 id、kind、label、带实时进度行或终态 detail 的状态，以及开始／结束时间，并省略归属与环偏移。三个工具都通过通用 UI 卡片渲染：output 和 list 用 `read`，kill 用 `execute`。
 
+`job_list` 选择与同批并行安全调用并发调度，因为它读取的是状态快照。`job_output` 仍按独占方式执行，因为每次读取都会消费流游标和一次性的结果投递；`job_kill` 仍按独占方式执行，因为它会请求取消。
+
 ### 完成通知
 
 任务完成时，拥有它的 agent 会收到 `background job <id> (<kind>: <label>) finished [status: ...]. Output:`，其后是它尚未读取的输出和任务的最终结果；没有输出时则以 `. No new output.` 结尾。只有完整文本同时不超过 `inlineOutputBytes`（默认 2048 字节）和生产方的 `outputLimitBytes` 时，通知才会内联；否则改以 `. Read its output with job_output.` 结尾，因此较大的输出和较大的最终结果会以 `job_output` 结果的形式抵达模型，由工具管线的 spill 策略限制其大小。label 取其首行，上限 120 个字符。在通知仍待领时收走该任务的 `job_output` 调用会撤回该通知；从未抵达模型的通知会把输出留给 `job_output`。繁忙的 agent 会在下一步收到注入的通知——inbox 尚有内容时轮次无法结束，因此同时结算的多个任务只花掉一步，而不是各占一轮。空闲的 agent 则被一个 follow-up 轮次唤醒，因为无人领取的通知就是模型永远不会知道的完成。存活等待已收集的本地完成（`awaited`）、模型请求的杀停，以及所有者或服务 teardown 不再通知。外部完成在等待、读取或请求取消后仍保留稳定通知，直到持久模型准入。若结算发生在用户 steer 结束等待之后、该次调用的读取之前，终态由那次读取携带，插件因此不再发出通知，避免把同一个完成报告两次。进程本地任务的生产方设置 `notifyOnCompletion: false` 后，任务仍可通过 `job_output`、`job_list` 与 `job_kill` 读取，但不发送通知。
@@ -42,6 +44,8 @@ kind: "package-reference"
 唤醒默认不设上限：无人值守的 agent 连续串起后台命令与一次性 subagent 时，每次完成都会唤醒它。`maxConsecutiveWakes` 可以封顶：每个所有者最多被唤醒这么多次，此后的通知降级为注入；领取任何用户撰写的消息都会恢复预算。上限用来约束自激链——被唤醒的一轮可能启动某个后台任务，而它的完成又会唤醒同一个所有者——但超出上限的通知会静默等到用户下一次输入，依赖唤醒完成工作的会话会停在那里。`completionDelivery: quiet` 让空闲所有者也在注入通道上，确定性 transcript（文本记录）需要的正是这一点。
 
 外部任务由提供方在所有者卸载期间保留完成通知 outbox。加载该会话后，以稳定消息 id `job-completion:<jobId>` 补发待领通知。仅供宿主使用的 `jobCompletionDelivery` 投影在跨插件挂载和重载时保留排队通知及等待模型准入的 claim；轮次结束或取消会释放未准入的 claim，新的空闲所有者可以重试中断轮次保留的 claim。已在恢复队列中的通知通过 `Agent.wakePending()` 续跑，不再次插入，并遵守 `completionDelivery` 与 `maxConsecutiveWakes`。已经准入却仍在队列里的副本通过 Inbox 命令移除。只有 `user/message` 提交进入模型历史且会话持久检查点成功后才确认通知；临时卸载丢弃的通知仍待投递。`jobCompletionNotices` 会话投影防止确认写入失败后重复投递。显式移除可以抑制待领通知。
+
+进程本地生产方需要通过 \`job_output\` 交付结果时，可设置 \`inlineCompletionOutput: false\`。完成通知会报告状态，并把输出留给首次读取。
 
 ### 最小配置
 

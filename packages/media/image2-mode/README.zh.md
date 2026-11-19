@@ -31,7 +31,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
-| `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, aspectRatio, variants, slotMasterCount?, images? }` | `{ jobId, snapshot }` | `session-not-found` |
+| `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, returnOnStart?, aspectRatio, variants, slotMasterCount?, images?, inspiration? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }`（新任务） | `session-not-found`、`job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |
 | `cancel` | `{ sessionId, jobId }` | `{ cancelled }` | `session-not-found` |
@@ -46,11 +46,13 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | `deleteTemplate` | `{ id }` | `{ absent: true }` | — |
 | `setTemplateOrder` | `{ ids }` | `{ ids }` | — |
 
-`generate` 等到内核 `result` 结算。进度走会话事件流，不做 HTTP 轮询。`regenerate` 重掷一次已记录的任务：提示词、编译后的提示词、参考图、模型、比例、张数、`includeReferenceModels` 开关与参考模型清单全部取自该任务的历史行而非组图器当前设置，并以新的 `jobId` 开一张新卡片、写一条新历史行，读者正在看的那批图原样留着。该行自己的模型会再次按本组合的权益判定，因此降级后的账号不能靠旧历史行继续跑已不可用的模型。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
+Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单格重试，并在关闭相关资源前等待结束记录。提前确认的任务若写入结束记录失败，该错误会在关闭时报出，直到同一任务写入完整终态历史并刷写 Session 事件。强制终止进程或未执行 profile 关闭准备便直接释放根 context，可能中断这些工作。
+
+`generate` 默认等到内核 `result` 结算。设置 `returnOnStart: true` 时，会话收到任务开始事件后即返回任务 id 和初始快照；Host 继续运行，并通过会话事件流发布结果。任务开始前被拒绝时，请求失败。服务卸载时会中止并等待这些后台任务；挂载会话投影时，未结束的任务由重启恢复处理。`regenerate` 重掷一次已记录的任务：提示词、编译后的提示词、参考图、模型、比例、张数、`includeReferenceModels` 开关与参考模型清单全部取自该任务的历史行而非组图器当前设置，并以新的 `jobId` 开一张新卡片、写一条新历史行，读者正在看的那批图原样留着。该行自己的模型会再次按本组合的权益判定，因此降级后的账号不能靠旧历史行继续跑已不可用的模型。`retrySlot` 用同一个 `jobId` 重跑已结束任务的某一格：它的检查点合并回该任务自己的 progress/end 事件与历史行，且按 job 串行，两次重试不会交错。`retrySlot` 上可选的 `model` 只覆盖这一格用的模型 + 清晰度——用于从不稳定的模型降级重试——校验规则和 `generate` 的 `model` 一样，选到目标模型接不住的档位会响亮失败；重跑不会改变整个任务自己的 `model`/`imageSize`，只有跑在覆盖模型上的那一格会带上自己的 `model` 字段。软 `cancel` 挡住未开始的槽；在飞厂商请求不 abort。缺少 `baseUrl` 或 API 密钥时，首次 generate 由内核响亮失败。参考图经附件准入后传入内核。
 
 历史行在任务第一次写入检查点时打开。它把进行中的厂商 `taskId` 保存到会话进度，因此重启恢复会对已检查点的任务调用 `ImageGenerationService.resume`，而不是再次提交 generate 请求；没有检查点的槽位会以本地重启失败结算，并仍可重试。
 
-每个槽位结束时若带 `error`，还会带一个 `errorSource: 'vendor' | 'local'`——`vendor` 表示 MONO_IMAGE 厂商自己返回的 HTTP 级拒绝、连不上厂商端点、或处理超时；`local` 表示这个服务自己的配置、代码或下游 I/O（落盘结果图）出了问题——以及厂商响应体里带了原始拒绝文本时才有的 `errorDetail`。分类由内核（`@deepseek-ai/dsh-image-generation`）做出，Remote 原样透传。
+每个槽位结束时若带 `error`，还会带一个 `errorSource: 'vendor' | 'local' | 'quota'`——`vendor` 表示 MONO_IMAGE 厂商自己返回的 HTTP 级拒绝、连不上厂商端点、或处理超时；`local` 表示这个服务自己的配置、代码或下游 I/O（落盘结果图）出了问题；`quota` 表示每日额度拒绝——以及厂商响应体里带了原始拒绝文本时才有的 `errorDetail`。厂商失败和本地失败的分类由内核（`@deepseek-ai/dsh-image-generation`）做出，Remote 原样透传。额度拒绝不论余额为零还是不够本次张数，都把每个失败槽位的 `error` 设为 `生成失败：服务商报错，请稍后再试`，并把 `errorSource` 设为 `quota`。这句话不含上限，也不含剩余次数。会话事件省略 `errorSource: 'quota'`。历史行保留它，这样灵感模板计数才能把这次拒绝和一句相同的厂商失败区分开。更早的历史行如果 `error` 含有 `今日额度` 且没有 `errorSource`，仍然算拒绝。
 
 `prompt` 是用户写下的内容，也是任务卡和历史展示的内容；`generationPrompt` 是厂商实际收到的内容（Image2 UI 在调用前把 `@主体` chip 编译成 `参考图N（名称）`）。两者相同时省略它。`model` 是 UI 上的模型 + 清晰度组合，不是厂商模型 id；每个模型只接受其能力表开放的清晰度档位：
 
@@ -60,18 +62,21 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K` |
 | GPT Image 2.5 | 标准 | `gpt-image-2.5` | 省略 |
 | GPT Image 2.5 Sunburst | 高清 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
+| GPT Image 2.6 | 高清 1K（界面：标准） | `gpt-image-2.6` | `1K` |
+| GPT Image 2.6 Flare | 高清 2K / 4K | `gpt-image-2.6-flare` | `2K` / `4K` |
+| GPT Image 2.6 Sunburst | 高清 2K / 4K | `gpt-image-2.6-sunburst` | `2K` / `4K` |
 | Nano Banana 2.1 | 高清 2K / 4K | `nano-banana-2.1` | `2K` / `4K` |
 
-`gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）；`nano-banana-2.1` 只提供高清 2K/4K（发送该尺寸）；旧的标准档历史和模板仍可读取，复用时选高清 2K。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 上且非 `auto` 时透传。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用已记录的参数补齐缺口；旧的 Nano Banana 2.1 标准档改用高清 2K，调用方也可以为这一格单独传入 `model` 覆盖。
+`gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）；`gpt-image-2.6` 保存为高清 1K；Image2 控件把这一档标成标准，厂商请求仍发送 `imageSize: '1K'`；`gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst` 只有高清档（2K/4K），选中时默认 2K；请求里的 1K 会被拒绝。内核像 Sunburst 一样把它们换成 `宽x高` 像素尺寸发送，这两个 id 的选择写入可选的 `modelV5` 事件字段；`nano-banana-2.1` 只提供高清 2K/4K（发送该尺寸）；旧的标准档历史和模板仍可读取，复用时选高清 2K。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 以及 2.6 Flare / Sunburst 路由上且非 `auto` 时透传（后两者只接受 `auto` / `low` / `medium` / `high`）。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用已记录的参数补齐缺口；旧的 Nano Banana 2.1 标准档改用高清 2K，调用方也可以为这一格单独传入 `model` 覆盖。
 
-`includeReferenceModels` 缺省关闭。开启后，Host 按请求的 `referenceModels` 子集与主任务并行生成参考图；省略清单沿用原有的适用模型全选，显式空清单不生成参考图。Host 先按当前模型和 2K 权限筛选，再逐项检查额度，仅对已提交的图计量。适用模型为：主模型为 GPT Image 2 时，GPT 参考用 Image 2.5；主模型为 Image 2.5 或 Sunburst 时，GPT 参考用 Image 2；另外分别调用 Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1。不受限制时，各 GPT 主模型有四个候选；Nano Banana 2.1 主模型只排除自身，并同时调用 GPT Image 2.5，因此也是四个。它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。Nano Banana 2.1 收到 `imageSize: '2K'`。其他参考调用省略此字段。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣额度。Nano Banana 2.1 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `2K` 额度。Nano Banana 2.1 主模型扣 `image2.model`，并按 `2K` 或 `4K` 扣 `image2.hdSize`。`nano-banana-2` 这个 id 仍可出现在历史结果中，但不再调用。
+`includeReferenceModels` 缺省关闭。开启后，Host 按请求的 `referenceModels` 子集与主任务并行生成参考图；省略清单沿用原有的适用模型全选，显式空清单不生成参考图。Host 先按当前模型、1K 和 2K 权限筛选，再逐项检查额度，仅对已提交的图计量。适用模型为：除 GPT Image 2.6 自己以及 GPT Image 2.6 的 Flare / Sunburst 路由以外的主模型都会调用 GPT Image 2.6。主模型为 GPT Image 2 时保留 Image 2.5；主模型为 Image 2.5 与 Image 2.6 时互相保留；GPT Image 2.5 Sunburst 保留 Image 2，并因其走同一路由而排除 Image 2.5；GPT Image 2.6 的 Flare / Sunburst 路由同样排除 Image 2.6；Image 2.6 只排除自身。另外分别调用 Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1；主模型为 Nano Banana 2.1 时只排除自身，并同时调用 GPT Image 2.5。Sunburst 与 Flare 变体不是参考 id。不受限制时，每个主模型都有五个候选。它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。GPT Image 2.6 收到 `imageSize: '1K'`。Nano Banana 2.1 收到 `imageSize: '2K'`。其他参考调用省略此字段。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣额度。GPT Image 2.6 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `1K` 额度。Nano Banana 2.1 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `2K` 额度。Nano Banana 2.1 主模型扣 `image2.model`，并按 `2K` 或 `4K` 扣 `image2.hdSize`。`nano-banana-2` 这个 id 仍可出现在历史结果中，但不再调用。
 
 ```yaml
 - id: image2-mode
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关、`referenceModels` 自选清单和各模型结果；旧记录缺少这些字段仍可读取。声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关、`referenceModels` 自选清单、各模型结果和可选的 `inspiration`；旧记录缺少这些字段仍可读取。`generate` 接受可选的 `inspiration`（`id`、取值为 `builtin` 或 `saved` 的 `origin`，以及可选的 `name`）。真正发给内核且带有该字段的生成，会在调用内核之前把一次使用写入 json 存储目录里的 `image_inspiration_template_usage.json`——与 `product_template_usage.json` 同一目录，已发布的 profile 把它放在租户主目录下的 `storages/`。之后供应商或本地失败仍然计入。一次任务只计一次，包含同时跑参考模型或一次出多张的任务。额度拒绝、`retrySlot`、分镜识别和分镜拆分不计。文件内容是 `{ "version": 1, "entries": [ { "id", "origin", "name", "count", "updatedAt" } ] }`，`updatedAt` 为 ISO-8601。发送方没有提供名称时 `name` 为空，之后的计数不会用空名称覆盖已知名称。写入对文件加锁并原子替换；与 storage-domain 的单元写入不同，这里不做 fsync。首次打开时，历史行在已经存有 `inspiration`，或 `prompt` 与恰好一个内置或已保存模板完全相同时计入。匹配不到、匹配到多个模板、或从未离开额度拒绝检查点的行会被跳过。`image_inspiration_template_usage.backfill.json` 记下这次扫描已经完成，重启时不再重复计入这些行。`regenerate` 会沿用该行的 `inspiration`，新任务真正发出时再计一次。Session 事件不携带模板 id。历史 schema 声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
 
 <a id="panel-split"></a>
 ## 分镜拆分
@@ -85,7 +90,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 <a id="session-events"></a>
 ## 会话事件
 
-每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段；原有 `model` 字段的取值范围和 `modelV2` 的字面量集合保持不变，旧读取方可以忽略扩展字段。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 Nano Banana 2.1 参考的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含 Nano Banana 2.1 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这两个可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段，GPT Image 2.6 使用可选的 `modelV4` 字段；原有 `model`、`modelV2` 与 `modelV3` 的字面量集合保持不变，旧读取方可以忽略扩展字段。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 GPT Image 2.6 参考的任务写入 `referenceModelsV4`。含 Nano Banana 2.1 参考且不含 GPT Image 2.6 的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含这两个 id 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV4`、`referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这些可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -100,11 +105,13 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 ## 已知限制与后续工作
 
 - **硬中止可能没有 end 事件** — 在 start 之后用内核 `AbortSignal` reject，可能留下 start/progress 而无 `image2/job-end`；Image2 UI 使用软取消。
+- **GIF 是已存储的结果，不是请求字段** — 内核对每个模型都已接受 `image/gif` 结果。Image2 不发送 `output_format`、`frame_count` 或 `frame_duration_ms`。GPT Image 2.6 的 1K 走普通非像素请求体：厂商模型 `gpt-image-2.6`、比例标签，以及 `imageSize: '1K'`。本仓库没有该 id 必须使用像素尺寸的已确认记录。
 - **历史不是 Session 投影** — 删除 Session 不会级联清理 `image2_history` 行。
 - **拆分不进历史、也不可撤销** — `image2_history` 只存生成任务，因此拆分只能从会话事件恢复，不会出现在历史抽屉里，也不提供删除已提交分镜的入口。
 - **修正在客户端做，不在本包做** — `detectPanels` 与 `splitPanels` 只按拿到的框行事，从不征询人的意见；提交前拖动、缩放、新增、重新均分或改指比例，都落在 `ui-image2` 画在图片上的确认层里。
 - **同一张未中断照片里裁出的两块不会被拆分** — 第二遍识别只在画面"整行一起变"的地方切，所以拼图若没有画出来的缝、只是从一张连续图像里裁出来的版式，会读成"无可拆分"。
 - **附件被删后模板会失去配图** — 保存的模板只是指向一张它并不拥有的已落盘图片，配图没了的卡片仍然能应用提示词，只是画成一个空框。
+- **改过的提示词无法识别** — 没有存下 `inspiration` 的历史行，只有在 `prompt` 与恰好一个内置或已保存模板完全相同时才计入。改过的提示词，或内置模板与已保存模板共用的同一段提示词，会被跳过。
 - **更旧的历史介质会被拒绝** — 预发布策略：`image2_history` 域各版本之间没有迁移路径，重新打开该域前必须先删除或清洗版本 3 之前的介质（或仍携带 Seedream / flare / nano-banana-2 等退役 UI 模型的行）；在声明 `invalidRecords: 'backup-and-skip'` 且后端支持时，单条坏记录可被挪开而不拖垮启动。
 
 <a id="dev-note"></a>

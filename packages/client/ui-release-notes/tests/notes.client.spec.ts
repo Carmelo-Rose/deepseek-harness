@@ -22,9 +22,64 @@ function notes(versions: unknown[]): Record<string, unknown> {
   return { versions }
 }
 
-it('ships the confirmed 2026-10-22, 2026-10-21, 2026-10-20 and 2026-10-14 notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-10-22')
+it('ships the confirmed release notes', () => {
+  expect(bundledLatestConfirmedId).toBe('2026-11-14')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-11-14',
+    confirmed: true,
+    features: [
+      item('批量去 logo：新增批量去除图片左上角 logo'),
+      item('图片生成：结果卡新增「重新编辑」'),
+      item('商品套图：成品右下角加「AI 生成」水印'),
+    ],
+    improvements: [
+      item('图片生成：额度用完提示不再显示数字'),
+      item('罗盘：报告侧栏更简洁，品类可滚动选择'),
+    ],
+    fixes: [item('图片生成：历史里其他对话的图片不再加载失败')],
+  }, {
+    id: '2026-11-09',
+    confirmed: true,
+    features: [
+      item('图片生成：新增 GPT Image 2.6'),
+      item('图片生成：新增「爆款主图」灵感模板'),
+    ],
+    improvements: [
+      item('库存往来核对：新增金额表'),
+      item('商品违禁检测：能识别面料页系列名和 AI 标识'),
+      item('对话：请求失败后可点「继续生成」'),
+    ],
+    fixes: [],
+  }, {
+    id: '2026-11-05',
+    confirmed: true,
+    features: [item('商品违禁检测可以直接选择整个文件夹，只加入其中的图片，并保留每张图所属的文件夹。')],
+    improvements: [
+      item('商品套图按 logo 颜色和图案区分 SKU，同款不同角度会合并；款式拿不准时明确提示失败，原有目录不会被改动。'),
+      item('商品违禁检测先对照原图确认水印和日文，减少误报；模型偶发失败会自动重试，不再让整批检测失败。'),
+      item('工作区侧栏重新默认按最近更新排序，之后切回手动排序时，之前排好的位置还在。'),
+    ],
+    fixes: [item('商品套图完成后明确显示全部完成、部分成功或失败，并列出失败图片和原因，可一键把失败的主图填回输入框重试。')],
+  }, {
+    id: '2026-11-01',
+    confirmed: true,
+    features: [],
+    improvements: [],
+    fixes: [item('商品违禁检测上传较多文件时，商品分组窗口支持滚动，开始检测按钮始终可见。')],
+  }, {
+    id: '2026-10-31',
+    confirmed: true,
+    features: [
+      item('合规检测支持拼多多商品链接，读取手机预览中的标题、主图、SKU 和详情图。'),
+    ],
+    improvements: [
+      item('人物照片逐张检查右下角的「AI生成」标注，拼接图中的照片也分别核查。'),
+      item('合规报告把要修改和需确认的问题分组展示，点选问题即可查看对应图片和修改建议。'),
+    ],
+    fixes: [
+      item('修复罗盘日报恢复异常，重新打开后可继续查看报告并接收后续日报。'),
+    ],
+  }, {
     id: '2026-10-22',
     confirmed: true,
     features: [

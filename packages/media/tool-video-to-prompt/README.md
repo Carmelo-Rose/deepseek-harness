@@ -7,7 +7,7 @@ kind: "package-reference"
 
 English | [中文](README.zh.md)
 
-Use `video_to_prompt` to turn a video into a bilingual shot breakdown, visual/audio style summary, and reusable generation prompt. This tool and the hat-reference workflow share the configured `videoPromptAnalysis` endpoint, model, key, and timeout.
+Use `video_to_prompt` to turn a video into a bilingual shot breakdown, visual/audio style summary, and reusable generation prompt. Without a managed route, this tool and the hat-reference workflow share the configured `videoPromptAnalysis` settings. A managed video reverse route does not change the hat-reference workflow.
 
 ## Summary
 

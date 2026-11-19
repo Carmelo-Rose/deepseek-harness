@@ -21,11 +21,15 @@ import { prepareFolder } from './prepare.ts'
 import type { PrepareResult } from './prepare.ts'
 import { runCloudMainBranch } from './cloud-main.ts'
 import type { CloudMainRun } from './cloud-main.ts'
-import { atomicPublish, publishNamedFiles } from './publish.ts'
+import { AiWatermarkFailure } from './ai-watermark.ts'
+import { ProductFontError } from './product-font.ts'
+import { publishWatermarkedCopies } from './publish.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { restoreCompletedSku, runSkuBranch } from './sku.ts'
 import type { SkuRecord } from './sku.ts'
+import { resolveSkuVariantPlan } from './sku-plan.ts'
+import type { SkuVariantResolver } from './sku-plan.ts'
 import { assertTemplateServesRange, loadProductTemplate, validateTemplateBundle } from './template.ts'
 import { layoutProductParameters } from './parameters.ts'
 import { timeStage } from './timing.ts'
@@ -82,6 +86,8 @@ export interface ProductSetRun {
   readonly cutout?: CutoutClient
   /** Local credentials and prototypes are resolved only inside a selected local branch. */
   readonly resolveLocal?: () => Promise<ProductPipelineLocalClients>
+  /** Visual SKU classifier and recorder, resolved only when no saved SKU decision exists. */
+  readonly resolveSkuVariants?: SkuVariantResolver
   readonly signal: AbortSignal
   readonly perFolderCutouts: number
   readonly paidSlotConcurrency: number
@@ -211,14 +217,25 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
                   if (run.detailFolder !== undefined) {
                     await run.assertSourceVersion?.()
                     try {
-                      await publishNamedFiles(path.join(run.stagingRoot, '主图'),
-                        path.join(run.detailFolder, '主图'), new Set([record.fileName]))
+                      const outcome = await publishWatermarkedCopies(
+                        path.join(run.stagingRoot, '主图'),
+                        path.join(run.detailFolder, '主图'),
+                        [record.fileName],
+                        'merge',
+                      )
+                      if (outcome.failed.length > 0) {
+                        throw new AiWatermarkFailure(
+                          outcome.failed.map(item => item.fileName),
+                          new Error(outcome.failed.map(item => item.reason).join('; ')),
+                        )
+                      }
+                      await run.onPublished?.('main', outcome.published)
                     } catch (error: unknown) {
                       if (error instanceof ProductPipelineStateFailure) throw error
+                      if (error instanceof AiWatermarkFailure || error instanceof ProductFontError) throw error
                       throw new ProductPipelineStateFailure('cloud delivery for ' + record.fileName
                         + '; its generated attachment and staging file are retained', error)
                     }
-                    await run.onPublished?.('main', [record.fileName])
                   }
                   await cloudMain.onRecord?.(record)
                 })
@@ -255,12 +272,21 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (detailFolder !== undefined && mains.length > 0) {
             await timeStage('publish.main', { folderKey: run.relativePath }, async () => {
               await run.assertSourceVersion?.()
-              await publishNamedFiles(
+              const outcome = await publishWatermarkedCopies(
                 path.join(run.stagingRoot, '主图'),
                 path.join(detailFolder, '主图'),
-                new Set(mains.map(item => item.fileName)),
+                mains.map(item => item.fileName),
+                'merge',
               )
-              await run.onPublished?.('main', mains.map(item => item.fileName))
+              const reasons = new Map(outcome.failed.map(item => [item.fileName, item.reason]))
+              for (const item of mains) {
+                const reason = reasons.get(item.fileName)
+                if (reason === undefined) continue
+                failedMain.push({ stem: item.stem, name: item.fileName, reason })
+              }
+              const publishedNames = new Set(outcome.published)
+              mains = mains.filter(item => publishedNames.has(item.fileName))
+              if (outcome.published.length > 0) await run.onPublished?.('main', outcome.published)
             })
           }
         },
@@ -274,9 +300,11 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (recovered !== undefined) skus = recovered
           else {
             const [prepared, clients] = await Promise.all([prepare(), localClients()])
+            const variants = await resolveSkuVariantPlan(prepared.article, run.stagingRoot, run.resolveSkuVariants, run.signal)
             skus = await runSkuBranch(
-              prepared.classification,
+              variants,
               prepared.prepared,
+              prepared.article,
               run.stagingRoot,
               clients.comfy,
               run.workflowsDir,
@@ -291,8 +319,21 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (detailFolder !== undefined && skus.length > 0) {
             await timeStage('publish.sku', { folderKey: run.relativePath }, async () => {
               await run.assertSourceVersion?.()
-              await atomicPublish(path.join(run.stagingRoot, 'SKU'), path.join(detailFolder, 'SKU'))
-              await run.onPublished?.('sku', skus.map(item => item.fileName))
+              const outcome = await publishWatermarkedCopies(
+                path.join(run.stagingRoot, 'SKU'),
+                path.join(detailFolder, 'SKU'),
+                skus.map(item => item.fileName),
+                'replace',
+              )
+              const publishedNames = new Set(outcome.published)
+              skus = skus.filter(item => publishedNames.has(item.fileName))
+              if (outcome.published.length > 0) await run.onPublished?.('sku', outcome.published)
+              if (outcome.failed.length > 0) {
+                throw new AiWatermarkFailure(
+                  outcome.failed.map(item => item.fileName),
+                  new Error(outcome.failed.map(item => item.reason).join('; ')),
+                )
+              }
             })
           }
         },
@@ -382,21 +423,45 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           failedSlots = [...images.failedSlots]
           imageWarnings = images.warnings
           const detailFolder = run.detailFolder
+          const imageName = (slot: string): string =>
+            `${path.basename(run.sourceFolder)}_${slot}${detailImageExtension(template)}`
           if (publication !== undefined) {
             await run.assertSourceVersion?.()
-            if (await publication.publish(slots)) {
-              recoveryRoot = undefined
-              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}${detailImageExtension(template)}`))
+            try {
+              if (await publication.publish(slots)) {
+                recoveryRoot = undefined
+                await run.onPublished?.('images', slots.map(item => imageName(item.slot)))
+              }
+            } catch (error: unknown) {
+              if (!(error instanceof AiWatermarkFailure)) throw error
+              const failed = new Set(error.fileNames)
+              const reason = error.message
+              failedSlots = [
+                ...failedSlots,
+                ...slots.filter(item => failed.has(imageName(item.slot))).map(item => ({ slot: item.slot, reason })),
+              ]
+              slots = slots.filter(item => !failed.has(imageName(item.slot)))
             }
           } else if (detailFolder !== undefined && slots.length > 0) {
             await timeStage('publish.images', { folderKey: run.relativePath }, async () => {
               await run.assertSourceVersion?.()
-              await publishNamedFiles(
+              const outcome = await publishWatermarkedCopies(
                 path.join(run.stagingRoot, 'images'),
                 path.join(detailFolder, 'images'),
-                new Set(slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}${detailImageExtension(template)}`)),
+                slots.map(item => imageName(item.slot)),
+                'merge',
               )
-              await run.onPublished?.('images', slots.map(item => `${path.basename(run.sourceFolder)}_${item.slot}${detailImageExtension(template)}`))
+              const reasons = new Map(outcome.failed.map(item => [item.fileName, item.reason]))
+              failedSlots = [
+                ...failedSlots,
+                ...slots.flatMap((item) => {
+                  const reason = reasons.get(imageName(item.slot))
+                  return reason === undefined ? [] : [{ slot: item.slot, reason }]
+                }),
+              ]
+              const publishedNames = new Set(outcome.published)
+              slots = slots.filter(item => publishedNames.has(imageName(item.slot)))
+              if (outcome.published.length > 0) await run.onPublished?.('images', outcome.published)
             })
           }
         },

@@ -120,7 +120,7 @@ describe('projectOffloadedImages', () => {
       { role: 'user', content: [{ type: 'text', text: OMITTED }] },
     ])
     expect(projectImagesForTextModel([input])).toEqual([
-      { role: 'user', content: [{ type: 'text', text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]' }] },
+      { role: 'user', content: [{ type: 'text', text: `[image omitted because this model accepts text only; attachment sha256:${'a'.repeat(64)}]` }] },
     ])
     expect(input.content).toEqual([image(3, true)])
   })
@@ -318,6 +318,16 @@ describe('model-facing image access', () => {
 })
 
 describe('projectImagesForTextModel', () => {
+  it('retains copyable attachment ids and names when image ids share a short prefix', () => {
+    const attachments = ['a', 'b'].map(suffix => ({ ...image(3).attachment,
+      attachmentId: AttachmentId(`sha256:12345678${suffix.repeat(56)}`), name: `详情_${suffix}.jpg` }))
+    const projected = projectImagesForTextModel([{ role: 'user', content: attachments.map(attachment => ({ type: 'image', attachment })) }])
+    const placeholders = projected[0]!.content.map(block => block.type === 'text' ? block.text : '')
+    expect(placeholders.map(text => text.match(/sha256:[a-f0-9]{64}/u)?.[0])).toEqual(attachments.map(ref => ref.attachmentId))
+    for (const [index, attachment] of attachments.entries()) expect(placeholders[index]).toContain(attachment.name)
+    expect(new Set(placeholders).size).toBe(2)
+  })
+
   it('returns image-free history unchanged', () => {
     const messages = [createUserMessage({ content: [{ type: 'text', text: 'plain' }], source })]
     expect(projectImagesForTextModel(messages)).toBe(messages)
@@ -354,12 +364,12 @@ describe('projectImagesForTextModel', () => {
     expect(projected[0]).toBe(plain)
     expect(projected[1]?.content).toEqual([
       { type: 'text', text: 'lead' },
-      { type: 'text', text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]' },
+      { type: 'text', text: `[image omitted because this model accepts text only; attachment sha256:${'a'.repeat(64)}]` },
     ])
     expect(projected[2]).toBe(unchangedTool)
     expect(projected[3]?.content).toEqual([
       { type: 'text', text: 'before' },
-      { type: 'text', text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]' },
+      { type: 'text', text: `[image omitted because this model accepts text only; attachment sha256:${'a'.repeat(64)}]` },
       { type: 'text', text: 'after' },
     ])
   })
@@ -410,13 +420,22 @@ describe('file projection', () => {
     const withPath = fileHandleText(fileBlock('notes.pdf').attachment, '/home/.dsh/attachments/v1/files/ab/x/notes.pdf')
     expect(withPath).toContain('"notes.pdf"')
     expect(withPath).toContain('42 bytes')
-    expect(withPath).toContain('sha256:abababab')
+    expect(withPath).toContain(fileBlock('notes.pdf').attachment.attachmentId)
     expect(withPath).toContain('"/home/.dsh/attachments/v1/files/ab/x/notes.pdf"')
     expect(withPath).toContain('include this saved path in the delegation prompt')
     expect(withPath).toContain('only subagents sharing this execution environment can read it')
     const withoutPath = fileHandleText(fileBlock('notes.pdf').attachment, undefined)
+    expect(withoutPath).toContain(fileBlock('notes.pdf').attachment.attachmentId)
     expect(withoutPath).toContain('current execution environment cannot access a readable path')
     expect(withoutPath).toContain('do not claim to have read it')
+  })
+
+  it.each([undefined, '/copies/report.xlsx'])('distinguishes full file ids sharing a short prefix with read path %s', (path) => {
+    const attachments = ['a', 'b'].map(suffix => ({ ...fileBlock('report.xlsx').attachment,
+      attachmentId: AttachmentId(`sha256:12345678${suffix.repeat(56)}`) }))
+    const handles = attachments.map(ref => fileHandleText(ref, path))
+    expect(handles.map(text => text.match(/sha256:[a-f0-9]{64}/u)?.[0])).toEqual(attachments.map(ref => ref.attachmentId))
+    expect(new Set(handles).size).toBe(2)
   })
 
   it('replaces every file occurrence with handle text and keeps file-free history identical', () => {
@@ -496,10 +515,46 @@ describe('projectToolUpdates', () => {
 
     const projected = projectToolUpdates([prompt, added, duplicate, removed, restored], [deferred], mode, history)
 
-    expect(projected.tools).toEqual([deferred])
+    expect(projected.tools).toEqual(mode === 'in-history' ? [deferred] : [search])
     expect(projected.messages).toEqual(mode === 'in-history'
       ? [prompt, added, removed, restored]
-      : [prompt, added])
+      : [prompt])
+  })
+
+  it.each([false, true])('rebuilds when adding the first tools to an empty set (removed=%s)', (removed) => {
+    const removal = developer([{ type: 'tool-removal', toolName: 'search' }])
+    const added = developer([{ type: 'tool-addition', toolName: 'fetch' }, { type: 'text', text: 'Keep this guidance.' }])
+    const later = developer([{ type: 'tool-addition', toolName: 'search' }])
+    const history: ToolHistory = {
+      tools: removed ? [search] : [],
+      updates: [
+        ...removed ? [{ messageId: removal.id, additions: [] }] : [],
+        { messageId: added.id, additions: [fetch] },
+        { messageId: later.id, additions: [search] },
+      ],
+    }
+    const messages = [prompt, ...removed ? [removal] : [], added, prompt, later]
+    const saved = JSON.stringify({ messages, history })
+    const projected = projectToolUpdates(messages, [fetch, search], 'addition-only', history)
+    expect(projected.tools).toEqual([fetch, { ...search, deferLoading: true }])
+    expect(roles(projected.messages)).toEqual([
+      [{ type: 'text', text: 'Keep this guidance.' }],
+      [{ type: 'tool-addition', toolName: 'search' }],
+    ])
+    expect(JSON.stringify({ messages, history })).toBe(saved)
+    const inHistory = projectToolUpdates(messages, [fetch, search], 'in-history', history)
+    expect(roles(inHistory.messages)).toContainEqual(added.content)
+  })
+
+  it('keeps additions deferred when an unactivated deferred declaration already exists', () => {
+    const deferred = { ...search, deferLoading: true as const }
+    const added = developer([{ type: 'tool-addition', toolName: 'fetch' }])
+    const messages = [prompt, added]
+    const projected = projectToolUpdates(messages, [deferred, fetch], 'addition-only', {
+      tools: [deferred], updates: [{ messageId: added.id, additions: [fetch] }],
+    })
+    expect(projected.tools).toEqual([deferred, { ...fetch, deferLoading: true }])
+    expect(projected.messages).toBe(messages)
   })
 
   it('uses current declarations without updates when history is missing or the prefix omits an update', () => {
@@ -552,9 +607,8 @@ describe('projectToolUpdates', () => {
     expect(projected.tools).toEqual([])
     expect(projected.messages).toEqual([prompt, prompt, prompt])
     const partial = projectToolUpdates([prompt, swapped, prompt], [fetch], 'addition-only', { tools: [search], updates: [history.updates[0]!] })
-    expect(partial.tools).toEqual([{ ...fetch, deferLoading: true }])
-    expect(partial.messages[1]).not.toBe(swapped)
-    expect(roles(partial.messages)).toEqual([[{ type: 'tool-addition', toolName: 'fetch' }]])
+    expect(partial.tools).toEqual([fetch])
+    expect(partial.messages).toEqual([prompt, prompt])
   })
 
   it('re-offers an unchanged restored tool through its recorded blocks', () => {
@@ -572,8 +626,8 @@ describe('projectToolUpdates', () => {
       [{ type: 'tool-addition', toolName: 'search' }],
     ])
     const additionOnly = projectToolUpdates(messages, [search, fetch], 'addition-only', history)
-    expect(additionOnly.tools).toEqual([search, fetch])
-    expect(roles(additionOnly.messages)).toEqual([])
+    expect(additionOnly.tools).toEqual([fetch, { ...search, deferLoading: true }])
+    expect(roles(additionOnly.messages)).toEqual([[{ type: 'tool-addition', toolName: 'search' }]])
   })
 
   it('declares a deferred tool once across removal and re-addition', () => {
@@ -591,5 +645,82 @@ describe('projectToolUpdates', () => {
     expect(roles(inHistory.messages)).toHaveLength(3)
     const additionOnly = projectToolUpdates(messages, [search, fetch], 'addition-only', history)
     expect(roles(additionOnly.messages)).toEqual([[{ type: 'tool-addition', toolName: 'fetch' }]])
+  })
+
+  it('rebases on a baseline removal and defers additions after the reset', () => {
+    const later = { name: 'later', description: 'Later', parameters: {} }
+    const added = developer([{ type: 'tool-addition', toolName: 'fetch' }, { type: 'text', text: 'Keep this guidance.' }])
+    const removed = developer([{ type: 'tool-removal', toolName: 'search' }, { type: 'text', text: 'Keep this too.' }])
+    const next = developer([{ type: 'tool-addition', toolName: 'later' }])
+    const history: ToolHistory = { tools: [search], updates: [
+      { messageId: added.id, additions: [fetch] }, { messageId: removed.id, additions: [] },
+      { messageId: next.id, additions: [later] },
+    ] }
+    const messages = [prompt, added, prompt, removed, prompt, next]
+    const saved = JSON.stringify({ messages, history })
+    const projected = projectToolUpdates(messages, [fetch, later], 'addition-only', history)
+    expect(projected.tools).toEqual([fetch, { ...later, deferLoading: true }])
+    expect(roles(projected.messages)).toEqual([
+      [{ type: 'text', text: 'Keep this guidance.' }], [{ type: 'text', text: 'Keep this too.' }],
+      [{ type: 'tool-addition', toolName: 'later' }],
+    ])
+    expect(projected.messages.at(-1)).toBe(next)
+    expect(JSON.stringify({ messages, history })).toBe(saved)
+  })
+
+  it.each([false, true])('rebuilds after removing a later-activated tool (replacement=%s)', (replace) => {
+    const replacement = { name: 'replacement', description: 'Replacement', parameters: {} }
+    const retained = { name: 'retained', description: 'Retained', parameters: {} }
+    const later = { name: 'later', description: 'Later', parameters: {} }
+    const added = developer([{ type: 'tool-addition', toolName: 'fetch' }, { type: 'tool-addition', toolName: 'retained' }])
+    const swapped = developer([
+      ...replace ? [{ type: 'tool-addition' as const, toolName: 'replacement' }] : [],
+      { type: 'tool-removal', toolName: 'fetch' },
+    ])
+    const next = developer([{ type: 'tool-addition', toolName: 'later' }])
+    const history: ToolHistory = { tools: [search], updates: [
+      { messageId: added.id, additions: [fetch, retained] },
+      { messageId: swapped.id, additions: replace ? [replacement] : [] },
+      { messageId: next.id, additions: [later] },
+    ] }
+    const active = [search, retained, ...replace ? [replacement] : [], later]
+    const projected = projectToolUpdates([prompt, added, prompt, swapped, next], active, 'addition-only', history)
+    expect(projected.tools).toEqual([search, retained, ...replace ? [replacement] : [], { ...later, deferLoading: true }])
+    expect(projected.messages[0]).toBe(prompt)
+    expect(roles(projected.messages)).toEqual([[{ type: 'tool-addition', toolName: 'later' }]])
+  })
+
+  it.each([false, true])('preserves explicitly deferred baseline activation across a reset (activated=%s)', (activated) => {
+    const deferred = { name: 'pending', description: 'Pending', parameters: {}, deferLoading: true as const }
+    const activate = developer([{ type: 'tool-addition', toolName: 'pending' }])
+    const swapped = developer([{ type: 'tool-removal', toolName: 'search' }, { type: 'tool-addition', toolName: 'fetch' }])
+    const history: ToolHistory = { tools: [search, deferred], updates: [
+      ...activated ? [{ messageId: activate.id, additions: [deferred] }] : [],
+      { messageId: swapped.id, additions: [fetch] },
+    ] }
+    const messages = [prompt, ...activated ? [activate] : [], swapped]
+    const projected = projectToolUpdates(messages, [fetch, deferred], 'addition-only', history)
+    expect(projected.tools).toEqual([
+      { name: 'pending', description: 'Pending', parameters: {}, ...activated ? {} : { deferLoading: true } }, fetch,
+    ])
+    expect(roles(projected.messages)).toEqual([])
+    const reoffered = developer([{ type: 'tool-addition', toolName: 'pending' }])
+    const later = projectToolUpdates([...messages, reoffered], [fetch, deferred], 'addition-only', {
+      tools: history.tools, updates: [...history.updates, { messageId: reoffered.id, additions: [deferred] }],
+    })
+    expect(later.tools).toEqual(projected.tools)
+    expect(roles(later.messages)).toEqual(activated ? [] : [[{ type: 'tool-addition', toolName: 'pending' }]])
+  })
+
+  it('uses each rebuilt baseline to detect subsequent replacements', () => {
+    const replacement = { name: 'replacement', description: 'Replacement', parameters: {} }
+    const first = developer([{ type: 'tool-removal', toolName: 'search' }, { type: 'tool-addition', toolName: 'fetch' }])
+    const second = developer([{ type: 'tool-removal', toolName: 'fetch' }, { type: 'tool-addition', toolName: 'replacement' }])
+    const history: ToolHistory = { tools: [search], updates: [
+      { messageId: first.id, additions: [fetch] }, { messageId: second.id, additions: [replacement] },
+    ] }
+    const projected = projectToolUpdates([prompt, first, prompt, second], [replacement], 'addition-only', history)
+    expect(projected.tools).toEqual([replacement])
+    expect(roles(projected.messages)).toEqual([])
   })
 })

@@ -109,13 +109,14 @@ describe('cloud product REAL Loader composition', () => {
     await vi.waitFor(() => { expect(owner.session.snapshotEvents().some(event => event.type === 'productPipeline/job-settled')).toBe(true) })
     const output = await f.execute(ctx, owner, 'job_output', { job_id: value.jobId })
     expect(output.isError).toBe(false)
-    expect(text(output)).toContain('主图已完成')
+    expect(text(output)).toContain('```text')
+    expect(text(output)).toContain(join(f.root, 'detail', 'p1'))
     await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440, format: 'png' })
     expect(await readFile(join(f.originals, 'rear.png'))).toEqual(f.original)
     expect(f.generated).toHaveLength(1)
     expect(f.generated[0]).toMatchObject({ model: 'gpt-image-2-vip', aspectRatio: '2048x2048', quality: 'medium', replyType: 'async' })
     expect(f.requests.every(url => !url.includes('/upload/image') && !url.includes('/jobs'))).toBe(true)
-    expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result).toContain('主图已完成')
+    expect((await ctx.jobs.read(JobId(value.jobId), owner.id)).result).toContain(join(f.root, 'detail', 'p1'))
     const domain = ctx.storageDomain.get('product_jobs')
     if (domain === undefined) throw new Error('expected product job domain')
     expect(productJobRecordSchema.parse(domain.table('jobs').get(JobId(value.jobId))).read).toBe(true)
@@ -124,7 +125,8 @@ describe('cloud product REAL Loader composition', () => {
     const resumed = (await restored.agents.resume({ resumeSessionId: owner.id, agentOptions: { provider: 'product-test', model: 'idle' } })).agent
     const replay = await f.execute(restored, resumed, 'job_output', { job_id: value.jobId })
     expect(replay.isError).toBe(false)
-    expect(text(replay)).toContain('主图已完成')
+    expect(text(replay)).toContain('```text')
+    expect(text(replay)).toContain(join(f.root, 'detail', 'p1'))
     expect(f.generated).toHaveLength(1)
   })
 
@@ -139,6 +141,7 @@ describe('cloud product REAL Loader composition', () => {
     const output = await f.execute(ctx, owner, 'job_output', { job_id: value.jobId })
     expect(text(output)).toContain('主图已完成')
     expect(text(output)).toContain('SKU 失败')
+    expect(text(output)).toContain('部分成功')
     await expect(readFile(join(f.root, 'detail', 'p1', '主图', 'rear.png'))).resolves.toBeInstanceOf(Buffer)
     await vi.waitFor(() => {
       const settled = owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-settled')
@@ -199,6 +202,11 @@ describe('cloud product REAL Loader composition', () => {
     const output = await f.execute(ctx, owner, 'job_output', { job_id: started.value.jobId })
     expect(text(output)).toContain('主图失败 1 张')
     expect(f.generated).toHaveLength(2)
+    await vi.waitFor(() => {
+      expect(owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-settled')?.data)
+        .toMatchObject({ main: { planned: 1, completed: 0, failed: [{ stem: 'rear', name: 'rear.png', attempts: 2, retryable: true }] } })
+    })
+    expect(text(output)).toContain('rear.png（已尝试 2 次）')
   })
 
   it('generates with a model an entitlement policy would refuse, and never consults the policy', async () => {
@@ -265,20 +273,38 @@ describe('cloud product REAL Loader composition', () => {
     expect(f.generated).toHaveLength(1)
     expect(f.requests.filter(url => url.includes('/v1/api/result'))).toHaveLength(polls)
     await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440 })
+    expect(restored.jobs.pendingCompletions(owner.id)).toEqual([])
+    const resumed = (await restored.agents.resume({ resumeSessionId: owner.id, agentOptions: { provider: 'product-test', model: 'idle' } })).agent
+    await vi.waitFor(() => { expect(resumed.session.snapshotEvents().filter(event => event.type === 'productPipeline/job-settled')).toHaveLength(1) })
+    expect(resumed.inbox.nextStep).toHaveLength(0)
+    expect(resumed.inbox.nextTurn).toHaveLength(0)
+    const output = await f.execute(restored, resumed, 'job_output', { job_id: value.jobId })
+    expect(text(output)).toContain('```text')
+    expect(text(output)).toContain(join(f.root, 'detail', 'p1'))
+    expect(restored.jobs.pendingCompletions(owner.id)).toEqual([])
+  })
+
+  it('replays a failed settlement notice after restart when success is card-delivered', async () => {
+    const f = await fixture()
+    f.mode('hold')
+    const ctx = await f.boot({ cloudMainFailedTaskRetries: 0 })
+    const owner = await f.owner(ctx)
+    const started = await f.execute(ctx, owner, 'product_set', { relativePath: 'p1', range: 'main' })
+    const value = started.value as { jobId: string }
+    await f.polling.promise
+    await ctx.fiber.dispose()
+    f.mode('failed')
+    const restored = await f.boot()
+    await vi.waitFor(() => { expect(restored.jobs.get(JobId(value.jobId), owner.id).status).toBe('failed') }, { timeout: 30_000 })
     expect(restored.jobs.pendingCompletions(owner.id)).toHaveLength(1)
     const resumed = (await restored.agents.resume({ resumeSessionId: owner.id, agentOptions: { provider: 'product-test', model: 'idle' } })).agent
     await vi.waitFor(() => { expect(resumed.inbox.nextStep).toHaveLength(1) })
     const stableNoticeId = resumed.inbox.nextStep[0]?.id
     expect(stableNoticeId).toBeDefined()
-    await vi.waitFor(() => { expect(resumed.session.snapshotEvents().filter(event => event.type === 'productPipeline/job-settled')).toHaveLength(1) })
-    const output = await f.execute(restored, resumed, 'job_output', { job_id: value.jobId })
-    expect(text(output)).toContain('主图已完成')
-    expect(restored.jobs.pendingCompletions(owner.id)).toHaveLength(1)
-    resumed.followup(createUserMessage({ content: [{ type: 'text', text: '核对任务完成通知。' }], source: { kind: 'user' } }))
+    resumed.followup(createUserMessage({ content: [{ type: 'text', text: '核对失败通知。' }], source: { kind: 'user' } }))
     await resumed.whenIdle()
     await vi.waitFor(() => { expect(restored.jobs.pendingCompletions(owner.id)).toEqual([]) })
     expect(resumed.session.snapshotEvents().some(event => event.type === 'user/message' && event.data.id === stableNoticeId)).toBe(true)
-    expect(restored.jobs.pendingCompletions(owner.id)).toEqual([])
   })
 
   it('retains a copied cloud file and resumes the same job when its publication receipt cannot commit', async () => {
@@ -404,6 +430,10 @@ describe('cloud product REAL Loader composition', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : String(input)
       localRequests.push(url)
+      if (url.endsWith('/chat/completions')) return Response.json({ choices: [{ message: { content: JSON.stringify({
+        groups: [{ representativeStem: 'rear', memberStems: ['rear'], label: 'Navy article', evidence: 'Whole plain product', confidence: 0.99 }],
+        nonIdentifying: [], excludedDetails: [], unresolved: [],
+      }) } }] })
       if (url.endsWith('/upload/image')) return Response.json({ name: 'input.png' })
       if (url.endsWith('/prompt')) {
         submitting.resolve(undefined)
@@ -417,7 +447,7 @@ describe('cloud product REAL Loader composition', () => {
       throw new Error('Unexpected request after uncommitted Comfy acceptance: ' + url)
     }))
     const config: Config = { comfyUrl: 'http://comfy.example', gatewayUrl: 'http://cutout.example',
-      gatewayTokenEnv: 'DSH_TEST_TOOLBOX_TOKEN', angleVisionEnabled: false }
+      gatewayTokenEnv: 'DSH_TEST_TOOLBOX_TOKEN', angleVisionEnabled: true }
     const ctx = await f.boot(config)
     const owner = await f.owner(ctx)
     const started = await f.execute(ctx, owner, 'product_set', { relativePath: 'p1', range: 'sku' })
@@ -522,12 +552,13 @@ describe('cloud product REAL Loader composition', () => {
     if (service === 'sessionProjections') {
       expect(ctx.sessions.get(owner.id)).toBeUndefined()
       expect(ctx.agents.get(owner.id)).toBeUndefined()
-      expect(ctx.jobs.pendingCompletions(owner.id)).toHaveLength(1)
+      expect(ctx.jobs.pendingCompletions(owner.id)).toEqual([])
       currentOwner = (await ctx.agents.resume({ resumeSessionId: owner.id,
         agentOptions: { provider: 'product-test', model: 'idle' } })).agent
     }
     const output = await f.execute(ctx, currentOwner, 'job_output', { job_id: value.jobId })
-    expect(text(output)).toContain('主图已完成')
+    expect(text(output)).toContain('```text')
+    expect(text(output)).toContain(join(f.root, 'detail', 'p1'))
     await vi.waitFor(() => {
       expect(currentOwner.session.snapshotEvents().filter(event => event.type === 'productPipeline/job-settled')).toHaveLength(1)
     })

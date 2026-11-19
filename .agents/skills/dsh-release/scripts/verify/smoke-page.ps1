@@ -3,7 +3,11 @@
 $ErrorActionPreference = 'Stop'
 $dir = 'C:\Users\AILAB\dsh-tmp'
 $out = Join-Path $dir 'smoke-out'
-$gw = (Get-ChildItem D:\hyk_sort\releases -Directory -Filter 'baoluo-gateway-*' | Sort-Object Name -Descending | Select-Object -First 1).FullName
+# Gateway dir = where the running tenant loads tenant.cordis.patch.yml from (same rule as release-check.ps1; since 2026-11-06 it is
+# apps\baoluo-console\gateway, no longer the newest releases\baoluo-gateway-* dir), else the newest release dir.
+$gw = $null
+foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='node.exe'")) { $g = [regex]::Match($p.CommandLine, '--patch\s+"?([A-Za-z]:\\[^"\s]+)\\tenant\.cordis\.patch\.yml'); if ($g.Success) { $gw = $g.Groups[1].Value; break } }
+if (-not $gw) { $gw = (Get-ChildItem D:\hyk_sort\releases -Directory -Filter 'baoluo-gateway-*' | Sort-Object Name -Descending | Select-Object -First 1).FullName }
 $data = 'D:\hyk_sort\dsh-lan'
 $envf = "$data\config\runtime.env"
 # Same environment run-gateway.cmd gives the live gateway; without it the CLI writes users.yaml INTO the release dir.
@@ -28,5 +32,5 @@ $m = [regex]::Match($res, 'https?://\S+')
 if (-not $m.Success) { throw 'no login link in gateway output' }
 $link = $m.Value.Trim()
 Remove-Item "$out\*" -Force -ErrorAction SilentlyContinue
-node "$dir\smoke-page.mjs" $link $out "$dir\smoke-expect.json"
+node "$dir\smoke-page.mjs" $link $out "$dir\smoke-expect.json" $gw
 exit $LASTEXITCODE

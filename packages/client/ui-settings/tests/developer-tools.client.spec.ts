@@ -1,6 +1,7 @@
 /** Developer-tool choices share settings validation, persistence and accepted-state publication. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { stubConfigForm, TestRemote, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import { DEVELOPER_TOOLS_NAMESPACE, DeveloperToolsSettingsSchema, type DeveloperToolsSettings } from '../src/developer-tools-settings.ts'
 import { DeveloperToolsPreference } from '../src/client/developer-tools.ts'
@@ -110,4 +111,21 @@ it('keeps an unavailable Host namespace disabled', () => {
   const preference = new DeveloperToolsPreference(host.scope)
   host.publish({ status: 'unavailable' })
   expect(preference.enabled.getSnapshot()).toBe(false)
+})
+
+it('forces Coding Tools off for a member and restores a stored enabled value for an administrator', async () => {
+  const host = stubConfigForm<DeveloperToolsSettings>()
+  host.publish({ status: 'ready', value: { enabled: true }, revision: 1, writable: true })
+  const locked = createSnapshotStore(false)
+  const preference = new DeveloperToolsPreference(host.scope, locked)
+  const stop = preference.enabled.subscribe(() => {})
+  expect(preference.enabled.getSnapshot()).toBe(true)
+  locked.set(true)
+  stop()
+  expect(preference.enabled.getSnapshot()).toBe(false)
+  await preference.setEnabled(true)
+  expect(host.set).not.toHaveBeenCalled()
+  expect(host.scope.getSnapshot().value?.enabled).toBe(true)
+  locked.set(false)
+  expect(preference.enabled.getSnapshot()).toBe(true)
 })

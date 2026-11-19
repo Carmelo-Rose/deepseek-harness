@@ -2,7 +2,76 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { CANDIDATE_MAX_DEPTH, flatProductOutputName, listProductCandidates } from '../src/candidates.ts'
+import {
+  assertProductFolder, CANDIDATE_MAX_DEPTH, classifyProductRootFailure, flatProductOutputName,
+  listProductCandidates, ProductRootFailureError, productRootFailureText,
+} from '../src/candidates.ts'
+
+/** A rejection carrying one Node filesystem `code`. */
+function fsError(code: string): Error {
+  return Object.assign(new Error(`${code}: ${code} failed`), { code })
+}
+
+describe('classifyProductRootFailure', () => {
+  it('separates an absent root from a denied one and an unreachable share', () => {
+    expect(classifyProductRootFailure(fsError('ENOENT'))).toBe('missing')
+    expect(classifyProductRootFailure(fsError('ENOTDIR'))).toBe('missing')
+    expect(classifyProductRootFailure(fsError('EACCES'))).toBe('denied')
+    expect(classifyProductRootFailure(fsError('EPERM'))).toBe('denied')
+    // libuv reports UNKNOWN when the SMB redirector cannot resolve the server or share.
+    expect(classifyProductRootFailure(fsError('UNKNOWN'))).toBe('unavailable')
+    expect(classifyProductRootFailure(fsError('ENOTCONN'))).toBe('unavailable')
+    expect(classifyProductRootFailure(fsError('EHOSTUNREACH'))).toBe('unavailable')
+  })
+
+  it('leaves a rejection without a filesystem code unclassified', () => {
+    expect(classifyProductRootFailure(new Error('boom'))).toBeUndefined()
+    expect(classifyProductRootFailure('boom')).toBeUndefined()
+    expect(classifyProductRootFailure(fsError('EINVAL'))).toBeUndefined()
+  })
+})
+
+describe('assertProductFolder', () => {
+  let root: string | undefined
+
+  afterEach(() => {
+    if (root !== undefined) rmSync(root, { recursive: true, force: true })
+    root = undefined
+  })
+
+  it('accepts a readable directory', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-folder-'))
+    mkdirSync(join(root, '待制作'))
+    expect((await assertProductFolder(join(root, '待制作'))).isDirectory()).toBe(true)
+  })
+
+  it('reports an absent folder as missing and keeps the Host path out of the message', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-folder-'))
+    const missing = join(root, '待制作')
+    const checked = assertProductFolder(missing)
+    await expect(checked).rejects.toBeInstanceOf(ProductRootFailureError)
+    await expect(checked).rejects.toMatchObject({ reason: 'missing', absolute: missing })
+    await expect(checked).rejects.toHaveProperty('message', 'product-pipeline: missing product folder')
+    expect(productRootFailureText(new ProductRootFailureError('missing', 'product folder', missing, fsError('ENOENT'))))
+      .toBe('product-pipeline: the product folder is missing')
+  })
+
+  it('reports a file in place of a folder as missing', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-folder-'))
+    writeFileSync(join(root, '待制作'), 'x')
+    await expect(assertProductFolder(join(root, '待制作'))).rejects.toMatchObject({ reason: 'missing' })
+  })
+
+  it('renders an unreachable share as an actionable reason that stays off the Host path', () => {
+    const error = new ProductRootFailureError('unavailable', 'source root', '\\\\192.168.1.99\\picture', fsError('UNKNOWN'))
+    expect(productRootFailureText(error)).toBe(
+      'product-pipeline: the source root is unreachable — the source network share is offline or the Host session is not signed in to it',
+    )
+    expect(productRootFailureText(error)).not.toContain('192.168.1.99')
+    expect(productRootFailureText(new ProductRootFailureError('denied', 'product folder', '/secret/root', fsError('EACCES'))))
+      .toBe('product-pipeline: the Host account cannot read the product folder (access denied)')
+  })
+})
 
 describe('listProductCandidates', () => {
   let root: string | undefined

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-experimental-luopan-report",
   "description": "Host-side luopan report delivery: folds a frozen collector batch into the tenant's daily report Session and answers the gateway with the report coordinates, without any model run",
-  "version": "0.2.1-rc.3",
+  "version": "0.2.2-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -34,7 +34,10 @@
     "locale/*.json",
     "lib/index.js",
     "lib/types/**/*.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dependencies": {

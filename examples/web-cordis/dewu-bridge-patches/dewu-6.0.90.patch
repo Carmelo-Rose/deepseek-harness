@@ -1,0 +1,73 @@
+--- a/bridge.py
++++ b/bridge.py
+@@ -42,7 +42,10 @@
+ # run_adb 据此注入 adb -s，多机在线时命令只打到这台设备，不串台。
+ CURRENT_SERIAL: str | None = None
+
+-CAMERA_RESOURCE_ID = "com.shizhuang.duapp:id/cameraIcon"
++IMAGE_SEARCH_RESOURCE_IDS = (
++    "com.shizhuang.duapp:id/ivPhotoSearch",
++    "com.shizhuang.duapp:id/cameraIcon",
++)
+ RECYCLER_VIEW_ID = "com.shizhuang.duapp:id/recyclerView"
+ PRODUCT_ROOT_ID = "com.shizhuang.duapp:id/base_product_root"
+ DEFAULT_CLOSE_RESULTS = {"resource_id": "com.shizhuang.duapp:id/ivClose"}
+@@ -366,8 +369,12 @@
+     print("打开得物 → 搜索框右侧相机 → 相册里应能看到这张刚推上去的图")
+
+
+-def is_on_home(root: ET.Element) -> bool:
+-    return any(match_selector(n, {"resource_id": CAMERA_RESOURCE_ID}) for n in iter_nodes(root))
++def image_search_selector(root: ET.Element) -> dict | None:
++    """Prefer the current image-search entry when both layouts expose an icon."""
++    for resource_id in IMAGE_SEARCH_RESOURCE_IDS:
++        if any(node.get("resource-id") == resource_id for node in iter_nodes(root)):
++            return {"resource_id": resource_id}
++    return None
+
+
+ def bring_dewu_foreground() -> None:
+@@ -401,7 +408,7 @@
+             # 这台设备的得物首页有常驻动画（优惠券倒计时每秒跳、搜索框提示轮播），
+             # uiautomator 永远等不到 idle——滚动、冷启动、关动画都试过，全没用。
+             # 改用不需要 idle 的 dumpsys：能读到相机图标就说明已经在首页。
+-            if dumpsys_view_rect(CAMERA_RESOURCE_ID):
++            if any(dumpsys_view_rect(resource_id) for resource_id in IMAGE_SEARCH_RESOURCE_IDS):
+                 print("首页确认（dumpsys 兜底，界面不空闲）")
+                 return
+             run_adb(["shell", "input", "keyevent", "4"], check=False)
+@@ -414,7 +421,7 @@
+             continue
+         if screen_has_risk(root):
+             return
+-        if is_on_home(root):
++        if image_search_selector(root):
+             return
+         closed = False
+         for sel in (close_sel, DEFAULT_CLOSE_RESULTS):
+@@ -991,6 +998,10 @@
+             risk = screen_has_risk(root)
+             if risk:
+                 raise BridgeError(f"打开得物后遇到「{risk}」，停下等人。")
++            entry = image_search_selector(root)
++            if entry is not None:
++                camera = entry
++                break
+             if any(match_selector(e, camera) for e in iter_nodes(root)):
+                 break
+             run_adb(["shell", "input", "keyevent", "4"], check=False)
+@@ -1000,11 +1011,11 @@
+     except BridgeDumpNotIdle:
+         # 首页永远不空闲的设备（见 navigate_to_home 的说明）。相机图标用 dumpsys 定位后直接点。
+         # 只有首页有这个毛病：点进以图搜图页之后，uiautomator 就正常了，后面照旧走 dump_ui。
+-        camera_id = camera.get("resource_id") or CAMERA_RESOURCE_ID
+-        if not dumpsys_tap(camera_id, "相机", pause=0.8):
++        camera_ids = dict.fromkeys((*IMAGE_SEARCH_RESOURCE_IDS, camera.get("resource_id")))
++        if not any(dumpsys_tap(resource_id, "相机", pause=0.8) for resource_id in camera_ids if resource_id):
+             raise BridgeError(
+                 f"这台设备的得物首页有常驻动画，uiautomator 拿不到 idle；dumpsys 里也找不到相机图标 "
+-                f"{camera_id}（当前焦点 {current_focus() or '未知'}）。确认得物停在首页，或跑 "
++                f"（当前焦点 {current_focus() or '未知'}）。确认得物停在首页，或跑 "
+                 f"python bridge.py inspect 更新 selectors.json。"
+             ) from None
+     if selectors.get("album"):

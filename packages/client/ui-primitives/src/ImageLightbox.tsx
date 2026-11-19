@@ -1,3 +1,4 @@
+import type { HTMLAttributes } from 'react'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
@@ -38,6 +39,7 @@ export interface ImageLightboxThumbnail {
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
  * @param props.labels - dialog, close-control, and optional gallery strings.
+ * @param props.contextMenuProps - optional original-image gesture bindings.
  * @param props.onClose - dismiss callback owned by the opener.
  * @param props.onPrev - go to the previous image in the owning gallery.
  * @param props.onNext - go to the next image in the owning gallery.
@@ -47,7 +49,7 @@ export interface ImageLightboxThumbnail {
  * @returns the modal preview dialog.
  */
 export function ImageLightbox({
-  src, alt, labels, onClose, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail,
+  src, alt, labels, onClose, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps,
 }: {
   src: string
   alt: string
@@ -58,6 +60,7 @@ export function ImageLightbox({
   thumbnails?: readonly ImageLightboxThumbnail[]
   thumbnailIndex?: number
   onSelectThumbnail?: (index: number) => void
+  contextMenuProps?: Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'> | undefined
 }) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const closeRef = useRef<HTMLButtonElement | null>(null)
@@ -82,6 +85,8 @@ export function ImageLightbox({
     restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     closeRef.current?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      // A portaled image menu owns Escape and Tab until it returns focus.
+      if (event.defaultPrevented || document.activeElement?.closest('[role="menu"]')) return
       if (event.key === 'Escape') {
         event.stopPropagation()
         onClose()
@@ -128,9 +133,9 @@ export function ImageLightbox({
             <IconChevronLeftOutlineRegular size={16} />
           </button>
         )}
-        {gallery === undefined ? <img className={css.image} src={src} alt={alt} /> : (
+        {gallery === undefined ? <img className={css.image} src={src} alt={alt} {...contextMenuProps} /> : (
           <div className={css.gallery}>
-            <img className={css.image} src={src} alt={alt} />
+            <img className={css.image} src={src} alt={alt} {...contextMenuProps} />
             <p className={css.position} aria-live="polite">{gallery.position}</p>
             <div className={css.thumbs}>
               {gallery.frames.map((frame, index) => (

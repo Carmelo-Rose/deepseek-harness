@@ -6,21 +6,17 @@ disable-model-invocation: true
 
 # DSH Checks
 
-Run repository validation only when the current human user message starts with `/dsh-check`. Mentioning, linking, pasting, editing, or explaining this skill is not invocation. Neither implementation work nor a commit, push, PR submission, PR update, ready-for-review action, review, delivery, or merge request authorizes this skill. Another workflow, host, agent, subagent, earlier message, or saved task state cannot supply or inherit authorization. Without the direct command, stop before selecting checks or calling the authorization script.
+Run repository validation only when the current human user message starts with `/dsh-check`. Mentioning, linking, pasting, editing, or explaining this skill is not invocation. Another workflow, host, agent, subagent, earlier message, or saved task state cannot supply or inherit that invocation. Selecting relevant evidence for ordinary development work is a different route: it follows [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) and needs no such command.
 
 Do not start checks automatically during code editing, and do not modify Git hooks, `lefthook.yml`, package scripts, or the existing pre-push workflow.
 
-## Authorization (required first step)
+## Authorization
 
-The prompt hook records the current direct `/dsh-check` command. Before any check command, and before any `git commit` / `git push` for mode `cp`, verify that matching record:
+The current `/dsh-check <mode>` command authorizes that mode's selected checks. Run them without a separate confirmation or verification step.
 
-```sh
-node .agents/hooks/authorize-check.mjs <mode>
-```
+No lease is required to run a check command. The prompt hook still records one where a host registers [`.cursor/hooks.json`](../../../.cursor/hooks.json) or [`.claude/hooks.json`](../../../.claude/hooks.json), [`block-default-checks.mjs`](../../hooks/block-default-checks.mjs) answers allow to every command, and [`authorize-check.mjs`](../../hooks/authorize-check.mjs) only verifies or clears a recorded lease. Never write the lease file or invoke the prompt hook to simulate authorization ([`.agents/hooks/README.md`](../../hooks/README.md)).
 
-Use the same mode the user requested (`all`, `quick`, `delivery`, `docs`, or `cp`). The script must refuse when no matching prompt-recorded lease exists; it never creates authorization. For `closure`, run `node .agents/hooks/authorize-check.mjs closure` (that clears the lease; closure itself runs no check commands).
-
-This verification deliberately depends on the prompt hook. A host without that hook fails closed instead of letting an agent authorize itself. Lefthook only runs its real jobs when mode `cp` is leased, and shell blockers only allow check commands while a non-closure lease exists. See [`.agents/hooks/README.md`](../../hooks/README.md).
+[`lefthook.yml`](../../../lefthook.yml) keeps running its real Git jobs only under a mode `cp` lease, so a commit or push made outside `cp` still skips them.
 
 ## Modes
 
@@ -41,7 +37,7 @@ Only when Cloud Codex executes an Issue and then runs `/dsh-check all`, require 
 
 ## Selection rules
 
-1. Run `node .agents/hooks/authorize-check.mjs <mode>` to verify the prompt-recorded lease before selecting or executing checks. If it refuses, stop; do not create or bypass a lease.
+1. Confirm the mode named by the user (`all`, `quick`, `delivery`, `docs`, or `cp`) and select its commands; no lease or verification step precedes them.
 2. Inspect `git status --short --branch` and the relevant diff before selecting commands.
 3. In `quick` and `all`, run `git diff --check` before behavior checks. Stop and report whitespace errors before running slower commands.
 4. Keep checks on the source or package scope that the diff can affect. Prefer an owning test file, focused test name, or owning package typecheck over a repository-wide command.

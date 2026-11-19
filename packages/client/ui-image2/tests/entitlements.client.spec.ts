@@ -17,7 +17,7 @@ describe('reading the projection', () => {
     const entitlements = image2EntitlementsOf(undefined)
     expect(entitlements.models).toEqual([...IMAGE2_MODEL_CHOICES])
     expect(entitlements.variants).toEqual([...IMAGE2_VARIANT_COUNTS])
-    expect(entitlements.hdSizes).toEqual(['2K', '4K'])
+    expect(entitlements.hdSizes).toEqual(['1K', '2K', '4K'])
     expect(entitlements.referenceModels).toEqual(IMAGE2_REFERENCE_MODEL_CHOICES)
   })
 
@@ -86,6 +86,19 @@ describe('available reference models', () => {
       'image2.referenceModel': ['nano-banana-2.1'], 'image2.hdSize': ['4K'],
     }))).toEqual([])
   })
+
+  it('offers GPT Image 2.6 only when another model is selected and 1K is permitted', () => {
+    const granted = image2EntitlementsOf({
+      'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.6'],
+      'image2.hdSize': ['1K', '2K', '4K'],
+    })
+    expect(image2PermittedReferenceChoices('gpt-image-2', granted)).toEqual(['gpt-image-2.6'])
+    expect(image2PermittedReferenceChoices('gpt-image-2.6', granted)).toEqual(['gpt-image-2'])
+    expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
+      'image2.referenceModel': ['gpt-image-2.6'],
+      'image2.hdSize': ['2K', '4K'],
+    }))).toEqual([])
+  })
 })
 
 describe('clamping a stored selection', () => {
@@ -116,6 +129,43 @@ describe('clamping a stored selection', () => {
     })
     expect(image2FallbackSelection(entitlements)).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
+
+  it('falls back to GPT Image 2.6 at 1K only when that size is permitted', () => {
+    const permitted = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.6'],
+      'image2.hdSize': ['1K', '2K', '4K'],
+    })
+    expect(image2FallbackSelection(permitted)).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, permitted)).toBe(true)
+    const withoutOneK = image2EntitlementsOf({
+      'image2.model': ['gpt-image-2.6'],
+      'image2.hdSize': ['2K', '4K'],
+    })
+    expect(image2FallbackSelection(withoutOneK)).toBeUndefined()
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, withoutOneK)).toBe(false)
+  })
+
+  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+    'defaults %s to 2K and does not treat 1K as runnable, while GPT Image 2.6 still is',
+    (model) => {
+      const withOneK = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] })
+      expect(image2FallbackSelection(withOneK)).toEqual({ model, quality: 'hd', size: '2K' })
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '1K' }, withOneK)).toBe(false)
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '2K' }, withOneK)).toBe(true)
+      const gpt26 = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.6', model], 'image2.hdSize': ['1K', '2K', '4K'] })
+      expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, gpt26)).toBe(true)
+      const onlyLarge = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': ['2K', '4K'] })
+      expect(image2FallbackSelection(onlyLarge)).toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, model, onlyLarge))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2SelectPermittedModel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, model, onlyLarge))
+        .toEqual({ model, quality: 'hd', size: '2K' })
+      const none = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': [] })
+      expect(image2FallbackSelection(none)).toBeUndefined()
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '1K' }, onlyLarge)).toBe(false)
+      expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '4K' }, onlyLarge)).toBe(true)
+    },
+  )
 
   it('falls back to an HD route when the permitted model takes no standard one', () => {
     const entitlements = image2EntitlementsOf({

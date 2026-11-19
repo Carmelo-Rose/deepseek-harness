@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/grsai-model-status.md
 /show-grsai-model-maintenance:
-  en: 208f30785c468a08
-  zh: 92df062337a13583
+  en: 2fa38ed76751d614
+  zh: 4c7bf74f142e12f8

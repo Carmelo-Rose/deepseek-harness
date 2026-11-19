@@ -1,6 +1,5 @@
 - banner:
   - navigation "Session hierarchy": Use the read tool twice
-  - button "Copy session ID"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
@@ -10,6 +9,7 @@
 - navigation "Turn navigation":
   - button "Jump to turn 1"
   - button "Jump to turn 2"
+- button "Start of conversation" [disabled]
 - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
 - button "Copy"
 - status: Completed
@@ -32,13 +32,10 @@
 - button "compact Compacted 5 history items (~{{tokens}} tokens)"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
-- status: preset read-only
+- button "Context injection AGENTS.md"
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add"
-- button "Turn on generate-image mode": Generate image
-- button "Open reverse prompt": Reverse prompt
-- button "Open reverse video": Reverse video
-- button "More"
+- button "Add files or run commands"
+- 'button "Access mode, current: Read Only"': Read Only
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s

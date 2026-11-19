@@ -16,6 +16,8 @@ import {
 import type { CloudMainCheckpoint, CloudMainRun, CloudMainClassification } from '../src/cloud-main.ts'
 import { ProductPipelineStateFailure } from '../src/job-state-error.ts'
 import type { SourceImage } from '../src/prepare.ts'
+import * as watermark from '../src/ai-watermark.ts'
+import { ProductFontError } from '../src/product-font.ts'
 import { runProductSet } from '../src/pipeline.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from '../src/vision-angle.ts'
 import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from '../src/angle-reference.ts'
@@ -292,7 +294,7 @@ describe('cloud slot checkpoints', () => {
     const onPlan = vi.fn(async () => { throw new Error('image quota exhausted') })
     const result = await f.run({ onPlan })
     expect(result.records.map(record => record.stem)).toEqual(['accepted'])
-    expect(result.failedMain).toEqual([{ stem: 'new', name: 'new.png', reason: 'image quota exhausted', reasonCode: 'generation-failed' }])
+    expect(result.failedMain).toEqual([{ stem: 'new', name: 'new.png', reason: 'image quota exhausted', reasonCode: 'generation-failed', attempts: 1, retryable: false }])
     expect(onPlan).toHaveBeenCalledTimes(1)
     expect(f.generate).not.toHaveBeenCalled()
     expect(f.resume).toHaveBeenCalledTimes(1)
@@ -333,6 +335,25 @@ describe('cloud and local branch independence', () => {
     expect(result.failedBranches).toEqual([])
     expect(resolveLocal).not.toHaveBeenCalled()
     await expect(sharp(join(f.root, 'published', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 800, height: 800 })
+  })
+
+  it('keeps a cloud main unpublished when its watermark or packaged font fails', async () => {
+    const f = await fixture()
+    const spy = vi.spyOn(watermark, 'applyAiWatermark')
+    try {
+      spy.mockRejectedValue(new Error('render exploded'))
+      const rendered = await runProductSet({ ...productInput(f), range: 'main' })
+      expect(rendered.mains).toEqual([])
+      expect(rendered.failedBranches).toEqual([])
+      expect(rendered.failedMain[0]?.reason).toContain('render exploded')
+      await expect(readFile(join(f.root, 'published', '主图', 'rear.png'))).rejects.toMatchObject({ code: 'ENOENT' })
+      spy.mockRejectedValue(new ProductFontError('face missing'))
+      const font = await runProductSet({ ...productInput(f), range: 'main' })
+      expect(font.failedMain[0]?.reason).toContain('face missing')
+      expect(font.failedBranches).toEqual([])
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('preserves an existing cloud output when another frozen original changes before publication', async () => {
@@ -487,7 +508,7 @@ describe('cloud failed task retries', () => {
     const result = await f.run(retrying(f, generate, 2))
     expect(generate).toHaveBeenCalledTimes(3)
     expect(result.records).toEqual([])
-    expect(result.failedMain[0]).toMatchObject({ stem: 'rear', reasonCode: 'generation-failed' })
+    expect(result.failedMain[0]).toMatchObject({ stem: 'rear', reasonCode: 'generation-failed', attempts: 3, retryable: true })
     expect(result.failedMain[0]?.reason).toBe('generate failed（云端已自动重试 2 次仍失败）')
     const checkpoint = f.saved.get('rear')
     expect(checkpoint).toMatchObject({ state: 'failed', taskId: 'task-3', reason: 'generate failed' })
@@ -512,6 +533,7 @@ describe('cloud failed task retries', () => {
     const result = await f.run(retrying(f, generate, 2))
     expect(generate).toHaveBeenCalledTimes(1)
     expect(result.failedMain[0]?.reason).toBe('deadline passed')
+    expect(result.failedMain[0]).toMatchObject({ attempts: 1, retryable: false })
     expect(f.saved.get('rear')).toMatchObject({ state: 'accepted', taskId: 'task-1', failureLog: [{ errorCode: 'deadline-exceeded' }] })
   })
 

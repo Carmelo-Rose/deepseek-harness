@@ -103,10 +103,10 @@ describe('published document preview licenses', () => {
         .find(candidate => existsSync(candidate)) ?? resolve(output, packed.filename)
       const client = run('tar', ['-xOf', basename(tarball), 'package/lib/client.js'], dirname(tarball), task.timeout)
       const pdf = run('tar', ['-xOf', basename(tarball), 'package/lib/client.pdf.js'], dirname(tarball), task.timeout)
-      expect([...client.matchAll(/require\.async\("(\.\/client[^"/]*\.js)"\)/gu)].map(match => match[1]))
+      expect([...client.matchAll(/require\.async\((["'`])(\.\/client[^"'`/]*\.js)\1\)/gu)].map(match => match[2]))
         .toEqual(['./client.frontmatter-fields.js', './client.pdf.js', './client.excel.js'])
-      expect(client).not.toMatch(/\brequire\("\.\/client[^"/]*\.js"\)/u)
-      expect([...pdf.matchAll(/require\("(\.\/client[^"/]*\.js)"\)/gu)].map(match => match[1]))
+      expect(client).not.toMatch(/\brequire\((["'`])\.\/client[^"'`/]*\.js\1\)/u)
+      expect([...pdf.matchAll(/require\((["'`])(\.\/client[^"'`/]*\.js)\1\)/gu)].map(match => match[2]))
         .toEqual([])
       expect(client).not.toContain('//! Bundled PDF.js license notices')
       expect(client).not.toContain('/pdfjs-dist/')
@@ -117,7 +117,7 @@ describe('published document preview licenses', () => {
         'tar', ['-xOf', basename(tarball), 'package/lib/pdf-payload.json'], dirname(tarball), task.timeout,
       )) as { notices: string; workerSource: string }
       const excel = run('tar', ['-xOf', basename(tarball), 'package/lib/client.excel.js'], dirname(tarball), task.timeout)
-      expect(excel).not.toMatch(/\brequire\("\.\/client[^"/]*\.js"\)/u)
+      expect(excel).not.toMatch(/\brequire\((["'`])\.\/client[^"'`/]*\.js\1\)/u)
       expect(client).not.toContain('FortuneSheet')
       expect(excel).toContain('//! Bundled spreadsheet license notices')
       expect(excel).toContain('Copyright (c) 2022 Suzhou Ruilisi Technology Co., Ltd')
@@ -129,7 +129,7 @@ describe('published document preview licenses', () => {
       }
       const packedPath = resolve(packageRoot, packed.filename)
       const frontmatter = run('tar', ['-xOf', basename(packedPath), 'package/lib/client.frontmatter-fields.js'], dirname(packedPath), task.timeout)
-      expect(frontmatter).not.toMatch(/\brequire\("\.\/client[^"/]*\.js"\)/u)
+      expect(frontmatter).not.toMatch(/\brequire\((["'`])\.\/client[^"'`/]*\.js\1\)/u)
       let frontmatterInitialized = false
       runInNewContext(frontmatter, { window: { __ModuleLoader__: { load: (registration: {
         factory: (resolve: (specifier: string) => unknown) => { FrontmatterFields: unknown }

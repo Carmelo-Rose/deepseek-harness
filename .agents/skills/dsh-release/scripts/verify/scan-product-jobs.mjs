@@ -26,7 +26,7 @@ for (const t of readdirSync(join(DATA, 'tenants'), { withFileTypes: true }).filt
   const file = join(DATA, 'tenants', t, 'storages', 'product_jobs.json')
   if (!existsSync(file)) continue
   let doc
-  try { doc = JSON.parse(readFileSync(file, 'utf8')) } catch (e) { schemaProblems.push(`${t}: not valid JSON`); continue }
+  try { doc = JSON.parse(readFileSync(file, 'utf8')) } catch (_error) { schemaProblems.push(`${t}: not valid JSON`); continue }
   const jobs = doc?.tables?.jobs
   if (!jobs || typeof jobs !== 'object') { schemaProblems.push(`${t}: no tables.jobs (unit=${ascii(doc?.unit?.name)} v${ascii(doc?.unit?.version)})`); continue }
   filesRead++

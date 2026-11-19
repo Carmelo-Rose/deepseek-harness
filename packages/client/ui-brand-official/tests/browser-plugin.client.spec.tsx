@@ -3,12 +3,14 @@ import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { apply, inject } from '../src/client/index.ts'
+import { apply, inject, registerHomeWhale } from '../src/client/index.ts'
 import { OfficialBrandMark, OfficialBrandName } from '../src/client/Brand.tsx'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const HOLES = [
@@ -17,13 +19,18 @@ const HOLES = [
   'conversation.hero.brand.mark',
 ] as const
 
+const FRAME_HOLE = 'conversation.hero.frame'
+
 async function bench(declare = true) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   const slots = ctx.get('slots') as SlotRegistry
   const declareHoles = () => slots.register({
     name: 'root',
-    children: Object.fromEntries(HOLES.map(name => [name, { kind: 'single', scope: 'root' }])),
+    children: Object.fromEntries([...HOLES, FRAME_HOLE].map(name => [name, {
+      kind: name === FRAME_HOLE ? 'hoc' : 'single',
+      scope: 'root',
+    }])),
   } as never, () => null)
   const disposeHoles = declare ? declareHoles() : undefined
   return { ctx, slots, declareHoles, disposeHoles }
@@ -34,11 +41,13 @@ describe('official browser-brand plugin', () => {
     expect(inject).toEqual(['slots'])
   })
 
-  it('leaves every slot empty outside the official build profile', async () => {
+  it('keeps local branding and leaves the home frame empty', async () => {
     vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'local')
     const subject = await bench()
     await subject.ctx.plugin({ inject: [...inject], apply }).await()
-    for (const hole of HOLES) expect(subject.slots.entries(hole)).toHaveLength(0)
+    expect(subject.slots.entries('sidebar.brand.mark')).toHaveLength(0)
+    expect(subject.slots.entries('sidebar.brand.name')).toHaveLength(0)
+    expect(subject.slots.entries(FRAME_HOLE)).toHaveLength(0)
   })
 
   it('fills declarations before or after apply and removes every occupant on teardown', async () => {
@@ -63,6 +72,25 @@ describe('official browser-brand plugin', () => {
     after.declareHoles()
     await Promise.resolve()
     for (const hole of HOLES) expect(after.slots.entries(hole)).toHaveLength(1)
+  })
+
+  it('registers the whale only through the opt-in helper, without replacing the hero mark', async () => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
+    const subject = await bench()
+    const fiber = subject.ctx.plugin({ inject: [...inject], apply })
+    const whale = subject.ctx.plugin({ inject: [...inject], apply: registerHomeWhale })
+    try {
+      await fiber.await()
+      expect(subject.slots.entries(FRAME_HOLE)).toHaveLength(1)
+      await whale.dispose()
+      await fiber.dispose()
+      const plain = await bench()
+      await plain.ctx.plugin({ inject: [...inject], apply }).await()
+      expect(plain.slots.entries(FRAME_HOLE)).toHaveLength(0)
+      expect(plain.slots.entries('conversation.hero.brand.mark')).toHaveLength(1)
+    } finally {
+      await fiber.dispose()
+    }
   })
 
   it('renders the official name independently from both requested logo sizes', () => {

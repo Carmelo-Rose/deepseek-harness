@@ -8,6 +8,7 @@
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
+import type { SkuVariantModelInput } from './sku-variants.ts'
 
 /** Opaque identity of one product-set job. */
 export type ProductPipelineJobId = Branded<'ProductPipelineJobId'>
@@ -201,8 +202,20 @@ export interface ProductPipelineAdmissionUnknown {
   readonly message: string
 }
 
+/**
+ * A configured product root could not be read on the Host. The message names the
+ * failure kind only; absolute Host paths and configured folder names stay on the Host.
+ */
+export interface ProductPipelineRootUnavailable {
+  readonly code: 'root-unavailable'
+  /** Why the root failed to read: absent, not permitted, or unreachable from this Host session. */
+  readonly reason: 'missing' | 'denied' | 'unavailable'
+  readonly message: string
+}
+
 /** Stable business failures returned by the product-pipeline Remote. */
-export type ProductPipelineFailure = ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown
+export type ProductPipelineFailure =
+  | ProductPipelineSessionNotFound | ProductPipelineInvalidRequest | ProductPipelineAdmissionUnknown | ProductPipelineRootUnavailable
 
 /** Successful public operation result. */
 export interface ProductPipelineSuccess<T> {
@@ -251,7 +264,7 @@ export interface ProductPipelineListCandidatesValue {
 /** Result returned by the `listCandidates` Remote operation. */
 export type ProductPipelineListCandidatesResult =
   | ProductPipelineSuccess<ProductPipelineListCandidatesValue>
-  | ProductPipelineRejected<ProductPipelineInvalidRequest>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>
 
 /** Empty request for the `capabilities` Remote operation. */
 export interface ProductPipelineCapabilitiesRequest {}
@@ -350,6 +363,62 @@ export interface ProductPipelineMainPlanEventData {
   readonly sourceStems: readonly string[]
 }
 
+/** Exact original references and instruction sent to the visual SKU classifier. */
+export interface ProductPipelineSkuInputEventData extends SkuVariantModelInput {
+  readonly jobId: ProductPipelineJobId
+}
+
+/** Stable main-image failure identity for reporting and retry selection. */
+export type ProductPipelineMainFailureCode = 'source-changed' | 'selection-required' | 'detail-source'
+  | 'submission-outcome-unknown' | 'generation-failed' | 'checkpoint-invalid'
+
+/** One unfinished original and whether a fresh submission is known to be safe. */
+export interface ProductPipelineMainFailure {
+  readonly stem: string
+  readonly name: string
+  /** Submitted generation attempts; null when historical or local execution did not record the count. */
+  readonly attempts: number | null
+  readonly reasonCode: ProductPipelineMainFailureCode
+  readonly reason: string
+  readonly retryable: boolean
+}
+
+/** Main-image completion counts and source-specific failures. */
+export interface ProductPipelineMainOutcome {
+  readonly planned: number
+  readonly completed: number
+  readonly failed: readonly ProductPipelineMainFailure[]
+}
+
+/** One logo-removal image as the conversation card lists it. */
+export interface LogoRemovalPublicationItem {
+  readonly id: string
+  readonly name: string
+  readonly verdict: 'has-logo' | 'needs-confirm' | 'no-logo' | 'ignored'
+  readonly status: 'pending' | 'queued' | 'processing' | 'done' | 'failed' | 'skipped'
+  readonly ignored: boolean
+  readonly error?: string
+}
+
+/**
+ * Conversation snapshot of one logo-removal batch.
+ * It is not a model input. `needs-confirm` items are not repaired by auto-submit.
+ */
+export interface LogoRemovalPublication {
+  readonly id: string
+  readonly phase: 'draft' | 'running' | 'done'
+  /** Batch export directory under `logoOutputDir`, or the batch store when export is not configured. */
+  readonly outputDir: string
+  readonly processCount: number
+  readonly estimateMinutes: number
+  readonly completedCount: number
+  readonly totalCount: number
+  readonly remainingMinutes: number
+  readonly concurrency: number
+  readonly secondsPerImage: number
+  readonly items: readonly LogoRemovalPublicationItem[]
+}
+
 /** Independent branch settlement without changing historical job-end interpretation. */
 export interface ProductPipelineJobSettledEventData {
   readonly jobId: ProductPipelineJobId
@@ -363,6 +432,8 @@ export interface ProductPipelineJobSettledEventData {
   }[]
   readonly publishedFiles: readonly string[]
   readonly error: string | null
+  /** Absent in historical settlements; absence never authorizes another generation. */
+  readonly main?: ProductPipelineMainOutcome | undefined
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -375,7 +446,14 @@ declare module '@deepseek-ai/dsh-session/types' {
     'productPipeline/cloud-input': ProductPipelineCloudInputEventData
     /** Records cloud count and model admission. @param data - new and recoverable source slots. */
     'productPipeline/main-plan': ProductPipelineMainPlanEventData
+    /** Records visual SKU grouping inputs before the request. @param data - original references and complete instruction. */
+    'productPipeline/sku-input': ProductPipelineSkuInputEventData
     /** Records independent deliverable outcomes. @param data - branch states and published files. */
     'productPipeline/job-settled': ProductPipelineJobSettledEventData
+    /**
+     * Records one composer logo-removal batch. Not model-visible.
+     * @param data - verdicts, item status, and the host output directory.
+     */
+    'productPipeline/logo-removal': LogoRemovalPublication
   }
 }

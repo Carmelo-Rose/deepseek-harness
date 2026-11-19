@@ -17,6 +17,7 @@ import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import Agents from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import Projections from '@deepseek-ai/dsh-session-projection'
+import SessionTitle from '@deepseek-ai/dsh-session-title'
 import * as Jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
 import Workspace from '@deepseek-ai/dsh-workspace'
 import Jobs from '@deepseek-ai/dsh-jobs-local'
@@ -40,7 +41,9 @@ class FixtureAdapter extends LlmAdapter {
  * @param config - inspection settings under test.
  * @returns running Context; callers dispose it before deleting their directory.
  */
-export async function bootCompliance(root: string, config: Partial<Config> = {}): Promise<Context> {
+export async function bootCompliance(
+  root: string, config: Partial<Config> = {}, options: { readonly web?: boolean } = {},
+): Promise<Context> {
   const ctx = new Context()
   ctx.baseUrl = pathToFileURL(root).href + '/'
   await ctx.plugin(Loader)
@@ -52,10 +55,15 @@ export async function bootCompliance(root: string, config: Partial<Config> = {})
     ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
     ['@deepseek-ai/dsh-agent', Agents], ['@deepseek-ai/dsh-agent-loop', AgentLoop],
     ['@deepseek-ai/dsh-session-projection', Projections], ['@deepseek-ai/dsh-session-persistence-jsonl', Jsonl],
+    ['@deepseek-ai/dsh-session-title', SessionTitle],
     ['@deepseek-ai/dsh-workspace', Workspace], ['@deepseek-ai/dsh-jobs-local', Jobs],
     ['@deepseek-ai/dsh-tool-jobs', ToolJobs], ['@deepseek-ai/dsh-product-compliance', ProductCompliance],
     ['@deepseek-ai/dsh-tool-product-compliance', ComplianceTools],
   ])
+  if (options.web === true) {
+    const webServer = await import('@deepseek-ai/dsh-host-webserver')
+    modules.set('@deepseek-ai/dsh-host-webserver', webServer.default)
+  }
   ctx.loader.builtins.include = class extends Include {
     override import(name: string): unknown {
       if (name.startsWith('cordis:')) return super.import(name)
@@ -65,7 +73,7 @@ export async function bootCompliance(root: string, config: Partial<Config> = {})
     }
   }
   const file = join(root, 'cordis.yml')
-  await writeFile(file, JSON.stringify([
+  const entries: unknown[] = [
     { name: '@deepseek-ai/dsh-storage' },
     { name: '@deepseek-ai/dsh-storage-json', config: { root: join(root, 'storage') } },
     { name: '@deepseek-ai/dsh-storage-domain', config: { backend: 'json' } },
@@ -76,11 +84,16 @@ export async function bootCompliance(root: string, config: Partial<Config> = {})
     { name: '@deepseek-ai/dsh-system-prompt' }, { name: '@deepseek-ai/dsh-tools' },
     { name: '@deepseek-ai/dsh-tool-executor-native' },
     { name: '@deepseek-ai/dsh-agent' }, { name: '@deepseek-ai/dsh-agent-loop', config: { agents: [] } },
+    { name: '@deepseek-ai/dsh-session-title', config: { fallbackMaxWords: 5, fallbackMaxBytes: 96, maxTitleBytes: 120 } },
     { name: '@deepseek-ai/dsh-jobs-local' },
     { name: '@deepseek-ai/dsh-tool-jobs', config: { completionDelivery: 'quiet' } },
     { name: '@deepseek-ai/dsh-product-compliance', config: { visionApiKeyEnv: 'DSH_COMPLIANCE_TEST_KEY', ...config } },
     { name: '@deepseek-ai/dsh-tool-product-compliance' },
-  ]))
+  ]
+  if (options.web === true) {
+    entries.unshift({ name: '@deepseek-ai/dsh-host-webserver', config: { host: '127.0.0.1', port: 0 } })
+  }
+  await writeFile(file, JSON.stringify(entries))
   try {
     await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(file).href } })
     await ctx.loader.await()

@@ -8,6 +8,27 @@ import { ASSET, REPORT, SESSION, makeApi, report } from './fixtures.client.ts'
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('report resources', () => {
+  it('refreshes an already completed report on reconnect and drops its listener after release', async () => {
+    const refresh = createReportRefresh()
+    const api = makeApi({ report: vi.fn().mockResolvedValueOnce(report)
+      .mockResolvedValueOnce({ ...report, updatedAt: 3, state: 'running' })
+      .mockResolvedValueOnce({ ...report, updatedAt: 4 }) })
+    const abort = new AbortController()
+    const stream = reportResource(api, refresh).open(reportAddress(SESSION, REPORT), { signal: abort.signal })[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toMatchObject({ ok: true, value: { state: 'completed' } })
+    const resumed = stream.next()
+    refresh.reconnect()
+    expect((await resumed).value).toMatchObject({ ok: true, value: { state: 'running', updatedAt: 3 } })
+    const completed = stream.next()
+    refresh.request(reportAddress(SESSION, REPORT))
+    expect((await completed).value).toMatchObject({ ok: true, value: { state: 'completed', updatedAt: 4 } })
+    abort.abort()
+    expect((await stream.next()).done).toBe(true)
+    refresh.reconnect()
+    expect(api.report).toHaveBeenCalledTimes(3)
+    expect(api.resume).not.toHaveBeenCalled()
+  })
+
   it('keeps the same resource open for an explicit retry after a populated read fails', async () => {
     const refresh = createReportRefresh()
     const api = makeApi({ report: vi.fn().mockResolvedValueOnce(report)
@@ -178,6 +199,16 @@ describe('report resources', () => {
     })[Symbol.asyncIterator]()
     expect((await stream.next()).value).toMatchObject({ ok: false })
     expect(api.asset).not.toHaveBeenCalled()
+  })
+
+  it('reads a shared report without treating the address as ownership', async () => {
+    const api = makeApi()
+    const abort = new AbortController()
+    const stream = reportResource(api).open(`${reportAddress(SESSION, REPORT)}?share=1`, { signal: abort.signal })[Symbol.asyncIterator]()
+    expect((await stream.next()).value).toMatchObject({ ok: true, value: report })
+    expect(api.sharedReport).toHaveBeenCalledWith(SESSION, { reportId: REPORT }, abort.signal)
+    expect(api.report).not.toHaveBeenCalled()
+    abort.abort()
   })
 
   it('releases an image subscriber that was already awaiting cancellation', async () => {

@@ -14,7 +14,7 @@ import type {
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
 import { apply, inject } from '../src/client/index.ts'
@@ -40,6 +40,7 @@ const unused = (): never => {
 const standard: StandardPropsOf<'tool.call.toolview'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),

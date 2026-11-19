@@ -18,6 +18,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   ProductPipelineCandidate, ProductPipelineRange,
   ProductPipelineUploadCapability, ProductTemplateChoice,
@@ -118,6 +119,8 @@ export interface ProductPipelinePanelProps {
   /** The chip that opened the panel: pressing it toggles, it never dismisses. */
   anchorRef: MutableRefObject<HTMLElement | null>
   t: TranslateNS<'productPipeline'>
+  /** Local click log. */
+  recordUiAction?: UiActionRecorder
 }
 
 /**
@@ -130,6 +133,7 @@ export function ProductPipelinePanel({
   onListAllCandidates, templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute,
+  recordUiAction = () => undefined,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
   // An upload in flight holds the panel open: dismissing it would hide the
@@ -369,7 +373,10 @@ export function ProductPipelinePanel({
               href={`${downloadRoute}?${new URLSearchParams({ relativePath: candidate.relativePath }).toString()}`}
               download
               aria-label={t('picker.download.aria', { code: displayPath(candidate.relativePath) })}
-              onClick={(event) => { event.stopPropagation() }}
+              onClick={(event) => {
+                event.stopPropagation()
+                recordUiAction('product-pipeline', 'download')
+              }}
             >
               <IconDownloadOutlineRegular size={14} />
               {t('picker.download')}

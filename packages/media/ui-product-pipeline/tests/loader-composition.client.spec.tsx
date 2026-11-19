@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -26,6 +27,8 @@ import {
 } from '../src/client/ProductPipelineChip.tsx'
 import { inject, mountProductPipeline } from '../src/client/mount.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
+import { ProductResultCard, type ProductResultActions } from '../src/client/ProductResultCard.tsx'
+import type { ProductPipelineJobId } from '@deepseek-ai/dsh-product-pipeline/types'
 import { zh } from '../src/client/locales.ts'
 
 /** The Session the composed chip is bound to, as the slot machinery passes it. */
@@ -79,6 +82,7 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
 /** Framework seats of a session-scope slot component, every merge the checked programs know. */
 const standard = {
   sessionId: SESSION,
+  useContextMenu: contextMenuHook(),
   useSession: unused,
   useProjection: unused,
   useConversation: unused,
@@ -142,10 +146,15 @@ interface Bench {
   ctx: Context
   remote: RemoteService
   starts: ReturnType<typeof vi.fn>
+  definitions: Map<string, unknown>
+  draft: ReturnType<typeof vi.fn>
+  focus: ReturnType<typeof vi.fn>
 }
 
 /** Boot the real client entry after test-only services declare the conversation input slots. */
-async function loadComposition(): Promise<Bench> {
+async function loadComposition(toolFocus: string | null = null): Promise<Bench> {
+  // Logo removal stays unregistered unless the host answers HEAD 200. This suite does not boot that route.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })))
   root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-ui-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
@@ -158,6 +167,9 @@ async function loadComposition(): Promise<Bench> {
   const browseFolders = ['型麦-得物-品牌/【原图】-待制作']
   const candidates = [{ relativePath: '型麦-得物-品牌/【原图】-待制作/sku-1', hasPublishedOutput: false }]
   const starts = vi.fn()
+  const definitions = new Map<string, unknown>()
+  const draft = vi.fn()
+  const focus = vi.fn()
   let remote: RemoteService | undefined
   const slotRuntime = {
     name: SLOTS,
@@ -181,13 +193,19 @@ async function loadComposition(): Promise<Bench> {
         } })),
         start: starts,
       })
-      ctx.provide('sessions', {})
+      ctx.provide('sessions', { scope: () => ({ sessionId: SESSION }) })
+      ctx.provide('uiWorkspace', { openSession: vi.fn() })
+      ctx.provide('uiConversation', { events: { register: (definition: { kind: string }) => {
+        definitions.set(definition.kind, definition)
+        return () => { definitions.delete(definition.kind) }
+      } } })
       ctx.provide('locales', undefined)
       ctx.provide('locale', { register: vi.fn(), bind: () => t })
       ctx.provide('conversation', {
+        input: { for: () => ({ state: { getSnapshot: () => INPUT_STATE }, setDraft: draft, focus }) },
         toolFocus: {
           set: vi.fn(),
-          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+          storeFor: () => ({ getSnapshot: () => toolFocus, subscribe: () => () => undefined }),
         },
         composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
       })
@@ -195,6 +213,7 @@ async function loadComposition(): Promise<Bench> {
         name: 'root',
         children: {
           'conversation.input.left': { kind: 'list', scope: 'session' },
+          'conversation.chat.node': { kind: 'keyed', scope: 'session' },
         },
       } as never, (() => null) as never)
     },
@@ -228,7 +247,7 @@ async function loadComposition(): Promise<Bench> {
   })
   await context.loader.await()
   if (remote === undefined) throw new Error('expected the test Remote service to mount')
-  return { ctx: context, remote, starts }
+  return { ctx: context, remote, starts, definitions, draft, focus }
 }
 
 /** Find one contribution registered by the production browser entry. */
@@ -240,6 +259,7 @@ function entry(ctx: Context, slot: 'conversation.input.left'): StoredEntry {
 
 afterEach(async () => {
   cleanup()
+  vi.unstubAllGlobals()
   await context?.fiber.dispose()
   context = undefined
   if (root !== undefined) await rm(root, { recursive: true, force: true })
@@ -248,6 +268,48 @@ afterEach(async () => {
 })
 
 describe('real Loader composition', () => {
+  it.each([null, 'product-pipeline'])('fills only failed main sources without submitting when composer mode is %s', async (toolFocus) => {
+    const { ctx, draft, focus, starts } = await loadComposition(toolFocus)
+    const registered = ctx.slots.entries('conversation.chat.node')
+      .find(candidate => candidate.options.key === 'product-pipeline-result')
+    if (registered?.inject === undefined) throw new Error('expected result card actions')
+    const face = Reflect.apply(registered.inject, undefined, [SESSION]) as Record<string, unknown>
+    function hasResultActions(value: Record<string, unknown>): value is Record<string, unknown> & ProductResultActions {
+      return typeof value.prefillRetry === 'function' && typeof value.readPreview === 'function'
+        && typeof value.previewHref === 'function'
+    }
+    if (!hasResultActions(face)) throw new Error('expected retry draft action')
+    expect(registered.component).toBe(ProductResultCard)
+    render(<ProductResultCard t={t} {...face} node={{
+      key: 'result', id: 'job', kind: 'product-pipeline-result', target: 'chat', anchorSeq: 2,
+      location: { kind: 'session' }, visibility: 'visible', data: {
+        jobId: 'product-set-loader-test' as ProductPipelineJobId, relativePath: 'brand/hat', overall: 'partial-success',
+        mainBackend: 'cloud', branches: [{ branch: 'main', status: 'failed', failedSources: ['front.jpg'] }],
+        publishedFiles: ['主图/rear.png'], error: null, main: { planned: 2, completed: 1, failed: [{
+          stem: 'front', name: 'front.jpg', attempts: 3, reasonCode: 'generation-failed', reason: 'generate failed', retryable: true,
+        }] },
+      },
+    }} />)
+    await screen.findByText('成品暂时无法读取')
+    fireEvent.click(screen.getByText('部分成功'))
+    fireEvent.click(screen.getByRole('button', { name: '重试失败主图' }))
+    expect(draft).toHaveBeenCalledWith(expect.stringContaining('onlyMain=["front"]'))
+    expect(draft).toHaveBeenCalledWith(expect.stringContaining('range=main'))
+    expect(focus).toHaveBeenCalledOnce()
+    expect(starts).not.toHaveBeenCalled()
+  })
+
+  it('registers a durable product result card and removes it with the UI fiber', async () => {
+    const { ctx, definitions } = await loadComposition()
+    expect(definitions.has('product-pipeline-result')).toBe(true)
+    expect(ctx.slots.entries('conversation.chat.node').some(candidate => candidate.options.key === 'product-pipeline-result')).toBe(true)
+    const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
+    if (uiEntry?.fiber === undefined) throw new Error('expected the UI Loader fiber')
+    await uiEntry.fiber.dispose()
+    expect(definitions.size).toBe(0)
+    expect(ctx.slots.entries('conversation.chat.node')).toHaveLength(0)
+  })
+
   it('loads the three-range UI and writes Main + SKU without a detail template or renderer override', async () => {
     const range = 'main-sku'
     const label = '主图＋SKU'

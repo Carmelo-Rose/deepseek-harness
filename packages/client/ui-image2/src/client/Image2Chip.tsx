@@ -9,6 +9,7 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice, Image2ReferenceModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2SelectionForNewRun, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
@@ -22,14 +23,16 @@ import {
   image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
   image2SelectPermittedModel, isImage2SelectionPermitted,
 } from './entitlements.ts'
-import { image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
+import { image2QualityTierLabel, image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
 import { TemplateCardThumb } from './Image2Templates.tsx'
 import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
-import { applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template } from './templates.ts'
+import {
+  applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template,
+} from './templates.ts'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
@@ -82,6 +85,8 @@ export interface Image2ChipInjected {
   endSubjectSend: (refs: readonly string[], committed: boolean) => void
   /** Session-authorized loader for a saved card's thumbnail. */
   loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
+  /** Local click log. Absent in a composition that has not mounted the writer. */
+  recordUiAction?: UiActionRecorder
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
     toolFocus: ObservableSnapshot<string | null>
@@ -120,7 +125,7 @@ export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
-  loadImage, useModelStatus, t,
+  loadImage, useModelStatus, recordUiAction = () => undefined, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -149,31 +154,37 @@ export function Image2Chip({
     if (storedReferenceModels !== null) {
       const allowed = storedReferenceModels.filter(choice => entitlements.referenceModels.includes(choice)
         && choice !== 'nano-banana-2'
+        && (choice !== 'gpt-image-2.6' || entitlements.hdSizes.includes('1K'))
         && (choice !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')))
       if (allowed.length !== storedReferenceModels.length) actions.setReferenceModels(allowed)
     }
   }, [storedIncludeReferenceModels, storedReferenceModels, availableReferences.length, entitlements, actions])
   // A stored selection can outlive the entitlement that allowed it — a
-  // downgraded account still has last week's model in local storage — so the
-  // store is clamped rather than trusted. Clamping here and not in the store
-  // is deliberate: the permitted set is per-account session state the store
-  // cannot see, and bumping the persist key would reset every account's
-  // preference to fix a few.
+  // downgraded account still has last week's model in local storage — or name
+  // a size the model no longer lists. Rewrite that size to the model's own
+  // default before falling back to another model. Clamping here and not in
+  // the store is deliberate: the permitted set is per-account session state
+  // the store cannot see, and bumping the persist key would reset every
+  // account's preference to fix a few.
   useEffect(() => {
-    if (model !== storedModel && isImage2SelectionPermitted(model, entitlements)) {
-      actions.setModel(model)
-    } else if (!isImage2SelectionPermitted(model, entitlements)) {
+    const offered = model.quality !== 'hd'
+      || IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes.includes(model.size)
+    const candidate = offered ? model : image2SelectQuality(model, model.size)
+    if (candidate !== storedModel && isImage2SelectionPermitted(candidate, entitlements)) {
+      actions.setModel(candidate)
+    } else if (!isImage2SelectionPermitted(candidate, entitlements)) {
       const fallback = image2FallbackSelection(entitlements)
       if (fallback !== undefined) actions.setModel(fallback)
     }
     const lockedVariants = image2Template(templateId)?.variants
+    if (templateId === 'tpl-viral-hero' && aspectRatio !== '1:1') actions.setAspectRatio('1:1')
     if (lockedVariants !== undefined) {
       if (variants !== lockedVariants) actions.setVariants(lockedVariants)
       return
     }
     const clamped = image2ClampVariants(variants, entitlements)
     if (clamped !== undefined && clamped !== variants) actions.setVariants(clamped)
-  }, [model, storedModel, variants, entitlements, actions, templateId])
+  }, [model, storedModel, variants, aspectRatio, entitlements, actions, templateId])
   const saved = useSavedTemplates(state => state)
   const cards = useMemo(
     () => image2TemplateCards({ saved: saved.items, order: saved.order, t }),
@@ -201,6 +212,7 @@ export function Image2Chip({
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
   const hasEdgeChoice = image2Template(templateId)?.edgeMasters !== undefined
+  const lockedAspect = templateId === 'tpl-viral-hero' ? '1:1' as const : undefined
   const activate = useCallback(() => { setFocus(IMAGE2_TOOL_ID) }, [setFocus])
 
   useEffect(() => registerActivation(activate), [activate, registerActivation])
@@ -259,7 +271,9 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
         const selected = state.template
-        const prompt = request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
+        const prompt = request.text.trim() === ''
+          ? (selected?.prompt ?? '')
+          : request.text
         if (prompt.trim() === '') {
           return { kind: 'error', text: t('submit.error.promptRequired') }
         }
@@ -286,8 +300,11 @@ export function Image2Chip({
           model: state.model,
           includeReferenceModels: state.includeReferenceModels,
           referenceModels: state.referenceModels,
-          aspectRatio: state.aspectRatio,
+          aspectRatio: state.template?.id === 'tpl-viral-hero' ? '1:1' : state.aspectRatio,
           variants: builtin?.variants ?? state.variants,
+          ...selected === undefined ? {} : {
+            inspiration: { id: selected.id, origin: selected.kind, name: selected.title },
+          },
           ...edgeMasters !== undefined
             ? { edge: { mode: state.edgeMode, masters: edgeMasters } }
             : baseImages === undefined || baseImages.length === 0 ? {} : { baseImages },
@@ -387,7 +404,12 @@ export function Image2Chip({
           compact
           listClassName={css.modelMenu}
           selectedIds={[
-            ...(model.effort === undefined ? [model.model] : [model.model, `${model.model}:${model.effort}`]),
+            ...(model.effort !== undefined
+              ? [model.model, `${model.model}:${model.effort}`]
+              // No stored effort is `auto` for a route whose flyout lists it.
+              : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
+                ? [model.model, `${model.model}:auto`]
+                : [model.model]),
             ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
             ...selectedReferences.map(choice => `${REFERENCE_MODEL_PREFIX}${choice}`),
           ]}
@@ -477,7 +499,7 @@ export function Image2Chip({
       <QuickMenu
         open={open === 'quality'}
         label={t('control.quality')}
-        value={model.quality === 'standard' ? t('quality.standard') : t('quality.hd', { size: model.size })}
+        value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
         icon={<IconFullscreenOutlineRegular />}
         selectedId={model.quality === 'standard' ? 'standard' : model.size}
         items={[
@@ -486,7 +508,7 @@ export function Image2Chip({
             : []),
           ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
             .filter(size => entitlements.hdSizes.includes(size))
-            .map(size => ({ id: size, label: t('quality.hd', { size }) })),
+            .map(size => ({ id: size, label: image2QualityTierLabel(size, t, model.model) })),
         ]}
         onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
         onSelect={(id) => {
@@ -509,23 +531,34 @@ export function Image2Chip({
           }}
         />
       ) : null}
-      <QuickMenu
-        open={open === 'ratio'}
-        label={t('control.ratio')}
-        value={aspectRatio}
-        icon={<RatioGlyph ratio={aspectRatio} />}
-        selectedId={aspectRatio}
-        items={IMAGE2_ASPECT_RATIOS.map(ratio => ({
-          id: ratio,
-          label: ratio,
-          icon: <RatioGlyph ratio={ratio} />,
-        }))}
-        onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
-        onSelect={(id) => {
-          actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
-          setOpen(null)
-        }}
-      />
+      {lockedAspect === undefined ? (
+        <QuickMenu
+          open={open === 'ratio'}
+          label={t('control.ratio')}
+          value={aspectRatio}
+          icon={<RatioGlyph ratio={aspectRatio} />}
+          selectedId={aspectRatio}
+          items={IMAGE2_ASPECT_RATIOS.map(ratio => ({
+            id: ratio,
+            label: ratio,
+            icon: <RatioGlyph ratio={ratio} />,
+          }))}
+          onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
+          onSelect={(id) => {
+            recordUiAction('image2', 'aspect-ratio', id)
+            actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
+            setOpen(null)
+          }}
+        />
+      ) : (
+        <ModeChip.Segment
+          kind="param"
+          label={t('control.ratio')}
+          icon={<RatioGlyph ratio={lockedAspect} />}
+        >
+          {lockedAspect}
+        </ModeChip.Segment>
+      )}
       {lockedVariants === undefined ? (
         <QuickMenu
           open={open === 'variants'}

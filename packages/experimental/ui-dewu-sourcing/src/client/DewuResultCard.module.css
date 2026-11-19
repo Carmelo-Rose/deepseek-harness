@@ -117,7 +117,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   corner-shape: round;
-  background: var(--dsw-alias-bg-layer-2, #f0f0f3);
+  background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 16px;
@@ -202,19 +202,19 @@
 }
 
 .badgeDup {
-  background: #fef9c3;
-  color: #a16207;
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-label);
 }
 
 .badgeErr {
-  background: #fee2e2;
-  color: #dc2626;
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .open {
   font-size: 12px;
   line-height: 16px;
-  color: var(--dsw-alias-interactive-label-accent, #2563eb);
+  color: var(--dsw-alias-interactive-label-accent);
   text-decoration: none;
   white-space: nowrap;
 }

@@ -28,6 +28,10 @@ export interface Config {
   timeoutMs?: number
   /** Maximum age of a successful observation, in milliseconds. */
   staleAfterMs?: number
+  /** Wait between a failed check and its retry, in milliseconds. */
+  retryDelayMs?: number
+  /** Retries after a failed check before waiting for the next daily time; 0 disables them. */
+  maxRetries?: number
 }
 
 /** Loader schema for the monitor. */
@@ -39,6 +43,8 @@ export const Config = z.object({
   dailyTimes: z.array(z.string()).default(['09:00', '13:00', '16:00']),
   timeoutMs: z.number().min(1).default(15_000),
   staleAfterMs: z.number().min(1).default(24 * 60 * 60 * 1000),
+  retryDelayMs: z.number().min(1).default(60_000),
+  maxRetries: z.number().min(0).default(5),
 })
 
 interface ResolvedConfig {
@@ -49,6 +55,8 @@ interface ResolvedConfig {
   readonly dailyTimes: readonly string[]
   readonly timeoutMs: number
   readonly staleAfterMs: number
+  readonly retryDelayMs: number
+  readonly maxRetries: number
 }
 
 function httpUrl(value: string): string {
@@ -72,15 +80,22 @@ function resolveConfig(config: Config): ResolvedConfig {
   const timeoutMs = config.timeoutMs ?? 15_000
   /* v8 ignore next 1 -- the Config schema defaults an omitted age before this call. */
   const staleAfterMs = config.staleAfterMs ?? 24 * 60 * 60 * 1000
-  if (![timeoutMs, staleAfterMs].every(value => Number.isSafeInteger(value) && value > 0)
-    || timeoutMs > 2_147_483_647) throw new Error('grsai-model-status: timing budgets must be positive safe integers; timeoutMs must fit a Node timer')
+  /* v8 ignore next 1 -- the Config schema defaults an omitted retry delay before this call. */
+  const retryDelayMs = config.retryDelayMs ?? 60_000
+  /* v8 ignore next 1 -- the Config schema defaults an omitted retry budget before this call. */
+  const maxRetries = config.maxRetries ?? 5
+  if (![timeoutMs, staleAfterMs, retryDelayMs].every(value => Number.isSafeInteger(value) && value > 0)
+    || timeoutMs > 2_147_483_647 || retryDelayMs > 2_147_483_647) {
+    throw new Error('grsai-model-status: timing budgets must be positive safe integers; timeoutMs and retryDelayMs must fit a Node timer')
+  }
+  if (!Number.isSafeInteger(maxRetries)) throw new Error('grsai-model-status: maxRetries must be a nonnegative safe integer')
   return {
     generationBaseUrl: httpUrl(config.generationBaseUrl),
     /* v8 ignore next 1 -- the Config schema defaults an omitted catalog URL before this call. */
     catalogUrl: httpUrl(config.catalogUrl ?? 'https://eb.grsaiapi.com/client/serverGrsai/getModelListV2'),
     /* v8 ignore next 1 -- the Config schema defaults an omitted source URL before this call. */
     sourceUrl: httpUrl(config.sourceUrl ?? 'https://grsai.ai/zh/dashboard/models'),
-    timeZone, dailyTimes: Object.freeze(dailyTimes), timeoutMs, staleAfterMs,
+    timeZone, dailyTimes: Object.freeze(dailyTimes), timeoutMs, staleAfterMs, retryDelayMs, maxRetries,
   }
 }
 
@@ -102,6 +117,7 @@ export class GrsaiModelStatusService extends Service {
   private models: readonly GrsaiModelStatus[] = []
   private checkedAt: number | null = null
   private failed = true
+  private retriesUsed = 0
 
   /**
    * @param ctx - Host context owning generation admission and reversible effects.
@@ -173,9 +189,19 @@ export class GrsaiModelStatusService extends Service {
     this.ctx.emit('grsai-model-status/changed')
   }
 
+  /**
+   * Wait for the next check. A failure retries after `retryDelayMs` while budget
+   * remains and the retry precedes the daily time; waiting for a daily time
+   * restores the budget, so each scheduled failure gets its own retries.
+   */
   private arm(): void {
     if (this.lifetime.signal.aborted) return
-    const target = nextGrsaiCheck(Date.now(), this.config.timeZone, this.config.dailyTimes)
+    const now = Date.now()
+    const scheduled = nextGrsaiCheck(now, this.config.timeZone, this.config.dailyTimes)
+    const retryAt = now + this.config.retryDelayMs
+    const retrying = this.failed && this.retriesUsed < this.config.maxRetries && retryAt < scheduled
+    this.retriesUsed = retrying ? this.retriesUsed + 1 : 0
+    const target = retrying ? retryAt : scheduled
     const drive = (): void => {
       /* v8 ignore next 1 -- disposal clears this timer, and arm() checks the same signal before drive runs. */
       if (this.lifetime.signal.aborted) return

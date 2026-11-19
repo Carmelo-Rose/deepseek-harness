@@ -53,10 +53,17 @@ export function normalizeMaterialPath(input: string): string {
 function inferredPart(path: string): CompliancePart {
   const parts = path.toLowerCase().split('/').map(part => posix.parse(part).name)
   if (parts.some(part => /^(标题|title)$/u.test(part))) return 'title'
-  if (parts.some(part => /^(主图|main|main-images)$/u.test(part))) return 'main'
   if (parts.some(part => /^(sku|规格|规格图)$/u.test(part))) return 'sku'
+  const main = /^(主图|main|main-images)$/u
+  const parent = parts.at(-2)
+  if (parent !== undefined && main.test(parent) && /(?:^|[^a-z])sku(?:$|[^a-z])/iu.test(posix.parse(path).name)) return 'sku'
+  if (parts.some(part => main.test(part))) return 'main'
   if (parts.some(part => /^(详情|详情图|详情页|detail|images)$/u.test(part))) return 'detail'
   return 'unclassified'
+}
+
+function isThumbnailCache(path: string): boolean {
+  return posix.basename(path).toLowerCase() === 'thumbs.db'
 }
 
 function assetOf(input: ComplianceMaterialFile, kind: ComplianceAsset['kind'], extra: Partial<ComplianceAsset> = {}): ComplianceAsset {
@@ -123,7 +130,7 @@ function unpackArchive(bytes: Uint8Array, limits: ComplianceLimits, signal: Abor
     if (entry === undefined || started.has(name)) throw new MaterialInputError('ZIP文件与目录记录不一致')
     started.add(name)
     if (entry.directory) return
-    if (entry.size > limits.maxFileBytes) { output.set(name, '文件大小超限'); return }
+    if (entry.size > limits.maxFileBytes) { output.set(name, '文件太大，请缩小后重新上传'); return }
     if (name.toLowerCase().endsWith('.zip')) { output.set(name, '不检测嵌套ZIP，请解压后上传'); return }
     const chunks: Uint8Array[] = []
     let size = 0
@@ -166,14 +173,14 @@ function decodeText(bytes: Uint8Array): string {
 async function parseMaterial(
   input: ComplianceMaterialFile, io: ComplianceMaterialIO, limits: ComplianceLimits, signal: AbortSignal,
 ): Promise<ComplianceAsset> {
-  if (input.unavailableReason !== undefined || input.file === undefined) return unsupported(input, input.unavailableReason ?? '文件引用缺失')
-  if (input.file.bytes > limits.maxFileBytes) return unsupported(input, '文件大小超限')
+  if (input.unavailableReason !== undefined || input.file === undefined) return unsupported(input, input.unavailableReason ?? '找不到原文件，请重新上传')
+  if (input.file.bytes > limits.maxFileBytes) return unsupported(input, '文件太大，请缩小后重新上传')
   const extension = posix.extname(input.relativePath).toLowerCase()
   if (!['.jpg', '.jpeg', '.png', '.webp', '.txt', '.md', '.csv', '.tsv', '.xlsx'].includes(extension)) return unsupported(input, '不支持该文件格式')
   let bytes: Uint8Array
   try { bytes = await io.readFile(input.file, signal) }
   catch (error) { signal.throwIfAborted(); void error; return unsupported(input, '文件读取失败') }
-  if (bytes.length > limits.maxFileBytes) return unsupported(input, '文件大小超限')
+  if (bytes.length > limits.maxFileBytes) return unsupported(input, '文件太大，请缩小后重新上传')
   try {
     if (['.jpg', '.jpeg', '.png', '.webp'].includes(extension)) {
       const metadata = await sharp(bytes, { limitInputPixels: limits.maxImagePixels }).metadata()
@@ -195,12 +202,12 @@ async function parseMaterial(
       await workbook.xlsx.load(Uint8Array.from(bytes).buffer)
       const omitted = new Set<string>()
       for (const sheet of workbook.worksheets) {
-        if (sheet.getImages().length > 0) omitted.add('表格内嵌图片未检测，请另存为图片上传')
+        if (sheet.getImages().length > 0) omitted.add('表格里的图片还没有检查，请另存为图片后上传')
         sheet.eachRow((row) => {
           row.eachCell((cell) => {
             const value = cell.value
             if (value !== null && typeof value === 'object' && 'formula' in value && value.result === undefined) {
-              omitted.add('无缓存结果的公式未检测，请保存计算结果后重传')
+              omitted.add('表格里的部分公式没有计算结果，请在 Excel 中计算并保存后重新上传')
               return
             }
             add(cell.text, `${sheet.name}!${cell.address}`)
@@ -225,7 +232,7 @@ async function parseMaterial(
     return assetOf(input, 'text', { texts, ...(unavailableReason === undefined ? {} : { unavailableReason }) })
   } catch (error) {
     signal.throwIfAborted()
-    return unsupported(input, error instanceof MaterialLimitError ? error.message : '文件内容损坏、编码不支持或超出解析限制')
+    return unsupported(input, error instanceof MaterialLimitError ? error.message : '无法读取文件内容，请确认文件能打开后重新上传')
   }
 }
 
@@ -282,6 +289,7 @@ export async function prepareMaterials(
     signal.throwIfAborted()
     const input = { ...original, relativePath: normalizeMaterialPath(original.relativePath) }
     const assigned = assignments.get(input.relativePath)
+    if (isThumbnailCache(input.relativePath)) continue
     if (input.unavailableReason !== undefined || input.file === undefined || !input.relativePath.toLowerCase().endsWith('.zip')) { await admit(input, assigned); continue }
     if (input.file.bytes > limits.maxFileBytes) { await admit({ ...input, unavailableReason: 'ZIP文件大小超限' }, assigned); continue }
     try {
@@ -289,6 +297,7 @@ export async function prepareMaterials(
       const parent = requestedGroups === undefined ? posix.dirname(input.relativePath) : input.relativePath
       for (const [name, content] of contents) {
         const relativePath = parent === '.' ? name : `${parent}/${name}`
+        if (isThumbnailCache(relativePath)) continue
         if (typeof content === 'string') {
           await admit({ relativePath, unavailableReason: content, ...(input.part === undefined ? {} : { part: input.part }) }, assigned)
         } else {
@@ -321,27 +330,25 @@ export async function prepareMaterials(
     coverage: materialCoverage(group),
     findings: group.flatMap(asset => asset.unavailableReason === undefined ? [] : [{
       id: `${asset.id}:unavailable`, ruleId: 'source-coverage', status: 'unchecked',
-      summary: asset.unavailableReason, suggestion: '补充可读取的原始图片或文字后重新检测',
+      summary: asset.unavailableReason, suggestion: '请上传能正常打开的原文件后重新检测',
       evidence: { assetId: asset.id, quote: '', location: asset.relativePath },
     }]),
   }))
 }
 
 /**
- * Describe availability for confirmed sections without inferring absent sections from unclassified uploads.
+ * Describe availability for the submitted sections without requiring unsubmitted listing content.
  * @param assets - imported files after section confirmation.
- * @returns per-section availability for selected sections, including unreadable files; empty input marks all sections missing.
+ * @returns availability for each submitted section, including unreadable files; empty input has no sections.
  */
 export function materialCoverage(assets: readonly ComplianceAsset[]): ComplianceProduct['coverage'] {
-  const selectedParts = assets.some(asset => asset.part === 'unclassified')
-    ? PARTS.filter(part => assets.some(asset => asset.part === part))
-    : PARTS
+  const selectedParts = PARTS.filter(part => assets.some(asset => asset.part === part))
   return selectedParts.map((part) => {
     const selected = assets.filter(asset => asset.part === part)
     const readable = selected.filter(asset => asset.kind !== 'unsupported')
-    if (readable.length === 0) return { part, status: 'missing', reason: '所选素材中未取得可读取的该部位内容' }
+    if (readable.length === 0) return { part, status: 'missing', reason: '这部分素材还无法读取' }
     if (readable.length !== selected.length || selected.some(asset => asset.unavailableReason !== undefined)) {
-      return { part, status: 'partial', reason: '该部位含有未检测内容' }
+      return { part, status: 'partial', reason: '这部分还有素材未能检查' }
     }
     return { part, status: 'complete' }
   })

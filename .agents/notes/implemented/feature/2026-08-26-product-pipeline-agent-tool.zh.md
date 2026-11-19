@@ -12,7 +12,7 @@ Status: implemented
 
 ## Decision
 
-`@deepseek-ai/dsh-tool-product-pipeline` 在 `ctx.productPipeline` 上注册模型侧 `product_set` 工具。工具通过 `ctx.jobs`（kind `product-set`）启动 `run()`，立即返回 `{ kind: 'background', jobId }`，完成结果由 `job_output` / 通用任务完成通知收集。默认 `workflowId` 为内置帽子模板 `hat-62604171-v1`。完成文本是[详情重试与短文案决策](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.zh.md)所规定的中文短句。
+`@deepseek-ai/dsh-tool-product-pipeline` 在 `ctx.productPipeline` 上注册模型侧 `product_set` 工具。工具通过 `ctx.jobs`（kind `product-set`）启动 `run()`，立即返回 `{ kind: 'background', jobId }`；非成功完成结果由 `job_output` / 通用任务完成通知收集，路径交付的成功由结果卡交付、不发通知（[成功结果卡交付](2026-11-18-product-set-success-card-delivery.zh.md)）。默认 `workflowId` 为内置帽子模板 `hat-62604171-v1`。完成文本是[详情重试与短文案决策](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.zh.md)所规定的中文短句。
 
 Host 内核新增 Remote `listCandidates`：返回已配置的 `browseFolders`，以及这些文件夹下（未配置时在 `sourceRoot` 下）直接含 `原图/` 子目录的货号文件夹，有深度上限，按相对路径排序，并标注映射后的输出目录是否已存在。绝对网络路径不进入模型面。[浏览文件夹决策](2026-09-29-product-pipeline-browse-folders-and-flat-output.zh.md)负责目录树与输出映射。
 
@@ -36,4 +36,4 @@ Host 内核新增 Remote `listCandidates`：返回已配置的 `browseFolders`�
 
 ## Consequences
 
-Web 套图工作以 `user/message` 加 `tool/call` / `tool/result`（以及完成通知后再调用一次 `job_output` — 见 [禁止轮询收集](2026-08-27-product-set-no-poll-completion.zh.md)）出现，同一会话可继续用 `onlyMain` / `onlySlots` 重试。已写入 ignorable 任务事件的旧会话在本 UI 变更后不再渲染专用 Job Node。需要 agent 可调套图的组合必须同时加载 `jobs` / `tool-jobs` 与新 tool 包。大网络盘列举可能较慢；遍历有深度上限并跳过隐藏目录名。
+Web 套图工作以 `user/message` 加 `tool/call` / `tool/result`（非成功结果在完成通知后再调用一次 `job_output` — 见 [禁止轮询收集](2026-08-27-product-set-no-poll-completion.zh.md)；路径交付的成功止于结果卡，见 [成功结果卡交付](2026-11-18-product-set-success-card-delivery.zh.md)）出现，同一会话可继续用 `onlyMain` / `onlySlots` 重试。已写入 ignorable 任务事件的旧会话在本 UI 变更后不再渲染专用 Job Node。需要 agent 可调套图的组合必须同时加载 `jobs` / `tool-jobs` 与新 tool 包。大网络盘列举可能较慢；遍历有深度上限并跳过隐藏目录名。

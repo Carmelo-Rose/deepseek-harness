@@ -1,0 +1,11 @@
+version: 1
+scenario: windows-escalation-rejected
+profile: acp
+composition: acp-windows
+recording: authored
+header:
+  class: acp-windows
+platform: win32
+permission: workspace-write
+replay:
+  override: true

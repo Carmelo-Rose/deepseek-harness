@@ -9,7 +9,7 @@ import type { ComplianceUpload } from '@deepseek-ai/dsh-product-compliance/types
 import type { ComplianceApi } from './api.ts'
 import { ComplianceActionError } from './api.ts'
 import { complianceFileProblem } from './files.ts'
-import { complianceMaterials, type ComplianceSelection } from './grouping.ts'
+import { complianceFolderOrigins, complianceMaterials, type ComplianceSelection } from './grouping.ts'
 import { complianceSource, routeComplianceDraft } from './prompt.ts'
 
 /** A transport failure during admission cannot establish whether the Host saved a report. */
@@ -23,7 +23,7 @@ export interface ComplianceSubmissionActions {
   readonly api: ComplianceApi
   readonly resolveAttachments: (ids: readonly DraftAttachmentId[]) => readonly ComposerAttachment[]
   readonly serializeAttachments: (
-    ids: readonly DraftAttachmentId[],
+    ids: readonly DraftAttachmentId[], signal?: AbortSignal,
   ) => Promise<{ readonly attachments: readonly SubmitAttachment[] }>
   readonly releaseAttachment: (id: DraftAttachmentId) => void
   readonly t: TranslateNS<'productCompliance'>
@@ -66,7 +66,8 @@ export async function submitCompliance(
     if (selection !== undefined && selection.groups.length > limits.maxProducts) {
       return { kind: 'error', text: actions.t('organizer.tooMany', { count: limits.maxProducts }) }
     }
-    const files = (selection?.materials ?? complianceMaterials(attachments))
+    const capturedMaterials = selection?.materials ?? complianceMaterials(attachments)
+    const files = capturedMaterials
       .map(material => ({ file: material.attachment.file, relativePath: material.relativePath }))
     const problem = complianceFileProblem(files, limits)
     if (problem !== undefined) {
@@ -79,7 +80,7 @@ export async function submitCompliance(
     try {
       serialized = ordinary.length === 0
         ? { attachments: [] }
-        : await actions.serializeAttachments(ordinary.map(attachment => attachment.id))
+        : await actions.serializeAttachments(ordinary.map(attachment => attachment.id), request.signal)
     } catch (error: unknown) {
       void error
       return { kind: 'error', text: actions.t('uploadFailed') }
@@ -105,9 +106,11 @@ export async function submitCompliance(
 
     request.signal.throwIfAborted()
     starting = true
+    const folderOrigins = complianceFolderOrigins(capturedMaterials)
     await actions.api.start(request.sessionId, {
       source: selection === undefined ? complianceSource(route, uploads)
         : { kind: 'materials', grouping: 'single', files: uploads, groups: selection.groups }, userText: request.text,
+      ...(folderOrigins.length === 0 ? {} : { folderOrigins }),
     }, request.signal)
     for (const id of request.attachmentIds) actions.releaseAttachment(id)
     // The conversation card names the problems; the report opens only when the operator asks for it.

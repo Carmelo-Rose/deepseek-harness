@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Show tenants Grsai's published image-model maintenance before they generate. The monitor reads the anonymous dashboard catalog at startup and at configured local times, without generating billable images. Image2 marks announced maintenance beside the selected vendor route's model name. Fresh maintenance announcements block new generation; failed or expired observations become unknown and allow requests.
+Show tenants Grsai's published image-model maintenance before they generate. The monitor reads the anonymous dashboard catalog at startup and at configured local times, retrying failed reads, without generating billable images. Image2 marks announced maintenance beside the selected vendor route's model name. Fresh maintenance announcements block new generation; failed or expired observations become unknown and allow requests.
 
 ## Table of Contents
 
@@ -33,6 +33,8 @@ Mount beside `image-generation`; set `generationBaseUrl` to that kernel's exact 
 | `dailyTimes` | `09:00`, `13:00`, `16:00` | Nonempty local HH:mm times; duplicates collapse. |
 | `timeoutMs` | `15000` | Deadline for one catalog request, including body reading. |
 | `staleAfterMs` | `86400000` | Age at which a successful observation becomes unknown. |
+| `retryDelayMs` | `60000` | Wait between a failed check and its retry. |
+| `maxRetries` | `5` | Retries after a failed check before waiting for the next daily time; `0` disables them. |
 
 `snapshot()` reads without contacting the vendor. `GrsaiModelStatusSnapshot` and `GrsaiModelStatus`, exported from `./types`, describe image-model announcements, the last successful check, its freshness, and the next scheduled check. `available` means the vendor has not marked maintenance; it does not assert that a generation probe succeeded. Missing image models are unknown.
 
@@ -44,7 +46,7 @@ The Image2 model picker marks fresh maintenance beside the model name with a wre
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The catalog decoder validates `code`, `data.list`, model names, `closeModel`, and `maintenance`. It accepts the same boolean, numeric, and string closed markers as the vendor dashboard, rejects duplicate image names and missing status fields, and excludes text and video models. Checks never overlap. A single timer targets the next local check; a late wake checks once and schedules the next future time rather than replaying every missed occurrence. Clock rollback keeps the existing target. Unloading cancels the timer, aborts and drains the request, and removes admission.
+The catalog decoder validates `code`, `data.list`, model names, `closeModel`, and `maintenance`. It accepts the same boolean, numeric, and string closed markers as the vendor dashboard, rejects duplicate image names and missing status fields, and excludes text and video models. Checks never overlap. A single timer targets the next local check; a late wake checks once and schedules the next future time rather than replaying every missed occurrence. After a failure the timer targets a retry instead, unless the budget is spent or the daily time comes first. Waiting for a daily time restores the budget, and startup does not wait for retries. Clock rollback keeps the existing target. Unloading cancels the timer, aborts and drains the request, and removes admission.
 
 </details>
 

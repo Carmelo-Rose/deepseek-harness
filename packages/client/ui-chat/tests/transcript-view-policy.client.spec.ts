@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ChatSettings } from '../src/chat-settings.ts'
 import { TranscriptViewPolicy } from '../src/client/transcript-view.ts'
@@ -192,4 +193,61 @@ it('releases its subscription when the consuming plugin unloads', () => {
   expect(host.listenerCount()).toBe(1)
   policy.dispose()
   expect(host.listenerCount()).toBe(0)
+})
+
+describe('member lock', () => {
+  const stored = {
+    linkOpening: 'new-tab' as const, transcriptView: 'verbose' as const, performanceUsage: 'detailed' as const,
+    collapseTiming: 'next-input' as const, foldedReplies: 'final' as const,
+  }
+
+  it('uses Compact, completion, and all replies for a member with no saved mode and does not write', () => {
+    const host = stubConfigForm<ChatSettings>()
+    const locked = createSnapshotStore(true)
+    const policy = new TranscriptViewPolicy(host.scope, 'standard', locked)
+    expect(policy.mode.getSnapshot()).toBe('compact')
+    expect(policy.collapseTiming.getSnapshot()).toBe('completion')
+    expect(policy.foldedReplies.getSnapshot()).toBe('all')
+    policy.setMode('verbose')
+    policy.setCollapseTiming('next-input')
+    policy.setFoldedReplies('final')
+    expect(policy.mode.getSnapshot()).toBe('compact')
+    expect(host.set).not.toHaveBeenCalled()
+    policy.dispose()
+  })
+
+  it('keeps a stored non-specified section in the document while the live values stay locked', () => {
+    const host = stubConfigForm<ChatSettings>()
+    host.publish({ status: 'ready', value: stored, revision: 1, writable: true })
+    const locked = createSnapshotStore(true)
+    const policy = new TranscriptViewPolicy(host.scope, 'detailed', locked)
+    expect(policy.mode.getSnapshot()).toBe('compact')
+    expect(policy.collapseTiming.getSnapshot()).toBe('completion')
+    expect(policy.foldedReplies.getSnapshot()).toBe('all')
+    expect(host.scope.getSnapshot().value).toMatchObject(stored)
+    expect(host.set).not.toHaveBeenCalled()
+    policy.dispose()
+  })
+
+  it('keeps an administrator stored section and restores it after the lock flips both ways', () => {
+    const host = stubConfigForm<ChatSettings>()
+    host.publish({ status: 'ready', value: stored, revision: 1, writable: true })
+    const locked = createSnapshotStore(false)
+    const policy = new TranscriptViewPolicy(host.scope, 'standard', locked)
+    expect(policy.mode.getSnapshot()).toBe('verbose')
+    expect(policy.collapseTiming.getSnapshot()).toBe('next-input')
+    expect(policy.foldedReplies.getSnapshot()).toBe('final')
+    locked.set(true)
+    expect(policy.mode.getSnapshot()).toBe('compact')
+    expect(policy.collapseTiming.getSnapshot()).toBe('completion')
+    expect(policy.foldedReplies.getSnapshot()).toBe('all')
+    policy.setMode('standard')
+    expect(host.set).not.toHaveBeenCalled()
+    locked.set(false)
+    expect(policy.mode.getSnapshot()).toBe('verbose')
+    expect(policy.collapseTiming.getSnapshot()).toBe('next-input')
+    expect(policy.foldedReplies.getSnapshot()).toBe('final')
+    expect(host.scope.getSnapshot().value).toMatchObject(stored)
+    policy.dispose()
+  })
 })

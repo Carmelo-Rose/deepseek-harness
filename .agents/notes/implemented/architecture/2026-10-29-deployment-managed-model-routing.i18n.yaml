@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-10-29-deployment-managed-model-routing.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-29-deployment-managed-model-routing.md
+/agent-note-deployment-managed-model-routing-across-dsh-model-consumers:
+  en: 0e5722b51b8cb92d
+  zh: 7c4cff60f410fc61
+/agent-note-deployment-managed-model-routing-across-dsh-model-consumers/problem:
+  en: a2bff3dd6e9f2c85
+  zh: 7339dffb5b1e4a37
+/agent-note-deployment-managed-model-routing-across-dsh-model-consumers/decision:
+  en: 440ac6440ea8b437
+  zh: 4da502b49ed97518
+/agent-note-deployment-managed-model-routing-across-dsh-model-consumers/alternatives-considered:
+  en: 4bf1f00dfa1c536f
+  zh: 0af6a02f27bbb23b
+/agent-note-deployment-managed-model-routing-across-dsh-model-consumers/consequences:
+  en: 2d18278b739a5670
+  zh: ddf1fab69ee3cd1d

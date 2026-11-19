@@ -346,6 +346,26 @@ describe('steering from late extension points is never stranded', () => {
 })
 
 describe('plugin exceptions are contained', () => {
+  it('samples a model selection once at the beginning of each turn', async () => {
+    const adapter = new MockAdapter([textResponse('one'), textResponse('two')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('a1'), { provider: 'mock', model: 'mock' })
+    const starts: number[] = []
+    ctx.on('agent/turn-starting', ({ agent: subject, turn }) => {
+      if (subject === agent) {
+        starts.push(turn)
+        subject.model.select({ provider: 'mock', model: `managed-${turn}` })
+      }
+    })
+    send(agent, 'first')
+    await waitForIdle(ctx, agent)
+    send(agent, 'second')
+    await waitForIdle(ctx, agent)
+    expect(starts).toEqual([1, 2])
+    expect(adapter.requests.map(request => request.model)).toEqual(['managed-1', 'managed-2'])
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'model/selection')).toHaveLength(2)
+  })
+
   it('a throwing agent/turn-stopping listener ends the turn with an error, loop survives', async () => {
     const adapter = new MockAdapter([textResponse('one'), textResponse('two')])
     const ctx = await harness(adapter)

@@ -1,6 +1,6 @@
 /** Browser-only product assignments over the original upload paths. */
 import type { ComposerAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ComplianceMaterialGroup } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceFolderOrigin, ComplianceMaterialGroup } from '@deepseek-ai/dsh-product-compliance/types'
 import { complianceFilePath } from './files.ts'
 
 /** One captured attachment; its path is reused by the organizer and upload. */
@@ -13,6 +13,36 @@ export interface ComplianceMaterial {
 export interface ComplianceSelection {
   readonly materials: readonly ComplianceMaterial[]
   readonly groups: readonly ComplianceMaterialGroup[]
+}
+
+/**
+ * Identify folder originals without claiming ordinary picked files.
+ * @param material - one live browser material.
+ * @returns whether the compliance folder picker owns this deferred original.
+ */
+export function isComplianceFolderMaterial(material: ComplianceMaterial): boolean {
+  // Logo removal sets this on its own folder drafts so this rail does not claim them.
+  if (Reflect.get(material.attachment.file, 'dshLogoRemovalDraft') === true) return false
+  return material.attachment.kind === 'file' && material.attachment.uploadPolicy === 'manual'
+    && (material.attachment.file.webkitRelativePath || '').includes('/')
+}
+
+/**
+ * Preserve the selected folder membership independently of edited product groups.
+ * @param materials - ordered browser originals with reserved upload paths.
+ * @returns each selected root folder and its material paths.
+ */
+export function complianceFolderOrigins(materials: readonly ComplianceMaterial[]): ComplianceFolderOrigin[] {
+  const folders = new Map<string, string[]>()
+  for (const material of materials) {
+    if (!isComplianceFolderMaterial(material)) continue
+    const path = material.attachment.file.webkitRelativePath
+    const name = path.slice(0, path.indexOf('/'))
+    const paths = folders.get(name) ?? []
+    paths.push(material.relativePath)
+    folders.set(name, paths)
+  }
+  return [...folders].map(([name, paths]) => ({ name, paths }))
 }
 
 /**
@@ -51,5 +81,10 @@ export function suggestedComplianceGroups(
     groups.set(key, { name: previous?.name ?? (folder || material.attachment.file.name),
       paths: [...(previous?.paths ?? []), material.relativePath] })
   }
-  return [...groups.values(), ...(text === undefined ? [] : [{ name: textName, paths: [], text }])]
+  const suggested = [...groups.values()]
+  const single = suggested[0]
+  if (text !== undefined && suggested.length === 1 && single !== undefined && materials.every(isComplianceFolderMaterial)) {
+    return [{ ...single, text }]
+  }
+  return [...suggested, ...(text === undefined ? [] : [{ name: textName, paths: [], text }])]
 }

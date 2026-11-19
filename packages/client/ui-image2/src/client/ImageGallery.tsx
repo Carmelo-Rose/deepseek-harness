@@ -25,6 +25,7 @@ import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { image2RatioShape } from './constants.ts'
 import { image2ModelLabel, image2SelectModel } from './models.ts'
+import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
 
@@ -72,11 +73,11 @@ function FailureDetailToggle({ detail, t }: { detail: string; t: TranslateNS<'im
 
 /** One failure's source tag and, when the vendor left one, its raw-text disclosure. */
 function FailureExtras({ errorSource, errorDetail, t }: {
-  errorSource?: 'vendor' | 'local' | undefined
+  errorSource?: Image2JobSlot['errorSource']
   errorDetail?: string | undefined
   t: TranslateNS<'image2'>
 }) {
-  if (errorSource === undefined) return null
+  if (errorSource !== 'vendor' && errorSource !== 'local') return null
   return (
     <>
       <span className={css.failureSourceTag} data-source={errorSource}>
@@ -136,7 +137,7 @@ interface LightboxFrame {
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
-  selected = false, selectionActive = false, onSelectedChange, onOpen, modelBadge,
+  selected = false, selectionActive = false, onSelectedChange,   onOpen, onDownload, modelBadge,
 }: {
   image: GeneratedImage
   index: number
@@ -158,6 +159,8 @@ function GalleryImage({
   onSelectedChange?: (selected: boolean) => void
   /** Open this tile in the gallery-owned lightbox. */
   onOpen: (opened: OpenedImage) => void
+  /** Called when the download control is used. */
+  onDownload: () => void
   /** `{model} · {quality}` label shown alongside the dimensions; absent hides it. */
   modelBadge?: string | undefined
 }) {
@@ -183,6 +186,7 @@ function GalleryImage({
   // Saving a picture must hand over the stored image, not the version sized for
   // this tile, so the download resolves its own full-resolution read.
   const download = (): void => {
+    onDownload()
     void loadImage(image, 'original').then((url) => { downloadImage(url, filename) }).catch(() => {
       // A failed read leaves the tile as it is; the durable transcript reports it.
     })
@@ -505,11 +509,13 @@ function useGalleryLightbox(
  * Committed-image tiles plus the failed-slot list.
  * @param props - gallery view model, session-authorized loader, continue-create, and copy.
  */
-export function ImageGallery({ gallery, loadImage, onUseAsReference, t }: {
+export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAction, t }: {
   gallery: GenerateImageGallery
   loadImage: GenerateImageFace['loadImage']
   /** Attach one or more committed images as composer references; enables selection continue. */
   onUseAsReference: (images: readonly GeneratedImage[]) => void
+  /** Local click log. */
+  recordUiAction?: UiActionRecorder
   t: TranslateNS<'image2'>
 }) {
   const ownerId = useId()
@@ -571,8 +577,15 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, t }: {
                     return copy
                   })
                 }}
-                onUseAsReference={(image) => { onUseAsReference([image]) }}
-                onOpen={openAt}
+                onUseAsReference={(image) => {
+                  logUiAction(recordUiAction, 'image2', 'reference')
+                  onUseAsReference([image])
+                }}
+                onDownload={() => { logUiAction(recordUiAction, 'image2', 'download') }}
+                onOpen={(opened) => {
+                  logUiAction(recordUiAction, 'image2', 'open')
+                  openAt(opened)
+                }}
                 t={t}
               />
             ))}
@@ -727,7 +740,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  */
 export function Image2SlotGallery({
   slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
-  jobModel, onDowngrade, t,
+  jobModel, onDowngrade, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
@@ -758,6 +771,8 @@ export function Image2SlotGallery({
    * retry); absent while the job is still working, same as `onRetry`.
    */
   onDowngrade?: ((indices: readonly number[], selection: Image2ModelSelection) => void) | undefined
+  /** Local click log. `selectionScope` is the job or split id sent as `target`. */
+  recordUiAction?: UiActionRecorder
   t: TranslateNS<'image2'>
 }) {
   const { width, height } = tileSize(aspectRatio)
@@ -829,11 +844,21 @@ export function Image2SlotGallery({
               index={slot.index}
               loadImage={loadImage}
               allowLongForm
-              onUseAsReference={(image) => { onUseAsReference([image]) }}
-              onSplit={beginSplit}
+              onUseAsReference={(image) => {
+                recordUiAction('image2', 'reference', selectionScope)
+                onUseAsReference([image])
+              }}
+              onSplit={(image) => {
+                recordUiAction('image2', 'storyboard', selectionScope)
+                beginSplit(image)
+              }}
+              onDownload={() => { recordUiAction('image2', 'download', selectionScope) }}
               {...onRegenerate === undefined
                 ? {}
-                : { onRegenerate: () => { onRegenerate(slot.index) } }}
+                : { onRegenerate: () => {
+                  recordUiAction('image2', 'regenerate', selectionScope)
+                  onRegenerate(slot.index)
+                } }}
               selected={localKeys.has(`${selectionScope}:${String(slot.index)}`)}
               selectionActive={selectedKeys.size > 0}
               onSelectedChange={(next) => {
@@ -845,13 +870,26 @@ export function Image2SlotGallery({
                   return copy
                 })
               }}
-              onOpen={openAt}
+              onOpen={(opened) => {
+                recordUiAction('image2', 'open', selectionScope)
+                openAt(opened)
+              }}
               modelBadge={modelBadgeFor(slot)}
               t={t}
             />
           )
           : slot.status === 'failed'
-            ? <FailedTile key={slot.index} slot={slot} onRetry={onRetry} t={t} />
+            ? (
+              <FailedTile
+                key={slot.index}
+                slot={slot}
+                onRetry={onRetry === undefined ? undefined : (index) => {
+                  recordUiAction('image2', 'retry', selectionScope)
+                  onRetry(index)
+                }}
+                t={t}
+              />
+            )
             : (
               <PendingTile
                 key={slot.index}

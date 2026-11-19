@@ -21,6 +21,7 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-replace-product',
   'tpl-design-to-photo',
   'tpl-ref-gen',
+  'tpl-viral-hero',
   'tpl-night-flash',
   'tpl-mid-century',
   'tpl-triptych',
@@ -38,6 +39,19 @@ export type Image2EdgeMode = Image2EdgeStyle
 
 /** Edge choices in the order the chip's edge menu presents them. */
 export const IMAGE2_EDGE_MODES: readonly Image2EdgeMode[] = IMAGE2_EDGE_STYLES
+
+const VIRAL_HERO_PROMPT = '上传的这张图是要裂变的爆款主图。不管它是用户自己的图还是外面的图，都只按这一张处理。它可能是带人物和场景的商品图，商品只是其中一部分，例如一个人在海边戴着墨镜，或一个人在咖啡厅戴着帽子。帽子可以是棒球帽，也可以是带毛球的针织帽，都还戴在头上，不要理解成必须是棒球帽。它也可能是没有人物的产品主图，包括白底、静物，或背景里带书本、玩具等道具。目标是看起来像这张主图的另一次拍摄，但不是原图。必须保住：商品的品类、结构、颜色、材质、logo和关键识别点；商品和人的关系，帽子还戴在头上，墨镜还戴在脸上，商品衣服还穿在对应位置；画面类型，有人的生活主图仍然是有人的生活主图，纯产品主图仍然是纯产品主图。取景可以接近原图，但不得靠重绘、换滤镜或裁切来交差。有人物时，随机换模特、发型、场景背景和衣服，一次至少换其中三项。换成另一个模特，是另一张脸。发型要明显不同。场景背景换成另一个地方。若商品不是衣服，衣服换成明显不同的一套。若商品就是这件衣服，这件商品衣服的版型、颜色、图案、材质和logo保持不变，只换不是这件商品的其他衣物，例如卖上衣时可以换裤子和鞋。姿态可以小改，不要换成另一套动作，也不要把人从画面里拿掉。没有人物时，不要新增人物、身体或手。换掉背景，并换掉画面里已经有的道具，例如书、玩具、摆件。没有道具的纯产品主图，只换背景和陈列表面，例如台面、底色或简单布景，仍然是产品主图，不要编成人物生活场景。一次发送若要求多张，每张各自随机组合上面允许的变化，彼此不要像同一张，也都不是原图的翻版。不要输出拼图、对比图、说明文字或第二件商品。翻拍算不合格：和源图几乎一样，看不出有意变化。改掉商品、拿掉人、给纯产品图加人，也不合格。'
+
+/**
+ * Prompt for one viral-hero fission.
+ * A person shot swaps model, hair, scene, and clothes, and leaves a product garment unchanged.
+ * A shot with no person swaps the background and the props already in frame.
+ * Every output slot receives this same prompt.
+ * @returns the compiled prompt.
+ */
+export function viralHeroPrompt(): string {
+  return VIRAL_HERO_PROMPT
+}
 
 /** Structured dual-slot mode compiled only in the UI. */
 export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
@@ -138,6 +152,15 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     prompt: '参考图1是产品图，参考图2是人物/场景灵感参考图。先识别参考图1中的产品类型（例如帽子、手套、鞋子、衣服、包、配饰等），再参考图2里人物的穿戴位置、姿势动态、生活方式场景、镜头角度、色彩氛围和画面质感，重新生成一张新的完整生活方式场景图。生成结果必须让参考图1的产品自然穿戴或使用在人物身上：如果是帽子就戴在头上，如果是手套就戴在手上，如果是鞋子就穿在脚上，如果是衣服就成为人物对应衣物。准确保留参考图1产品的外观、材质、颜色、纹理、logo、文字和关键细节。参考图2只作为姿势、场景、构图和氛围方向，不要逐像素复制参考图2，不要求保留原人物、原背景、原衣服或原产品；可以重构人物、背景、服装搭配和画面细节，让整体更像新的商业生活方式大片。不要生成孤立产品图，不要把产品放到桌面展示，必须生成有人物穿戴/使用该产品的完整场景图。',
     structuredMode: 'reference-generate',
     slotKeys: ['slot.product', 'slot.inspiration'],
+  },
+  {
+    id: 'tpl-viral-hero',
+    titleKey: 'template.tpl-viral-hero.title',
+    descriptionKey: 'template.tpl-viral-hero.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-viral-hero'],
+    prompt: viralHeroPrompt(),
+    aspectRatio: '1:1',
+    minImages: 1,
   },
   {
     id: 'tpl-night-flash',

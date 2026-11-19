@@ -22,7 +22,7 @@ import type { FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant, ImageM
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
+  ComposerAttachment, ComposerDraftOptions, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
 } from './contract/slots.ts'
 import type { AttachmentPresentationRegistry } from './contract/attachment-presentation.ts'
 import { ComposerAttachmentPresentationRegistry } from './contract/attachment-presentation.ts'
@@ -103,10 +103,10 @@ export interface IConversation {
    * Create runtime-only draft attachments for one Session.
    * @param sessionId - target Agent-scope identity.
    * @param files - browser files to register.
-   * @param uploadImages - whether image drafts upload when added; defaults to true.
+   * @param options - upload timing and whether originals use file drafts.
    * @returns descriptors in file order.
    */
-  createDrafts(sessionId: SessionId, files: readonly File[], uploadImages?: boolean): readonly ComposerAttachment[]
+  createDrafts(sessionId: SessionId, files: readonly File[], options?: ComposerDraftOptions): readonly ComposerAttachment[]
   /**
    * Resolve ordered input-state ids to the runtime-owned draft attachments.
    * @param ids - draft attachment ids.
@@ -116,9 +116,10 @@ export interface IConversation {
   /**
    * Serialize ordered draft attachments without sending or releasing them.
    * @param attachmentIds - ordered draft-local attachment ids.
+   * @param signal - cancellation for manually uploaded originals.
    * @returns command-submit payloads in id order.
    */
-  serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
+  serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[], signal?: AbortSignal): Promise<DraftAttachmentSerializationResult>
   /**
    * Release one browser-owned draft attachment and its temporary resources.
    * @param id - draft attachment id.
@@ -153,9 +154,9 @@ export interface IConversation {
    */
   loadOlder(): Promise<void>
   /**
-   * Resolve and cache one session-authorized image URL for inline display
+   * Resolve and cache one Gateway-authorized image URL for inline display
    * outside the message-images slot (tool-owned galleries).
-   * @param sessionId - owning session authorization scope.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - durable image reference.
    * @param variant - `display` for tiles and thumbnails, `original` for opening, downloading, and reuse.
    * @returns browser URL valid until its rendered session is released.
@@ -302,6 +303,7 @@ export class ConversationController extends Service implements IConversation {
   /** Live upload state per draft that uploads when added: every file draft and every uploaded image draft. */
   readonly fileUploads: SnapshotStore<Record<string, DraftFileUpload>> = createSnapshotStore<Record<string, DraftFileUpload>>({})
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
+  private readonly manualDraftSessions = new Map<DraftAttachmentId, SessionId>()
   private readonly fileUploadOperations = new Map<DraftAttachmentId, {
     readonly controller: AbortController
     readonly done: Promise<void>
@@ -313,6 +315,12 @@ export class ConversationController extends Service implements IConversation {
   }> = []
   private activeFileUploads = 0
   private readonly maxConcurrentFileUploads: number
+  /**
+   * Builds the roster from the owning apply context. The service proxy rebinds
+   * `this` and shadows Context fields, so the registry lookup runs in this
+   * construction-time closure instead of reading `this.ctx` through the proxy.
+   */
+  private readonly buildToolRoster: () => ObservableSnapshot<readonly ComposerTool[]>
 
   /**
    * @param ctx - owning root context (the plugin apply context; the service
@@ -331,6 +339,7 @@ export class ConversationController extends Service implements IConversation {
     maxConcurrentFileUploads: number
   }) {
     super(ctx, 'conversation')
+    this.buildToolRoster = () => composerToolRoster(ctx.slots, ctx.locale)
     this.input = config.input
     this.blocks = config.blocks
     this.attachmentPresentation = config.attachmentPresentation
@@ -350,13 +359,14 @@ export class ConversationController extends Service implements IConversation {
         if (attachment.kind === 'image') revokePreview(attachment.previewUrl)
       }
       this.draftAttachments.clear()
+      this.manualDraftSessions.clear()
       this.fileUploads.set({})
     }, 'conversation draft attachments')
   }
 
   /** @inheritdoc */
   composerToolRoster(): ObservableSnapshot<readonly ComposerTool[]> {
-    this.toolRoster ??= composerToolRoster(this.ctx.slots, this.ctx.locale)
+    this.toolRoster ??= this.buildToolRoster()
     return this.toolRoster
   }
 
@@ -384,18 +394,23 @@ export class ConversationController extends Service implements IConversation {
   }
 
   /**
-   * Submit ordered draft attachments with text through one host admission. A local
-   * submission echo enters the session snapshot synchronously; serialization
-   * and the prompt round-trip start after the browser can paint it. On the
-   * echo's observed retirement seeds admitted image previews into the durable
-   * cache and removes every attachment from the draft registry. On failure,
-   * every attachment remains registered so the composer can restore it.
+   * Submit ordered draft attachments with text through one host admission. A
+   * local submission echo is registered first and enters the session snapshot
+   * once the Host accepts the prompt; serialization and the prompt round-trip
+   * start after the browser can paint the composer's sending state. The
+   * outcome is success as soon as the Host accepts the prompt, which an Inbox
+   * row carrying the request id can show before the receipt. The echo's
+   * observed retirement seeds admitted image previews into the durable cache
+   * and removes every attachment from the draft registry; an accepted prompt
+   * whose echo retires unobserved also releases them. Until the Host accepts
+   * the prompt, every attachment remains registered for the composer.
    * @param session - target session.
    * @param text - serialized prompt text.
    * @param attachmentIds - ordered draft-local attachment ids.
    * @param mode - queue or steer delivery selected by composer policy.
    * @param signal - optional cancellation for the complete Host admission.
    * @param promptToolFeature - tool feature captured when this Send attempt began.
+   * @param accept - called inside the Session's acceptance, before the echo renders, so the composer settles with it.
    * @returns the Host admission outcome; local attachment preparation failures reject.
    */
   async sendSession(
@@ -405,11 +420,13 @@ export class ConversationController extends Service implements IConversation {
     mode: InputSubmitMode,
     signal?: AbortSignal,
     promptToolFeature?: string,
+    accept?: () => void,
   ): Promise<SubmitOutcome> {
     const attachments = this.resolveDraftAttachments(attachmentIds)
     if (attachments.length !== attachmentIds.length) {
       throw new Error('conversation.sendSession: one or more draft attachments are no longer available')
     }
+    await this.prepareManualUploads(attachments, signal)
     const uploads = this.fileUploads.getSnapshot()
     const uploadFor = (attachment: ComposerAttachment): Extract<DraftFileUpload, { status: 'ready' }> => {
       const upload = uploads[attachment.id]
@@ -444,17 +461,22 @@ export class ConversationController extends Service implements IConversation {
           : { type: 'file' as const, receiptId }
       }),
     )
-    let finishRetirement: ((retirement: PendingSubmissionRetirement) => void) | undefined
-    const retirement = attachments.length === 0
-      ? undefined
-      : new Promise<PendingSubmissionRetirement>((resolve) => { finishRetirement = resolve })
+    // The composer owns the attachments until the Host accepts the prompt.
+    const ownership = { accepted: false, retiredUnobserved: false }
+    const acceptance = Promise.withResolvers<undefined>()
     const submission = session.beginSubmission({
       mode,
       text,
       attachments: pendingAttachments,
+      onAccept: () => {
+        ownership.accepted = true
+        accept?.()
+        acceptance.resolve(undefined)
+      },
       onRetire: (settlement) => {
-        this.settleSubmittedAttachments(session.sessionId, attachments, settlement)
-        finishRetirement?.(settlement)
+        if (settlement.reason === 'observed') this.settleSubmittedAttachments(session.sessionId, attachments, settlement)
+        else if (ownership.accepted) this.releaseDraftAttachments(attachments)
+        else ownership.retiredUnobserved = true
       },
     })
     let content: Parameters<SessionFace['prompt']>[0]
@@ -466,9 +488,13 @@ export class ConversationController extends Service implements IConversation {
       submission.abandon()
       throw error
     }
-    const result = await session.prompt(content, mode, signal, submission.requestId, promptToolFeature)
-    if (!result.ok) return { kind: 'error' }
-    if (retirement !== undefined && (await retirement).reason !== 'observed') return { kind: 'error' }
+    // An Inbox row can show the acceptance before the receipt; a receipt that fails afterwards changes
+    // nothing here because the Host already holds the message.
+    const result = await Promise.race([session.prompt(content, mode, signal, submission.requestId, promptToolFeature), acceptance.promise])
+    if (result !== undefined && !result.ok) return { kind: 'error' }
+    ownership.accepted = true
+    // An accepted prompt whose echo already retired unobserved, as when its queue entry was removed.
+    if (ownership.retiredUnobserved) this.releaseDraftAttachments(attachments)
     return { kind: 'success' }
   }
 
@@ -493,33 +519,34 @@ export class ConversationController extends Service implements IConversation {
 
   /**
    * Create runtime-only draft attachments. Files whose browser MIME is an
-   * accepted image type become image drafts with an object URL preview; every
-   * other file becomes a file draft. A file draft's background upload starts
-   * immediately, and so does an image draft's when `uploadImages` is set; the
-   * upload remains owned by this service across Session navigation until
-   * completion or explicit removal. An image draft without an upload sends its
-   * bytes with the prompt.
+   * accepted image type become image drafts with an object URL preview unless
+   * file classification is requested. Manual originals stay local until
+   * serialization; other files upload immediately, while inline images travel
+   * with the prompt. Uploads remain service-owned across Session navigation.
    * @param sessionId - target Agent-scope identity.
    * @param files - browser files to register.
-   * @param uploadImages - whether the Session accepts image uploads; a subagent continuation does not.
+   * @param options - upload timing and original-file classification.
    * @returns ordered draft descriptors.
    */
-  createDrafts(sessionId: SessionId, files: readonly File[], uploadImages = true): readonly ComposerAttachment[] {
+  createDrafts(sessionId: SessionId, files: readonly File[], options: ComposerDraftOptions = {}): readonly ComposerAttachment[] {
+    const upload = options.upload ?? 'immediate'
     return files.map((file) => {
-      if (isImageMediaType(file.type)) {
+      if (options.kind !== 'file' && upload !== 'manual' && isImageMediaType(file.type)) {
         const attachment = browserDraftAttachment(file)
         this.draftAttachments.set(attachment.id, attachment)
         probeDimensions(attachment)
-        if (uploadImages) this.beginFileUpload(sessionId, attachment)
+        if (upload === 'immediate') this.beginFileUpload(sessionId, attachment)
         return attachment
       }
       const attachment: ComposerFileAttachment = {
         kind: 'file',
         id: randomUUID() as DraftAttachmentId,
         file,
+        ...(upload === 'manual' ? { uploadPolicy: 'manual' as const } : {}),
       }
       this.draftAttachments.set(attachment.id, attachment)
-      this.beginFileUpload(sessionId, attachment)
+      if (upload === 'manual') this.manualDraftSessions.set(attachment.id, sessionId)
+      else this.beginFileUpload(sessionId, attachment)
       return attachment
     })
   }
@@ -546,6 +573,13 @@ export class ConversationController extends Service implements IConversation {
     for (const id of ids) {
       const attachment = this.draftAttachments.get(id)
       if (attachment === undefined) continue
+      if (attachment.kind === 'file' && attachment.uploadPolicy === 'manual') {
+        if (this.manualDraftSessions.get(id) !== sessionId) {
+          this.dropUpload(id)
+          this.manualDraftSessions.set(id, sessionId)
+        }
+        continue
+      }
       if (attachment.kind === 'image' && !uploadImages) this.dropUpload(id)
       else this.beginFileUpload(sessionId, attachment)
     }
@@ -617,6 +651,40 @@ export class ConversationController extends Service implements IConversation {
     this.pumpFileUploads()
   }
 
+  /** Stage manual originals once; this call's cancellation stops the joined transfers. */
+  private async prepareManualUploads(attachments: readonly ComposerAttachment[], signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
+    const operations: Array<{ readonly id: DraftAttachmentId; readonly controller: AbortController; readonly done: Promise<void> }> = []
+    for (const attachment of attachments) {
+      if (attachment.kind !== 'file' || attachment.uploadPolicy !== 'manual') continue
+      const upload = this.fileUploads.getSnapshot()[attachment.id]
+      if (upload?.status === 'ready' || (upload?.status === 'error' && upload.reason !== undefined)) continue
+      let operation = this.fileUploadOperations.get(attachment.id)
+      if (operation === undefined || operation.controller.signal.aborted) {
+        const sessionId = this.manualDraftSessions.get(attachment.id)
+        if (sessionId === undefined) throw new Error('conversation: manual draft is no longer available')
+        this.beginFileUpload(sessionId, attachment)
+        operation = this.fileUploadOperations.get(attachment.id)
+      }
+      if (operation !== undefined) operations.push({ id: attachment.id, ...operation })
+    }
+    if (operations.length === 0) return
+    const aborted = Promise.withResolvers<never>()
+    const onAbort = (): void => {
+      for (const operation of operations) {
+        if (this.fileUploadOperations.get(operation.id)?.controller === operation.controller) this.dropUpload(operation.id)
+      }
+      aborted.reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      await Promise.race([Promise.all(operations.map(operation => operation.done)), aborted.promise])
+      signal?.throwIfAborted()
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
+
   /** Start queued upload Workers until the configured concurrency is occupied. */
   private pumpFileUploads(): void {
     while (this.activeFileUploads < this.maxConcurrentFileUploads) {
@@ -649,17 +717,21 @@ export class ConversationController extends Service implements IConversation {
    * Serialize ordered draft attachments to command-submit wire payloads without
    * sending or releasing them. Images are encoded even when an upload already
    * stored them, because commands accept only file receipts; generic files cite
-   * receipts from their completed background uploads and never reread browser bytes.
+   * receipts from completed uploads. Manual originals start here and completed
+   * receipts remain available when a submission is retried.
    * @param attachmentIds - ordered draft-local attachment ids.
+   * @param signal - cancels manual transfers while retaining drafts and completed receipts.
    * @returns wire payloads in id order.
    */
   async serializeDraftAttachments(
     attachmentIds: readonly DraftAttachmentId[],
+    signal?: AbortSignal,
   ): Promise<DraftAttachmentSerializationResult> {
     const attachments = this.resolveDraftAttachments(attachmentIds)
     if (attachments.length !== attachmentIds.length) {
       throw new Error('conversation.serializeDraftAttachments: one or more draft attachments are no longer available')
     }
+    await this.prepareManualUploads(attachments, signal)
     const uploads = this.fileUploads.getSnapshot()
     return {
       attachments: await Promise.all(attachments.map(async (attachment) => {
@@ -681,6 +753,7 @@ export class ConversationController extends Service implements IConversation {
     const attachment = this.draftAttachments.get(id)
     if (attachment === undefined) return
     this.draftAttachments.delete(id)
+    this.manualDraftSessions.delete(id)
     if (attachment.kind === 'image') revokePreview(attachment.previewUrl)
     // The stored Host object stays durable; only the draft's upload state ends.
     this.dropUpload(id)
@@ -735,11 +808,11 @@ export class ConversationController extends Service implements IConversation {
   }
 
   /**
-   * Resolve and cache one session-authorized image URL for inline display
+   * Resolve and cache one Gateway-authorized image URL for inline display
    * outside the message-images slot (tool-owned galleries), delegated to the
    * ui-conversation HistoricalImageCache that owns the durable read and URL
    * lifetime.
-   * @param sessionId - owning session authorization scope.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
    * @param attachment - durable image reference.
    * @param variant - `display` for tiles and thumbnails, `original` for opening, downloading, and reuse.
    * @returns browser URL valid until its rendered session is released.
@@ -782,19 +855,17 @@ export class ConversationController extends Service implements IConversation {
   }
 
   /**
-   * Settle one submission's draft attachments when its echo retires. Observed:
-   * each image leaves the registry, handing its preview URL to the durable
-   * image cache (seeded under the admitted reference so the transcript node
-   * renders immediately while the cache reads canonical bytes) or revoking it
-   * when the cache already holds that reference. Failed: nothing changes;
-   * the ids stay registered for the composer's rail restore.
+   * Settle one submission's draft attachments when its echo is observed: each
+   * file is released, and each image leaves the registry, handing its preview
+   * URL to the durable image cache (seeded under the admitted reference so the
+   * transcript node renders immediately while the cache reads canonical
+   * bytes) or revoking it when the cache already holds that reference.
    */
   private settleSubmittedAttachments(
     sessionId: SessionId,
     attachments: readonly ComposerAttachment[],
-    retirement: PendingSubmissionRetirement,
+    retirement: Extract<PendingSubmissionRetirement, { readonly reason: 'observed' }>,
   ): void {
-    if (retirement.reason !== 'observed') return
     const uiConversation = this.ctx.get('uiConversation')
     let observedIndex = 0
     for (const attachment of attachments) {

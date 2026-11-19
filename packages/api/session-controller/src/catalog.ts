@@ -5,8 +5,10 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import type { LlmModelInfo } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
+import { fitsConversationBudget, preferStableDefault } from './model-choice.ts'
 import type {
   ModelCatalog,
+  ModelCatalogModel,
   ModelReasoning,
   ModelSelection,
 } from './types.ts'
@@ -26,8 +28,8 @@ export async function buildModelCatalog(
     try {
       const models = await ctx.llm.listModels(provider.id)
       const entries = await Promise.all(models.map(async (model) => {
-        const resolved = await ctx.llm.resolveModelInfo(provider.id, model.id)
-        const reasoning: ModelReasoning | undefined = resolved.reasoning === undefined
+        const resolved = await resolveListedModel(ctx, provider.id, model.id)
+        const reasoning: ModelReasoning | undefined = resolved?.reasoning === undefined
           ? undefined
           : {
             efforts: resolved.reasoning.efforts.map(effort => ({
@@ -39,11 +41,16 @@ export async function buildModelCatalog(
               ? {}
               : { defaultEffort: resolved.reasoning.defaultEffort }),
           }
-        return {
+        const listed: ModelCatalogModel = {
           id: model.id,
           name: model.name,
           ...(model.description === undefined ? {} : { description: model.description }),
           ...(reasoning === undefined ? {} : { reasoning }),
+          ...(model.badge === undefined ? {} : { badge: model.badge }),
+        }
+        return {
+          listed,
+          fits: fitsConversationBudget(resolved?.context?.contextWindow, resolved?.defaultMaxTokens),
         }
       }))
       return {
@@ -61,14 +68,39 @@ export async function buildModelCatalog(
       }
     }
   }))
-  const groups = catalog.flatMap(item => item.kind === 'group' ? [item.group] : [])
+  const loaded = catalog.flatMap(item => item.kind === 'group' ? [item.group] : [])
     .filter(group => group.models.length > 0)
+  const anyFits = loaded.some(group => group.models.some(model => model.fits))
+  const groups = loaded.map(group => ({
+    id: group.id,
+    name: group.name,
+    models: (anyFits ? group.models.filter(model => model.fits) : group.models).map(model => model.listed),
+  })).filter(group => group.models.length > 0)
   return {
-    default: { ...defaultSelection },
+    default: preferStableDefault(defaultSelection, groups),
     routableProviders: groups.map(group => group.id),
     groups,
     failures: catalog.flatMap(item => item.kind === 'failure' ? [item.failure] : []),
   }
+}
+
+/**
+ * Read exact model metadata when the registry can resolve it.
+ * A test double that only lists models has no resolver; those rows stay selectable.
+ * @param ctx - Host context carrying the live LLM registry.
+ * @param providerId - provider route.
+ * @param modelId - exact model id.
+ * @returns adapter metadata, or undefined when this registry cannot resolve one model.
+ */
+function resolveListedModel(
+  ctx: Context,
+  providerId: string,
+  modelId: string,
+): Promise<Awaited<ReturnType<Context['llm']['resolveModelInfo']>> | undefined> {
+  const llm: { resolveModelInfo?: Context['llm']['resolveModelInfo'] } = ctx.llm
+  const resolve = llm.resolveModelInfo
+  if (resolve === undefined) return Promise.resolve(undefined)
+  return resolve.call(ctx.llm, providerId, modelId)
 }
 
 /**

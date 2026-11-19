@@ -1,6 +1,7 @@
 /** Session-list activity shared by summary folding and Session reuse policy. */
 
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-commands/types'
 
 /**
  * Whether an event makes a Session nonblank for listing and reuse.
@@ -10,9 +11,12 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 export function isSessionListActivity(event: SessionEvent): boolean {
   return event.type === 'turn/start'
     || (event.type === 'user/message' && event.data.source.kind === 'user')
+    || (event.type === 'command/run' && event.data.name === 'inventory-reconciliation')
     || event.type.startsWith('image2/job-start')
     || event.type.startsWith('video/generation')
+    || event.type.startsWith('inventory/reconciliation')
     || event.type.startsWith('luopan/report-published')
+    || event.type.startsWith('productPipeline/logo-removal')
     || event.type.startsWith('job/registered')
     || event.type.startsWith('job/settled')
 }

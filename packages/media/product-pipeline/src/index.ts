@@ -25,9 +25,10 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
-import { flatProductOutputName, listProductCandidates } from './candidates.ts'
-import { handleProductDownloadHttp, PRODUCT_DOWNLOAD_PATH } from './download.ts'
+import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
+import { handleProductDownloadHttp, handleProductPreviewHttp, PRODUCT_DOWNLOAD_PATH, PRODUCT_PREVIEW_PATH } from './download.ts'
 import { resolveComfyClient } from './comfyui.ts'
+import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService, publishLogoRemovalResult } from './logo-removal.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
@@ -36,7 +37,8 @@ import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
 import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
 import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
-import { renderProductSetJobOutput } from './job-output.ts'
+import { renderProductSetJobOutput, renderInterruptedProductSetJobOutput } from './job-output.ts'
+import { summarizeMainResult, summarizeInterruptedMain } from './main-outcome.ts'
 import { listSourceImages } from './prepare.ts'
 import { productJobSettlementProjection } from './job-projection.ts'
 import { ProductJobStateFailure, ProductPipelineStateFailure } from './job-state-error.ts'
@@ -66,6 +68,7 @@ import {
   DEFAULT_ANGLE_VISION_API_KEY_ENV,
   DEFAULT_ANGLE_VISION_BASE_URL,
   DEFAULT_ANGLE_VISION_MODEL,
+  resolveManagedAngleVision,
   type AngleVisionConfig,
 } from './vision-angle.ts'
 import type {
@@ -83,6 +86,7 @@ import type {
   ProductPipelineListCandidatesResult,
   ProductPipelineListCandidatesValue,
   ProductPipelineRejected,
+  ProductPipelineRootUnavailable,
   ProductPipelineStartRequest,
   ProductPipelineStartResult,
   ProductPipelineSuccess,
@@ -131,6 +135,12 @@ const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.
 const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
 /** Suffix appended to every flat output folder name below `detailRoot`. */
 const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
+/** Logo repairs in flight. 1 shares the production GPU without overlapping it. */
+const DEFAULT_LOGO_REMOVAL_CONCURRENCY = 1
+/** Sampled CPU cost of one small logo repair, used until a batch has its own timings. */
+const DEFAULT_LOGO_SECONDS_PER_IMAGE = 1
+/** Images accepted in one logo-removal batch. */
+const DEFAULT_LOGO_MAX_IMAGES = 500
 
 /** Plugin config for the product-pipeline kernel. */
 export interface Config {
@@ -162,6 +172,10 @@ export interface Config {
   cloudMainReferenceJpegQuality?: number
   /** Classification output token budget; defaults to 256. */
   cloudMainSourceVisionMaxTokens?: number
+  /** Visual SKU comparison output budget; defaults to 4096. */
+  skuVisionMaxTokens?: number
+  /** Maximum originals compared in one SKU classification; defaults to 60. */
+  skuVisionMaxImages?: number
   /** Classification instruction revision persisted with every task. */
   cloudMainClassificationVersion?: string
 
@@ -202,6 +216,25 @@ export interface Config {
   comfyUrl?: string
   /** Per-job ComfyUI budget in milliseconds. Defaults to 600000. */
   comfyTimeoutMs?: number
+  /**
+   * Absolute directory for logo-removal originals and results. Omitted uses
+   * `<detailRoot>/.dsh-logo-removal` when `detailRoot` is set, and the page
+   * answers 503 until one of those roots exists. Files are stored as uploaded,
+   * not through attachment normalization.
+   */
+  logoStoreDir?: string
+  /**
+   * Absolute root that receives finished logo-removal results as
+   * `<logoOutputDir>/<batch id>/<relative upload name>`. Omitted keeps results
+   * only under `logoStoreDir`.
+   */
+  logoOutputDir?: string
+  /** Logo repairs in flight in this process. Defaults to 1; ceiling 4. */
+  logoRemovalConcurrency?: number
+  /** Seconds used to estimate a batch before any image in it has finished. Defaults to 1. */
+  logoSecondsPerImage?: number
+  /** Image files accepted in one logo batch. Defaults to 500; ceiling 500. */
+  logoMaxImages?: number
   /**
    * Directory of ComfyUI workflow JSON files. Defaults to the packaged
    * `workflows/` directory. Runtime reads this path, never `process.cwd()`.
@@ -304,6 +337,8 @@ export const Config: Schema<Config> = z.object({
   cloudMainReferenceMaxEdge: z.number().step(1).min(1).default(2000).description('Longest cloud reference edge.'),
   cloudMainReferenceJpegQuality: z.number().step(1).min(1).max(100).default(95).description('Cloud reference JPEG quality.'),
   cloudMainSourceVisionMaxTokens: z.number().step(1).min(1).default(256).description('Source-classifier output token budget.'),
+  skuVisionMaxTokens: z.number().step(1).min(1).default(4096).description('Visual SKU comparison output token budget.'),
+  skuVisionMaxImages: z.number().step(1).min(1).default(60).description('Maximum originals compared in one visual SKU classification.'),
   cloudMainClassificationVersion: z.string().min(1).default('whole-product-v1').description('Source-classifier instruction revision.'),
 
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
@@ -316,6 +351,11 @@ export const Config: Schema<Config> = z.object({
   maxUploadFiles: z.number().step(1).min(1).default(DEFAULT_MAX_UPLOAD_FILES).description('Originals accepted for one uploaded product code.'),
   comfyUrl: z.string().description('ComfyUI base URL. No default: unset loads fine and later WhiteField calls fail loud.'),
   comfyTimeoutMs: z.number().step(1).min(1).default(DEFAULT_COMFY_TIMEOUT_MS).description('Per-job ComfyUI budget in milliseconds.'),
+  logoStoreDir: z.string().description('Absolute directory for logo-removal originals and results. Omitted uses <detailRoot>/.dsh-logo-removal when detailRoot is set.'),
+  logoOutputDir: z.string().description('Absolute root that receives finished logo-removal results as <logoOutputDir>/<batch id>/<relative upload name>. Omitted keeps results only under logoStoreDir.'),
+  logoRemovalConcurrency: z.number().step(1).min(1).max(4).default(DEFAULT_LOGO_REMOVAL_CONCURRENCY).description('Logo repairs in flight in this process. Default 1, ceiling 4, so the shared ComfyUI GPU stays serial or low-concurrency.'),
+  logoSecondsPerImage: z.number().min(0.2).max(60).default(DEFAULT_LOGO_SECONDS_PER_IMAGE).description('Seconds used to estimate a logo batch before any image in it has finished.'),
+  logoMaxImages: z.number().step(1).min(1).max(DEFAULT_LOGO_MAX_IMAGES).default(DEFAULT_LOGO_MAX_IMAGES).description('Image files accepted in one logo batch. Ceiling 500.'),
   workflowsDir: z.string().default(DEFAULT_WORKFLOWS_DIR).description('Directory of ComfyUI workflow JSON files. Defaults to the packaged workflows directory. Runtime reads this path, never process.cwd().'),
   gatewayUrl: z.string().description('Toolbox gateway base URL for product_cutout. No default: unset loads fine and later cutout calls fail loud.'),
   gatewayTokenEnv: z.string().default(DEFAULT_GATEWAY_TOKEN_ENV).description('Environment variable holding the Toolbox gateway token.'),
@@ -356,6 +396,8 @@ export interface ResolvedConfig {
   readonly mainBackend: 'cloud' | 'comfyui'
   readonly cloudMain: Omit<CloudMainConfig, 'classifier'>
   readonly cloudMainHatPrompt: string
+  readonly skuVisionMaxTokens: number
+  readonly skuVisionMaxImages: number
   readonly sourceRoot: string | undefined
   readonly browseFolders: readonly string[]
   readonly detailRoot: string | undefined
@@ -365,6 +407,11 @@ export interface ResolvedConfig {
   readonly upload: ProductUploadLimits
   readonly comfyUrl: string | undefined
   readonly comfyTimeoutMs: number
+  readonly logoStoreDir: string | undefined
+  readonly logoOutputDir: string | undefined
+  readonly logoRemovalConcurrency: number
+  readonly logoSecondsPerImage: number
+  readonly logoMaxImages: number
   readonly workflowsDir: string
   readonly gatewayUrl: string | undefined
   readonly gatewayTokenEnv: string
@@ -459,6 +506,12 @@ function resolveConfig(config: Config): ResolvedConfig {
   if (config.templateNamesFile !== undefined && !path.isAbsolute(config.templateNamesFile)) {
     throw new Error('product-pipeline: templateNamesFile must be an absolute path')
   }
+  if (config.logoStoreDir !== undefined && !path.isAbsolute(config.logoStoreDir)) {
+    throw new Error('product-pipeline: logoStoreDir must be an absolute path')
+  }
+  if (config.logoOutputDir !== undefined && (!path.isAbsolute(config.logoOutputDir) || config.logoOutputDir.trim().length === 0)) {
+    throw new Error('product-pipeline: logoOutputDir must be a non-empty absolute path')
+  }
   const cloudMainModel = config.cloudMainModel ?? 'gpt-image-2-vip'
   // gpt-image-2-vip is pixel-dimension only: it needs a size tier and accepts only the medium compute tier.
   const vipDefaults = cloudMainModel === 'gpt-image-2-vip'
@@ -479,9 +532,13 @@ function resolveConfig(config: Config): ResolvedConfig {
       referenceMaxEdge: config.cloudMainReferenceMaxEdge ?? 2000,
       referenceJpegQuality: config.cloudMainReferenceJpegQuality ?? 95,
       sourceVisionMaxTokens: config.cloudMainSourceVisionMaxTokens ?? 256,
+      skuVisionMaxTokens: config.skuVisionMaxTokens ?? 4096,
+      skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
       classificationVersion: config.cloudMainClassificationVersion ?? 'whole-product-v1',
     },
     cloudMainHatPrompt: config.cloudMainHatPrompt ?? CLOUD_MAIN_HAT_PROMPT,
+    skuVisionMaxTokens: config.skuVisionMaxTokens ?? 4096,
+    skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
     sourceRoot: config.sourceRoot,
     browseFolders,
     detailRoot: config.detailRoot,
@@ -494,6 +551,11 @@ function resolveConfig(config: Config): ResolvedConfig {
     },
     comfyUrl: config.comfyUrl,
     comfyTimeoutMs: config.comfyTimeoutMs ?? DEFAULT_COMFY_TIMEOUT_MS,
+    logoStoreDir: config.logoStoreDir,
+    logoOutputDir: config.logoOutputDir,
+    logoRemovalConcurrency: config.logoRemovalConcurrency ?? DEFAULT_LOGO_REMOVAL_CONCURRENCY,
+    logoSecondsPerImage: config.logoSecondsPerImage ?? DEFAULT_LOGO_SECONDS_PER_IMAGE,
+    logoMaxImages: config.logoMaxImages ?? DEFAULT_LOGO_MAX_IMAGES,
     workflowsDir: config.workflowsDir ?? DEFAULT_WORKFLOWS_DIR,
     gatewayUrl: config.gatewayUrl,
     gatewayTokenEnv: config.gatewayTokenEnv ?? DEFAULT_GATEWAY_TOKEN_ENV,
@@ -723,6 +785,8 @@ export class ProductPipeline extends Service {
   private reviewLedger: Promise<TemplateReviewLedger> | undefined
   private storageTail: Promise<void> = Promise.resolve()
   private storageClosed = false
+  /** Created on the first logo-removal request so plugin load does not create the store. */
+  private logoRuntime: LogoRemovalService | undefined
 
   /**
    * @param ctx - Host context carrying `imageGeneration` and `attachments`.
@@ -878,7 +942,7 @@ export class ProductPipeline extends Service {
     return { folder: resolveContained(sourceRoot, relativePath, 'sourceRoot'), relativePath }
   }
 
-  /** Mount the ZIP download route, and the upload route on upload Hosts, once a Connection exists. */
+  /** Mount download and preview routes, plus uploads on upload Hosts, once a Connection exists. */
   private registerRoutes(): void {
     this.ctx.inject(['connection'], (scope) => {
       const connection = Reflect.get(scope, 'connection') as ProductPipelineConnection
@@ -888,6 +952,12 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: request => handleProductDownloadHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
       }), 'productPipeline.downloadRoute')
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_PREVIEW_PATH,
+        methods: ['GET', 'HEAD'],
+        requestBody: 'buffered',
+        fetch: request => handleProductPreviewHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
+      }), 'productPipeline.previewRoute')
       if (this.resolved.uploadFolder === undefined) return
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_UPLOAD_PATH,
@@ -899,6 +969,53 @@ export class ProductPipeline extends Service {
         }, request),
       }), 'productPipeline.uploadRoute')
     })
+    this.ctx.inject(['connection'], (scope) => {
+      const connection = Reflect.get(scope, 'connection') as ProductPipelineConnection
+      scope.effect(() => connection.fetch.register({
+        path: LOGO_REMOVAL_PATH,
+        methods: ['GET', 'HEAD', 'POST'],
+        requestBody: 'streaming',
+        fetch: async (request) => {
+          const service = this.openLogoRemoval()
+          if (service === undefined) {
+            return new Response('product-pipeline: logo removal storage is not configured', { status: 503 })
+          }
+          const response = await service.fetch(request)
+          await publishLogoRemovalResult(request, response, this.ctx.sessions, this.ctx.logger('productPipeline'))
+          return response
+        },
+      }), 'productPipeline.logoRemovalRoute')
+    })
+  }
+
+  /**
+   * Open the logo-removal queue on first use.
+   * @returns the queue, or undefined until `logoStoreDir` or `detailRoot` is set.
+   */
+  private openLogoRemoval(): LogoRemovalService | undefined {
+    if (this.logoRuntime !== undefined) return this.logoRuntime
+    const storeDir = this.resolved.logoStoreDir
+      ?? (this.resolved.detailRoot === undefined || this.resolved.detailRoot.length === 0
+        ? undefined
+        : path.join(this.resolved.detailRoot, '.dsh-logo-removal'))
+    if (storeDir === undefined) return undefined
+    const comfyUrl = this.resolved.comfyUrl
+    const service = new LogoRemovalService({
+      storeDir,
+      outputDir: this.resolved.logoOutputDir,
+      concurrency: this.resolved.logoRemovalConcurrency,
+      secondsPerImage: this.resolved.logoSecondsPerImage,
+      maxImages: this.resolved.logoMaxImages,
+      maxFileBytes: this.resolved.upload.maxFileBytes,
+      ...(comfyUrl === undefined || comfyUrl.length === 0 ? {} : {
+        inpaint: comfyLogoInpainter(resolveComfyClient({
+          comfyUrl, timeoutMs: this.resolved.comfyTimeoutMs,
+        }), this.resolved.workflowsDir),
+      }),
+    })
+    this.logoRuntime = service
+    this.ctx.effect(() => () => service.close(), 'productPipeline.logoRemoval')
+    return service
   }
 
   /**
@@ -1073,7 +1190,7 @@ export class ProductPipeline extends Service {
    * by configured brand/business folders when present. Absolute paths stay on
    * the Host; callers receive paths relative to `sourceRoot`.
    * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
-   * @returns sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.
+   * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
    */
   @Remote('listCandidates')
   async listCandidates(
@@ -1102,8 +1219,7 @@ export class ProductPipeline extends Service {
       } else {
         for (const folder of this.resolved.browseFolders.filter(folder => folder === request.browseFolder)) {
           const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
-          const info = await stat(absolute)
-          if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
+          await assertProductFolder(absolute)
           const found = await listProductCandidates(absolute, publishedNames === null ? this.resolved.detailRoot : undefined,
             relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix))
           candidates.push(...found.map(candidate => ({
@@ -1119,6 +1235,15 @@ export class ProductPipeline extends Service {
         candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
       }))
     } catch (error: unknown) {
+      if (error instanceof ProductRootFailureError) {
+        // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
+        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
+        return rejected<ProductPipelineRootUnavailable>({
+          code: 'root-unavailable',
+          reason: error.reason,
+          message: productRootFailureText(error),
+        })
+      }
       return rejected<ProductPipelineInvalidRequest>({
         code: 'invalid-request',
         message: asError(error).message,
@@ -1273,6 +1398,22 @@ export class ProductPipeline extends Service {
           } }),
           mainBackend: record?.request.mainBackend ?? request.mainBackend ?? this.resolved.mainBackend,
           cloudMain,
+          resolveSkuVariants: async () => ({
+            config: cloudConfig.classifier, apiKey: await cloudMain.resolveClassifierCredential?.(),
+            maxTokens: cloudConfig.skuVisionMaxTokens ?? this.resolved.skuVisionMaxTokens,
+            maxSources: cloudConfig.skuVisionMaxImages ?? this.resolved.skuVisionMaxImages,
+            referenceMaxEdge: cloudConfig.referenceMaxEdge, referenceJpegQuality: cloudConfig.referenceJpegQuality,
+            attachments: this.ctx.attachments,
+            assertOwnerActive: () => { if (record !== undefined) this.assertOwnerActive(record) },
+            onModelInput: async (input) => {
+              if (record !== undefined) this.assertOwnerActive(record)
+              if (owner === undefined) throw new Error('product-pipeline: SKU classification requires an owner Session')
+              const session = await this.waitForOwner(owner, signal)
+              session.append('productPipeline/sku-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
+              await this.flushOwnerSession(session, record?.id)
+              if (record !== undefined) this.assertOwnerActive(record)
+            },
+          }),
           resolveLocal: async () => {
             if (record !== undefined) this.assertOwnerActive(record)
             if (record !== undefined) {
@@ -1301,7 +1442,7 @@ export class ProductPipeline extends Service {
           },
           workflowsDir: this.resolved.workflowsDir, templatesDir: this.resolved.templatesDir, shadowsDir: this.resolved.shadowsDir,
           signal, perFolderCutouts: this.resolved.perFolderCutouts, paidSlotConcurrency: this.resolved.paidSlotConcurrency,
-          paidSlotsEnabled: this.resolved.paidSlotsEnabled, angleVision: this.resolved.angleVision,
+          paidSlotsEnabled: this.resolved.paidSlotsEnabled, angleVision: resolveManagedAngleVision(this.resolved.angleVision),
           anglePrototype: this.resolved.anglePrototype,
           scheduler: this.cutouts, imageGeneration: this.ctx.imageGeneration, attachments: this.ctx.attachments, detailFolder,
           ...(reviewLedger === undefined ? {} : { templateReview: {
@@ -1434,7 +1575,7 @@ export class ProductPipeline extends Service {
           await this.flushOwnerSession(session, record.id)
           return true
         },
-      })
+      }, this.delivery === 'download')
       if (this.jobsClosing || this.storageContext !== storageCtx) { await jobs.close(); throw new Error('product-pipeline: backend closed during job storage initialization') }
       await jobs.restore()
       return jobs
@@ -1585,7 +1726,8 @@ export class ProductPipeline extends Service {
           failedSources: branch === 'main' ? result.failedMain.map(frame => frame.name)
             : branch === 'images' ? result.failedSlots.map(slot => slot.slot) : [],
         })),
-        publishedFiles, error: allFailed ? '本次没有新增可交付图片，请确认完整原图并重试未完成分支' : null }
+        publishedFiles, error: allFailed ? '本次没有新增可交付图片，请确认完整原图并重试未完成分支' : null,
+        ...(!selected('main') ? {} : { main: summarizeMainResult(result.failedMain, publishedFiles.filter(file => file.startsWith('主图/')).length) }) }
       return { settled, outcome: { status: allFailed ? 'failed' : 'completed', ...(allFailed ? { detail: 'no-deliverables' } : partial ? { detail: 'partial-success' } : {}),
         result: renderProductSetJobOutput(result, this.delivery === 'download' ? {
           href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
@@ -1599,15 +1741,19 @@ export class ProductPipeline extends Service {
       const publishedFiles = await this.publishedFiles(current)
       const unresolved = Object.values(current.cloud).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
         || Object.values(current.comfy).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
+      const main = selected('main') ? summarizeInterruptedMain(current, publishedFiles) : undefined
+      const partial = publishedFiles.length > 0
       return {
         outcome: { status: cancelled ? 'killed' : 'failed', detail: cancelled ? 'cancelled' : message,
-          result: record.request.relativePath + (cancelled ? ' 商品任务已取消，已完成成品保留。'
-            : unresolved ? ' 接单结果未知：' + message + '。请先核查原任务，勿重复提交。'
-              : ' 商品任务未完成：' + message + '。请检查已完成成品，只重试未完成部分。') },
-        settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : 'failed',
+          result: renderInterruptedProductSetJobOutput({ relativePath: record.request.relativePath,
+            publishedFiles, cancelled, unresolved, reason: message, ...(main === undefined ? {} : { main }) },
+          resolveOutputFolder(record.request.relativePath, this.resolved).detailFolder, this.delivery === 'download' ? {
+            href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
+          } : undefined) },
+        settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : partial ? 'partial-success' : 'failed',
           mainBackend: record.request.mainBackend,
           branches: branchIds.map(branch => ({ branch, status: selected(branch) ? 'failed' : 'not-selected', failedSources: branch === 'main' ? Object.values(current.cloud).flatMap(slot => slot.state === 'failed' || slot.state === 'unknown' ? [slot.name] : []) : [] })),
-          publishedFiles, error: message },
+          publishedFiles, error: message, ...(main === undefined ? {} : { main }) },
       }
     }
   }
@@ -1676,6 +1822,7 @@ async function runTestProductSet(
  * Directory names already published under a flat `detailRoot`.
  * @param detailRoot - configured output root; the first publish creates it.
  * @returns the published names, empty while the root does not exist yet.
+ * @throws {ProductRootFailureError} when the root is denied or unreachable.
  */
 async function listPublishedNames(detailRoot: string): Promise<ReadonlySet<string>> {
   try {
@@ -1683,7 +1830,7 @@ async function listPublishedNames(detailRoot: string): Promise<ReadonlySet<strin
     return new Set(entries.filter(entry => entry.isDirectory()).map(entry => entry.name))
   } catch (error: unknown) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return new Set()
-    throw asError(error)
+    throw toRootFailure(error, 'published output root', detailRoot)
   }
 }
 

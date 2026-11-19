@@ -32,6 +32,64 @@ function memoryFiles(): { io: ComplianceMaterialIO; file: (path: string, bytes: 
 }
 
 describe('product compliance material intake', () => {
+  it.each([true, false])('classifies folder images while inspecting only selected sections (main images: %s)', async (includeMain) => {
+    const fixture = memoryFiles()
+    const image = await sharp({ create: { width: 12, height: 12, channels: 3, background: 'white' } }).png().toBuffer()
+    const skuPaths = ['sku1', 'SKU2', 'sku3 拷贝', '商品-SkU4-拷贝 (2)', 'sku_5', 'sku6']
+      .map(name => `MINISO-62609132/主图/${name}.png`)
+    const mainPaths = includeMain ? ['750', '800'].flatMap(size => Array.from({ length: 7 }, (_, index) =>
+      `MINISO-62609132/主图/${size}/${index + 1}.png`)) : []
+    const detailPaths = Array.from({ length: 12 }, (_, index) => `MINISO-62609132/images/${index + 1}.png`)
+    const paths = [...skuPaths, ...mainPaths, ...detailPaths]
+    const files = await Promise.all(paths.map(path => fixture.file(path, image)))
+    const [product] = await prepareMaterials(files, 'single', fixture.io, limits, signal(), [{ name: 'MINISO-62609132', paths }])
+    expect(product?.assets.map(asset => asset.relativePath)).toEqual(paths)
+    expect(product?.assets.filter(asset => asset.part === 'sku').map(asset => asset.relativePath)).toEqual(skuPaths)
+    expect(product?.assets.filter(asset => asset.part === 'main').map(asset => asset.relativePath)).toEqual(mainPaths)
+    expect(product?.assets.filter(asset => asset.part === 'detail').map(asset => asset.relativePath)).toEqual(detailPaths)
+    expect(product?.coverage).toEqual([
+      ...(includeMain ? [{ part: 'main', status: 'complete' }] : []),
+      { part: 'sku', status: 'complete' }, { part: 'detail', status: 'complete' },
+    ])
+  })
+
+  it('prioritizes SKU directories and explicit sections without inferring SKU from an unrelated filename', async () => {
+    const fixture = memoryFiles()
+    const image = await sharp({ create: { width: 12, height: 12, channels: 3, background: 'white' } }).png().toBuffer()
+    const files = await Promise.all(['A/主图/SKU/1.png', 'A/主图/规格图/1.png', 'A/主图/skull.png',
+      'A/主图/750/sku1.png', 'A/images/sku1.png', 'A/主图/sku1.png'].map(path => fixture.file(path, image)))
+    files[5] = { ...files[5]!, part: 'detail' }
+    const [product] = await prepareMaterials(files, 'single', fixture.io, limits, signal())
+    expect(product?.assets.map(asset => asset.part)).toEqual(['sku', 'sku', 'main', 'main', 'detail', 'detail'])
+  })
+
+  it('inspects a submitted title and retains unreadable classified materials as missing sections', async () => {
+    const fixture = memoryFiles()
+    const files = [await fixture.file('A/标题.txt', strToU8('秋冬帽子')),
+      await fixture.file('A/主图/sku1.png', strToU8('not an image')),
+      { relativePath: 'A/images/1.png', unavailableReason: '文件读取失败' }]
+    const [product] = await prepareMaterials(files, 'single', fixture.io, limits, signal())
+    expect(product?.assets[0]?.texts).toEqual([{ text: '秋冬帽子', location: 'L1' }])
+    expect(product?.coverage.map(({ part, status }) => ({ part, status }))).toEqual([
+      { part: 'title', status: 'complete' }, { part: 'sku', status: 'missing' }, { part: 'detail', status: 'missing' },
+    ])
+    expect(product?.findings.map(finding => [finding.status, finding.evidence.location])).toEqual([
+      ['unchecked', 'A/主图/sku1.png'], ['unchecked', 'A/images/1.png'],
+    ])
+  })
+
+  it('ignores thumbnail caches in direct uploads and ZIPs while retaining other unsupported files', async () => {
+    const fixture = memoryFiles()
+    const image = await sharp({ create: { width: 12, height: 12, channels: 3, background: 'white' } }).png().toBuffer()
+    const files = [await fixture.file('A/主图/1.png', image), await fixture.file('A/主图/Thumbs.db', strToU8('cache')),
+      await fixture.file('A/other.db', strToU8('other')),
+      await fixture.file('A/archive.zip', zipSync({ '详情/1.png': image, '详情/THUMBS.DB': strToU8('cache') }))]
+    const [product] = await prepareMaterials(files, 'single', fixture.io, limits, signal())
+    expect(product?.assets.map(asset => asset.relativePath)).toEqual(['A/主图/1.png', 'A/other.db', 'A/详情/1.png'])
+    expect(product?.findings.map(finding => finding.evidence.location)).toEqual(['A/other.db'])
+    expect(product?.coverage.filter(section => ['main', 'detail'].includes(section.part)).map(section => section.status)).toEqual(['complete', 'complete'])
+  })
+
   it('uses explicit upload membership before ZIP expansion and keeps repeated names independent', async () => {
     const fixture = memoryFiles()
     const archive = await fixture.file('catalog.zip', zipSync({ 'A/title.txt': strToU8('帽子'), 'B/title.txt': strToU8('围巾') }))
@@ -104,8 +162,8 @@ describe('product compliance material intake', () => {
     expect(product?.assets[0]?.part).toBe('title')
     expect(product?.assets[1]?.texts).toContainEqual({ text: 'MINISO', location: '参数!A1' })
     expect(product?.assets[1]?.texts).toContainEqual({ text: '2', location: '参数!B2' })
-    expect(product?.assets[1]?.unavailableReason).toContain('内嵌图片未检测')
-    expect(product?.assets[1]?.unavailableReason).toContain('无缓存结果')
+    expect(product?.assets[1]?.unavailableReason).toContain('表格里的图片还没有检查')
+    expect(product?.assets[1]?.unavailableReason).toContain('公式没有计算结果')
     expect(product?.findings.some(finding => finding.status === 'unchecked')).toBe(true)
   })
 
@@ -190,7 +248,7 @@ describe('product compliance material intake', () => {
       relativePath: 'A/huge.png', file: { attachmentId: 'huge' as AttachmentId, name: 'huge.png', bytes: limits.maxTotalBytes + 1 },
     }], 'single', fixture.io, limits, signal())
     expect(product?.assets[0]?.kind).toBe('text')
-    expect(product?.assets[1]?.unavailableReason).toBe('文件大小超限')
+    expect(product?.assets[1]?.unavailableReason).toBe('文件太大，请缩小后重新上传')
   })
 
   it('lists malformed images, encoding errors, CSV syntax errors, missing references and read failures', async () => {
@@ -235,7 +293,7 @@ describe('product compliance material intake', () => {
     const archive = zipSync({ 'A/large.txt': new Uint8Array(5000), 'A/small.txt': strToU8('正文') })
     const [product] = await prepareMaterials([await fixture.file('batch.zip', archive)], 'single', fixture.io, { ...limits, maxFileBytes: 1000 }, signal())
     expect(product?.assets).toHaveLength(2)
-    expect(product?.assets[0]?.unavailableReason).toBe('文件大小超限')
+    expect(product?.assets[0]?.unavailableReason).toBe('文件太大，请缩小后重新上传')
     expect(product?.assets[0]?.file).toBeUndefined()
     const [failed] = await prepareMaterials([await fixture.file('save.zip', zipSync({ 'a.txt': strToU8('text') }))], 'single',
       { ...fixture.io, saveFile: async () => { throw new Error('/private/host/secret-path') } }, limits, signal())
@@ -273,7 +331,7 @@ describe('product compliance material intake', () => {
     const fixture = memoryFiles()
     const input = await fixture.file('text.txt', strToU8('longer than declared'))
     const [product] = await prepareMaterials([{ ...input, file: { ...input.file!, bytes: 1 } }], 'single', fixture.io, { ...limits, maxFileBytes: 5 }, signal())
-    expect(product?.assets[0]?.unavailableReason).toBe('文件大小超限')
+    expect(product?.assets[0]?.unavailableReason).toBe('文件太大，请缩小后重新上传')
     const gif = await sharp({ create: { width: 1, height: 1, channels: 3, background: 'white' } }).gif().toBuffer()
     const [wrongType] = await prepareMaterials([await fixture.file('fake.png', gif)], 'single', fixture.io, limits, signal())
     expect(wrongType?.assets[0]?.kind).toBe('unsupported')
@@ -333,7 +391,7 @@ describe('product compliance material intake', () => {
     expect(materialCoverage([{ ...asset, unavailableReason: '部分文字未读取' }]).find(item => item.part === 'main')?.status).toBe('partial')
     expect(materialCoverage([unclassified])).toEqual([])
     expect(materialCoverage([asset, unclassified]).map(item => item.part)).toEqual(['main'])
-    expect(materialCoverage([]).every(item => item.status === 'missing')).toBe(true)
+    expect(materialCoverage([])).toEqual([])
   })
 })
 

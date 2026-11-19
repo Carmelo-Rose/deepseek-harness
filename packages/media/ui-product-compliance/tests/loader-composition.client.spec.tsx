@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -19,7 +20,8 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
-import type { ComplianceStarted } from '@deepseek-ai/dsh-product-compliance/types'
+import type { ComplianceStarted, ComplianceWecomForwardResult } from '@deepseek-ai/dsh-product-compliance/types'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceChip, type ComplianceChipInjected, type ComplianceChipProps } from '../src/client/ComplianceChip.tsx'
 import { ComplianceToolView } from '../src/client/ComplianceToolView.tsx'
@@ -39,6 +41,7 @@ const SERVICES = 'test-compliance-services'
 const UI = '@deepseek-ai/dsh-ui-product-compliance/client'
 const DRAFT = 'loader-draft' as DraftAttachmentId
 type StartCall = (...args: Parameters<ComplianceApi['start']>) => Promise<RemoteResult<ComplianceStarted>>
+type ForwardWecomCall = (...args: Parameters<ComplianceApi['forwardWecom']>) => Promise<RemoteResult<ComplianceWecomForwardResult>>
 
 class RemoteService extends Service {
   readonly mounts = vi.fn()
@@ -66,13 +69,27 @@ async function load() {
     file: { attachmentId: 'stored-attachment' as AttachmentId, name: 'a.png', bytes: 5 },
   } }))
   const openResource = vi.fn()
-  const scope = vi.fn<() => { id: SessionId } | undefined>(() => ({ id: SESSION }))
-  const composer = { state: { getSnapshot: () => input }, setDraft: vi.fn(), focus: vi.fn() }
+  let sessionScope: Context | undefined
+  const scope = vi.fn<() => Context | undefined>(() => sessionScope)
+  let currentInput = input
+  const composer = { state: { getSnapshot: () => currentInput }, setDraft: vi.fn(), focus: vi.fn(),
+    removeAttachment: vi.fn((id: DraftAttachmentId) => {
+      currentInput = { ...currentInput, attachmentIds: currentInput.attachmentIds.filter(item => item !== id) }
+    }),
+    pruneAttachments: vi.fn((ids: readonly DraftAttachmentId[]) => {
+      currentInput = { ...currentInput, attachmentIds: currentInput.attachmentIds.filter(id => ids.includes(id)) }
+    }),
+  }
   const calls = {
     report: vi.fn(async (_session: SessionId) => ({ ok: true, value: report })),
     cancel: vi.fn(async (_session: SessionId) => ({ ok: true, value: { cancelled: true } })),
     resume: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reportId: REPORT, jobId: 'job-resume' } })),
     exportReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), name: 'report.xlsx' } })),
+    forwardOptions: vi.fn(async (_session: SessionId) => ({ ok: true, value: { wecomReady: false, wecom: [], share: [] } })),
+    forwardWecom: vi.fn<ForwardWecomCall>(async () => ({ ok: true, value: { sent: true, userId: 'member-a' } })),
+    shareReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: { shared: true as const } })),
+    sharedReports: vi.fn(async (_session: SessionId) => ({ ok: true, value: { reports: [] } })),
+    sharedReport: vi.fn(async (_session: SessionId) => ({ ok: true, value: report })),
     asset: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), mediaType: 'image/png', name: 'a.png' } })),
     takeControl: vi.fn(async (_session: SessionId) => ({ ok: true, value: { controlId: 'control' } })),
     browserFrame: vi.fn(async (_session: SessionId) => ({ ok: true, value: { data: new Uint8Array([1]), width: 100, height: 100, hostname: 'taobao.com' } })),
@@ -89,21 +106,31 @@ async function load() {
   const definitions = new Set<string>()
   const tabs = new Set<string>()
   const tabDefinitions = new Map<string, { canOpen: (address: string) => boolean; title: () => string }>()
-  const toolFocusSet = vi.fn()
+  const focusStore = createSnapshotStore<string | null>(null)
+  const toolFocusSet = vi.fn((_sessionId: SessionId, id: string | null) => { focusStore.set(id) })
   const toolFocusRelease = vi.fn()
   const registerSubmitInterceptor = vi.fn((_sessionId: SessionId, _interceptor: ComposerSubmitInterceptor) => () => undefined)
   const draft: ComposerAttachment = { kind: 'file', id: DRAFT, file: new File(['file'], 'folder/file.txt') }
-  const createDrafts = vi.fn((_sessionId: SessionId, files: readonly File[]) => files.map(file => ({ ...draft, file })))
-  const resolveDraftAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => ids.includes(DRAFT) ? [draft] : [])
+  const drafts = new Map<DraftAttachmentId, ComposerAttachment>([[DRAFT, draft]])
+  const createDrafts = vi.fn((_sessionId: SessionId, files: readonly File[], options?: { upload?: 'immediate' | 'inline' | 'manual' }) => files.map((file) => {
+    const next: ComposerAttachment = { ...draft, file, ...(options?.upload === 'manual' ? { uploadPolicy: 'manual' as const } : {}) }
+    drafts.set(DRAFT, next)
+    return next
+  }))
+  const resolveDraftAttachments = vi.fn((ids: readonly DraftAttachmentId[]) => ids.flatMap((id) => {
+    const found = drafts.get(id)
+    return found === undefined ? [] : [found]
+  }))
   const serializeDraftAttachments = vi.fn(async () => ({ attachments: [{
     type: 'file' as const, receiptId: 'ordinary-receipt' as FileUploadReceiptId,
   }] }))
-  const releaseDraftAttachment = vi.fn()
+  const releaseDraftAttachment = vi.fn((id: DraftAttachmentId) => { drafts.delete(id) })
   let remote: RemoteService | undefined
   const slots = { name: SLOTS, apply(ctx: Context): void { ctx.plugin(SlotRegistry) } }
   const services = {
     name: SERVICES, inject: ['slots'],
     apply(ctx: Context): void {
+      sessionScope = ctx
       remote = new RemoteService(ctx)
       ctx.provide('remote.productCompliance', {
         capabilities: vi.fn(async () => ({ ok: true, value: capabilities })),
@@ -115,7 +142,7 @@ async function load() {
         input: { for: () => composer },
         toolFocus: {
           set: toolFocusSet, release: toolFocusRelease,
-          storeFor: () => ({ getSnapshot: () => null, subscribe: () => () => undefined }),
+          storeFor: () => focusStore,
         },
         registerSubmitInterceptor, createDrafts, resolveDraftAttachments,
         serializeDraftAttachments, releaseDraftAttachment,
@@ -169,7 +196,8 @@ async function load() {
   return {
     ctx: context, remote, starts, uploads, openResource, resources, definitions, tabs, calls, scope, composer,
     tabDefinitions, toolFocusSet, toolFocusRelease, registerSubmitInterceptor, createDrafts,
-    resolveDraftAttachments, serializeDraftAttachments, releaseDraftAttachment,
+    resolveDraftAttachments, serializeDraftAttachments, releaseDraftAttachment, drafts,
+    setInput: (value: InputState) => { currentInput = value },
   }
 }
 
@@ -205,6 +233,7 @@ const inputActions: InputActions = {
 function standardSeat() {
   return {
     sessionId: SESSION, useSession: unused, useProjection: unused, useConversation: unused,
+    useContextMenu: contextMenuHook(),
     useChat: unused, useTrajectory: unused, useInput: <T,>(select: (state: InputState) => T) => select(input), inputActions,
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
     useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,
@@ -216,7 +245,8 @@ function standardSeat() {
 function chipProps(entry: StoredEntry): ComplianceChipProps {
   return {
     ...standardSeat(), ...injection(entry), pickAttachments: unused,
-    useToolFocus: <T,>(select: (value: string | null) => T) => select(null), t,
+    useToolFocus: <T,>(select: (value: string | null) => T) => select(null),
+    useIntake: select => select({ uncertain: false }), t,
   }
 }
 
@@ -226,8 +256,10 @@ function cardProps(entry: StoredEntry): Parameters<typeof ReportCard>[0] {
   if (typeof face.openReport !== 'function') throw new Error('missing report navigation')
   return {
     openReport: face.openReport as ReportCardActions['openReport'], t,
-    readReport: face.readReport as ReportCardActions['readReport'],
-    subscribeReconnect: face.subscribeReconnect as ReportCardActions['subscribeReconnect'],
+    sessionId: SESSION,
+    refreshReport: face.refreshReport as ReportCardActions['refreshReport'],
+    useReportUpdates: face.useReportUpdates as ReportCardActions['useReportUpdates'],
+    useResource: (() => ({ status: 'loading', value: undefined, failure: undefined })),
     node: { key: 'saved-report-node', id: REPORT, kind: 'product-compliance', target: 'chat', anchorSeq: 9,
       location: { kind: 'session' }, visibility: 'visible',
       data: { reportId: REPORT, state: 'completed', products: 2, findings: 3 } },
@@ -269,7 +301,7 @@ describe('Loader-composed product compliance UI', () => {
 
     const file = new File(['x'], 'folder.zip')
     expect(actions.createDrafts([file])).toEqual([DRAFT])
-    expect(loaded.createDrafts).toHaveBeenCalledWith(SESSION, [file])
+    expect(loaded.createDrafts).toHaveBeenCalledWith(SESSION, [file], undefined)
     actions.releaseDrafts([DRAFT])
     expect(loaded.releaseDraftAttachment).toHaveBeenCalledWith(DRAFT)
     actions.setFocus(null)
@@ -291,15 +323,15 @@ describe('Loader-composed product compliance UI', () => {
     const props = cardProps(entry)
     const view = render(<ReportCard {...props} />)
     expect(screen.getByText('商品检测报告')).toBeTruthy()
-    expect(screen.getByText('2 个商品 · 3 条检查结果')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '查看报告' }))
+    expect(screen.getByText('检测完成 · 2 个商品')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '查看结果' }))
     expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`, undefined)
     view.rerender(<ReportCard {...props} node={{ ...props.node, data: { ...props.node.data,
       items: [{ productId: PRODUCT, name: 'P1', state: 'completed', issues: 1, confirm: 0, unchecked: 0, highlights: [
         { findingId: 'f1', ruleId: 'other-brand', kind: 'fix', summary: '主图出现 NIKE' },
       ] }],
     } }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'P1 1 处要改' }))
+    fireEvent.click(screen.getByRole('button', { name: 'P1 1 处需修改' }))
     expect(openResource).toHaveBeenLastCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}`,
       { params: { product: PRODUCT } })
     fireEvent.click(screen.getByRole('button', { name: /主图出现 NIKE/ }))
@@ -309,7 +341,7 @@ describe('Loader-composed product compliance UI', () => {
   })
 
   it('localizes structured Host failures, including invalid links, and hides diagnostics', async () => {
-    const { ctx, starts } = await load()
+    const { ctx, starts, calls } = await load()
     const entry = ctx.slots.entries('sidebar.right.pane.tab')[0]
     if (entry === undefined) throw new Error('missing report panel')
     const { api } = panelActions(entry)
@@ -322,10 +354,14 @@ describe('Loader-composed product compliance UI', () => {
     await expect(api.start(SESSION, request)).rejects.toThrow(t('submit.invalidLink'))
     starts.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private-unclassified-error', {}) })
     await expect(api.start(SESSION, request)).rejects.toThrow('操作没有完成，请稍后重试')
+    calls.forwardWecom.mockResolvedValueOnce({ ok: false, error: new RemoteError('product-compliance/forward', 'hidden', { reason: 'already-sent' }) })
+    await expect(api.forwardWecom(SESSION, { reportId: REPORT, userId: 'member-a' })).rejects.toThrow('这份报告已经发给该成员')
+    calls.forwardWecom.mockResolvedValueOnce({ ok: false, error: new RemoteError('product-compliance/forward', 'hidden', { reason: 'wecom-rejected', wecomCode: 81013, wecomError: 'invaliduser:member-a' }) })
+    await expect(api.forwardWecom(SESSION, { reportId: REPORT, userId: 'member-a' })).rejects.toThrow('可见范围')
   })
 
   it('wires report, private browser, image upload, and report-prefill operations to the Session', async () => {
-    const { ctx, calls, uploads, scope, composer, tabDefinitions, toolFocusSet } = await load()
+    const { ctx, calls, uploads, scope, composer, tabDefinitions, toolFocusSet, openResource } = await load()
     const tab = tabDefinitions.get('@deepseek-ai/dsh-ui-product-compliance')
     expect(tab?.canOpen(`dsh-resource://product-compliance/${SESSION}/${REPORT}`)).toBe(true)
     expect(tab?.canOpen('https://example.com')).toBe(false)
@@ -342,6 +378,17 @@ describe('Loader-composed product compliance UI', () => {
     await api.cancel(SESSION, target)
     await api.resume(SESSION, target)
     await api.exportReport(SESSION, target)
+    await api.forwardOptions(SESSION, target)
+    await api.forwardWecom(SESSION, { ...target, userId: 'member-a' })
+    await api.shareReport(SESSION, { ...target, accountId: 'acct-1' })
+    await expect(api.sharedReports(SESSION)).resolves.toEqual([])
+    await api.sharedReport(SESSION, target)
+    const chip = ctx.slots.entries('conversation.input.left').find(item => item.options.id === 'product-compliance')
+    if (chip === undefined) throw new Error('missing direct-mode contribution')
+    const inbox = injection(chip)
+    await expect(inbox.listShared?.()).resolves.toEqual([])
+    inbox.openShared?.(REPORT)
+    expect(openResource).toHaveBeenCalledWith(SESSION, `dsh-resource://product-compliance/${SESSION}/${REPORT}?share=1`)
     await api.asset(SESSION, { ...target, assetId: ASSET })
     await api.browserFrame(SESSION, leased)
     await api.browserInput(SESSION, { ...leased, action: { kind: 'text', text: 'private' } })
@@ -374,7 +421,7 @@ describe('Loader-composed product compliance UI', () => {
     if (entry === undefined) throw new Error('missing report panel')
     const actions = panelActions(entry)
     const tabInfo: ReturnType<Parameters<typeof ReportPanel>[0]['useTabInfo']> = {
-      sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane' as PaneId },
+      sidebar: { expanded: true, fullscreen: false }, panel: { id: 'pane' as PaneId, isFloating: false },
       tab: { id: 'tab' as TabId, kind: 'product-compliance', contentId: 'report', title: 'report', visible: true,
         signal: new AbortController().signal, navigation: { address: 'https://example.com', params: undefined, revision: 0 },
         actions: { bindCommands: () => () => undefined, openResource: unused, openTab: unused, close: unused },
@@ -392,6 +439,29 @@ describe('Loader-composed product compliance UI', () => {
         address: `dsh-resource://product-compliance/${SESSION}/${REPORT}` } },
     })} useResource={useResource} />)
     expect(screen.getByRole('heading', { name: '商品检测报告' })).toBeTruthy()
+  })
+
+  it.each(['mode exit', 'plugin unload'] as const)('releases folder originals but preserves loose attachments on %s', async (reason) => {
+    const loaded = await load()
+    const entry = loaded.ctx.slots.entries('conversation.input.left')[0]
+    if (entry === undefined) throw new Error('missing compliance input')
+    const actions = injection(entry)
+    const folder = new File(['original'], 'a.png')
+    Object.defineProperty(folder, 'webkitRelativePath', { value: '商品A/a.png' })
+    actions.createDrafts([folder])
+    const loose = 'loose-draft' as DraftAttachmentId
+    loaded.drafts.set(loose, { kind: 'file', id: loose, file: new File(['sheet'], 'data.xlsx') })
+    loaded.setInput({ ...input, attachmentIds: [DRAFT, loose] })
+    actions.setFocus('product-compliance')
+    if (reason === 'mode exit') actions.setFocus(null)
+    else {
+      const ui = [...loaded.ctx.loader.entries()].find(item => item.options.name === UI)
+      if (ui?.fiber === undefined) throw new Error('missing compliance fiber')
+      await ui.fiber.dispose()
+    }
+    expect(loaded.composer.state.getSnapshot().attachmentIds).toEqual([loose])
+    expect(loaded.drafts.has(DRAFT)).toBe(false)
+    expect(loaded.drafts.has(loose)).toBe(true)
   })
 
   it('removes direct mode, report views, resources, tab ownership, and focus ownership on unload', async () => {

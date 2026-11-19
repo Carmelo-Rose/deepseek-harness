@@ -8,6 +8,10 @@
     "src"
   ],
   "references": [
+    { "path": "../../util/atomic-write" },
+    { "path": "../../util/http-proxy" },
+    { "path": "../../boot/app-boot" },
+    { "path": "../../util/values" },
     {
       "path": "../../../vendor/cordis"
     },
@@ -36,6 +40,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../session/session-title"
+    },
+    {
       "path": "../../storage/storage-domain"
     },
     {
@@ -43,6 +50,18 @@
     },
     {
       "path": "../../credentials/credentials"
+    },
+    {
+      "path": "../../credentials/deepseek-account"
+    },
+    {
+      "path": "../../credentials/authorization"
+    },
+    {
+      "path": "../../credentials/credentials-local"
+    },
+    {
+      "path": "../../host/webserver"
     }
   ]
 }

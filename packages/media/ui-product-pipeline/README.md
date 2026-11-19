@@ -1,5 +1,5 @@
 ---
-description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution and adds a composer tool chip whose configuration panel fills the composer with a product-set prompt for the agent to send."
+description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution, adds a product-set composer chip, and, when logo storage is configured for the signed-in owner, a batch logo-removal chip that sends folders to the host."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,9 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template in one panel. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation.
+Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template in one panel. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Result cards show the published path with copy and preview; incomplete jobs keep expandable failure details.
+
+With logo storage, the composer offers Batch logo removal: sending folders opens a `去logo-MMDD` session with upload-to-export progress. Result cards name incomplete images and the export path; ZIP and box editing are unavailable.
 
 ## Table of Contents
 
@@ -25,6 +27,8 @@ The **Product set** chip is a summary, not an editor: pressing it opens one cent
 
 Main images use the Host's configured renderer. The panel offers no renderer picker or separate Main-only / SKU-only ranges. Local main generation and branch-specific retries remain available through the agent tool. Opening a saved Main-only or SKU-only selection shows Main + SKU; confirmation clears any saved renderer override, while cancellation preserves the saved selection.
 
+Each job's durable settlement produces a Chat result card independently of the assistant's closing message. Successful results show only the current published directory, Copy path, and Preview images. Preview reads existing images without starting generation, with arrow-key navigation and thumbnails for multiple images; Escape, the backdrop, and Close dismiss it and restore focus. The preview includes only entries recorded by that job that still exist in the current published folder; it is not a historical image archive. Read failures offer a read-only retry. Partial, failed, and cancelled results retain a visible status that expands branch outcomes, main-image counts, failed names, recorded attempts, and reasons. Historical results retain their recorded failure names without invented counts or retry safety. **Retry failed main images** prepares a Main-only request containing only sources the Host marks safe to resubmit; review and send it from the composer. It retains successful images and does not regenerate SKU or detail pages. Unconfirmed submissions require checking the original task first. An occupied draft, attachment selection, or focused tool is preserved and the card asks the operator to resolve it before inserting the retry request.
+
 Hat templates with a parameter page show a parameter summary in Generation settings. Edit parameters opens a separate view with product code and brand on one row, name on another, and multiline material and size on the last. Switching views or products retains pending edits until the dialog closes. Optional parameter pages hide blank rows. Optional pages can be omitted with their checkbox without clearing facts; confirmation still saves those facts, but an omitted page sends no parameters to generation. The `scarf-universal-v1` page always retains all five labels, leaving missing values blank; its checkbox stays checked and disabled while its fields remain editable, and its summary identifies the blank included page or shows entered values. Reopening within the same mounted chip retains the last confirmed optional-page choice; refreshing starts with inclusion enabled. Selecting a product loads its latest confirmation. Copy from history searches only the selected first-level brand folder, across its business folders, and keeps the current code. With no configured brand folders, history covers the source root. View history replaces the editor and restores revisions as pending edits. Confirmation saves to Host storage before filling the composer; cancel saves nothing. Identical facts add no revision; clearing or restoring changed facts does. Failed saves retain edits for retry. History survives chats, refreshes, and restarts within the current Host storage instance.
 
 The dialog keeps the same size across folder levels, ranges, and template counts: up to 880px wide and 620px high, bounded by the viewport. Each range card carries a one-line hint naming what it produces; the product-code list and configuration pane scroll independently on wide screens. Enlarged previews appear above the configuration panel. Changing the selection, draft, or template catalog cancels pending draft-replacement confirmation; confirmation remains unavailable while required templates are loading or missing.
@@ -32,11 +36,11 @@ The dialog keeps the same size across folder levels, ranges, and template counts
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this UI package contributes no model-facing schema or result; the chip only writes a composer draft, while those surfaces belong to `@deepseek-ai/dsh-tool-product-pipeline`.
+None, as this UI package contributes no model-facing schema or result. Product-set configuration and retry actions only write composer drafts, while those surfaces belong to `@deepseek-ai/dsh-tool-product-pipeline`. Batch logo removal does not write a composer draft or a user message, so sending it does not start a model turn.
 
 #### KV Cache effect
 
-No direct effect. After the operator sends, the user message enters the next model request like any other human turn.
+No direct effect. After the operator sends a product-set draft, that user message enters the next model request like any other human turn. Batch logo removal does not append a user message.
 
 ## Known Limitations and Deferred Work
 
@@ -45,7 +49,8 @@ No direct effect. After the operator sends, the user message enters the next mod
 - **Overlay only** — the default `dsh-web-app` and `dsh-api-remotes` rosters do not insert this row; the product-pipeline overlay mounts it with the kernel.
 - **Candidate listing depth** — `listCandidates` walks a bounded depth under each configured business folder (or `sourceRoot` when no folders are configured) and skips hidden directory names; very deep trees may omit products.
 - **Listing cache** — brand and business navigation loads without scanning the drive; entering a business folder scans only that folder. The browser caches successful listings per business folder and the template catalog for the page lifetime; the panel refresh controls reread the current folder or templates after changes.
-- **No source/page retry picker** — branch retries and `onlyMain` / `onlySlots` selection happen through follow-up conversation with the agent tool.
+- **Retry selection** — result cards prepare safe failed main sources; arbitrary source or detail-page selection still happens through follow-up conversation with the agent tool.
+- **Uncertain logos** — automatic repair leaves uncertain detections unchanged and reports them as incomplete; there is no manual box editor. `/api/product-pipeline/logo-removal?batch=` is a read-only progress page; the conversation result card links a ZIP download for finished images.
 
 <a id="dev-note"></a>
 ### Dev Note

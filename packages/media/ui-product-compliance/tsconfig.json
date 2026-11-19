@@ -9,6 +9,12 @@
   ],
   "references": [
     {
+      "path": "../../util/values"
+    },
+    {
+      "path": "../../util/file-drag"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {
@@ -55,6 +61,9 @@
     },
     {
       "path": "../../client/ui-tool"
+    },
+    {
+      "path": "../../feedback/ui-action-log"
     }
   ]
 }

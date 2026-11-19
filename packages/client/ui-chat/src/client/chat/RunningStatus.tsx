@@ -16,26 +16,29 @@ interface RunningStatusProps {
   readonly awaitingModelSince?: number | undefined
   /** Freeze the shown duration while the Client cannot observe the Session. */
   readonly paused: boolean
+  /** Keep the slot without showing or announcing the status: the Session stopped before its Turn closed. */
+  readonly holding?: boolean
   readonly t: ChatViewSlotProps['t']
 }
 
 /**
  * Show live elapsed time after the current Turn's content without announcing ticks.
- * A model request that has returned nothing for {@link SLOW_MODEL_RESPONSE_MS} swaps the
- * label for an explicit "still waiting on the model" line so a provider stall never looks
- * like a frozen page.
- * @param props - Current Turn start time, open model-request time, pause state, and localized copy.
- * @returns the blue running indicator; mount only while the Session is running.
+ * A model request with no response for {@link SLOW_MODEL_RESPONSE_MS} shows an explicit waiting label.
+ * @param props - Current Turn start time, open model-request time, pause and holding states, and localized copy.
+ * @returns the blue running indicator; mount while the Session is running, or holding its slot hidden until the
+ * Turn's actions row replaces it.
  */
-export const RunningStatus = memo(function RunningStatus({ startTime, awaitingModelSince, paused, t }: RunningStatusProps) {
+export const RunningStatus = memo(function RunningStatus({
+  startTime, awaitingModelSince, paused, holding = false, t,
+}: RunningStatusProps) {
   const [now, setNow] = useState(Date.now)
   const clockStart = startTime ?? awaitingModelSince
   useEffect(() => {
-    if (clockStart === undefined || paused) return
+    if (clockStart === undefined || paused || holding) return
     setNow(Date.now())
     const timer = setInterval(() => { setNow(Date.now()) }, LIVE_RUN_CLOCK_INTERVAL_MS)
     return () => { clearInterval(timer) }
-  }, [clockStart, paused])
+  }, [clockStart, paused, holding])
   const duration = (since: number): string =>
     formatRunDuration(Math.max(1000, now - since), t).map(part => part.text).join('')
   const slow = awaitingModelSince !== undefined && now - awaitingModelSince >= SLOW_MODEL_RESPONSE_MS
@@ -43,14 +46,14 @@ export const RunningStatus = memo(function RunningStatus({ startTime, awaitingMo
     : startTime === undefined ? t('chat.deepDiving')
       : t('chat.deepDivingFor', { duration: duration(startTime) })
   return (
-    <div className={css.running} data-chat-running data-model-slow={slow || undefined}>
-      <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">
-        {slow ? t('chat.modelSlowStatus') : t('chat.deepDiving')}
-      </span>
+    <div className={css.running} data-chat-running data-model-slow={slow || undefined} data-holding={holding ? '' : undefined} aria-hidden={holding || undefined}>
+      {holding ? null : (
+        <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{slow ? t('chat.modelSlowStatus') : t('chat.deepDiving')}</span>
+      )}
       <span className={css.runningDivider} aria-hidden="true" />
       <span className={css.runningContent}>
         <RunningWhaleTail />
-        <TextShimmer active className={css.runningText}>{label}</TextShimmer>
+        <TextShimmer active={!holding} className={css.runningText}>{label}</TextShimmer>
       </span>
     </div>
   )

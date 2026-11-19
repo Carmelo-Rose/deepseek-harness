@@ -1,0 +1,14 @@
+version: 1
+scenario: windows-fs-same-mode
+profile: acp
+composition: acp-windows
+recording: authored
+header:
+  class: acp-windows
+  pin: true
+platform: win32
+permission: danger-full-access
+workspace:
+  final: true
+replay:
+  override: true

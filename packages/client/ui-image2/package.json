@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-image2",
   "description": "Image2 surface: the generate_image gallery toolview plus the dedicated image-generation composer mode",
-  "version": "0.2.1-rc.3",
+  "version": "0.2.2-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -56,6 +56,7 @@
     "@deepseek-ai/dsh-attachment": "workspace:*",
     "@deepseek-ai/dsh-client-locale": "workspace:*",
     "@deepseek-ai/dsh-client-store": "workspace:*",
+    "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-client-ui-chat": "workspace:*",
     "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
     "@deepseek-ai/dsh-client-ui-input-trigger": "workspace:*",
@@ -67,6 +68,7 @@
     "@deepseek-ai/dsh-entitlement-policy": "workspace:*",
     "@deepseek-ai/dsh-image-generation": "workspace:*",
     "@deepseek-ai/dsh-image2-mode": "workspace:*",
+    "@deepseek-ai/dsh-ui-action-log": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
@@ -80,6 +82,9 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ]
 }

@@ -4,15 +4,17 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
-import { classifySources, measureProductImage } from '../src/classify.ts'
+import { measureProductImage } from '../src/classify.ts'
 import { resolveComfyClient } from '../src/comfyui.ts'
 import { resolveCutoutClient } from '../src/cutout.ts'
 import { listSourceImages } from '../src/prepare.ts'
+import { applyAiWatermark } from '../src/ai-watermark.ts'
 import { runSkuBranch, restoreCompletedSku } from '../src/sku.ts'
 import { runProductSet } from '../src/pipeline.ts'
 import type { ProductSetRun } from '../src/pipeline.ts'
 import { DISABLED_ANGLE_VISION_CONFIG } from '../src/vision-angle.ts'
 import { DISABLED_ANGLE_PROTOTYPE_CONFIG } from '../src/angle-reference.ts'
+import type { SkuVariantPlan } from '../src/sku-variants.ts'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -39,7 +41,9 @@ async function fixture() {
   await writeFile(join(originals, 'cap.png'), plate)
   const source = (await listSourceImages(originals))[0]!
   const metric = await measureProductImage(source.path)
-  const classification = classifySources([{ path: source.path, metric }])
+  const classification: SkuVariantPlan = { version: 'visual-v1', groups: [{ rank: 0,
+    representativeStem: source.stem, memberStems: [source.stem], label: 'Plain dark cap',
+    evidence: 'Complete front with no embroidery', confidence: 0.98 }], nonIdentifying: [], excludedDetails: [] }
   const prepared = [{ source, master: source.path, metric, foreground: product, skuForeground: product }]
   const comfy = resolveComfyClient({ comfyUrl: 'http://comfy.example', timeoutMs: 5_000, pollIntervalMs: 0 })
   const cutout = resolveCutoutClient({ gatewayUrl: 'http://cutout.example', token: 'test', timeoutMs: 5_000, pollIntervalMs: 0 })
@@ -60,7 +64,7 @@ async function fixture() {
     return new Response('not found', { status: 404 })
   })
   vi.stubGlobal('fetch', fetch)
-  const run = () => runSkuBranch(classification, prepared, stage, comfy, workflowsDir, cutout, 'product', new AbortController().signal, 2)
+  const run = () => runSkuBranch(classification, prepared, [source], stage, comfy, workflowsDir, cutout, 'product', new AbortController().signal, 2)
   return { root, folder, originals, stage, run, fetch, source }
 }
 
@@ -90,7 +94,9 @@ describe('SKU output reuse', () => {
     expect(result.skus).toEqual(first)
     expect(resolveLocal).not.toHaveBeenCalled()
     expect(offline).not.toHaveBeenCalled()
-    expect(await readFile(join(f.root, 'published', 'SKU', 'SKU1.png'))).toEqual(output)
+    // The restored staging PNG stays unmarked; the published copy carries one mark.
+    expect(await readFile(join(f.stage, 'SKU', 'SKU1.png'))).toEqual(output)
+    expect(await readFile(join(f.root, 'published', 'SKU', 'SKU1.png'))).toEqual(await applyAiWatermark(output))
   })
 
   it('reuses one completed slot without another Comfy submission or matte request', async () => {

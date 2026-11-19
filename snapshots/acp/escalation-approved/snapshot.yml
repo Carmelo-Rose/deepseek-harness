@@ -9,3 +9,4 @@ header:
   systemPromptSource: session/text-turn
   toolSchemasSource: session/text-turn
 permission: workspace-write
+platform: posix

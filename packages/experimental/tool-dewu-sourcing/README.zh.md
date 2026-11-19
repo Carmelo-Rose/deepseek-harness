@@ -11,7 +11,6 @@ kind: "package-reference"
 
 ## 概述
 
-
 把两个外部 CLI 与一个视觉模型编排成一次筛选流程。不带 `category` 的 `alibaba_catalog` 返回该页的类目列表，便于模型询问要筛哪个类目；带上类目时返回采集到的报价及其已下载的主图路径。`dewu_sourcing_run` 随后严格逐个筛选这些报价，经得物桥接与视觉模型逐个判定：有排名说明该商品已在得物在售，`null` 说明这条报价合格，答不上来的记为失败而不是算作合格。报告在每条报价后重写，同一 URL 与类目重跑会从 `state.json` 续跑。只在同时托管两套桥接的机器上挂载它。
 
 ## 目录
@@ -37,6 +36,8 @@ kind: "package-reference"
 
 <a id="config"></a>
 ## 配置
+
+网关模型策略可为每次筛款任务选择千问视觉判定模型；任务启动时固定该次模型和凭据。
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
@@ -72,6 +73,10 @@ kind: "package-reference"
     dewu:
       bridgeRoot: !!js process.env.DEWU_BRIDGE_ROOT || 'D:\\hyk_sort\\workspace\\dewu-bridge'
 ```
+
+商品工作流配置通过逗号分隔的 \`DEWU_SERIALS\` 接受设备列表，每台手机分配一路工人，不设固定设备上限。通过 \`DEWU_QUALIFIED_RECHECKS\` 指定「无同款」需要多少台其他手机复核，实际次数最多为配置设备数减一。
+
+如果外置桥接仍会从 1688 详情页选到页面素材，或识别不到得物 6.0.90 的新版搜图入口，可分别对 \`catalog.mjs\` 和 \`bridge.py\` 应用 [1688 详情页补丁](../../../examples/web-cordis/dewu-bridge-patches/1688-detail-original-image.patch)和[得物入口补丁](../../../examples/web-cordis/dewu-bridge-patches/dewu-6.0.90.patch)。先在对应桥接目录执行 \`git apply --check <patch>\`，通过后再应用。将 \`ALI_BRIDGE_ROOT\` 和 \`DEWU_BRIDGE_ROOT\` 指向修复后的测试副本。通过 \`DEWU_JUDGE_API_KEY_ENV\` 指定判定端点使用的现有凭据变量名。
 
 -----
 

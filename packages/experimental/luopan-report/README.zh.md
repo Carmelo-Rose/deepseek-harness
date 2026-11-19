@@ -39,7 +39,7 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 ## 投递流程
 
 1. **读固化批次。** `compass.db` 通过 `node:sqlite` 惰性、只读打开。账本里没有的 `batchId` 回答 404；账本线路与信封线路不一致回答 400。
-2. **解析每日任务。** 批次的 `beijing_time` 决定北京日期，进而决定任务 ID `luopan-<lane>-<YYYY-MM-DD>`；`sessionController.create` 在当天首次投递时创建它，之后收养或恢复。投递的 `workspace`（回落到 `defaultWorkspace`）先按 id 再按路径在本租户注册表中解析，解析不出来回答 400，而不是发错地方。
+2. **解析每日任务。** 批次的 `beijing_time` 决定北京日期和任务 ID `luopan-<lane>-<YYYY-MM-DD>`；当天首次投递创建任务，后续投递恢复它。投递的 `workspace`（回落到 `defaultWorkspace`）先按 id 再按路径在本租户注册表中解析；任务会挂到该工作区，工作目录不匹配时投递失败。
 3. **幂等发布。** `luopanReports` 投影——resume 时从事件日志重建——把每个已发布 `batchId` 映射到它的 `reportId`。重复投递返回原坐标并带 `duplicate: true`；新批次以 `reportId = reports.length + 1` 追加 `luopan/report-published`，当天第一次追加还把任务重命名为 `罗盘<线路名> · <日期>`。
 4. **落盘后才应答。** 应答前等待 `sessions.flush`，所以采集端只在卡片真正写盘后才把批次标记为已发布；否则保留待投递并不变地重发原批次。
 

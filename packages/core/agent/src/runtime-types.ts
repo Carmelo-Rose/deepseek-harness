@@ -214,6 +214,7 @@ declare module './types.ts' {
    * Clear queued and steering work — unless `keepInbox` — and abort the active
    * turn or between-turn task. The first cause wins for that activity. With no
    * active activity, cancellation is a no-op and does not arm later work.
+   * Queue-write failures still abort the activity and propagate to the caller.
    * @param cause - the stable caller intent carried by the active operation signal.
    * @param options - cancellation options; `keepInbox` preserves pending work.
    */
@@ -433,6 +434,16 @@ declare module '@deepseek-ai/cordis' {
      * @mode serial
      */
     'agent/turn-stopping'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; signal: AbortSignal }): Promise<void> | void
+    /**
+     * Observe a turn after its durable `turn/start` and before the first step
+     * is claimed. Listeners run synchronously, so a throwing listener fails the
+     * turn but never defers the turn's synchronous start.
+     * @param payload.agent - the agent beginning the turn.
+     * @param payload.turn - the new turn number.
+     * @param payload.signal - the turn abort signal.
+     * @mode emit
+     */
+    'agent/turn-starting'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; signal: AbortSignal }): void
     // ---- error notifications (emit) ----
     /**
      * A step or turn errored. The machine reports a failure here even when

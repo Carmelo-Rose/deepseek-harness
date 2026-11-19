@@ -2,11 +2,11 @@
 
 [English](media.md) | 中文
 
-可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceStartRequest`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。直接请求可选的 `userText` 将原始文字及已解析附件记录为用户消息，不启动聊天回合；省略时不额外创建消息。显式素材分组将原始上传路径和文案分配给各个商品。报告保留识别结果用于定向补查，并区分可恢复失败与不可用或不支持的素材；检测排除店铺页头和平台界面。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要；完成时不注入模型通知，也不唤醒聊天。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责分组、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
+可选的[商品检测服务](../../packages/media/product-compliance/README.zh.md)拥有 `ComplianceSource`、`ComplianceStartRequest`、`ComplianceReport` 和按 Agent 寻址的 `ctx.productCompliance` 方法。直接请求可选的 `userText` 将原始文字及已解析附件记录为用户消息，不启动聊天回合；省略时不额外创建消息。显式素材分组将原始上传路径和文案分配给各个商品。`report` 来源从本会话拥有的报告创建独立检测，保留原始本地素材及分组，并重新采集链接商品。素材覆盖只包含已提交部位，链接要求商品页面部位完整。新匹配参考记录通过 `ComplianceProduct.masterRecord.sizeDefaultUnit` 保存参考表未标单位尺寸的默认单位；旧报告缺少此字段时仍表示未知。报告保留识别结果用于定向补查，并区分可恢复失败与不可用或不支持的素材；检测排除店铺页头和平台界面。它保存所选素材快照、记录外部检测输入，并发布可回放的报告摘要；完成时不注入模型通知，也不唤醒聊天。[工具包](../../packages/media/tool-product-compliance/README.zh.md)提交检测和读取已保存问题，[Web 入口](../../packages/media/ui-product-compliance/README.zh.md)负责分组、证据与人工登录。登录画面及输入只临时传输，不进入会话历史。报告中检查表各行的结论见一份[Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.zh.md)。
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) 拥有 MONO_IMAGE 厂商的图片生成入口：一个共享的 `ctx.imageGeneration` 内核，供两个面向模型的消费方组合——[`generate_image`](../../packages/media/tool-generate-image) 工具与 Image2 组图模式。内核自身不注册任何 prompt 或 schema；厂商端点配置放在服务上，不放在消费方。
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 等到内核结果，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。请求可选的 `includeReferenceModels` 会在主任务旁调用四个隐藏参考模型，GPT Image 2/2.5 与主模型互换（Sunburst 使用 Image 2 参考）；每个模型单独记录状态与图片，历史重新生成会恢复该开关。`detectPanels` / `splitPanels` 把一张已存储的拼图裁成各个分镜：识别在缩小后的灰度副本上给出候选框、不提交任何东西，确认后的裁切把每个分镜提交为独立附件，并记录一条可忽略的 `image2/split` 事件。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。当组合挂载了 [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy) 时，`generate` 与 `retrySlot` 会在调用内核前准入主模型、高清尺寸与槽位数；只有成功落盘的图片会扣额度。参考图片按对应模型计量，Nano Banana 2 还会扣 4K 额度。没有挂载策略的组合则不受限制也不计量地运行每一个选项。
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) 是 Image2 Host Remote（`ctx.image2`）：`generate` 可在任务开始或内核结算时返回，进度走可忽略的 `image2/job-*` 会话事件，`retrySlot` 以同一个 job 身份重跑已结束任务的某一格（检查点合并回同一串事件和同一条历史记录，Web 端的 Node 因此原地补齐），历史是工作区级 storage-domain 表。请求可选的 `includeReferenceModels` 会在主任务旁调用四个隐藏参考模型，GPT Image 2/2.5 与主模型互换（Sunburst 使用 Image 2 参考）；每个模型单独记录状态与图片，历史重新生成会恢复该开关。`detectPanels` / `splitPanels` 把一张已存储的拼图裁成各个分镜：识别在缩小后的灰度副本上给出候选框、不提交任何东西，确认后的裁切把每个分镜提交为独立附件，并记录一条可忽略的 `image2/split` 事件。Web 客户端只通过 `@deepseek-ai/dsh-api-remotes/client` 调用。生成结果不进入模型上下文。当组合挂载了 [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy) 时，`generate` 与 `retrySlot` 会在调用内核前准入主模型、高清尺寸与槽位数；只有成功落盘的图片会扣额度。参考图片按对应模型计量，Nano Banana 2 还会扣 4K 额度。没有挂载策略的组合则不受限制也不计量地运行每一个选项。
 
 来源：[`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -183,7 +183,7 @@ Source: [`packages/media/grsai-model-status/src/index.ts`](../../packages/media/
 
 ### `ctx.image2` — `Image2ModeService`
 
-Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.
+Image2 Host Remote. Generation publishes ignorable Session events and can return either when the job starts or when the kernel result settles.
 
 ```ts cordis-catalog
 /**
@@ -193,10 +193,9 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 @Remote('modelStatus') modelStatus(): GrsaiModelStatusSnapshot | null
 
 /**
- * Start one generation: admit references, append start, drive the kernel,
- * append progress/end, persist history, and return the terminal snapshot.
+ * Start one generation and publish its progress and terminal snapshot.
  * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
- * @returns the terminal snapshot or `session-not-found`.
+ * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
 
@@ -407,11 +406,11 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('browse') async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory>
 
 /**
- * Resolve upload authority and show the exact product grouping without invoking a model.
+ * Resolve selected materials or an owned report without invoking a model.
  * @param agent - receiving Agent.
  * @param request - selected source and operator-confirmed section overrides.
  * @param signal - caller cancellation.
- * @returns normalized products with explicit uninspected files.
+ * @returns uninspected products retaining material paths and grouping; saved links require fresh collection.
  */
 @Remote('prepare') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>
 
@@ -432,6 +431,22 @@ Shared business service for direct Web interactions and model-facing tools.
  * @returns persisted evidence and coverage with the current execution state.
  */
 @Remote('report') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>
+
+/**
+ * List reference rows for an owned product when an operator needs to select the correct record.
+ * @param agent - receiving Agent.
+ * @param request - owned report and product identifiers.
+ * @returns the current reference version and rows suitable for operator selection.
+ */
+@Remote('masterChoices') async masterChoices(agent: Agent, request: { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId }): Promise<{ version: string rows: readonly { readonly row: number; readonly code: string; readonly name: string }[] }>
+
+/**
+ * Recheck one owned product against the explicitly selected reference row.
+ * @param agent - receiving Agent.
+ * @param request - owned report, product, selected row and reference version.
+ * @returns completion after the updated report has been persisted and published.
+ */
+@Remote('selectMaster') async selectMaster(agent: Agent, request: { readonly reportId: ComplianceReportId readonly productId: ComplianceProductId readonly row: number readonly version: string }): Promise<void>
 
 /**
  * List this Session's reports without exposing another Session's existence.
@@ -458,15 +473,62 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('resume') async resume(agent: Agent, request: ComplianceResumeRequest): Promise<ComplianceStarted>
 
 /**
- * Export a real Excel workbook from an owned report.
+ * Export a real Excel workbook from a report the caller may read.
+ * A Session that neither owns the report nor holds a grant gets the same unavailable result as a missing report.
  * @param agent - receiving Agent.
- * @param request - owned report id.
+ * @param request - report id.
  * @returns temporary workbook bytes and a display filename.
  */
 @Remote('exportReport') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>
 
 /**
- * Read original evidence only after checking report and Session ownership.
+ * List WeCom members and dsh accounts for one owned report.
+ * With app credentials and demo mode off, WeCom names come from the app's visible department.
+ * A failed read sets `wecomBlock` and returns no WeCom members. Credential values are omitted.
+ * @param agent - receiving Agent.
+ * @param request - owned report id.
+ * @returns recipient labels and readiness. Credential values are omitted.
+ */
+@Remote('forwardOptions') async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions>
+
+/**
+ * Send the overview image, KPI text, and Excel file through the WeCom self-built app.
+ * A repeat send of the same report to the same UserID waits for `confirmRepeat`.
+ * @param agent - receiving Agent.
+ * @param request - owned report, configured UserID, and repeat confirmation.
+ * @returns after WeCom accepts all three messages, or after demo mode simulates that send.
+ */
+@Remote('forwardWecom') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>
+
+/**
+ * Grant a configured dsh account, or ask the gateway to copy this one report to the named logins.
+ * The caller must already own the report. Gateway mode does not write an account grant.
+ * @param agent - receiving Agent.
+ * @param request - owned report, and either a configured account id or gateway logins.
+ * @returns after the grant is stored, or one result per requested login. Gateway error text is omitted.
+ */
+@Remote('shareReport') async shareReport( agent: Agent, request: ComplianceShareRequest, ): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>
+
+/**
+ * List reports granted to the account signed in on this Host.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns overview counts. An unsigned-in caller receives an empty list.
+ */
+@Remote('sharedReports') async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }>
+
+/**
+ * Read one report for its owning Session or for a signed-in account that was granted access.
+ * Knowing the report id is not access.
+ * @param agent - receiving Agent.
+ * @param request - report id.
+ * @returns the saved report, including evidence the overview links to.
+ */
+@Remote('sharedReport') async sharedReport(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceReport>
+
+/**
+ * Read original evidence for the owning Session or a granted account.
+ * Any other Session gets the same unavailable result as a missing report.
  * @param agent - receiving Agent.
  * @param request - report and evidence asset ids.
  * @param signal - caller cancellation.
@@ -633,7 +695,7 @@ downloadHref(relativePath: string): string
  * by configured brand/business folders when present. Absolute paths stay on
  * the Host; callers receive paths relative to `sourceRoot`.
  * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
- * @returns sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.
+ * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
  */
 @Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
 

@@ -19,6 +19,8 @@ import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.
 import type { InteractionPreferenceInjected } from '../src/client/InteractionPreferenceRow.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
+import type { DesktopChannelRowInjected, DesktopChannelToastInjected } from '../src/client/DesktopChannelRow.tsx'
+import type { DesktopChannelBridge } from '../src/types.ts'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
 import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.tsx'
@@ -111,6 +113,92 @@ describe('ui-settings-general apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess'])
   })
+
+  it('hides the six member settings, forces their values, and keeps appearance, font size, and shortcuts', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    const has = (id: string) => c.ctx.slots.entries('settings.general.item').some(row => row.options.id === id)
+    for (const id of ['transcript-view', 'performance-usage', 'developer-tools', 'composer-enter', 'appearance', 'font-size', 'shortcuts']) {
+      expect(has(id)).toBe(true)
+    }
+    const transcript = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'transcript-view')!.inject as () => {
+      hooks: {
+        transcriptView: { getSnapshot(): string }
+        collapseTiming: { getSnapshot(): string }
+        foldedReplies: { getSnapshot(): string }
+      }
+    })()
+    const performance = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'performance-usage')!.inject as () => {
+      hooks: { performanceUsage: { getSnapshot(): string } }
+    })()
+    const enter = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'composer-enter')!.inject as () => {
+      hooks: { busyEnter: { getSnapshot(): string } }
+    })()
+    const schema = JSON.parse(JSON.stringify(z.object({}).toJSON())) as SettingsNamespaceView['schema']
+    const section = (ns: string, value: SettingsNamespaceView['value'], revision: number): SettingsNamespaceView => ({
+      ns, schema, value, autoGenerate: false, applies: 'live', secrets: [], revision,
+    })
+    const mirror = c.ctx.configForms.describe()
+    const writes = mock.remote.settings.mutate.mock.calls.length
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: true, performanceUsage: 'detailed', linkOpening: 'sidebar',
+      collapseTiming: 'completion', foldedReplies: 'all',
+    }, 1))
+    mirror.acceptView(section('ui-conversation', { busyEnter: 'queue', pinnedToolIds: [] }, 1))
+    mirror.acceptView(section('ui-settings', { enabled: true }, 1))
+    expect(has('transcript-view')).toBe(false)
+    expect(has('performance-usage')).toBe(false)
+    expect(has('developer-tools')).toBe(false)
+    expect(has('composer-enter')).toBe(false)
+    expect(has('appearance')).toBe(true)
+    expect(has('font-size')).toBe(true)
+    expect(has('shortcuts')).toBe(true)
+    expect(has('link-opening')).toBe(true)
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(false)
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: true, transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+      performanceUsage: 'detailed', linkOpening: 'sidebar',
+    }, 2))
+    mirror.acceptView(section('ui-conversation', { busyEnter: 'queue', pinnedToolIds: [] }, 2))
+    mirror.acceptView(section('ui-settings', { enabled: true }, 2))
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(false)
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: false, transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+      performanceUsage: 'detailed', linkOpening: 'sidebar',
+    }, 3))
+    expect(has('transcript-view')).toBe(true)
+    expect(has('performance-usage')).toBe(true)
+    expect(has('developer-tools')).toBe(true)
+    expect(has('composer-enter')).toBe(true)
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('verbose')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('next-input')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('final')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('detailed')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('queue')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(true)
+    mirror.acceptView(section('ui-chat', {
+      memberGeneralLocked: true, transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+      performanceUsage: 'detailed', linkOpening: 'sidebar',
+    }, 4))
+    expect(has('transcript-view')).toBe(false)
+    expect(has('developer-tools')).toBe(false)
+    expect(has('appearance')).toBe(true)
+    expect(has('font-size')).toBe(true)
+    expect(has('shortcuts')).toBe(true)
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(c.ctx.configForms.developerTools.enabled.getSnapshot()).toBe(false)
+    expect(mock.remote.settings.mutate.mock.calls.length).toBe(writes)
+  }, COLD_BOOT_TIMEOUT_MS)
 
   it('fills the five seats of the shell it declares, with the locale-following General label', async ({ mock, start }) => {
     const { c } = await client(mock, start)
@@ -226,6 +314,38 @@ describe('ui-settings-general apply', () => {
     // The (ns, locale) seats are free again — the dictionary disposer ran.
     expect(() => { c.ctx.locale.register(NS, 'zh', {})() }).not.toThrow()
     expect(() => { c.ctx.locale.register(NS, 'en', {})() }).not.toThrow()
+  })
+
+  it('removes the Desktop channel row and shell subscription when its plugin unloads', async ({ mock, start }) => {
+    const unsubscribe = vi.fn()
+    const state = { channel: 'nightly', packagedChannel: 'nightly', changing: false } as const
+    const save = vi.fn(async () => ({ kind: 'applied' as const, state }))
+    const channels: DesktopChannelBridge = { get: async () => state, set: save,
+      subscribe: () => unsubscribe }
+    const open = vi.fn(async () => {})
+    vi.stubGlobal('dshDesktop', { protocolVersion: 1, updates: { channels,
+      status: async () => ({ phase: 'idle' }), open, subscribe: () => () => {} } })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const { c } = await client(mock, start)
+    const row = c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'desktop-update-channel')!
+    expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-channel-toast')).toBe(true)
+    const select = row.inject!().select as DesktopChannelRowInjected['select']
+    await select('stable')
+    expect(save).toHaveBeenCalledWith('stable')
+    const toast = c.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'desktop-channel-toast')!
+    const injected = toast.inject!()
+    const hooks = injected.hooks as DesktopChannelToastInjected['hooks']
+    const dismiss = injected.dismiss as DesktopChannelToastInjected['dismiss']
+    const openConfiguration = injected.openConfiguration as DesktopChannelToastInjected['openConfiguration']
+    openConfiguration()
+    expect(open).toHaveBeenCalledOnce()
+    expect(hooks.channel.getSnapshot().notice?.outcome).toBe('applied')
+    dismiss(1)
+    expect(hooks.channel.getSnapshot().notice).toBeUndefined()
+    await c.unload(SELF)
+    await c.flush()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-channel-toast')).toBe(false)
   })
 
   it('the nav label thunk follows the active locale without re-registration', async ({ mock, start }) => {

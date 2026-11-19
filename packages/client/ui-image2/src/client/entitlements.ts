@@ -72,8 +72,9 @@ export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitle
 }
 
 /**
- * Reference models available for the current primary and account. Nano Banana
- * 2.1 requires 2K permission, matching the Host's charges.
+ * Reference models available for the current primary and account. GPT Image 2.6
+ * requires 1K permission and Nano Banana 2.1 requires 2K permission, matching
+ * the Host's charges.
  * @param primary - the selected primary model.
  * @param entitlements - the permitted option sets.
  * @returns the runnable reference models, in result order.
@@ -84,6 +85,7 @@ export function image2PermittedReferenceChoices(
 ): readonly Image2ReferenceModelChoice[] {
   return image2ReferenceChoices(primary).filter(model =>
     entitlements.referenceModels.includes(model)
+    && (model !== 'gpt-image-2.6' || entitlements.hdSizes.includes('1K'))
     && (model !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')),
   )
 }
@@ -92,7 +94,7 @@ export function image2PermittedReferenceChoices(
  * Whether one stored selection is still runnable under these entitlements.
  * @param selection - the selection the store holds.
  * @param entitlements - the permitted vocabularies.
- * @returns true when both the model and, for an HD route, its size are permitted.
+ * @returns true when the model is permitted and, for an HD route, both the model and the account accept that size.
  */
 export function isImage2SelectionPermitted(
   selection: Image2ModelSelection,
@@ -100,7 +102,9 @@ export function isImage2SelectionPermitted(
 ): boolean {
   if (!entitlements.models.includes(selection.model)) return false
   if (selection.model === 'nano-banana-2.1' && selection.quality === 'standard') return false
-  return selection.quality !== 'hd' || entitlements.hdSizes.includes(selection.size)
+  if (selection.quality !== 'hd') return true
+  return IMAGE2_MODEL_CAPABILITIES[selection.model].hdSizes.includes(selection.size)
+    && entitlements.hdSizes.includes(selection.size)
 }
 
 /**

@@ -1,0 +1,31 @@
+.card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  margin: 12px 0;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.location { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.details { margin-top: 12px; }
+.details > summary { cursor: pointer; width: fit-content; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; color: var(--dsw-alias-label-secondary); }
+.status[data-outcome='partial-success'] { color: var(--dsw-alias-state-warn-label); }
+.status[data-outcome='failed'] { color: var(--dsw-alias-state-error-primary); }
+.path { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; font-size: inherit; }
+.summary { margin: 8px 0; }
+.branches { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; padding: 0; margin: 8px 0; }
+.failures { list-style: none; padding: 0; margin: 8px 0; }
+.failure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 6px 0; }
+.failure + .failure { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.file { min-width: 0; overflow-wrap: anywhere; }
+.reason { flex-basis: 100%; overflow-wrap: anywhere; }
+.hint { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.actions .hint { margin: 0; }

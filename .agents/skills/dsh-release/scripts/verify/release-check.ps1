@@ -11,10 +11,12 @@ $rt = $m.Groups[1].Value -replace '/', '\'
 $rtName = Split-Path $rt -Leaf
 "repoRoot: $rt"
 
-# gateway policy dir: taken from the running tenant-runner command line, else newest baoluo-gateway-* dir
+# gateway policy dir: the directory the running tenant loads tenant.cordis.patch.yml from (the runner's own code may live elsewhere),
+# else the tenant-runner directory, else newest baoluo-gateway-* dir
 $all = Get-CimInstance Win32_Process -Filter "Name='node.exe'"
 $gw = $null
-foreach ($p in $all) { $g = [regex]::Match($p.CommandLine, '([A-Za-z]:\\[^"]*?baoluo-gateway-[^\\"]+)\\dist\\tenant-runner\.js'); if ($g.Success) { $gw = $g.Groups[1].Value; break } }
+foreach ($p in $all) { $g = [regex]::Match($p.CommandLine, '--patch\s+"?([A-Za-z]:\\[^"\s]+)\\tenant\.cordis\.patch\.yml'); if ($g.Success) { $gw = $g.Groups[1].Value; break } }
+if (-not $gw) { foreach ($p in $all) { $g = [regex]::Match($p.CommandLine, '([A-Za-z]:\\[^"]+?)\\dist\\tenant-runner\.js'); if ($g.Success) { $gw = $g.Groups[1].Value; break } } }
 if (-not $gw) { $gw = (Get-ChildItem D:\hyk_sort\releases -Directory -Filter 'baoluo-gateway-*' | Sort-Object Name -Descending | Select-Object -First 1).FullName }
 "gateway policy dir: $gw"
 
@@ -35,7 +37,7 @@ if (Test-Path "$rt\management\release.json") {
 } else { Bad "no management\release.json in $rtName (unsealed release)" }
 
 # 3. every tenant dsh-web process runs from the configured release
-$web = $all | Where-Object { $_.CommandLine -match 'dsh\\lib\\bin\.js web --patch' -and $_.CommandLine -match 'baoluo-dsh-runtime' }
+$web = $all | Where-Object { $_.CommandLine -match 'dsh\\lib\\bin\.js["\s]+web\s+--patch' -and $_.CommandLine -notmatch 'tenant-runner\.js' -and $_.CommandLine -match 'baoluo-dsh-runtime' }
 $wrong = $web | Where-Object { $_.CommandLine -notmatch [regex]::Escape($rtName) }
 if (-not $web) { Bad 'no tenant dsh-web processes running (gateway starts them on demand; log in once or wait for traffic)' }
 elseif ($wrong) { Bad ("{0} tenant backend(s) on another release: pids {1}" -f @($wrong).Count, ((@($wrong) | ForEach-Object { $_.ProcessId }) -join ',')) }

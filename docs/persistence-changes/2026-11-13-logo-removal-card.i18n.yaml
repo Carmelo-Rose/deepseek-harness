@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-11-13-logo-removal-card.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-11-13-logo-removal-card.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-11-13-logo-removal-card:
+  en: d2ceaef41262a99d
+  zh: 3edb4466ebe358b7
+/2026-11-13-logo-removal-card/summary:
+  en: 9ef6a48d856583b2
+  zh: 91da1c18880ceb57
+/2026-11-13-logo-removal-card/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-11-13-logo-removal-card/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-11-13-logo-removal-card/compatibility:
+  en: cb0f016f8ff79b00
+  zh: 9a88d00d25b63b5f
+/2026-11-13-logo-removal-card/verification:
+  en: ab1b1b9fea8aa3a5
+  zh: 8f673945f5fa929a
+/2026-11-13-logo-removal-card/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

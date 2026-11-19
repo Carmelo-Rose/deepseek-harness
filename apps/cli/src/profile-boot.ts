@@ -21,6 +21,7 @@ import {
   createRuntimeResolution,
   initProfile,
   installFailLoud,
+  prepareProfileShutdown,
   loadOverlayPatches,
   loadProfile,
   reportSkippedBundles,
@@ -33,12 +34,30 @@ import {
 } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
+import { installProxyFromEnvironment, rememberLaunchFetch } from '@deepseek-ai/dsh-http-proxy'
 import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { provideCmdline, type AppReady } from '@deepseek-ai/dsh-cmdline'
+import { installParentIpcShutdown } from './parent-ipc-shutdown.ts'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
 
 const NAME = 'dsh'
+
+/**
+ * Same-process drain hold. Production leaves every field unset, and this
+ * module never reads the environment, argv, or profile configuration to fill
+ * them. A test entry may assign them in this process before `runProfile`.
+ */
+export const profileShutdownTestHold: {
+  /** Awaited after profile shutdown preparation and before fiber disposal. */
+  current?: () => Promise<void>
+  /** Grace before forced exit. Omitted uses the production shutdown grace. */
+  timeoutMs?: number
+  /**
+   * Replaces named-profile composition. Production leaves this unset.
+   * The returned context must already be listening before shutdown.
+   */
+  launch?: () => Promise<Context>
+} = {}
 
 /** Launcher-owned readiness signal committed only after boot and host setup succeed. */
 function createAppReady(): { service: AppReady; commit(): void } {
@@ -262,6 +281,17 @@ export interface RunProfileOptions {
 }
 
 /**
+ * Render a profile name as an RFC 9110 `User-Agent` product version: bytes outside `tchar`, and `%`, are percent-encoded,
+ * so spaces, `/`, and non-ASCII names stay readable and reversible.
+ * @param name - the booted profile name.
+ * @returns the encoded name.
+ */
+export function userAgentProfile(name: string): string {
+  // encodeURIComponent leaves only `(` and `)` outside tchar.
+  return encodeURIComponent(name).replace(/[()]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+}
+
+/**
  * Boot one profile invocation end to end and leave process lifetime to the
  * mounted plugins (or to a one-shot runner the composition mounts).
  * @param options - environment snapshot, profile name, overlays, and the booted app's own arguments.
@@ -269,10 +299,14 @@ export interface RunProfileOptions {
  * @throws after disposing startup resources; cleanup failures retain the original error.
  */
 export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Context; shutdown: ProcessShutdown }> {
+  // Model providers see which profile sent a request.
+  process.env.DSH_USER_AGENT_SUFFIX = `dsh-profile/${userAgentProfile(options.profile)}`
   // Before the first plugin mounts and before anything can issue a request: Node's fetch ignores the
   // proxy environment on its own, so every profile would otherwise connect directly. Resolving from
   // the launcher's snapshot — not `process.env` — is what lets a proxy declared in a `.env` layer
   // work, which the NODE_USE_ENV_PROXY flag cannot do because Node samples the environment at start.
+  // Record fetch first, so a replacement during install or by a plugin is visible to the egress probe.
+  rememberLaunchFetch(globalThis.fetch)
   const disposeProxy = await installProxyFromEnvironment(
     options.environment,
     (message) => { process.stderr.write(`${NAME}: ${message}\n`) },
@@ -280,35 +314,64 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
 
   const app: { current?: Context } = {}
   let disposal: Promise<void> | undefined
+  let releaseParentIpc: () => void = () => {}
   const dispose = (): Promise<void> => disposal ??= (async () => {
+    releaseParentIpc()
     const failures: unknown[] = []
-    for (const release of [() => app.current?.fiber.dispose(), disposeProxy]) {
+    for (const release of [
+      () => app.current === undefined ? undefined : prepareProfileShutdown(app.current),
+      // Unset in production, so shutdown does not wait. A test entry may assign it.
+      () => profileShutdownTestHold.current?.(),
+      () => app.current?.fiber.dispose(),
+      disposeProxy,
+    ]) {
       try { await release() } catch (error) { failures.push(error) }
     }
     if (failures.length === 1) throw failures[0]
     if (failures.length > 1) throw new AggregateError(failures, 'dsh: profile cleanup failed')
   })()
   try {
-    const composed = await composeProfile(
-      options.profile, options.patchFiles, options.fromDefaultProfile, options.resolvedProfile,
-    )
+    const testLaunch = profileShutdownTestHold.launch
+    const composed = testLaunch === undefined
+      ? await composeProfile(
+        options.profile, options.patchFiles, options.fromDefaultProfile, options.resolvedProfile,
+      )
+      : undefined
     const appReady = createAppReady()
-    const shutdown = createProcessShutdown(dispose)
+    const shutdown = createProcessShutdown(dispose, undefined, undefined, profileShutdownTestHold.timeoutMs)
     const signalShutdown = new AbortController()
     const interrupt = (code: number): void => {
       signalShutdown.abort()
       shutdown.interrupt(code)
     }
-    // Signals own teardown throughout the startup window, not only after boot()
-    // settles: an inserted provider can publish before sibling rows finish mounting.
-    // SIGTERM is a supervisor's ordinary stop request and exits 0 on every
-    // surface — the launcher does not know whether the app considered its work
-    // complete; SIGINT is a user interrupt and reports 130.
+    // Signals and parent IPC own teardown throughout the startup window, not
+    // only after boot() settles: an inserted provider can publish before
+    // sibling rows finish mounting. SIGTERM is a supervisor's ordinary stop
+    // and exits 0; a parent graceful stop uses that same disposal and does not
+    // escalate when repeated. SIGINT is a user interrupt and reports 130.
     process.on('SIGTERM', () => { interrupt(0) })
     process.on('SIGINT', () => { interrupt(130) })
-    installFailLoud(NAME, process, async () => {
-      await app.current?.fiber.dispose()
+    releaseParentIpc = installParentIpcShutdown(() => {
+      signalShutdown.abort()
+      shutdown.gracefulStop(0)
     })
+    installFailLoud(NAME, process, async () => {
+      await dispose()
+    })
+
+    const finish = (ctx: Context): { ctx: Context; shutdown: ProcessShutdown } => {
+      app.current = ctx
+      if (!signalShutdown.signal.aborted
+        && ctx.fiber.state === FiberState.ACTIVE
+        && ctx.get('loader') !== undefined) {
+        appReady.commit()
+      }
+      return { ctx, shutdown }
+    }
+    if (composed === undefined) {
+      if (testLaunch === undefined) throw new Error('dsh: profile composition missing')
+      return finish(await testLaunch())
+    }
 
     const rootConfig = join(composed.profile.dir, PROFILE_ROOT_FILENAME)
     const profileContext: ProfileContext = {
@@ -337,13 +400,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
         ready: appReady.service,
       })
     })
-    app.current = ctx
-    if (!signalShutdown.signal.aborted
-      && ctx.fiber.state === FiberState.ACTIVE
-      && ctx.get('loader') !== undefined) {
-      appReady.commit()
-    }
-    return { ctx, shutdown }
+    return finish(ctx)
   } catch (error) {
     try { await dispose() } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'dsh: profile startup and cleanup failed')

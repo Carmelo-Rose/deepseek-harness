@@ -43,6 +43,8 @@ export interface ReversePromptRequest {
   model: string
   /** Completion cap in tokens. */
   maxTokens: number
+  /** Disable thinking when the chosen provider supports Qianwen's parameter. */
+  disableThinking?: boolean
   /**
    * Tool name prefixed verbatim to every thrown message, e.g. `image_to_prompt`.
    * The tool registry surfaces these strings to the model and the UI, so each
@@ -241,6 +243,7 @@ async function attemptReversePrompt(request: ReversePromptRequest): Promise<Atte
       body: JSON.stringify({
         model: request.model,
         max_tokens: request.maxTokens,
+        ...(request.disableThinking ? { enable_thinking: false } : {}),
         messages: [
           { role: 'system', content: request.instruction },
           { role: 'user', content: request.userContent(request.mediaUrl) },

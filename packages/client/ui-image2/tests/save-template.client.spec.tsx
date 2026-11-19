@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { bindSnapshotSelector, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
@@ -53,6 +53,7 @@ const unused = (): never => {
 const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
@@ -324,13 +325,13 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
     openFile: () => undefined,
     inspectCall: undefined,
     forkAt: () => undefined,
-    fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     useGroupAction: () => { throw new Error('unused group action') },
     loadImage: async () => 'blob:job',
     retrySlot: async () => undefined,
     regenerate: async () => undefined,
+    reedit: async () => ({ kind: 'filled' as const, skippedReferences: 0 }),
     useAsReference: async () => undefined,
     saveTemplate,
     split: { detectPanels: async () => [], splitPanels: async () => undefined },
@@ -472,6 +473,8 @@ function renderDock(options: {
     setFavorite: async () => undefined,
     deleteJob: async () => undefined,
     attachImages: async () => undefined,
+    reedit: async () => ({ kind: 'filled' as const, skippedReferences: 0 }),
+    bindRefill: () => () => undefined,
     t,
   } as Image2DockProps} />)
   return { store, focus, takeFocus, unmount: view.unmount.bind(view) }

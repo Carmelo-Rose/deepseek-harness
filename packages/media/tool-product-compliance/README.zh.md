@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-让对话 Agent 检查商品链接、选定来源文件夹、粘贴文案或本会话附件。检测工具返回后台任务和报告标识。追问读取已保存报告，不重复检测。结果区分发现的问题、疑似风险、缺少依据和未检测素材。
+让对话 Agent 检查商品链接、选定来源文件夹、粘贴文案或本会话附件，也可使用已保存批次的原始素材重新检测。检测工具返回后台任务和新的报告标识。追问只读取已保存报告，不重复检测。结果区分发现的问题、疑似风险、缺少依据和未检测素材。把报告转发到企业微信或 dsh 内是报告上的人工操作，不是模型工具。
 
 ## 目录
 
@@ -23,11 +23,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-与[检测服务](../product-compliance/README.zh.md)、工具和后台任务一起，在[可选 Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml)中挂载 `@deepseek-ai/dsh-tool-product-compliance`。`product_compliance_check` 每次接受一种来源：`urls`、配置的 `rootId` 加 `relativePath`，或 `text` 加本会话所属的 `attachmentIds`。`product_compliance_report` 读取准确的 `reportId`，可用 `productId` 或 `ruleId` 缩小结果。
+与[检测服务](../product-compliance/README.zh.md)、工具和后台任务一起，在[可选 Web 覆盖层](../../../apps/cli/config/examples/product-compliance.cordis.yml)中挂载 `@deepseek-ai/dsh-tool-product-compliance`。`product_compliance_check` 每次接受一种来源：已保存的 `reportId`、`urls`、配置的 `rootId` 加 `relativePath`，或 `text` 加本会话所属的 `attachmentIds`。`urls` 是准确的淘宝或天猫商品链接，或一条 `mms.pinduoduo.com` 上的拼多多商家后台 goods_detail 链接。重新检测保留已保存的原始素材、商品名和分组，链接会重新采集；不能覆盖 `name` 或 `grouping`。新提交的会话素材须使用包含提供方前缀的完整附件标识，不能使用图片占位符里的缩短标识。`product_compliance_report({})` 按最近优先列出本会话已保存的报告。提供 `reportId` 时读取单份报告，可用 `productId` 或 `ruleId` 缩小结果；这两个筛选条件都要求提供 `reportId`。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `maxReportBytes` | `32768` | 完整报告投影的 UTF-8 字节预算，包含省略说明。 |
+| `maxReportBytes` | `32768` | 完整报告或发现列表投影的 UTF-8 字节预算，包含省略说明。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -35,7 +35,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-执行器要求所属 Agent，并委托给 Web 界面使用的同一服务。不接受 Host 绝对路径或其他会话的附件。报告查询保留报告及商品失败原因和补查资格，省略识别缓存及内部问题标识，并明确说明截断；完整证据保留在网页报告和 Excel 导出中。
+执行器要求所属 Agent，并委托给 Web 界面使用的同一服务。不接受 Host 绝对路径或其他会话的附件。报告查询保留报告及商品失败原因和补查资格，省略识别缓存及内部问题标识，并明确说明截断；完整证据保留在网页报告和 Excel 导出中。已知历史文案使用服务提供的通俗说明，已停用的规则不进入结果。返回的证据和判断保持不变，读取报告不会改写保存的问题记录。
 
 </details>
 
@@ -53,7 +53,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-生成的[检测工具定义](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-compliance)说明提交、会话附件归属及只读追问查询。缺少业务依据和未检测素材不能描述为通过。
+生成的[检测工具定义](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-product-compliance)说明新提交、已保存批次的重新检测、完整会话附件标识及只读查询。用户要求再检测但未提供报告时，Agent 先通过 `product_compliance_report({})` 找到 `reportId`，再调用 `product_compliance_check({ reportId })`。缺少业务依据和未检测素材不能描述为通过。
 
 #### Token effect
 
@@ -67,7 +67,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-`product_compliance_check` 返回报告及任务 id，说明进度和结果会以报告卡片显示在对话里，并要求 Agent 只用一句话告知已开始、不承诺之后复述报告，也不等待完成通知。完成时更新报告卡片，不唤醒对话模型。批次因淘宝登录暂停时，操作员在报告中继续。`product_compliance_report` 响应用户主动追问，返回包含商品覆盖情况与问题的有界 JSON；截断时说明下一步查询方式。两项工具都不暴露浏览器控制方法或登录输入。
+`product_compliance_check` 返回报告及任务 id，说明进度和结果会以报告卡片显示在对话里，并要求 Agent 只用一句话告知已开始、不承诺之后复述报告，也不等待完成通知。完成时更新报告卡片，不唤醒对话模型。批次因淘宝登录暂停时，操作员在报告中继续。拼多多商家后台链接使用同一工具；证据是「产品参数」标题以上的手机预览图片，刷新仍无法离开的登录页会使该商品失败，而不会打开淘宝登录窗口。未提供 `reportId` 时，`product_compliance_report` 返回有界 JSON，包含报告标识、状态以及已保存的商品、问题、待确认和未检测计数；名称、重点问题及证据保留在报告中。提供 `reportId` 时返回商品覆盖情况与问题。两种查询都标明截断并说明下一步操作。两项工具都不暴露浏览器控制方法或登录输入。
 
 #### Token effect
 

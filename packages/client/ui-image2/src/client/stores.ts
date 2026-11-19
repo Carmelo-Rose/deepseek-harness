@@ -88,7 +88,9 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // v8: `auto` left `edgeMode`; a v7 blob could rehydrate it.
     // v9: selected reference models joined the shape; create() copies v8
     // settings and marks the new list unset.
-    persist: 'dsh.image2.mode.v9',
+    // v10: `viralDegree` joined the shape; a v9 blob would rehydrate without it.
+    // v11: `viralDegree` left the shape; a v10 blob would rehydrate with it.
+    persist: 'dsh.image2.mode.v11',
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = image2SelectionForNewRun(model) },
@@ -118,14 +120,22 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       if (typeof localStorage !== 'undefined') {
         const suffix = scopeKey === undefined ? '' : `.${scopeKey}`
         try {
-          const nextKey = `dsh.image2.mode.v9${suffix}`
+          const nextKey = `dsh.image2.mode.v11${suffix}`
           if (localStorage.getItem(nextKey) === null) {
-            const old = localStorage.getItem(`dsh.image2.mode.v8${suffix}`)
+            const v10 = localStorage.getItem(`dsh.image2.mode.v10${suffix}`)
+            const v9 = localStorage.getItem(`dsh.image2.mode.v9${suffix}`)
+            const v8 = localStorage.getItem(`dsh.image2.mode.v8${suffix}`)
+            const old = v10 ?? v9 ?? v8
             if (old !== null) {
               const parsed: unknown = JSON.parse(old)
               if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
                 && 'model' in parsed && 'includeReferenceModels' in parsed) {
-                localStorage.setItem(nextKey, JSON.stringify({ ...parsed, referenceModels: null }))
+                localStorage.setItem(nextKey, JSON.stringify({
+                  ...parsed,
+                  // Drop the retired tightness field. JSON.stringify omits undefined.
+                  viralDegree: undefined,
+                  ...(v10 === null && v9 === null ? { referenceModels: null } : {}),
+                }))
               }
             }
           }

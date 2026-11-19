@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { apply as applyMenus, inject as injectMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, fireEvent, render } from '@testing-library/react'
@@ -27,6 +28,7 @@ import type {
 import type { QuotaNoticeInjected } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PerformanceUsageRowInjected } from '../src/client/settings/PerformanceUsageRow.tsx'
 import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings.ts'
+import type { ConversationSettings } from '@deepseek-ai/dsh-client-ui-conversation/src/submission-settings.ts'
 import { ActivityPill, UsagePill } from '../src/client/chat/StatsPills.tsx'
 import { createFlowMotion, type InputFoldDriver } from '../src/client/chat/flow-motion.ts'
 import { CHAT_FLOW_INJECT, CHAT_NODE_INJECT } from '../src/client/apply.ts'
@@ -46,11 +48,16 @@ async function bench() {
   const runtime = await SlotTestRuntime.create()
   runtime.ctx.provide('fileDrag', { actions: { prepare: async () => ({ start: () => true, release: () => {} }), reportFailure: () => {} }, read: () => undefined } satisfies import('@deepseek-ai/cordis').Context['fileDrag'])
   const chatSettings = stubConfigForm<ChatSettings>()
+  const conversationSettings = stubConfigForm<ConversationSettings>()
+  const memberGeneralLocked = createSnapshotStore(false)
   runtime.ctx.provide('configForms', {
     developerTools: { enabled: createSnapshotStore(true) },
-    get: (namespace: string) => namespace === CHAT_SETTINGS_NAMESPACE
-      ? chatSettings.scope
-      : stubConfigForm().scope,
+    memberGeneralLocked,
+    get: (namespace: string) => {
+      if (namespace === CHAT_SETTINGS_NAMESPACE) return chatSettings.scope
+      if (namespace === 'ui-conversation') return conversationSettings.scope
+      return stubConfigForm().scope
+    },
   } as never)
   runtime.ctx.provide('connection', { state: createSnapshotStore('connected') } as never)
   runtime.ctx.provide('layout', { openRightbar: vi.fn(), closeRightbar: vi.fn() } as never)
@@ -75,6 +82,8 @@ async function bench() {
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
+  runtime.ctx.provide('shortcuts', { catalog: createSnapshotStore([]) })
+  await runtime.mount({ inject: [...injectMenus], apply: applyMenus })
   await runtime.root.declare({
     'main': { kind: 'keyed', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
@@ -89,7 +98,7 @@ async function bench() {
   const chat = await runtime.mount({ inject: [...injectChat], apply: applyChat })
   const sourceDescriptor = provide.mock.calls[0]?.[0]
   if (sourceDescriptor === undefined) throw new Error('ui-chat did not provide its standard source')
-  return { runtime, conversation, chat, chatSettings, sourceDescriptor }
+  return { runtime, conversation, chat, chatSettings, conversationSettings, memberGeneralLocked, sourceDescriptor }
 }
 
 function storeOf(runtime: SlotTestRuntime, key: 'conversation.session' | 'conversation.session.header' | 'conversation.view') {
@@ -107,7 +116,7 @@ describe('Chat apply wiring', () => {
     expect(entry).not.toHaveProperty('UserContent')
   })
 
-  it('registers the frame-wide quota notice host and keeps the failure row injection-free', async () => {
+  it('registers the frame-wide quota notice host and a recovery inject on the failure row', async () => {
     const b = await bench()
     try {
       const host = b.runtime.slots.entries('shell.overlay').find(entry => entry.options.id === 'chat.quota-notice')
@@ -121,10 +130,18 @@ describe('Chat apply wiring', () => {
       expect(notice.getSnapshot()).toBeNull()
       ;(face.dismissNotice as QuotaNoticeInjected['dismissNotice'])()
       expect(notice.getSnapshot()).toBeNull()
-      // The turn-error row carries neither a transient notice nor a chain child.
+      // The turn-error row injects recovery actions and carries no chain child.
       const row = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-error')!
-      expect(row.inject).toBeUndefined()
       expect(row.children).toBeUndefined()
+      const recover = row.inject as ((sessionId: SessionId) => {
+        offer: (failure: { code?: string }) => Promise<readonly unknown[]>
+        memberLock: { getSnapshot: () => boolean }
+      }) | undefined
+      if (recover === undefined) throw new Error('turn-error row has no recovery inject')
+      const recovery = recover(SID)
+      expect(typeof recovery.offer).toBe('function')
+      expect(recovery.memberLock.getSnapshot()).toBe(false)
+      expect(recovery).not.toHaveProperty('notice')
     } finally {
       await b.runtime.dispose()
     }
@@ -141,7 +158,78 @@ describe('Chat apply wiring', () => {
       .toEqual(['activity', 'usage'])
     expect(b.runtime.slots.entries('settings.general.item').map(row => row.options.id))
       .toEqual(['transcript-view', 'link-opening', 'composer-enter', 'performance-usage'])
+    expect(b.runtime.slots.spec('conversation.chat.markdown.fence')).toMatchObject({ kind: 'hoc', scope: 'session' })
+    expect(b.runtime.slots.entries('conversation.chat.markdown.fence').map(row => [row.options.key, row.options.id]))
+      .toEqual([
+        ['math', '@deepseek-ai/dsh-client-ui-chat/fence/math'],
+        ['diff', '@deepseek-ai/dsh-client-ui-chat/fence/diff'],
+        ['patch', '@deepseek-ai/dsh-client-ui-chat/fence/diff'],
+      ])
     await b.runtime.dispose()
+  })
+
+  it('forces the six member values, hides their rows, and restores an administrator section', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const ids = () => b.runtime.slots.entries('settings.general.item').map(row => row.options.id).slice().sort()
+    const row = (id: string) => b.runtime.slots.entries('settings.general.item').find(entry => entry.options.id === id)!
+    const transcript = (row('transcript-view').inject as () => Pick<
+      TranscriptViewRowInjected, 'hooks' | 'setTranscriptView' | 'setCollapseTiming' | 'setFoldedReplies'
+    >)()
+    const performance = (row('performance-usage').inject as () => Pick<
+      PerformanceUsageRowInjected, 'hooks' | 'setPerformanceUsage'
+    >)()
+    const enter = row('composer-enter').inject!() as {
+      hooks: { busyEnter: { getSnapshot(): string } }
+      setBusyEnter: (behavior: 'queue' | 'steer') => void
+    }
+
+    b.memberGeneralLocked.set(true)
+    expect(ids()).toEqual(['link-opening'])
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+
+    b.chatSettings.publish({
+      status: 'ready', value: {
+        transcriptView: 'verbose', collapseTiming: 'next-input', foldedReplies: 'final',
+        performanceUsage: 'detailed', linkOpening: 'new-tab',
+      }, revision: 1, writable: true,
+    })
+    b.conversationSettings.publish({
+      status: 'ready', value: { busyEnter: 'queue', pinnedToolIds: [] }, revision: 1, writable: true,
+    })
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('completion')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('all')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    transcript.setTranscriptView('verbose')
+    transcript.setCollapseTiming('next-input')
+    transcript.setFoldedReplies('final')
+    performance.setPerformanceUsage('detailed')
+    enter.setBusyEnter('queue')
+    expect(b.chatSettings.set).not.toHaveBeenCalled()
+    expect(b.conversationSettings.set).not.toHaveBeenCalled()
+    expect(b.chatSettings.scope.getSnapshot().value?.transcriptView).toBe('verbose')
+    expect(b.conversationSettings.scope.getSnapshot().value?.busyEnter).toBe('queue')
+
+    b.memberGeneralLocked.set(false)
+    expect(ids()).toEqual(['composer-enter', 'link-opening', 'performance-usage', 'transcript-view'])
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('verbose')
+    expect(transcript.hooks.collapseTiming.getSnapshot()).toBe('next-input')
+    expect(transcript.hooks.foldedReplies.getSnapshot()).toBe('final')
+    expect(performance.hooks.performanceUsage.getSnapshot()).toBe('detailed')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('queue')
+
+    b.memberGeneralLocked.set(true)
+    expect(ids()).toEqual(['link-opening'])
+    expect(transcript.hooks.transcriptView.getSnapshot()).toBe('compact')
+    expect(enter.hooks.busyEnter.getSnapshot()).toBe('steer')
+    expect(b.chatSettings.set).not.toHaveBeenCalled()
+    expect(b.conversationSettings.set).not.toHaveBeenCalled()
   })
 
   it('owns node dispatch in the shared flow and image Slots in their domain renderers', async () => {
@@ -152,9 +240,13 @@ describe('Chat apply wiring', () => {
     const view = b.runtime.slots.entries('conversation.view')[0]
     const flow = b.runtime.slots.entries('conversation.chat.flow')[0]
     const assistant = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'assistant-step')
+    const user = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'user')
+    const steering = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'steering')
     const userContent = b.runtime.factoryOf('conversation.chat.user.content')
     expect(userContent).toMatchObject({ scope: 'session', locale: 'chat', component: UserContent })
-    expect(userContent.children?.['conversation.chat.user.images']).toMatchObject({ kind: 'single', scope: 'session' })
+    expect(userContent.children?.['conversation.chat.user.attachments']).toMatchObject({ kind: 'chain', scope: 'session' })
+    expect(b.runtime.factoryOf('conversation.chat.user.attachments.default').children?.['conversation.chat.user.images'])
+      .toMatchObject({ kind: 'single', scope: 'session' })
     expect(assistant?.children?.['conversation.chat.message.images']).toMatchObject({ kind: 'single', scope: 'session' })
     expect(userContent.store).toBeUndefined()
     expect(userContent.inject).toBeUndefined()
@@ -163,6 +255,11 @@ describe('Chat apply wiring', () => {
     expect(view?.children?.['conversation.chat.message.images']).toBeUndefined()
     expect(view?.children?.['conversation.chat.user.images']).toBeUndefined()
     expect(flow?.children?.['conversation.chat.node']).toBeDefined()
+    expect(flow?.children?.['conversation.chat.user.before']).toBeUndefined()
+    expect(user?.children?.['conversation.chat.user.before']).toMatchObject({ kind: 'chain', scope: 'session' })
+    expect(steering).toBeDefined()
+    expect(steering?.children?.['conversation.chat.user.before']).toBeUndefined()
+    expect(b.runtime.slots.spec('conversation.chat.user.before')).toMatchObject({ kind: 'chain', scope: 'session' })
     expect(flow?.children?.['conversation.chat.message.images']).toBeUndefined()
     expect(flow?.children?.['conversation.chat.user.images']).toBeUndefined()
     expect(userContent.children?.['conversation.chat.message.images']).toBeUndefined()
@@ -172,6 +269,7 @@ describe('Chat apply wiring', () => {
     await b.chat.dispose()
     expect(b.runtime.slots.spec('conversation.chat.flow')).toBeUndefined()
     expect(b.runtime.slots.spec('conversation.chat.node')).toBeUndefined()
+    expect(b.runtime.slots.spec('conversation.chat.user.before')).toBeUndefined()
     expect(b.runtime.slots.spec('conversation.chat.message.images')).toBeUndefined()
     expect(b.runtime.slots.spec('conversation.chat.user.images')).toBeUndefined()
     expect(() => b.runtime.factoryOf('conversation.chat.user.content')).toThrow('no definition')
@@ -286,6 +384,8 @@ describe('Chat apply wiring', () => {
   it('removes only Chat contributions when Chat unloads', async () => {
     const b = await bench()
     await b.chat.dispose()
+    expect(b.runtime.slots.spec('conversation.chat.markdown.fence')).toBeUndefined()
+    expect(b.runtime.slots.entries('conversation.chat.markdown.fence')).toHaveLength(0)
     expect(b.runtime.slots.entries('conversation.view')).toHaveLength(0)
     expect(b.runtime.slots.spec('conversation.chat.node')).toBeUndefined()
     expect(b.runtime.slots.entries('main').map(row => row.options.key)).toEqual(['conversation'])

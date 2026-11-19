@@ -1,24 +1,17 @@
-/** Responsive layout contract for the three-pane inspection workbench. */
+/** Responsive product navigation and evidence use the report's own available width. */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 
 const css = readFileSync(fileURLToPath(new URL('../src/client/compliance.module.css', import.meta.url)), 'utf8')
-const media = (width: number): string => new RegExp(`@media \\(max-width: ${width}px\\) \\{([\\s\\S]*?)\\n\\}`).exec(css)?.[1] ?? ''
 
-describe('product compliance report layout', () => {
-  it('keeps three desktop panes and stacks every primary surface on narrow screens', () => {
-    expect(css).toMatch(
-      /\.workbench\s*\{[^}]*grid-template-columns:\s*minmax\(180px, 220px\) minmax\(320px, 1fr\) minmax\(260px, 0\.9fr\);/,
-    )
-    expect(css).toMatch(/\.findingOption\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto;/)
-    expect(css).toMatch(/\.findingOption\s*\{[^}]*grid-template-areas:\s*'rule badge' 'summary summary' 'position position';/)
-    expect(css).toMatch(/@container compliance-report \(max-width: 760px\) \{[\s\S]*?\.workbench\s*\{[^}]*flex-direction:\s*column;/)
-    const narrow = media(860)
-    expect(narrow).toMatch(/\.workbench\s*\{[^}]*flex-direction:\s*column;/)
-    expect(narrow).toMatch(/\.queuePanel\s*\{[^}]*max-height:\s*260px;/)
-    const mobile = media(600)
-    expect(mobile).toMatch(/\.sheet li\s*\{[^}]*grid-template-columns:\s*10px minmax\(0, 1fr\);/)
-    expect(`${narrow}\n${mobile}`).not.toMatch(/display:\s*none/)
-  })
+it('keeps one result column and switches multi-product navigation below the report threshold', () => {
+  expect(css).toMatch(/\.workbench\s*\{[^}]*grid-template-columns:\s*minmax\(170px, 220px\) minmax\(0, 1fr\);/)
+  expect(css).toMatch(/\.workbench\[data-single='true'\]\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/)
+  expect(css).not.toMatch(/\.productPanel\s*\{[^}]*grid-template-columns:/)
+  const narrow = /@container compliance-report \(width < 760px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+  expect(narrow).toMatch(/\.queuePanel\s*\{[^}]*display:\s*none;/)
+  expect(narrow).toMatch(/\.productSelector\s*\{[^}]*display:\s*block;/)
+  expect(css).toMatch(/\.heroEvidence \.evidencePreview\s*\{[^}]*width:\s*100%;/)
+  expect(css).toMatch(/@container compliance-report \(max-width: 460px\) \{[\s\S]*?\.findingPosition\s*\{[^}]*grid-column:\s*2;/)
 })

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.3/pinduoduo-stop-retries/guide.md
+/:
+  en: 0347b75373d96825
+  zh: 4a19e5df3e679806
+/remove-the-pinduoduo-stop-heading-retry-setting:
+  en: 257b89c91f15b54a
+  zh: 70a6c97b9fa033f2
+/remove-the-pinduoduo-stop-heading-retry-setting/change:
+  en: 12dee5dd261082a7
+  zh: fa5d2f165d45b200
+/remove-the-pinduoduo-stop-heading-retry-setting/migration:
+  en: b65ac8bf84c52bcd
+  zh: e6bd845844ad0f8d

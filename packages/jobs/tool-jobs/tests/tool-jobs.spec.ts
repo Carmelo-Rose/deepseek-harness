@@ -153,7 +153,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
   let settle!: (outcome: JobOutcome) => void
   let handle: JobHandle | undefined
   const cancels: (string | undefined)[] = []
-  const { kind = 'bash', label = 'sleep 60', owner, notifyOnCompletion, outputLimitBytes, ...hookOverrides } = overrides
+  const { kind = 'bash', label = 'sleep 60', owner, notifyOnCompletion, inlineCompletionOutput, outputLimitBytes, ...hookOverrides } = overrides
   const hooks: JobHooks = {
     cancel(reason) { cancels.push(reason) },
     done: new Promise<JobOutcome>((res) => { settle = res }),
@@ -164,6 +164,7 @@ function producer(overrides: Partial<Omit<JobSpec, 'run' | 'output'> & JobHooks>
     label,
     ...owner !== undefined ? { owner } : {},
     ...notifyOnCompletion !== undefined ? { notifyOnCompletion } : {},
+    ...inlineCompletionOutput !== undefined ? { inlineCompletionOutput } : {},
     ...outputLimitBytes !== undefined ? { outputLimitBytes } : {},
     run: (job) => { handle = job; return hooks },
   }
@@ -582,14 +583,30 @@ describe('job_output', () => {
 
   it('rejects an empty or unknown job id as an errored result', async () => {
     const { ctx } = await setup()
-    expect((await call(ctx, 'job_output', { job_id: '' })).isError).toBe(true)
+    expect(await call(ctx, 'job_output', { job_id: '' })).toMatchObject({
+      isError: true,
+      error: { info: { name: 'ToolArgsError', code: 'INVALID_ARGS' } },
+    })
     const unknown = await call(ctx, 'job_output', { job_id: 'bash-99' })
-    expect(unknown.isError).toBe(true)
+    expect(unknown).toMatchObject({ isError: true, error: { info: { name: 'JobError', code: 'JOB_NOT_FOUND' } } })
     expect(text(unknown)).toContain('unknown job bash-99')
+    expect(await call(ctx, 'job_output', { job_id: 'bash-99', wait: true, timeout_ms: 0 })).toMatchObject({
+      isError: true,
+      error: { info: { name: 'ToolArgsError', code: 'INVALID_ARGS' } },
+    })
   })
 })
 
 describe('job_list', () => {
+  it('is the only parallel-safe job tool', async () => {
+    const { ctx } = await setup()
+    expect(ctx.tools.get('job_list')?.isConcurrencySafe?.({})).toBe(true)
+    for (const name of ['job_output', 'job_kill']) {
+      expect(ctx.tools.get(name)).toBeDefined()
+      expect(ctx.tools.get(name)).not.toHaveProperty('isConcurrencySafe')
+    }
+  })
+
   it('lists caller-visible jobs and renders the empty case', async () => {
     const { ctx } = await setup()
     expect(text(await call(ctx, 'job_list', {}))).toBe('(no background jobs)')
@@ -773,17 +790,9 @@ describe('completion notices across scoped mounts', () => {
     bindScopeParent(agentKey, scopeOf(standingA.ctx) as object)
 
     const inject = vi.fn()
-    const fixture: Pick<Agent, 'id' | 'ctx' | 'inject' | 'wakePending' | 'session'> = {
-      id: SessionId('sess-scoped'),
-      ctx: agentScope.ctx,
-      inject,
-      wakePending: () => {},
-      session: {
-        id: SessionId('sess-scoped'),
-        header: { version: SESSION_FORMAT_VERSION, id: SessionId('sess-scoped'), createdAt: 0 },
-      } as Agent['session'],
-    }
-    const owner = fixture as Agent
+    const owner = await fakeAgent(ctx, 'sess-scoped', { inject })
+    await detachAgent(owner)
+    Object.assign(owner, { ctx: agentScope.ctx })
     const dispose = await ctx.agents.register(owner)
 
     try {
@@ -1192,7 +1201,7 @@ describe('completion notices', () => {
     await tick()
     aborter.abort()
     const result = await pending
-    expect(result.isError).toBe(true)
+    expect(result).toMatchObject({ isError: true, error: { info: { name: 'AbortError', code: 'ABORTED' } } })
     expect(text(result)).toContain('wait aborted')
 
     p.settle({ status: 'completed' })
@@ -1407,6 +1416,22 @@ describe('completion notice output', () => {
     logged(ctx, owner, notice(inject))
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe(`${'r'.repeat(5_000)}\n[status: completed]`)
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe('(no new output)\n[status: completed]')
+  })
+
+  it('leaves a short final result for job_output after a status-only notice is logged', async () => {
+    const { ctx } = await setup()
+    const inject = vi.fn()
+    const owner = await fakeAgent(ctx, 'sess-1', { inject })
+    const p = producer({ owner: owner.id, kind: 'test-task', inlineCompletionOutput: false })
+    const id = ctx.jobs.start(p.spec)
+    p.settle({ status: 'completed', result: '筛款完成，报告：report.csv' })
+    await tick()
+
+    const message = notice(inject)
+    expect(message.content[0].text).toContain('Read its output with job_output.')
+    logged(ctx, owner, message)
+    expect(text(await call(ctx, 'job_output', { job_id: id }, owner)))
+      .toBe('筛款完成，报告：report.csv\n[status: completed]')
   })
 
   it('never inlines when inlineOutputBytes is 0', async () => {

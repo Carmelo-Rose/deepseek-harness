@@ -1,3 +1,4 @@
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 // @vitest-environment jsdom
 import { useState, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -11,6 +12,7 @@ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts
 import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UserContentAttachment, UserContentData, UserContentInput } from '../src/client/contract/slots.ts'
 import { UserContent } from '../src/client/chat/UserContent.tsx'
+import { UserAttachments } from '../src/client/chat/UserAttachments.tsx'
 import { en, NS, zh } from '../src/client/locale.ts'
 import type { UserTextInjected } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { UserTextRegistry } from '../../ui-conversation/src/client/conversation/user-text-registry.ts'
@@ -54,6 +56,7 @@ async function bench() {
   const openFile = vi.fn<(path: string) => void>()
   const openSkill = vi.fn<(name: string) => void>()
   await runtime.mount({ inject: ['slots'], apply: (ctx) => {
+    ctx.slots.provideRoot({ props: { useContextMenu: contextMenuHook() } })
     const userText = new UserTextRegistry(ctx)
     for (const rule of [
       sessionReferenceRule, fileReferenceRule, folderReferenceRule, skillReferenceRule,
@@ -75,7 +78,7 @@ async function bench() {
     ctx.slots.register({ name: 'conversation.user.text.node', key: 'text' }, PlainUserText)
     ctx.slots.register({ name: 'conversation.user.text.node', key: 'session' }, SessionReference)
     ctx.slots.register({ name: 'conversation.user.text.node', key: 'file', locale: 'reference',
-      inject: () => ({ openFile }) }, FileReference)
+      inject: () => ({ openFile, resolveFilePath: path => path }) }, FileReference)
     ctx.slots.register({ name: 'conversation.user.text.node', key: 'folder' }, FolderReference)
     ctx.slots.register({ name: 'conversation.user.text.node', key: 'skill', inject: () => ({ openSkill }) }, SkillReference)
     ctx.slots.inject('conversation.chat.user.images', () => ctx.slots.register({ name: 'conversation.chat.user.images' }, function ImageProbe(props) {
@@ -90,8 +93,12 @@ async function bench() {
   const mountContent = () => runtime.mount({ inject: ['slots'], apply: (ctx) => {
     ctx.slots.registerFactory({
       name: 'conversation.chat.user.content', scope: 'session', locale: NS,
-      children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
+      children: { 'conversation.chat.user.attachments': { kind: 'chain', scope: 'session' } },
     }, UserContent)
+    ctx.slots.registerFactory({
+      name: 'conversation.chat.user.attachments.default', scope: 'session', locale: NS,
+      children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
+    }, UserAttachments)
   } })
   const owner = await mountContent()
   await runtime.sessions.add({ id: 'user-content' })
@@ -122,6 +129,27 @@ async function bench() {
 }
 
 describe('user Content Factory', () => {
+  it('offers the durable source and attachment occurrences to a presenter without loading hidden images', async () => {
+    const b = await bench()
+    const source = { kind: 'user', feature: 'fixture' }
+    const attachment = { ...durable, contentIndex: 2 }
+    await b.runtime.mount({ inject: ['slots'], apply: (ctx) => {
+      ctx.slots.register({
+        name: 'conversation.chat.user.attachments',
+        select: owner => owner.source === source ? owner.attachments : null,
+      }, function GroupedAttachments({ matched }) {
+        return <span data-testid="folder">{matched.length} materials</span>
+      })
+    } })
+    const view = b.render(b.factory({ source, content: { ...empty, attachments: [attachment] }, facts: {}, loadImage: b.loadImage }))
+    expect(view.getByTestId('folder').textContent).toBe('1 materials')
+    expect(b.imageCalls).toHaveLength(0)
+    expect(b.loadImage).not.toHaveBeenCalled()
+    view.rerender(b.factory({ content: { ...empty, attachments: [attachment] }, facts: {}, loadImage: b.loadImage }))
+    expect(view.queryByTestId('folder')).toBeNull()
+    expect(view.getByTestId('image').textContent).toBe('history.png')
+  })
+
   it('renders prepared text directly without a row, admission markers, time, or copy controls', async () => {
     const b = await bench()
     const text = '**literal user text**\nsecond line'

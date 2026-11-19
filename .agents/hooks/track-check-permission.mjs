@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { readFileSync } from 'node:fs'
 import { applyAuthorization, worktreeRoot } from './check-state.mjs'
 import { continueResponse, isCursorDialect, readHookInput } from './hook-io.mjs'
 

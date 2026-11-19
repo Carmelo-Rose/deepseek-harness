@@ -21,6 +21,47 @@ function isImageDraft(attachment: ComposerAttachment): attachment is ComposerIma
 }
 
 /**
+ * Read one durable image at full resolution, the bytes a new generation needs.
+ * @param ctx - client context with conversation.resolveImage.
+ * @param sessionId - session whose read scope owns the attachment.
+ * @param ref - durable image to read.
+ * @returns a File named from the attachment, or from its media type when unnamed.
+ */
+async function referenceFile(
+  ctx: Context,
+  sessionId: SessionId,
+  ref: ImageAttachmentRef,
+): Promise<File> {
+  const url = await ctx.conversation.resolveImage(sessionId, ref, 'original')
+  const blob = await (await fetch(url)).blob()
+  // Name extension must follow `ref.mediaType`: a default `.png` on JPEG
+  // bytes can make later intake treat the draft as the wrong raster type.
+  const ext = ref.mediaType === 'image/jpeg' ? 'jpg' : ref.mediaType.slice('image/'.length)
+  return new File([blob], ref.name ?? `image.${ext}`, { type: ref.mediaType })
+}
+
+/**
+ * Append already-read reference files to the composer rail.
+ * @param ctx - client context with conversation drafts and the input facade.
+ * @param sessionId - session whose composer receives the drafts.
+ * @param files - files in rail order.
+ * @returns nothing. A missing session scope or an empty list leaves the rail unchanged.
+ */
+function addReferenceFiles(
+  ctx: Context,
+  sessionId: SessionId,
+  files: readonly File[],
+): void {
+  const actx = ctx.sessions.scope(sessionId)
+  if (actx === undefined) return
+  if (files.length === 0) return
+  const drafts = ctx.conversation.createDrafts(sessionId, [...files]).filter(isImageDraft)
+  if (!ctx.conversation.input.for(actx).addAttachments(drafts.map(draft => draft.id))) {
+    ctx.conversation.releaseDraftAttachments(drafts)
+  }
+}
+
+/**
  * Put committed images back into the composer as reference drafts.
  * @param ctx - client context with conversation and sessions.
  * @param sessionId - session whose composer receives the drafts.
@@ -32,22 +73,31 @@ export async function attachImagesAsReferences(
   refs: readonly ImageAttachmentRef[],
 ): Promise<void> {
   const files: File[] = []
-  for (const ref of refs) {
-    // A reference image feeds a new generation, so it must carry the
-    // full-resolution bytes rather than the version tiles display.
-    const url = await ctx.conversation.resolveImage(sessionId, ref, 'original')
-    const blob = await (await fetch(url)).blob()
-    // Name extension must follow `ref.mediaType`: a default `.png` on JPEG
-    // bytes can make later intake treat the draft as the wrong raster type.
-    const ext = ref.mediaType === 'image/jpeg' ? 'jpg' : ref.mediaType.slice('image/'.length)
-    files.push(new File([blob], ref.name ?? `image.${ext}`, { type: ref.mediaType }))
-  }
+  for (const ref of refs) files.push(await referenceFile(ctx, sessionId, ref))
+  addReferenceFiles(ctx, sessionId, files)
+}
+
+/**
+ * Put one committed image back on the composer rail.
+ * Rejects when the attachment cannot be read or the rail will not take the draft,
+ * so a caller can skip that image and continue with the rest.
+ * @param ctx - client context with conversation and sessions.
+ * @param sessionId - session whose composer receives the draft.
+ * @param ref - durable image to re-attach.
+ */
+export async function attachImageAsReference(
+  ctx: Context,
+  sessionId: SessionId,
+  ref: ImageAttachmentRef,
+): Promise<void> {
+  const file = await referenceFile(ctx, sessionId, ref)
   const actx = ctx.sessions.scope(sessionId)
-  if (actx === undefined) return
-  if (files.length === 0) return
-  const drafts = ctx.conversation.createDrafts(sessionId, files).filter(isImageDraft)
+  if (actx === undefined) throw new Error('session scope is gone')
+  const drafts = ctx.conversation.createDrafts(sessionId, [file]).filter(isImageDraft)
+  if (drafts.length === 0) throw new Error('reference image was not admitted')
   if (!ctx.conversation.input.for(actx).addAttachments(drafts.map(draft => draft.id))) {
     ctx.conversation.releaseDraftAttachments(drafts)
+    throw new Error('reference image was not admitted')
   }
 }
 

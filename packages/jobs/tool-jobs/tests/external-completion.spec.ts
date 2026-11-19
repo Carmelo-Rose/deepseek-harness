@@ -282,7 +282,7 @@ describe('external job completion delivery', () => {
     expect(ctx.logger.buffer.some(message => message.type === 'error' && message.args.some(argument => String(argument).includes('pending notices are retained')))).toBe(true)
   })
 
-  it('folds only admitted stable notices and drops its registration on HMR', async () => {
+  it('folds only admitted stable notices and keeps released rows after HMR', async () => {
     const { ctx, tools } = await setup()
     const session = ctx.sessions.create(SessionId('owner'))
     const ordinary = createUserMessage({ content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } })
@@ -295,7 +295,17 @@ describe('external job completion delivery', () => {
       await notices.dispose()
     }
     await tools.dispose()
-    expect(Object.keys(ctx.sessionProjections.checkpoint(session))).not.toContain('jobCompletionNotices')
-    expect(Object.keys(ctx.sessionProjections.checkpoint(session))).not.toContain('jobCompletionDelivery')
+    // A released unit keeps this Session's last row without advancing it.
+    const rows = ctx.sessionProjections.checkpoint(session)
+    expect(rows).toHaveProperty('jobCompletionNotices')
+    expect(rows).toHaveProperty('jobCompletionDelivery')
+    const noticeRow = rows.jobCompletionNotices
+    const deliveryRow = rows.jobCompletionDelivery
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'after the unload' }], source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    const afterUnload = ctx.sessionProjections.checkpoint(session)
+    expect(afterUnload.jobCompletionNotices).toEqual(noticeRow)
+    expect(afterUnload.jobCompletionDelivery).toEqual(deliveryRow)
   })
 })

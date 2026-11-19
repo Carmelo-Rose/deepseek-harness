@@ -1,0 +1,11 @@
+version: 1
+scenario: product-compliance-pdd-preview-login
+profile: headless
+composition: product-compliance
+recording: authored
+header:
+  class: product-compliance
+replay:
+  override: true
+environment:
+  COMPLIANCE_SNAPSHOT_VISION_KEY: snapshot-only-key

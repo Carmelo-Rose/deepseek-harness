@@ -14,7 +14,7 @@ import type {
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
-  bindSnapshotSelector, makeTranslate, sessionSnapshot,
+  bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
 import { Image2JobNode, type Image2JobNodeProps } from '../src/client/Image2JobNode.tsx'
@@ -58,6 +58,7 @@ const unused = (): never => {
 const toolStandard: StandardPropsOf<'tool.call.toolview'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
@@ -90,6 +91,7 @@ const toolStandard: StandardPropsOf<'tool.call.toolview'> = {
 const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
+  useContextMenu: contextMenuHook(),
   useProjection: () => undefined,
   useConversation: unused,
   useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
@@ -159,7 +161,6 @@ function jobProps(
     openFile: () => undefined,
     inspectCall: undefined,
     forkAt: () => undefined,
-    fileMentions: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     useGroupAction: () => { throw new Error('unused group action') },
@@ -185,6 +186,7 @@ function jobProps(
     loadImage: vi.fn(async () => 'blob:job'),
     retrySlot: vi.fn(async () => undefined),
     regenerate: vi.fn(async () => undefined),
+    reedit: vi.fn(async () => ({ kind: 'filled' as const, skippedReferences: 0 })),
     useAsReference,
     saveTemplate: vi.fn(async () => undefined),
     split: {

@@ -2,6 +2,8 @@
 import mime from 'mime'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 
+export { readDroppedFolders } from './drop-folders.ts'
+
 /** Browser transfer token type; original bytes stay with the application owner. */
 export const FILE_DRAG_TOKEN_TYPE = 'application/x-dsh-file'
 

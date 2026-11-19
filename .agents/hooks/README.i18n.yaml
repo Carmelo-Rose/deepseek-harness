@@ -1,6 +1,13 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/hooks/README.md
-README.md: eece239b41161a8ce32332511d0f998494ace5f6
-README.zh.md: 22700d3fca1e5bade674b7e57abe8acf723d5f4d
+/check-gate-hooks:
+  en: be73c23344882ac4
+  zh: 9a4f6c62bf1573f1
+/check-gate-hooks/layout:
+  en: 6f6900eda393fa07
+  zh: d04e4908b64631fa
+/check-gate-hooks/lease-record:
+  en: a2ac65ce4b1540f6
+  zh: 8c73d8eb63a2dadb

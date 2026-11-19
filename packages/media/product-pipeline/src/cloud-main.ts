@@ -16,6 +16,7 @@ import type {
 import { wait } from './abort.ts'
 import type { AngleVisionConfig } from './vision-angle.ts'
 import type { MainRecord, FailedMainFrame } from './main.ts'
+import type { ProductPipelineMainFailureCode } from './types.ts'
 import { selectMainSourceStems } from './main.ts'
 import type { SourceImage } from './prepare.ts'
 import { listSourceImages, partitionSources, runWithConcurrency } from './prepare.ts'
@@ -154,6 +155,10 @@ export interface CloudMainConfig {
   readonly referenceMaxEdge: number
   readonly referenceJpegQuality: number
   readonly sourceVisionMaxTokens: number
+  /** SKU comparison output budget; absent in jobs admitted before visual SKU grouping. */
+  readonly skuVisionMaxTokens?: number | undefined
+  /** Maximum original count admitted to one visual SKU comparison. */
+  readonly skuVisionMaxImages?: number | undefined
   readonly classificationVersion: string
   readonly classifier: AngleVisionConfig
 }
@@ -211,8 +216,7 @@ export interface CloudMainBranchResult {
 }
 
 /** Stable source-selection and generation diagnoses carried with failed originals. */
-export type CloudMainFailureCode = 'source-changed' | 'selection-required' | 'detail-source'
-  | 'submission-outcome-unknown' | 'generation-failed' | 'checkpoint-invalid'
+export type CloudMainFailureCode = ProductPipelineMainFailureCode
 
 /** Expected per-source failure; other independent originals can still complete. */
 export class CloudMainFailure extends Error {
@@ -230,10 +234,35 @@ function hash(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function failedFrame(source: SourceImage, error: unknown): FailedMainFrame {
+/**
+ * Count saved generation submissions, including an accepted task not yet in the failure log.
+ * @param checkpoint - durable original execution state.
+ * @returns recorded attempt count, or zero before any generation submission.
+ */
+export function cloudMainAttemptCount(checkpoint: CloudMainCheckpoint | undefined): number {
+  if (checkpoint === undefined) return 0
+  if (checkpoint.attempts !== undefined) return checkpoint.attempts
+  const failures = checkpoint.failureLog ?? []
+  const current = checkpoint.taskId !== undefined && !failures.some(failure => failure.taskId === checkpoint.taskId)
+    ? 1 : checkpoint.state === 'submitting' || checkpoint.state === 'unknown' ? 1 : 0
+  return failures.length + current
+}
+
+/**
+ * Whether a failed original has a confirmed failed vendor task that can be replaced.
+ * @param checkpoint - retained source execution state.
+ * @returns true only after the vendor declared its current task failed.
+ */
+export function canRetryCloudMain(checkpoint: CloudMainCheckpoint | undefined): boolean {
+  return checkpoint?.state === 'failed' && checkpoint.failureLog?.at(-1)?.errorCode === 'vendor-task-failed'
+}
+
+function failedFrame(source: SourceImage, error: unknown, checkpoint?: CloudMainCheckpoint): FailedMainFrame {
   return { stem: source.stem, name: source.name,
     reason: error instanceof Error ? error.message : String(error),
-    reasonCode: error instanceof CloudMainFailure ? error.code : 'generation-failed' }
+    reasonCode: error instanceof CloudMainFailure ? error.code : 'generation-failed',
+    attempts: cloudMainAttemptCount(checkpoint),
+    retryable: error instanceof CloudMainFailure && error.code === 'generation-failed' && canRetryCloudMain(checkpoint) }
 }
 
 function generationFailure(
@@ -441,7 +470,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
         preserveStateFailure(error)
         signal.throwIfAborted()
         if (error instanceof Error && error.name === 'ProductPipelineSuspended') throw error
-        failedMain.push(failedFrame(source, error))
+        failedMain.push(failedFrame(source, error, checkpoint))
       }
     })
     const eligible = selected.filter(source => admitted.has(source.stem))
@@ -524,7 +553,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
             stem: source.stem, sourceHash: source.hash, referenceImage: checkpoint.sourceAttachment,
             kind: 'generation', model: checkpoint.model, prompt: checkpoint.prompt,
           })
-          checkpoint = await saveCheckpoint({ ...checkpoint, state: 'submitting' })
+          checkpoint = await saveCheckpoint({ ...checkpoint, state: 'submitting', attempts: cloudMainAttemptCount(checkpoint) + 1 })
           input.assertOwnerActive?.()
           // Size and quality belong to the model the checkpoint froze; a config edited mid-job must not mix them.
           const sameModel = checkpoint.model === config.model
@@ -595,7 +624,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
         }
         checkpoint = await saveCheckpoint({
           ...checkpoint, state: 'generated', resultAttachment: image,
-          attempts: (checkpoint.failureLog?.length ?? 0) + (slot?.attempt ?? 1),
+          attempts: cloudMainAttemptCount(checkpoint),
         })
       }
       await committed('successful image quota for ' + source.name, async () => { await input.consume?.(source.stem, source.hash) })
@@ -625,7 +654,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
       preserveStateFailure(error)
       signal.throwIfAborted()
       if (error instanceof Error && error.name === 'ProductPipelineSuspended') throw error
-      failedMain.push(failedFrame(source, error))
+      failedMain.push(failedFrame(source, error, checkpoint))
     }
   }
   records.sort((first, second) => selected.findIndex(source => source.stem === first.stem)

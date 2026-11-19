@@ -18,7 +18,7 @@ export const t: TranslateNS<'productCompliance'> = (key, parameters) => (diction
 })
 
 export const capabilities: ComplianceCapabilities = {
-  roots: [{ id: 'p', label: 'P', available: false }], rulesVersion: 'test-v1',
+  roots: [{ id: 'p', label: 'P', available: false }], rulesVersion: 'miniso-content-2026-10-29.13',
   limits: {
     maxProducts: 20, maxFiles: 100, maxFileBytes: 1000000, maxTotalBytes: 10000000,
     maxArchiveBytes: 10000000, maxTextCharacters: 100000, maxImagePixels: 10000000, tileWidth: 1000, tileHeight: 1500, tileOverlap: 100,
@@ -26,9 +26,10 @@ export const capabilities: ComplianceCapabilities = {
 }
 
 export const report: ComplianceReport = {
-  version: 1, id: REPORT, owner: SESSION, createdAt: 1, updatedAt: 2, rulesVersion: 'test-v1', model: 'test-vision', state: 'completed',
+  version: 1, id: REPORT, owner: SESSION, createdAt: 1, updatedAt: 2, rulesVersion: 'miniso-content-2026-10-29.13', model: 'test-vision', state: 'completed',
   products: [{
     id: PRODUCT, name: 'P1', state: 'completed',
+    masterRecord: { sheet: '2026秋冬款', row: 1, code: '10000000', name: '示例', composition: '棉', size: '均码', approval: 'checked' },
     coverage: [{ part: 'title', status: 'complete' }, { part: 'main', status: 'complete' }, { part: 'sku', status: 'missing' }, { part: 'detail', status: 'partial', reason: '详情图片未取全' }],
     assets: [{ id: ASSET, relativePath: 'P1/主图/a.png', part: 'main', kind: 'image', mediaType: 'image/png', width: 1000, height: 1000 }],
     findings: [{ id: 'finding-one', ruleId: 'other-brand', status: 'issue', summary: '发现其他品牌信息', suggestion: '核实并移除无关品牌', evidence: { assetId: ASSET, quote: 'OTHER', location: '图中上方' } },
@@ -43,7 +44,11 @@ export function makeApi(overrides: Partial<ComplianceApi> = {}): ComplianceApi {
     capabilities: vi.fn(async () => capabilities),
     start: vi.fn(async () => ({ reportId: REPORT, jobId: 'job-one' })), report: vi.fn(async () => report), refreshReport: vi.fn(), list: vi.fn(async () => []),
     cancel: vi.fn(async () => ({ cancelled: true })), resume: vi.fn(async () => ({ reportId: REPORT, jobId: 'job-two' })),
-    exportReport: vi.fn(unused), asset: vi.fn(unused), takeControl: vi.fn(unused), browserFrame: vi.fn(unused), browserInput: vi.fn(unused),
+    masterChoices: vi.fn(unused), selectMaster: vi.fn(unused),
+    exportReport: vi.fn(unused), asset: vi.fn(unused),
+    forwardOptions: vi.fn(async () => ({ wecomReady: false, wecom: [], share: [] })),
+    forwardWecom: vi.fn(unused), shareReport: vi.fn(unused), sharedReports: vi.fn(async () => []), sharedReport: vi.fn(async () => report),
+    takeControl: vi.fn(unused), browserFrame: vi.fn(unused), browserInput: vi.fn(unused),
     releaseControl: vi.fn(unused), logout: vi.fn(async () => ({ ok: true as const })), upload: vi.fn(unused),
     account: vi.fn(async () => ({ state: 'logged-in' as const, nick: '公司账号' })),
     loginOpen: vi.fn(unused), loginFrame: vi.fn(unused), loginInput: vi.fn(unused), loginClose: vi.fn(unused), ...overrides,

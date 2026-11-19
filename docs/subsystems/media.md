@@ -2,11 +2,11 @@
 
 English | [中文](media.zh.md)
 
-The optional [product inspection service](../../packages/media/product-compliance/README.md) owns `ComplianceSource`, `ComplianceStartRequest`, `ComplianceReport` and the Agent-scoped `ctx.productCompliance` methods. A direct request's optional `userText` records its original text and resolved attachments as a user message without starting a chat turn; omitting it creates no extra message. Explicit material groups assign original upload paths and copy to individual products. Reports retain recognition results for targeted retries and distinguish recoverable failures from unavailable or unsupported material; inspection excludes store headers and platform controls. It snapshots selected material, records external inspection inputs and publishes replayable report summaries; completion never injects a model notice or wakes chat. Its [tools](../../packages/media/tool-product-compliance/README.md) submit checks and read saved findings; its [Web entry](../../packages/media/ui-product-compliance/README.md) owns grouping, evidence and manual login controls. Login frames and input are transient and do not enter Session history. The checklist answers in the saved report are decided in an [Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.md).
+The optional [product inspection service](../../packages/media/product-compliance/README.md) owns `ComplianceSource`, `ComplianceStartRequest`, `ComplianceReport` and the Agent-scoped `ctx.productCompliance` methods. A direct request's optional `userText` records its original text and resolved attachments as a user message without starting a chat turn; omitting it creates no extra message. Explicit material groups assign original upload paths and copy to individual products. A `report` source starts a separate inspection from an owned report, preserving original local materials and grouping while collecting linked products again. Material coverage includes submitted sections; links require complete listing sections. New matched reference records retain `ComplianceProduct.masterRecord.sizeDefaultUnit` for unitless workbook dimensions; its absence in an older report remains unknown. Reports retain recognition results for targeted retries and distinguish recoverable failures from unavailable or unsupported material; inspection excludes store headers and platform controls. It snapshots selected material, records external inspection inputs and publishes replayable report summaries; completion never injects a model notice or wakes chat. Its [tools](../../packages/media/tool-product-compliance/README.md) submit checks and read saved findings; its [Web entry](../../packages/media/ui-product-compliance/README.md) owns grouping, evidence and manual login controls. Login frames and input are transient and do not enter Session history. The checklist answers in the saved report are decided in an [Agent Note](../../.agents/notes/implemented/feature/2026-10-22-product-inspection-checklist-report.md).
 
 [`@deepseek-ai/dsh-image-generation`](../../packages/media/image-generation) owns the MONO_IMAGE vendor face for image generation: one shared `ctx.imageGeneration` kernel that both model-facing consumers compose over — the [`generate_image`](../../packages/media/tool-generate-image) tool and the Image2 composer mode. The kernel registers no prompt or schema of its own; vendor endpoint configuration lives on the service, not on consumers.
 
-[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` waits for the kernel result, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. Its optional `includeReferenceModels` request runs four hidden reference models alongside the primary run, with GPT Image 2/2.5 interchanged against the primary (Sunburst uses Image 2); each has an independent status/image checkpoint, and regeneration restores the flag from history. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context. When a composition mounts [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy), `generate` and `retrySlot` admit the primary model, HD size, and slot count before calling the kernel; quota is spent only for committed images. Reference images spend their model quota, and Nano Banana 2 also spends the 4K quota. A composition that mounts no policy runs every option unmetered.
+[`@deepseek-ai/dsh-image2-mode`](../../packages/media/image2-mode) is the Image2 Host Remote (`ctx.image2`): `generate` can return when a job starts or when the kernel settles, progress rides ignorable `image2/job-*` session events, `retrySlot` re-runs one slot of a settled job under that job's own identity (its checkpoints merge into the same events and history row, so the Web Node fills in place), and history is a workspace-level storage-domain table. Its optional `includeReferenceModels` request runs four hidden reference models alongside the primary run, with GPT Image 2/2.5 interchanged against the primary (Sunburst uses Image 2); each has an independent status/image checkpoint, and regeneration restores the flag from history. `detectPanels` / `splitPanels` cut one already-stored collage into its panels: detection proposes boxes from a reduced greyscale copy and commits nothing, and the confirmed cut commits each panel as its own attachment and records one ignorable `image2/split` event. The Web client reaches it only through `@deepseek-ai/dsh-api-remotes/client`. Generation results do not enter model context. When a composition mounts [`dsh-entitlement-policy`](../../packages/interaction/entitlement-policy), `generate` and `retrySlot` admit the primary model, HD size, and slot count before calling the kernel; quota is spent only for committed images. Reference images spend their model quota, and Nano Banana 2 also spends the 4K quota. A composition that mounts no policy runs every option unmetered.
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -183,7 +183,7 @@ Source: [`packages/media/grsai-model-status/src/index.ts`](../../packages/media/
 
 ### `ctx.image2` — `Image2ModeService`
 
-Image2 Host Remote. Generate appends ignorable session events and waits for the kernel `result`; progress is the session event stream, not HTTP polling.
+Image2 Host Remote. Generation publishes ignorable Session events and can return either when the job starts or when the kernel result settles.
 
 ```ts cordis-catalog
 /**
@@ -193,10 +193,9 @@ Image2 Host Remote. Generate appends ignorable session events and waits for the 
 @Remote('modelStatus') modelStatus(): GrsaiModelStatusSnapshot | null
 
 /**
- * Start one generation: admit references, append start, drive the kernel,
- * append progress/end, persist history, and return the terminal snapshot.
+ * Start one generation and publish its progress and terminal snapshot.
  * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
- * @returns the terminal snapshot or `session-not-found`.
+ * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
 
@@ -407,11 +406,11 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('browse') async browse(agent: Agent, request: ComplianceBrowseRequest): Promise<ComplianceDirectory>
 
 /**
- * Resolve upload authority and show the exact product grouping without invoking a model.
+ * Resolve selected materials or an owned report without invoking a model.
  * @param agent - receiving Agent.
  * @param request - selected source and operator-confirmed section overrides.
  * @param signal - caller cancellation.
- * @returns normalized products with explicit uninspected files.
+ * @returns uninspected products retaining material paths and grouping; saved links require fresh collection.
  */
 @Remote('prepare') async prepare(agent: Agent, request: ComplianceStartRequest, signal: AbortSignal): Promise<{ products: readonly ComplianceProduct[] }>
 
@@ -432,6 +431,22 @@ Shared business service for direct Web interactions and model-facing tools.
  * @returns persisted evidence and coverage with the current execution state.
  */
 @Remote('report') async report(agent: Agent, request: ComplianceQueryRequest): Promise<ComplianceReport>
+
+/**
+ * List reference rows for an owned product when an operator needs to select the correct record.
+ * @param agent - receiving Agent.
+ * @param request - owned report and product identifiers.
+ * @returns the current reference version and rows suitable for operator selection.
+ */
+@Remote('masterChoices') async masterChoices(agent: Agent, request: { readonly reportId: ComplianceReportId; readonly productId: ComplianceProductId }): Promise<{ version: string rows: readonly { readonly row: number; readonly code: string; readonly name: string }[] }>
+
+/**
+ * Recheck one owned product against the explicitly selected reference row.
+ * @param agent - receiving Agent.
+ * @param request - owned report, product, selected row and reference version.
+ * @returns completion after the updated report has been persisted and published.
+ */
+@Remote('selectMaster') async selectMaster(agent: Agent, request: { readonly reportId: ComplianceReportId readonly productId: ComplianceProductId readonly row: number readonly version: string }): Promise<void>
 
 /**
  * List this Session's reports without exposing another Session's existence.
@@ -458,15 +473,62 @@ Shared business service for direct Web interactions and model-facing tools.
 @Remote('resume') async resume(agent: Agent, request: ComplianceResumeRequest): Promise<ComplianceStarted>
 
 /**
- * Export a real Excel workbook from an owned report.
+ * Export a real Excel workbook from a report the caller may read.
+ * A Session that neither owns the report nor holds a grant gets the same unavailable result as a missing report.
  * @param agent - receiving Agent.
- * @param request - owned report id.
+ * @param request - report id.
  * @returns temporary workbook bytes and a display filename.
  */
 @Remote('exportReport') async exportReport(agent: Agent, request: ComplianceReportRequest): Promise<{ data: Uint8Array; name: string }>
 
 /**
- * Read original evidence only after checking report and Session ownership.
+ * List WeCom members and dsh accounts for one owned report.
+ * With app credentials and demo mode off, WeCom names come from the app's visible department.
+ * A failed read sets `wecomBlock` and returns no WeCom members. Credential values are omitted.
+ * @param agent - receiving Agent.
+ * @param request - owned report id.
+ * @returns recipient labels and readiness. Credential values are omitted.
+ */
+@Remote('forwardOptions') async forwardOptions(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceForwardOptions>
+
+/**
+ * Send the overview image, KPI text, and Excel file through the WeCom self-built app.
+ * A repeat send of the same report to the same UserID waits for `confirmRepeat`.
+ * @param agent - receiving Agent.
+ * @param request - owned report, configured UserID, and repeat confirmation.
+ * @returns after WeCom accepts all three messages, or after demo mode simulates that send.
+ */
+@Remote('forwardWecom') async forwardWecom(agent: Agent, request: ComplianceWecomForwardRequest): Promise<ComplianceWecomForwardResult>
+
+/**
+ * Grant a configured dsh account, or ask the gateway to copy this one report to the named logins.
+ * The caller must already own the report. Gateway mode does not write an account grant.
+ * @param agent - receiving Agent.
+ * @param request - owned report, and either a configured account id or gateway logins.
+ * @returns after the grant is stored, or one result per requested login. Gateway error text is omitted.
+ */
+@Remote('shareReport') async shareReport( agent: Agent, request: ComplianceShareRequest, ): Promise<{ shared: true; results?: readonly ComplianceSharePersonResult[] }>
+
+/**
+ * List reports granted to the account signed in on this Host.
+ * @param agent - receiving Agent.
+ * @param _request - empty request.
+ * @returns overview counts. An unsigned-in caller receives an empty list.
+ */
+@Remote('sharedReports') async sharedReports(agent: Agent, _request: {}): Promise<{ reports: readonly ComplianceSharedListing[] }>
+
+/**
+ * Read one report for its owning Session or for a signed-in account that was granted access.
+ * Knowing the report id is not access.
+ * @param agent - receiving Agent.
+ * @param request - report id.
+ * @returns the saved report, including evidence the overview links to.
+ */
+@Remote('sharedReport') async sharedReport(agent: Agent, request: ComplianceReportRequest): Promise<ComplianceReport>
+
+/**
+ * Read original evidence for the owning Session or a granted account.
+ * Any other Session gets the same unavailable result as a missing report.
  * @param agent - receiving Agent.
  * @param request - report and evidence asset ids.
  * @param signal - caller cancellation.
@@ -633,7 +695,7 @@ downloadHref(relativePath: string): string
  * by configured brand/business folders when present. Absolute paths stay on
  * the Host; callers receive paths relative to `sourceRoot`.
  * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
- * @returns sorted candidates and browse folders, or `invalid-request` for an unconfigured or unavailable selected folder.
+ * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
  */
 @Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
 

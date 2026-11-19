@@ -44,6 +44,16 @@
       #text "https://autolink.example.com"
     #text " literal."
   <p>
+    #text "中文 "
+    <a href="https://autolink.example.com/a" rel="noopener noreferrer" target="_blank">
+      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor">
+        <path d="…" stroke-linecap="square" stroke="currentColor">
+        <path d="…" stroke="currentColor">
+        <path d="…" stroke="currentColor">
+      #text "https://autolink.example.com/a"
+    #text "。后文 ends before CJK punctuation."
+  <p>
     #text "[spaces encoded]("
     <a href="https://example.com/a" rel="noopener noreferrer" target="_blank">
       <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
