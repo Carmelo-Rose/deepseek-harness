@@ -43,7 +43,7 @@ function completion(record: ProductJobRecord, status: 'completed' | 'killed' = '
 }
 
 async function mount(executor: Omit<ProductJobExecutor, 'ownerArchived' | 'publishedFiles'>
-  & Partial<Pick<ProductJobExecutor, 'ownerArchived' | 'publishedFiles'>>, rootOverride?: string) {
+  & Partial<Pick<ProductJobExecutor, 'ownerArchived' | 'publishedFiles'>>, rootOverride?: string, notifyOnSuccess = true) {
   const root = rootOverride ?? await mkdtemp(join(tmpdir(), 'dsh-product-jobs-'))
   if (rootOverride === undefined) roots.push(root)
   const ctx = new Context()
@@ -63,7 +63,7 @@ async function mount(executor: Omit<ProductJobExecutor, 'ownerArchived' | 'publi
   if (unit === undefined) throw new Error('fixture did not capture product_jobs unit')
   const jobs = new ProductJobs(ctx, domain, {
     ownerArchived: () => false, publishedFiles: async () => [], ...executor,
-  })
+  }, notifyOnSuccess)
   providers.push(jobs)
   return { ctx, jobs, unit, root }
 }
@@ -465,6 +465,32 @@ describe('durable product jobs', () => {
     expect((await restored.jobs.read(record.id, owner)).result).toBe('published main.png')
     expect((await restored.jobs.read(record.id, owner)).result).toBe('published main.png')
     expect(() => restored.jobs.readAt(record.id, 0, 'foreign' as SessionId)).toThrow('unknown or inaccessible job')
+  })
+
+  it('keeps succeeded settlements out of the completion outbox when the result card delivers them', async () => {
+    const fixture = await mount({ run: async record => completion(record), recordSettlement: async () => true }, undefined, false)
+    const record = await admit(fixture.jobs)
+    await start(fixture.jobs, record)
+    await fixture.jobs.wait(record.id, 30_000, owner)
+    await fixture.jobs.flushSettlement(record.id)
+    expect(fixture.jobs.record(record.id)).toMatchObject({ status: 'completed', settled: { overall: 'succeeded' } })
+    expect(fixture.jobs.pendingCompletions(owner)).toEqual([])
+    await fixture.jobs.close()
+    const restored = await mount({ run: async saved => completion(saved), recordSettlement: async () => true }, fixture.root, false)
+    await restored.jobs.restore()
+    expect(restored.jobs.pendingCompletions(owner)).toEqual([])
+    expect((await restored.jobs.read(record.id, owner)).result).toBe('published main.png')
+  })
+
+  it('retains partial and failed settlements in the outbox when success is card-delivered', async () => {
+    const fixture = await mount({ run: async record => completion(record), recordSettlement: async () => true }, undefined, false)
+    const record = await admit(fixture.jobs)
+    await fixture.jobs.update(record.id, current => ({ ...current, status: 'completed', finishedAt: Date.now(),
+      settled: { ...completion(record).settled, overall: 'partial-success' } }))
+    expect(fixture.jobs.pendingCompletions(owner)).toHaveLength(1)
+    await fixture.jobs.update(record.id, current => ({ ...current, status: 'failed',
+      settled: { ...completion(record).settled, overall: 'failed' } }))
+    expect(fixture.jobs.pendingCompletions(owner)).toHaveLength(1)
   })
 
   it('marks terminal output as read without acknowledging a notice, even when it has no producer result', async () => {

@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-18-product-set-success-card-delivery.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-18-product-set-success-card-delivery.md
+/agent-note-product-set-success-delivered-by-the-result-card-without-a-completion-notice:
+  en: 57ea70fc5f2103b7
+  zh: 4235d512deb0ae8b
+/agent-note-product-set-success-delivered-by-the-result-card-without-a-completion-notice/problem:
+  en: 26ffcdd671f511fb
+  zh: 6630d57818235d71
+/agent-note-product-set-success-delivered-by-the-result-card-without-a-completion-notice/decision:
+  en: 8cafbf483381dc23
+  zh: efa34e3d6e0080bc
+/agent-note-product-set-success-delivered-by-the-result-card-without-a-completion-notice/alternatives-considered:
+  en: 0a8d5ed88a91db67
+  zh: 08226b5657d3002d
+/agent-note-product-set-success-delivered-by-the-result-card-without-a-completion-notice/consequences:
+  en: 4e6b4f8af1ec6b71
+  zh: 48477fa41e404539
+/agent-note-product-set-success-delivered-by-the-result-card-without-a-completion-notice/testing:
+  en: 0f4efa9ebcecca49
+  zh: dd21072ec4943af2
