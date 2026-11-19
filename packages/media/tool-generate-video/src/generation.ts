@@ -18,6 +18,25 @@ export type VideoAspectRatio = typeof VIDEO_ASPECT_RATIOS[number]
 /** MiniMax H3 output resolution. */
 export type VideoResolution = typeof VIDEO_RESOLUTIONS[number]
 
+/** Selectable video generation model exposed to Studio clients. */
+export interface VideoModelOption {
+  /** Vendor model identifier sent to the generation endpoint. */
+  readonly id: string
+  /** Display name rendered in Studio model pickers. */
+  readonly label: string
+}
+
+/**
+ * Derive a readable display label for a default vendor model identifier.
+ * @param id - configured vendor model id.
+ * @returns human-readable model label.
+ */
+export function defaultVideoModelLabel(id: string): string {
+  if (id === 'minimax-h3') return 'MiniMax H3'
+  if (id === 'seedance-2.5') return 'Seedance 2.5'
+  return id
+}
+
 /** Configuration for the `generate_video` tool. */
 export interface Config {
   /** Prompt feature that exposes the model tool only to its requesting Agent turn. Omission registers normally. */
@@ -32,6 +51,8 @@ export interface Config {
   apiKeyEnv?: string
   /** Vendor model identifier. */
   model?: string
+  /** Optional catalog of selectable Studio video models; defaults to `[model]`. */
+  models?: VideoModelOption[]
   /** Vendor response mode; asynchronous polling is the default. */
   replyType?: typeof REPLY_TYPES[number]
   /** Whole tool-call budget in milliseconds. */
@@ -63,6 +84,10 @@ export const Config: Schema<Config> = z.object({
   apiKey: z.string().description('Literal API key; overrides apiKeyEnv when present.'),
   apiKeyEnv: z.string().default('MONO_IMAGE_API_KEY').description('Environment variable containing the API key.'),
   model: z.string().default('minimax-h3').description('Vendor model identifier.'),
+  models: z.array(z.object({
+    id: z.string().min(1).description('Vendor model identifier.'),
+    label: z.string().min(1).description('Display label shown in Studio model pickers.'),
+  })).description('Optional selectable Studio video models; defaults to the primary model.'),
   replyType: z.union([...REPLY_TYPES]).default('async').description('Vendor response mode.'),
   timeoutMs: z.number().step(1).min(1).default(20 * 60_000).description('Whole tool-call budget in milliseconds.'),
   pollIntervalMs: z.number().step(1).min(1).default(5_000).description('Delay between asynchronous result requests in milliseconds.'),
@@ -76,12 +101,34 @@ export const Config: Schema<Config> = z.object({
 /** Provider configuration after Schemastery has applied every default. */
 export type ResolvedConfig = Required<Pick<Config,
   'baseUrl' | 'resultUrl' | 'apiKeyEnv' | 'model' | 'replyType' | 'timeoutMs' | 'pollIntervalMs' | 'maxVideoBytes' | 'maxSourceBytes' | 'ffmpegCommand' | 'ffprobeCommand' | 'registerTool'
->> & Pick<Config, 'apiKey' | 'toolFeature'>
+>> & Pick<Config, 'apiKey' | 'toolFeature' | 'models'>
+
+/**
+ * Return the selectable Studio model catalog for a resolved provider configuration.
+ * @param config - resolved provider settings.
+ * @returns non-empty ordered model choices.
+ */
+export function configuredVideoModels(config: Pick<ResolvedConfig, 'model' | 'models'>): readonly VideoModelOption[] {
+  if (config.models !== undefined && config.models.length > 0) return config.models
+  return [{ id: config.model, label: defaultVideoModelLabel(config.model) }]
+}
+
+function resolveSelectedModel(config: Pick<ResolvedConfig, 'model' | 'models'>, requested?: string): string {
+  const candidate = requested?.trim()
+  if (candidate === undefined || candidate === '') return config.model
+  const allowed = configuredVideoModels(config)
+  if (candidate !== config.model && !allowed.some(option => option.id === candidate)) {
+    throw new Error(`generate_video: unsupported model ${candidate}`)
+  }
+  return candidate
+}
 
 /** Model arguments for one video generation. */
 export interface GenerateVideoArgs {
   /** Generation prompt. */
   prompt: string
+  /** Optional model identifier from the configured Studio catalog; defaults to `config.model`. */
+  model?: string | undefined
   /** Output orientation; defaults to landscape. */
   aspectRatio?: VideoAspectRatio
   /** Output resolution; defaults to 768p. */
@@ -267,6 +314,7 @@ async function pollVideo(
 async function generateVideoUrl(
   config: ResolvedConfig,
   apiKey: string,
+  model: string,
   request: VideoRequest,
   signal: AbortSignal,
 ): Promise<string> {
@@ -276,7 +324,7 @@ async function generateVideoUrl(
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ ...request, model: config.model, replyType: config.replyType }),
+    body: JSON.stringify({ ...request, model, replyType: config.replyType }),
     signal,
   }))
   const completed = resultUrl(value)
@@ -340,15 +388,16 @@ export async function generateVideo(
   references: readonly ImageAttachmentRef[], signal: AbortSignal,
 ): Promise<GenerateVideoValue> {
   const apiKey = resolveApiKey(config)
+  const selectedModel = resolveSelectedModel(config, args.model)
   const request = resolveRequest(args)
   if (args.referenceImageUrls === undefined && references.length > 0) {
     request.images = await Promise.all(references.map(ref => imageDataUrl(ctx, ref, signal)))
   }
-  const temporaryUrl = await generateVideoUrl(config, apiKey, request, signal)
+  const temporaryUrl = await generateVideoUrl(config, apiKey, selectedModel, request, signal)
   const response = await fetch(temporaryUrl, { redirect: 'follow', signal })
   const video = await ctx.attachments.saveFileStream({
     data: videoChunks(response, config.maxVideoBytes),
-    name: `${config.model}.mp4`,
+    name: `${selectedModel}.mp4`,
     signal,
   })
   return {

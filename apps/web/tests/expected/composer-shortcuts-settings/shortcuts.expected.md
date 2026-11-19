@@ -15,7 +15,7 @@
       - switch "Remove Generate image from the composer" [checked]
     - listitem:
       - text: Generate video
-      - switch "Pin Generate video to the composer"
+      - switch "Remove Generate video from the composer" [checked]
     - listitem:
       - text: Reverse prompt
       - switch "Remove Reverse prompt from the composer" [checked]

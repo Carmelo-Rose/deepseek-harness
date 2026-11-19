@@ -45,7 +45,7 @@ type RowReading = 'running' | 'ok' | 'partial' | 'failed' | 'error' | 'stopped'
  * @returns The generate_image tool row.
  */
 export function GenerateImageRow({
-  toolName, block, inspect, loadImage, useAsReference, recordUiAction = () => undefined, t,
+  toolName, block, inspect, loadImage, useAsReference, generateVideoFromImage, recordUiAction = () => undefined, t,
 }: GenerateImageRowProps) {
   const running = !('kind' in block)
   const gallery = galleryOf(block)
@@ -111,6 +111,7 @@ export function GenerateImageRow({
           gallery={gallery}
           loadImage={loadImage}
           onUseAsReference={continueAsReference}
+          onGenerateVideo={generateVideoFromImage === undefined ? undefined : (image) => { void generateVideoFromImage(image) }}
           recordUiAction={recordUiAction}
           t={t}
         />

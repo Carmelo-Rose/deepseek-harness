@@ -2468,7 +2468,7 @@ describe('inspiration template usage', () => {
     image2Fiber = await ctx.plugin(Image2ModeService)
     const file = await usage()
     expect(file.entries).toEqual([
-      expect.objectContaining({ id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页', count: 2 }),
+      expect.objectContaining({ id: 'tpl-white-bg', origin: 'builtin', name: '产品白底图', count: 2 }),
       expect.objectContaining({ id: template.id, origin: 'saved', name: '我的棚拍', count: 1 }),
     ])
   })

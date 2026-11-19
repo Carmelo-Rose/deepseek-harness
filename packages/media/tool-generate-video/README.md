@@ -43,7 +43,8 @@ With Session and Session Projection services mounted, the package also provides 
 | `resultUrl` | `https://grsai.dakka.com.cn/v1/api/result` | Complete asynchronous-result endpoint. |
 | `apiKey` | unset | Literal API key; overrides `apiKeyEnv`. |
 | `apiKeyEnv` | `MONO_IMAGE_API_KEY` | API-key environment variable, shared with image generation by default. |
-| `model` | `minimax-h3` | Vendor model id. |
+| `model` | `minimax-h3` | Default vendor model id. |
+| `models` | omitted | Optional selectable `{ id, label }` model catalog exposed through `videoGeneration.models()` and accepted per request; defaults to `model` when omitted. |
 | `replyType` | `async` | `async` polling or vendor `json` response mode. |
 | `timeoutMs` | `1200000` | Whole call budget. |
 | `pollIntervalMs` | `5000` | Delay between result reads. |

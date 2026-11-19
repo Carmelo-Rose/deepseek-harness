@@ -5,7 +5,7 @@ import {
 import { createPortal } from 'react-dom'
 import {
   IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
-  IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
+  IconRefreshOutlineRegular, IconVideoGenerateOutlineRegular, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -136,7 +136,7 @@ interface LightboxFrame {
 
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
-  image, index, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
+  image, index, loadImage, t, onUseAsReference, onGenerateVideo, onSplit, onRegenerate, allowLongForm = false,
   selected = false, selectionActive = false, onSelectedChange,   onOpen, onDownload, modelBadge,
 }: {
   image: GeneratedImage
@@ -145,6 +145,8 @@ function GalleryImage({
   t: TranslateNS<'image2'>
   /** Attach this image to the composer as a reference; absent hides the iterate FAB. */
   onUseAsReference?: (image: GeneratedImage) => void
+  /** Stage this image in Video Studio mode; absent hides the video handoff FAB. */
+  onGenerateVideo?: (image: GeneratedImage) => void
   /** Open the panel-split confirmation for this image; absent hides the action. */
   onSplit?: (image: GeneratedImage) => void
   /** Re-run this slot in place on the same prompt; absent hides the action. */
@@ -302,6 +304,18 @@ function GalleryImage({
                 onClick={() => { onUseAsReference(image) }}
               >
                 <IconPaperclipOutlineRegular size={14} />
+              </button>
+            )}
+            {onGenerateVideo !== undefined && (
+              <button
+                type="button"
+                className={css.tileAction}
+                title={t('gallery.generateVideo')}
+                aria-label={t('gallery.generateVideoNamed', { name })}
+                data-image2-generate-video
+                onClick={() => { onGenerateVideo(image) }}
+              >
+                <IconVideoGenerateOutlineRegular size={14} />
               </button>
             )}
             {onSplit !== undefined && (
@@ -509,11 +523,13 @@ function useGalleryLightbox(
  * Committed-image tiles plus the failed-slot list.
  * @param props - gallery view model, session-authorized loader, continue-create, and copy.
  */
-export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAction, t }: {
+export function ImageGallery({ gallery, loadImage, onUseAsReference, onGenerateVideo, recordUiAction, t }: {
   gallery: GenerateImageGallery
   loadImage: GenerateImageFace['loadImage']
   /** Attach one or more committed images as composer references; enables selection continue. */
   onUseAsReference: (images: readonly GeneratedImage[]) => void
+  /** Stage one committed image into Video Studio mode when video generation is available. */
+  onGenerateVideo?: ((image: GeneratedImage) => void) | undefined
   /** Local click log. */
   recordUiAction?: UiActionRecorder
   t: TranslateNS<'image2'>
@@ -581,6 +597,12 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAct
                   logUiAction(recordUiAction, 'image2', 'reference')
                   onUseAsReference([image])
                 }}
+                {...(onGenerateVideo === undefined ? {} : {
+                  onGenerateVideo: (image: GeneratedImage) => {
+                    logUiAction(recordUiAction, 'image2', 'reference')
+                    onGenerateVideo(image)
+                  },
+                })}
                 onDownload={() => { logUiAction(recordUiAction, 'image2', 'download') }}
                 onOpen={(opened) => {
                   logUiAction(recordUiAction, 'image2', 'open')
@@ -739,7 +761,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  * @param props - job slots, the run's ratio, the image loader, and copy.
  */
 export function Image2SlotGallery({
-  slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
+  slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, onGenerateVideo, split, selectionScope,
   jobModel, onDowngrade, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
@@ -755,6 +777,8 @@ export function Image2SlotGallery({
   onRegenerate?: ((index: number) => void) | undefined
   /** Attach one or more committed images to the composer as references. */
   onUseAsReference: (images: readonly GeneratedImage[]) => void
+  /** Stage one committed image into Video Studio mode when video generation is available. */
+  onGenerateVideo?: ((image: GeneratedImage) => void) | undefined
   /** Host verbs behind the panel split, offered on every committed tile. */
   split: Image2SplitVerbs
   /** Stable id for this job card in the feed-wide selection map. */
@@ -848,6 +872,12 @@ export function Image2SlotGallery({
                 recordUiAction('image2', 'reference', selectionScope)
                 onUseAsReference([image])
               }}
+              {...(onGenerateVideo === undefined ? {} : {
+                onGenerateVideo: (image: GeneratedImage) => {
+                  recordUiAction('image2', 'reference', selectionScope)
+                  onGenerateVideo(image)
+                },
+              })}
               onSplit={(image) => {
                 recordUiAction('image2', 'storyboard', selectionScope)
                 beginSplit(image)

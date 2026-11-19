@@ -108,9 +108,26 @@ export async function attachImageAsReference(
  */
 export function focusImage2Composer(ctx: Context, sessionId: SessionId): void {
   // Image2 generates through its own Remote, not an LLM turn: taking focus
-  // also asks the composer to hide the model + reasoning seats, which that
-  // turn never reaches. Releasing focus (id null) restores them.
-  ctx.conversation.toolFocus.set(sessionId, IMAGE2_TOOL_ID, { hidesModelSeat: true })
+  // also asks the composer to hide the model + reasoning seats and use the Studio workbench.
+  ctx.conversation.toolFocus.set(sessionId, IMAGE2_TOOL_ID, { hidesModelSeat: true, studioLayout: true })
+}
+
+/**
+ * Attach one committed image to the composer and focus `generate-video` Studio mode.
+ * @param ctx - client context with conversation and sessions.
+ * @param sessionId - session that receives the draft image and video focus.
+ * @param image - durable image to turn into a video.
+ */
+export async function useImageForVideo(
+  ctx: Context,
+  sessionId: SessionId,
+  image: ImageAttachmentRef,
+): Promise<void> {
+  const available = ctx.conversation.composerToolRoster().getSnapshot()
+    .some(tool => tool.id === 'generate-video')
+  if (!available) return
+  await attachImagesAsReferences(ctx, sessionId, [image])
+  ctx.conversation.toolFocus.set(sessionId, 'generate-video', { hidesModelSeat: true, studioLayout: true })
 }
 
 /**

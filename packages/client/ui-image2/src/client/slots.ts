@@ -25,6 +25,13 @@ export interface GenerateImageFace {
   useAsReference: (
     images: readonly import('@deepseek-ai/dsh-attachment').ImageAttachmentRef[],
   ) => Promise<void>
+  /**
+   * Stage one committed image in the composer and switch focus directly to
+   * Video Studio mode when `generate-video` is registered.
+   */
+  generateVideoFromImage?: (
+    image: import('@deepseek-ai/dsh-attachment').ImageAttachmentRef,
+  ) => Promise<void>
   /** Local click log. Absent when the writer is not mounted. */
   recordUiAction?: UiActionRecorder
 }

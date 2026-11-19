@@ -15,7 +15,7 @@ import { GenerateImageRow } from './GenerateImageRow.tsx'
 import type { GenerateImageFace } from './slots.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { apply as applyComposer, inject as composerInject } from './composer.ts'
-import { useImagesAsReferences } from './reference-handoff.ts'
+import { useImageForVideo, useImagesAsReferences } from './reference-handoff.ts'
 import { uiActionRecorderFrom } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 
 export type { GenerateImageFace } from './slots.ts'
@@ -54,6 +54,7 @@ export function apply(ctx: Context): void {
       inject: (sessionId: SessionId): GenerateImageFace => ({
         loadImage: (attachment, variant) => conversation.resolveImage(sessionId, attachment, variant),
         useAsReference: images => useImagesAsReferences(ctx, sessionId, images),
+        generateVideoFromImage: image => useImageForVideo(ctx, sessionId, image),
         recordUiAction,
       }),
     }, GenerateImageRow)

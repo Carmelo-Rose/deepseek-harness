@@ -14,7 +14,7 @@
  */
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
+import type { ChangeEvent, DragEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
   focusWithoutRing, IconPaperclipOutlineRegular, IconPlusOutlineMedium, IconTerminalPromptOutlineRegular,
@@ -30,6 +30,7 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComposerBarProps, PickedAttachments } from '../contract/slots.ts'
+import type { DraftAttachmentId } from '../contract/input.ts'
 import { DraftEditor } from '../contract/input-editor.ts'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeyboardDismissal, installDraftKeymap, installDraftWheel,
@@ -49,7 +50,7 @@ export const InputBar = memo(function InputBar({
   retryFileUpload, registerFileIntake,
   toggleCommandMenu, stop, retry, t,
   renderSlot, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-  useAccess, useModelSeatHidden, useToolPlaceholder, useProjection, sessionId, variant, occurrence,
+  useAccess, useModelSeatHidden, useStudioLayout, useToolFocus, useToolPlaceholder, useProjection, sessionId, variant, occurrence,
   disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
@@ -71,6 +72,9 @@ export const InputBar = memo(function InputBar({
   // direct-vendor route) hides the model + reasoning seats: the turn it
   // submits never consults them, and the chip carries its own model control.
   const modelSeatHidden = useModelSeatHidden(hidden => hidden)
+  const studioLayout = useStudioLayout(active => active)
+  const focusedToolId = useToolFocus(id => id)
+  const studioActive = studioLayout && sessionId !== undefined && focusedToolId !== null
   const toolPlaceholder = useToolPlaceholder(text => text)
   const [activity, setActivity] = useState(false)
   useEffect(() => { setActivity(false) }, [sessionId])
@@ -490,6 +494,33 @@ export const InputBar = memo(function InputBar({
       ? t('placeholder.steerQueue')
       : planActive ? t('placeholder.plan') : toolPlaceholder ?? t('placeholder.default'))
 
+  const attachmentOwner = {
+    attachments,
+    canAcceptDrop,
+    canSubmit: !promptDenied && !primaryStops && !primaryDisabled,
+    onAddFiles: intakeFiles,
+    onRemoveAttachment: (id: DraftAttachmentId) => { removeAttachment?.(id) },
+    uploads,
+    onRetryFile: (id: DraftAttachmentId) => { retryFileUpload?.(id) },
+    uploadFailureText: (reason: string) => attachmentErrorText(t, reason, imageLimits),
+    dropLimits: imageLimits === undefined ? undefined : {
+      count: imageLimits.maxImagesPerMessage,
+      size: imageSizeText(imageLimits.maxImageBytes),
+    },
+  }
+
+  const onStudioDragOver = (e: DragEvent<HTMLDivElement>): void => {
+    if (!studioActive || !canAcceptDrop) return
+    e.preventDefault()
+  }
+
+  const onStudioDrop = (e: DragEvent<HTMLDivElement>): void => {
+    if (!studioActive || !canAcceptDrop) return
+    e.preventDefault()
+    const dropped = Array.from(e.dataTransfer.files)
+    if (dropped.length > 0) intakeFiles(dropped)
+  }
+
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>
       {toast !== null && (
@@ -514,89 +545,125 @@ export const InputBar = memo(function InputBar({
       <div
         ref={cardRef}
         tabIndex={-1}
-        className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
+        className={clsx(css.card, studioActive && css.cardStudio, workspaceTrigger && css.cardWorkspaceTrigger)}
         data-composer-card
+        data-studio-card={studioActive || undefined}
         onClick={workspaceTrigger ? onRequestWorkspace : undefined}
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
         onMouseDown={onCardMouseDown}
+        onDragOver={studioActive ? onStudioDragOver : undefined}
+        onDrop={studioActive ? onStudioDrop : undefined}
       >
         {sessionId !== undefined && (
           <div className={css.overlayAnchor} data-composer-overlay>{renderSlot('conversation.input.overlay', {})}</div>
         )}
         {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
-        {renderSlot('conversation.input.attachments', {
-          attachments,
-          canAcceptDrop,
-          canSubmit: !promptDenied && !primaryStops && !primaryDisabled,
-          onAddFiles: intakeFiles,
-          onRemoveAttachment: (id) => { removeAttachment?.(id) },
-          uploads,
-          onRetryFile: (id) => { retryFileUpload?.(id) },
-          uploadFailureText: reason => attachmentErrorText(t, reason, imageLimits),
-          dropLimits: imageLimits === undefined ? undefined : {
-            count: imageLimits.maxImagesPerMessage,
-            size: imageSizeText(imageLimits.maxImageBytes),
-          },
-        })}
-        {/* One scrollport, one text surface: the contenteditable grows with
-            its content and .scroll — capped at 14 lines in CSS — is the only
-            thing that scrolls. Chips are decorator portals inside the same
-            surface, so wrapping, caret geometry, and scrolling are the
-            browser's own. */}
-        <DraftEditor
-          classNames={css}
-          editor={editor}
-          scrollRef={scrollRef}
-          editable={editable}
-          editorDisabled={editorDisabled}
-          phase={input?.phase ?? 'inert'}
-          placeholderText={placeholderText}
-          ariaLabel={workspaceTrigger ? t('hero.chooseWorkspace') : placeholderText}
-          workspaceTrigger={workspaceTrigger}
-          workspacePickerOpen={workspacePickerOpen}
-          onWorkspaceKeyDown={onWorkspaceKeyDown}
-          hint={hint}
-          showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
-        />
-        <div ref={rowRef} className={css.row}>
-          <div className={css.tools} hidden={activity}>
-            <Menu
-              open={plusMenuOpen}
-              portal
-              side="top"
-              items={[
-                {
-                  id: 'attachment',
-                  label: t('input.uploadAttachment'),
-                  icon: <IconPaperclipOutlineRegular />,
-                  disabled: attachDisabled,
-                },
-                {
-                  id: 'command',
-                  label: t('input.commands'),
-                  icon: <IconTerminalPromptOutlineRegular />,
-                  disabled: locked || toggleCommandMenu === undefined,
-                },
-              ]}
-              onSelect={onPlusMenuSelect}
-              onClose={closePlusMenu}
-              anchor={(
-                <Tooltip label={t('input.plus')} side="top" delayMs={500} portal>
-                  <button
-                    type="button"
-                    className={css.add}
-                    aria-label={t('input.plus')}
-                    aria-haspopup="menu"
-                    aria-expanded={plusMenuOpen}
-                    disabled={attachDisabled && (locked || toggleCommandMenu === undefined)}
-                    onMouseDown={keepFocus}
-                    onClick={() => { setPlusMenuOpen(open => !open) }}
-                  >
-                    <IconPlusOutlineMedium size={14} />
-                  </button>
-                </Tooltip>
+        {!studioActive && renderSlot('conversation.input.attachments', attachmentOwner)}
+        {/* Keep DraftEditor as the first child of .editorRow. Studio chrome is
+            inserted after it and visually reordered with flex `order`, so Agent
+            ↔ Studio switches do not remount Lexical. */}
+        <div className={clsx(css.editorRow, studioActive && css.editorRowStudio)}>
+          <DraftEditor
+            classNames={css}
+            editor={editor}
+            scrollRef={scrollRef}
+            editable={editable}
+            editorDisabled={editorDisabled}
+            phase={input?.phase ?? 'inert'}
+            placeholderText={placeholderText}
+            ariaLabel={workspaceTrigger ? t('hero.chooseWorkspace') : placeholderText}
+            workspaceTrigger={workspaceTrigger}
+            workspacePickerOpen={workspacePickerOpen}
+            onWorkspaceKeyDown={onWorkspaceKeyDown}
+            hint={hint}
+            showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
+          />
+          {studioActive && (
+            <div className={css.workbench} data-studio-workbench>
+              {renderSlot('conversation.input.workbench', {
+                ...attachmentOwner,
+                locked,
+                pickAttachments,
+              }, { only: focusedToolId })}
+            </div>
+          )}
+          {studioActive && !(primaryStops ? cancelDenied : promptDenied) && (
+            <button
+              type="button"
+              className={css.studioGenerate}
+              aria-label={primaryStops ? t('input.stop') : sending ? t('studio.generating') : t('studio.generate')}
+              aria-busy={sending}
+              data-sending={sending ? '' : undefined}
+              data-studio-generate
+              disabled={primaryDisabled}
+              onMouseDown={keepFocus}
+              onClick={onPrimary}
+            >
+              {primaryStops ? (
+                <span className={css.studioGenerateLabel}>{t('input.stop')}</span>
+              ) : sending ? (
+                <>
+                  <svg className={css.sendingSpinner} viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+                    <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />
+                    <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                  <span className={css.studioGenerateLabel}>{t('studio.generating')}</span>
+                </>
+              ) : (
+                <>
+                  <span className={css.studioGenerateSub} aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                      <path d="M8 1.5l1.55 4.2L13.75 7.25l-4.2 1.55L8 13l-1.55-4.2-4.2-1.55 4.2-1.55L8 1.5z" fill="currentColor" />
+                      <path d="M13 1.75l.55 1.45 1.45.55-1.45.55L13 5.75l-.55-1.45-1.45-.55 1.45-.55L13 1.75z" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <span className={css.studioGenerateLabel}>{t('studio.generate')}</span>
+                </>
               )}
-            />
+            </button>
+          )}
+        </div>
+        <div ref={rowRef} className={clsx(css.row, studioActive && css.rowStudio)}>
+          <div className={css.tools} hidden={activity}>
+            {!studioActive && (
+              <Menu
+                open={plusMenuOpen}
+                portal
+                side="top"
+                items={[
+                  {
+                    id: 'attachment',
+                    label: t('input.uploadAttachment'),
+                    icon: <IconPaperclipOutlineRegular />,
+                    disabled: attachDisabled,
+                  },
+                  {
+                    id: 'command',
+                    label: t('input.commands'),
+                    icon: <IconTerminalPromptOutlineRegular />,
+                    disabled: locked || toggleCommandMenu === undefined,
+                  },
+                ]}
+                onSelect={onPlusMenuSelect}
+                onClose={closePlusMenu}
+                anchor={(
+                  <Tooltip label={t('input.plus')} side="top" delayMs={500} portal>
+                    <button
+                      type="button"
+                      className={css.add}
+                      aria-label={t('input.plus')}
+                      aria-haspopup="menu"
+                      aria-expanded={plusMenuOpen}
+                      disabled={attachDisabled && (locked || toggleCommandMenu === undefined)}
+                      onMouseDown={keepFocus}
+                      onClick={() => { setPlusMenuOpen(open => !open) }}
+                    >
+                      <IconPlusOutlineMedium size={14} />
+                    </button>
+                  </Tooltip>
+                )}
+              />
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -606,10 +673,12 @@ export const InputBar = memo(function InputBar({
               onClick={onPickerClick}
               onChange={onPickFiles}
             />
-            <div className={css.modes}>
-              {sessionId === undefined ? null : renderSlot('conversation.input.permission', { locked })}
-              {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
-            </div>
+            {!studioActive && (
+              <div className={css.modes}>
+                {sessionId === undefined ? null : renderSlot('conversation.input.permission', { locked })}
+                {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
+              </div>
+            )}
             {input === undefined || sessionId === undefined
               ? null
               : renderSlot('conversation.input.tools', { pickAttachments })}
@@ -642,7 +711,7 @@ export const InputBar = memo(function InputBar({
                 </button>
               </Tooltip>
             )}
-            {(primaryStops ? cancelDenied : promptDenied) ? null : (
+            {studioActive || (primaryStops ? cancelDenied : promptDenied) ? null : (
               <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" delayMs={500} disabled={primaryDisabled} portal>
                 <button
                   type="button"

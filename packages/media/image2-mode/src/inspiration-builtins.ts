@@ -17,6 +17,11 @@ export interface Image2BuiltinInspiration {
 /** Built-in inspiration templates in client catalog order. */
 export const IMAGE2_BUILTIN_INSPIRATION: readonly Image2BuiltinInspiration[] = [
   {
+    id: 'tpl-white-bg',
+    name: '产品白底图',
+    prompt: '将上传的商品处理为干净专业的电商产品白底图：纯白均匀背景，保留主体边缘干净自然与柔和真实的底部接触阴影，准确还原商品原有的结构、颜色、材质纹理、logo 和关键细节，居中均衡构图，商业棚拍质感，不添加任何多余道具、人物或文字。',
+  },
+  {
     id: 'tpl-ecommerce',
     name: '电商详情页',
     prompt: '生成这个产品的电商详情页',

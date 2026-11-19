@@ -73,6 +73,8 @@ export interface HeroShellProps {
   t: HeroTranslate
   /** Authorized renderer for the hero brand-mark slot. */
   renderSlot: ConversationContentProps['renderSlot']
+  /** Render the media-studio headline instead of the Agent session opener. */
+  studio?: boolean
   /** Overlay content after the stack (modals). */
   children?: ReactNode
 }
@@ -82,29 +84,35 @@ export interface HeroShellProps {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, studio = false, children }: HeroShellProps) {
   const [headlineIndex] = useState(() => Math.floor(Math.random() * HERO_HEADLINE_KEYS.length))
   const headlineKey = HERO_HEADLINE_KEYS[headlineIndex] ?? HERO_HEADLINE_KEYS[0]
   return (
-    <div className={css.root} data-conversation-hero="">
+    <div className={css.root} data-conversation-hero="" data-studio-hero={studio || undefined}>
       <div className={css.stack}>
-        <div className={css.headline}>
-          {/* figma 34:10412: the 34px mark leads the headline, gap 10. The
-              deployment's own logo is the fallback — the same file the Sidebar
-              brand row falls back to, so both surfaces carry one identity in
-              every build profile. Hovering still sways it: the swim keyframes
-              ride .fishHitbox:hover in CSS, occupant or fallback alike. */}
-          <span className={css.fishHitbox}>
-            {renderSlot('conversation.hero.brand.mark', { size: 34, className: css.fish }, {
-              fallback: <img className={css.fish} src="/baoluo-logo.png" width={34} height={34} alt="" />,
-            })}
-          </span>
-          <span className={css.titleGroup}>
-            {/* Own element: keeps the headline text addressable apart from the badge. */}
-            <span>{t(headlineKey)}</span>
-            <span className={css.previewBadge}>{t('hero.preview')}</span>
-          </span>
-        </div>
+        {studio ? (
+          <div className={css.studioHeadline}>
+            <span>{t('studio.headline')}</span>
+          </div>
+        ) : (
+          <div className={css.headline}>
+            {/* figma 34:10412: the 34px mark leads the headline, gap 10. The
+                deployment's own logo is the fallback — the same file the Sidebar
+                brand row falls back to, so both surfaces carry one identity in
+                every build profile. Hovering still sways it: the swim keyframes
+                ride .fishHitbox:hover in CSS, occupant or fallback alike. */}
+            <span className={css.fishHitbox}>
+              {renderSlot('conversation.hero.brand.mark', { size: 34, className: css.fish }, {
+                fallback: <img className={css.fish} src="/baoluo-logo.png" width={34} height={34} alt="" />,
+              })}
+            </span>
+            <span className={css.titleGroup}>
+              {/* Own element: keeps the headline text addressable apart from the badge. */}
+              <span>{t(headlineKey)}</span>
+              <span className={css.previewBadge}>{t('hero.preview')}</span>
+            </span>
+          </div>
+        )}
         <div className={css.body}>
           {/* The composer remains mounted outside this component. */}
         </div>

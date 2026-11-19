@@ -7,7 +7,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { IMAGE2_TOOL_ID } from '../src/client/constants.ts'
 import {
-  attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences,
+  attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImageForVideo, useImagesAsReferences,
 } from '../src/client/reference-handoff.ts'
 
 afterEach(() => {
@@ -48,6 +48,10 @@ function makeCtx(over: {
         releaseDraftAttachments,
         input: { for: () => ({ addAttachments }) },
         toolFocus: { set: setFocus },
+        composerToolRoster: () => ({
+          getSnapshot: () => [{ id: 'generate-video', label: '视频生成' }],
+          subscribe: () => () => undefined,
+        }),
       },
       sessions: { scope },
     } as never,
@@ -99,10 +103,20 @@ describe('reference-handoff', () => {
     })))
     const { ctx, setFocus, addAttachments } = makeCtx()
     focusImage2Composer(ctx, SID)
-    expect(setFocus).toHaveBeenCalledWith(SID, IMAGE2_TOOL_ID, { hidesModelSeat: true })
+    expect(setFocus).toHaveBeenCalledWith(SID, IMAGE2_TOOL_ID, { hidesModelSeat: true, studioLayout: true })
     await useImagesAsReferences(ctx, SID, [ref('sha256:c')])
     expect(addAttachments).toHaveBeenCalled()
     expect(setFocus).toHaveBeenCalledTimes(2)
+
+    await useImageForVideo(ctx, SID, ref('sha256:v'))
+    expect(setFocus).toHaveBeenLastCalledWith(SID, 'generate-video', { hidesModelSeat: true, studioLayout: true })
+
+    const withoutVideo = {
+      conversation: {
+        composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
+      },
+    } as never
+    await useImageForVideo(withoutVideo, SID, ref('sha256:v2'))
   })
 
   it('rejects one reference the rail cannot take, and a missing session', async () => {

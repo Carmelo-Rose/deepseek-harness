@@ -126,6 +126,14 @@ const ABSENT_MODEL_SEAT_HIDDEN = {
   getSnapshot: (): boolean => false,
   subscribe: () => () => {},
 }
+const ABSENT_STUDIO_LAYOUT = {
+  getSnapshot: (): boolean => false,
+  subscribe: () => () => {},
+}
+const ABSENT_TOOL_FOCUS = {
+  getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
 
 /**
  * Browser-shell bridge reporting the harness-host path of a picked file. The
@@ -425,6 +433,9 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
+        studioLayout: sessionId === undefined
+          ? ABSENT_STUDIO_LAYOUT
+          : concreteConversation(ctx).toolFocus.studioLayoutFor(sessionId),
       },
       selectWorkspace: workspaceId => workspaceNavigation.openWorkspace(workspaceId, (nextId) => {
         if (sessionId !== undefined && nextId !== sessionId) {
@@ -532,6 +543,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     locale: NS,
     children: {
       'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
+      'conversation.input.workbench': { kind: 'list', scope: 'session' },
       'conversation.input.overlay': { kind: 'list', scope: 'session' },
       'conversation.input.permission': { kind: 'single', scope: 'session' },
       'conversation.input.tools': { kind: 'single', scope: 'session' },
@@ -561,6 +573,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             lexicon: ABSENT_LEXICON,
             menuLauncher: ABSENT_MENU_LAUNCHER,
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
+            studioLayout: ABSENT_STUDIO_LAYOUT,
+            toolFocus: ABSENT_TOOL_FOCUS,
             toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
           },
         }
@@ -644,6 +658,8 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           lexicon: shell.lexicon,
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
+          studioLayout: conversation.toolFocus.studioLayoutFor(sessionId),
+          toolFocus: conversation.toolFocus.storeFor(sessionId),
           toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
         },
       }

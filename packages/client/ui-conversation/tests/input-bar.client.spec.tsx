@@ -117,6 +117,9 @@ interface BenchOptions {
   rightItems?: React.ReactNode
   /** A focused composer tool that hides the model + reasoning seats. */
   modelSeatHidden?: boolean
+  studioLayout?: boolean
+  toolFocus?: string | null
+  workbenchEntry?: (only: string | undefined) => React.ReactNode
   activityEntry?: (owner: InputActivityOwnerProps) => React.ReactNode
   contextPressure?: ContextPressureProjection
   footer?: React.ReactNode
@@ -188,9 +191,12 @@ function bench(over?: BenchOptions) {
   const busyEnter = createSnapshotStore<'queue' | 'steer'>(over?.busyEnter ?? 'queue')
   const stopShortcut = createSnapshotStore<readonly string[]>(['Esc', 'Esc'])
   const slotCalls: { key: string; owner: unknown }[] = []
-  const renderSlot = ((key: string, owner: object) => {
+  const studioStore = createSnapshotStore(over?.studioLayout ?? false)
+  const toolFocusStore = createSnapshotStore<string | null>(over?.toolFocus ?? null)
+  const renderSlot = ((key: string, owner: object, options?: { only?: string }) => {
     slotCalls.push({ key, owner })
     if (key === 'conversation.input.overlay') return over?.overlay ?? null
+    if (key === 'conversation.input.workbench') return over?.workbenchEntry?.(options?.only) ?? null
     if (key === 'conversation.input.tools') return over?.leftItems ?? null
     if (key === 'conversation.input.right') return over?.rightItems ?? null
     if (key === 'conversation.composer.dock') return over?.footer ?? null
@@ -233,6 +239,8 @@ function bench(over?: BenchOptions) {
     addFiles: over?.addFiles ?? (() => null),
     useFileUploads: bindSnapshotSelector(createSnapshotStore<DraftFileUploads>(over?.fileUploads ?? {})),
     useModelSeatHidden: bindSnapshotSelector(createSnapshotStore(over?.modelSeatHidden ?? false)),
+    useStudioLayout: bindSnapshotSelector(studioStore),
+    useToolFocus: bindSnapshotSelector(toolFocusStore),
     retryFileUpload: undefined,
     registerFileIntake: over?.registerFileIntake ?? createComposerFileIntake(),
     removeAttachment,
@@ -293,7 +301,7 @@ function bench(over?: BenchOptions) {
   const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]')
   return {
     view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls,
-    menuLauncher, busyEnter, stopShortcut, retry,
+    menuLauncher, busyEnter, stopShortcut, retry, studioStore, toolFocusStore,
     steerQueue: over?.steerQueue,
     get placeholder() { return placeholderOf(view.container) },
     get inputDisabled() { return textarea.getAttribute('aria-disabled') === 'true' },
@@ -2463,4 +2471,54 @@ it('places context usage below the composer and hides it until the activity clos
   fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
   expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
   expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
+})
+
+it('preserves DraftEditor DOM identity across Agent, Image Studio, and Video Studio switches', async () => {
+  const addFiles = vi.fn(() => null)
+  const b = bench({
+    draft: '保留这段提示词',
+    addFiles,
+    workbenchEntry: only => <div data-testid="studio-wb">{only}</div>,
+  })
+  const editorNode = b.view.getByRole('textbox')
+  expect(b.view.queryByTestId('studio-wb')).toBeNull()
+
+  act(() => {
+    b.toolFocusStore.set('image2')
+    b.studioStore.set(true)
+  })
+  expect(b.view.getByRole('textbox')).toBe(editorNode)
+  expect(editorNode.textContent).toBe('保留这段提示词')
+  expect(b.view.getByTestId('studio-wb').textContent).toBe('image2')
+  expect(b.view.getByRole('button', { name: '生成' })).toBeTruthy()
+
+  act(() => {
+    b.toolFocusStore.set('generate-video')
+  })
+  expect(b.view.getByRole('textbox')).toBe(editorNode)
+  expect(b.view.getByTestId('studio-wb').textContent).toBe('generate-video')
+
+  const card = b.view.container.querySelector('[data-composer-card]') as HTMLElement
+  const file = new File(['png'], 'prod.png', { type: 'image/png' })
+  fireEvent.dragOver(card, { dataTransfer: { files: [file] } })
+  fireEvent.drop(card, { dataTransfer: { files: [] } })
+  fireEvent.drop(card, { dataTransfer: { files: [file] } })
+  expect(addFiles).toHaveBeenCalledOnce()
+
+  fireEvent.click(b.view.getByRole('button', { name: '生成' }))
+  await vi.waitFor(() => { expect(b.sink).toHaveBeenCalledOnce() })
+
+  act(() => {
+    b.session.set({ ...b.session.getSnapshot(), running: true })
+    b.shell.setDraft('')
+  })
+  expect(b.view.getByRole('button', { name: '停止生成' })).toBeTruthy()
+
+  act(() => {
+    b.session.set({ ...b.session.getSnapshot(), running: false })
+    b.toolFocusStore.set(null)
+    b.studioStore.set(false)
+  })
+  expect(b.view.getByRole('textbox')).toBe(editorNode)
+  expect(b.view.queryByTestId('studio-wb')).toBeNull()
 })

@@ -3,7 +3,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_TEMPLATES, type Image2SlotKey, type Image2StructuredMode } from './templates.ts'
+import { IMAGE2_TEMPLATES, type Image2SlotKey, type Image2StructuredMode, type Image2StyleCategory } from './templates.ts'
 
 /**
  * One card of the inspiration-template track, whether it ships in this build
@@ -15,6 +15,8 @@ export interface Image2TemplateCard {
   readonly id: string
   /** `builtin` cards live in this build's code; `saved` ones live in the Host domain. */
   readonly kind: 'builtin' | 'saved'
+  /** Category tab that groups this card inside the style-picker modal. */
+  readonly category: Image2StyleCategory
   /** Card title, already resolved through the dictionary for a built-in. */
   readonly title: string
   /** One-line card description; saved cards carry none. */
@@ -48,6 +50,7 @@ function builtinCards(t: TranslateNS<'image2'>): readonly Image2TemplateCard[] {
   return IMAGE2_TEMPLATES.map(template => ({
     id: template.id,
     kind: 'builtin' as const,
+    category: template.category,
     title: t(template.titleKey),
     description: t(template.descriptionKey),
     prompt: template.prompt,
@@ -66,6 +69,7 @@ function savedCard(item: Image2SavedTemplate): Image2TemplateCard {
   return {
     id: item.id,
     kind: 'saved',
+    category: 'saved',
     title: item.title,
     prompt: item.prompt,
     ...item.aspectRatio === undefined ? {} : { aspectRatio: item.aspectRatio },

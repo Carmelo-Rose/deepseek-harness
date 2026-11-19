@@ -113,6 +113,7 @@ describe('ui-image2 client plugin', () => {
       conversation: {
         resolveImage,
         toolFocus: { set: vi.fn() },
+        composerToolRoster: () => ({ getSnapshot: () => [], subscribe: () => () => undefined }),
         createDrafts: vi.fn(() => []),
         releaseDraftAttachments: vi.fn(),
         input: { for: () => ({ addAttachments: () => true }) },
@@ -140,6 +141,7 @@ describe('ui-image2 client plugin', () => {
       inject: (sessionId: string) => {
         loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
         useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
+        generateVideoFromImage: (image: ImageAttachmentRef) => Promise<void>
       }
     }
     const options = register.mock.calls[0]?.[0] as RegisterOptions
@@ -161,6 +163,8 @@ describe('ui-image2 client plugin', () => {
     await expect(face.loadImage(attachment, 'display')).resolves.toBe('blob:resolved')
     expect(resolveImage).toHaveBeenCalledWith('s1', attachment, 'display')
     expect(typeof face.useAsReference).toBe('function')
+    expect(typeof face.generateVideoFromImage).toBe('function')
+    await face.generateVideoFromImage(attachment)
 
     // The registered component renders a settled gallery through the face.
     const t = makeTranslate(zh)

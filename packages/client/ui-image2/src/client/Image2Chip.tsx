@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular, IconSlidersTwoOutlineRegular,
-  IconSparkleRegular, Menu, ModeChip,
-  type MenuEntry,
+  IconClockOutlineRegular, IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular,
+  IconPaperclipOutlineRegular, IconPlusOutlineMedium, IconSlidersTwoOutlineRegular, IconSparkleRegular,
+  IconUserOutlineRegular, Menu, ModeChip, StudioControlBar, StudioControlButton, StudioModeSwitcher,
+  type MenuEntry, type StudioModeOption,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -28,10 +29,9 @@ import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
 import type { Image2SavedTemplatesState } from './saved-templates.ts'
-import { TemplateCardThumb } from './Image2Templates.tsx'
 import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
 import {
-  applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template,
+  IMAGE2_EDGE_MODES, image2Template, type Image2Template,
 } from './templates.ts'
 import css from './Image2Chip.module.css'
 
@@ -54,6 +54,8 @@ export interface Image2ChipInjected {
    * owns that fact: it is the one holding the composer focus and the template.
    */
   setSubjectBlock: (block: Image2SubjectBlock) => void
+  /** Open the `@subject` creation modal from the `+ 参考内容` menu. */
+  openSubjectPanel?: () => void
   /** Drop the subjects (and their chips) derived from one removed rail image. */
   dropSubjectsOfImage: (id: DraftAttachmentId) => void
   /**
@@ -109,27 +111,25 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | null
+type OpenMenu = 'reference' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | null
 
 /** Footer row id in the model menu: toggle parallel reference-model runs. */
 const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
 const REFERENCE_MODEL_PREFIX = 'reference-model:'
 
 /**
- * The Image2 composer tool chip. Idle it is one segment naming the mode;
- * focused it exposes the template target and the model/quality/aspect/count
- * parameters, alongside the shared exit control, all on one ModeChip in the
- * composer tool row.
+ * The Image2 composer control entry. Idle it renders a single ModeChip in the
+ * Agent tool row; focused it renders the Studio bottom control bar with the
+ * Creation Type switcher, `+ 参考内容`, model, count, ratio, quality, and history.
  */
 export function Image2Chip({
-  useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
+  useStore, actions, useInput, useToolFocus, useToolRoster, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
-  loadImage, useModelStatus, recordUiAction = () => undefined, t,
+  setPlaceholder, setSubjectBlock, openSubjectPanel, dropSubjectsOfImage, submit, endSubjectSend,
+  useSavedTemplates, registerActivation, pickAttachments, useModelStatus, recordUiAction = () => undefined, t,
 }: Image2ChipProps) {
-  // inputActions may be absent until the session input kit attaches.
-  const inputActions = baseInputActions as (typeof baseInputActions) | undefined
   const focusedId = useToolFocus(id => id)
+  const roster = useToolRoster(items => items)
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const storedModel = useStore(s => s.model)
@@ -142,13 +142,12 @@ export function Image2Chip({
   const edgeMode = useStore(s => s.edgeMode)
   const attachmentIds = useInput(state => state.attachmentIds)
   const imageIds = imageAttachmentIds(attachmentIds)
-  // Permitted option sets for this account. Absent projection = unrestricted,
-  // so a composition without an entitlement policy renders every menu whole.
   const entitlements = image2EntitlementsOf(useProjection('entitlements'))
   const availableReferences = image2PermittedReferenceChoices(model.model, entitlements)
   const selectedReferences = availableReferences.filter(choice => storedReferenceModels === null || storedReferenceModels.includes(choice))
   const referenceCount = selectedReferences.length
   const includeReferenceModels = storedIncludeReferenceModels && referenceCount > 0
+
   useEffect(() => {
     if (storedIncludeReferenceModels && availableReferences.length === 0) actions.setIncludeReferenceModels(false)
     if (storedReferenceModels !== null) {
@@ -159,13 +158,7 @@ export function Image2Chip({
       if (allowed.length !== storedReferenceModels.length) actions.setReferenceModels(allowed)
     }
   }, [storedIncludeReferenceModels, storedReferenceModels, availableReferences.length, entitlements, actions])
-  // A stored selection can outlive the entitlement that allowed it — a
-  // downgraded account still has last week's model in local storage — or name
-  // a size the model no longer lists. Rewrite that size to the model's own
-  // default before falling back to another model. Clamping here and not in
-  // the store is deliberate: the permitted set is per-account session state
-  // the store cannot see, and bumping the persist key would reset every
-  // account's preference to fix a few.
+
   useEffect(() => {
     const offered = model.quality !== 'hd'
       || IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes.includes(model.size)
@@ -174,6 +167,7 @@ export function Image2Chip({
       actions.setModel(candidate)
     } else if (!isImage2SelectionPermitted(candidate, entitlements)) {
       const fallback = image2FallbackSelection(entitlements)
+      /* v8 ignore next -- shipped entitlement catalogs always include a fallback model */
       if (fallback !== undefined) actions.setModel(fallback)
     }
     const lockedVariants = image2Template(templateId)?.variants
@@ -185,6 +179,7 @@ export function Image2Chip({
     const clamped = image2ClampVariants(variants, entitlements)
     if (clamped !== undefined && clamped !== variants) actions.setVariants(clamped)
   }, [model, storedModel, variants, aspectRatio, entitlements, actions, templateId])
+
   const saved = useSavedTemplates(state => state)
   const cards = useMemo(
     () => image2TemplateCards({ saved: saved.items, order: saved.order, t }),
@@ -197,8 +192,6 @@ export function Image2Chip({
     return vendorStatus.models.find(row => row.model === resolveImage2Model(selection).model)?.status ?? 'unknown'
   }
   const selectedStatus = statusOf(model)
-  // Only the facts the Send interceptor reads; the ref exists so the
-  // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
   type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
     & { active: boolean; template: Image2TemplateCard | undefined }
@@ -222,17 +215,11 @@ export function Image2Chip({
     return () => { setPlaceholder(null) }
   }, [active, setPlaceholder, t])
 
-  // Subjects are live only while this chip owns a free-form composer: a
-  // structured template has two named slots and no third implicit reference,
-  // and outside Image2 a subject chip has nobody to compile it.
   useEffect(() => {
     setSubjectBlock(!active ? 'inactive' : structured ? 'structured' : undefined)
     return () => { setSubjectBlock('inactive') }
   }, [active, structured, setSubjectBlock])
 
-  // A reference image leaving the rail takes its subjects — and their chips —
-  // with it, so the draft never keeps a `@name` whose picture is gone. A
-  // committed send clears the rail through this same path.
   const previousImageIds = useRef<readonly DraftAttachmentId[]>(imageIds)
   useEffect(() => {
     const gone = previousImageIds.current.filter(id => !imageIds.includes(id))
@@ -251,9 +238,6 @@ export function Image2Chip({
     return registerSubmitInterceptor(async (request) => {
       const state = stateRef.current
       if (request.composerFocus !== undefined && request.composerFocus.id !== IMAGE2_TOOL_ID) return null
-      // The chip codec marked each of these subjects "being sent" before the
-      // rail-clear; the finally releases the marks whatever this attempt does.
-      // Callers may omit `references` (at runtime it arrives undefined); default it here.
       const incoming: readonly ComposerSubmitReference[] = Array.isArray(request.references)
         ? request.references
         : []
@@ -283,14 +267,9 @@ export function Image2Chip({
         if (selected?.minImages !== undefined && requestImageIds.length < selected.minImages) {
           return { kind: 'error', text: t('submit.error.minImages', { count: selected.minImages }) }
         }
-        // A blank draft filled from the template carries no chips of its own.
         const fromTemplate = request.text.trim() === ''
-        // The template track is an empty state: a committed submit retires it
-        // right away, without waiting for the vendor run to settle. Templates
-        // stay reachable from the chip's template menu.
         actions.markGenerated()
         const builtin = image2Template(selected?.id)
-        const baseImages = builtin?.baseImages
         const edgeMasters = builtin?.edgeMasters
         const outcome = await submit({
           prompt,
@@ -305,9 +284,9 @@ export function Image2Chip({
           ...selected === undefined ? {} : {
             inspiration: { id: selected.id, origin: selected.kind, name: selected.title },
           },
-          ...edgeMasters !== undefined
-            ? { edge: { mode: state.edgeMode, masters: edgeMasters } }
-            : baseImages === undefined || baseImages.length === 0 ? {} : { baseImages },
+          ...(edgeMasters === undefined
+            ? {}
+            : { edge: { mode: state.edgeMode, masters: edgeMasters } }),
         })
         if (!outcome.ok) return { kind: 'error', text: outcome.message }
         for (const id of requestImageIds) releaseDraftAttachment(id)
@@ -321,8 +300,6 @@ export function Image2Chip({
     })
   }, [actions, endSubjectSend, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, submit, t])
 
-  // Another composer tool holds the row: it renders alone, so this entry
-  // contributes nothing until focus returns to null.
   if (focusedId !== null && !active) return null
 
   if (!active) {
@@ -340,60 +317,62 @@ export function Image2Chip({
     )
   }
 
-  const templateItems: MenuEntry[] = cards.map(card => ({
-    id: card.id,
-    icon: <TemplateCardThumb card={card} loadImage={loadImage} className={css.menuThumb} />,
-    label: (
-      <span className={css.menuCopy}>
-        <span className={css.menuTitle}>{card.title}</span>
-        <span className={css.menuDesc}>{card.description ?? t('template.savedTag')}</span>
-      </span>
-    ),
-  }))
+  const hasVideoMode = roster.some(tool => tool.id === 'generate-video')
+  const modeOptions: readonly StudioModeOption[] = [
+    ...(hasVideoMode ? [{ id: 'generate-video', label: t('studio.mode.video'), icon: 'video' as const }] : []),
+    { id: IMAGE2_TOOL_ID, label: t('studio.mode.image'), icon: 'image' as const },
+    { id: 'agent', label: t('studio.mode.agent'), icon: 'agent' as const },
+  ]
+
+  const referenceItems: MenuEntry[] = [
+    {
+      id: 'upload',
+      label: t('studio.reference.upload'),
+      icon: <IconPaperclipOutlineRegular size={14} />,
+    },
+    ...(openSubjectPanel === undefined ? [] : [{
+      id: 'subject',
+      label: t('studio.reference.subject'),
+      icon: <IconUserOutlineRegular size={14} />,
+      disabled: structured,
+    }]),
+  ]
 
   return (
-    <ModeChip focused>
+    <StudioControlBar>
+      <StudioModeSwitcher
+        headingLabel={t('studio.modeHeader')}
+        triggerLabel={t('studio.modeSwitch')}
+        activeLabel={t('chip.label')}
+        activeIcon="image"
+        selectedId={IMAGE2_TOOL_ID}
+        options={modeOptions}
+        onSelect={(id) => {
+          setOpen(null)
+          setFocus(id === 'agent' ? null : id)
+        }}
+      />
       <Menu
-        open={open === 'template'}
+        open={open === 'reference'}
         portal
         side="top"
-        listClassName={css.templateMenu}
-        selectedId={templateId ?? undefined}
-        items={templateItems}
-        footer={[
-          { id: 'manage', label: t('template.manage.open') },
-          { id: 'history', label: t('history.open') },
-        ]}
+        compact
+        items={referenceItems}
         onSelect={(id) => {
-          if (id === 'history' || id === 'manage') {
-            if (id === 'history') actions.setHistoryOpen(true)
-            else actions.setTemplatesOpen(true)
-            setOpen(null)
-            return
-          }
-          const next = image2TemplateCard(cards, id)
-          /* v8 ignore next -- menu ids are the track's cards plus the two footer entries */
-          if (next === undefined) return
-          applyImage2Template(next, {
-            setTemplateId: actions.setTemplateId,
-            setAspectRatio: actions.setAspectRatio,
-            setModel: actions.setModel,
-            setVariants: actions.setVariants,
-            setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
-          })
           setOpen(null)
+          if (id === 'upload') pickAttachments()
+          if (id === 'subject') openSubjectPanel?.()
         }}
         onClose={() => { setOpen(null) }}
         anchor={(
-          <ModeChip.Segment
-            kind="target"
-            label={t('control.template')}
-            icon={<IconSparkleRegular size={14} />}
-            expanded={open === 'template'}
-            onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
+          <StudioControlButton
+            label={t('studio.reference')}
+            icon={<IconPlusOutlineMedium size={13} />}
+            expanded={open === 'reference'}
+            onClick={() => { setOpen(current => current === 'reference' ? null : 'reference') }}
           >
-            {template?.title ?? t('chip.label')}
-          </ModeChip.Segment>
+            {t('studio.reference')}
+          </StudioControlButton>
         )}
       />
       <span className={css.modelChipWrap}>
@@ -406,7 +385,6 @@ export function Image2Chip({
           selectedIds={[
             ...(model.effort !== undefined
               ? [model.model, `${model.model}:${model.effort}`]
-              // No stored effort is `auto` for a route whose flyout lists it.
               : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
                 ? [model.model, `${model.model}:auto`]
                 : [model.model]),
@@ -426,10 +404,6 @@ export function Image2Chip({
               </span>
             ),
             disabled: statusOf(image2SelectModel(model, choice)) === 'maintenance',
-            // A plain click always selects the model on its own (carrying the
-            // current effort across when the target's own tier list still takes
-            // it, per `image2SelectModel`/`axesFor`) — hovering a model with
-            // tiers of its own additionally opens a flyout to set one explicitly.
             ...(statusOf(image2SelectModel(model, choice)) !== 'maintenance' && IMAGE2_MODEL_EFFORT_TIERS[choice].length > 0 ? {
               selectableWithSubmenu: true,
               submenu: IMAGE2_MODEL_EFFORT_TIERS[choice].map(tier => ({
@@ -456,10 +430,8 @@ export function Image2Chip({
             }
             if (id.startsWith(REFERENCE_MODEL_PREFIX)) {
               const choice = id.slice(REFERENCE_MODEL_PREFIX.length) as Image2ReferenceModelChoice
+              /* v8 ignore next -- the model menu only emits permitted reference-model ids */
               if (!availableReferences.includes(choice)) return
-              // Null means the checks visible for this primary. Removing the last
-              // of those keeps ids saved for other primaries. An empty list is
-              // the explicit no-reference selection and turns the toggle off.
               const current = storedReferenceModels ?? availableReferences
               const next = current.includes(choice)
                 ? current.filter(candidate => candidate !== choice)
@@ -480,57 +452,48 @@ export function Image2Chip({
           }}
           onClose={() => { setOpen(null) }}
           anchor={(
-            <ModeChip.Segment
-              kind="param"
+            <StudioControlButton
               label={t('control.model')}
               icon={<IconSparkleRegular size={14} />}
+              accentIcon
+              spark
               expanded={open === 'model'}
               onClick={() => { setOpen(current => current === 'model' ? null : 'model') }}
             >
               {t(`model.${model.model}`)}
               {selectedStatus === 'maintenance' || selectedStatus === 'unknown' ? ` · ${t(`status.${selectedStatus}`)}` : ''}
-            </ModeChip.Segment>
+            </StudioControlButton>
           )}
         />
         {includeReferenceModels ? (
           <span className={css.referenceBadge} aria-hidden="true">+{referenceCount}</span>
         ) : null}
       </span>
-      <QuickMenu
-        open={open === 'quality'}
-        label={t('control.quality')}
-        value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
-        icon={<IconFullscreenOutlineRegular />}
-        selectedId={model.quality === 'standard' ? 'standard' : model.size}
-        items={[
-          ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
-            ? [{ id: 'standard' as const, label: t('quality.standard') }]
-            : []),
-          ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
-            .filter(size => entitlements.hdSizes.includes(size))
-            .map(size => ({ id: size, label: image2QualityTierLabel(size, t, model.model) })),
-        ]}
-        onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
-        onSelect={(id) => {
-          actions.setModel(image2SelectQuality(model, id as 'standard' | Image2HdSize))
-          setOpen(null)
-        }}
-      />
-      {hasEdgeChoice ? (
+      {lockedVariants === undefined ? (
         <QuickMenu
-          open={open === 'edge'}
-          label={t('control.edge')}
-          value={t(`edge.${edgeMode}`)}
-          icon={<IconSlidersTwoOutlineRegular />}
-          selectedId={edgeMode}
-          items={IMAGE2_EDGE_MODES.map(mode => ({ id: mode, label: t(`edge.${mode}`) }))}
-          onOpenChange={(next) => { setOpen(next ? 'edge' : null) }}
+          open={open === 'variants'}
+          label={t('control.variants')}
+          value={t('control.variants.value', { count: variants })}
+          icon={<IconCopyOutlineRegular size={14} />}
+          selectedId={String(variants)}
+          items={entitlements.variants.map(count => ({
+            id: String(count),
+            label: t('control.variants.value', { count }),
+          }))}
+          onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
           onSelect={(id) => {
-            actions.setEdgeMode(id as Image2ModeState['edgeMode'])
+            actions.setVariants(Number(id) as Image2ModeState['variants'])
             setOpen(null)
           }}
         />
-      ) : null}
+      ) : (
+        <StudioControlButton
+          label={t('control.variants')}
+          icon={<IconCopyOutlineRegular size={14} />}
+        >
+          {t('control.variants.value', { count: lockedVariants })}
+        </StudioControlButton>
+      )}
       {lockedAspect === undefined ? (
         <QuickMenu
           open={open === 'ratio'}
@@ -551,60 +514,71 @@ export function Image2Chip({
           }}
         />
       ) : (
-        <ModeChip.Segment
-          kind="param"
+        <StudioControlButton
           label={t('control.ratio')}
           icon={<RatioGlyph ratio={lockedAspect} />}
         >
           {lockedAspect}
-        </ModeChip.Segment>
+        </StudioControlButton>
       )}
-      {lockedVariants === undefined ? (
+      <QuickMenu
+        open={open === 'quality'}
+        label={t('control.quality')}
+        value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
+        icon={<IconFullscreenOutlineRegular size={14} />}
+        spark={model.quality === 'hd'}
+        selectedId={model.quality === 'standard' ? 'standard' : model.size}
+        items={[
+          ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
+            ? [{ id: 'standard' as const, label: t('quality.standard') }]
+            : []),
+          ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
+            .filter(size => entitlements.hdSizes.includes(size))
+            .map(size => ({ id: size, label: image2QualityTierLabel(size, t, model.model) })),
+        ]}
+        onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
+        onSelect={(id) => {
+          actions.setModel(image2SelectQuality(model, id as 'standard' | Image2HdSize))
+          setOpen(null)
+        }}
+      />
+      {hasEdgeChoice ? (
         <QuickMenu
-          open={open === 'variants'}
-          label={t('control.variants')}
-          value={t('control.variants.value', { count: variants })}
-          icon={<IconCopyOutlineRegular />}
-          selectedId={String(variants)}
-          items={entitlements.variants.map(count => ({
-            id: String(count),
-            label: t('control.variants.value', { count }),
-          }))}
-          onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
+          open={open === 'edge'}
+          label={t('control.edge')}
+          value={t(`edge.${edgeMode}`)}
+          icon={<IconSlidersTwoOutlineRegular size={14} />}
+          selectedId={edgeMode}
+          items={IMAGE2_EDGE_MODES.map(mode => ({ id: mode, label: t(`edge.${mode}`) }))}
+          onOpenChange={(next) => { setOpen(next ? 'edge' : null) }}
           onSelect={(id) => {
-            actions.setVariants(Number(id) as Image2ModeState['variants'])
+            actions.setEdgeMode(id as Image2ModeState['edgeMode'])
             setOpen(null)
           }}
         />
-      ) : (
-        <ModeChip.Segment
-          kind="param"
-          label={t('control.variants')}
-          icon={<IconCopyOutlineRegular />}
-        >
-          {t('control.variants.value', { count: lockedVariants })}
-        </ModeChip.Segment>
-      )}
-      <ModeChip.Exit
-        label={t('chip.on.aria')}
-        onClick={() => {
-          setOpen(null)
-          setFocus(null)
-        }}
-      />
-    </ModeChip>
+      ) : null}
+      <StudioControlButton
+        label={t('history.open')}
+        tone="secondary"
+        collapsible
+        icon={<IconClockOutlineRegular size={14} />}
+        onClick={() => { actions.setHistoryOpen(true) }}
+      >
+        {t('history.open')}
+      </StudioControlButton>
+    </StudioControlBar>
   )
 }
 
 function QuickMenu({
-  open, label, value, icon, selectedId, selectedIds, items, onOpenChange, onSelect,
+  open, label, value, icon, spark = false, selectedId, selectedIds, items, onOpenChange, onSelect,
 }: {
   open: boolean
   label: string
   value: string
   icon: ReactNode
+  spark?: boolean | undefined
   selectedId?: string
-  /** Independent option groups (e.g. a model row plus its own tier) — checked alongside `selectedId`. */
   selectedIds?: readonly string[]
   items: readonly MenuEntry[]
   onOpenChange: (open: boolean) => void
@@ -622,15 +596,15 @@ function QuickMenu({
       onSelect={onSelect}
       onClose={() => { onOpenChange(false) }}
       anchor={(
-        <ModeChip.Segment
-          kind="param"
+        <StudioControlButton
           label={label}
           icon={icon}
+          spark={spark}
           expanded={open}
           onClick={() => { onOpenChange(!open) }}
         >
           {value}
-        </ModeChip.Segment>
+        </StudioControlButton>
       )}
     />
   )

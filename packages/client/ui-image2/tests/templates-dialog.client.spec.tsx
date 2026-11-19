@@ -199,9 +199,9 @@ describe('Image2TemplateTrack', () => {
         t={t}
       />,
     )
-    drag(screen.getByRole('button', { name: '我的模板' }), screen.getByRole('button', { name: '电商详情页' }))
+    drag(screen.getByRole('button', { name: '我的模板' }), screen.getByRole('button', { name: '产品白底图' }))
     expect(onReorder).toHaveBeenCalledTimes(1)
-    expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 2)).toEqual(['s1', 'tpl-ecommerce'])
+    expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 2)).toEqual(['s1', 'tpl-white-bg'])
   })
 
   it('ignores a drop that no drag of this track started', () => {
@@ -273,10 +273,10 @@ describe('Image2TemplateTrack', () => {
         t={t}
       />,
     )
-    const first = screen.getByRole('button', { name: '电商详情页' })
+    const first = screen.getByRole('button', { name: '产品白底图' })
     fireEvent.keyDown(first, { key: 'ArrowRight', altKey: true })
     expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 2))
-      .toEqual(['tpl-transparent', 'tpl-ecommerce'])
+      .toEqual(['tpl-ecommerce', 'tpl-white-bg'])
     // The first card cannot move further back, and a plain arrow is navigation.
     fireEvent.keyDown(first, { key: 'ArrowLeft', altKey: true })
     fireEvent.keyDown(first, { key: 'ArrowRight' })
@@ -351,7 +351,7 @@ describe('Image2TemplatesDialog', () => {
   it('applies a card and closes', () => {
     const { onApply } = show(verbsOf())
     fireEvent.click(screen.getAllByRole('button', { name: '使用' })[0] as HTMLElement)
-    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 'tpl-ecommerce' }))
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 'tpl-white-bg' }))
   })
 
   it('renames one saved template from the row, by button and by Enter', async () => {
@@ -399,7 +399,7 @@ describe('Image2TemplatesDialog', () => {
     drag(rows.at(-1) as HTMLElement, rows[0] as HTMLElement)
     await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalledTimes(1) })
     expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 2))
-      .toEqual(['s1', 'tpl-ecommerce'])
+      .toEqual(['s1', 'tpl-white-bg'])
     await waitFor(() => { expect(onChanged).toHaveBeenCalled() })
   })
 
