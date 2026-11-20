@@ -601,6 +601,8 @@ describe('Image2ModeService', () => {
     expect(result.error.code).toBe('each-image-incomplete')
     if (result.error.code !== 'each-image-incomplete') return
     expect(result.error.entries.map(entry => entry.state)).toEqual(['started', 'failed', 'not-run'])
+    expect(result.error.message).toContain('未能开始第 2 张')
+    expect(result.error.message).toContain('未执行第 3 张')
     expect(result.error.entries[0]?.state === 'started' ? result.error.entries[0].jobId : undefined).toBeTruthy()
     expect(generates).toBe(1)
     const listed = await ctx.image2.list({})

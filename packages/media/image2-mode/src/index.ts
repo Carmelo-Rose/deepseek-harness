@@ -306,12 +306,22 @@ function sourceFields(input: {
   return { sourceIndex: input.sourceIndex, sourceCount: input.sourceCount }
 }
 
-/** Counts for an each-image edit that stopped before every image had a job. */
+/** One-based source positions for one each-image state, in source order. */
+function namedPositions(
+  entries: readonly Image2EachImageEntry[],
+  state: Image2EachImageEntry['state'],
+): string {
+  const positions = entries.filter(entry => entry.state === state)
+    .map(entry => `第 ${String(entry.sourceIndex + 1)} 张`)
+  return positions.length === 0 ? '无' : positions.join('、')
+}
+
+/** Names each source image of an each-image edit that stopped before every image had a job. */
 function eachImageIncompleteMessage(entries: readonly Image2EachImageEntry[]): string {
-  const started = entries.filter(entry => entry.state === 'started').length
-  const failed = entries.filter(entry => entry.state === 'failed').length
-  const skipped = entries.filter(entry => entry.state === 'not-run').length
-  return `逐图编辑没有全部开始：已启动 ${String(started)} 张，未能开始 ${String(failed)} 张，未执行 ${String(skipped)} 张。已启动的任务保留，未执行的不会重试。`
+  const started = namedPositions(entries, 'started')
+  const failed = namedPositions(entries, 'failed')
+  const skipped = namedPositions(entries, 'not-run')
+  return `逐图编辑没有全部开始：已启动${started}，未能开始${failed}，未执行${skipped}。已启动的任务保留，未执行的不会重试。`
 }
 
 /**

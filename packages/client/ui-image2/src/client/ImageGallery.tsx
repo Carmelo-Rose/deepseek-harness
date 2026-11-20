@@ -136,11 +136,17 @@ interface LightboxFrame {
 
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
-  image, index, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
+  image, index, sourceIndex, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
   selected = false, selectionActive = false, onSelectedChange,   onOpen, onDownload, modelBadge,
 }: {
   image: GeneratedImage
+  /** Position used to open this tile in the lightbox. */
   index: number
+  /**
+   * Source-image position for the name and download.
+   * Absent on a joint run, which keeps `index`.
+   */
+  sourceIndex?: number
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
   /** Attach this image to the composer as a reference; absent hides the iterate FAB. */
@@ -180,8 +186,11 @@ function GalleryImage({
     return () => { live = false }
   }, [attempt, image, loadImage, reached])
 
-  const name = image.name ?? t('gallery.image')
-  const filename = filenameOf(image, index, t)
+  const named = sourceIndex ?? index
+  const name = image.name ?? (sourceIndex === undefined
+    ? t('gallery.image')
+    : t('failure.slot', { index: sourceIndex + 1 }))
+  const filename = filenameOf(image, named, t)
 
   // Saving a picture must hand over the stored image, not the version sized for
   // this tile, so the download resolves its own full-resolution read.
@@ -286,7 +295,7 @@ function GalleryImage({
                 type="button"
                 className={css.tileAction}
                 title={t('tile.regenerate')}
-                aria-label={t('tile.regenerateNamed', { index: index + 1 })}
+                aria-label={t('tile.regenerateNamed', { index: named + 1 })}
                 data-image2-regenerate="slot"
                 onClick={onRegenerate}
               >
@@ -339,7 +348,7 @@ async function downloadSelected(
 ): Promise<void> {
   for (const entry of images) {
     const src = await entry.loadImage(entry.image, 'original')
-    downloadImage(src, filenameOf(entry.image, entry.index, t))
+    downloadImage(src, filenameOf(entry.image, entry.image.sourceIndex ?? entry.index, t))
   }
 }
 
@@ -565,6 +574,7 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAct
                 key={entry.key}
                 image={entry.image}
                 index={entry.index}
+                sourceIndex={entry.image.sourceIndex}
                 loadImage={loadImage}
                 allowLongForm
                 selected={localKeys.has(entry.key)}
@@ -600,7 +610,7 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAct
             <div key={String(slot.index)} className={css.failure}>
               <span className={css.failureSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
               <div className={css.failureReason}>
-                <span className={css.failureError}>{slot.error}</span>
+                <span className={css.failureError}>{slot.notRun === true ? t('failure.notRun') : slot.error}</span>
                 <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
               </div>
             </div>
@@ -641,15 +651,18 @@ function PendingTile({ label }: { label: string }) {
  * settled job also offers the re-run here, which fills this same tile rather
  * than opening a second job card.
  */
-function FailedTile({ slot, onRetry, t }: {
+function FailedTile({ slot, labelIndex, onRetry, t }: {
   slot: Image2JobSlot
+  /** Source-image position. Absent keeps the slot's own index. */
+  labelIndex?: number
   onRetry: ((index: number) => void) | undefined
   t: TranslateNS<'image2'>
 }) {
   const [requested, setRequested] = useState(false)
+  const named = labelIndex ?? slot.index
   return (
     <div className={css.tileFailed}>
-      <span className={css.tileFailedSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
+      <span className={css.tileFailedSlot}>{t('failure.slot', { index: named + 1 })}</span>
       <div className={css.tileFailedReason}>
         <span className={css.tileFailedError}>{slot.error ?? t('row.failed')}</span>
         <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
@@ -659,7 +672,7 @@ function FailedTile({ slot, onRetry, t }: {
           type="button"
           className={css.tileRetry}
           disabled={requested}
-          aria-label={t('tile.retryNamed', { index: slot.index + 1 })}
+          aria-label={t('tile.retryNamed', { index: named + 1 })}
           onClick={() => {
             setRequested(true)
             onRetry(slot.index)
@@ -739,10 +752,15 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  * @param props - job slots, the run's ratio, the image loader, and copy.
  */
 export function Image2SlotGallery({
-  slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
+  slots, sourceIndex, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
   jobModel, onDowngrade, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
+  /**
+   * Source image this job edits. Names every tile. Absent on a joint job,
+   * which keeps each slot's own index. Retry still receives `slot.index`.
+   */
+  sourceIndex?: number
   aspectRatio: string
   loadImage: GenerateImageFace['loadImage']
   /** Re-run one failed slot; absent while the job is still working. */
@@ -842,6 +860,7 @@ export function Image2SlotGallery({
               key={slot.index}
               image={slot.image}
               index={slot.index}
+              sourceIndex={sourceIndex}
               loadImage={loadImage}
               allowLongForm
               onUseAsReference={(image) => {
@@ -883,6 +902,7 @@ export function Image2SlotGallery({
               <FailedTile
                 key={slot.index}
                 slot={slot}
+                labelIndex={sourceIndex}
                 onRetry={onRetry === undefined ? undefined : (index) => {
                   recordUiAction('image2', 'retry', selectionScope)
                   onRetry(index)

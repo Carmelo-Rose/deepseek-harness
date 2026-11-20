@@ -23,6 +23,10 @@ export interface Image2JobChatData {
   readonly settledOnce: boolean
   /** The model + quality selection this job ran with; absent on events written before model choice existed. */
   readonly model?: Image2ModelSelection
+  /** Source image this job edits. Absent on a joint job and on events written before each-image edits. */
+  readonly sourceIndex?: number
+  /** How many source images that each-image edit contained. Present with `sourceIndex`. */
+  readonly sourceCount?: number
 }
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
@@ -41,6 +45,8 @@ interface Image2JobState {
   /** See {@link Image2JobChatData.settledOnce}. */
   readonly settledOnce: boolean
   readonly model?: Image2ModelSelection
+  readonly sourceIndex?: number
+  readonly sourceCount?: number
 }
 
 function payloadOf(event: { readonly type: string; readonly data: unknown }): Image2JobEventData | undefined {
@@ -66,6 +72,8 @@ function stateOf(
     ended,
     settledOnce,
     ...value.model === undefined ? {} : { model: value.model },
+    ...value.sourceIndex === undefined ? {} : { sourceIndex: value.sourceIndex },
+    ...value.sourceCount === undefined ? {} : { sourceCount: value.sourceCount },
   }
 }
 
@@ -92,6 +100,8 @@ function viewData(jobId: Image2JobId, state: Image2JobState): Image2JobChatData 
     status: state.ended ? 'completed' : 'running',
     settledOnce: state.settledOnce,
     ...state.model === undefined ? {} : { model: state.model },
+    ...state.sourceIndex === undefined ? {} : { sourceIndex: state.sourceIndex },
+    ...state.sourceCount === undefined ? {} : { sourceCount: state.sourceCount },
   }
 }
 

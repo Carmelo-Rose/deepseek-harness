@@ -123,7 +123,10 @@ function rowProps(
   }
 }
 
-const okMeta = (images: readonly ImageAttachmentRef[], failedSlots: readonly unknown[] = []) => ({
+const okMeta = (
+  images: readonly (ImageAttachmentRef & { readonly sourceIndex?: number })[],
+  failedSlots: readonly unknown[] = [],
+) => ({
   aspectRatio: '16:9',
   variants: images.length + failedSlots.length,
   images,
@@ -305,6 +308,52 @@ describe('GenerateImageRow', () => {
     fireEvent.click(screen.getByText('加载失败，点击重试'))
     await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
     expect(loadImage).toHaveBeenCalledTimes(2)
+  })
+
+  it('names a later success by its source image when an earlier one failed', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      render(<GenerateImageRow {...rowProps(resultNode(ARGS, {
+        ...okMeta(
+          [{ ...image('sha256:a'), sourceIndex: 0 }, { ...image('sha256:c'), sourceIndex: 2 }],
+          [{ index: 1, error: '图片生成服务返回 HTTP 503' }],
+        ),
+        sources: [
+          { sourceIndex: 0, state: 'succeeded' },
+          { sourceIndex: 1, state: 'failed', error: '图片生成服务返回 HTTP 503' },
+          { sourceIndex: 2, state: 'succeeded' },
+        ],
+      }))} />)
+      await waitFor(() => { expect(screen.getByAltText('第 1 张')).toBeTruthy() })
+      expect(screen.getByAltText('第 3 张')).toBeTruthy()
+      expect(screen.queryByAltText('第 2 张')).toBeNull()
+      expect(screen.getByText('第 2 张')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '下载：第 3 张' }))
+      await waitFor(() => { expect(click).toHaveBeenCalledTimes(1) })
+      expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('生成图片-3.png')
+    } finally {
+      click.mockRestore()
+    }
+  })
+
+  it('shows a source image that was not called on the existing failure row', async () => {
+    render(<GenerateImageRow {...rowProps(resultNode(ARGS, {
+      ...okMeta(
+        [{ ...image('sha256:a'), sourceIndex: 0 }],
+        [{ index: 1, error: '无法开始' }],
+      ),
+      sources: [
+        { sourceIndex: 0, state: 'succeeded' },
+        { sourceIndex: 1, state: 'failed', error: '无法开始' },
+        { sourceIndex: 2, state: 'not-run' },
+      ],
+    }))} />)
+    await waitFor(() => { expect(screen.getByAltText('第 1 张')).toBeTruthy() })
+    expect(screen.getByText('第 2 张')).toBeTruthy()
+    expect(screen.getByText('无法开始')).toBeTruthy()
+    expect(screen.getByText('第 3 张')).toBeTruthy()
+    expect(screen.getByText('未执行')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '未执行' })).toBeNull()
   })
 
   it('partial failure keeps the ok gallery and lists each failed slot', async () => {
