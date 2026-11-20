@@ -571,6 +571,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Records one Session-level remark with its category as a log-only feedback/record event on a live Session through the Host unary Remote contract; the /feedback command shares the same producer.',
   },
   {
+    key: 'uiActionLog',
+    pkg: 'ui-action-log',
+    title: 'Catalogued interface click log',
+    mode: 'core',
+    note: 'Appends one catalogued browser click as one JSONL line under the harness home through the Host unary Remote contract; clicks stay outside the Session log and model history.',
+  },
+  {
     key: 'workspaceRegistry',
     pkg: 'workspace',
     title: 'Workspace entity registry',

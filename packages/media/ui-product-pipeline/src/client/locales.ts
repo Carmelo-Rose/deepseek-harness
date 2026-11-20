@@ -3,6 +3,12 @@
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'result.title': '商品套图结果',
+  'result.copy': '复制路径',
+  'result.copied': '已复制',
+  'result.preview': '预览效果',
+  'result.preview.loading': '读取成品中',
+  'result.preview.failed': '成品暂时无法读取',
+  'result.preview.empty': '暂无可预览图片',
   'result.succeeded': '全部完成',
   'result.partial-success': '部分成功',
   'result.failed': '生成失败',
@@ -225,6 +231,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
   'result.title': 'Product set result',
+  'result.copy': 'Copy path',
+  'result.copied': 'Copied',
+  'result.preview': 'Preview images',
+  'result.preview.loading': 'Loading images',
+  'result.preview.failed': 'Published images are unavailable',
+  'result.preview.empty': 'No images to preview',
   'result.succeeded': 'All completed',
   'result.partial-success': 'Partially completed',
   'result.failed': 'Generation failed',

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Replayed job outcomes expose failures and prepare only explicitly safe retries. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session/types'
 import {
@@ -39,6 +39,12 @@ const result: ProductPipelineJobSettledEventData = {
   ] },
 }
 
+const directory = 'Z:\\详情页\\hat-AI'
+const previewActions = {
+  readPreview: async () => ({ directory, files: result.publishedFiles }),
+  previewHref: (relativePath: string, file: string) => `api/product-pipeline/preview?${new URLSearchParams({ relativePath, file })}`,
+}
+
 function cardNode(data = result): Parameters<typeof ProductResultCard>[0]['node'] {
   return { key: 'product-card', id: data.jobId, kind: 'product-pipeline-result', target: 'chat', anchorSeq: 1,
     location: { kind: 'session' }, visibility: 'visible', data }
@@ -69,7 +75,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 describe('product result card', () => {
   it('shows partial success, exact counts, attempts, and unconfirmed acceptance without a model response', () => {
     const prefill = vi.fn(() => 'filled' as const)
-    render(<ProductResultCard node={cardNode()} prefillRetry={prefill} t={t} />)
+    render(<ProductResultCard {...previewActions} node={cardNode()} prefillRetry={prefill} t={t} />)
+    fireEvent.click(screen.getByText('部分成功'))
     expect(screen.getByText('部分成功')).toBeTruthy()
     expect(screen.queryByText('全部完成')).toBeNull()
     expect(screen.getByText('主图成功 1/3 张')).toBeTruthy()
@@ -82,18 +89,22 @@ describe('product result card', () => {
     expect(screen.getByRole('status').textContent).toBe('已填入输入框，请检查后发送')
   })
 
-  it('shows all completed only for an entirely successful settlement', () => {
-    render(<ProductResultCard node={cardNode({ ...result, overall: 'succeeded',
+  it('shows only the published path and actions for a successful settlement', async () => {
+    render(<ProductResultCard {...previewActions} node={cardNode({ ...result, overall: 'succeeded',
       branches: [{ branch: 'main', status: 'succeeded', failedSources: [] }],
       main: { planned: 3, completed: 3, failed: [] } })} prefillRetry={() => 'filled'} t={t} />)
-    expect(screen.getByText('全部完成')).toBeTruthy()
+    expect(await screen.findByText(directory)).toBeTruthy()
+    expect(screen.queryByText('全部完成')).toBeNull()
+    expect(screen.queryByText(/主图成功/u)).toBeNull()
     expect(screen.queryByRole('button', { name: '重试失败主图' })).toBeNull()
+    expect(screen.getByRole('button', { name: '复制路径' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '预览效果' })).toBeTruthy()
   })
 
   it('withholds a retry action when every failure needs verification', () => {
     const unknown = result.main?.failed[1]
     if (unknown === undefined) throw new Error('expected an unconfirmed source fixture')
-    render(<ProductResultCard node={cardNode({ ...result, overall: 'failed',
+    render(<ProductResultCard {...previewActions} node={cardNode({ ...result, overall: 'failed',
       main: { planned: 1, completed: 0, failed: [unknown] } })} prefillRetry={() => 'filled'} t={t} />)
     expect(screen.getByText('生成失败')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '重试失败主图' })).toBeNull()
@@ -101,7 +112,8 @@ describe('product result card', () => {
 
   it('retains historical failure names without inventing counts or retry safety', () => {
     const { main: _main, ...legacy } = result
-    render(<ProductResultCard node={cardNode(legacy)} prefillRetry={() => 'filled'} t={t} />)
+    render(<ProductResultCard {...previewActions} node={cardNode(legacy)} prefillRetry={() => 'filled'} t={t} />)
+    fireEvent.click(screen.getByText('部分成功'))
     expect(screen.getByText('部分成功')).toBeTruthy()
     expect(screen.getByText('yellow-front.jpg')).toBeTruthy()
     expect(screen.queryByText(/已尝试/u)).toBeNull()
@@ -112,12 +124,102 @@ describe('product result card', () => {
   it('reports an unrecorded attempt count and preserves an occupied draft', () => {
     const first = result.main?.failed[0]
     if (first === undefined) throw new Error('expected a failed source fixture')
-    render(<ProductResultCard node={cardNode({ ...result, main: {
+    render(<ProductResultCard {...previewActions} node={cardNode({ ...result, main: {
       planned: 1, completed: 0, failed: [{ ...first, attempts: null }],
     } })} prefillRetry={() => 'occupied'} t={t} />)
+    fireEvent.click(screen.getByText('部分成功'))
     expect(screen.getByText('尝试次数未记录')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '重试失败主图' }))
     expect(screen.getByRole('status').textContent).toBe('输入框已有草稿、附件或其他工具，请先处理后再重试')
+  })
+})
+
+describe('published image preview', () => {
+  it('pages images with arrows and thumbnails, closes with Escape, and restores focus', async () => {
+    render(<ProductResultCard {...previewActions} node={cardNode()} prefillRetry={() => 'filled'} t={t} />)
+    await screen.findByText(directory)
+    const opener = screen.getByRole('button', { name: '预览效果' })
+    opener.focus()
+    fireEvent.click(opener)
+    const dialog = screen.getByRole('dialog', { name: '预览效果' })
+    expect(within(dialog).getByRole('img', { name: '主图/rear.png' }).getAttribute('src'))
+      .toBe(previewActions.previewHref(result.relativePath, '主图/rear.png'))
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(within(dialog).getByRole('img', { name: 'SKU/SKU1.png' })).toBeTruthy()
+    expect(within(dialog).getByText('第 2 / 共 2 张')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '第 1 张' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '上一张' }))
+    expect(within(dialog).getByRole('img', { name: 'SKU/SKU1.png' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('copies the absolute output path and reports image read failures without losing it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    render(<ProductResultCard {...previewActions} node={cardNode()} prefillRetry={() => 'filled'} t={t} />)
+    await screen.findByText(directory)
+    fireEvent.click(screen.getByRole('button', { name: '复制路径' }))
+    await waitFor(() => { expect(writeText).toHaveBeenCalledWith(directory) })
+    expect(await screen.findByRole('button', { name: '已复制' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '预览效果' }))
+    fireEvent.error(screen.getByRole('img', { name: '主图/rear.png' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('成品暂时无法读取')).toBeTruthy()
+    expect(screen.getByText(directory)).toBeTruthy()
+  })
+
+  it('keeps unrelated published files out of a single-image preview', async () => {
+    render(<ProductResultCard {...previewActions} node={cardNode({ ...result, publishedFiles: ['主图/rear.png'] })}
+      prefillRetry={() => 'filled'} t={t} />)
+    await screen.findByText(directory)
+    fireEvent.click(screen.getByRole('button', { name: '预览效果' }))
+    expect(screen.getByRole('img', { name: '主图/rear.png' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '下一张' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '关闭预览' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('reports an unavailable preview and reloads it without resubmitting generation', async () => {
+    const readPreview = vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ directory, files: result.publishedFiles })
+    const prefill = vi.fn(() => 'filled' as const)
+    render(<ProductResultCard {...previewActions} readPreview={readPreview} node={cardNode()} prefillRetry={prefill} t={t} />)
+    expect(await screen.findByText('成品暂时无法读取')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^重试$/u }))
+    expect(await screen.findByText(directory)).toBeTruthy()
+    expect(screen.queryByText('成品暂时无法读取')).toBeNull()
+    expect(prefill).not.toHaveBeenCalled()
+  })
+
+  it('does not offer previews for missing files or read outputs for a failed unpublished job', async () => {
+    const readPreview = vi.fn().mockResolvedValue({ directory, files: [] })
+    const view = render(<ProductResultCard {...previewActions} readPreview={readPreview} node={cardNode()}
+      prefillRetry={() => 'filled'} t={t} />)
+    expect(await screen.findByText('暂无可预览图片')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '预览效果' }).hasAttribute('disabled')).toBe(true)
+    view.unmount()
+    readPreview.mockClear()
+    render(<ProductResultCard {...previewActions} readPreview={readPreview}
+      node={cardNode({ ...result, publishedFiles: [], overall: 'failed' })} prefillRetry={() => 'filled'} t={t} />)
+    expect(readPreview).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: '预览效果' })).toBeNull()
+  })
+
+  it('cancels a pending read when the result leaves the page', async () => {
+    let resolve: ((value: Awaited<ReturnType<typeof previewActions.readPreview>>) => void) | undefined
+    let signal: AbortSignal | undefined
+    const readPreview = (_path: string, abort: AbortSignal) => {
+      signal = abort
+      return new Promise<Awaited<ReturnType<typeof previewActions.readPreview>>>((done) => { resolve = done })
+    }
+    const view = render(<ProductResultCard {...previewActions} readPreview={readPreview} node={cardNode()}
+      prefillRetry={() => 'filled'} t={t} />)
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
+    await act(async () => { resolve?.({ directory, files: result.publishedFiles }) })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 

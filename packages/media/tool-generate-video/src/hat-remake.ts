@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-image-generation'
 import type {} from '@deepseek-ai/dsh-tool-video-to-prompt'
 import { z } from 'zod'
-import { assertVideoConfigured, generateVideo, type GenerateVideoArgs, type ResolvedConfig, type VideoAspectRatio } from './generation.ts'
+import { assertVideoConfigured, generateVideo, type GenerateVideoArgs, type ResolvedConfig } from './generation.ts'
 import type { HatRemakeCheckpoint } from './direct-types.ts'
 
 const planSchema = z.object({
@@ -53,7 +53,7 @@ export function hatVideoPrompt(product: string, motion: string, count: number, n
 /** Data passed to each durable workflow checkpoint before the next operation starts. */
 export interface HatRemakeProgress {
   readonly prompt?: string
-  readonly aspectRatio?: VideoAspectRatio
+  readonly aspectRatio?: 'landscape' | 'portrait'
   readonly references?: readonly ImageAttachmentRef[]
   readonly remake: HatRemakeCheckpoint
 }
@@ -82,6 +82,7 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
   }
   if (input.source.bytes > config.maxSourceBytes) throw new Error('hat-remake: source video exceeds the configured byte limit')
   assertVideoConfigured(config)
+  if (!config.enabledModels.includes('minimax-h3')) throw new Error('hat-remake: MiniMax H3 must be enabled')
   const root = await mkdtemp(join(tmpdir(), 'dsh-hat-remake-'))
   try {
     const map = (path: string): string => {
@@ -126,7 +127,7 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
     const videoStream = info.streams.find(stream => stream.codec_type === 'video')
     if (videoStream?.width === undefined || videoStream.height === undefined) throw new Error('hat-remake: source has no readable video stream')
     if (input.startSeconds + 10 > info.format.duration + 0.05) throw new Error('hat-remake: source must contain ten seconds from the selected start')
-    const aspectRatio: VideoAspectRatio = videoStream.height > videoStream.width ? 'portrait' : 'landscape'
+    const aspectRatio = videoStream.height > videoStream.width ? 'portrait' : 'landscape'
     const hasAudio = info.streams.some(stream => stream.codec_type === 'audio')
     let remake: HatRemakeCheckpoint = { templateId: 'hat-reference-v1', stage: 'analyzing', audio: hasAudio ? 'original' : 'none', lipSync: 'unreviewed', sourceStartSeconds: input.startSeconds }
     const clip = join(root, 'analysis.mp4')
@@ -185,7 +186,7 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
     }
     remake = { ...remake, stage: 'generating' }
     checkpoint({ references, remake })
-    const args: GenerateVideoArgs = { prompt, aspectRatio, resolution: '480p', duration: 10,
+    const args: GenerateVideoArgs = { model: 'minimax-h3', prompt, aspectRatio: aspectRatio === 'portrait' ? '9:16' : '16:9', resolution: '480p', duration: 10,
       referenceAudioUrls: audioUrl === undefined ? [] : [audioUrl] }
     const generated = await generateVideo(ctx, config, args, [...references, productReference], signal)
     const native = await writeStored(generated.video, 'native.mp4', config.maxVideoBytes)

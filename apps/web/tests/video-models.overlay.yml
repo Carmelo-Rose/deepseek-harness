@@ -1,0 +1,5 @@
+- id: tool-generate-video
+  config:
+    apiKey: video-ui-fixture-only
+    baseUrl: http://127.0.0.1:1/generate
+    registerTool: false

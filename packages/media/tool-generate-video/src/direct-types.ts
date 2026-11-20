@@ -3,8 +3,11 @@ import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type { FileBlock, ImageBlock } from '@deepseek-ai/dsh-llm'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { VideoAspectRatio, VideoResolution } from './generation.ts'
+import type { VideoOutputSettings } from './generation.ts'
+import type { VideoAspectRatio, VideoModelId, VideoResolution } from './models.ts'
+export type { VideoModelDescriptor, VideoModelCatalog, VideoModelId, VideoAspectRatio, VideoResolution, VideoInputMode } from './models.ts'
 
 /** Opaque identity of one direct video job. */
 export type VideoJobId = Branded<'VideoJobId'>
@@ -13,8 +16,8 @@ export type VideoJobId = Branded<'VideoJobId'>
 export interface VideoJobSettings {
   readonly jobId: VideoJobId
   readonly prompt: string
-  readonly aspectRatio: VideoAspectRatio
-  readonly resolution: VideoResolution
+  readonly aspectRatio: 'landscape' | 'portrait'
+  readonly resolution: '480p' | '768p' | '1080p'
   readonly duration: number
   readonly remake?: HatRemakeCheckpoint | undefined
 }
@@ -29,16 +32,46 @@ export type VideoJobData = VideoJobSettings & {
   | { readonly status: 'stopped'; readonly reason: 'user' | 'restart' | 'timeout' | 'dispose' }
 )
 
-/** Direct generation input; images are admitted by the attachment provider. */
+/** Materials selected for a direct job; frame and video roles are explicit. */
+export type DirectVideoInput =
+  | { readonly kind: 'references'; readonly images: readonly EncodedImageAttachment[]; readonly audioUrls: readonly string[] }
+  | { readonly kind: 'frames'; readonly firstFrame: EncodedImageAttachment; readonly lastFrame: EncodedImageAttachment }
+  | { readonly kind: 'video-reference'; readonly images: readonly EncodedImageAttachment[]; readonly videoReceiptId: FileUploadReceiptId; readonly startSeconds: number; readonly requireAudio: boolean }
+
+/** Session-authorized video inputs with model-specific settings. */
 export interface DirectVideoRequest {
   readonly sessionId: SessionId
+  readonly model: VideoModelId
   readonly prompt: string
   readonly aspectRatio: VideoAspectRatio
   readonly resolution: VideoResolution
   readonly duration: number
-  readonly images: readonly EncodedImageAttachment[]
-  readonly referenceAudioUrls: readonly string[]
+  readonly input: DirectVideoInput
+  readonly seed?: number
+  readonly promptSkill?: boolean
 }
+
+/** Durable source roles, distinct from the generated output attachment. */
+export type SavedVideoInput =
+  | { readonly kind: 'references'; readonly images: readonly ImageAttachmentRef[] }
+  | { readonly kind: 'frames'; readonly firstFrame: ImageAttachmentRef; readonly lastFrame: ImageAttachmentRef }
+  | { readonly kind: 'video-reference'; readonly images: readonly ImageAttachmentRef[]; readonly video: FileAttachmentRef; readonly startSeconds: number; readonly requireAudio: boolean }
+
+/** Multi-model settings retained by open-job recovery. */
+export interface VideoJobSettingsV2 extends VideoOutputSettings {
+  readonly jobId: VideoJobId
+  readonly input: SavedVideoInput
+}
+
+/** Whole multi-model checkpoint with an explicit output on success. */
+export type VideoJobDataV2 = VideoJobSettingsV2 & {
+  readonly content: readonly (FileBlock | ImageBlock)[]
+} & (
+  | { readonly status: 'running' }
+  | { readonly status: 'succeeded'; readonly output: FileAttachmentRef }
+  | { readonly status: 'failed'; readonly error: string }
+  | { readonly status: 'stopped'; readonly reason: 'user' | 'restart' | 'timeout' | 'dispose' }
+)
 
 /** Progress and review status for the ten-second hat reference template. */
 export interface HatRemakeCheckpoint {
@@ -71,7 +104,7 @@ export interface CancelVideoRequest {
 export type DirectVideoFailure = { readonly code: 'session-not-found' | 'job-not-found' }
 
 /** Terminal direct-generation result. */
-export type DirectVideoResult = { readonly ok: true; readonly value: VideoJobData }
+export type DirectVideoResult = { readonly ok: true; readonly value: VideoJobData | VideoJobDataV2 }
   | { readonly ok: false; readonly error: DirectVideoFailure }
 
 /** Cancellation acknowledgement; the provider task itself cannot be cancelled. */
@@ -80,7 +113,7 @@ export type CancelVideoResult = { readonly ok: true; readonly value: { readonly 
 
 /** Persisted host state required to close abandoned jobs after restart. */
 export interface OpenVideoJobs {
-  readonly jobs: readonly VideoJobSettings[]
+  readonly jobs: readonly (VideoJobSettings | VideoJobSettingsV2)[]
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -90,6 +123,11 @@ declare module '@deepseek-ai/dsh-session/types' {
      * @param data - job identity, selected settings, attachments, and status.
      */
     'video/generation': VideoJobData
+    /**
+     * Records multi-model generation settings, source roles and the explicit output.
+     * @param data - complete checkpoint of one directly submitted video job.
+     */
+    'video/generation-v2': VideoJobDataV2
   }
 }
 

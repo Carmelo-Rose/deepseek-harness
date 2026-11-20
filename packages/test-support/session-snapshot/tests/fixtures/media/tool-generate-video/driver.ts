@@ -19,7 +19,7 @@ try {
     signal: new AbortController().signal,
     callId: ToolCallId('loader-generate-video'),
     name: 'generate_video',
-    arguments: { prompt: '一只纸飞机穿过云层', aspectRatio: 'portrait', resolution: '768p', duration: 6 },
+    arguments: { prompt: '一只纸飞机穿过云层', aspectRatio: '9:16', resolution: '768p', duration: 6 },
   })
   await writeFile('./generate-video-loader-report.json', JSON.stringify({
     schemaPromptRequired: ((schema.parameters as { required?: string[] }).required ?? []).includes('prompt'),

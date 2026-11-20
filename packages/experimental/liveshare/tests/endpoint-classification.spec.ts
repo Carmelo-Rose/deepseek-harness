@@ -16,7 +16,7 @@ describe('viewer endpoint classification', () => {
     'image2/generate', 'image2/list', 'image2/listTemplates', 'image2/modelStatus',
     'image2/regenerate', 'image2/renameTemplate', 'image2/retrySlot', 'image2/saveTemplate',
     'image2/setFavorite', 'image2/setTemplateOrder', 'image2/splitPanels',
-    'videoGeneration/cancel', 'videoGeneration/generate', 'videoGeneration/remake',
+    'videoGeneration/cancel', 'videoGeneration/generate', 'videoGeneration/models', 'videoGeneration/remake',
     'workspace/adoptManaged', 'workspace/createManaged', 'workspace/listManagedCandidates',
     'workspace/moveSession', 'workspace/ungroupSession',
     'uiActionLog/record',

@@ -56,6 +56,17 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
           setDraft: (value) => { input.setDraft(value) }, focus: () => { input.focus() },
         })
       },
+      readPreview: async (relativePath: string, signal: AbortSignal) => {
+        const response = await fetch(`api/product-pipeline/preview?${new URLSearchParams({ relativePath })}`, { signal })
+        if (!response.ok) throw new Error(`product-pipeline: preview HTTP ${response.status}`)
+        const value: unknown = await response.json()
+        if (typeof value !== 'object' || value === null || !('directory' in value) || typeof value.directory !== 'string'
+          || !('files' in value) || !Array.isArray(value.files) || !value.files.every((file: unknown) => typeof file === 'string')) {
+          throw new Error('product-pipeline: invalid preview response')
+        }
+        return { directory: value.directory, files: value.files }
+      },
+      previewHref: (relativePath: string, file: string): string => `api/product-pipeline/preview?${new URLSearchParams({ relativePath, file })}`,
       recordUiAction,
     }),
   }, ProductResultCard))

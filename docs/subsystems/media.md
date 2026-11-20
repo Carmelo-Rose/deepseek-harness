@@ -18,7 +18,7 @@ Product-set templates are installed bundles selected through the **Product set**
 
 [`GrsaiModelStatusSnapshot`](../../packages/media/grsai-model-status/src/types.ts) describes the optional Host-wide vendor maintenance observation, its freshness, and daily schedule; [`GrsaiModelStatus`](../../packages/media/grsai-model-status/src/types.ts) describes one exact image-model route. Image2's `modelStatus()` returns this observation or `null` when the monitor is absent. The [monitor package](../../packages/media/grsai-model-status/README.md) owns scheduling and generation admission.
 
-[`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.md) provides the MiniMax H3 tool and direct `videoGeneration` Remote over one provider implementation. [`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) identifies the destination Session, output settings, uploaded images, and public audio links. `DirectVideoResult` returns terminal job data or a missing-Session refusal. `CancelVideoRequest` identifies the job and its owning Session; `CancelVideoResult` acknowledges a local stop or an ownership refusal. `VideoJobData` is a complete running or terminal checkpoint, persisted as required-on-read `video/generation` events; successful checkpoints reference durable MP4 attachments. `OpenVideoJobs` projects unfinished job settings for restart recovery. Direct jobs create no model Turn and never enter model messages; ordinary `generate_video` tool results remain model-visible.
+[`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.md) provides MiniMax H3 and Wan 3.0 through a shared GrsAI adapter. `VideoModelCatalog` describes enabled models without credentials. [`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) identifies the destination Session, selected model, canonical output settings and a discriminated `DirectVideoInput`. `VideoJobDataV2` retains source roles and an explicit successful output in required-on-read `video/generation-v2` events; historical `VideoJobData` and the hat workflow use `video/generation`. `OpenVideoJobs` projects unfinished settings for restart recovery. `DirectVideoResult` returns terminal data or a missing-Session refusal; cancellation acknowledges local stopping, not provider cancellation. Direct jobs create no model Turn or model messages; ordinary tool results remain model-visible.
 
 `DirectHatRemakeRequest` submits one authoritative product image and a source-video receipt owned by the receiving Agent. The fixed hat template outputs a 10-second 480p preview. `HatRemakeCheckpoint` retains stage, source start, observed analysis, reference-edit prompt, original-audio status, and uncertified lip sync. The shared `videoPromptAnalysis` service uses the configured video-to-prompt provider; visual-only providers must mark audio unanalysed.
 
@@ -866,11 +866,17 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
 
 ```ts cordis-catalog
 /**
+ * Read enabled model capabilities without exposing credentials.
+ * @returns the configured catalog and credential availability.
+ */
+@Remote('models') models(): VideoModelCatalog
+
+/**
  * Generate directly without an LLM turn, logging status and the durable output.
  * @param request - selected settings, reference uploads, and destination Session.
  * @returns terminal job data, or a missing-Session refusal.
  */
-@Remote('generate') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
+@Remote({ resources: { session: request => request.sessionId } }) async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
 
 /**
  * Run the hat-reference template with an upload owned by the receiving Agent.
@@ -886,7 +892,7 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
  * @param request - job and owning Session identities.
  * @returns whether the live run accepted the stop, or an ownership refusal.
  */
-@Remote('cancel') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
+@Remote({ resources: { session: request => request.sessionId } }) cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
 ```
 
 Types: [Agent](core.md)

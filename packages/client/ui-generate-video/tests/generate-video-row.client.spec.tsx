@@ -63,7 +63,7 @@ describe('GenerateVideoRow', () => {
     const source = '/api/session-attachment?sessionId=session%2Fone&attachmentId=video-id'
     expect(video?.getAttribute('src')).toBe(source)
     expect(video?.hasAttribute('controls')).toBe(true)
-    expect(screen.getByText('5 秒 · 768p · 横屏')).toBeTruthy()
+    expect(screen.getByText('未记录模型 · 5 秒 · 768p · 16:9')).toBeTruthy()
     const download = screen.getByRole('link', { name: '下载 MP4' })
     expect(download.getAttribute('href')).toBe(source)
     expect(download.getAttribute('download')).toBe('minimax-h3.mp4')
@@ -130,7 +130,7 @@ describe('GenerateVideoRow', () => {
     render(<GenerateVideoRow {...seats} inputActions={{ ...seats.inputActions, setDraft }} />)
     fireEvent.click(screen.getByRole('button', { name: '重新编辑' }))
     expect(setDraft).toHaveBeenCalledWith('纸飞机掠过云层')
-    expect(restore).toHaveBeenCalledWith({ prompt: '纸飞机掠过云层', aspectRatio: 'portrait', resolution: '1080p', duration: 8 })
+    expect(restore).toHaveBeenCalledWith({ prompt: '纸飞机掠过云层', model: null, aspectRatio: '9:16', resolution: '1080p', duration: 8, inputMode: 'references', seed: '', promptSkill: true, startSeconds: 0, requireAudio: false })
     expect(seats.activate).toHaveBeenCalledOnce()
   })
 })

@@ -1,9 +1,20 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import * as fs from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync } from 'fflate'
-import { afterEach, describe, expect, it } from 'vitest'
-import { handleProductDownloadHttp, listProductDeliverables, productZipDisposition } from '../src/download.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  handleProductDownloadHttp, handleProductPreviewHttp, listProductDeliverables, productZipDisposition, PRODUCT_PREVIEW_PATH,
+} from '../src/download.ts'
+
+vi.mock('node:fs/promises', async importOriginal => ({ ...await importOriginal<typeof fs>() }))
+
+function previewRequest(file?: string, method: 'GET' | 'HEAD' = 'GET', relativePath = 'p1'): Request {
+  const params = new URLSearchParams({ relativePath })
+  if (file !== undefined) params.set('file', file)
+  return new Request(`http://host${PRODUCT_PREVIEW_PATH}?${params.toString()}`, { method })
+}
 
 function downloadRequest(relativePath: string, method: 'GET' | 'HEAD' = 'GET'): Request {
   return new Request(`http://host/api/product-pipeline/download?${new URLSearchParams({ relativePath }).toString()}`, { method })
@@ -13,6 +24,7 @@ describe('product download', () => {
   let root: string | undefined
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     if (root !== undefined) await rm(root, { recursive: true, force: true })
     root = undefined
   })
@@ -74,6 +86,150 @@ describe('product download', () => {
 
     const empty = await handleProductDownloadHttp(downloadRequest(' '), () => ({ detailFolder: folder, outputName: 'p1' }))
     expect(empty.status).toBe(400)
+  })
+
+  describe('published image preview', () => {
+    it('lists only published raster entries and the resolved absolute directory', async () => {
+      const folder = await publishedFolder()
+      await writeFile(join(folder, 'cover.PNG'), 'cover')
+      await writeFile(join(folder, 'images', 'unsafe.svg'), '<svg/>')
+      await writeFile(join(folder, 'images', 'unsafe.html'), '<html/>')
+      const resolve = vi.fn(() => ({ detailFolder: folder }))
+      const response = await handleProductPreviewHttp(previewRequest(undefined, 'GET', '上传/商品/p1'), resolve)
+      expect(resolve).toHaveBeenCalledWith('上传/商品/p1')
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8')
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+      await expect(response.json()).resolves.toEqual({
+        directory: folder,
+        files: ['cover.PNG', '主图/01.jpg', 'SKU/red.jpg', 'images/02.jpg', 'images/10.jpg'],
+      })
+      const head = await handleProductPreviewHttp(previewRequest(undefined, 'HEAD'), resolve)
+      expect(head.status).toBe(200)
+      expect(head.body).toBeNull()
+      expect([...head.headers]).toEqual([...response.headers])
+    })
+
+    it.each([
+      ['jpg', 'image/jpeg'], ['JPEG', 'image/jpeg'], ['png', 'image/png'], ['webp', 'image/webp'],
+    ])('serves exact %s bytes with its MIME and bodyless HEAD', async (extension, mime) => {
+      const folder = await publishedFolder()
+      const entry = `images/预览.${extension}`
+      const bytes = new Uint8Array([0, 128, 255, 13, 10])
+      await writeFile(join(folder, entry), bytes)
+      const resolve = () => ({ detailFolder: folder })
+      const response = await handleProductPreviewHttp(previewRequest(entry), resolve)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe(mime)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes)
+      const head = await handleProductPreviewHttp(previewRequest(entry, 'HEAD'), resolve)
+      expect(head.status).toBe(200)
+      expect(head.body).toBeNull()
+      expect([...head.headers]).toEqual([...response.headers])
+    })
+
+    it.each(['GET', 'HEAD'] as const)('rejects invalid paths without exposing resolver errors for %s', async (method) => {
+      const folder = await publishedFolder()
+      const resolve = vi.fn(() => { throw new Error(`invalid private path: ${folder}`) })
+      for (const relativePath of ['', ' ', '../outside', '/absolute', 'p1\0']) {
+        const response = await handleProductPreviewHttp(previewRequest(undefined, method, relativePath), resolve)
+        expect(response.status).toBe(400)
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+        expect(await response.text()).not.toContain(folder)
+        if (method === 'HEAD') expect(response.body).toBeNull()
+      }
+      for (const file of ['', '../secret.jpg', 'images/../../secret.jpg', '/secret.jpg', 'C:\\secret.jpg', 'images\\02.jpg', 'x\0.jpg']) {
+        const response = await handleProductPreviewHttp(previewRequest(file, method), () => ({ detailFolder: folder }))
+        expect(response.status).toBe(400)
+        if (method === 'HEAD') expect(response.body).toBeNull()
+      }
+    })
+
+    it.each(['GET', 'HEAD'] as const)('returns 404 for missing, private, and non-raster images for %s', async (method) => {
+      const folder = await publishedFolder()
+      await writeFile(join(folder, 'images', 'unsafe.svg'), '<svg/>')
+      await writeFile(join(folder, 'images', 'unsafe.html'), '<html/>')
+      await mkdir(join(folder, '原图'))
+      await writeFile(join(folder, '原图', 'source.jpg'), 'original')
+      for (const file of ['images/missing.jpg', 'images.backup-1/stale.jpg', '原图/source.jpg',
+        '.dsh-images/hat/identity.json', 'TEST_RESULT.txt', 'images/unsafe.svg', 'images/unsafe.html']) {
+        const response = await handleProductPreviewHttp(previewRequest(file, method), () => ({ detailFolder: folder }))
+        expect(response.status).toBe(404)
+        if (method === 'HEAD') expect(response.body).toBeNull()
+      }
+      for (const file of [undefined, 'images/02.jpg']) {
+        const response = await handleProductPreviewHttp(previewRequest(file, method),
+          () => ({ detailFolder: join(folder, 'missing') }))
+        expect(response.status).toBe(404)
+        if (method === 'HEAD') expect(response.body).toBeNull()
+      }
+    })
+
+    it('rejects a deliverable directory replaced by an escaping junction after listing', async () => {
+      const folder = await publishedFolder()
+      const outside = `${folder}-outside`
+      await mkdir(outside)
+      await writeFile(join(outside, '02.jpg'), 'private bytes')
+      const originalRealpath = fs.realpath
+      // Replace only after enumeration so the realpath check, not Dirent filtering, must refuse it.
+      vi.spyOn(fs, 'realpath').mockImplementationOnce(async (file) => {
+        const directory = await originalRealpath(file)
+        await rename(join(folder, 'images'), join(folder, 'saved-images'))
+        await symlink(outside, join(folder, 'images'), 'junction')
+        return directory
+      })
+      try {
+        const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+        expect(response.status).toBe(404)
+        expect(await response.text()).not.toContain('private bytes')
+      } finally {
+        await unlink(join(folder, 'images'))
+      }
+    })
+
+    it('accepts an actual output directory reached through a junction but omits linked children', async () => {
+      const folder = await publishedFolder()
+      const alias = `${folder}-alias`
+      await symlink(folder, alias, 'junction')
+      await symlink(join(folder, '主图'), join(folder, 'images', 'linked'), 'junction')
+      try {
+        const resolve = () => ({ detailFolder: alias })
+        const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), resolve)
+        expect(response.status).toBe(200)
+        await expect(response.text()).resolves.toBe('detail-2')
+        const unlisted = await handleProductPreviewHttp(previewRequest('images/linked/01.jpg'), resolve)
+        expect(unlisted.status).toBe(404)
+      } finally {
+        await unlink(join(folder, 'images', 'linked'))
+        await unlink(alias)
+      }
+    })
+
+    it.each(['GET', 'HEAD'] as const)('redacts filesystem failures and distinguishes removed files for %s', async (method) => {
+      const folder = await publishedFolder()
+      const resolve = () => ({ detailFolder: folder })
+      const denied = Object.assign(new Error(`cannot read ${folder}`), { code: 'EACCES' })
+      vi.spyOn(fs, 'readdir').mockRejectedValueOnce(denied)
+      const manifest = await handleProductPreviewHttp(previewRequest(undefined, method), resolve)
+      expect(manifest.status).toBe(500)
+      expect(await manifest.text()).not.toContain(folder)
+      vi.spyOn(fs, 'readFile').mockRejectedValueOnce(denied)
+      const image = await handleProductPreviewHttp(previewRequest('images/02.jpg', method), resolve)
+      expect(image.status).toBe(500)
+      expect(await image.text()).not.toContain(folder)
+      vi.spyOn(fs, 'readFile').mockRejectedValueOnce(Object.assign(new Error(`removed ${folder}`), { code: 'ENOENT' }))
+      const removed = await handleProductPreviewHttp(previewRequest('images/02.jpg', method), resolve)
+      expect(removed.status).toBe(404)
+      if (method === 'HEAD') {
+        expect(manifest.body).toBeNull()
+        expect(image.body).toBeNull()
+        expect(removed.body).toBeNull()
+      }
+    })
   })
 
   it('keeps a non-ASCII product name in the RFC 6266 filename', () => {
