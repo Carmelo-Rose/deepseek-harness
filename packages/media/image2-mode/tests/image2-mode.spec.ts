@@ -555,7 +555,8 @@ describe('Image2ModeService', () => {
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
     expect(listed.value.items).toHaveLength(3)
-    expect(listed.value.items.every(item => item.prompt === prompt && item.references.length === 1 && item.variants === 1 && item.sourceCount === 3)).toBe(true)
+    expect(listed.value.items.every(item => item.prompt === prompt && item.references.length === 1
+      && item.variants === 1 && item.sourceCount === 3)).toBe(true)
     const ordered = [...listed.value.items].sort((left, right) => (left.sourceIndex ?? -1) - (right.sourceIndex ?? -1))
     expect(ordered.map(item => item.sourceIndex)).toEqual([0, 1, 2])
     expect(ordered[1]?.snapshot.slots[0]?.status).toBe('failed')

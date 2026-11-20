@@ -263,7 +263,7 @@ describe('generate_image execute()', () => {
       const url = new URL(String(input))
       if (url.pathname !== '/v1/api/generate') return pngResponse()
       generates += 1
-      bodies.push(JSON.parse(String(init?.body)) as { prompt?: string; images?: string[] })
+      bodies.push(JSON.parse((init as { body?: string } | undefined)?.body as string) as { prompt?: string; images?: string[] })
       if (generates >= 2 && generates <= 4) return new Response('down', { status: 503 })
       return jsonResponse(directResult('https://cdn.example/out.png'))
     }))
@@ -309,7 +309,7 @@ describe('generate_image execute()', () => {
     expect(versions.isError).toBe(false)
     const bodies = fetchMock.mock.calls
       .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
-      .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as { images?: string[]; prompt?: string })
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[]; prompt?: string })
     expect(bodies).toHaveLength(3)
     expect(bodies[0]?.images).toEqual(urls)
     expect(bodies[1]?.prompt).toBe('合成海报分别出两版')

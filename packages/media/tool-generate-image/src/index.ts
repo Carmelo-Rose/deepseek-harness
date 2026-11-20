@@ -268,7 +268,7 @@ interface SummaryInput {
   /** Slots that ended without an image. */
   failedSlots: readonly FailedSlot[]
   /** Name every source position. Successes in `images` are in source order. */
-  perImage?: true
+  perImage?: boolean
   /** Full source map when present. */
   sources?: readonly GenerateImageSource[]
 }
@@ -533,7 +533,7 @@ export function apply(ctx: Context, config: Config): void {
             }
           }
         } catch (error: unknown) {
-          if (exec.signal.aborted) throw error
+          exec.signal.throwIfAborted()
           if (decision.kind !== 'each') throw error
           const message = error instanceof Error ? error.message : String(error)
           failedSlots.push(imageGenerationSlotFailure(index, message, 'local'))

@@ -146,7 +146,7 @@ function GalleryImage({
    * Source-image position for the name and download.
    * Absent on a joint run, which keeps `index`.
    */
-  sourceIndex?: number
+  sourceIndex?: number | undefined
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
   /** Attach this image to the composer as a reference; absent hides the iterate FAB. */
@@ -654,7 +654,7 @@ function PendingTile({ label }: { label: string }) {
 function FailedTile({ slot, labelIndex, onRetry, t }: {
   slot: Image2JobSlot
   /** Source-image position. Absent keeps the slot's own index. */
-  labelIndex?: number
+  labelIndex?: number | undefined
   onRetry: ((index: number) => void) | undefined
   t: TranslateNS<'image2'>
 }) {
@@ -760,7 +760,7 @@ export function Image2SlotGallery({
    * Source image this job edits. Names every tile. Absent on a joint job,
    * which keeps each slot's own index. Retry still receives `slot.index`.
    */
-  sourceIndex?: number
+  sourceIndex?: number | undefined
   aspectRatio: string
   loadImage: GenerateImageFace['loadImage']
   /** Re-run one failed slot; absent while the job is still working. */
