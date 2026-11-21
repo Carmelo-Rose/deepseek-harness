@@ -1979,7 +1979,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation and publish its progress and terminal snapshot.',
         parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.' }],
-        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An explicit each-image edit returns the first started job in `jobId` and the full source map in `eachImage`. A conflicting prompt throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job starts. An image that cannot start returns `each-image-incomplete` and does not call the images after it.',
+        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An explicit each-image edit returns the first started job in `jobId` and the full source map in `eachImage`. A conflicting prompt throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job starts. An ordinary per-image edit whose total differs from the source count throws {@link IMAGE_REFERENCE_COUNT_USER_MESSAGE} before any job or charge. An image that cannot start returns `each-image-incomplete` and does not call the images after it.',
       },
       {
         signature: '@Remote(\'regenerate\') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>',

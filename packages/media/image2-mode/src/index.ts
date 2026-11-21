@@ -14,7 +14,7 @@ import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/ds
 import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
 import type { ImageGenerationRun, ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import {
-  IMAGE_REFERENCE_CLARIFY_USER_MESSAGE, MAX_REFERENCE_IMAGES, resolveImageReferenceDispatch,
+  MAX_REFERENCE_IMAGES, imageReferenceClarifyText, resolveImageReferenceDispatch,
 } from '@deepseek-ai/dsh-image-generation'
 import type {} from '@deepseek-ai/dsh-grsai-model-status'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
@@ -972,6 +972,8 @@ export class Image2ModeService extends TypertRemoteService {
    * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
    *   An explicit each-image edit returns the first started job in `jobId` and the full source map in `eachImage`.
    *   A conflicting prompt throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job starts.
+   *   An ordinary per-image edit whose total differs from the source count throws
+   *   {@link IMAGE_REFERENCE_COUNT_USER_MESSAGE} before any job or charge.
    *   An image that cannot start returns `each-image-incomplete` and does not call the images after it.
    */
   @Remote('generate')
@@ -990,7 +992,7 @@ export class Image2ModeService extends TypertRemoteService {
         variants: request.variants,
         includeReferenceModels: request.includeReferenceModels === true,
       })
-      if (decision.kind === 'clarify') throw new Error(IMAGE_REFERENCE_CLARIFY_USER_MESSAGE)
+      if (decision.kind === 'clarify') throw new Error(imageReferenceClarifyText('user', decision.reason))
       if (decision.kind === 'each') return this.generateEachImage(request)
     }
     const receipt = Promise.withResolvers<Image2GenerateResult>()

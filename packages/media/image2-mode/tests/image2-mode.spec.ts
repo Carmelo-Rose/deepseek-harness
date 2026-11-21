@@ -18,7 +18,7 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
-import { IMAGE_REFERENCE_CLARIFY_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation'
+import { IMAGE_REFERENCE_CLARIFY_USER_MESSAGE, IMAGE_REFERENCE_COUNT_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
 import {
@@ -506,7 +506,7 @@ describe('Image2ModeService', () => {
     expect(listed.value.items[0]?.prompt).toBe('一只猫')
   })
 
-  it('opens one job per source image for an explicit each-image edit and keeps a failed image in its own place', async () => {
+  it('opens one job per source image when the output count equals the source count and keeps a failed image in its own place', async () => {
     const prompt = '每张图分别改成白底，保留商品'
     const bodies: Record<string, unknown>[] = []
     let generates = 0
@@ -530,12 +530,12 @@ describe('Image2ModeService', () => {
       sessionId: session.id,
       prompt,
       aspectRatio: '1:1',
-      variants: 1,
-      images: [admitted('one'), admitted('two'), admitted('three')],
+      variants: 2,
+      images: [admitted('one'), admitted('two')],
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.value.eachImage?.entries.map(entry => entry.state)).toEqual(['started', 'started', 'started'])
+    expect(result.value.eachImage?.entries.map(entry => entry.state)).toEqual(['started', 'started'])
     expect(result.value.eachImage?.entries[0]?.state === 'started' ? result.value.eachImage.entries[0].jobId : undefined)
       .toBe(result.value.jobId)
     expect(bodies.every(body => body.prompt === prompt && Array.isArray(body.images) && body.images.length === 1)).toBe(true)
@@ -544,21 +544,21 @@ describe('Image2ModeService', () => {
       if (event.type !== 'image2/job-start') continue
       sourceIndexes.push(event.data.sourceIndex)
     }
-    expect(sourceIndexes).toEqual([0, 1, 2])
+    expect(sourceIndexes).toEqual([0, 1])
     const succeeded: number[] = []
     for (const event of session.snapshotEvents()) {
       if (event.type !== 'image2/job-end') continue
       succeeded.push(event.data.snapshot.succeeded)
     }
-    expect(succeeded).toEqual([1, 0, 1])
+    expect(succeeded).toEqual([1, 0])
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
-    expect(listed.value.items).toHaveLength(3)
+    expect(listed.value.items).toHaveLength(2)
     expect(listed.value.items.every(item => item.prompt === prompt && item.references.length === 1
-      && item.variants === 1 && item.sourceCount === 3)).toBe(true)
+      && item.variants === 1 && item.sourceCount === 2)).toBe(true)
     const ordered = [...listed.value.items].sort((left, right) => (left.sourceIndex ?? -1) - (right.sourceIndex ?? -1))
-    expect(ordered.map(item => item.sourceIndex)).toEqual([0, 1, 2])
+    expect(ordered.map(item => item.sourceIndex)).toEqual([0, 1])
     expect(ordered[1]?.snapshot.slots[0]?.status).toBe('failed')
     const failed = ordered[1]
     if (failed === undefined) return
@@ -571,8 +571,8 @@ describe('Image2ModeService', () => {
     const after = await ctx.image2.list({})
     const kept = after.ok ? after.value.items.find(item => item.jobId === failed.jobId) : undefined
     expect(kept?.sourceIndex).toBe(1)
-    expect(kept?.sourceCount).toBe(3)
-    expect(after.ok && after.value.items).toHaveLength(3)
+    expect(kept?.sourceCount).toBe(2)
+    expect(after.ok && after.value.items).toHaveLength(2)
   })
 
   it('stops the remaining images when one each-image edit cannot start', async () => {
@@ -594,14 +594,14 @@ describe('Image2ModeService', () => {
       sessionId: session.id,
       prompt: '每张图分别改成白底，保留商品',
       aspectRatio: '1:1',
-      variants: 1,
-      images: [admitted('one'), { mediaType: 'image/png', data: '!!!' }, admitted('three')],
+      variants: 4,
+      images: [admitted('one'), { mediaType: 'image/png', data: '!!!' }, admitted('three'), admitted('four')],
     })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error.code).toBe('each-image-incomplete')
     if (result.error.code !== 'each-image-incomplete') return
-    expect(result.error.entries.map(entry => entry.state)).toEqual(['started', 'failed', 'not-run'])
+    expect(result.error.entries.map(entry => entry.state)).toEqual(['started', 'failed', 'not-run', 'not-run'])
     expect(result.error.message).toContain('未能开始第 2 张')
     expect(result.error.message).toContain('未执行第 3 张')
     expect(result.error.entries[0]?.state === 'started' ? result.error.entries[0].jobId : undefined).toBeTruthy()
@@ -609,7 +609,7 @@ describe('Image2ModeService', () => {
     const listed = await ctx.image2.list({})
     expect(listed.ok && listed.value.items).toHaveLength(1)
     expect(listed.ok && listed.value.items[0]?.sourceIndex).toBe(0)
-    expect(listed.ok && listed.value.items[0]?.sourceCount).toBe(3)
+    expect(listed.ok && listed.value.items[0]?.sourceCount).toBe(4)
   })
 
   it('re-rolls one source image without starting the other images again', async () => {
@@ -629,7 +629,7 @@ describe('Image2ModeService', () => {
       sessionId: session.id,
       prompt: '每张图分别改成白底，保留商品',
       aspectRatio: '1:1',
-      variants: 1,
+      variants: 2,
       images,
     })
     expect(result.ok).toBe(true)
@@ -717,6 +717,57 @@ describe('Image2ModeService', () => {
     const listed = await ctx.image2.list({})
     expect(listed.ok && listed.value.items).toHaveLength(1)
     expect(listed.ok && listed.value.items[0]?.references).toHaveLength(2)
+  })
+
+  it('edits each ordinary image once when the output count equals the source count', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-ordinary-each'))
+    const images = [0, 1].map(index => ({
+      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'f').slice(0, 64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 8,
+      height: 8,
+    }))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '改背景', aspectRatio: '1:1', variants: 2, images,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.eachImage?.entries.map(entry => entry.state)).toEqual(['started', 'started'])
+    expect(bodies).toHaveLength(2)
+    expect(bodies.every(body => body.prompt === '改背景' && Array.isArray(body.images) && body.images.length === 1)).toBe(true)
+    const sourceIndexes: Array<number | undefined> = []
+    for (const event of session.snapshotEvents()) {
+      if (event.type !== 'image2/job-start') continue
+      sourceIndexes.push(event.data.sourceIndex)
+    }
+    expect(sourceIndexes).toEqual([0, 1])
+  })
+
+  it('asks to match the counts and does not call the vendor when an ordinary edit differs', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const session = ctx.sessions.create(SessionId('image2-count-mismatch'))
+    const images = [0, 1].map(index => ({
+      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, '9').slice(0, 64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 8,
+      height: 8,
+    }))
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '改背景', aspectRatio: '1:1', variants: 1, images,
+    })).rejects.toThrow(IMAGE_REFERENCE_COUNT_USER_MESSAGE)
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '改背景', aspectRatio: '1:1', variants: 4, images,
+    })).rejects.toThrow(IMAGE_REFERENCE_COUNT_USER_MESSAGE)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('runs the hidden reference models once each beside every primary slot', async () => {

@@ -3250,7 +3250,7 @@ Reads a local `videoPath` through the optional `ctx.fs` service; a composition w
 
 ### `generate_image`
 
-调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，同一次联合参考的输出张数，不是按原图拆开）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。多张参考图默认一次联合参考。提示词明确要求每张原图做同一处编辑（例如「每张图分别改成白底，保留商品」）时，每张原图单独生成。对应关系在 sources，不要用 images 的下标当原图序号。某一张在快照返回前失败时，后面的图记为未执行且不再调用。「合成」「参考多图做一张」「分别出两版」仍是联合参考。提示词同时要求逐张编辑和合成、分角色或额外版本，或给不同原图分配不同分工时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。
+调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，这一次的总输出张数，不按原图相乘）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数；variants 必须等于原图数。不相等时本工具直接失败且不调用生图，请用 ask_user_question 让用户把两者调成相同，不要挑图、重复或猜测。对应关系在 sources，不要用 images 的下标当原图序号。某一张在快照返回前失败时，后面的图记为未执行且不再调用。明确合成、同一张海报、共同参考，或「分别出两版」，仍是一次联合参考，variants 是该次的总输出张数，不要求等于原图数。提示词同时要求逐张修改和合成，或给不同原图分配不同分工时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。
 
 ```json
 {
@@ -3288,7 +3288,7 @@ Reads a local `videoPath` through the optional `ctx.fs` service; a composition w
     },
     "variants": {
       "type": "number",
-      "description": "Parallel images to generate. Defaults to 1.",
+      "description": "Total images for this call. Defaults to 1. An ordinary edit of several sources must use a total equal to the source count. A joint poster uses this as its output count.",
       "enum": [
         1,
         2,
