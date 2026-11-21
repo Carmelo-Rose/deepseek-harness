@@ -904,9 +904,13 @@ export class Image2ModeService extends TypertRemoteService {
     const dispatch = resolveImageReferenceDispatch({
       prompt: request.generationPrompt ?? request.prompt,
       imageCount: request.images?.length ?? 0,
+      // A built-in template's prompt and base images were written for one joint
+      // call. A saved template is only a prompt the user typed earlier, so it
+      // reads like the same words typed now. The composer trims the compiled
+      // prompt, so only a real compile (an `@主体` note) differs after trimming.
       locked: request.slotMasterCount !== undefined
-        || request.inspiration !== undefined
-        || (request.generationPrompt !== undefined && request.generationPrompt !== request.prompt),
+        || request.inspiration?.origin === 'builtin'
+        || (request.generationPrompt !== undefined && request.generationPrompt.trim() !== request.prompt.trim()),
       includeReferenceModels: request.includeReferenceModels === true,
     })
     if (dispatch.kind === 'clarify') throw new Error(imageReferenceClarifyText('user'))

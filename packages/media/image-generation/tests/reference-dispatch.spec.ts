@@ -89,7 +89,7 @@ describe('resolveImageReferenceDispatch', () => {
       prompt: '每张图分别改白底，第一张的帽子用到第二张', imageCount: 2,
     })).toEqual({ kind: 'clarify' })
     expect(resolveImageReferenceDispatch({
-      prompt: '用第一张的模特换到第二张', imageCount: 2,
+      prompt: '把每张图的衣服分别穿到第二张的模特身上', imageCount: 3,
     })).toEqual({ kind: 'clarify' })
     expect(resolveImageReferenceDispatch({
       prompt: '改背景', imageCount: 2, includeReferenceModels: true,
@@ -103,8 +103,23 @@ describe('resolveImageReferenceDispatch', () => {
     expect(resolveImageReferenceDispatch({
       prompt: '改背景，分别出两版', imageCount: 2,
     })).toEqual({ kind: 'clarify' })
-    expect(resolveImageReferenceDispatch({
-      prompt: '用第一张的模特换到第二张，分别出两版', imageCount: 2,
-    })).toEqual({ kind: 'clarify' })
+  })
+
+  it('keeps one image acting on another as one joint request, as before per-image edits', () => {
+    for (const prompt of [
+      '把图1的衣服换到图2的模特身上', '给模特换上这件衣服', '模特穿上这件衣服，保留模特的脸',
+      '把这个商品换到这个场景里', '把产品放到这个背景里，保留产品细节', '把logo印到这个杯子上',
+      '参考这张图的风格改一下我的产品图', '参考第二张的风格，把第一张改成同样的风格',
+      '参考图2的构图，把图1的产品换上去', '用第一张的模特换到第二张', '把两张图融合一下',
+      '用第一张的模特换到第二张，分别出两版',
+    ]) {
+      expect(resolveImageReferenceDispatch({ prompt, imageCount: 2 }), prompt).toEqual({ kind: 'joint' })
+    }
+  })
+
+  it('still edits each image when a model or a count word is only part of the edit', () => {
+    for (const prompt of ['换背景，模特保持不动', '每张图的模特都换成白底', '把这两张图的颜色换一下']) {
+      expect(resolveImageReferenceDispatch({ prompt, imageCount: 2 }), prompt).toEqual({ kind: 'each' })
+    }
   })
 })

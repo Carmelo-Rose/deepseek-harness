@@ -17,7 +17,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
 import { imageReferenceClarifyText, resolveImageReferenceDispatch } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
-import type { AspectRatio, VariantCount } from '@deepseek-ai/dsh-image-generation'
+import type { AspectRatio, SlotCount, VariantCount } from '@deepseek-ai/dsh-image-generation'
 import { imageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { ImageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { EntitlementCharge, EntitlementDenial } from '@deepseek-ai/dsh-entitlement-policy'
@@ -136,7 +136,7 @@ export type FailedSlot = ImageGenerationSlotFailure
 export interface GenerateImageSource {
   /** Zero-based source-image position. */
   sourceIndex: number
-  /** `not-run` was not called, because an earlier image did not return a snapshot. */
+  /** `not-run` appears only on results recorded before each-image edits became one parallel call. */
   state: 'succeeded' | 'failed' | 'not-run'
   /** Present when `state` is `succeeded`. */
   attachmentId?: string
@@ -347,9 +347,9 @@ export function apply(ctx: Context, config: Config): void {
       + 'model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；'
       + 'variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
       + '用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。'
-      + '对应关系在 sources，不要用 images 的下标当原图序号。某一张在快照返回前失败时，后面的图记为未执行且不再调用。'
+      + '对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。'
       + '明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。'
-      + '只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或给不同原图分配不同分工时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。',
+      + '一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。',
     parameters: {
       prompt: { type: 'string', required: true, description: 'Generation prompt; Chinese or English.' },
       model: { type: 'string', enum: ['nano-banana-2.1'], description: 'Optional image model. Omit to use the configured default model.' },
@@ -481,64 +481,40 @@ export function apply(ctx: Context, config: Config): void {
       const images: GeneratedImageRef[] = []
       const failedSlots: FailedSlot[] = []
       const sources: GenerateImageSource[] = []
-      const runs = decision.kind === 'each'
-        ? referenceImages.map(reference => ({ references: [reference] as const, variants: 1 as const }))
-        : [{ references: referenceImages, variants }]
-      let stopped = false
-      for (let index = 0; index < runs.length; index += 1) {
-        const item = runs[index]
-        if (item === undefined) continue
-        if (stopped) {
-          sources.push({ sourceIndex: index, state: 'not-run' })
+      const each = decision.kind === 'each'
+      // An each-image edit is one kernel call with one reference list per slot,
+      // the same shape Image2 sends: the slots run in parallel inside the
+      // tool budget, and slot `i` is source image `i`. A sequential loop would
+      // need one vendor round per image and outlive `timeoutMs` at a few images.
+      const run = ctx.imageGeneration.generate({
+        prompt: args.prompt,
+        aspectRatio,
+        // At most six references (latestUserImageRefs / the arg schema), inside SlotCount.
+        variants: each ? referenceImages.length as SlotCount : variants,
+        ...each
+          ? { slotReferenceImages: referenceImages.map(reference => [reference]) }
+          : { referenceImages },
+        ...(args.model === undefined ? {} : { model: args.model }),
+        ...(args.imageSize === undefined && args.model !== 'nano-banana-2.1' ? {} : { imageSize: args.imageSize ?? '2K' }),
+      }, { signal: exec.signal })
+      const snapshot = await run.result
+      for (const slot of snapshot.slots) {
+        if (slot.status === 'succeeded' && slot.image !== undefined) {
+          images.push(imageRefOf(slot.image, each ? slot.index : undefined))
+          if (each) sources.push(succeededSource(slot.index, slot.image))
           continue
         }
-        if (exec.signal.aborted) throw exec.signal.reason
-        try {
-          const run = ctx.imageGeneration.generate({
-            prompt: args.prompt,
-            aspectRatio,
-            variants: item.variants,
-            referenceImages: item.references,
-            ...(args.model === undefined ? {} : { model: args.model }),
-            ...(args.imageSize === undefined && args.model !== 'nano-banana-2.1' ? {} : { imageSize: args.imageSize ?? '2K' }),
-          }, { signal: exec.signal })
-          const snapshot = await run.result
-          if (decision.kind === 'each') {
-            const slot = snapshot.slots[0]
-            if (slot?.status === 'succeeded' && slot.image !== undefined) {
-              images.push(imageRefOf(slot.image, index))
-              sources.push(succeededSource(index, slot.image))
-            } else {
-              const failure = imageGenerationSlotFailure(
-                index,
-                slot?.error ?? '图片生成失败',
-                slot?.errorSource,
-                slot?.errorDetail,
-              )
-              failedSlots.push(failure)
-              sources.push({
-                sourceIndex: index,
-                state: 'failed',
-                error: failure.error,
-                ...failure.errorSource === undefined ? {} : { errorSource: failure.errorSource },
-                ...failure.errorDetail === undefined ? {} : { errorDetail: failure.errorDetail },
-              })
-            }
-          } else {
-            for (const slot of snapshot.slots) {
-              if (slot.status === 'succeeded' && slot.image !== undefined) images.push(imageRefOf(slot.image))
-              else if (slot.error !== undefined) {
-                failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error, slot.errorSource, slot.errorDetail))
-              }
-            }
-          }
-        } catch (error: unknown) {
-          exec.signal.throwIfAborted()
-          if (decision.kind !== 'each') throw error
-          const message = error instanceof Error ? error.message : String(error)
-          failedSlots.push(imageGenerationSlotFailure(index, message, 'local'))
-          sources.push({ sourceIndex: index, state: 'failed', error: message, errorSource: 'local' })
-          stopped = true
+        if (slot.error === undefined && !each) continue
+        const failure = imageGenerationSlotFailure(slot.index, slot.error ?? '图片生成失败', slot.errorSource, slot.errorDetail)
+        failedSlots.push(failure)
+        if (each) {
+          sources.push({
+            sourceIndex: slot.index,
+            state: 'failed',
+            error: failure.error,
+            ...failure.errorSource === undefined ? {} : { errorSource: failure.errorSource },
+            ...failure.errorDetail === undefined ? {} : { errorDetail: failure.errorDetail },
+          })
         }
       }
       // Metered on committed images only, matching Image2: a failed slot

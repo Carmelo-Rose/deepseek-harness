@@ -1184,6 +1184,41 @@ describe('Image2ModeService', () => {
     expect(listed.ok && listed.value.items[0]?.eachImage).toBeUndefined()
   })
 
+  it('reads a saved template or a trimmed compile like typed words, and keeps built-ins and cross-image edits joint', async () => {
+    const spy = vi.spyOn(ctx.imageGeneration, 'generate')
+    spy.mockImplementation(request => ({
+      result: Promise.resolve({
+        slots: Array.from({ length: request.variants }, (_, index) => ({ index, status: 'succeeded' as const, attempt: 1 })),
+        succeeded: request.variants,
+        failed: 0,
+        stopped: false,
+        model: 'gpt-image-2.5',
+      }),
+      cancel() {},
+    }))
+    const session = ctx.sessions.create(SessionId('image2-each-locks'))
+    const sources = Array.from({ length: 2 }, (_, index) => ({
+      attachmentId: AttachmentId(`sha256:${'ab'.repeat(31)}${String(index)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 64,
+      height: 64,
+    }))
+    const send = async (extra: Partial<Parameters<typeof ctx.image2.generate>[0]>) => {
+      spy.mockClear()
+      const result = await ctx.image2.generate({
+        sessionId: session.id, prompt: '换不同的背景', aspectRatio: '1:1', variants: 1, images: sources, ...extra,
+      })
+      expect(result.ok).toBe(true)
+      const call = spy.mock.calls[0]?.[0]
+      return call?.slotReferenceImages === undefined ? 'joint' : 'each'
+    }
+    expect(await send({ inspiration: { id: 'saved-1', origin: 'saved', name: '我的背景' } })).toBe('each')
+    expect(await send({ prompt: '换不同的背景\n', generationPrompt: '换不同的背景' })).toBe('each')
+    expect(await send({ inspiration: { id: 'tpl-ecommerce', origin: 'builtin', name: '电商详情页' } })).toBe('joint')
+    expect(await send({ prompt: '把图1的衣服换到图2的模特身上' })).toBe('joint')
+  })
+
   it('refuses an ambiguous use of several images before any job or vendor call', async () => {
     const spy = vi.spyOn(ctx.imageGeneration, 'generate')
     const session = ctx.sessions.create(SessionId('image2-ambiguous'))

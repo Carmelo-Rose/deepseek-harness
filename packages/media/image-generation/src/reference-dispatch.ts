@@ -48,6 +48,25 @@ const VERSIONS = /分别出|出\s*[一两二三四五六七八2-8]\s*版|[一两
 /** Different jobs for different source images. */
 const CROSS_ROLE = /第[一二三四五六1-6]张[\s\S]{0,80}第[一二三四五六1-6]张|参考图\s*[1-6][\s\S]{0,120}参考图\s*[1-6]/u
 
+/**
+ * One picture acts on another: a numbered image, putting something onto or
+ * into another picture, dressing a model, or borrowing a look from a
+ * reference. Before per-image edits existed every such request was one joint
+ * call, and it only works when the vendor sees all the images together.
+ */
+const CROSS_IMAGE = new RegExp([
+  CROSS_ROLE.source,
+  /(?<![每这那哪几两三四五六])图\s*[1-6一二三四五六](?![片像])/u.source,
+  /第\s*[一二三四五六1-6]\s*张/u.source,
+  /(?:换|放|贴|印|戴|穿|移|搬|用|套)\s*(?:到|在|进|至)/u.source,
+  /(?:换|穿|戴|套)上|上身|试穿|身上|融合|结合/u.source,
+  /参考[\s\S]{0,16}(?:风格|构图|色调|配色|姿势|动作|光影|光线|角度|版式|排版|效果)/u.source,
+  /(?:同样|一样|相同|同款)的?(?:风格|构图|色调|配色|背景|效果|姿势)/u.source,
+].join('|'), 'u')
+
+/** The prompt itself says every image is edited on its own. */
+const EACH_MARKER = /每\s*一?\s*张|分别|逐张|各自|挨个|一张张|一张一张/u
+
 /** Remove one closed phrase so a leftover edit is still visible. */
 function withoutPhrase(text: string, pattern: RegExp): string {
   return text.replace(new RegExp(pattern.source, 'gu'), '')
@@ -67,15 +86,17 @@ export function imageReferenceClarifyText(audience: 'user' | 'model'): string {
  * edit each, or must be asked before a vendor call.
  * @param input - the prompt the vendor would receive, how many source images
  *   it would see, and locks that keep an existing Image2 reading.
- * @returns `joint` for one image, a locked template or compiled prompt, an
- *   explicit composite, poster, or shared reference, including when that
+ * @returns `joint` for one image, a locked template or compiled prompt, a
+ *   prompt where one image acts on another (numbered images, putting a
+ *   product or garment onto another picture, borrowing a reference's style),
+ *   an explicit composite, poster, or shared reference, including when that
  *   request also names a version count, or a prompt that does not ask for an
  *   edit or a version count. `each` when an ordinary edit of two or more
  *   images; each image then takes that edit once and yields one output.
  *   `clarify` when a version count is not tied to an explicit composite or shared reference,
- *   when an edit is mixed with a composite or extra versions, when different
- *   source images get different roles, or when reference-model runs are also
- *   requested.
+ *   when an edit is mixed with a composite or extra versions, when one image
+ *   acts on another while the prompt also says every image is edited on its
+ *   own, or when reference-model runs are also requested.
  */
 export function resolveImageReferenceDispatch(input: {
   /** Prompt text that would be sent with the images. */
@@ -92,7 +113,7 @@ export function resolveImageReferenceDispatch(input: {
 }): ImageReferenceDispatch {
   if (input.locked === true || input.imageCount < 2) return { kind: 'joint' }
   const text = input.prompt.normalize('NFKC')
-  if (CROSS_ROLE.test(text)) return { kind: 'clarify' }
+  if (CROSS_IMAGE.test(text)) return EACH_MARKER.test(withoutPhrase(text, VERSIONS)) ? { kind: 'clarify' } : { kind: 'joint' }
   const explicitJoint = COMBINE.test(text) || JOINT_REFERENCE.test(text)
   if (explicitJoint) {
     const editable = withoutPhrase(withoutPhrase(withoutPhrase(text, COMBINE), JOINT_REFERENCE), VERSIONS)
