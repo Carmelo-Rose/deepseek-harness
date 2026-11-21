@@ -992,7 +992,12 @@ export class Image2ModeService extends TypertRemoteService {
         variants: request.variants,
         includeReferenceModels: request.includeReferenceModels === true,
       })
-      if (decision.kind === 'clarify') throw new Error(imageReferenceClarifyText('user', decision.reason))
+      if (decision.kind === 'clarify') {
+        const counts = decision.reason === 'count'
+          ? (this.entitlements?.allowedOf('image2.variants') ?? IMAGE2_VARIANT_COUNTS)
+          : undefined
+        throw new Error(imageReferenceClarifyText('user', decision.reason, counts))
+      }
       if (decision.kind === 'each') return this.generateEachImage(request)
     }
     const receipt = Promise.withResolvers<Image2GenerateResult>()

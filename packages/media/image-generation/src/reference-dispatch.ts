@@ -32,16 +32,22 @@ export const IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE =
  * edit does not have the same total as the source count. No image is generated.
  */
 export const IMAGE_REFERENCE_COUNT_USER_MESSAGE =
-  '逐图修改时，原图数量和生成张数不一致。请把两者调整为相同后再试。生成张数只能是 1、2、4、6、8。本次没有生成，也不会挑图或重复。'
+  '逐图修改时，原图数量和生成张数不一致。请把两者调整为相同后再试。本次没有生成，也不会挑图或重复。'
 
 /**
  * The session model reads this and calls `ask_user_question`. No image is generated.
  */
 export const IMAGE_REFERENCE_COUNT_MODEL_MESSAGE =
-  'generate_image: this prompt edits each source image, but variants does not equal the number of source images. Call ask_user_question and ask for variants equal to the source count. Variants can be 1, 2, 4, 6, or 8. Do not generate, drop, duplicate, or repeat images.'
+  'generate_image: this prompt edits each source image, but variants does not equal the number of source images. Call ask_user_question and ask for variants equal to the source count. Do not generate, drop, duplicate, or repeat images.'
 
 /** An edit of the pictures, not a bare mention. */
 const EDIT_VERB = /改|换|编辑|处理|做成|变成|保留|去掉|去除|抠/u
+
+/**
+ * A second reading beside an explicit joint request.
+ * 保留 stays with that one picture.
+ */
+const JOINT_SECOND_READING = /改|换|编辑|处理|做成|变成|去掉|去除|抠/u
 
 /** One picture made from several references. */
 const COMBINE = /合成|拼成|拼在一起|合在一起|做成一张|一张海报|合图/u
@@ -61,15 +67,33 @@ function withoutPhrase(text: string, pattern: RegExp): string {
 }
 
 /**
+ * Count sentence plus the totals this call can actually offer.
+ * @param audience - Image2 submit error, or the session model.
+ * @param counts - permitted totals in display order. Empty means the sentence names none.
+ * @returns the sentence that caller throws before any vendor call.
+ */
+export function imageReferenceCountText(audience: 'user' | 'model', counts: readonly number[]): string {
+  const base = audience === 'user' ? IMAGE_REFERENCE_COUNT_USER_MESSAGE : IMAGE_REFERENCE_COUNT_MODEL_MESSAGE
+  if (counts.length === 0) return base
+  const list = audience === 'user'
+    ? `生成张数当前可以是 ${counts.join('、')}。`
+    : `Variants currently available: ${counts.join(', ')}.`
+  return audience === 'user' ? `${base}${list}` : `${base} ${list}`
+}
+
+/**
  * Sentence shown for one clarify result.
  * @param audience - Image2 submit error, or the session model.
  * @param reason - `count` asks for a matching total; `conflict` asks for one reading.
+ * @param counts - permitted totals for a `count` result. Omitted names none.
  * @returns the sentence that caller throws before any vendor call.
  */
-export function imageReferenceClarifyText(audience: 'user' | 'model', reason: 'conflict' | 'count'): string {
-  if (reason === 'count') {
-    return audience === 'user' ? IMAGE_REFERENCE_COUNT_USER_MESSAGE : IMAGE_REFERENCE_COUNT_MODEL_MESSAGE
-  }
+export function imageReferenceClarifyText(
+  audience: 'user' | 'model',
+  reason: 'conflict' | 'count',
+  counts?: readonly number[],
+): string {
+  if (reason === 'count') return imageReferenceCountText(audience, counts ?? [])
   return audience === 'user' ? IMAGE_REFERENCE_CLARIFY_USER_MESSAGE : IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE
 }
 
@@ -111,7 +135,7 @@ export function resolveImageReferenceDispatch(input: {
   const explicitJoint = COMBINE.test(text) || JOINT_REFERENCE.test(text)
   if (explicitJoint) {
     const editable = withoutPhrase(withoutPhrase(withoutPhrase(text, COMBINE), JOINT_REFERENCE), VERSIONS)
-    return EDIT_VERB.test(editable) ? { kind: 'clarify', reason: 'conflict' } : { kind: 'joint' }
+    return JOINT_SECOND_READING.test(editable) ? { kind: 'clarify', reason: 'conflict' } : { kind: 'joint' }
   }
   if (VERSIONS.test(text)) return { kind: 'clarify', reason: 'conflict' }
   if (!EDIT_VERB.test(text)) return { kind: 'joint' }

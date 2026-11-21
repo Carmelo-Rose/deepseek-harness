@@ -300,6 +300,26 @@ describe('generate_image execute()', () => {
     expect(text).toContain('第 4 张：')
   })
 
+  it('keeps an explicit poster joint when it also says to retain every product', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png', 'https://img.example/c.png']
+    const out = await call('generate_image', {
+      prompt: '把这三个商品放进同一张海报，三个商品都要保留，背景为纯白色。',
+      referenceImageUrls: urls,
+      variants: 1,
+    })
+    expect(out.isError).toBe(false)
+    const value = out.value as { perImage?: boolean; variants?: number }
+    expect(value.perImage).toBeUndefined()
+    expect(value.variants).toBe(1)
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[] })
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]?.images).toEqual(urls)
+  })
+
   it('keeps a poster and a two-version request as one joint reference', async () => {
     const fetchMock = generateVendor()
     vi.stubGlobal('fetch', fetchMock)

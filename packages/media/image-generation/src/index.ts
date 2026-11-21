@@ -1235,7 +1235,7 @@ export class ImageGenerationService extends Service {
 export {
   IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE, IMAGE_REFERENCE_CLARIFY_USER_MESSAGE,
   IMAGE_REFERENCE_COUNT_MODEL_MESSAGE, IMAGE_REFERENCE_COUNT_USER_MESSAGE,
-  imageReferenceClarifyText, resolveImageReferenceDispatch,
+  imageReferenceClarifyText, imageReferenceCountText, resolveImageReferenceDispatch,
 } from './reference-dispatch.ts'
 export type { ImageReferenceDispatch } from './reference-dispatch.ts'
 

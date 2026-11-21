@@ -240,6 +240,28 @@ describe('generate admission', () => {
     })).rejects.toThrow(/image2\.hdSize/)
   })
 
+  it('names only the permitted counts when an ordinary edit total differs', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
+    const session = ctx.sessions.create(SessionId('e-count-copy'))
+    const images = [0, 1].map(index => ({
+      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'c').slice(0, 64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 8,
+      height: 8,
+    }))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '改背景',
+      aspectRatio: '1:1',
+      variants: 1,
+      images,
+    })).rejects.toThrow('生成张数当前可以是 1、2。')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('refuses more parallel slots than this account may open', async () => {
     const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
     const session = ctx.sessions.create(SessionId('e-variants'))

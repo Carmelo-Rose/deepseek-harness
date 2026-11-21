@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   IMAGE_REFERENCE_COUNT_MODEL_MESSAGE, IMAGE_REFERENCE_COUNT_USER_MESSAGE, imageReferenceClarifyText,
-  resolveImageReferenceDispatch,
+  imageReferenceCountText, resolveImageReferenceDispatch,
 } from '../src/reference-dispatch.ts'
 
 describe('resolveImageReferenceDispatch', () => {
   it('edits each source once when an ordinary edit asks for the same total', () => {
     expect(resolveImageReferenceDispatch({
       prompt: '改背景', imageCount: 2, variants: 2,
+    })).toEqual({ kind: 'each' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '保留商品', imageCount: 2, variants: 2,
     })).toEqual({ kind: 'each' })
     expect(resolveImageReferenceDispatch({
       prompt: '每张图分别改成白底，保留商品', imageCount: 2, variants: 2,
@@ -35,6 +38,10 @@ describe('resolveImageReferenceDispatch', () => {
     })).toEqual({ kind: 'clarify', reason: 'count' })
     expect(imageReferenceClarifyText('user', 'count')).toBe(IMAGE_REFERENCE_COUNT_USER_MESSAGE)
     expect(imageReferenceClarifyText('model', 'count')).toBe(IMAGE_REFERENCE_COUNT_MODEL_MESSAGE)
+    expect(imageReferenceCountText('user', [1, 2])).toContain('生成张数当前可以是 1、2。')
+    expect(imageReferenceCountText('user', [1, 2])).not.toContain('4')
+    expect(imageReferenceCountText('model', [1, 2])).toBe(`${IMAGE_REFERENCE_COUNT_MODEL_MESSAGE} Variants currently available: 1, 2.`)
+    expect(imageReferenceCountText('user', [1, 2, 4, 6, 8])).toContain('1、2、4、6、8')
   })
 
   it('keeps an explicit composite, poster, or shared reference as one joint request', () => {
@@ -55,6 +62,12 @@ describe('resolveImageReferenceDispatch', () => {
     })).toEqual({ kind: 'joint' })
     expect(resolveImageReferenceDispatch({
       prompt: '一起参考，出两个版本', imageCount: 3, variants: 2,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '把这三个商品放进同一张海报，三个商品都要保留，背景为纯白色。', imageCount: 3, variants: 1,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '共同参考，都要保留', imageCount: 2, variants: 4,
     })).toEqual({ kind: 'joint' })
   })
 

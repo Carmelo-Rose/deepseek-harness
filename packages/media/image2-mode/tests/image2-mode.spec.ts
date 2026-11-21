@@ -678,6 +678,35 @@ describe('Image2ModeService', () => {
     expect(bodies[2]?.images).toHaveLength(3)
   })
 
+  it('keeps an explicit poster joint when it also says to retain every product', async () => {
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const session = ctx.sessions.create(SessionId('image2-poster-keep'))
+    const images = [0, 1, 2].map(index => ({
+      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, '7').slice(0, 64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 8,
+      height: 8,
+    }))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '把这三个商品放进同一张海报，三个商品都要保留，背景为纯白色。',
+      aspectRatio: '1:1',
+      variants: 1,
+      images,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.eachImage).toBeUndefined()
+    expect(bodies).toHaveLength(1)
+    expect(Array.isArray(bodies[0]?.images) ? bodies[0].images.length : 0).toBe(3)
+  })
+
   it('refuses a conflicting each-image prompt before any vendor call and does not split a template', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
