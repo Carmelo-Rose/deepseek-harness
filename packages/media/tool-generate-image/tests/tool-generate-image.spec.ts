@@ -4,7 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import ImageGenerationService, { IMAGE_REFERENCE_COUNT_MODEL_MESSAGE } from '@deepseek-ai/dsh-image-generation'
+import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
@@ -352,11 +352,11 @@ describe('generate_image execute()', () => {
     expect(out.content.map(block => (block.type === 'text' ? block.text : '')).join('')).toContain('ask_user_question')
   })
 
-  it('edits each ordinary image once when variants equals the source count', async () => {
+  it.each([1, 2, 4])('edits each ordinary image once whatever variants says (variants %i)', async (variants) => {
     const fetchMock = generateVendor()
     vi.stubGlobal('fetch', fetchMock)
     const urls = ['https://img.example/a.png', 'https://img.example/b.png']
-    const out = await call('generate_image', { prompt: '改背景', referenceImageUrls: urls, variants: 2 })
+    const out = await call('generate_image', { prompt: '换不同的背景', referenceImageUrls: urls, variants })
     expect(out.isError).toBe(false)
     if (out.isError) throw new Error('expected success')
     const value = out.value as { perImage?: boolean; variants: number; images: Array<{ sourceIndex?: number }> }
@@ -368,20 +368,7 @@ describe('generate_image execute()', () => {
       .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[]; prompt?: string })
     expect(bodies).toHaveLength(2)
     expect(bodies.map(body => body.images)).toEqual([[urls[0]], [urls[1]]])
-    expect(bodies.every(body => body.prompt === '改背景')).toBe(true)
-  })
-
-  it('asks to match variants and does not call the vendor when an ordinary edit differs', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
-    const out = await call('generate_image', { prompt: '改背景', referenceImageUrls: urls, variants: 1 })
-    expect(out.isError).toBe(true)
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(out.content.map(block => (block.type === 'text' ? block.text : '')).join('')).toContain(IMAGE_REFERENCE_COUNT_MODEL_MESSAGE)
-    const wide = await call('generate_image', { prompt: '改背景', referenceImageUrls: urls, variants: 4 })
-    expect(wide.isError).toBe(true)
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(bodies.every(body => body.prompt === '换不同的背景')).toBe(true)
   })
 
   it('keeps an explicit same-poster request joint when the total differs from the source count', async () => {

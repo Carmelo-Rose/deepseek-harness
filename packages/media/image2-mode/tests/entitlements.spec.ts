@@ -240,28 +240,6 @@ describe('generate admission', () => {
     })).rejects.toThrow(/image2\.hdSize/)
   })
 
-  it('names only the permitted counts when an ordinary edit total differs', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
-    const session = ctx.sessions.create(SessionId('e-count-copy'))
-    const images = [0, 1].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'c').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 8,
-      height: 8,
-    }))
-    await expect(ctx.image2.generate({
-      sessionId: session.id,
-      prompt: '改背景',
-      aspectRatio: '1:1',
-      variants: 1,
-      images,
-    })).rejects.toThrow('生成张数当前可以是 1、2。')
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
   it('refuses more parallel slots than this account may open', async () => {
     const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
     const session = ctx.sessions.create(SessionId('e-variants'))
@@ -271,6 +249,37 @@ describe('generate admission', () => {
       aspectRatio: '1:1',
       variants: 8,
     })).rejects.toThrow(/8 images per run/)
+  })
+
+  it('opens one slot per source image even when that count is not a permitted menu choice', async () => {
+    const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
+    const spy = vi.spyOn(ctx.imageGeneration, 'generate').mockReturnValueOnce({
+      result: Promise.resolve({
+        slots: [0, 1, 2].map(index => ({ index, status: 'succeeded' as const, attempt: 1 })),
+        succeeded: 3,
+        failed: 0,
+        stopped: false,
+        model: 'gpt-image-2.5',
+      }),
+      cancel() {},
+    })
+    const session = ctx.sessions.create(SessionId('e-each-image'))
+    const images = [0, 1, 2].map(index => ({
+      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'c').slice(0, 64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 8,
+      height: 8,
+    }))
+    const result = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '换不同的背景',
+      aspectRatio: '1:1',
+      variants: 1,
+      images,
+    })
+    expect(result.ok).toBe(true)
+    expect((spy.mock.calls[0]?.[0] as { variants: number }).variants).toBe(3)
   })
 
   it('admits a permitted selection', async () => {

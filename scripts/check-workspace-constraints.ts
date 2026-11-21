@@ -282,8 +282,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
 
 /** Exact tsc-emitted runtime leaves published by packages with narrow subpaths. */
 const packageEmittedTreeFiles: Readonly<Record<string, readonly string[]>> = {
-  // The bundled service root is `lib/index.js`; only this pure subpath ships from lib/types.
-  '@deepseek-ai/dsh-image-generation': ['lib/types/slot-result.js'],
+  // The bundled service root is `lib/index.js`; only these pure subpaths ship from lib/types.
+  '@deepseek-ai/dsh-image-generation': ['lib/types/slot-result.js', 'lib/types/reference-dispatch.js'],
 }
 
 function sameStringList(actual: readonly string[] | undefined, expected: readonly string[]): boolean {

@@ -9,6 +9,7 @@ import type { Fiber } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import { IMAGE_REFERENCE_CLARIFY_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -18,7 +19,6 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
-import { IMAGE_REFERENCE_CLARIFY_USER_MESSAGE, IMAGE_REFERENCE_COUNT_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
 import {
@@ -504,336 +504,6 @@ describe('Image2ModeService', () => {
     expect(listed.value.items).toHaveLength(1)
     expect(listed.value.items[0]?.jobId).toBe(result.value.jobId)
     expect(listed.value.items[0]?.prompt).toBe('一只猫')
-  })
-
-  it('opens one job per source image when the output count equals the source count and keeps a failed image in its own place', async () => {
-    const prompt = '每张图分别改成白底，保留商品'
-    const bodies: Record<string, unknown>[] = []
-    let generates = 0
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
-      if (!String(input).endsWith('/generate')) return pngResponse()
-      generates += 1
-      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
-      if (generates >= 2 && generates <= 4) return new Response('no', { status: 503 })
-      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-    }))
-    const session = ctx.sessions.create(SessionId('image2-each'))
-    const admitted = (name: string): ImageAttachmentRef => ({
-      attachmentId: AttachmentId(`sha256:${name.padEnd(64, 'a').slice(0, 64)}`),
-      mediaType: 'image/png',
-      bytes: 3,
-      width: 64,
-      height: 64,
-      name,
-    })
-    const result = await ctx.image2.generate({
-      sessionId: session.id,
-      prompt,
-      aspectRatio: '1:1',
-      variants: 2,
-      images: [admitted('one'), admitted('two')],
-    })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.value.eachImage?.entries.map(entry => entry.state)).toEqual(['started', 'started'])
-    expect(result.value.eachImage?.entries[0]?.state === 'started' ? result.value.eachImage.entries[0].jobId : undefined)
-      .toBe(result.value.jobId)
-    expect(bodies.every(body => body.prompt === prompt && Array.isArray(body.images) && body.images.length === 1)).toBe(true)
-    const sourceIndexes: Array<number | undefined> = []
-    for (const event of session.snapshotEvents()) {
-      if (event.type !== 'image2/job-start') continue
-      sourceIndexes.push(event.data.sourceIndex)
-    }
-    expect(sourceIndexes).toEqual([0, 1])
-    const succeeded: number[] = []
-    for (const event of session.snapshotEvents()) {
-      if (event.type !== 'image2/job-end') continue
-      succeeded.push(event.data.snapshot.succeeded)
-    }
-    expect(succeeded).toEqual([1, 0])
-    const listed = await ctx.image2.list({})
-    expect(listed.ok).toBe(true)
-    if (!listed.ok) return
-    expect(listed.value.items).toHaveLength(2)
-    expect(listed.value.items.every(item => item.prompt === prompt && item.references.length === 1
-      && item.variants === 1 && item.sourceCount === 2)).toBe(true)
-    const ordered = [...listed.value.items].sort((left, right) => (left.sourceIndex ?? -1) - (right.sourceIndex ?? -1))
-    expect(ordered.map(item => item.sourceIndex)).toEqual([0, 1])
-    expect(ordered[1]?.snapshot.slots[0]?.status).toBe('failed')
-    const failed = ordered[1]
-    if (failed === undefined) return
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
-      String(input).endsWith('/generate')
-        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-        : pngResponse()))
-    const retried = await ctx.image2.retrySlot({ sessionId: session.id, jobId: failed.jobId, index: 0 })
-    expect(retried.ok).toBe(true)
-    const after = await ctx.image2.list({})
-    const kept = after.ok ? after.value.items.find(item => item.jobId === failed.jobId) : undefined
-    expect(kept?.sourceIndex).toBe(1)
-    expect(kept?.sourceCount).toBe(2)
-    expect(after.ok && after.value.items).toHaveLength(2)
-  })
-
-  it('stops the remaining images when one each-image edit cannot start', async () => {
-    let generates = 0
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
-      if (!String(input).endsWith('/generate')) return pngResponse()
-      generates += 1
-      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-    }))
-    const session = ctx.sessions.create(SessionId('image2-each-stop'))
-    const admitted = (name: string): ImageAttachmentRef => ({
-      attachmentId: AttachmentId(`sha256:${name.padEnd(64, 'd').slice(0, 64)}`),
-      mediaType: 'image/png',
-      bytes: 3,
-      width: 8,
-      height: 8,
-    })
-    const result = await ctx.image2.generate({
-      sessionId: session.id,
-      prompt: '每张图分别改成白底，保留商品',
-      aspectRatio: '1:1',
-      variants: 4,
-      images: [admitted('one'), { mediaType: 'image/png', data: '!!!' }, admitted('three'), admitted('four')],
-    })
-    expect(result.ok).toBe(false)
-    if (result.ok) return
-    expect(result.error.code).toBe('each-image-incomplete')
-    if (result.error.code !== 'each-image-incomplete') return
-    expect(result.error.entries.map(entry => entry.state)).toEqual(['started', 'failed', 'not-run', 'not-run'])
-    expect(result.error.message).toContain('未能开始第 2 张')
-    expect(result.error.message).toContain('未执行第 3 张')
-    expect(result.error.entries[0]?.state === 'started' ? result.error.entries[0].jobId : undefined).toBeTruthy()
-    expect(generates).toBe(1)
-    const listed = await ctx.image2.list({})
-    expect(listed.ok && listed.value.items).toHaveLength(1)
-    expect(listed.ok && listed.value.items[0]?.sourceIndex).toBe(0)
-    expect(listed.ok && listed.value.items[0]?.sourceCount).toBe(4)
-  })
-
-  it('re-rolls one source image without starting the other images again', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
-      String(input).endsWith('/generate')
-        ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-        : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-each-reroll'))
-    const images = [0, 1].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'e').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 8,
-      height: 8,
-    }))
-    const result = await ctx.image2.generate({
-      sessionId: session.id,
-      prompt: '每张图分别改成白底，保留商品',
-      aspectRatio: '1:1',
-      variants: 2,
-      images,
-    })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    const second = result.value.eachImage?.entries[1]
-    expect(second?.state).toBe('started')
-    if (second?.state !== 'started') return
-    const again = await ctx.image2.regenerate({ sessionId: session.id, jobId: second.jobId })
-    expect(again.ok).toBe(true)
-    if (!again.ok) return
-    expect(again.value.eachImage).toBeUndefined()
-    const listed = await ctx.image2.list({})
-    expect(listed.ok && listed.value.items).toHaveLength(3)
-    const rerolled = listed.ok ? listed.value.items.find(item => item.jobId === again.value.jobId) : undefined
-    expect(rerolled?.sourceIndex).toBe(1)
-    expect(rerolled?.sourceCount).toBe(2)
-    expect(rerolled?.references).toHaveLength(1)
-    expect(listed.ok && listed.value.items.filter(item => item.sourceIndex === 0)).toHaveLength(1)
-  })
-
-  it('sends a poster prompt and a version prompt as one joint reference', async () => {
-    const bodies: Record<string, unknown>[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
-      if (!String(input).endsWith('/generate')) return pngResponse()
-      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
-      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-    }))
-    const session = ctx.sessions.create(SessionId('image2-joint-poster'))
-    const images = [0, 1, 2].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'b').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 64,
-      height: 64,
-    }))
-    await ctx.image2.generate({
-      sessionId: session.id, prompt: '参考三图合成一张海报', aspectRatio: '1:1', variants: 1, images,
-    })
-    await ctx.image2.generate({
-      sessionId: session.id, prompt: '合成海报分别出两版', aspectRatio: '1:1', variants: 2, images,
-    })
-    expect(bodies).toHaveLength(3)
-    expect(bodies[0]?.images).toHaveLength(3)
-    expect(bodies[1]?.prompt).toBe('合成海报分别出两版')
-    expect(bodies[1]?.images).toHaveLength(3)
-    expect(bodies[2]?.images).toHaveLength(3)
-  })
-
-  it('keeps an explicit poster joint when it also says to retain every product', async () => {
-    const bodies: Record<string, unknown>[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
-      if (!String(input).endsWith('/generate')) return pngResponse()
-      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
-      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-    }))
-    const session = ctx.sessions.create(SessionId('image2-poster-keep'))
-    const images = [0, 1, 2].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, '7').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 8,
-      height: 8,
-    }))
-    const result = await ctx.image2.generate({
-      sessionId: session.id,
-      prompt: '把这三个商品放进同一张海报，三个商品都要保留，背景为纯白色。',
-      aspectRatio: '1:1',
-      variants: 1,
-      images,
-    })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.value.eachImage).toBeUndefined()
-    expect(bodies).toHaveLength(1)
-    expect(Array.isArray(bodies[0]?.images) ? bodies[0].images.length : 0).toBe(3)
-  })
-
-  it('refuses a conflicting each-image prompt before any vendor call and does not split a template', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const session = ctx.sessions.create(SessionId('image2-each-clarify'))
-    const images = [0, 1].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'c').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 8,
-      height: 8,
-    }))
-    await expect(ctx.image2.generate({
-      sessionId: session.id,
-      prompt: '每张图分别改成白底，再合成一张海报',
-      aspectRatio: '1:1',
-      variants: 1,
-      images,
-    })).rejects.toThrow(IMAGE_REFERENCE_CLARIFY_USER_MESSAGE)
-    expect(fetchMock).not.toHaveBeenCalled()
-    const bodies: Record<string, unknown>[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
-      if (!String(input).endsWith('/generate')) return pngResponse()
-      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
-      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-    }))
-    const locked = await ctx.image2.generate({
-      sessionId: session.id,
-      prompt: '用户看到的原文',
-      generationPrompt: '每张图分别改成白底，保留商品',
-      aspectRatio: '1:1',
-      variants: 1,
-      images,
-    })
-    expect(locked.ok).toBe(true)
-    expect(bodies).toHaveLength(1)
-    expect(Array.isArray(bodies[0]?.images) ? bodies[0].images.length : 0).toBe(2)
-    const listed = await ctx.image2.list({})
-    expect(listed.ok && listed.value.items).toHaveLength(1)
-    expect(listed.ok && listed.value.items[0]?.references).toHaveLength(2)
-  })
-
-  it('edits each ordinary image once when the output count equals the source count', async () => {
-    const bodies: Record<string, unknown>[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
-      if (!String(input).endsWith('/generate')) return pngResponse()
-      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
-      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-    }))
-    const session = ctx.sessions.create(SessionId('image2-ordinary-each'))
-    const images = [0, 1].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'f').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 8,
-      height: 8,
-    }))
-    const result = await ctx.image2.generate({
-      sessionId: session.id, prompt: '改背景', aspectRatio: '1:1', variants: 2, images,
-    })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.value.eachImage?.entries.map(entry => entry.state)).toEqual(['started', 'started'])
-    expect(bodies).toHaveLength(2)
-    expect(bodies.every(body => body.prompt === '改背景' && Array.isArray(body.images) && body.images.length === 1)).toBe(true)
-    const sourceIndexes: Array<number | undefined> = []
-    for (const event of session.snapshotEvents()) {
-      if (event.type !== 'image2/job-start') continue
-      sourceIndexes.push(event.data.sourceIndex)
-    }
-    expect(sourceIndexes).toEqual([0, 1])
-  })
-
-  it('asks to match the counts and does not call the vendor when an ordinary edit differs', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const session = ctx.sessions.create(SessionId('image2-count-mismatch'))
-    const images = [0, 1].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, '9').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 8,
-      height: 8,
-    }))
-    await expect(ctx.image2.generate({
-      sessionId: session.id, prompt: '改背景', aspectRatio: '1:1', variants: 1, images,
-    })).rejects.toThrow(IMAGE_REFERENCE_COUNT_USER_MESSAGE)
-    await expect(ctx.image2.generate({
-      sessionId: session.id, prompt: '改背景', aspectRatio: '1:1', variants: 4, images,
-    })).rejects.toThrow(IMAGE_REFERENCE_COUNT_USER_MESSAGE)
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('asks when a version count is not an explicit joint reference and keeps a shared reference joint', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const session = ctx.sessions.create(SessionId('image2-version-reading'))
-    const images = [0, 1].map(index => ({
-      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, '8').slice(0, 64)}`),
-      mediaType: 'image/png' as const,
-      bytes: 3,
-      width: 8,
-      height: 8,
-    }))
-    for (const prompt of ['分别出两版', '改背景，分别出两版', '用第一张的模特换到第二张，分别出两版']) {
-      await expect(ctx.image2.generate({
-        sessionId: session.id, prompt, aspectRatio: '1:1', variants: 2, images,
-      })).rejects.toThrow(IMAGE_REFERENCE_CLARIFY_USER_MESSAGE)
-    }
-    expect(fetchMock).not.toHaveBeenCalled()
-    const bodies: Record<string, unknown>[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
-      if (!String(input).endsWith('/generate')) return pngResponse()
-      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
-      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
-    }))
-    const joint = await ctx.image2.generate({
-      sessionId: session.id,
-      prompt: '这几张共同参考，分别出两版',
-      aspectRatio: '1:1',
-      variants: 4,
-      images,
-    })
-    expect(joint.ok).toBe(true)
-    if (!joint.ok) return
-    expect(joint.value.eachImage).toBeUndefined()
-    expect(bodies).toHaveLength(4)
-    expect(bodies.every(body => Array.isArray(body.images) && body.images.length === 2)).toBe(true)
   })
 
   it('runs the hidden reference models once each beside every primary slot', async () => {
@@ -1423,6 +1093,116 @@ describe('Image2ModeService', () => {
       slotReferenceImages?: readonly (readonly ImageAttachmentRef[])[]
     }
     expect(reroll.slotReferenceImages).toEqual(first.slotReferenceImages)
+  })
+
+  it('edits each source image in its own slot of one job whatever variants says', async () => {
+    const settled = (count: number): ImageGenerationSnapshot => ({
+      slots: Array.from({ length: count }, (_, index) => ({ index, status: 'succeeded' as const, attempt: 1 })),
+      succeeded: count,
+      failed: 0,
+      stopped: false,
+      model: 'gpt-image-2.5',
+    })
+    const spy = vi.spyOn(ctx.imageGeneration, 'generate')
+    spy.mockReturnValueOnce({ result: Promise.resolve(settled(3)), cancel() {} })
+    spy.mockReturnValueOnce({ result: Promise.resolve(settled(1)), cancel() {} })
+    spy.mockReturnValueOnce({ result: Promise.resolve(settled(3)), cancel() {} })
+    const session = ctx.sessions.create(SessionId('image2-each-image'))
+    const sources = Array.from({ length: 3 }, (_, index) => ({
+      attachmentId: AttachmentId(`sha256:${'cc'.repeat(31)}${String(index)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 64,
+      height: 64,
+    }))
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '换不同的背景',
+      aspectRatio: '9:16',
+      variants: 1,
+      images: sources,
+    })
+    expect(generated.ok).toBe(true)
+    if (!generated.ok) return
+    expect(spy).toHaveBeenCalledTimes(1)
+    const first = spy.mock.calls[0]?.[0] as {
+      variants: number
+      slotReferenceImages?: readonly (readonly ImageAttachmentRef[])[]
+      referenceImages?: readonly ImageAttachmentRef[]
+    }
+    expect(first.variants).toBe(3)
+    expect(first.referenceImages).toBeUndefined()
+    expect(first.slotReferenceImages).toEqual(sources.map(source => [source]))
+    const starts = session.snapshotEvents().filter(event => event.type === 'image2/job-start')
+    expect(starts).toHaveLength(1)
+    const start = starts[0]
+    expect(start?.type === 'image2/job-start' ? [start.data.variants, start.data.eachImage] : undefined).toEqual([3, true])
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items.map(item => [item.variants, item.eachImage, item.slotMasterCount]))
+      .toEqual([[3, true, undefined]])
+    await ctx.image2.retrySlot({ sessionId: session.id, jobId: generated.value.jobId, index: 2 })
+    const retry = spy.mock.calls[1]?.[0] as { variants: number; referenceImages?: readonly ImageAttachmentRef[] }
+    expect(retry.variants).toBe(1)
+    expect(retry.referenceImages).toEqual([sources[2]])
+    await ctx.image2.regenerate({ sessionId: session.id, jobId: generated.value.jobId })
+    const reroll = spy.mock.calls[2]?.[0] as { slotReferenceImages?: readonly (readonly ImageAttachmentRef[])[] }
+    expect(reroll.slotReferenceImages).toEqual(first.slotReferenceImages)
+  })
+
+  it('keeps an explicit poster of several images as one shared reference', async () => {
+    const spy = vi.spyOn(ctx.imageGeneration, 'generate')
+    spy.mockReturnValueOnce({
+      result: Promise.resolve({
+        slots: [{ index: 0, status: 'succeeded', attempt: 1 }],
+        succeeded: 1,
+        failed: 0,
+        stopped: false,
+        model: 'gpt-image-2.5',
+      }),
+      cancel() {},
+    })
+    const session = ctx.sessions.create(SessionId('image2-joint-poster'))
+    const sources = Array.from({ length: 3 }, (_, index) => ({
+      attachmentId: AttachmentId(`sha256:${'dd'.repeat(31)}${String(index)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 64,
+      height: 64,
+    }))
+    const generated = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '把这三个商品放进同一张海报，三个商品都要保留，背景为纯白色。',
+      aspectRatio: '1:1',
+      variants: 1,
+      images: sources,
+    })
+    expect(generated.ok).toBe(true)
+    const call = spy.mock.calls[0]?.[0] as { variants: number; referenceImages?: readonly ImageAttachmentRef[] }
+    expect(call.variants).toBe(1)
+    expect(call.referenceImages).toEqual(sources)
+    const listed = await ctx.image2.list({})
+    expect(listed.ok && listed.value.items[0]?.eachImage).toBeUndefined()
+  })
+
+  it('refuses an ambiguous use of several images before any job or vendor call', async () => {
+    const spy = vi.spyOn(ctx.imageGeneration, 'generate')
+    const session = ctx.sessions.create(SessionId('image2-ambiguous'))
+    const sources = Array.from({ length: 2 }, (_, index) => ({
+      attachmentId: AttachmentId(`sha256:${'ee'.repeat(31)}${String(index)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 64,
+      height: 64,
+    }))
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '分别出两版',
+      aspectRatio: '1:1',
+      variants: 2,
+      images: sources,
+    })).rejects.toThrow(IMAGE_REFERENCE_CLARIFY_USER_MESSAGE)
+    expect(spy).not.toHaveBeenCalled()
+    expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(false)
   })
 
   it('image2SlotReferences prepends the slot master and keeps product photos', () => {

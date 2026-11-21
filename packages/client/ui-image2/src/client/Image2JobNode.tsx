@@ -67,7 +67,7 @@ export function Image2JobNode({
   node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split,
   recordUiAction = () => undefined, t,
 }: Image2JobNodeProps) {
-  const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce, sourceIndex } = node.data
+  const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
   const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
@@ -219,7 +219,6 @@ export function Image2JobNode({
       {snapshot.slots.length > 0 && (
         <Image2SlotGallery
           slots={snapshot.slots}
-          sourceIndex={sourceIndex}
           aspectRatio={aspectRatio}
           loadImage={loadImage}
           // First settle unlocks slot actions; they stay through an in-place

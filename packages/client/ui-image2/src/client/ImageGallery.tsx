@@ -651,18 +651,15 @@ function PendingTile({ label }: { label: string }) {
  * settled job also offers the re-run here, which fills this same tile rather
  * than opening a second job card.
  */
-function FailedTile({ slot, labelIndex, onRetry, t }: {
+function FailedTile({ slot, onRetry, t }: {
   slot: Image2JobSlot
-  /** Source-image position. Absent keeps the slot's own index. */
-  labelIndex?: number | undefined
   onRetry: ((index: number) => void) | undefined
   t: TranslateNS<'image2'>
 }) {
   const [requested, setRequested] = useState(false)
-  const named = labelIndex ?? slot.index
   return (
     <div className={css.tileFailed}>
-      <span className={css.tileFailedSlot}>{t('failure.slot', { index: named + 1 })}</span>
+      <span className={css.tileFailedSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
       <div className={css.tileFailedReason}>
         <span className={css.tileFailedError}>{slot.error ?? t('row.failed')}</span>
         <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
@@ -672,7 +669,7 @@ function FailedTile({ slot, labelIndex, onRetry, t }: {
           type="button"
           className={css.tileRetry}
           disabled={requested}
-          aria-label={t('tile.retryNamed', { index: named + 1 })}
+          aria-label={t('tile.retryNamed', { index: slot.index + 1 })}
           onClick={() => {
             setRequested(true)
             onRetry(slot.index)
@@ -752,15 +749,10 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  * @param props - job slots, the run's ratio, the image loader, and copy.
  */
 export function Image2SlotGallery({
-  slots, sourceIndex, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
+  slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
   jobModel, onDowngrade, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
-  /**
-   * Source image this job edits. Names every tile. Absent on a joint job,
-   * which keeps each slot's own index. Retry still receives `slot.index`.
-   */
-  sourceIndex?: number | undefined
   aspectRatio: string
   loadImage: GenerateImageFace['loadImage']
   /** Re-run one failed slot; absent while the job is still working. */
@@ -860,7 +852,6 @@ export function Image2SlotGallery({
               key={slot.index}
               image={slot.image}
               index={slot.index}
-              sourceIndex={sourceIndex}
               loadImage={loadImage}
               allowLongForm
               onUseAsReference={(image) => {
@@ -902,7 +893,6 @@ export function Image2SlotGallery({
               <FailedTile
                 key={slot.index}
                 slot={slot}
-                labelIndex={sourceIndex}
                 onRetry={onRetry === undefined ? undefined : (index) => {
                   recordUiAction('image2', 'retry', selectionScope)
                   onRetry(index)

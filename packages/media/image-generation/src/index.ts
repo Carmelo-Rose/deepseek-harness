@@ -28,6 +28,16 @@ export const VARIANT_COUNTS = [1, 2, 4, 6, 8] as const
 export type VariantCount = (typeof VARIANT_COUNTS)[number]
 
 /**
+ * Slot counts a request with {@link ImageGenerationRequest.slotReferenceImages}
+ * accepts. Each slot is its own vendor call, so one slot per source image may
+ * take any count up to the largest {@link VARIANT_COUNTS} member.
+ */
+const SLOT_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8] as const
+
+/** One accepted slot count for a per-slot reference request. */
+export type SlotCount = (typeof SLOT_COUNTS)[number]
+
+/**
  * High-definition output sizes the vendor accepts, in UI display order. Only
  * the HD models take one; the standard models omit the field entirely.
  */
@@ -214,8 +224,11 @@ export interface ImageGenerationRequest {
   readonly prompt: string
   /** Target aspect ratio. */
   readonly aspectRatio: AspectRatio
-  /** Parallel result slots. */
-  readonly variants: VariantCount
+  /**
+   * Parallel result slots: a {@link VariantCount} with shared references, or
+   * any {@link SlotCount} with {@link slotReferenceImages}.
+   */
+  readonly variants: SlotCount
   /**
    * Reference images shared by every slot, at most {@link MAX_REFERENCE_IMAGES};
    * never deduplicated here. Omit when {@link slotReferenceImages} is set.
@@ -673,11 +686,12 @@ function validateRequest(request: ImageGenerationRequest): ImageGenerationReques
   if (!(ASPECT_RATIOS as readonly string[]).includes(request.aspectRatio)) {
     throw new Error(`image-generation: aspectRatio must be one of ${ASPECT_RATIOS.join(' / ')}`)
   }
-  if (!(VARIANT_COUNTS as readonly number[]).includes(request.variants)) {
-    throw new Error(`image-generation: variants must be one of ${VARIANT_COUNTS.join(' / ')}`)
-  }
   const shared = request.referenceImages
   const perSlot = request.slotReferenceImages
+  const counts: readonly number[] = perSlot === undefined ? VARIANT_COUNTS : SLOT_COUNTS
+  if (!counts.includes(request.variants)) {
+    throw new Error(`image-generation: variants must be one of ${counts.join(' / ')}`)
+  }
   if (shared !== undefined && perSlot !== undefined) {
     throw new Error('image-generation: pass either referenceImages or slotReferenceImages, not both')
   }
@@ -1231,12 +1245,5 @@ export class ImageGenerationService extends Service {
     throw new Error(`image-generation: missing API key; set ${this.resolved.apiKeyEnv} or the image-generation apiKey config`)
   }
 }
-
-export {
-  IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE, IMAGE_REFERENCE_CLARIFY_USER_MESSAGE,
-  IMAGE_REFERENCE_COUNT_MODEL_MESSAGE, IMAGE_REFERENCE_COUNT_USER_MESSAGE,
-  imageReferenceClarifyText, imageReferenceCountText, resolveImageReferenceDispatch,
-} from './reference-dispatch.ts'
-export type { ImageReferenceDispatch } from './reference-dispatch.ts'
 
 export default ImageGenerationService

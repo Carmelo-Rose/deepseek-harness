@@ -2018,47 +2018,6 @@ describe('Image2 slot tiles', () => {
     expect(screen.getByText('生成中 · 已完成 0/2')).toBeTruthy()
   })
 
-  it('names an each-image failure by the source image and retries the slot', () => {
-    const retrySlot = vi.fn(async () => undefined)
-    render(<Image2JobNode {...jobNodeProps({
-      jobId: 'job-1', prompt: '逐图', aspectRatio: '1:1', variants: 1,
-      sourceIndex: 2, sourceCount: 3,
-      snapshot: {
-        slots: [{ index: 0, status: 'failed', attempt: 1, error: '503' }],
-        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5',
-      },
-      status: 'completed',
-      settledOnce: true,
-    }, { retrySlot })} />)
-    expect(screen.getByText('第 3 张')).toBeTruthy()
-    expect(screen.queryByText('第 1 张')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '重试第 3 张' }))
-    expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
-  })
-
-  it('names a succeeded each-image tile by the source image and re-runs that slot', async () => {
-    const retrySlot = vi.fn(async () => undefined)
-    render(<Image2JobNode {...jobNodeProps({
-      jobId: 'job-1', prompt: '逐图', aspectRatio: '1:1', variants: 1,
-      sourceIndex: 2, sourceCount: 3,
-      snapshot: {
-        slots: [{
-          index: 0, status: 'succeeded', attempt: 1,
-          image: {
-            attachmentId: 'sha256:c' as ImageAttachmentRef['attachmentId'],
-            mediaType: 'image/png', bytes: 3, width: 64, height: 64,
-          },
-        }],
-        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
-      },
-      status: 'completed',
-      settledOnce: true,
-    }, { retrySlot })} />)
-    await waitFor(() => { expect(screen.getByAltText('第 3 张')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '重新生成第 3 张' }))
-    expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
-  })
-
   it('names a failed slot in place, falling back to the all-failed reading', () => {
     renderSlots({
       jobId: 'job-1', prompt: '败', aspectRatio: '1:1', variants: 1,
@@ -2633,31 +2592,6 @@ describe('image2JobDefinition match and update', () => {
       },
       state: ended, current: new Map(),
     } as never)).toMatchObject({ location: { kind: 'unresolved' } })
-  })
-
-  it('keeps the source image on the job view through a later checkpoint', () => {
-    const withSource = { ...data, sourceIndex: 2, sourceCount: 3 }
-    const started = image2JobDefinition.start({} as never, {
-      event: { type: 'image2/job-start', seq: 1, data: withSource },
-      view: undefined, role: 'start', location: { kind: 'unresolved' },
-    } as never, {} as never)
-    expect(started.sourceIndex).toBe(2)
-    expect(started.sourceCount).toBe(3)
-    const ended = image2JobDefinition.update({ state: started } as never, {
-      event: { type: 'image2/job-end', seq: 2, data: withSource },
-      view: undefined, role: 'update', location: { kind: 'unresolved' },
-    } as never)
-    expect(ended.sourceIndex).toBe(2)
-    expect(ended.sourceCount).toBe(3)
-    const view = image2JobDefinition.buildViewNode!({
-      key: 'k', kind: 'image2-job', id: 'job-1', matches: [],
-      start: {
-        event: { type: 'image2/job-start', seq: 1, data: withSource },
-        view: undefined, role: 'start', location: { kind: 'unresolved' },
-      },
-      state: ended, current: new Map(),
-    } as never)
-    expect(view).toMatchObject({ data: { sourceIndex: 2, sourceCount: 3 } })
   })
 
   it('carries the job model through state and view when the event recorded one', () => {

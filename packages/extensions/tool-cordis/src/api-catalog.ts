@@ -1979,7 +1979,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation and publish its progress and terminal snapshot.',
         parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.' }],
-        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An explicit each-image edit returns the first started job in `jobId` and the full source map in `eachImage`. A conflicting prompt throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job starts. An ordinary per-image edit whose total differs from the source count throws {@link IMAGE_REFERENCE_COUNT_USER_MESSAGE} before any job or charge. An image that cannot start returns `each-image-incomplete` and does not call the images after it.',
+        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says: slot `i` sends only image `i`, and the job records `eachImage`. A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job or charge.',
       },
       {
         signature: '@Remote(\'regenerate\') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>',
@@ -8257,24 +8257,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2DetectPanelsValue {\n    readonly boxes: readonly Image2PanelBox[];\n}',
   },
   {
-    name: 'Image2EachImageBatch',
-    declaration: 'export interface Image2EachImageBatch {\n    readonly sourceCount: number;\n    readonly entries: readonly Image2EachImageEntry[];\n}',
-  },
-  {
-    name: 'Image2EachImageEntry',
-    declaration: 'export type Image2EachImageEntry = {\n    readonly sourceIndex: number;\n    readonly state: \'started\';\n    readonly jobId: Image2JobId;\n} | {\n    readonly sourceIndex: number;\n    readonly state: \'failed\';\n    readonly error: string;\n} | {\n    readonly sourceIndex: number;\n    readonly state: \'not-run\';\n};',
-  },
-  {
-    name: 'Image2EachImageIncomplete',
-    declaration: 'export interface Image2EachImageIncomplete {\n    readonly code: \'each-image-incomplete\';\n    readonly message: string;\n    readonly entries: readonly Image2EachImageEntry[];\n}',
-  },
-  {
     name: 'Image2Effort',
     declaration: 'export type Image2Effort = (typeof IMAGE2_EFFORT_TIERS)[number];',
   },
   {
     name: 'Image2Failure',
-    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound | Image2EachImageIncomplete;',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound;',
   },
   {
     name: 'Image2GenerateImage',
@@ -8286,11 +8274,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2GenerateResult',
-    declaration: 'export type Image2GenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound | Image2EachImageIncomplete>;',
+    declaration: 'export type Image2GenerateResult = Image2Success<Image2GenerateValue> | Image2Rejected<Image2SessionNotFound>;',
   },
   {
     name: 'Image2GenerateValue',
-    declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n    readonly eachImage?: Image2EachImageBatch;\n}',
+    declaration: 'export interface Image2GenerateValue {\n    readonly jobId: Image2JobId;\n    readonly snapshot: Image2JobSnapshot;\n}',
   },
   {
     name: 'Image2HdSize',
@@ -8298,7 +8286,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly inspiration?: Image2InspirationUse;\n    readonly sourceIndex?: number;\n    readonly sourceCount?: number;\n    readonly favorite: boolean;\n}',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2SlotCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly inspiration?: Image2InspirationUse;\n    readonly eachImage?: true;\n    readonly favorite: boolean;\n}',
   },
   {
     name: 'Image2InspirationUse',
@@ -8433,6 +8421,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Image2SetTemplateOrderResult = Image2Success<Image2TemplateOrder>;',
   },
   {
+    name: 'Image2SlotCount',
+    declaration: 'export type Image2SlotCount = Image2VariantCount | 3 | 5 | 7;',
+  },
+  {
     name: 'Image2SlotNotFound',
     declaration: 'export interface Image2SlotNotFound {\n    readonly code: \'slot-not-found\';\n    readonly jobId: Image2JobId;\n    readonly index: number;\n}',
   },
@@ -8494,7 +8486,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationRequest',
-    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: VariantCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly replyType?: ReplyType;\n    readonly maxAttempts?: number;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
+    declaration: 'export interface ImageGenerationRequest {\n    readonly prompt: string;\n    readonly aspectRatio: AspectRatio;\n    readonly variants: SlotCount;\n    readonly referenceImages?: readonly ReferenceImage[];\n    readonly slotReferenceImages?: readonly (readonly ReferenceImage[])[];\n    readonly model?: string;\n    readonly replyType?: ReplyType;\n    readonly maxAttempts?: number;\n    readonly imageSize?: ImageSize;\n    readonly quality?: ImageQuality;\n    readonly background?: ImageBackground;\n}',
   },
   {
     name: 'ImageGenerationResumeRequest',
@@ -11301,6 +11293,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkuRecord {\n    readonly rank: number;\n    readonly fileName: string;\n}',
   },
   {
+    name: 'SlotCount',
+    declaration: 'export type SlotCount = (typeof SLOT_COUNTS)[number];',
+  },
+  {
     name: 'SpeechCatalog',
     declaration: 'export interface SpeechCatalog extends SpeechSnapshot {\n    readonly maxAudioBytes: number;\n    readonly maxDurationSeconds: number;\n}',
   },
@@ -12191,10 +12187,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UserMessage',
     declaration: 'export interface UserMessage extends MessageBase {\n    readonly role: \'user\';\n}',
-  },
-  {
-    name: 'VariantCount',
-    declaration: 'export type VariantCount = (typeof VARIANT_COUNTS)[number];',
   },
   {
     name: 'VerifiedWebhookDelivery',
