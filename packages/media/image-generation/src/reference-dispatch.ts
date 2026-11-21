@@ -27,8 +27,19 @@ export const IMAGE_REFERENCE_CLARIFY_USER_MESSAGE =
 export const IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE =
   'generate_image: this prompt asks for a separate edit of each source image and also for a combined image, different roles, or extra versions, or it assigns different roles to different source images. Call ask_user_question and wait before generating. Do not guess.'
 
-/** The prompt names each source image as the subject of one edit. */
-const EACH_SUBJECT = /每(?:一)?张(?:原图|图片|图|照片|素材)|逐张|各张(?:原图|图片|图|照片)|一张一张|分别(?:把|将)(?:这|这些|所有|全部|每)?(?:\d+|[一两二三四五六几多])?张(?:原图|图片|图|照片)/u
+/** The prompt names each source image, or that image's background, as one edit. */
+const EACH_IMAGE = /每(?:一)?张(?:的)?(?:原图|图片|图|照片|素材|背景)|逐张|各张(?:的)?(?:原图|图片|图|照片|背景)|一张一张/u
+
+/** "分别把这几张图" or "分别把这几张背景" names every source image. */
+const EACH_DISTRIBUTED = /分别(?:把|将)(?:这|这些|所有|全部|每)?(?:\d+|[一两二三四五六几多])?张(?:的)?(?:原图|图片|图|照片|背景)/u
+
+/** "每张都换背景" names each background when 都 separates 张 from 背景. */
+const EACH_BACKGROUND = /每(?:一)?张都[^，。；\n]{0,12}背景/u
+
+/** Whether the prompt names one same edit of every source image. */
+function eachSubject(text: string): boolean {
+  return EACH_IMAGE.test(text) || EACH_DISTRIBUTED.test(text) || EACH_BACKGROUND.test(text)
+}
 
 /** An edit of that image, not a bare mention. */
 const EDIT_VERB = /改|换|编辑|处理|做成|变成|保留|去掉|去除|抠/u
@@ -51,10 +62,11 @@ const CROSS_ROLE = /第[一二三四五六1-6]张[\s\S]{0,80}第[一二三四五
  *   not assign different source images different roles, when fewer than two
  *   images are present, or when a template, per-slot master, or compiled
  *   `@主体` prompt owns the request. `each` when every source image is asked
- *   to take the same edit and nothing else is asked. `clarify` when that edit
- *   is combined with a composite, distinct image roles, extra versions,
- *   `variants` above 1, or reference-model runs, and also when the prompt
- *   itself assigns different roles to different source images.
+ *   to take the same edit and nothing else is asked, including an explicit
+ *   edit of every image's background. `clarify` when that edit is combined
+ *   with a composite, distinct image roles, extra versions, `variants`
+ *   above 1, or reference-model runs, and also when the prompt itself
+ *   assigns different roles to different source images.
  */
 export function resolveImageReferenceDispatch(input: {
   /** Prompt text that would be sent with the images. */
@@ -73,7 +85,7 @@ export function resolveImageReferenceDispatch(input: {
 }): ImageReferenceDispatch {
   if (input.locked === true || input.imageCount < 2) return { kind: 'joint' }
   const text = input.prompt.normalize('NFKC')
-  const each = EACH_SUBJECT.test(text) && EDIT_VERB.test(text)
+  const each = eachSubject(text) && EDIT_VERB.test(text)
   const crossRole = CROSS_ROLE.test(text)
   if (!each) return crossRole ? { kind: 'clarify' } : { kind: 'joint' }
   const conflict = COMBINE.test(text) || VERSIONS.test(text) || crossRole

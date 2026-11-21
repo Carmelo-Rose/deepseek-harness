@@ -33,6 +33,69 @@ describe('resolveImageReferenceDispatch', () => {
     })).toEqual({ kind: 'joint' })
   })
 
+  it('edits every image background when the prompt names that edit on each image', () => {
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色', imageCount: 3, variants: 1,
+    })).toEqual({ kind: 'each' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色', imageCount: 3,
+    })).toEqual({ kind: 'each' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每一张的背景换成蓝色', imageCount: 3,
+    })).toEqual({ kind: 'each' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '各张背景换颜色', imageCount: 2,
+    })).toEqual({ kind: 'each' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '分别把这三张背景改成白底', imageCount: 3,
+    })).toEqual({ kind: 'each' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每一张都换背景', imageCount: 3,
+    })).toEqual({ kind: 'each' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张的照片改成白底', imageCount: 3,
+    })).toEqual({ kind: 'each' })
+  })
+
+  it('asks before generating when a per-image background edit also asks for something else', () => {
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色', imageCount: 3, variants: 4,
+    })).toEqual({ kind: 'clarify' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色', imageCount: 3, variants: 2,
+    })).toEqual({ kind: 'clarify' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色，再合成一张海报', imageCount: 3,
+    })).toEqual({ kind: 'clarify' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色，第一张的颜色用到第二张', imageCount: 3,
+    })).toEqual({ kind: 'clarify' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色', imageCount: 3, includeReferenceModels: true,
+    })).toEqual({ kind: 'clarify' })
+  })
+
+  it('keeps a vague background request and a bare 分别 as one joint reference', () => {
+    expect(resolveImageReferenceDispatch({
+      prompt: '改背景', imageCount: 3,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '分别换一下背景', imageCount: 3,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景都很好看', imageCount: 3,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张的照片都很清楚', imageCount: 3,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色', imageCount: 1,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '每张背景各换不同颜色', imageCount: 3, locked: true,
+    })).toEqual({ kind: 'joint' })
+  })
+
   it('asks instead of splitting when the each-image edit conflicts with another reading', () => {
     expect(resolveImageReferenceDispatch({
       prompt: '每张图分别改成白底，再合成一张海报', imageCount: 3,
