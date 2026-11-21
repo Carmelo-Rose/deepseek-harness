@@ -19,13 +19,13 @@ export type ImageReferenceDispatch =
  * is where the user restates the request.
  */
 export const IMAGE_REFERENCE_CLARIFY_USER_MESSAGE =
-  '这几张图的用法还不明确：提示词同时要求每张单独编辑，又要求合成、按不同图片分工或额外出多个版本，或者给不同的原图分配了不同分工。请改成只保留一种：每张图各出一张，或多张图一起参考。'
+  '这几张图的用法还不明确：只说了出多个版本，或同时要求逐张修改和合成、分工、额外版本，或给不同的原图分配了不同分工。请改成只保留一种：每张图各出一张，或多张图一起参考。'
 
 /**
  * The session model reads this and calls `ask_user_question`. No image is generated.
  */
 export const IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE =
-  'generate_image: this prompt asks for a separate edit of each source image and also for a combined image, different roles, or extra versions, or it assigns different roles to different source images. Call ask_user_question and wait before generating. Do not guess.'
+  'generate_image: several source images are ambiguous. A version request alone does not say they are one shared reference; an edit mixed with a composite or extra versions, or different roles for different images, is also ambiguous. Call ask_user_question and wait before generating. Do not guess.'
 
 /**
  * Image2 shows this on the existing submit error when an ordinary per-image
@@ -49,7 +49,7 @@ const COMBINE = /合成|拼成|拼在一起|合在一起|做成一张|一张海�
 /** The images are asked to stay one shared reference. */
 const JOINT_REFERENCE = /共同参考|一起参考/u
 
-/** Extra output versions of one joint request. 分别出 is this, not a per-image edit. */
+/** A version count. It does not say the images share one reference. */
 const VERSIONS = /分别出|出\s*[一两二三四五六七八2-8]\s*版|[一两二三四五六七八2-8]\s*个版本/u
 
 /** Different jobs for different source images. */
@@ -79,14 +79,16 @@ export function imageReferenceClarifyText(audience: 'user' | 'model', reason: 'c
  * @param input - the prompt the vendor would receive, how many source images
  *   it would see, and locks that keep an existing Image2 reading.
  * @returns `joint` for one image, a locked template or compiled prompt, an
- *   explicit composite, poster, or shared reference, a version request such
- *   as 分别出两版, or a prompt that does not ask for an edit. `each` when an
- *   ordinary edit of two or more images asks for a total equal to that image
- *   count; each image then takes that edit once. `clarify` with reason
- *   `count` when that ordinary edit's total differs from the image count.
- *   `clarify` with reason `conflict` when the prompt both edits and combines,
- *   assigns different source images different roles, or also asks for
- *   reference-model runs.
+ *   explicit composite, poster, or shared reference, including when that
+ *   request also names a version count, or a prompt that does not ask for an
+ *   edit or a version count. `each` when an ordinary edit of two or more
+ *   images asks for a total equal to that image count; each image then takes
+ *   that edit once. `clarify` with reason `count` when that ordinary edit's
+ *   total differs from the image count. `clarify` with reason `conflict` when
+ *   a version count is not tied to an explicit composite or shared reference,
+ *   when an edit is mixed with a composite or extra versions, when different
+ *   source images get different roles, or when reference-model runs are also
+ *   requested.
  */
 export function resolveImageReferenceDispatch(input: {
   /** Prompt text that would be sent with the images. */
@@ -106,9 +108,12 @@ export function resolveImageReferenceDispatch(input: {
   if (input.locked === true || input.imageCount < 2) return { kind: 'joint' }
   const text = input.prompt.normalize('NFKC')
   if (CROSS_ROLE.test(text)) return { kind: 'clarify', reason: 'conflict' }
-  const joint = COMBINE.test(text) || JOINT_REFERENCE.test(text) || VERSIONS.test(text)
-  const editable = withoutPhrase(withoutPhrase(withoutPhrase(text, COMBINE), JOINT_REFERENCE), VERSIONS)
-  if (joint) return EDIT_VERB.test(editable) ? { kind: 'clarify', reason: 'conflict' } : { kind: 'joint' }
+  const explicitJoint = COMBINE.test(text) || JOINT_REFERENCE.test(text)
+  if (explicitJoint) {
+    const editable = withoutPhrase(withoutPhrase(withoutPhrase(text, COMBINE), JOINT_REFERENCE), VERSIONS)
+    return EDIT_VERB.test(editable) ? { kind: 'clarify', reason: 'conflict' } : { kind: 'joint' }
+  }
+  if (VERSIONS.test(text)) return { kind: 'clarify', reason: 'conflict' }
   if (!EDIT_VERB.test(text)) return { kind: 'joint' }
   if ((input.variants ?? 1) !== input.imageCount) return { kind: 'clarify', reason: 'count' }
   if (input.includeReferenceModels === true) return { kind: 'clarify', reason: 'conflict' }

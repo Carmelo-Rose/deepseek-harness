@@ -30,7 +30,7 @@ kind: "package-reference"
 | `generate(request, options?)` | 返回运行句柄：全部槽位结束后 `result` 以终态快照 resolve；`cancel()` 软取消。`options.signal` 硬中止在飞厂商请求并令 `result` reject；`options.onUpdate` 在每次槽位变化后收到新快照。 |
 | `resume(request, options?)` | 使用 `request.model` 轮询已检查点保存的 `request.taskId`，不重新提交 generate 请求，然后保存恢复的图片或返回终态失败快照。原截止时间已过时，只进行一次有界结果查询；任务仍处理中就保留 ID 并失败。 |
 
-`resolveImageReferenceDispatch` 把一条提示词、原图数量和这次请求的总张数读成 `joint`、`each` 或 `clarify`。它不调用厂商。Image2 和 `generate_image` 在组装内核请求前使用它。普通修改在总张数等于原图数时是 `each`。明确的合成、海报或共同参考是 `joint`。张数不一致或互相冲突的提示词是 `clarify`。
+`resolveImageReferenceDispatch` 把一条提示词、原图数量和这次请求的总张数读成 `joint`、`each` 或 `clarify`。它不调用厂商。Image2 和 `generate_image` 在组装内核请求前使用它。普通修改在总张数等于原图数时是 `each`。明确的合成、海报或共同参考是 `joint`，同时说出版本也一样。没有这些说法的版本要求、张数不一致或互相冲突的提示词是 `clarify`。
 
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6` / `8`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重；设置 `slotReferenceImages` 时须省略）、可选 `slotReferenceImages`（每个变体槽一张列表，每张最多 6 张；槽 `i` 发送列表 `i`）、可选 `model`、可选 `imageSize`（`1K` / `2K` / `4K`）、可选 `quality`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`）与可选 `background`（`transparent`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
 
@@ -90,7 +90,7 @@ kind: "package-reference"
 - **结果图不缩放**：单边超出附件准入限制（2000px）的图片按准入错误判定该槽失败；内核绝不在准入政策背后偷偷 resize。
 - **落盘媒体类型取自声明**：落盘媒体类型来自厂商响应的 `content-type`（未知类型回退 `image/png`）；附件存储会用解码字节校验，厂商头撒谎则该槽失败。
 - **结果不去重**：多槽产出完全相同的厂商输出时，按内容寻址存储每个槽各自落盘（`attachmentId` 相同），这是有意行为。
-- **逐图读法** — 多张图的普通修改，在请求总张数等于原图数时，每张原图各改一次。明确的合成、海报、共同参考，以及没有修改要求的提示词，仍是联合参考。张数不一致或互相冲突时是 `clarify`，并且不调用厂商。
+- **逐图读法** — 多张图的普通修改，在请求总张数等于原图数时，每张原图各改一次。明确的合成、海报、共同参考，以及没有修改要求也没有版本要求的提示词，仍是联合参考。没有这些说法的版本要求、张数不一致或互相冲突时是 `clarify`，并且不调用厂商。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -382,6 +382,36 @@ describe('generate_image execute()', () => {
     expect(bodies.every(body => JSON.stringify(body.images) === JSON.stringify(urls))).toBe(true)
   })
 
+  it('asks when a version count is not an explicit joint reference', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
+    for (const prompt of ['分别出两版', '改背景，分别出两版', '用第一张的模特换到第二张，分别出两版']) {
+      const out = await call('generate_image', { prompt, referenceImageUrls: urls, variants: 2 })
+      expect(out.isError).toBe(true)
+      expect(out.content.map(block => (block.type === 'text' ? block.text : '')).join('')).toContain('ask_user_question')
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps a shared reference joint when it also asks for versions', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
+    const out = await call('generate_image', {
+      prompt: '这几张共同参考，分别出两版', referenceImageUrls: urls, variants: 4,
+    })
+    expect(out.isError).toBe(false)
+    const value = out.value as { perImage?: boolean; variants?: number }
+    expect(value.perImage).toBeUndefined()
+    expect(value.variants).toBe(4)
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[] })
+    expect(bodies).toHaveLength(4)
+    expect(bodies.every(body => JSON.stringify(body.images) === JSON.stringify(urls))).toBe(true)
+  })
+
   it('does not call later images after one each-image request fails to start', async () => {
     let generates = 0
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {

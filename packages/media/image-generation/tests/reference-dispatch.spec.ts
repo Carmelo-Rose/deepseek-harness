@@ -50,6 +50,12 @@ describe('resolveImageReferenceDispatch', () => {
     expect(resolveImageReferenceDispatch({
       prompt: '这几张共同参考', imageCount: 2, variants: 4,
     })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '这几张共同参考，分别出两版', imageCount: 2, variants: 4,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '一起参考，出两个版本', imageCount: 3, variants: 2,
+    })).toEqual({ kind: 'joint' })
   })
 
   it('does not split a single image, a locked template, or a prompt with no edit', () => {
@@ -71,6 +77,12 @@ describe('resolveImageReferenceDispatch', () => {
     expect(resolveImageReferenceDispatch({
       prompt: '第一张是商品图', imageCount: 2,
     })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '分别出两版', imageCount: 1, variants: 2,
+    })).toEqual({ kind: 'joint' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '分别出两版', imageCount: 2, variants: 2, locked: true,
+    })).toEqual({ kind: 'joint' })
   })
 
   it('asks instead of generating when an edit conflicts with a composite or different roles', () => {
@@ -91,6 +103,18 @@ describe('resolveImageReferenceDispatch', () => {
     })).toEqual({ kind: 'clarify', reason: 'conflict' })
     expect(resolveImageReferenceDispatch({
       prompt: '改背景', imageCount: 2, variants: 2, includeReferenceModels: true,
+    })).toEqual({ kind: 'clarify', reason: 'conflict' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '分别出两版', imageCount: 2, variants: 2,
+    })).toEqual({ kind: 'clarify', reason: 'conflict' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '出两个版本', imageCount: 3, variants: 2,
+    })).toEqual({ kind: 'clarify', reason: 'conflict' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '改背景，分别出两版', imageCount: 2, variants: 2,
+    })).toEqual({ kind: 'clarify', reason: 'conflict' })
+    expect(resolveImageReferenceDispatch({
+      prompt: '用第一张的模特换到第二张，分别出两版', imageCount: 2, variants: 2,
     })).toEqual({ kind: 'clarify', reason: 'conflict' })
   })
 })

@@ -770,6 +770,43 @@ describe('Image2ModeService', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('asks when a version count is not an explicit joint reference and keeps a shared reference joint', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const session = ctx.sessions.create(SessionId('image2-version-reading'))
+    const images = [0, 1].map(index => ({
+      attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, '8').slice(0, 64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 8,
+      height: 8,
+    }))
+    for (const prompt of ['分别出两版', '改背景，分别出两版', '用第一张的模特换到第二张，分别出两版']) {
+      await expect(ctx.image2.generate({
+        sessionId: session.id, prompt, aspectRatio: '1:1', variants: 2, images,
+      })).rejects.toThrow(IMAGE_REFERENCE_CLARIFY_USER_MESSAGE)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
+      if (!String(input).endsWith('/generate')) return pngResponse()
+      bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+      return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
+    }))
+    const joint = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '这几张共同参考，分别出两版',
+      aspectRatio: '1:1',
+      variants: 4,
+      images,
+    })
+    expect(joint.ok).toBe(true)
+    if (!joint.ok) return
+    expect(joint.value.eachImage).toBeUndefined()
+    expect(bodies).toHaveLength(4)
+    expect(bodies.every(body => Array.isArray(body.images) && body.images.length === 2)).toBe(true)
+  })
+
   it('runs the hidden reference models once each beside every primary slot', async () => {
     const bodies: Record<string, unknown>[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
