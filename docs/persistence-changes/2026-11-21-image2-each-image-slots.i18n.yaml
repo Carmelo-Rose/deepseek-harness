@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-11-21-image2-each-image-slots.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-11-21-image2-each-image-slots.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-11-21-image2-each-image-slots:
+  en: f6d0d8c61715acbf
+  zh: a99954b83ca7983f
+/2026-11-21-image2-each-image-slots/summary:
+  en: 7ec9ca1e1e4f6eef
+  zh: b8ffd96a05bae597
+/2026-11-21-image2-each-image-slots/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-11-21-image2-each-image-slots/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-11-21-image2-each-image-slots/compatibility:
+  en: 9b0ff982e6fead9a
+  zh: a5fb3e5dd769d93d
+/2026-11-21-image2-each-image-slots/verification:
+  en: e85268255d5e5f1c
+  zh: c4863ac42f8bd19c
+/2026-11-21-image2-each-image-slots/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

@@ -9,11 +9,23 @@ import type { Image2JobSnapshot } from '@deepseek-ai/dsh-image2-mode/types'
 import { imageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { ImageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 
-/** One committed image exactly as the tool's presentationMeta wrote it. */
-export type GeneratedImage = ImageAttachmentRef
+/**
+ * One committed image as the tool's presentationMeta wrote it.
+ * `sourceIndex` is the source image. Absence means a joint run, whose tile
+ * keeps the compacted array position.
+ */
+export interface GeneratedImage extends ImageAttachmentRef {
+  readonly sourceIndex?: number
+}
 
-/** One failed slot exactly as the tool's presentationMeta wrote it. */
-export type GeneratedSlotFailure = ImageGenerationSlotFailure
+/**
+ * One failed slot as the tool's presentationMeta wrote it.
+ * `notRun` marks a source image the each-image edit did not call. The gallery
+ * shows it on the existing failure row.
+ */
+export interface GeneratedSlotFailure extends ImageGenerationSlotFailure {
+  readonly notRun?: boolean
+}
 
 /** Narrowed gallery view of a settled result's meta. */
 export interface GenerateImageGallery {
@@ -34,13 +46,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Zero-based source position, when the meta entry carries one. */
+function readSourceIndex(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
+}
+
 /** Narrow one meta image entry; an invalid entry drops out of the gallery. */
 function readImage(value: unknown): GeneratedImage | undefined {
   if (!isRecord(value)) return undefined
-  const { attachmentId, mediaType, bytes, width, height, name } = value
+  const { attachmentId, mediaType, bytes, width, height, name, sourceIndex } = value
   if (typeof attachmentId !== 'string' || attachmentId === '') return undefined
   if (typeof mediaType !== 'string' || !IMAGE_MEDIA_TYPES.has(mediaType)) return undefined
   if (typeof bytes !== 'number' || typeof width !== 'number' || typeof height !== 'number') return undefined
+  const source = readSourceIndex(sourceIndex)
   return {
     attachmentId: attachmentId as GeneratedImage['attachmentId'],
     mediaType: mediaType as ImageMediaType,
@@ -48,6 +66,7 @@ function readImage(value: unknown): GeneratedImage | undefined {
     width,
     height,
     ...(typeof name === 'string' && name !== '' ? { name } : {}),
+    ...(source === undefined ? {} : { sourceIndex: source }),
   }
 }
 
@@ -68,8 +87,8 @@ function readFailure(value: unknown): GeneratedSlotFailure | undefined {
  * Read the gallery out of one settled `generate_image` call.
  * @param block - running or settled call node.
  * @returns the gallery when the call settled with a well-formed meta; null
- * while running, on a meta-free result, or when meta carries no image and no
- * slot failure.
+ * while running, on a meta-free result, or when meta carries no image, no
+ * slot failure, and no source image that was not called.
  */
 export function galleryOf(block: ToolCallBlock): GenerateImageGallery | null {
   if (!('kind' in block)) return null
@@ -80,6 +99,15 @@ export function galleryOf(block: ToolCallBlock): GenerateImageGallery | null {
   const rawFailures = Array.isArray(meta.failedSlots) ? meta.failedSlots : []
   const failedSlots = rawFailures.map(readFailure)
     .filter((failure): failure is GeneratedSlotFailure => failure !== undefined)
+  const seen = new Set(failedSlots.map(slot => slot.index))
+  const rawSources = Array.isArray(meta.sources) ? meta.sources : []
+  for (const source of rawSources) {
+    if (!isRecord(source) || source.state !== 'not-run') continue
+    const sourceIndex = readSourceIndex(source.sourceIndex)
+    if (sourceIndex === undefined || seen.has(sourceIndex)) continue
+    seen.add(sourceIndex)
+    failedSlots.push({ index: sourceIndex, error: '', notRun: true })
+  }
   if (images.length === 0 && failedSlots.length === 0) return null
   return {
     aspectRatio: typeof meta.aspectRatio === 'string' ? meta.aspectRatio : '',

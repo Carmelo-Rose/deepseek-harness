@@ -6,7 +6,7 @@
 
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { Image2HistoryItem, Image2InspirationUse, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID } from './constants.ts'
+import { IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS } from './constants.ts'
 import type { Image2ModeState } from './stores.ts'
 
 /** Composer facts that count as unsent work. */
@@ -224,7 +224,11 @@ export async function refillImage2Composer(
     includeReferenceModels: item.includeReferenceModels === true,
     referenceModels: item.referenceModels ?? null,
     aspectRatio: item.aspectRatio,
-    variants: item.variants,
+    // An each-image row ran one slot per source image; resending those images
+    // repeats that, so the count menu goes back to its first choice.
+    variants: item.eachImage === true
+      ? IMAGE2_VARIANT_COUNTS[0]
+      : IMAGE2_VARIANT_COUNTS.find(count => count === item.variants) ?? IMAGE2_VARIANT_COUNTS[0],
   })
   const claimed = new Set<number>()
   const chips: Image2RefillChip[] = []

@@ -12,7 +12,7 @@ import type {
   Image2AspectRatio, Image2HdSize, Image2HistoryItem, Image2InspirationUse, Image2JobId, Image2JobSlot,
   Image2JobSnapshot, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice,
   Image2ReferenceModelResult, Image2SavedTemplate,
-  Image2SavedTemplateId, Image2TemplateOrder, Image2VariantCount,
+  Image2SavedTemplateId, Image2SlotCount, Image2TemplateOrder, Image2VariantCount,
 } from './types.ts'
 import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
@@ -134,6 +134,13 @@ const variantsSchema = z.union([
   z.literal(8),
 ]) satisfies z.ZodType<Image2VariantCount>
 
+const slotCountSchema = z.union([
+  variantsSchema,
+  z.literal(3),
+  z.literal(5),
+  z.literal(7),
+]) satisfies z.ZodType<Image2SlotCount>
+
 /** Runtime schema for the inspiration template a generate carried. */
 export const image2InspirationUseSchema = z.object({
   id: z.string().min(1).max(200),
@@ -165,13 +172,14 @@ export const image2HistoryItemSchema = z.object({
   generationPrompt: z.string().min(1).max(8000),
   model: modelSelectionSchema,
   aspectRatio: aspectRatioSchema,
-  variants: variantsSchema,
+  variants: slotCountSchema,
   includeReferenceModels: z.boolean().optional(),
   referenceModels: z.array(z.enum(IMAGE2_REFERENCE_MODEL_CHOICES)).optional(),
   snapshot: snapshotSchema,
   references: z.array(imageRefSchema),
   slotMasterCount: variantsSchema.optional(),
   inspiration: image2InspirationUseSchema.optional(),
+  eachImage: z.literal(true).optional(),
   favorite: z.boolean(),
 }) as z.ZodType<Image2HistoryItem>
 
@@ -201,6 +209,8 @@ export const image2HistoryDomainSpec = defineDomain({
   // A later in-place widening accepts `errorSource: 'quota'` on a slot or
   // reference result. Older rows stay legal. The value marks a daily-quota
   // refusal and carries no limit or balance.
+  // A later in-place widening accepts optional `eachImage` and a `variants`
+  // of 3, 5, or 7 on that row. Older rows stay legal and are shared-reference jobs.
   // Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,

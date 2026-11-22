@@ -136,11 +136,17 @@ interface LightboxFrame {
 
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
-  image, index, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
+  image, index, sourceIndex, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
   selected = false, selectionActive = false, onSelectedChange,   onOpen, onDownload, modelBadge,
 }: {
   image: GeneratedImage
+  /** Position used to open this tile in the lightbox. */
   index: number
+  /**
+   * Source-image position for the name and download.
+   * Absent on a joint run, which keeps `index`.
+   */
+  sourceIndex?: number | undefined
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
   /** Attach this image to the composer as a reference; absent hides the iterate FAB. */
@@ -180,8 +186,11 @@ function GalleryImage({
     return () => { live = false }
   }, [attempt, image, loadImage, reached])
 
-  const name = image.name ?? t('gallery.image')
-  const filename = filenameOf(image, index, t)
+  const named = sourceIndex ?? index
+  const name = image.name ?? (sourceIndex === undefined
+    ? t('gallery.image')
+    : t('failure.slot', { index: sourceIndex + 1 }))
+  const filename = filenameOf(image, named, t)
 
   // Saving a picture must hand over the stored image, not the version sized for
   // this tile, so the download resolves its own full-resolution read.
@@ -286,7 +295,7 @@ function GalleryImage({
                 type="button"
                 className={css.tileAction}
                 title={t('tile.regenerate')}
-                aria-label={t('tile.regenerateNamed', { index: index + 1 })}
+                aria-label={t('tile.regenerateNamed', { index: named + 1 })}
                 data-image2-regenerate="slot"
                 onClick={onRegenerate}
               >
@@ -339,7 +348,7 @@ async function downloadSelected(
 ): Promise<void> {
   for (const entry of images) {
     const src = await entry.loadImage(entry.image, 'original')
-    downloadImage(src, filenameOf(entry.image, entry.index, t))
+    downloadImage(src, filenameOf(entry.image, entry.image.sourceIndex ?? entry.index, t))
   }
 }
 
@@ -565,6 +574,7 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAct
                 key={entry.key}
                 image={entry.image}
                 index={entry.index}
+                sourceIndex={entry.image.sourceIndex}
                 loadImage={loadImage}
                 allowLongForm
                 selected={localKeys.has(entry.key)}
@@ -600,7 +610,7 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAct
             <div key={String(slot.index)} className={css.failure}>
               <span className={css.failureSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
               <div className={css.failureReason}>
-                <span className={css.failureError}>{slot.error}</span>
+                <span className={css.failureError}>{slot.notRun === true ? t('failure.notRun') : slot.error}</span>
                 <FailureExtras errorSource={slot.errorSource} errorDetail={slot.errorDetail} t={t} />
               </div>
             </div>
