@@ -10,7 +10,9 @@ import type { LuopanReportPublished } from '@deepseek-ai/dsh-experimental-luopan
 import type { PaneId, SidebarRightTabInfo, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { ReportApi } from '../src/client/api.ts'
 import { ReportCard } from '../src/client/ReportCard.tsx'
-import { PicksCard, cheapestLead } from '../src/client/PicksCard.tsx'
+import { PicksCard } from '../src/client/PicksCard.tsx'
+import { PicksPanel } from '../src/client/PicksPanel.tsx'
+import { cheapestLead, createPickSelection, parsePicksAddress, picksAddress, textSegments } from '../src/client/picks-view.ts'
 import type { LuopanPicksPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import { ReportLink } from '../src/client/ReportLink.tsx'
@@ -474,11 +476,13 @@ describe('Luopan picks Chat card', () => {
     key: `luopan-picks:${data.pickId}`, kind: 'luopan-picks', id: data.pickId, target: 'chat',
     data, anchorSeq: 3, location: { kind: 'session' }, visibility: 'visible',
   })
-  function renderPicks(loadPicks: PicksProps['loadPicks'], data = picksCard) {
+  function renderPicks(loadPicks: PicksProps['loadPicks'], data = picksCard, extra: Partial<PicksProps> = {}) {
     const props: PicksProps = {
       ...standardSeat,
       node: picksNode(data),
       loadPicks,
+      openPick: () => undefined,
+      useSelectedPick: () => undefined,
       t,
       openFile: unused,
       inspectCall: unused,
@@ -487,40 +491,52 @@ describe('Luopan picks Chat card', () => {
       useTurnData: () => undefined,
       useDisclosure: unused,
       useGroupAction: () => { throw new Error('unused group action') },
+      ...extra,
     }
     return render(<PicksCard {...props} />)
   }
+  const cells = (row: HTMLElement): Array<string | null> => [...row.querySelectorAll(':scope > span')].slice(-3).map(cell => cell.textContent)
 
-  it('lists the recommended rows with facts and links, and folds the rest in verdict order', async () => {
+  it('lists every product as one compact line grouped by verdict, 推荐 first', async () => {
     const loadPicks = vi.fn(async (): Promise<PicksItemsReply> => ({ card: picksCard, items: pickRows }))
     renderPicks(loadPicks)
 
-    expect(screen.getByText('围巾 · 推荐 2 款 · 其余 2 款')).toBeTruthy()
+    expect(screen.getByText('围巾 · 4 款')).toBeTruthy()
     expect(screen.getByText('Grok · 榜单 11/15~11/21（近 7 天）')).toBeTruthy()
     expect(screen.queryByText('更新版')).toBeNull()
     expect(await screen.findByText('刺绣围巾礼盒')).toBeTruthy()
     expect(loadPicks).toHaveBeenCalledWith('1', expect.any(AbortSignal))
-    expect(screen.getByText('抖音 ¥129 · 拿货 ¥52 · 2.5 倍 · 能拍：容易')).toBeTruthy()
-    expect(screen.getByText('抖音 ¥129 · 拿货 ≈¥18（疑似同款） · 能拍：容易')).toBeTruthy()
+    expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['推荐 2', '候补 1', '需要人看 1'])
+
+    expect(cells(screen.getByRole('button', { name: /刺绣围巾礼盒/ }))).toEqual(['¥129', '¥52', '2.5×'])
+    expect(cells(screen.getByRole('button', { name: /澳洲羊毛小围巾/ }))).toEqual(['¥129', '≈¥18', '—'])
+    expect(within(screen.getByRole('group', { name: '需要人看 1' })).getByText('未找到')).toBeTruthy()
+    expect(within(screen.getByRole('group', { name: '候补 1' })).getByText('未确认')).toBeTruthy()
     expect(screen.getByRole('img', { name: '刺绣围巾礼盒 主图' }).getAttribute('src')).toBe('https://img.example/1.jpg')
     expect(screen.queryByRole('img', { name: '澳洲羊毛小围巾 主图' })).toBeNull()
-    const leads = screen.getAllByRole('link', { name: '1688 货源' })
-    expect(leads.map(link => link.getAttribute('href'))).toEqual(['https://detail.1688.com/offer/2.html'])
-    expect(screen.getAllByRole('link', { name: '罗盘' })).toHaveLength(3)
-
-    const rest = screen.getByText('其余 2 款（候补 1 · 需要人看 1）').closest('details')!
-    expect(rest.open).toBe(false)
-    expect(within(rest).getAllByRole('listitem').map(row => row.querySelector('p')?.textContent)).toEqual(['候补条纹围巾', '需要人看纯色短围脖'])
-    expect(within(rest).getByText('抖音 ¥129 · 拿货 未找到 · 2.5 倍 · 能拍：容易')).toBeTruthy()
-    expect(within(rest).getByText('抖音 ¥129 · 拿货 未确认 · 2.5 倍 · 能拍：容易')).toBeTruthy()
+    // Links live in the sidebar detail; the card is a list to choose from.
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('expands the rest when nothing is a direct recommendation, and marks updated sheets', async () => {
-    const card = { ...picksCard, counts: { 需要人看: 1 }, total: 1, revision: 2 }
-    renderPicks(async () => ({ card, items: [pickRows[2]!] }), card)
+  it('opens a product in the sidebar and marks the one shown there', async () => {
+    const openPick = vi.fn()
+    renderPicks(async () => ({ card: picksCard, items: pickRows }), picksCard, { openPick, useSelectedPick: () => 4 })
+    fireEvent.click(await screen.findByRole('button', { name: /纯色短围脖/ }))
+    expect(openPick).toHaveBeenCalledWith('1', 3)
+    expect(screen.getByRole('button', { name: /条纹围巾/ }).getAttribute('aria-current')).toBe('true')
+    expect(screen.getByRole('button', { name: /刺绣围巾礼盒/ }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('drops the image column when no product has one, and caps long non-推荐 groups', async () => {
+    const many = Array.from({ length: 7 }, (_, index) => pickItem({ seq: index + 1, verdict: '需要人看', title: `款${String(index + 1)}`, image: '' }))
+    const card = { ...picksCard, counts: { 需要人看: 7 }, total: 7, revision: 2 }
+    renderPicks(async () => ({ card, items: many }), card)
     expect(screen.getByText('更新版')).toBeTruthy()
-    expect(await screen.findByText('这一批没有直接推荐的款，其余款已展开。')).toBeTruthy()
-    expect(screen.getByText('其余 1 款（需要人看 1）').closest('details')!.open).toBe(true)
+    expect(await screen.findByText('款1')).toBeTruthy()
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.queryByText('款6')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '再显示 2 款' }))
+    expect(screen.getByText('款7')).toBeTruthy()
   })
 
   it('keeps the header when rows cannot be read and retries on request', async () => {
@@ -540,5 +556,59 @@ describe('Luopan picks Chat card', () => {
     expect(cheapestLead(pickRows[1]!)?.label).toBe('之序')
     expect(cheapestLead(pickItem({ sourceLinks: [{ url: 'https://detail.1688.com/offer/9.html', label: 'A' }] }))?.label).toBe('A')
     expect(cheapestLead(pickItem({}))).toBeUndefined()
+  })
+})
+
+describe('Luopan picks sidebar detail', () => {
+  const sessionId = 'luopan-picks-2026-11-24'
+  const address = picksAddress(sessionId, '1')
+
+  it('shows one product at a time with short links, and steps in card order', async () => {
+    const selection = createPickSelection()
+    const loadPicks = vi.fn(async () => ({
+      card: picksCard,
+      items: [...pickRows.slice(0, 3), pickItem({
+        seq: 4, verdict: '候补', title: '条纹围巾', sourceGrade: '疑似同款', sourcePrice: '',
+        sourceText: '未确认。图搜页：https://air.1688.com/kapp/1688-search/pc-image-search/?tab=imageSearch&imageId=1，晴初 https://detail.1688.com/offer/22.html，¥56',
+      })],
+    }))
+    selection.select(address, 4)
+    render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} loadPicks={loadPicks} selection={selection} t={t} />)
+
+    expect(await screen.findByRole('heading', { name: '条纹围巾' })).toBeTruthy()
+    expect(loadPicks).toHaveBeenCalledWith({ sessionId, pickId: '1' }, expect.any(AbortSignal))
+    expect(screen.getByText('3 / 4')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '1688 图搜' }).getAttribute('href')).toContain('air.1688.com')
+    expect(screen.queryByText(/imageSearch/)).toBeNull()
+    expect(screen.getByRole('link', { name: '1688 商品' }).getAttribute('href')).toBe('https://detail.1688.com/offer/22.html')
+
+    fireEvent.click(screen.getByRole('button', { name: '下一款' }))
+    expect(await screen.findByRole('heading', { name: '纯色短围脖' })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '下一款' }).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '上一款' }))
+    fireEvent.click(screen.getByRole('button', { name: '上一款' }))
+    expect(await screen.findByRole('heading', { name: '澳洲羊毛小围巾' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: '1688 最低线索 ¥18' }).getAttribute('href')).toBe('https://detail.1688.com/offer/2.html')
+    expect(screen.getByText('≈¥18')).toBeTruthy()
+    expect(screen.getByText('同款判断：疑似同款')).toBeTruthy()
+  })
+
+  it('starts on the first 推荐 product and refuses foreign addresses', async () => {
+    render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} t={t} selection={createPickSelection()}
+      loadPicks={async () => ({ card: picksCard, items: pickRows })} />)
+    expect(await screen.findByRole('heading', { name: '刺绣围巾礼盒' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: '在罗盘查看' })).toBeTruthy()
+    cleanup()
+    render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo('dsh-resource://luopan-picks/luopan-main-2026-11-24/1')} t={t}
+      selection={createPickSelection()} loadPicks={unused} />)
+    expect(screen.getByRole('alert').textContent).toBe(zh.unavailable)
+    expect(parsePicksAddress(address)).toEqual({ sessionId, pickId: '1' })
+  })
+
+  it('splits free text so URLs become named segments', () => {
+    expect(textSegments('见 https://detail.1688.com/offer/1.html，再看')).toEqual([
+      { text: '见 ' }, { url: 'https://detail.1688.com/offer/1.html', kind: 'offer' }, { text: '，再看' },
+    ])
+    expect(textSegments('https://compass.example/detail?product_id=1')).toEqual([{ url: 'https://compass.example/detail?product_id=1', kind: 'compass' }])
   })
 })
