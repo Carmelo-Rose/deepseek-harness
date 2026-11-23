@@ -17,6 +17,16 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
+## 2026-11-23（`d7277bbde71`，服务机时间 11-23 21:05 启动）
+
+- 产物：runtime `baoluo-dsh-runtime-20261123-devd7277bbde71-release`，封印 `8c2b3a8a`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261123-d7277bbd` 封印，再由 `switch-with-overlay.ps1` 不带 `-OverlayNew` 对真实目录校验 → 切 `repoRoot` → 重启；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261123-d7277bbd`，网关 pid 4620（旧 pid 19136）。一条龙，用户放行一次，全程没过期。
+- 相对上一版：main `c271891783a` + 更新日志 `d7277bbde71`；`git cherry` 无漏掉的热修；registry 不存在。PR：#306（图片生成多张图逐张编辑并保留对应关系）、#312（删掉三个可选灵感模板），外加 `e34d1588eba`（违禁检测未命名会话自动命名）。open PR（#279、#285–#294、#297、#298、#300、#302、#305、#313、#314、#316）用户决定都不带。更新日志提交在临时 worktree `D:\wt-rn1123` 里做，因为本地主检出有别的会话未提交的罗盘改动；本地 main 上未推送的罗盘文档提交 `7830e67` 没带。
+- 新入口：无。新上游或 key：无。新必填配置：无。新增取值词表：无（#306 是工具参数 `eachImage`，不是 entitlement 取值）。BC 跟进：无（服务机 BC 检出 = BC main `58671c3`，无未提交改动）。`DSH_MODEL_DEFAULT_RELEASE` 仍是 `prod-cf4fa08e-release`（无 registry，未改）。
+- 更新日志：新增 `2026-11-23`（2 条：「图片生成：多张图可逐张分别修改」「商品违禁检测：检测记录自动命名」）；删掉的灵感模板不写。台账无 `待写`。
+- 核对结果：smoke-page PASS（八个入口、两个正式模板九张预览、提需求、违禁检测、库存核对、字标快照；首次打开弹出更新日志）；release-check PASS（封印 `8c2b3a8a`，4 个租户后端都在新 runtime）；scan-tenants 39 个 0 FAIL 0 WARN；smoke-func 非付费 PASS（classifier 6/6）；**付费 `gpt-image-2.5` 第一次 FAIL（厂商建单成功、轮询回报 `failed`）**，用户同意后重跑 33 秒出图 PASS，判断为厂商侧偶发失败；scan-product-jobs 发布前后 24h 都是 0 个任务；scan-classifier 近 3 天无记录。
+- 未验证：#306 逐张编辑的真实界面操作（要真实付费出图）；灵感模板列表少三张的界面确认；违禁检测会话命名的真实触发。
+- 回滚：overlay 没改，直接 `switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261118-dev09d0790f453-release`，再按 P3.2 重启网关（杀 `run-gateway.cmd` 进程树，`/F /T`）；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261123-devd7277bbde71-release-20261123-210505`。
+
 ## 2026-11-18（`09d0790f453`，服务机时间 11-19 15:42 启动）
 
 - 产物：runtime `baoluo-dsh-runtime-20261118-dev09d0790f453-release`，封印 `6354914a`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261118-09d0790f` 封印，再对真实目录校验；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261118-09d0790f`，网关 pid 19136（旧 pid 15340）。一条龙，用户放行一次，全程没过期。注意服务机时钟比笔记本快约 16 小时（笔记本 11-18 23:4x ≈ 服务机 11-19 15:4x），目录名按笔记本日期。
