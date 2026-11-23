@@ -30,11 +30,11 @@ export function VideoMaterials({ useStore, actions, t, attachments, onRemoveAtta
   const images = attachments.filter(item => item.kind === 'image')
   const unbound = images.filter(item => !referenceIds.has(item.id) && !frameIds.has(item.id))
   const files = attachments.filter(item => item.kind === 'file')
-  const references = settings.referenceItems.flatMap(item => {
+  const references = settings.referenceItems.flatMap((item) => {
     const attachment = images.find(image => image.id === item.attachmentId)
     return attachment === undefined ? [] : [{ attachment, label: t('materials.referenceLabel', { n: item.n }) }]
   })
-  const frames = (['first', 'last'] as const).flatMap(role => {
+  const frames = (['first', 'last'] as const).flatMap((role) => {
     const id = role === 'first' ? settings.frameFirstId : settings.frameLastId
     const attachment = id === null ? undefined : images.find(image => image.id === id)
     if (attachment === undefined) return []
@@ -68,17 +68,21 @@ export function VideoMaterials({ useStore, actions, t, attachments, onRemoveAtta
   }
   const removeReference = (id: DraftAttachmentId, index: number): void => {
     const remaining = references.filter(item => item.attachment.id !== id).map(item => item.attachment.id)
+    const released = !stillUsed(id, { reference: true })
     actions.removeReference(id)
-    if (!stillUsed(id, { reference: true })) onRemoveAttachment(id)
-    focusAfter(remaining, index, remaining.length > 0 || unbound.length > 0 || files.length > 0)
+    if (released) onRemoveAttachment(id)
+    const keptUnbound = released ? unbound.filter(item => item.id !== id) : unbound
+    focusAfter(remaining, index, remaining.length > 0 || keptUnbound.length > 0 || files.length > 0)
   }
   const removeFrame = (role: 'first' | 'last', index: number): void => {
     const id = role === 'first' ? settings.frameFirstId : settings.frameLastId
     if (id === null) return
     const remaining = frames.filter(item => item.role !== role).map(item => item.attachment.id)
+    const released = !stillUsed(id, role === 'first' ? { first: true } : { last: true })
     actions.clearFrame(role)
-    if (!stillUsed(id, role === 'first' ? { first: true } : { last: true })) onRemoveAttachment(id)
-    focusAfter(remaining, index, remaining.length > 0 || unbound.length > 0 || files.length > 0)
+    if (released) onRemoveAttachment(id)
+    const keptUnbound = released ? unbound.filter(item => item.id !== id) : unbound
+    focusAfter(remaining, index, remaining.length > 0 || keptUnbound.length > 0 || files.length > 0)
   }
   return <div className={css.materialRow} ref={root} role="group" aria-label={t('materials.row')}>
     {settings.inputMode === 'references' && references.map((item, index) => <figure className={css.material} key={item.attachment.id}>

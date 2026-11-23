@@ -19,10 +19,12 @@ const t = makeTranslate(zh)
 const sid = SessionId('video-composer-test')
 const unused = (): never => { throw new Error('unused framework seat') }
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
+const setDraft = vi.fn()
+const removeAttachment = vi.fn()
 const inputActions: InputActions = {
   captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, insertQuote: () => false,
-  setDraft: vi.fn(), persistDraft: vi.fn(), addAttachments: () => true,
-  removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
+  setDraft, persistDraft: vi.fn(), addAttachments: () => true,
+  removeAttachment, pruneAttachments: vi.fn(), submit: vi.fn(),
 }
 const catalog: VideoModelCatalog = {
   models: configuredVideoModels({ model: 'minimax-h3', enabledModels: ['minimax-h3', 'wan-3.0'] }),
@@ -244,10 +246,10 @@ describe('video composer', () => {
     view.unmount()
     expect(h.unregister).toHaveBeenCalledOnce()
     const activate = vi.fn()
-    const setDraft = vi.fn()
-    render(<VideoUsePrompt {...standard} inputActions={{ ...inputActions, setDraft }} prompt="商品展示" activate={activate} t={t} />)
+    const promptSetDraft = vi.fn()
+    render(<VideoUsePrompt {...standard} inputActions={{ ...inputActions, setDraft: promptSetDraft }} prompt="商品展示" activate={activate} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: zh.handoff }))
-    expect(setDraft).toHaveBeenCalledWith('商品展示')
+    expect(promptSetDraft).toHaveBeenCalledWith('商品展示')
     expect(activate).toHaveBeenCalledOnce()
     expect(h.send).not.toHaveBeenCalled()
   })
@@ -258,11 +260,11 @@ describe('video composer', () => {
     const first = 'kept-first' as DraftAttachmentId
     h.store.actions.addReference(reference)
     h.store.actions.setFrame('first', first)
-    vi.mocked(inputActions.setDraft).mockClear()
+    setDraft.mockClear()
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['materials.frames'] }))
     fireEvent.click(screen.getByRole('button', { name: zh['materials.references'] }))
-    expect(inputActions.setDraft).not.toHaveBeenCalled()
+    expect(setDraft).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
     expect(h.focus.getSnapshot()).toBeNull()
     expect(h.store.getSnapshot()).toMatchObject({
@@ -301,10 +303,12 @@ describe('video composer', () => {
     const looseB = 'role-loose-b' as DraftAttachmentId
     render(<VideoChip {...h.seats} />)
     act(() => { h.store.actions.setInputMode('frames') })
-    vi.mocked(inputActions.setDraft).mockClear()
-    vi.mocked(inputActions.removeAttachment).mockClear()
+    setDraft.mockClear()
+    removeAttachment.mockClear()
 
-    h.store.actions.setFrame('last', last)
+    act(() => {
+      h.store.actions.setFrame('last', last)
+    })
     expect(frameRoleDecision(h.store.getSnapshot(), [last, looseA])).toEqual({ ok: false, reason: 'roles' })
     expect(await h.submit({ text: '保留描述', draftText: '保留描述', attachmentIds: [last, looseA] })).toMatchObject({
       kind: 'error', text: zh['materials.framesRoles'],
@@ -312,20 +316,26 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
     expect(h.store.getSnapshot()).toMatchObject({ frameFirstId: null, frameLastId: last })
 
-    h.store.actions.clearFrame('last')
-    h.store.actions.setFrame('first', first)
+    act(() => {
+      h.store.actions.clearFrame('last')
+      h.store.actions.setFrame('first', first)
+    })
     expect(frameRoleDecision(h.store.getSnapshot(), [first, looseA])).toEqual({ ok: false, reason: 'roles' })
     expect(await h.submit({ attachmentIds: [first, looseA] })).toMatchObject({ kind: 'error', text: zh['materials.framesRoles'] })
     expect(h.send).not.toHaveBeenCalled()
     expect(h.store.getSnapshot().frameFirstId).toBe(first)
 
-    h.store.actions.clearFrame('first')
+    act(() => {
+      h.store.actions.clearFrame('first')
+    })
     expect(frameRoleDecision({ frameFirstId: null, frameLastId: null }, [looseA, looseB])).toEqual({ ok: false, reason: 'roles' })
     expect(await h.submit({ attachmentIds: [looseA, looseB] })).toMatchObject({ kind: 'error', text: zh['materials.framesRoles'] })
     expect(h.send).not.toHaveBeenCalled()
 
-    h.store.actions.setFrame('first', first)
-    h.store.actions.setFrame('last', last)
+    act(() => {
+      h.store.actions.setFrame('first', first)
+      h.store.actions.setFrame('last', last)
+    })
     expect(frameRoleDecision(h.store.getSnapshot(), [last, first])).toEqual({ ok: true, firstId: first, lastId: last })
     expect(frameRoleDecision(h.store.getSnapshot(), [first, last, looseA])).toEqual({ ok: false, reason: 'count' })
     expect(await h.submit({ attachmentIds: [last, first] })).toMatchObject({ kind: 'success' })
@@ -333,8 +343,8 @@ describe('video composer', () => {
     expect(h.send.mock.calls[0]?.[0].attachmentIds).toEqual([first, last])
     expect(h.send.mock.calls[0]?.[2]).toMatchObject({ frameFirstId: first, frameLastId: last })
     expect(h.store.getSnapshot()).toMatchObject({ frameFirstId: first, frameLastId: last })
-    expect(inputActions.setDraft).not.toHaveBeenCalled()
-    expect(inputActions.removeAttachment).not.toHaveBeenCalled()
+    expect(setDraft).not.toHaveBeenCalled()
+    expect(removeAttachment).not.toHaveBeenCalled()
   })
 
   it('parses audio counts and incomplete recorded arguments', () => {

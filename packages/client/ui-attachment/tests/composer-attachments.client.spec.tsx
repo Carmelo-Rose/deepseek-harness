@@ -118,12 +118,12 @@ describe('ComposerAttachments', () => {
   })
 
   it('hands a video presentation to the attachment chain', () => {
-    const chain = vi.fn(() => <div data-testid="video-row">row</div>)
+    const chain = vi.fn((_name: string, _owner: ComposerAttachmentsOwnerProps) => <div data-testid="video-row">row</div>)
     const view = render(<ComposerAttachments {...props()}
       usePresentation={((select: (presentation: { kind: string }) => unknown) => select({ kind: 'video' })) as Props['usePresentation']}
       renderSlotChain={chain as Props['renderSlotChain']} />)
     expect(view.getByTestId('video-row').textContent).toBe('row')
-    expect(chain.mock.calls.at(-1)?.[1]).toMatchObject({ presentation: { kind: 'video' } })
+    expect(chain.mock.calls.at(-1)?.[1].presentation).toEqual({ kind: 'video' })
     view.unmount()
   })
 

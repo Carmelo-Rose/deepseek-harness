@@ -18,9 +18,11 @@ function image(value: string): ComposerAttachment {
 function row(attachments: readonly ComposerAttachment[], pick?: (onPicked?: (picked: PickedAttachments) => void) => void) {
   const store = createVideoStore().create()
   const remove = vi.fn()
-  const view = render(<VideoMaterials useStore={bindSnapshotSelector(store)} actions={store.actions} t={t}
-    attachments={attachments} onRemoveAttachment={remove} pickAttachments={pick} />)
-  return { store, remove, view }
+  const renderRow = (next: readonly ComposerAttachment[]) => (
+    <VideoMaterials useStore={bindSnapshotSelector(store)} actions={store.actions} t={t}
+      attachments={next} onRemoveAttachment={remove} {...(pick === undefined ? {} : { pickAttachments: pick })} />)
+  const view = render(renderRow(attachments))
+  return { store, remove, view, rerender: (next: readonly ComposerAttachment[]): void => { view.rerender(renderRow(next)) } }
 }
 
 describe('video material row', () => {
@@ -62,6 +64,7 @@ describe('video material row', () => {
     expect(h.remove).toHaveBeenCalledWith(id('a'))
     expect(document.activeElement).toBe(screen.getByRole('button', { name: t('materials.remove', { label: '参考 2' }) }))
     expect(h.store.getSnapshot().referenceItems).toEqual([{ attachmentId: id('b'), n: 2 }])
+    act(() => { h.rerender([image('b')]) })
     fireEvent.click(screen.getByRole('button', { name: t('materials.remove', { label: '参考 2' }) }))
     expect(h.store.getSnapshot().focusAdd).toBe(1)
     expect(h.store.getSnapshot().referenceItems).toEqual([])
