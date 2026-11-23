@@ -9,10 +9,9 @@
  * pushes its own id here and InputBar reads its session's store.
  *
  * A focused entry may also declare that it drives its own generation without
- * an LLM turn (Image2's direct-vendor path); the composer then hides the
- * model + reasoning seats, which that turn would not consult. The fact rides
- * the same `set` call as focus so seat visibility is a pure function of the
- * current focus and clears atomically when focus is released.
+ * an LLM turn (Image2's direct-vendor path) or uses the two-zone Studio
+ * workbench layout; registered mode defaults apply even when focus is switched
+ * from a peer control such as the Creation Type mode menu.
  */
 
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -26,6 +25,11 @@ export interface ComposerToolFocusOptions {
    * model + reasoning seats do not apply while it is held. Defaults to false.
    */
   readonly hidesModelSeat?: boolean
+  /**
+   * Render the two-zone Studio composer layout (`conversation.input.workbench`
+   * beside the shared draft editor and prominent Generate button). Defaults to false.
+   */
+  readonly studioLayout?: boolean
   /** Require the focused entry to claim Send even when it uses the model seat. */
   readonly requiresSubmitInterceptor?: boolean
   /** Registered tool feature the composer attaches to prompts sent while this entry holds focus. */
@@ -35,10 +39,18 @@ export interface ComposerToolFocusOptions {
 /** Registry face composer tool plugins reach through `ctx.conversation.toolFocus`. */
 export interface ComposerToolFocus {
   /**
+   * Register default focus options for one tool id so peer mode switchers
+   * activate it with its full presentation contract.
+   * @param id - the registering entry's `conversation.input.left` id.
+   * @param options - default options applied whenever `id` takes focus.
+   * @returns disposer removing this mode's default options.
+   */
+  registerMode(id: string, options: ComposerToolFocusOptions): () => void
+  /**
    * Take or release this session's composer tool focus.
    * @param sessionId - the session whose composer tool row is affected.
    * @param id - the requesting entry's `conversation.input.left` id, or null to release.
-   * @param options - focus-time declarations; omitted declarations and null focus clear previous values.
+   * @param options - focus-time declarations; merged over any registered mode defaults.
    */
   set(sessionId: SessionId, id: string | null, options?: ComposerToolFocusOptions): void
   /**
@@ -58,6 +70,12 @@ export interface ComposerToolFocus {
    * @param sessionId - the session to observe.
    */
   modelSeatHiddenFor(sessionId: SessionId): SnapshotStore<boolean>
+  /**
+   * Whether the focused entry uses the two-zone Studio workbench layout.
+   * Always false while no entry holds focus.
+   * @param sessionId - the session to observe.
+   */
+  studioLayoutFor(sessionId: SessionId): SnapshotStore<boolean>
   /**
    * Whether Send must be claimed by a focused-entry interceptor.
    * @param sessionId - The session submitting its prompt.
@@ -79,21 +97,37 @@ export interface ComposerToolFocus {
 
 /** Per-session composer tool focus registry (one instance per plugin fiber). */
 export class ComposerToolFocusRegistry implements ComposerToolFocus {
+  private readonly modes = new Map<string, ComposerToolFocusOptions>()
   private readonly stores = new Map<SessionId, SnapshotStore<string | null>>()
   private readonly modelSeatHidden = new Map<SessionId, SnapshotStore<boolean>>()
+  private readonly studioLayout = new Map<SessionId, SnapshotStore<boolean>>()
   private readonly submitInterceptorRequired = new Map<SessionId, SnapshotStore<boolean>>()
   private readonly promptToolFeatures = new Map<SessionId, string>()
 
   /** @inheritdoc */
+  registerMode(id: string, options: ComposerToolFocusOptions): () => void {
+    this.modes.set(id, options)
+    return () => {
+      if (this.modes.get(id) === options) this.modes.delete(id)
+    }
+  }
+
+  /** @inheritdoc */
   set(sessionId: SessionId, id: string | null, options?: ComposerToolFocusOptions): void {
-    if (id === null || options?.promptToolFeature === undefined) this.promptToolFeatures.delete(sessionId)
-    else this.promptToolFeatures.set(sessionId, options.promptToolFeature)
-    const hidden = id !== null && options?.hidesModelSeat === true
-    const required = id !== null && (hidden || options?.requiresSubmitInterceptor === true)
+    const resolved = id === null
+      ? undefined
+      : { ...this.modes.get(id), ...options }
+    if (id === null || resolved?.promptToolFeature === undefined) this.promptToolFeatures.delete(sessionId)
+    else this.promptToolFeatures.set(sessionId, resolved.promptToolFeature)
+    const hidden = id !== null && resolved?.hidesModelSeat === true
+    const studio = id !== null && resolved?.studioLayout === true
+    const required = id !== null && (hidden || resolved?.requiresSubmitInterceptor === true)
     const requiredStore = this.submitInterceptorRequiredFor(sessionId)
     if (requiredStore.getSnapshot() !== required) requiredStore.set(required)
     const seatStore = this.modelSeatHiddenFor(sessionId)
     if (seatStore.getSnapshot() !== hidden) seatStore.set(hidden)
+    const studioStore = this.studioLayoutFor(sessionId)
+    if (studioStore.getSnapshot() !== studio) studioStore.set(studio)
     const store = this.storeFor(sessionId)
     if (store.getSnapshot() === id) return
     store.set(id)
@@ -117,6 +151,11 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
   }
 
   /** @inheritdoc */
+  studioLayoutFor(sessionId: SessionId): SnapshotStore<boolean> {
+    return sessionSnapshotStore(this.studioLayout, sessionId, false)
+  }
+
+  /** @inheritdoc */
   submitInterceptorRequiredFor(sessionId: SessionId): SnapshotStore<boolean> {
     return sessionSnapshotStore(this.submitInterceptorRequired, sessionId, false)
   }
@@ -130,6 +169,7 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
   forget(sessionId: SessionId): void {
     this.stores.delete(sessionId)
     this.modelSeatHidden.delete(sessionId)
+    this.studioLayout.delete(sessionId)
     this.submitInterceptorRequired.delete(sessionId)
     this.promptToolFeatures.delete(sessionId)
   }

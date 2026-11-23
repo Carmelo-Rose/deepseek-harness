@@ -12,7 +12,7 @@ export type { VideoAspectRatio, VideoResolution } from './models.ts'
 /** Canonical ratios accepted by supported video models. */
 export const VIDEO_ASPECT_RATIOS = ['16:9', '9:16', '21:9', '4:3', '1:1', '3:4'] as const
 /** Resolutions accepted by supported video models. */
-export const VIDEO_RESOLUTIONS = ['480p', '720p', '768p', '1080p'] as const
+export const VIDEO_RESOLUTIONS = ['480p', '720p', '768p', '1080p', '2k'] as const
 const REPLY_TYPES = ['json', 'async'] as const
 
 /** Video provider configuration. */
@@ -61,7 +61,7 @@ export const Config: Schema<Config> = z.object({
   apiKey: z.string().description('Literal API key; overrides apiKeyEnv.'),
   apiKeyEnv: z.string().default('MONO_IMAGE_API_KEY').description('Environment variable containing the API key.'),
   model: z.string().default('minimax-h3').description('Default enabled video model.'),
-  enabledModels: z.array(z.string()).default(['minimax-h3', 'wan-3.0']).description('Distinct supported model IDs available to callers.'),
+  enabledModels: z.array(z.string()).default(['minimax-h3', 'wan-3.0', 'agnes-video-2.5']).description('Distinct supported model IDs available to callers.'),
   replyType: z.union([...REPLY_TYPES]).default('async').description('Vendor response mode.'),
   timeoutMs: z.number().step(1).min(1).default(20 * 60_000).description('Whole generation budget in milliseconds.'),
   pollIntervalMs: z.number().step(1).min(1).default(5_000).description('Delay between result requests.'),

@@ -148,6 +148,14 @@ export interface ComposerAttachmentsOwnerProps {
   dropLimits?: { readonly count: number; readonly size: string } | undefined
 }
 
+/** Owner state handed to Studio workbench entries beside the draft editor. */
+export interface ComposerWorkbenchOwnerProps extends ComposerAttachmentsOwnerProps {
+  /** Whether the composer currently refuses interaction. */
+  readonly locked: boolean
+  /** Open the shared composer file picker. */
+  readonly pickAttachments: ComposerToolOwnerProps['pickAttachments']
+}
+
 /**
  * One image inside a message record: a durable admitted reference, or the
  * local preview of a submission echo whose admission is still in flight.
@@ -423,6 +431,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ComposerAttachmentsOwnerProps
     }
+    /** Studio workbench region (style card + structured asset slots) rendered beside the draft editor. */
+    'conversation.input.workbench': {
+      kind: 'list'
+      scope: 'session'
+      owner: ComposerWorkbenchOwnerProps
+    }
     /**
      * Plan control inside the composer tool row; fixed overlays must portal to the document body
      * because the docked composer contains them.
@@ -551,8 +565,11 @@ export type ConvViewProps = PropsRuntime<'conversation.view'>
 export interface ConversationInjected {
   /** Connect and open a blank Session in the selected Workspace. */
   selectWorkspace: (workspaceId: WorkspaceId) => Promise<void>
-  /** Session-addressed composer block source, or the stable absent source. */
-  hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
+  /** Session-addressed composer block and Studio-layout sources, or stable absent sources. */
+  hooks: {
+    composerBlock: ObservableSnapshot<ComposerBlock | undefined>
+    studioLayout: ObservableSnapshot<boolean>
+  }
 }
 
 /** Business callbacks injected into the strict Session body. */
@@ -707,6 +724,10 @@ export interface ComposerBarInjected {
      * would not consult them. Always false with no session or no focus.
      */
     modelSeatHidden: ObservableSnapshot<boolean>
+    /** True while the focused composer tool uses the two-zone Studio workbench layout. */
+    studioLayout: ObservableSnapshot<boolean>
+    /** Entry id currently holding composer-tool focus, or null while in Agent mode. */
+    toolFocus: ObservableSnapshot<string | null>
     /**
      * Focused composer-tool draft placeholder, or null while no tool owns
      * the hint (ordinary chat / task copy applies).
@@ -731,7 +752,7 @@ export interface InputActivityOwnerProps extends InputControlOwnerProps {
 export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
-    | 'conversation.input.attachments' | 'conversation.input.overlay'
+    | 'conversation.input.attachments' | 'conversation.input.workbench' | 'conversation.input.overlay'
     | 'conversation.input.permission'
     | 'conversation.input.tools' | 'conversation.input.plan'
     | 'conversation.input.right' | 'conversation.input.model' | 'conversation.input.activity'

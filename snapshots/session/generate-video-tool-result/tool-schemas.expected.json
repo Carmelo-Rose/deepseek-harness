@@ -125,7 +125,7 @@
     },
     {
       "name": "generate_video",
-      "description": "生成最长 15 秒的视频。MiniMax H3 支持 1–15 秒（1080p 最多 10 秒）、480p/768p/1080p、最多 9 张参考图和 3 段音频；Wan 3.0 支持 3–15 秒、480p/720p/1080p、最多 10 张图和 5 段音频（每段最多 15 秒），或一个参考 MP4 加参考图。首尾帧必须成对，不能与其他参考素材混用。视频附件必须来自本次用户消息。生成通常需要数分钟，失败或停止后不要自动重复提交。",
+      "description": "生成最长 15 秒的视频。MiniMax H3 支持 1–15 秒（1080p 最多 10 秒）、480p/768p/1080p、最多 9 张参考图和 3 段音频；Wan 3.0 支持 3–15 秒、480p/720p/1080p、最多 10 张图和 5 段音频（每段最多 15 秒），或一个参考 MP4 加参考图；Agnes Video 2.5 支持 4–12 秒、720p/1080p/2k、最多 5 张图和 3 段音频，或一个参考 MP4 加参考图。首尾帧必须成对，不能与其他参考素材混用。视频附件必须来自本次用户消息。生成通常需要数分钟，失败或停止后不要自动重复提交。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -138,7 +138,8 @@
             "description": "Enabled video model; omission uses the configured default.",
             "enum": [
               "minimax-h3",
-              "wan-3.0"
+              "wan-3.0",
+              "agnes-video-2.5"
             ]
           },
           "aspectRatio": {
@@ -155,12 +156,13 @@
           },
           "resolution": {
             "type": "string",
-            "description": "Model-supported resolution; H3 uses 768p, Wan uses 720p.",
+            "description": "Model-supported resolution; H3 uses 768p, Wan and Agnes use 720p.",
             "enum": [
               "480p",
               "720p",
               "768p",
-              "1080p"
+              "1080p",
+              "2k"
             ]
           },
           "duration": {
@@ -199,7 +201,7 @@
           },
           "referenceVideoAttachmentId": {
             "type": "string",
-            "description": "Attachment ID of an MP4 in the current user message, Wan only. Never send base64 here."
+            "description": "Attachment ID of an MP4 in the current user message, Wan or Agnes only. Never send base64 here."
           },
           "startSeconds": {
             "type": "number",

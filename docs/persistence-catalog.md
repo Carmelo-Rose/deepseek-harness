@@ -99,7 +99,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:turn/start` | event | `aa0957eca50aeb28bcd2e6930b95809926edacb550c8c340ba526ba6b861b3d8` | [`{ type: "turn/start" }`](#persistence-type-sha256-aa0957eca50aeb28bcd2e6930b95809926edacb550c8c340ba526ba6b861b3d8) |
 | `event:user/message` | event | `3a676608f5244256b424bb5b6070fdadf3e101c720cf8237e593f32ed9f309ce` | [`{ type: "user/message" }`](#persistence-type-sha256-3a676608f5244256b424bb5b6070fdadf3e101c720cf8237e593f32ed9f309ce) |
 | `event:video/generation` | event | `c682affd5b031fafd2ff9526109a32edc9d2cd3e12b7f9d58bb41ea2124e9998` | [`{ type: "video/generation" }`](#persistence-type-sha256-c682affd5b031fafd2ff9526109a32edc9d2cd3e12b7f9d58bb41ea2124e9998) |
-| `event:video/generation-v2` | event | `4fe46604e4597e6dc2689a482c5ee332dd759cb9081e1d242eed38c868e0fc83` | [`{ type: "video/generation-v2" }`](#persistence-type-sha256-4fe46604e4597e6dc2689a482c5ee332dd759cb9081e1d242eed38c868e0fc83) |
+| `event:video/generation-v2` | event | `40f3eb6b06c4b96a185ccfdd09a4fdbdbc8ce0399799e503cde6b7f341f39e57` | [`{ type: "video/generation-v2" }`](#persistence-type-sha256-40f3eb6b06c4b96a185ccfdd09a4fdbdbc8ce0399799e503cde6b7f341f39e57) |
 | `event:web/deepseek-search-llm-request` | event | `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52` | [`{ type: "web/deepseek-search-llm-request" }`](#persistence-type-sha256-0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52) |
 | `event:working-directory/change` | event | `124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3` | [`{ type: "working-directory/change" }`](#persistence-type-sha256-124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3) |
 | `event:workspace/changes` | event | `e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72` | [`{ type: "workspace/changes" }`](#persistence-type-sha256-e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72) |
@@ -1665,6 +1665,14 @@ SHA-256: `0abf8c908cbbdbc31471e8e59fce6b598fb7cbd36b295603f738e893d25346d7`
 SHA-256: `988732de917a68533f195cf767269e53d174596772dc0991646bc44fdacb32e8`
 
 `"2K"`
+
+<a id="persistence-type-sha256-7455c9576c75750b6919c5b32246e2f2c04b3467d41601e98ef8d724cca1465c"></a>
+
+### `"2k"`
+
+SHA-256: `7455c9576c75750b6919c5b32246e2f2c04b3467d41601e98ef8d724cca1465c`
+
+`"2k"`
 
 <a id="persistence-type-sha256-8162b47c75b933dc08bf5395aa2d960578c2a28392c8dcd473812a7f31a28622"></a>
 
@@ -7837,7 +7845,7 @@ One of:
 - [`{ aspectRatio, content, duration, jobId, … }`](#persistence-type-sha256-8311e721535f2e5cd0261cb4d1cdca2a874a235e4088c4d96c4c42eb224f8ebd)
 - [`{ aspectRatio, content, duration, jobId, … }`](#persistence-type-sha256-3f9bb293ccd23ae6d7fef5fc334984dc9c7977ca39cf5b45d202e3b556cb5907)
 
-<a id="persistence-type-sha256-4524e23215c16224df888a96c8c8f455ec01eca59b20b0ba6c80fdc726f1efd7"></a>
+<a id="persistence-type-sha256-23f125a7aeeb278be8a1d8eef1403b4a9ea81dba45e984f8d19ac0c3c3feff6d"></a>
 
 <a id="persistence-type-packagesmediatool-generate-videosrcdirect-typestsvideojobdatav2"></a>
 
@@ -7845,18 +7853,18 @@ One of:
 
 ### `VideoJobDataV2`
 
-SHA-256: `4524e23215c16224df888a96c8c8f455ec01eca59b20b0ba6c80fdc726f1efd7`
+SHA-256: `23f125a7aeeb278be8a1d8eef1403b4a9ea81dba45e984f8d19ac0c3c3feff6d`
 
 Sources: [`packages/media/tool-generate-video/src/direct-types.ts:67`](../packages/media/tool-generate-video/src/direct-types.ts)
 
 One of:
 
-- [`{ aspectRatio, content, duration, error, … }`](#persistence-type-sha256-8419d860df9e985b3d06f3084b803826b4cf824f7065fed41174968978bbeced)
-- [`{ aspectRatio, content, duration, input, … }`](#persistence-type-sha256-448bff8ba9bdb2a927c8524886396f1b298c0ced20b29979cbec390f3e152a9d)
-- [`{ aspectRatio, content, duration, input, … }`](#persistence-type-sha256-eb1bb649990d2fb7553c60785f4729a1eec8be8aedcf75d276f108a4a2e548f1)
-- [`{ aspectRatio, content, duration, input, … }`](#persistence-type-sha256-cc4c76d238643f3a708af97a80b66cf0a48ff12b8fc59d5706cb6f8c939907fe)
+- [`{ aspectRatio, content, duration, error, … }`](#persistence-type-sha256-3e29068c8d02a290fa0ee3fd48a129c56db47eeb1419a84ef081dee4cf06784a)
+- [`{ aspectRatio, content, duration, input, … }`](#persistence-type-sha256-57d8e209caf0ba547764d8bc88594f64a8d677b353e598c191a191095a727835)
+- [`{ aspectRatio, content, duration, input, … }`](#persistence-type-sha256-6b8d6d3c0793a6ac24b7184090fccfec02f598e55e3ce540693f76474bb459cb)
+- [`{ aspectRatio, content, duration, input, … }`](#persistence-type-sha256-324c20513284ad7eb3cc284f13dae3006f7abf0baf4371855547c381dbebfdd3)
 
-<a id="persistence-type-sha256-590a60f678d56c64e5c0fa519ad1ec05dfd21703ba6780cc88f80c15b24596ca"></a>
+<a id="persistence-type-sha256-81ebb1fdf09350537f585a3faa572c2950690616dc2275ca1b655d9e77eea701"></a>
 
 <a id="persistence-type-packagesmediatool-generate-videosrcmodelstsvideoresolution"></a>
 
@@ -7864,13 +7872,14 @@ One of:
 
 ### `VideoResolution`
 
-SHA-256: `590a60f678d56c64e5c0fa519ad1ec05dfd21703ba6780cc88f80c15b24596ca`
+SHA-256: `81ebb1fdf09350537f585a3faa572c2950690616dc2275ca1b655d9e77eea701`
 
 Sources: [`packages/media/tool-generate-video/src/models.ts:9`](../packages/media/tool-generate-video/src/models.ts)
 
 One of:
 
 - `"1080p"`
+- `"2k"`
 - `"480p"`
 - `"720p"`
 - `"768p"`
@@ -8732,11 +8741,11 @@ Sources: [`packages/core/session/src/types.ts:369`](../packages/core/session/src
 | `step` | required | `number` |
 | `turn` | required | `number` |
 
-<a id="persistence-type-sha256-8419d860df9e985b3d06f3084b803826b4cf824f7065fed41174968978bbeced"></a>
+<a id="persistence-type-sha256-3e29068c8d02a290fa0ee3fd48a129c56db47eeb1419a84ef081dee4cf06784a"></a>
 
 ### `{ aspectRatio, content, duration, error, … }`
 
-SHA-256: `8419d860df9e985b3d06f3084b803826b4cf824f7065fed41174968978bbeced`
+SHA-256: `3e29068c8d02a290fa0ee3fd48a129c56db47eeb1419a84ef081dee4cf06784a`
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8750,7 +8759,7 @@ SHA-256: `8419d860df9e985b3d06f3084b803826b4cf824f7065fed41174968978bbeced`
 | `model` | required | `string` |
 | `prompt` | required | `string` |
 | `promptSkill` | optional | `boolean` |
-| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-590a60f678d56c64e5c0fa519ad1ec05dfd21703ba6780cc88f80c15b24596ca) |
+| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-81ebb1fdf09350537f585a3faa572c2950690616dc2275ca1b655d9e77eea701) |
 | `seed` | optional | `number` |
 | `status` | required | `"failed"` |
 
@@ -8772,11 +8781,32 @@ SHA-256: `fdbe9fe61f1a2fe284c6fe74063f5d0871d7a522412c2225b594fcb824d4151c`
 | `resolution` | required | [`union (3 variants)`](#persistence-type-sha256-471de4e3e1ff8bb461e48ae04da58e4cbfe51e121875d762ad568501dff91d66) |
 | `status` | required | `"failed"` |
 
-<a id="persistence-type-sha256-448bff8ba9bdb2a927c8524886396f1b298c0ced20b29979cbec390f3e152a9d"></a>
+<a id="persistence-type-sha256-324c20513284ad7eb3cc284f13dae3006f7abf0baf4371855547c381dbebfdd3"></a>
 
 ### `{ aspectRatio, content, duration, input, … }`
 
-SHA-256: `448bff8ba9bdb2a927c8524886396f1b298c0ced20b29979cbec390f3e152a9d`
+SHA-256: `324c20513284ad7eb3cc284f13dae3006f7abf0baf4371855547c381dbebfdd3`
+
+| Property | Presence | Type |
+|---|---|---|
+| `aspectRatio` | required | [`VideoAspectRatio`](#persistence-type-sha256-0713e12f25f9813f98fba452b42f462c1c2eca28fee6ac3aeb8b6ce32dd9dd04) |
+| `content` | required | [`union (2 variants)[]`](#persistence-type-sha256-d1d783d632a5ec1b8af1246ec26b54449105b2dc98bfc033ce09e186cd69411d) |
+| `duration` | required | `number` |
+| `input` | required | [`SavedVideoInput`](#persistence-type-sha256-48ceebb5a87edec5fadfd2f5965e60ae704c399599590d38738c01d637a8a3f3) |
+| `inputMode` | required | [`VideoInputMode`](#persistence-type-sha256-3279ac334c75d2fb421b432819065c5e403fa7fdfe46580a70851824b152bf78) |
+| `jobId` | required | `string` |
+| `model` | required | `string` |
+| `prompt` | required | `string` |
+| `promptSkill` | optional | `boolean` |
+| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-81ebb1fdf09350537f585a3faa572c2950690616dc2275ca1b655d9e77eea701) |
+| `seed` | optional | `number` |
+| `status` | required | `"running"` |
+
+<a id="persistence-type-sha256-57d8e209caf0ba547764d8bc88594f64a8d677b353e598c191a191095a727835"></a>
+
+### `{ aspectRatio, content, duration, input, … }`
+
+SHA-256: `57d8e209caf0ba547764d8bc88594f64a8d677b353e598c191a191095a727835`
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8790,36 +8820,15 @@ SHA-256: `448bff8ba9bdb2a927c8524886396f1b298c0ced20b29979cbec390f3e152a9d`
 | `output` | required | [`FileAttachmentRef`](#persistence-type-sha256-f19bee84bf3d20904553cdcd57465232bc1c2a194f54c4d195292ba0487223a6) |
 | `prompt` | required | `string` |
 | `promptSkill` | optional | `boolean` |
-| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-590a60f678d56c64e5c0fa519ad1ec05dfd21703ba6780cc88f80c15b24596ca) |
+| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-81ebb1fdf09350537f585a3faa572c2950690616dc2275ca1b655d9e77eea701) |
 | `seed` | optional | `number` |
 | `status` | required | `"succeeded"` |
 
-<a id="persistence-type-sha256-cc4c76d238643f3a708af97a80b66cf0a48ff12b8fc59d5706cb6f8c939907fe"></a>
+<a id="persistence-type-sha256-6b8d6d3c0793a6ac24b7184090fccfec02f598e55e3ce540693f76474bb459cb"></a>
 
 ### `{ aspectRatio, content, duration, input, … }`
 
-SHA-256: `cc4c76d238643f3a708af97a80b66cf0a48ff12b8fc59d5706cb6f8c939907fe`
-
-| Property | Presence | Type |
-|---|---|---|
-| `aspectRatio` | required | [`VideoAspectRatio`](#persistence-type-sha256-0713e12f25f9813f98fba452b42f462c1c2eca28fee6ac3aeb8b6ce32dd9dd04) |
-| `content` | required | [`union (2 variants)[]`](#persistence-type-sha256-d1d783d632a5ec1b8af1246ec26b54449105b2dc98bfc033ce09e186cd69411d) |
-| `duration` | required | `number` |
-| `input` | required | [`SavedVideoInput`](#persistence-type-sha256-48ceebb5a87edec5fadfd2f5965e60ae704c399599590d38738c01d637a8a3f3) |
-| `inputMode` | required | [`VideoInputMode`](#persistence-type-sha256-3279ac334c75d2fb421b432819065c5e403fa7fdfe46580a70851824b152bf78) |
-| `jobId` | required | `string` |
-| `model` | required | `string` |
-| `prompt` | required | `string` |
-| `promptSkill` | optional | `boolean` |
-| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-590a60f678d56c64e5c0fa519ad1ec05dfd21703ba6780cc88f80c15b24596ca) |
-| `seed` | optional | `number` |
-| `status` | required | `"running"` |
-
-<a id="persistence-type-sha256-eb1bb649990d2fb7553c60785f4729a1eec8be8aedcf75d276f108a4a2e548f1"></a>
-
-### `{ aspectRatio, content, duration, input, … }`
-
-SHA-256: `eb1bb649990d2fb7553c60785f4729a1eec8be8aedcf75d276f108a4a2e548f1`
+SHA-256: `6b8d6d3c0793a6ac24b7184090fccfec02f598e55e3ce540693f76474bb459cb`
 
 | Property | Presence | Type |
 |---|---|---|
@@ -8833,7 +8842,7 @@ SHA-256: `eb1bb649990d2fb7553c60785f4729a1eec8be8aedcf75d276f108a4a2e548f1`
 | `prompt` | required | `string` |
 | `promptSkill` | optional | `boolean` |
 | `reason` | required | [`union (4 variants)`](#persistence-type-sha256-34cf019a067d38cea80befc06795b0209ed2bef73347cf7692d4cfde9af65f29) |
-| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-590a60f678d56c64e5c0fa519ad1ec05dfd21703ba6780cc88f80c15b24596ca) |
+| `resolution` | required | [`VideoResolution`](#persistence-type-sha256-81ebb1fdf09350537f585a3faa572c2950690616dc2275ca1b655d9e77eea701) |
 | `seed` | optional | `number` |
 | `status` | required | `"stopped"` |
 
@@ -12945,17 +12954,17 @@ SHA-256: `c682affd5b031fafd2ff9526109a32edc9d2cd3e12b7f9d58bb41ea2124e9998`
 | `time` | required | `number` |
 | `type` | required | `"video/generation"` |
 
-<a id="persistence-type-sha256-4fe46604e4597e6dc2689a482c5ee332dd759cb9081e1d242eed38c868e0fc83"></a>
+<a id="persistence-type-sha256-40f3eb6b06c4b96a185ccfdd09a4fdbdbc8ce0399799e503cde6b7f341f39e57"></a>
 
 <a id="persistence-type-eventvideogeneration-v2"></a>
 
 ### `{ type: "video/generation-v2" }`
 
-SHA-256: `4fe46604e4597e6dc2689a482c5ee332dd759cb9081e1d242eed38c868e0fc83`
+SHA-256: `40f3eb6b06c4b96a185ccfdd09a4fdbdbc8ce0399799e503cde6b7f341f39e57`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`VideoJobDataV2`](#persistence-type-sha256-4524e23215c16224df888a96c8c8f455ec01eca59b20b0ba6c80fdc726f1efd7) |
+| `data` | required | [`VideoJobDataV2`](#persistence-type-sha256-23f125a7aeeb278be8a1d8eef1403b4a9ea81dba45e984f8d19ac0c3c3feff6d) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |

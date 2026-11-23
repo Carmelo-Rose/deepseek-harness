@@ -1,5 +1,5 @@
 ---
-description: "The model-facing generate_video tool: generates MiniMax H3 or Wan 3.0 video, polls asynchronous work, and persists the resulting MP4 as a durable attachment."
+description: "The model-facing generate_video tool: generates MiniMax H3, Wan 3.0 or Agnes Video 2.5 video, polls asynchronous work, and persists the resulting MP4 as a durable attachment."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Generate a MiniMax H3 or Wan 3.0 video with model-specific output settings and reference materials. Both models generate at most fifteen seconds; H3 at 1080p is limited to ten seconds. Wan accepts a Session-owned reference MP4 with optional images. The tool and direct Web requests share request validation, GrsAI submission, polling and durable MP4 storage. Provider result URLs and encoded video bytes never enter Session data.
+Generate a MiniMax H3, Wan 3.0 or Agnes Video 2.5 video with model-specific output settings and reference materials. Each model generates at most fifteen seconds; H3 at 1080p is limited to ten seconds and Agnes to twelve. Wan and Agnes accept a Session-owned reference MP4 with optional images. The tool and direct Web requests share request validation, GrsAI submission, polling and durable MP4 storage. Provider result URLs and encoded video bytes never enter Session data.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ Generate a MiniMax H3 or Wan 3.0 video with model-specific output settings and r
 |---|---|---|
 | `generate_video` | Required `prompt`; optional enabled `model`, numeric `aspectRatio`, `resolution`, `duration`, `seed`, H3-only `promptSkill`; image/audio URLs, paired `firstFrame`/`lastFrame`, or a current-message `referenceVideoAttachmentId` with `startSeconds`/`requireAudio` | Validates the selected model's limits, submits once, polls, and persists the first MP4. Omitted image URLs use the latest direct user message's images; an explicit empty list disables them. Frames exclude other reference materials; video references exclude separate audio. |
 
-H3 supports `16:9`/`9:16`, 480p/768p/1080p, 1–15 seconds (1080p: 1–10), nine images and three audio references. Wan supports `16:9`/`9:16`/`21:9`/`4:3`/`1:1`/`3:4`, 480p/720p/1080p, 3–15 seconds, ten images and five audio references of at most fifteen seconds each. Defaults are five seconds and `16:9`, with 768p for H3 and 720p for Wan. The provider validates remote audio duration.
+H3 supports `16:9`/`9:16`, 480p/768p/1080p, 1–15 seconds (1080p: 1–10), nine images and three audio references. Wan supports `16:9`/`9:16`/`21:9`/`4:3`/`1:1`/`3:4`, 480p/720p/1080p, 3–15 seconds, ten images and five audio references of at most fifteen seconds each. Agnes supports the same six ratios, 720p/1080p/2k, 4–12 seconds, five images and three audio references. Defaults are five seconds and `9:16`, with 768p for H3 and 720p for Wan and Agnes. The provider validates remote audio duration.
 
 Wan reference-video requests carry one MP4 encoded by the Host as a data URI in `videos[].url`, with an explicit start offset and sound policy. Direct callers supply a Session-owned upload receipt; the model tool selects a file attached to the latest user message. Source and output attachment roles remain separate. The input byte limit and complete encoded-request limit apply before provider submission. Video references can accompany images, but not frames or independent audio in this interface.
 
@@ -48,7 +48,7 @@ With Session, Session Projection and Agent services mounted, the package also pr
 | `apiKey` | unset | Literal API key; overrides `apiKeyEnv`. |
 | `apiKeyEnv` | `MONO_IMAGE_API_KEY` | API-key environment variable, shared with image generation by default. |
 | `model` | `minimax-h3` | Default supported model; must be enabled. |
-| `enabledModels` | `[minimax-h3, wan-3.0]` | Distinct models offered to callers; unknown IDs fail configuration. |
+| `enabledModels` | `[minimax-h3, wan-3.0, agnes-video-2.5]` | Distinct models offered to callers; unknown IDs fail configuration. |
 | `maxReferenceVideoBytes` | `33554432` | Maximum reference MP4 bytes, checked before encoding and while reading. |
 | `maxRequestBytes` | `134217728` | Maximum complete JSON request bytes after base64 encoding. |
 | `replyType` | `async` | `async` polling or vendor `json` response mode. |

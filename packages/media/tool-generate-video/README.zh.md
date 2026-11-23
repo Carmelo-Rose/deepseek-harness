@@ -1,5 +1,5 @@
 ---
-description: "面向模型的 generate_video 工具：通过 MiniMax H3 或 Wan 3.0 生成视频、轮询异步任务，并把结果 MP4 保存为持久附件。"
+description: "面向模型的 generate_video 工具：通过 MiniMax H3、Wan 3.0 或 Agnes Video 2.5 生成视频、轮询异步任务，并把结果 MP4 保存为持久附件。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-使用各模型支持的输出参数和参考素材生成 MiniMax H3 或 Wan 3.0 视频。两者最长十五秒；H3 在1080p下最长十秒。Wan 接受当前 Session 的参考 MP4 与可选图片。工具和 Web 直接请求共用参数校验、GrsAI 提交、轮询和 MP4 持久存储，服务商结果链接和编码后的视频字节不进入 Session 数据。
+使用各模型支持的输出参数和参考素材生成 MiniMax H3、Wan 3.0 或 Agnes Video 2.5 视频。各模型最长十五秒；H3 在1080p下最长十秒，Agnes 最长十二秒。Wan 与 Agnes 接受当前 Session 的参考 MP4 与可选图片。工具和 Web 直接请求共用参数校验、GrsAI 提交、轮询和 MP4 持久存储，服务商结果链接和编码后的视频字节不进入 Session 数据。
 
 ## 目录
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 |---|---|---|
 | `generate_video` | 必填 `prompt`；可选启用的 `model`、数值比例 `aspectRatio`、`resolution`、`duration`、`seed`、H3专属 `promptSkill`；图片/音频链接、成对 `firstFrame`/`lastFrame`，或本次消息的 `referenceVideoAttachmentId` 及 `startSeconds`/`requireAudio` | 校验模型限制，提交一次、轮询并持久保存第一份 MP4。省略图片链接时使用最后一条直接用户消息的图片，显式空数组禁用。首尾帧排斥其他参考素材，视频参考排斥独立音频。 |
 
-H3 支持 `16:9`/`9:16`、480p/768p/1080p、1–15秒（1080p为1–10秒）、九张图与三段音频。Wan 支持 `16:9`/`9:16`/`21:9`/`4:3`/`1:1`/`3:4`、480p/720p/1080p、3–15秒、十张图与五段各不超过十五秒的音频。默认五秒、`16:9`；H3默认768p，Wan默认720p。远端音频时长由服务商验证。
+H3 支持 `16:9`/`9:16`、480p/768p/1080p、1–15秒（1080p为1–10秒）、九张图与三段音频。Wan 支持 `16:9`/`9:16`/`21:9`/`4:3`/`1:1`/`3:4`、480p/720p/1080p、3–15秒、十张图与五段各不超过十五秒的音频。Agnes 支持同样六种比例、720p/1080p/2k、4–12秒、五张图与三段音频。默认五秒、`9:16`；H3默认768p，Wan与Agnes默认720p。远端音频时长由服务商验证。
 
 Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos[].url`，明确指定起始秒数与声音策略。直接调用方提供归当前 Session 所有的上传凭据，模型工具选择最后一条用户消息附上的文件。源视频与输出附件使用不同角色，输入字节与完整编码请求大小在提交前受限。此接口允许视频参考与图片组合，不与首尾帧或独立音频组合。
 
@@ -48,7 +48,7 @@ Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos
 | `apiKey` | 未设置 | 字面 API key；优先于 `apiKeyEnv`。 |
 | `apiKeyEnv` | `MONO_IMAGE_API_KEY` | API key 环境变量，默认与生图共用。 |
 | `model` | `minimax-h3` | 默认受支持模型，必须已启用。 |
-| `enabledModels` | `[minimax-h3, wan-3.0]` | 向调用方提供的不同模型，未知 ID 导致配置失败。 |
+| `enabledModels` | `[minimax-h3, wan-3.0, agnes-video-2.5]` | 向调用方提供的不同模型，未知 ID 导致配置失败。 |
 | `maxReferenceVideoBytes` | `33554432` | 参考 MP4 字节上限，编码前及读取中检查。 |
 | `maxRequestBytes` | `134217728` | base64编码后完整 JSON 请求的字节上限。 |
 | `replyType` | `async` | `async` 轮询或厂商 `json` 响应模式。 |

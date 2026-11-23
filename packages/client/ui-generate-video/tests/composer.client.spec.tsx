@@ -7,7 +7,7 @@ import type { ComposerSubmitInterceptor, ComposerSubmitRequest, InputActions, In
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
-import { VideoDock } from '../src/client/VideoDock.tsx'
+import { VideoWorkbench, type VideoWorkbenchProps } from '../src/client/VideoWorkbench.tsx'
 import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
 import { VIDEO_TOOL_ID, audioReferences, createVideoStore, videoDraftOf } from '../src/client/settings.ts'
 import { zh } from '../src/client/locales.ts'
@@ -25,7 +25,7 @@ const inputActions: InputActions = {
   removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
 }
 const catalog: VideoModelCatalog = {
-  models: configuredVideoModels({ model: 'minimax-h3', enabledModels: ['minimax-h3', 'wan-3.0'] }),
+  models: configuredVideoModels({ model: 'minimax-h3', enabledModels: ['minimax-h3', 'wan-3.0', 'agnes-video-2.5'] }),
   defaultModel: videoModel('minimax-h3').id, configured: true,
 }
 const standard: StandardPropsOf<'conversation.input.left'> = {
@@ -43,6 +43,7 @@ function harness() {
   const send = vi.fn<VideoChipProps['send']>(async () => ({ kind: 'success' }))
   const remake = vi.fn<VideoChipProps['remake']>(async () => ({ kind: 'success' }))
   const setPlaceholder = vi.fn()
+  const checkMaterials = vi.fn<VideoChipProps['checkMaterials']>(() => ({ ok: true, images: 0, files: 0 }))
   let activate: (() => void) | undefined
   const seats: VideoChipProps = {
     ...standard, pickAttachments: vi.fn(), useStore: bindSnapshotSelector(store), actions: store.actions,
@@ -50,11 +51,11 @@ function harness() {
     useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh['chip.label'] }])),
     useResource: (() => ({ status: 'live', value: catalog, failure: undefined })) as VideoChipProps['useResource'],
     reloadModels: vi.fn(), registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
-    setFocus: (next) => { focus.set(next) }, setPlaceholder, send, remake, t,
+    setFocus: (next) => { focus.set(next) }, setPlaceholder, send, remake, checkMaterials, generationEnabled: true, t,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
-    store, focus, seats, send, remake, setPlaceholder, unregister,
+    store, focus, seats, send, remake, setPlaceholder, unregister, checkMaterials,
     activate: () => { activate?.() },
     submit: (over: Partial<ComposerSubmitRequest> = {}) => {
       if (interceptor === undefined) throw new Error('input interceptor not mounted')
@@ -121,7 +122,7 @@ describe('video composer', () => {
   it('retains an invalid duration for correction instead of sending an older value', async () => {
     const h = harness()
     render(<VideoChip {...h.seats} />)
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.settings'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
     fireEvent.change(screen.getByRole('spinbutton', { name: zh['duration.custom'] }), { target: { value: '16' } })
     expect(h.store.getSnapshot().duration).toBe(16)
     expect(await h.submit()).toMatchObject({ kind: 'error' })
@@ -166,16 +167,46 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('keeps the fixed hat workflow separate from prompt templates', async () => {
+  it('runs the hat style through remake and other styles through direct generation', async () => {
     const h = harness()
-    h.store.actions.setWorkflow('hat-reference-v1')
-    h.store.actions.setTemplate('lifestyle')
+    h.store.actions.setTemplate('hat-reference-v1')
     render(<VideoChip {...h.seats} />)
     expect(await h.submit({ text: '' })).toEqual({ kind: 'success' })
     expect(h.remake).toHaveBeenCalledOnce()
     expect(h.send).not.toHaveBeenCalled()
-    act(() => { h.store.actions.setWorkflow('standard') })
+    act(() => { h.store.actions.setTemplate('lifestyle') })
     expect(await h.submit()).toEqual({ kind: 'success' })
+    expect(h.send).toHaveBeenCalledOnce()
+  })
+
+  it('defaults to 9:16 and records a preview instead of generating while generation is disabled', async () => {
+    const h = harness()
+    h.checkMaterials.mockReturnValue({ ok: true, images: 2, files: 0 })
+    render(<VideoChip {...h.seats} generationEnabled={false} />)
+    expect(screen.getByRole('button', { name: zh['studio.spec'] }).textContent).toContain('9:16')
+    expect(await h.submit()).toEqual({ kind: 'error', text: zh['preview.cannotGenerate'] })
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.remake).not.toHaveBeenCalled()
+    expect(h.store.getSnapshot().demoResult).toMatchObject({ model: 'MiniMax H3', aspectRatio: '9:16', resolution: '768p', duration: 5 })
+    expect(screen.getByText(zh['demo.kicker'])).toBeTruthy()
+  })
+
+  it('still refuses invalid materials before recording a preview', async () => {
+    const h = harness()
+    h.checkMaterials.mockReturnValue({ ok: false, text: zh['materials.framesRequired'] })
+    render(<VideoChip {...h.seats} generationEnabled={false} />)
+    expect(await h.submit()).toEqual({ kind: 'error', text: zh['materials.framesRequired'] })
+    expect(h.store.getSnapshot().demoResult).toBeNull()
+  })
+
+  it.each([[4, true], [12, true], [3, false], [13, false]])('bounds Agnes 2k duration %s', async (duration, ok) => {
+    const h = harness()
+    h.store.actions.setModel(videoModel('agnes-video-2.5'))
+    h.store.actions.setResolution('2k')
+    h.store.actions.setDuration(duration)
+    render(<VideoChip {...h.seats} />)
+    expect(await h.submit()).toMatchObject({ kind: ok ? 'success' : 'error' })
+    if (ok) expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'agnes-video-2.5', resolution: '2k', aspectRatio: '9:16', duration })
   })
 
   it('requires a model selection when restoring an unattributed historical record', async () => {
@@ -192,15 +223,48 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
+  function workbench(h: ReturnType<typeof harness>, over: Partial<VideoWorkbenchProps> = {}) {
+    const props = {
+      ...standard, useStore: h.seats.useStore, actions: h.seats.actions, t, locked: false, attachments: [],
+      canAcceptDrop: true, canSubmit: true, onAddFiles: vi.fn(), onRemoveAttachment: vi.fn(), uploads: new Map(),
+      onRetryFile: vi.fn(), uploadFailureText: () => '', pickAttachments: vi.fn(),
+      useResource: h.seats.useResource, ...over,
+    } as unknown as VideoWorkbenchProps
+    return render(<VideoWorkbench {...props} />)
+  }
+
+  it('offers only the material modes and image count the selected model supports', () => {
+    const h = harness()
+    const view = workbench(h)
+    expect(screen.getAllByRole('radio').map(item => item.textContent)).toEqual([zh['materials.references'], zh['materials.frames']])
+    expect(screen.getByText(t('studio.slot.count', { n: 0, max: 9 }))).toBeTruthy()
+    view.unmount()
+    act(() => { h.store.actions.setModel(videoModel('agnes-video-2.5')) })
+    workbench(h)
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    expect(screen.getByText(t('studio.slot.count', { n: 0, max: 5 }))).toBeTruthy()
+  })
+
   it('shows audio validation and video controls only in their respective material modes', () => {
     const h = harness()
-    const view = render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} pickAttachments={vi.fn()} model={videoModel('wan-3.0')} attachmentCount={0} />)
+    h.store.actions.setModel(videoModel('wan-3.0'))
+    workbench(h)
     fireEvent.change(screen.getByRole('textbox', { name: zh['composer.audio'] }), { target: { value: 'file:///private.mp3' } })
     expect(screen.getByRole('alert').textContent).toBe(t('materials.audioInvalid', { n: 5 }))
-    act(() => { h.store.actions.setAudioUrls(''); h.store.actions.setInputMode('video-reference') })
+    act(() => { h.store.actions.setAudioUrls('') })
+    fireEvent.click(screen.getByRole('radio', { name: zh['materials.video-reference'] }))
     expect(screen.getByRole('checkbox', { name: zh['materials.sound'] })).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: zh['composer.audio'] })).toBeNull()
-    view.unmount()
+  })
+
+  it('writes a style prompt only into an empty or untouched draft', () => {
+    const h = harness()
+    const setDraft = vi.fn()
+    workbench(h, { inputActions: { ...inputActions, setDraft } })
+    fireEvent.click(screen.getAllByRole('button', { name: new RegExp(zh['style.change'], 'u') })[0]!)
+    fireEvent.click(screen.getByText(zh['style.product-360.title']))
+    expect(h.store.getSnapshot().template).toBe('product-360')
+    expect(setDraft).toHaveBeenCalledWith(zh['style.product-360.prompt'])
   })
 
   it('stages a reverse prompt without generating and releases the interceptor on unmount', () => {

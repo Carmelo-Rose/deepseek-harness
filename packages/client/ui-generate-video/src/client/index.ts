@@ -1,4 +1,4 @@
-/** Video composer controls, reverse-prompt handoff, and durable result cards. */
+/** Video Studio composer controls and workbench, reverse-prompt handoff, and durable result cards. */
 
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { ResourceProvider } from '@deepseek-ai/dsh-client-resources/client'
-import type { VideoMaterialSelection } from './VideoChip.tsx'
+import type { VideoMaterialCheck, VideoMaterialSelection } from './VideoChip.tsx'
 import type { Context } from '@deepseek-ai/cordis'
 import { uiActionRecorderFrom } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -20,9 +20,10 @@ import { VideoChatNode } from './VideoChatNode.tsx'
 import { videoDefinition } from './video-definition.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { VideoChip } from './VideoChip.tsx'
+import { VideoWorkbench } from './VideoWorkbench.tsx'
 import { VideoUsePrompt } from './VideoUsePrompt.tsx'
 import { hatRemakeAttachments } from './hat-remake.ts'
-import { VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
+import { VIDEO_GENERATION_ENABLED, VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
 
 /** Services required by the browser plugin. */
 export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConversation', 'remote', 'remote.videoGeneration', 'resources']
@@ -74,7 +75,30 @@ export function apply(ctx: Context): void {
   ctx.on('connection/reset', reloadModels)
   ctx.uiConversation.events.register(videoDefinition)
   const t = ctx.locale.bind('generateVideo')
-  const activate = (sessionId: SessionId): void => { ctx.conversation.toolFocus.set(sessionId, VIDEO_TOOL_ID, { hidesModelSeat: true }) }
+  const focusOptions = { hidesModelSeat: true, studioLayout: true } as const
+  ctx.effect(() => ctx.conversation.toolFocus.registerMode(VIDEO_TOOL_ID, focusOptions), 'ui-generate-video: studio focus defaults')
+  const activate = (sessionId: SessionId): void => { ctx.conversation.toolFocus.set(sessionId, VIDEO_TOOL_ID, focusOptions) }
+  const checkMaterials = (request: ComposerSubmitRequest, materials: VideoMaterialSelection | 'hat'): VideoMaterialCheck => {
+    const attachments = ctx.conversation.resolveDraftAttachments(request.attachmentIds)
+    const files = attachments.filter(item => item.kind === 'file')
+    const images = attachments.length - files.length
+    if (materials === 'hat') {
+      const selected = hatRemakeAttachments(attachments)
+      if (!selected.ok) return { ok: false, text: t(selected.error === 'videoType' ? 'submit.hatVideoType' : 'submit.hatRoles') }
+      return { ok: true, images, files: files.length }
+    }
+    if (materials.inputMode !== 'frames' && (materials.inputMode !== 'references' || materials.useImages)
+      && images > materials.maxImages) return { ok: false, text: t('materials.tooManyImages', { n: materials.maxImages }) }
+    if (materials.inputMode !== 'video-reference' && files.length > 0) return { ok: false, text: t('submit.imagesOnly') }
+    if (materials.inputMode === 'video-reference' && (files.length !== 1 || !files[0] || !/\.mp4$/iu.test(files[0].file.name))) {
+      return { ok: false, text: t('materials.videoRequired') }
+    }
+    if (materials.inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex
+      || !attachments[materials.firstFrameIndex] || !attachments[materials.lastFrameIndex])) {
+      return { ok: false, text: t('materials.framesRequired') }
+    }
+    return { ok: true, images, files: files.length }
+  }
   ctx.slots.inject('conversation.input.left', () => {
     const unregister = ctx.slots.register({
       name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
@@ -82,7 +106,7 @@ export function apply(ctx: Context): void {
       tag: () => t('composer.beta'),
       inject: (sessionId: SessionId) => ({
         ...ctx.conversation.composerToolChip(sessionId),
-        setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },
+        setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, id === VIDEO_TOOL_ID ? focusOptions : undefined) },
         setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
         registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
           ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
@@ -93,21 +117,13 @@ export function apply(ctx: Context): void {
             return interceptor(request)
           }),
         reloadModels,
+        generationEnabled: VIDEO_GENERATION_ENABLED,
+        checkMaterials: (request: ComposerSubmitRequest, materials: VideoMaterialSelection | 'hat') => checkMaterials(request, materials),
         send: async (request: ComposerSubmitRequest, args: Omit<DirectVideoRequest, 'sessionId' | 'input'>, materials: VideoMaterialSelection) => {
           const binding = ctx.sessions.binding(sessionId)
           if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
-          const attachments = ctx.conversation.resolveDraftAttachments(request.attachmentIds)
-          const files = attachments.filter(item => item.kind === 'file')
-          if (materials.inputMode !== 'frames' && (materials.inputMode !== 'references' || materials.useImages)
-            && attachments.length - files.length > materials.maxImages) return { kind: 'error' as const, text: t('materials.tooManyImages', { n: materials.maxImages }) }
-          if (materials.inputMode !== 'video-reference' && files.length > 0) return { kind: 'error' as const, text: t('submit.imagesOnly') }
-          if (materials.inputMode === 'video-reference' && (files.length !== 1 || !files[0] || !/\.mp4$/iu.test(files[0].file.name))) {
-            return { kind: 'error' as const, text: t('materials.videoRequired') }
-          }
-          if (materials.inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex
-            || !attachments[materials.firstFrameIndex] || !attachments[materials.lastFrameIndex])) {
-            return { kind: 'error' as const, text: t('materials.framesRequired') }
-          }
+          const checked = checkMaterials(request, materials)
+          if (!checked.ok) return { kind: 'error' as const, text: checked.text }
           try {
             const ids = materials.inputMode === 'references' && !materials.useImages ? [] : request.attachmentIds
             const encoded = await ctx.conversation.serializeDraftAttachments(ids)
@@ -190,6 +206,9 @@ export function apply(ctx: Context): void {
       ctx.conversation.toolFocus.release(VIDEO_TOOL_ID)
     }
   })
+  ctx.slots.inject('conversation.input.workbench', () => ctx.slots.register({
+    name: 'conversation.input.workbench', id: VIDEO_TOOL_ID, locale: 'generateVideo', store,
+  }, VideoWorkbench))
   ctx.slots.inject('tool.call.videoPrompt.actions', () => ctx.slots.register({
     name: 'tool.call.videoPrompt.actions', id: VIDEO_TOOL_ID, locale: 'generateVideo',
     inject: (sessionId: SessionId) => ({ activate: () => { activate(sessionId) } }),

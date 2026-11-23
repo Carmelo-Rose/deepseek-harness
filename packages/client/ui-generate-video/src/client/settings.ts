@@ -1,21 +1,39 @@
 /** Session-scoped video drafts; model capabilities remain Host-owned. */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { VideoAspectRatio, VideoInputMode, VideoModelDescriptor, VideoModelId, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
+import type { VideoAspectRatio, VideoInputMode, VideoModelCatalog, VideoModelDescriptor, VideoModelId, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
+import type { VideoStyleId } from './video-styles.ts'
 
 /** Shared composer entry identity. */
 export const VIDEO_TOOL_ID = 'generate-video'
-/** Prompt starters independent of the selected generation workflow. */
-export const PROMPT_TEMPLATE_IDS = ['product', 'lifestyle', 'cinematic'] as const
-/** Workflows selectable in the parameters panel. */
-export const VIDEO_TEMPLATE_IDS = ['standard', 'hat-reference-v1'] as const
-/** Editable prompt starter. */
-export type VideoTemplateId = 'standard' | typeof PROMPT_TEMPLATE_IDS[number]
+/**
+ * Whether the composer Send calls the paid video vendor. While false the Studio
+ * entry validates the request and records a local preview instead; the real
+ * `send`/`remake` paths stay registered so enabling generation is this one flag.
+ */
+export const VIDEO_GENERATION_ENABLED = false
+/** Style that runs the fixed hat reference-remake workflow instead of direct generation. */
+export const HAT_STYLE_ID = 'hat-reference-v1'
+/** Model the hat workflow always uses. */
+export const HAT_MODEL_ID = 'minimax-h3'
+/** Selected visual style; also chooses the hat workflow. */
+export type VideoTemplateId = VideoStyleId
+
+/** One validated request recorded instead of a vendor call while generation is disabled. */
+export interface VideoDemoResult {
+  style: VideoStyleId
+  model: string
+  materials: string
+  aspectRatio: VideoAspectRatio | null
+  resolution: VideoResolution | null
+  duration: number | null
+  prompt: string
+}
+
 /** User choices retained for one Session. */
 export interface VideoSettings {
   model: VideoModelId | null
   requireModelSelection: boolean
   template: VideoTemplateId
-  workflow: typeof VIDEO_TEMPLATE_IDS[number]
   aspectRatio: VideoAspectRatio | null
   resolution: VideoResolution | null
   duration: number
@@ -28,6 +46,7 @@ export interface VideoSettings {
   requireAudio: boolean
   seed: string
   promptSkill: boolean
+  demoResult: VideoDemoResult | null
 }
 /** Parameters recoverable from a generated video record. */
 export interface VideoDraft {
@@ -46,7 +65,6 @@ export interface VideoDraft {
 type VideoActions = {
   setModel: (draft: VideoSettings, model: VideoModelDescriptor) => void
   setTemplate: (draft: VideoSettings, value: VideoTemplateId) => void
-  setWorkflow: (draft: VideoSettings, value: VideoSettings['workflow']) => void
   setAspectRatio: (draft: VideoSettings, value: VideoAspectRatio) => void
   setResolution: (draft: VideoSettings, value: VideoResolution) => void
   setDuration: (draft: VideoSettings, value: number) => void
@@ -59,6 +77,7 @@ type VideoActions = {
   setRequireAudio: (draft: VideoSettings, value: boolean) => void
   setSeed: (draft: VideoSettings, value: string) => void
   setPromptSkill: (draft: VideoSettings, value: boolean) => void
+  setDemoResult: (draft: VideoSettings, value: VideoDemoResult | null) => void
   restore: (draft: VideoSettings, value: VideoDraft) => void
 }
 
@@ -69,9 +88,9 @@ type VideoActions = {
 export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoActions> {
   return defineStore({
     init: (): VideoSettings => ({
-      model: null, requireModelSelection: false, template: 'standard', workflow: 'standard', aspectRatio: null, resolution: null,
+      model: null, requireModelSelection: false, template: 'standard', aspectRatio: null, resolution: null,
       duration: 5, useImages: true, audioUrls: '', inputMode: 'references', firstFrameIndex: 0, lastFrameIndex: 1,
-      startSeconds: 0, requireAudio: false, seed: '', promptSkill: true,
+      startSeconds: 0, requireAudio: false, seed: '', promptSkill: true, demoResult: null,
     }),
     actions: {
       setModel: (draft, model) => {
@@ -85,7 +104,6 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
         draft.duration = Math.max(range.minSeconds, Math.min(draft.duration, range.maxSeconds))
       },
       setTemplate: (draft, value) => { draft.template = value },
-      setWorkflow: (draft, value) => { draft.workflow = value },
       setAspectRatio: (draft, value) => { draft.aspectRatio = value },
       setResolution: (draft, value) => { draft.resolution = value },
       setDuration: (draft, value) => { draft.duration = value },
@@ -98,11 +116,21 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setRequireAudio: (draft, value) => { draft.requireAudio = value },
       setSeed: (draft, value) => { draft.seed = value },
       setPromptSkill: (draft, value) => { draft.promptSkill = value },
+      setDemoResult: (draft, value) => { draft.demoResult = value },
       restore: (draft, value) => {
-        Object.assign(draft, value, { requireModelSelection: value.model === null, template: 'standard', workflow: 'standard', useImages: true, audioUrls: '' })
+        Object.assign(draft, value, { requireModelSelection: value.model === null, template: 'standard', useImages: true, audioUrls: '', demoResult: null })
       },
     },
   })
+}
+
+/**
+ * Whether the selected style runs the fixed hat reference-remake workflow.
+ * @param settings - current Session video settings.
+ * @returns true for the hat style.
+ */
+export function isHatStyle(settings: Pick<VideoSettings, 'template'>): boolean {
+  return settings.template === HAT_STYLE_ID
 }
 
 /**
@@ -142,7 +170,7 @@ export function videoDraftOf(argsRaw: string): VideoDraft | null {
   const aspectRatio = rawRatio === 'landscape' ? '16:9' : rawRatio === 'portrait' ? '9:16' : rawRatio
   if (aspectRatio !== '16:9' && aspectRatio !== '9:16' && aspectRatio !== '21:9' && aspectRatio !== '4:3' && aspectRatio !== '1:1' && aspectRatio !== '3:4') return null
   const resolution = 'resolution' in value ? value.resolution : '768p'
-  if (resolution !== '480p' && resolution !== '720p' && resolution !== '768p' && resolution !== '1080p') return null
+  if (resolution !== '480p' && resolution !== '720p' && resolution !== '768p' && resolution !== '1080p' && resolution !== '2k') return null
   const duration = 'duration' in value ? value.duration : 5
   if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1 || duration > 15) return null
   if (!('model' in value) && resolution === '1080p' && duration > 10) return null
@@ -157,4 +185,16 @@ export function videoDraftOf(argsRaw: string): VideoDraft | null {
     startSeconds: 'startSeconds' in value && typeof value.startSeconds === 'number' && Number.isFinite(value.startSeconds) && value.startSeconds >= 0 ? value.startSeconds : 0,
     requireAudio: 'requireAudio' in value && value.requireAudio === true,
   }
+}
+
+/**
+ * Resolve the model the composer currently targets, without falling back past the catalog.
+ * @param catalog - Host model catalog, when loaded.
+ * @param settings - current Session video settings.
+ * @returns the selected capabilities, or undefined while unavailable.
+ */
+export function selectedVideoModel(catalog: VideoModelCatalog | undefined,
+  settings: Pick<VideoSettings, 'model' | 'template'>): VideoModelDescriptor | undefined {
+  const id = isHatStyle(settings) ? HAT_MODEL_ID : settings.model ?? catalog?.defaultModel
+  return catalog?.models.find(value => value.id === id)
 }

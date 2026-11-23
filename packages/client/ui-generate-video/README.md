@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Choose MiniMax H3 or Wan 3.0 in one video composer entry, set output parameters, attach materials, and send without a chat-model turn. Wan supports a reference MP4 with optional product or person images. Both models have a fifteen-second maximum; H3 at 1080p is limited to ten seconds. Results play inline and remain downloadable. Previous requests can be brought back for editing before another explicit submission.
+Choose MiniMax H3, Wan 3.0 or Agnes Video 2.5 in one Studio video entry: pick a style, fill the material slots the selected model accepts (reference images, first/last frames, or a reference MP4), set ratio (default 9:16), resolution and duration, and send without a chat-model turn. While generation is disabled for review, Send validates the request and shows a local preview instead of calling the provider. Results play inline and remain downloadable. Previous requests can be brought back for editing before another explicit submission.
 
 ## Table of Contents
 

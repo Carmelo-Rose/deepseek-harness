@@ -40,13 +40,13 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'generate_video',
     description: '生成最长 15 秒的视频。MiniMax H3 支持 1–15 秒（1080p 最多 10 秒）、480p/768p/1080p、最多 9 张参考图和 3 段音频；'
-      + 'Wan 3.0 支持 3–15 秒、480p/720p/1080p、最多 10 张图和 5 段音频（每段最多 15 秒），或一个参考 MP4 加参考图。'
+      + 'Wan 3.0 支持 3–15 秒、480p/720p/1080p、最多 10 张图和 5 段音频（每段最多 15 秒），或一个参考 MP4 加参考图；Agnes Video 2.5 支持 4–12 秒、720p/1080p/2k、最多 5 张图和 3 段音频，或一个参考 MP4 加参考图。'
       + '首尾帧必须成对，不能与其他参考素材混用。视频附件必须来自本次用户消息。生成通常需要数分钟，失败或停止后不要自动重复提交。',
     parameters: {
       prompt: { type: 'string', required: true, description: 'Describe the subject, motion, camera and sound.' },
       model: { type: 'string', enum: models.map(model => model.id), description: 'Enabled video model; omission uses the configured default.' },
       aspectRatio: { type: 'string', enum: [...VIDEO_ASPECT_RATIOS], description: 'Output ratio. H3 supports 16:9 and 9:16.' },
-      resolution: { type: 'string', enum: [...VIDEO_RESOLUTIONS], description: 'Model-supported resolution; H3 uses 768p, Wan uses 720p.' },
+      resolution: { type: 'string', enum: [...VIDEO_RESOLUTIONS], description: 'Model-supported resolution; H3 uses 768p, Wan and Agnes use 720p.' },
       duration: { type: 'number', description: 'Whole seconds, default 5; maximum 15 with model-specific limits.' },
       seed: { type: 'number', description: 'Optional integer seed.' },
       promptSkill: { type: 'boolean', description: 'H3-only prompt optimization, default true. Omit for Wan.' },
@@ -54,7 +54,7 @@ export function apply(ctx: Context, config: Config): void {
       referenceAudioUrls: { type: 'array', items: { type: 'string' }, description: 'Audio URLs or data URLs; cannot accompany frames or a reference video.' },
       firstFrame: { type: 'string', description: 'First-frame image URL or data URL; requires lastFrame.' },
       lastFrame: { type: 'string', description: 'Last-frame image URL or data URL; requires firstFrame.' },
-      referenceVideoAttachmentId: { type: 'string', description: 'Attachment ID of an MP4 in the current user message, Wan only. Never send base64 here.' },
+      referenceVideoAttachmentId: { type: 'string', description: 'Attachment ID of an MP4 in the current user message, Wan or Agnes only. Never send base64 here.' },
       startSeconds: { type: 'number', description: 'Reference video start offset, default 0, nonnegative.' },
       requireAudio: { type: 'boolean', description: 'Use reference video sound, default false; does not guarantee an unchanged soundtrack.' },
     },
