@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ComposerSubmitInterceptor, ComposerSubmitRequest, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
@@ -85,18 +85,53 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('confirms incompatible output settings before switching models and keeps materials', async () => {
+  it('writes Wan settings immediately when leaving MiniMax H3 and keeps materials', async () => {
     const h = harness()
+    const reference = 'reference-image' as DraftAttachmentId
     h.store.actions.setAudioUrls('https://example.com/voice.mp3')
+    h.store.actions.addReference(reference)
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
     fireEvent.click(screen.getByRole('button', { name: /Wan 3.0/u }))
-    expect(h.store.getSnapshot().model).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['models.apply'] }))
-    expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', resolution: '720p', audioUrls: 'https://example.com/voice.mp3' })
+    expect(screen.queryByRole('button', { name: zh['models.apply'] })).toBeNull()
+    expect(h.store.getSnapshot()).toMatchObject({
+      model: 'wan-3.0', resolution: '720p', duration: 5, promptSkill: true,
+      audioUrls: 'https://example.com/voice.mp3', referenceItems: [{ attachmentId: reference, n: 1 }],
+    })
+    expect(screen.getByRole('status').textContent).toContain('768p')
+    expect(screen.getByRole('status').textContent).toContain('720p')
+    expect(screen.getByRole('status').textContent).toContain(zh['models.promptSkillKept'])
+    expect(h.send).not.toHaveBeenCalled()
     await h.submit()
     expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'wan-3.0', duration: 5, resolution: '720p' })
     expect(h.send.mock.calls[0]?.[1]).not.toHaveProperty('promptSkill')
+  })
+
+  it('keeps an already legal 480p duration boundary and clamps one or two seconds to three', () => {
+    const h = harness()
+    h.store.actions.setResolution('1080p')
+    h.store.actions.setDuration(2)
+    render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    fireEvent.click(screen.getByRole('button', { name: /Wan 3.0/u }))
+    expect(screen.queryByRole('button', { name: zh['models.apply'] })).toBeNull()
+    expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', resolution: '1080p', duration: 3 })
+    expect(screen.getByRole('status').textContent).toContain('1080p')
+    expect(screen.getByRole('status').textContent).toContain('2 秒')
+    expect(screen.getByRole('status').textContent).toContain('3 秒')
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('still asks before an incompatible switch from Wan back to MiniMax and restores prompt optimization', () => {
+    const h = harness()
+    h.store.actions.setModel(videoModel('wan-3.0'))
+    render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    fireEvent.click(screen.getByRole('button', { name: /MiniMax H3/u }))
+    expect(h.store.getSnapshot().model).toBe('wan-3.0')
+    fireEvent.click(screen.getByRole('button', { name: zh['models.apply'] }))
+    expect(h.store.getSnapshot()).toMatchObject({ model: 'minimax-h3', promptSkill: true })
+    expect(h.send).not.toHaveBeenCalled()
   })
 
   it.each([2, 16])('refuses Wan duration %s without sending', async (duration) => {
@@ -194,7 +229,7 @@ describe('video composer', () => {
 
   it('shows audio validation and video controls only in their respective material modes', () => {
     const h = harness()
-    const view = render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} pickAttachments={vi.fn()} model={videoModel('wan-3.0')} attachmentCount={0} />)
+    const view = render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} pickAttachments={vi.fn()} model={videoModel('wan-3.0')} />)
     fireEvent.change(screen.getByRole('textbox', { name: zh['composer.audio'] }), { target: { value: 'file:///private.mp3' } })
     expect(screen.getByRole('alert').textContent).toBe(t('materials.audioInvalid', { n: 5 }))
     act(() => { h.store.actions.setAudioUrls(''); h.store.actions.setInputMode('video-reference') })
@@ -215,6 +250,47 @@ describe('video composer', () => {
     expect(setDraft).toHaveBeenCalledWith('商品展示')
     expect(activate).toHaveBeenCalledOnce()
     expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('keeps the description and both material lists across mode changes and exit', () => {
+    const h = harness()
+    const reference = 'kept-reference' as DraftAttachmentId
+    const first = 'kept-first' as DraftAttachmentId
+    h.store.actions.addReference(reference)
+    h.store.actions.setFrame('first', first)
+    vi.mocked(inputActions.setDraft).mockClear()
+    render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['materials.frames'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['materials.references'] }))
+    expect(inputActions.setDraft).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
+    expect(h.focus.getSnapshot()).toBeNull()
+    expect(h.store.getSnapshot()).toMatchObject({
+      inputMode: 'references', referenceItems: [{ attachmentId: reference, n: 1 }], frameFirstId: first,
+    })
+    act(() => { h.activate() })
+    expect(h.store.getSnapshot().referenceItems).toEqual([{ attachmentId: reference, n: 1 }])
+    expect(h.store.getSnapshot().frameFirstId).toBe(first)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: zh['materials.references'], pressed: true }))
+  })
+
+  it('submits only the active mode’s bound attachments and omits the other mode', async () => {
+    const h = harness()
+    const reference = 'mode-reference' as DraftAttachmentId
+    const first = 'mode-first' as DraftAttachmentId
+    const last = 'mode-last' as DraftAttachmentId
+    const loose = 'mode-loose' as DraftAttachmentId
+    h.store.actions.addReference(reference)
+    h.store.actions.setFrame('first', first)
+    h.store.actions.setFrame('last', last)
+    render(<VideoChip {...h.seats} />)
+    await h.submit({ attachmentIds: [last, first, reference, loose] })
+    expect(h.send.mock.calls[0]?.[0].attachmentIds).toEqual([reference, loose])
+    h.send.mockClear()
+    act(() => { h.store.actions.setInputMode('frames') })
+    await h.submit({ attachmentIds: [last, first, reference, loose] })
+    expect(h.send.mock.calls[0]?.[0].attachmentIds).toEqual([first, last, loose])
+    expect(h.send.mock.calls[0]?.[2]).toMatchObject({ firstFrameIndex: 0, lastFrameIndex: 1 })
   })
 
   it('parses audio counts and incomplete recorded arguments', () => {

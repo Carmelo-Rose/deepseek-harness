@@ -3,7 +3,7 @@
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerAttachmentPresentation, ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-tool-generate-video/remote'
@@ -20,6 +20,7 @@ import { VideoChatNode } from './VideoChatNode.tsx'
 import { videoDefinition } from './video-definition.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { VideoChip } from './VideoChip.tsx'
+import { VideoMaterials } from './VideoMaterials.tsx'
 import { VideoUsePrompt } from './VideoUsePrompt.tsx'
 import { hatRemakeAttachments } from './hat-remake.ts'
 import { VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
@@ -93,6 +94,10 @@ export function apply(ctx: Context): void {
             return interceptor(request)
           }),
         reloadModels,
+        setPresentation: (presentation: ComposerAttachmentPresentation) => {
+          ctx.conversation.attachmentPresentation.set(sessionId, presentation)
+        },
+        readPresentation: () => ctx.conversation.attachmentPresentation.storeFor(sessionId).getSnapshot(),
         send: async (request: ComposerSubmitRequest, args: Omit<DirectVideoRequest, 'sessionId' | 'input'>, materials: VideoMaterialSelection) => {
           const binding = ctx.sessions.binding(sessionId)
           if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
@@ -190,6 +195,13 @@ export function apply(ctx: Context): void {
       ctx.conversation.toolFocus.release(VIDEO_TOOL_ID)
     }
   })
+  ctx.slots.inject('conversation.input.attachments.presentation', () => ctx.slots.register({
+    name: 'conversation.input.attachments.presentation',
+    locale: 'generateVideo',
+    store,
+    priority: -1,
+    select: (owner) => owner.presentation?.kind === 'video' ? true : null,
+  }, VideoMaterials))
   ctx.slots.inject('tool.call.videoPrompt.actions', () => ctx.slots.register({
     name: 'tool.call.videoPrompt.actions', id: VIDEO_TOOL_ID, locale: 'generateVideo',
     inject: (sessionId: SessionId) => ({ activate: () => { activate(sessionId) } }),

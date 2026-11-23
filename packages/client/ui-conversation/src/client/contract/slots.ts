@@ -19,6 +19,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { ComposerBlock } from './composer-blocks.ts'
+import type { ComposerAttachmentPresentation } from '../input/attachment-presentation.ts'
 import type { DraftAttachmentId, InputActions, InputNotice, InputState } from './input.ts'
 import type { ComposerKeyboard, DraftSnapshot, EditSelection } from './draft-editor.ts'
 import type { createConversationStore } from '../stores.ts'
@@ -144,6 +145,13 @@ export interface ComposerAttachmentsOwnerProps {
    * @returns localized text naming the limit or the way out.
    */
   uploadFailureText: (reason: string) => string
+  /**
+   * Open the composer file picker. Present when the composer bar owns the input.
+   * @param onPicked - receives the draft ids this pick added.
+   */
+  pickAttachments?: (onPicked?: (picked: PickedAttachments) => void) => void
+  /** Active attachment presentation, so a chain entry can match without reading focus. */
+  presentation?: ComposerAttachmentPresentation
   /** Display-ready limits for the drop invitation. */
   dropLimits?: { readonly count: number; readonly size: string } | undefined
 }

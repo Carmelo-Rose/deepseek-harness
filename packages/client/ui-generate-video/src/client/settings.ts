@@ -1,5 +1,6 @@
 /** Session-scoped video drafts; model capabilities remain Host-owned. */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
+import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { VideoAspectRatio, VideoInputMode, VideoModelDescriptor, VideoModelId, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
 
 /** Shared composer entry identity. */
@@ -28,6 +29,22 @@ export interface VideoSettings {
   requireAudio: boolean
   seed: string
   promptSkill: boolean
+  /** Reference-mode images in add order. `n` is not reused after a removal. */
+  referenceItems: VideoReferenceItem[]
+  /** First-frame attachment, independent of list position. */
+  frameFirstId: DraftAttachmentId | null
+  /** Last-frame attachment, independent of list position. */
+  frameLastId: DraftAttachmentId | null
+  /** Next unused reference number. */
+  nextReference: number
+  /** Increments when the material row should move focus to the add control. */
+  focusAdd: number
+}
+
+/** One reference image and the number shown on it. */
+export interface VideoReferenceItem {
+  attachmentId: DraftAttachmentId
+  n: number
 }
 /** Parameters recoverable from a generated video record. */
 export interface VideoDraft {
@@ -59,7 +76,55 @@ type VideoActions = {
   setRequireAudio: (draft: VideoSettings, value: boolean) => void
   setSeed: (draft: VideoSettings, value: string) => void
   setPromptSkill: (draft: VideoSettings, value: boolean) => void
+  addReference: (draft: VideoSettings, id: DraftAttachmentId) => void
+  removeReference: (draft: VideoSettings, id: DraftAttachmentId) => void
+  setFrame: (draft: VideoSettings, role: 'first' | 'last', id: DraftAttachmentId) => void
+  clearFrame: (draft: VideoSettings, role: 'first' | 'last') => void
+  requestMaterialsFocus: (draft: VideoSettings) => void
   restore: (draft: VideoSettings, value: VideoDraft) => void
+}
+
+/**
+ * Output fields `setModel` writes for one catalog entry.
+ * @param settings - stored ratio, resolution, and duration before the switch.
+ * @param model - catalog entry being selected.
+ * @returns the ratio, resolution, and duration that entry can accept.
+ */
+export function videoModelAdjustment(settings: Pick<VideoSettings, 'aspectRatio' | 'resolution' | 'duration'>, model: VideoModelDescriptor): {
+  aspectRatio: VideoAspectRatio
+  resolution: VideoResolution
+  duration: number
+} {
+  const aspectRatio = settings.aspectRatio !== null && model.aspectRatios.includes(settings.aspectRatio)
+    ? settings.aspectRatio
+    : model.defaults.aspectRatio
+  const range = model.resolutions.find(value => value.id === settings.resolution)
+    ?? model.resolutions.find(value => value.id === model.defaults.resolution)
+  if (range === undefined) throw new Error('video settings: model catalog is missing its default resolution')
+  return {
+    aspectRatio,
+    resolution: range.id,
+    duration: Math.max(range.minSeconds, Math.min(settings.duration, range.maxSeconds)),
+  }
+}
+
+/**
+ * Attachment ids the active material mode submits.
+ * Reference mode keeps its numbered images and anything not saved as a frame.
+ * Frame mode submits the two roles, then attachments that belong to neither mode.
+ * @param settings - per-mode bindings.
+ * @param requested - draft attachment ids on this Send.
+ * @returns ids in submission order.
+ */
+export function materialAttachmentIds(settings: Pick<VideoSettings, 'inputMode' | 'referenceItems' | 'frameFirstId' | 'frameLastId'>, requested: readonly DraftAttachmentId[]): DraftAttachmentId[] {
+  const frames = [settings.frameFirstId, settings.frameLastId].filter((id): id is DraftAttachmentId => id !== null)
+  const references = settings.referenceItems.map(item => item.attachmentId)
+  const referenceIds = new Set<string>(references)
+  const frameIds = new Set<string>(frames)
+  const rest = requested.filter(id => !referenceIds.has(id) && !frameIds.has(id))
+  if (settings.inputMode === 'frames') return [...frames.filter(id => requested.includes(id)), ...rest]
+  if (settings.inputMode === 'references') return [...references.filter(id => requested.includes(id)), ...rest]
+  return [...requested]
 }
 
 /**
@@ -72,17 +137,16 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       model: null, requireModelSelection: false, template: 'standard', workflow: 'standard', aspectRatio: null, resolution: null,
       duration: 5, useImages: true, audioUrls: '', inputMode: 'references', firstFrameIndex: 0, lastFrameIndex: 1,
       startSeconds: 0, requireAudio: false, seed: '', promptSkill: true,
+      referenceItems: [], frameFirstId: null, frameLastId: null, nextReference: 1, focusAdd: 0,
     }),
     actions: {
       setModel: (draft, model) => {
+        const next = videoModelAdjustment(draft, model)
         draft.model = model.id
         draft.requireModelSelection = false
-        if (draft.aspectRatio === null || !model.aspectRatios.includes(draft.aspectRatio)) draft.aspectRatio = model.defaults.aspectRatio
-        const range = model.resolutions.find(value => value.id === draft.resolution)
-          ?? model.resolutions.find(value => value.id === model.defaults.resolution)
-        if (range === undefined) throw new Error('video settings: model catalog is missing its default resolution')
-        draft.resolution = range.id
-        draft.duration = Math.max(range.minSeconds, Math.min(draft.duration, range.maxSeconds))
+        draft.aspectRatio = next.aspectRatio
+        draft.resolution = next.resolution
+        draft.duration = next.duration
       },
       setTemplate: (draft, value) => { draft.template = value },
       setWorkflow: (draft, value) => { draft.workflow = value },
@@ -98,8 +162,33 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setRequireAudio: (draft, value) => { draft.requireAudio = value },
       setSeed: (draft, value) => { draft.seed = value },
       setPromptSkill: (draft, value) => { draft.promptSkill = value },
+      addReference: (draft, id) => {
+        if (draft.referenceItems.some(item => item.attachmentId === id)) return
+        draft.referenceItems.push({ attachmentId: id, n: draft.nextReference })
+        draft.nextReference += 1
+      },
+      removeReference: (draft, id) => {
+        draft.referenceItems = draft.referenceItems.filter(item => item.attachmentId !== id)
+      },
+      setFrame: (draft, role, id) => {
+        if (role === 'first') {
+          draft.frameFirstId = id
+          if (draft.frameLastId === id) draft.frameLastId = null
+        } else {
+          draft.frameLastId = id
+          if (draft.frameFirstId === id) draft.frameFirstId = null
+        }
+      },
+      clearFrame: (draft, role) => {
+        if (role === 'first') draft.frameFirstId = null
+        else draft.frameLastId = null
+      },
+      requestMaterialsFocus: (draft) => { draft.focusAdd += 1 },
       restore: (draft, value) => {
-        Object.assign(draft, value, { requireModelSelection: value.model === null, template: 'standard', workflow: 'standard', useImages: true, audioUrls: '' })
+        Object.assign(draft, value, {
+          requireModelSelection: value.model === null, template: 'standard', workflow: 'standard', useImages: true, audioUrls: '',
+          referenceItems: [], frameFirstId: null, frameLastId: null,
+        })
       },
     },
   })

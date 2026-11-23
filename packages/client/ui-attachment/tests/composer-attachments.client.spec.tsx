@@ -117,6 +117,16 @@ describe('ComposerAttachments', () => {
     expect(onAddFiles).toHaveBeenCalledTimes(1)
   })
 
+  it('hands a video presentation to the attachment chain', () => {
+    const chain = vi.fn(() => <div data-testid="video-row">row</div>)
+    const view = render(<ComposerAttachments {...props()}
+      usePresentation={((select: (presentation: { kind: string }) => unknown) => select({ kind: 'video' })) as Props['usePresentation']}
+      renderSlotChain={chain as Props['renderSlotChain']} />)
+    expect(view.getByTestId('video-row').textContent).toBe('row')
+    expect(chain.mock.calls.at(-1)?.[1]).toMatchObject({ presentation: { kind: 'video' } })
+    view.unmount()
+  })
+
   it('retains structured Image2 presentation ahead of the generic chain', () => {
     const input = props({ attachments: [attachment('subject')], canSubmit: false })
     const chain = vi.fn()

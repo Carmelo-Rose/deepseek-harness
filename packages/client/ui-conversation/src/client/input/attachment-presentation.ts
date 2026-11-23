@@ -7,8 +7,8 @@
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
-/** Default rail, or Image2's labeled dual-slot presenter. */
-export type ComposerAttachmentKind = 'rail' | 'structured'
+/** Default rail, Image2's labeled slots, or the video material row. */
+export type ComposerAttachmentKind = 'rail' | 'structured' | 'video'
 
 /** Owner-visible presentation the attachment chain selectors match on. */
 export interface ComposerAttachmentPresentation {

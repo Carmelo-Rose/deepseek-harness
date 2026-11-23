@@ -29,7 +29,7 @@ export interface ComposerAttachmentsInjected {
 /** The owner share and locale seat the attachment rail reads from its slot props. */
 type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
   | 'attachments' | 'canAcceptDrop' | 'canSubmit' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
-  | 'uploadFailureText' | 'dropLimits' | 't' | 'renderSlot' | 'renderSlotChain' | 'renderFactorySlot' | 'sessionId'>
+  | 'uploadFailureText' | 'dropLimits' | 'pickAttachments' | 't' | 'renderSlot' | 'renderSlotChain' | 'renderFactorySlot' | 'sessionId'>
 
 /**
  * Install document intake and render the elected draft-attachment presentation.
@@ -38,10 +38,11 @@ type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
  */
 export function ComposerAttachments({
   attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText,
-  dropLimits, t, readFileDrag,
+  dropLimits, pickAttachments, t, readFileDrag,
   usePresentation, renderSlot, renderSlotChain, renderFactorySlot, sessionId,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const structured = usePresentation(p => p.kind === 'structured')
+  const presentation = usePresentation(p => p)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
   useEffect(() => {
@@ -49,6 +50,7 @@ export function ComposerAttachments({
   }, [canAcceptDrop, onAddFiles, readFileDrag])
   const owner = {
     attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
+    ...(pickAttachments === undefined ? {} : { pickAttachments }), presentation,
   }
   if (structured) return renderSlot('conversation.input.attachments.structured', owner)
   return <>
