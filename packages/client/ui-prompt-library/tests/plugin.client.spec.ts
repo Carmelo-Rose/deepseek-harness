@@ -48,7 +48,9 @@ it('registers the prompt source and drops it with the fiber', async () => {
   expect(() => inputTriggers.registerSource(rival)).toThrow(/already registered/)
   const entry = slots.entries('conversation.hero.suggestions')[0]
   expect(entry?.options.id).toBe('prompt-library.suggestions')
-  const face = entry?.inject?.('session-1' as SessionId)
+  const injectFace = entry?.inject as
+    ((sessionId: SessionId) => Record<string, unknown> | undefined) | undefined
+  const face = injectFace?.('session-1' as SessionId)
   const applyPrompt = face?.applyPrompt
   if (!isPromptApply(applyPrompt)) throw new Error('missing applyPrompt')
   applyPrompt('请写[主题]')
