@@ -1746,8 +1746,11 @@ describe('Image2Dock controls and history actions', () => {
     })
     store.actions.setHistoryOpen(true)
     await waitFor(() => { expect(screen.getByText('再生成')).toBeTruthy() })
-    fireEvent.click(screen.getByRole('button', { name: '电影感三联剧照' }))
-    expect(store.getState().aspectRatio).toBe('16:9')
+    expect(screen.queryByRole('button', { name: '夜间直闪人像' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '中世纪现代风室内' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '电影感三联剧照' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '爆款主图裂变' }))
+    expect(store.getState().aspectRatio).toBe('1:1')
   })
 
   it('shows the empty history copy and stringifies non-Error list failures', async () => {
@@ -3328,8 +3331,8 @@ describe('stores and templates', () => {
     expect(setTemplateId).toHaveBeenCalledWith('tpl-ecommerce')
     expect(setAspectRatio).not.toHaveBeenCalled()
     const setDraft = vi.fn()
-    applyImage2Template(image2Template('tpl-triptych')!, { setTemplateId, setAspectRatio, setDraft })
-    expect(setAspectRatio).toHaveBeenCalledWith('16:9')
+    applyImage2Template(image2Template('tpl-viral-hero')!, { setTemplateId, setAspectRatio, setDraft })
+    expect(setAspectRatio).toHaveBeenCalledWith('1:1')
     expect(setDraft).toHaveBeenCalled()
     // The transparent-background template forces a sunburst route with the background flag.
     const setModel = vi.fn()

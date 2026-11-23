@@ -26,6 +26,11 @@ const saved = (id: string, title: string, over: Partial<Image2SavedTemplate> = {
 describe('built-in inspiration catalog', () => {
   it('uses the host prompt and the Chinese card title for every built-in id', () => {
     expect(IMAGE2_TEMPLATE_IDS).toEqual(IMAGE2_BUILTIN_INSPIRATION.map(item => item.id))
+    const removed = ['tpl-night-flash', 'tpl-mid-century', 'tpl-triptych'] as const
+    expect(IMAGE2_TEMPLATE_IDS).not.toEqual(expect.arrayContaining([...removed]))
+    expect(IMAGE2_BUILTIN_INSPIRATION.map(item => item.name)).not.toEqual(expect.arrayContaining([
+      '夜间直闪人像', '中世纪现代风室内', '电影感三联剧照',
+    ]))
     const titles: Record<string, string> = zh
     for (const template of IMAGE2_TEMPLATES) {
       const builtin = IMAGE2_BUILTIN_INSPIRATION.find(item => item.id === template.id)
@@ -46,21 +51,21 @@ describe('image2TemplateCards', () => {
   it('puts the arranged cards first and keeps the rest in their natural order', () => {
     const cards = image2TemplateCards({
       saved: [saved('s1', '我的一号')],
-      order: ['s1', 'tpl-triptych'],
+      order: ['s1', 'tpl-scarf-fold'],
       t,
     })
-    expect(cards.slice(0, 2).map(card => card.id)).toEqual(['s1', 'tpl-triptych'])
-    expect(cards.map(card => card.id).filter(id => id === 'tpl-triptych')).toHaveLength(1)
+    expect(cards.slice(0, 2).map(card => card.id)).toEqual(['s1', 'tpl-scarf-fold'])
+    expect(cards.map(card => card.id).filter(id => id === 'tpl-scarf-fold')).toHaveLength(1)
     expect(cards).toHaveLength(IMAGE2_TEMPLATE_IDS.length + 1)
   })
 
   it('ignores an arrangement id no card answers to, and a repeated one', () => {
     const cards = image2TemplateCards({
       saved: [],
-      order: ['tpl-gone', 'tpl-triptych', 'tpl-triptych'],
+      order: ['tpl-gone', 'tpl-scarf-fold', 'tpl-scarf-fold'],
       t,
     })
-    expect(cards[0]?.id).toBe('tpl-triptych')
+    expect(cards[0]?.id).toBe('tpl-scarf-fold')
     expect(cards).toHaveLength(IMAGE2_TEMPLATE_IDS.length)
   })
 
@@ -118,9 +123,9 @@ describe('image2TemplateCard', () => {
 
 describe('placeImage2TemplateFirst', () => {
   it('puts a new saved template ahead of built-ins and keeps the previous order', () => {
-    const previous = ['tpl-triptych', 's1']
+    const previous = ['tpl-scarf-fold', 's1']
     const next = placeImage2TemplateFirst(previous, 's2')
-    expect(next).toEqual(['s2', 'tpl-triptych', 's1'])
+    expect(next).toEqual(['s2', 'tpl-scarf-fold', 's1'])
     const cards = image2TemplateCards({
       saved: [saved('s1', '旧的'), saved('s2', '新的', { createdAt: 2 })],
       order: next,
@@ -137,7 +142,7 @@ describe('placeImage2TemplateFirst', () => {
   })
 
   it('leaves an arrangement unchanged when the id is already first', () => {
-    const order = ['s2', 'tpl-triptych']
+    const order = ['s2', 'tpl-scarf-fold']
     expect(placeImage2TemplateFirst(order, 's2')).toBe(order)
     expect(placeImage2TemplateFirst([], 's2')).toEqual(['s2'])
   })

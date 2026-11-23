@@ -254,6 +254,205 @@ describe('generate_image execute()', () => {
     expect(body.images).toEqual(['https://img.example/a.png', 'https://img.example/b.png'])
   })
 
+  it('edits each reference with the same prompt and keeps a failed image at its source index', async () => {
+    const prompt = '每张图分别改成白底，保留商品'
+    const urls = [
+      'https://img.example/a.png', 'https://img.example/b.png', 'https://img.example/c.png', 'https://img.example/d.png',
+    ]
+    const bodies: { prompt?: string; images?: string[] }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.pathname !== '/v1/api/generate') return pngResponse()
+      const body = JSON.parse((init as { body?: string } | undefined)?.body as string) as { prompt?: string; images?: string[] }
+      bodies.push(body)
+      if (body.images?.[0] === urls[1]) return new Response('down', { status: 503 })
+      return jsonResponse(directResult('https://cdn.example/out.png'))
+    }))
+    const out = await call('generate_image', { prompt, referenceImageUrls: urls, variants: 4 })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    const value = out.value as {
+      variants: number
+      perImage?: boolean
+      images: unknown[]
+      failedSlots: Array<{ index: number }>
+    }
+    expect(value.perImage).toBe(true)
+    expect(value.variants).toBe(4)
+    expect(value.images).toHaveLength(3)
+    expect(value.failedSlots.map(slot => slot.index)).toEqual([1])
+    const mapped = out.value as {
+      images: Array<{ sourceIndex?: number }>
+      sources?: Array<{ sourceIndex: number; state: string }>
+    }
+    expect(mapped.images.map(image => image.sourceIndex)).toEqual([0, 2, 3])
+    expect(mapped.sources?.map(source => source.state)).toEqual(['succeeded', 'failed', 'succeeded', 'succeeded'])
+    expect(mapped.sources?.map(source => source.sourceIndex)).toEqual([0, 1, 2, 3])
+    expect(bodies.every(body => body.prompt === prompt && body.images?.length === 1)).toBe(true)
+    // One parallel call: every source is sent once, the failing one retried
+    // inside its own slot, and no source waits on another.
+    expect(bodies.map(body => body.images?.[0]).sort()).toEqual([
+      urls[0], urls[1], urls[1], urls[1], urls[2], urls[3],
+    ].sort())
+    const text = out.content.filter(block => block.type === 'text').map(block => (block as { text?: string }).text).join('')
+    expect(text).toContain('第 1 张：')
+    expect(text).toContain('第 2 张：')
+    expect(text).toContain('第 3 张：')
+    expect(text).toContain('第 4 张：')
+  })
+
+  it('keeps an explicit poster joint when it also says to retain every product', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png', 'https://img.example/c.png']
+    const out = await call('generate_image', {
+      prompt: '把这三个商品放进同一张海报，三个商品都要保留，背景为纯白色。',
+      referenceImageUrls: urls,
+      variants: 1,
+    })
+    expect(out.isError).toBe(false)
+    const value = out.value as { perImage?: boolean; variants?: number }
+    expect(value.perImage).toBeUndefined()
+    expect(value.variants).toBe(1)
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[] })
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]?.images).toEqual(urls)
+  })
+
+  it('keeps a poster and a two-version request as one joint reference', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png', 'https://img.example/c.png']
+    const poster = await call('generate_image', { prompt: '参考三图合成一张海报', referenceImageUrls: urls })
+    const versions = await call('generate_image', {
+      prompt: '合成海报分别出两版', referenceImageUrls: urls, variants: 2,
+    })
+    expect(poster.isError).toBe(false)
+    expect(versions.isError).toBe(false)
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[]; prompt?: string })
+    expect(bodies).toHaveLength(3)
+    expect(bodies[0]?.images).toEqual(urls)
+    expect(bodies[1]?.prompt).toBe('合成海报分别出两版')
+    expect(bodies[1]?.images).toEqual(urls)
+    expect((versions as { value?: { perImage?: boolean } }).value?.perImage).toBeUndefined()
+  })
+
+  it('does not generate when an each-image edit also asks for a combined result', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await call('generate_image', {
+      prompt: '每张图分别改成白底，再合成一张海报',
+      referenceImageUrls: ['https://img.example/a.png', 'https://img.example/b.png'],
+    })
+    expect(out.isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(out.content.map(block => (block.type === 'text' ? block.text : '')).join('')).toContain('ask_user_question')
+  })
+
+  it.each([1, 2, 4])('edits each ordinary image once whatever variants says (variants %i)', async (variants) => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
+    const out = await call('generate_image', { prompt: '换不同的背景', referenceImageUrls: urls, variants })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    const value = out.value as { perImage?: boolean; variants: number; images: Array<{ sourceIndex?: number }> }
+    expect(value.perImage).toBe(true)
+    expect(value.variants).toBe(2)
+    expect(value.images.map(image => image.sourceIndex)).toEqual([0, 1])
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[]; prompt?: string })
+    expect(bodies).toHaveLength(2)
+    expect(bodies.map(body => body.images).sort()).toEqual([[urls[0]], [urls[1]]])
+    expect(bodies.every(body => body.prompt === '换不同的背景')).toBe(true)
+  })
+
+  it('keeps an explicit same-poster request joint when the total differs from the source count', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
+    const out = await call('generate_image', {
+      prompt: '把这两个商品放进同一张海报', referenceImageUrls: urls, variants: 4,
+    })
+    expect(out.isError).toBe(false)
+    const value = out.value as { perImage?: boolean; variants?: number }
+    expect(value.perImage).toBeUndefined()
+    expect(value.variants).toBe(4)
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[] })
+    expect(bodies).toHaveLength(4)
+    expect(bodies.every(body => JSON.stringify(body.images) === JSON.stringify(urls))).toBe(true)
+  })
+
+  it('asks when a version count is not an explicit joint reference', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
+    for (const prompt of ['分别出两版', '改背景，分别出两版', '把每张图的衣服分别穿到第二张的模特身上']) {
+      const out = await call('generate_image', { prompt, referenceImageUrls: urls, variants: 2 })
+      expect(out.isError).toBe(true)
+      expect(out.content.map(block => (block.type === 'text' ? block.text : '')).join('')).toContain('ask_user_question')
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps a shared reference joint when it also asks for versions', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
+    const out = await call('generate_image', {
+      prompt: '这几张共同参考，分别出两版', referenceImageUrls: urls, variants: 4,
+    })
+    expect(out.isError).toBe(false)
+    const value = out.value as { perImage?: boolean; variants?: number }
+    expect(value.perImage).toBeUndefined()
+    expect(value.variants).toBe(4)
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[] })
+    expect(bodies).toHaveLength(4)
+    expect(bodies.every(body => JSON.stringify(body.images) === JSON.stringify(urls))).toBe(true)
+  })
+
+  it('refuses an each-image edit whose references the kernel rejects before any vendor call', async () => {
+    let generates = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname !== '/v1/api/generate') return pngResponse()
+      generates += 1
+      return jsonResponse(directResult('https://cdn.example/out.png'))
+    }))
+    const out = await call('generate_image', {
+      prompt: '每张图分别改成白底，保留商品',
+      variants: 4,
+      referenceImageUrls: [
+        'https://img.example/a.png', '/tmp/local.png', 'https://img.example/c.png', 'https://img.example/d.png',
+      ],
+    })
+    expect(out.isError).toBe(true)
+    expect(generates).toBe(0)
+  })
+
+  it('keeps one image acting on another as one joint request', async () => {
+    const fetchMock = generateVendor()
+    vi.stubGlobal('fetch', fetchMock)
+    const urls = ['https://img.example/a.png', 'https://img.example/b.png']
+    const out = await call('generate_image', { prompt: '把图1的衣服换到图2的模特身上', referenceImageUrls: urls })
+    expect(out.isError).toBe(false)
+    if (out.isError) throw new Error('expected success')
+    expect((out.value as { perImage?: boolean }).perImage).toBeUndefined()
+    const bodies = fetchMock.mock.calls
+      .filter(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
+      .map(([, init]) => JSON.parse((init as { body?: string }).body as string) as { images?: string[] })
+    expect(bodies.map(body => body.images)).toEqual([urls])
+  })
+
   it('reuses the latest user session images as references when referenceImageUrls is omitted', async () => {
     const ref: ImageAttachmentRef = {
       attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
