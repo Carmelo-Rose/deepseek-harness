@@ -17,7 +17,7 @@ import type { LexicalEditor } from 'lexical'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions, DraftInitializationResult,
-  InputActions, InputEffect, InputNotice, InputState, InputTriggerController, PickOutcome,
+  InputActions, InputEffect, InputNotice, InputState, InputTriggerController, InsertedTextSelection, PickOutcome,
   SessionInput, SubmitAttempt, SubmitAttachment, SubmitOutcome,
 } from '../contract/input.ts'
 import type {
@@ -614,12 +614,28 @@ export class SessionInputShell implements SessionInput {
    * automatic here (the update listener re-tracks at the settled caret, so an
    * open token — a directory pick's trailing slash — reopens the menu without
    * an explicit re-track).
-   * @returns whether the text was applied.
+   * @param select - range inside `text` to select after a successful insert.
+   * @returns whether the text was applied. A selection that does not map still counts as applied.
    */
-  insertText(text: string, span: TokenSpan, keepCompleting = false): boolean {
+  insertText(text: string, span: TokenSpan, keepCompleting = false, select?: InsertedTextSelection): boolean {
     void keepCompleting
     if (span.draftRev !== this.rev) return false
-    return this.draftEditor.replaceText(span, text)
+    const applied = this.draftEditor.replaceText(span, text)
+    if (applied && select !== undefined && select.start >= 0 && select.end >= select.start && select.end <= text.length) {
+      this.draftEditor.selectSpan({ start: span.start + select.start, end: span.start + select.end })
+    }
+    return applied
+  }
+
+  /**
+   * Select a half-open range in the current draft.
+   * @param start - inclusive detect offset.
+   * @param end - exclusive detect offset.
+   * @returns whether both endpoints mapped.
+   */
+  selectSpan(start: number, end: number): boolean {
+    if (this.disposed || start < 0 || end < start) return false
+    return this.draftEditor.selectSpan({ start, end })
   }
 
   /**

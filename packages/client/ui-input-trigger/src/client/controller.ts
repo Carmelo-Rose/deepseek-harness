@@ -491,6 +491,7 @@ export class InputTriggerController {
         text: outcome.text,
         span,
         ...outcome.continue === true ? { continue: true } : {},
+        ...outcome.select === undefined ? {} : { select: outcome.select },
       }) === true
     }
     return actx.bail(actx, 'slash/input-insert-reference', { reference: outcome.insert, span }) === true

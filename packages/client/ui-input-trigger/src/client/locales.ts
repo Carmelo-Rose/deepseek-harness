@@ -8,6 +8,7 @@
 export const zh = {
   'command': '指令',
   'skill': '技能',
+  'prompts': '提示词',
   'subagent': '子智能体',
   'loading': '正在加载…',
   'drill.aria': '进入目录',
@@ -24,6 +25,7 @@ export type MenuKey = keyof typeof zh
 export const en = {
   'command': 'Commands',
   'skill': 'Skills',
+  'prompts': 'Prompts',
   'subagent': 'Subagents',
   'loading': 'Loading…',
   'drill.aria': 'Browse folder',
@@ -37,6 +39,7 @@ export const en = {
 export const ja = {
   'command': 'コマンド',
   'skill': 'スキル',
+  'prompts': 'プロンプト',
   'subagent': 'サブエージェント',
   'loading': '読み込み中…',
   'drill.aria': 'フォルダを参照',
@@ -50,6 +53,7 @@ export const ja = {
 export const es = {
   'command': 'Comandos',
   'skill': 'Habilidades',
+  'prompts': 'Indicaciones',
   'subagent': 'Subagentes',
   'loading': 'Cargando…',
   'drill.aria': 'Explorar carpeta',
@@ -63,6 +67,7 @@ export const es = {
 export const fr = {
   'command': 'Commandes',
   'skill': 'Compétences',
+  'prompts': 'Modèles',
   'subagent': 'Sous-agents',
   'loading': 'Chargement…',
   'drill.aria': 'Parcourir le dossier',
@@ -76,6 +81,7 @@ export const fr = {
 export const de = {
   'command': 'Befehle',
   'skill': 'Fähigkeiten',
+  'prompts': 'Vorlagen',
   'subagent': 'Subagenten',
   'loading': 'Laden…',
   'drill.aria': 'Ordner durchsuchen',
@@ -89,6 +95,7 @@ export const de = {
 export const ru = {
   'command': 'Команды',
   'skill': 'Навыки',
+  'prompts': 'Подсказки',
   'subagent': 'Субагенты',
   'loading': 'Загрузка…',
   'drill.aria': 'Просмотреть папку',
@@ -102,6 +109,7 @@ export const ru = {
 export const pt = {
   'command': 'Comandos',
   'skill': 'Habilidades',
+  'prompts': 'Modelos',
   'subagent': 'Subagentes',
   'loading': 'Carregando…',
   'drill.aria': 'Navegar na pasta',

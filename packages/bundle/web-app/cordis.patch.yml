@@ -554,6 +554,9 @@
     - id: ui-skill
       name: '@deepseek-ai/dsh-client-ui-skill'
 
+    - id: ui-prompt-library
+      name: '@deepseek-ai/dsh-client-ui-prompt-library'
+
     - id: ui-agent-team
       name: '@deepseek-ai/dsh-client-ui-agent-team'
 

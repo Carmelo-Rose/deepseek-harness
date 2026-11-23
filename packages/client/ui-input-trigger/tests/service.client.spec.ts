@@ -586,6 +586,19 @@ describe('pick / scoped input events', () => {
     expect(texts).toEqual([{ text: '@src/', continue: true, span: { start: 0, end: 2, draftRev: 3 } }])
   })
 
+  it('forwards a text selection so the composer can highlight a placeholder', async () => {
+    const select = { start: 1, end: 4 }
+    const { controller, actx } = pickBench(() => ({ text: 'a[b]c', select }))
+    const texts: Array<{ text: string; select?: { start: number; end: number } }> = []
+    actx.on('slash/input-insert-text', (req) => {
+      texts.push(req)
+      return true
+    })
+    await tick()
+    controller.pick('command', 0)
+    expect(texts).toEqual([{ text: 'a[b]c', select, span: { start: 0, end: 2, draftRev: 3 } }])
+  })
+
   it('a text outcome the input declines answers false on the space path', async () => {
     const src: InputTriggerSource = {
       trigger: '/',

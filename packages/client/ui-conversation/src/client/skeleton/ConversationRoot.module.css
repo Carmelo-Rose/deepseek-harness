@@ -657,6 +657,18 @@
   display: none;
 }
 
+/* Prompt cards sit under the hero composer and collapse when the occupant renders nothing. */
+.heroSuggestions {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.heroSuggestions:not(:has(button)) {
+  display: none;
+}
+
 /* The same composer stays mounted when a local activity fills a blank Session.
    Descendant, not a child combinator: `conversation.hero.frame` layers wrap the
    scroll body in a `display: contents` element, which `>` does not cross. */

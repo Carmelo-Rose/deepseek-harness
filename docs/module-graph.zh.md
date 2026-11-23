@@ -195,6 +195,7 @@ flowchart TD
     pkg_client_ui_plugin_manager["client-ui-plugin-manager"]
     pkg_client_ui_plugin_market["client-ui-plugin-market"]
     pkg_client_ui_primitives["client-ui-primitives"]
+    pkg_client_ui_prompt_library["client-ui-prompt-library"]
     pkg_client_ui_reference["client-ui-reference"]
     pkg_client_ui_release_notes["client-ui-release-notes"]
     pkg_client_ui_renderer["client-ui-renderer"]
@@ -1801,6 +1802,7 @@ flowchart TD
 | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | `client` | — |
 | [`client-ui-plugin-market`](../packages/client/ui-plugin-market) | `client` | — |
 | [`client-ui-primitives`](../packages/client/ui-primitives) | `client` | — |
+| [`client-ui-prompt-library`](../packages/client/ui-prompt-library) | `client` | — |
 | [`client-ui-reference`](../packages/client/ui-reference) | `client` | — |
 | [`client-ui-release-notes`](../packages/client/ui-release-notes) | `client` | — |
 | [`client-ui-renderer`](../packages/client/ui-renderer) | `client` | — |

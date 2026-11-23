@@ -23,7 +23,7 @@ import { registerCommandChipSelection } from './command-chip-selection.ts'
 import { registerTextRefDecoration, rescanTextRefs, TextRefNode } from './text-ref.ts'
 import type { EditorProjection } from './projection.ts'
 import { $composerLayout, $projectComposer, detectOffsetOfClipboardOffset } from './projection.ts'
-import { $replaceDetectSpanWithNodes, $replaceDetectSpanWithText } from './span-map.ts'
+import { $replaceDetectSpanWithNodes, $replaceDetectSpanWithText, $selectDetectSpan } from './span-map.ts'
 import type { DetectSpan } from './span-map.ts'
 
 type Lexicon = ReadonlyMap<'/' | '@', readonly string[]>
@@ -270,6 +270,17 @@ export class DraftEditorRuntime {
     this.applyEdit(() => {
       applied = $replaceDetectSpanWithText(span, text)
     })
+    return applied
+  }
+
+  /**
+   * Select a detect span. A collapsed span places the caret.
+   * @param span - detect span to select.
+   * @returns whether both endpoints mapped.
+   */
+  selectSpan(span: DetectSpan): boolean {
+    let applied = false
+    this.applyEdit(() => { applied = $selectDetectSpan(span) })
     return applied
   }
 
