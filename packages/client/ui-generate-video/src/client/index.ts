@@ -23,7 +23,7 @@ import { VideoChip } from './VideoChip.tsx'
 import { VideoMaterials } from './VideoMaterials.tsx'
 import { VideoUsePrompt } from './VideoUsePrompt.tsx'
 import { hatRemakeAttachments } from './hat-remake.ts'
-import { VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
+import { VIDEO_TOOL_ID, createVideoStore, frameRoleDecision } from './settings.ts'
 
 /** Services required by the browser plugin. */
 export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConversation', 'remote', 'remote.videoGeneration', 'resources']
@@ -109,9 +109,9 @@ export function apply(ctx: Context): void {
           if (materials.inputMode === 'video-reference' && (files.length !== 1 || !files[0] || !/\.mp4$/iu.test(files[0].file.name))) {
             return { kind: 'error' as const, text: t('materials.videoRequired') }
           }
-          if (materials.inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex
-            || !attachments[materials.firstFrameIndex] || !attachments[materials.lastFrameIndex])) {
-            return { kind: 'error' as const, text: t('materials.framesRequired') }
+          const frameRoles = materials.inputMode === 'frames' ? frameRoleDecision(materials, request.attachmentIds) : undefined
+          if (frameRoles?.ok === false) {
+            return { kind: 'error' as const, text: t(frameRoles.reason === 'count' ? 'materials.framesRequired' : 'materials.framesRoles') }
           }
           try {
             const ids = materials.inputMode === 'references' && !materials.useImages ? [] : request.attachmentIds
@@ -122,9 +122,12 @@ export function apply(ctx: Context): void {
             }] : [])
             let input: DirectVideoInput
             if (materials.inputMode === 'frames') {
-              const firstFrame = images[materials.firstFrameIndex]
-              const lastFrame = images[materials.lastFrameIndex]
-              if (firstFrame === undefined || lastFrame === undefined) return { kind: 'error' as const, text: t('materials.framesRequired') }
+              if (frameRoles === undefined || !frameRoles.ok) return { kind: 'error' as const, text: t('materials.framesRoles') }
+              const firstIndex = request.attachmentIds.indexOf(frameRoles.firstId)
+              const lastIndex = request.attachmentIds.indexOf(frameRoles.lastId)
+              const firstFrame = firstIndex < 0 ? undefined : images[firstIndex]
+              const lastFrame = lastIndex < 0 ? undefined : images[lastIndex]
+              if (firstFrame === undefined || lastFrame === undefined) return { kind: 'error' as const, text: t('materials.framesRoles') }
               input = { kind: 'frames', firstFrame, lastFrame }
             } else if (materials.inputMode === 'video-reference') {
               const source = encoded.attachments.find(part => part.type === 'file')

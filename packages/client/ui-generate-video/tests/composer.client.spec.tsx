@@ -9,7 +9,7 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
 import { VideoDock } from '../src/client/VideoDock.tsx'
 import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
-import { VIDEO_TOOL_ID, audioReferences, createVideoStore, videoDraftOf } from '../src/client/settings.ts'
+import { VIDEO_TOOL_ID, audioReferences, createVideoStore, frameRoleDecision, videoDraftOf } from '../src/client/settings.ts'
 import { zh } from '../src/client/locales.ts'
 import { configuredVideoModels, videoModel } from '../../../media/tool-generate-video/src/models.ts'
 import type { VideoModelCatalog } from '@deepseek-ai/dsh-tool-generate-video/types'
@@ -290,7 +290,51 @@ describe('video composer', () => {
     act(() => { h.store.actions.setInputMode('frames') })
     await h.submit({ attachmentIds: [last, first, reference, loose] })
     expect(h.send.mock.calls[0]?.[0].attachmentIds).toEqual([first, last, loose])
-    expect(h.send.mock.calls[0]?.[2]).toMatchObject({ firstFrameIndex: 0, lastFrameIndex: 1 })
+    expect(h.send.mock.calls[0]?.[2]).toMatchObject({ frameFirstId: first, frameLastId: last })
+  })
+
+  it('keeps saved frame roles and refuses to guess a pair that is not those ids', async () => {
+    const h = harness()
+    const first = 'role-first' as DraftAttachmentId
+    const last = 'role-last' as DraftAttachmentId
+    const looseA = 'role-loose-a' as DraftAttachmentId
+    const looseB = 'role-loose-b' as DraftAttachmentId
+    render(<VideoChip {...h.seats} />)
+    act(() => { h.store.actions.setInputMode('frames') })
+    vi.mocked(inputActions.setDraft).mockClear()
+    vi.mocked(inputActions.removeAttachment).mockClear()
+
+    h.store.actions.setFrame('last', last)
+    expect(frameRoleDecision(h.store.getSnapshot(), [last, looseA])).toEqual({ ok: false, reason: 'roles' })
+    expect(await h.submit({ text: '保留描述', draftText: '保留描述', attachmentIds: [last, looseA] })).toMatchObject({
+      kind: 'error', text: zh['materials.framesRoles'],
+    })
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.store.getSnapshot()).toMatchObject({ frameFirstId: null, frameLastId: last })
+
+    h.store.actions.clearFrame('last')
+    h.store.actions.setFrame('first', first)
+    expect(frameRoleDecision(h.store.getSnapshot(), [first, looseA])).toEqual({ ok: false, reason: 'roles' })
+    expect(await h.submit({ attachmentIds: [first, looseA] })).toMatchObject({ kind: 'error', text: zh['materials.framesRoles'] })
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.store.getSnapshot().frameFirstId).toBe(first)
+
+    h.store.actions.clearFrame('first')
+    expect(frameRoleDecision({ frameFirstId: null, frameLastId: null }, [looseA, looseB])).toEqual({ ok: false, reason: 'roles' })
+    expect(await h.submit({ attachmentIds: [looseA, looseB] })).toMatchObject({ kind: 'error', text: zh['materials.framesRoles'] })
+    expect(h.send).not.toHaveBeenCalled()
+
+    h.store.actions.setFrame('first', first)
+    h.store.actions.setFrame('last', last)
+    expect(frameRoleDecision(h.store.getSnapshot(), [last, first])).toEqual({ ok: true, firstId: first, lastId: last })
+    expect(frameRoleDecision(h.store.getSnapshot(), [first, last, looseA])).toEqual({ ok: false, reason: 'count' })
+    expect(await h.submit({ attachmentIds: [last, first] })).toMatchObject({ kind: 'success' })
+    expect(h.send).toHaveBeenCalledOnce()
+    expect(h.send.mock.calls[0]?.[0].attachmentIds).toEqual([first, last])
+    expect(h.send.mock.calls[0]?.[2]).toMatchObject({ frameFirstId: first, frameLastId: last })
+    expect(h.store.getSnapshot()).toMatchObject({ frameFirstId: first, frameLastId: last })
+    expect(inputActions.setDraft).not.toHaveBeenCalled()
+    expect(inputActions.removeAttachment).not.toHaveBeenCalled()
   })
 
   it('parses audio counts and incomplete recorded arguments', () => {

@@ -109,9 +109,39 @@ export function videoModelAdjustment(settings: Pick<VideoSettings, 'aspectRatio'
 }
 
 /**
+ * Whether a frames submission names the saved first and last attachments.
+ * A length other than two stays on the existing quantity check.
+ * Two ids are accepted only when they are those saved roles, in either order.
+ * A missing role is not filled from another attachment.
+ */
+export type FrameRoleDecision =
+  | { readonly ok: true, readonly firstId: DraftAttachmentId, readonly lastId: DraftAttachmentId }
+  | { readonly ok: false, readonly reason: 'count' | 'roles' }
+
+/**
+ * Choose the saved frame roles, or refuse to invent them from list position.
+ * @param settings - saved frame roles.
+ * @param attachmentIds - ids this frames submission would send.
+ * @returns the two role ids, or why they cannot be chosen.
+ */
+export function frameRoleDecision(
+  settings: Pick<VideoSettings, 'frameFirstId' | 'frameLastId'>,
+  attachmentIds: readonly DraftAttachmentId[],
+): FrameRoleDecision {
+  if (attachmentIds.length !== 2) return { ok: false, reason: 'count' }
+  const firstId = settings.frameFirstId
+  const lastId = settings.frameLastId
+  if (firstId === null || lastId === null || firstId === lastId) return { ok: false, reason: 'roles' }
+  const ids = new Set(attachmentIds)
+  if (ids.size !== 2 || !ids.has(firstId) || !ids.has(lastId)) return { ok: false, reason: 'roles' }
+  return { ok: true, firstId, lastId }
+}
+
+/**
  * Attachment ids the active material mode submits.
  * Reference mode keeps its numbered images and anything not saved as a frame.
- * Frame mode submits the two roles, then attachments that belong to neither mode.
+ * Frame mode lists the saved roles, then attachments that belong to neither mode.
+ * That order is not a role assignment; {@link frameRoleDecision} accepts only the saved pair.
  * @param settings - per-mode bindings.
  * @param requested - draft attachment ids on this Send.
  * @returns ids in submission order.

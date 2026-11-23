@@ -5,14 +5,14 @@ import { Button, Checkbox, IconVideoGenerateOutlineRegular, IconPaperclipOutline
 import type { ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DirectVideoRequest, VideoAspectRatio, VideoInputMode, VideoModelDescriptor, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
-import { VIDEO_TOOL_ID, VIDEO_TEMPLATE_IDS, audioReferences, materialAttachmentIds, videoModelAdjustment, type createVideoStore, type VideoSettings } from './settings.ts'
+import { VIDEO_TOOL_ID, VIDEO_TEMPLATE_IDS, audioReferences, frameRoleDecision, materialAttachmentIds, videoModelAdjustment, type createVideoStore, type VideoSettings } from './settings.ts'
 import { VideoDock } from './VideoDock.tsx'
 import { VideoDuration } from './VideoDuration.tsx'
 import { VideoTemplates } from './VideoTemplates.tsx'
 import css from './VideoDock.module.css'
 
 /** Material choices captured before asynchronous upload starts. */
-export type VideoMaterialSelection = Pick<VideoSettings, 'inputMode' | 'useImages' | 'audioUrls' | 'firstFrameIndex' | 'lastFrameIndex' | 'startSeconds' | 'requireAudio'> & { maxImages: number }
+export type VideoMaterialSelection = Pick<VideoSettings, 'inputMode' | 'useImages' | 'audioUrls' | 'firstFrameIndex' | 'lastFrameIndex' | 'startSeconds' | 'requireAudio' | 'frameFirstId' | 'frameLastId'> & { maxImages: number }
 /** Composer operations supplied by the plugin registration. */
 export interface VideoChipInjected extends ComposerToolChipInjected {
   setPlaceholder: (text: string | null) => void
@@ -98,7 +98,12 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
     const seed = settings.seed.trim() === '' ? undefined : Number(settings.seed)
     if (seed !== undefined && !Number.isSafeInteger(seed)) return { kind: 'error', text: t('parameters.seedInvalid') }
     if (!Number.isFinite(settings.startSeconds) || settings.startSeconds < 0) return { kind: 'error', text: t('parameters.invalid') }
-    return send({ ...request, attachmentIds: materialAttachmentIds(settings, request.attachmentIds) }, {
+    const attachmentIds = materialAttachmentIds(settings, request.attachmentIds)
+    if (settings.inputMode === 'frames') {
+      const decision = frameRoleDecision(settings, attachmentIds)
+      if (!decision.ok && decision.reason === 'roles') return { kind: 'error', text: t('materials.framesRoles') }
+    }
+    return send({ ...request, attachmentIds }, {
       model: model.id, prompt: request.text.trim(), aspectRatio, resolution, duration: settings.duration,
       ...(seed === undefined ? {} : { seed }), ...(model.promptSkill ? { promptSkill: settings.promptSkill } : {}),
     }, { ...settings, maxImages: model.maxImages, firstFrameIndex: 0, lastFrameIndex: 1 })
