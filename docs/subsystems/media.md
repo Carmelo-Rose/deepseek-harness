@@ -31,8 +31,11 @@ interface ImageGenerationRequest {
   readonly prompt: string
   /** Target aspect ratio. */
   readonly aspectRatio: AspectRatio
-  /** Parallel result slots. */
-  readonly variants: VariantCount
+  /**
+   * Parallel result slots: a {@link VariantCount} with shared references, or
+   * any {@link SlotCount} with {@link slotReferenceImages}.
+   */
+  readonly variants: SlotCount
   /**
    * Reference images shared by every slot, at most {@link MAX_REFERENCE_IMAGES};
    * never deduplicated here. Omit when {@link slotReferenceImages} is set.

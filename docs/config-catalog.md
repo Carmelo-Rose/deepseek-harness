@@ -2315,7 +2315,7 @@ export interface TlsConfig {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:142`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:152`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */
@@ -5275,7 +5275,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-image`
 
 - `inject`: `tools` · `imageGeneration`
-- `source`: [`packages/media/tool-generate-image/src/index.ts:71`](../packages/media/tool-generate-image/src/index.ts)
+- `source`: [`packages/media/tool-generate-image/src/index.ts:72`](../packages/media/tool-generate-image/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the `generate_image` tool. */
