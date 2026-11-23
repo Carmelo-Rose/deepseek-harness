@@ -9,8 +9,8 @@
   en: 1387c4505dde2faf
   zh: 48570fa1c13d6910
 /session-persistence-event-catalog/persistence-type-fingerprints:
-  en: 9d0924ee134fc581
-  zh: fc6451d3948fe651
+  en: edb885add7098def
+  zh: 193be967641e2932
 /session-persistence-event-catalog/event-envelope:
   en: 189352d7a3bba620
   zh: 5361f42035034672
@@ -159,8 +159,11 @@
   en: a2f8cab2fa650793
   zh: b0425971d17cf10c
 /session-persistence-event-catalog/events/luopan:
-  en: 082a9ae4db424a3a
-  zh: 082a9ae4db424a3a
+  en: 93ab8e4265fd51e8
+  zh: 93ab8e4265fd51e8
+/session-persistence-event-catalog/events/luopan/luopan-picks-published-log-only:
+  en: 432dfd8f9e2a4637
+  zh: 97297e280ad3f83f
 /session-persistence-event-catalog/events/luopan/luopan-report-published-log-only:
   en: b4db6c2d4b5f2e5c
   zh: 424d5620454dee4d
@@ -846,8 +849,11 @@
   en: 543ed70e96df1e5d
   zh: 543ed70e96df1e5d
 /session-persistence-event-catalog/resolved-persistence-types/low:
-  en: d2c58c7e1fc6ba55
-  zh: d2c58c7e1fc6ba55
+  en: 2d733164cd241953
+  zh: 2d733164cd241953
+/session-persistence-event-catalog/resolved-persistence-types/luopan-picks-published:
+  en: 6c9e8e1396b659f3
+  zh: 6c9e8e1396b659f3
 /session-persistence-event-catalog/resolved-persistence-types/luopan-report-published:
   en: 45d6c7b76fe00518
   zh: 45d6c7b76fe00518
@@ -1707,8 +1713,11 @@
   en: 5f254b0ad2c74d9e
   zh: 28b3188d21621efd
 /session-persistence-event-catalog/resolved-persistence-types/logoremovalpublicationitem~2:
-  en: a2415776c194862c
-  zh: ebb8d3a6f00294dc
+  en: 23f42f4c5253695a
+  zh: 81dbbac416491cad
+/session-persistence-event-catalog/resolved-persistence-types/luopanpickspublished:
+  en: 15d81d45475d9ab1
+  zh: 160e44b897f1458c
 /session-persistence-event-catalog/resolved-persistence-types/luopanreportpublished:
   en: cadd40018806026f
   zh: 4330d9596cc8cfb4
@@ -2916,8 +2925,11 @@
   en: 6d026baeac30a0f1
   zh: 55131683e3d5ed27
 /session-persistence-event-catalog/resolved-persistence-types/type-llm-retry-started:
-  en: 95c6c9a9180082f6
-  zh: ad48d7340f1ae448
+  en: af649a43ba73cb90
+  zh: cd25082db1d03eca
+/session-persistence-event-catalog/resolved-persistence-types/type-luopan-picks-published:
+  en: 7121b07d598392f5
+  zh: 3110f1d17b999dcb
 /session-persistence-event-catalog/resolved-persistence-types/type-luopan-report-published:
   en: 9be66e12802b74d0
   zh: bb55768267c7e004

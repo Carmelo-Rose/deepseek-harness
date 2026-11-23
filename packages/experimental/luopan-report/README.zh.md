@@ -17,6 +17,7 @@ kind: "package-reference"
 
 - [路由](#route)
 - [投递流程](#delivery-flow)
+- [推荐卡片](#recommendation-cards)
 - [配置](#config)
 - [模型体验](#model-experience)
 - [已知限制与延后工作](#known-limitations-and-deferred-work)
@@ -49,6 +50,15 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 候选接口 `POST /__luopan/candidates/list`、`/put`、`/remove` 使用相同的坐标和校验。线路取自已授权报告的批次，从不取自请求；候选存放在 `luopan_candidates` 存储域中，以 `<lane>:<productId>` 为键，因此一次选择由本租户该线路的所有报告共享。`put` 校验并限制商品字段（数字商品 ID、文本长度上限、每条线路最多 500 件候选），同一商品再次加入时保留首次加入的时间和来源报告；`remove` 返回记录是否存在；`list` 按加入时间从新到旧返回该线路的候选。只有组合提供 `storageDomain` 时才注册这些接口；否则它们返回 404，面板隐藏候选控件。`luopanReportAccess` 为模型工具提供相同授权。第 2 版投影从发布事件重建每份报告的授权前缀。[ui-luopan-report](../ui-luopan-report/README.zh.md) 负责卡片、分页和深链接导航。
 
+<a id="recommendation-cards"></a>
+## 推荐卡片
+
+`picks` 线路发布的是推荐表，而不是采集批次。`pnpm luopan:import-picks <csv> --category 围巾`（在存有 `picks.db` 的机器上运行）按表头名解析推荐表——只要求「商品」「结论」两列，列顺序和多出的列都不影响——并把一个固化批次写入 `picks.db`（`pick_batch` + `pick_item`；默认 `D:\hyk_sort\apps\luopan-picks\picks.db`，可用 `--db` 或 `LUOPAN_PICKS_DB_PATH` 覆盖）。批次 id 是来源、品类和文件字节的摘要，同一文件再次导入会复用原批次。随后 `--gateway <url>` 带共享 token 发送 `{ version: 1, lane: "picks", batchId }`，由 gateway 分发；`--backend <url>` 把完整信封直接发给一个后端，用于本地测试。
+
+`picks` 投递从 `picks.db` 而不是 `compass.db` 读批次，并跳过范围校验（推荐表不是榜单切片）。它折叠进 `luopan-picks-<日期>`（标题 `推荐 · <日期>`，日期取导入时的北京日期），成为一条只带计数的 `luopan/picks-published` 事件——品类、来源、榜单窗口、各结论行数，以及 `revision`（当天该品类已有几张表，改过的表因此显示为更新版）。host 侧 `luopanPicks` 投影让重复投递和 `luopanReports` 一样幂等，应答的 `url` 是 `/?session=<id>&picks=<n>`。
+
+`POST /__luopan/picks/items { sessionId, pickId }` 为浏览器卡片返回 `{ card, items }`。它经过同一道连接校验，只接受已存在的 `luopan-picks-<日期>` 任务，并要求本租户 `luopanPicks` 索引里有这张卡，之后才读 `picks.db`。每行的 `image` 是 `compass.db` 中该商品 id 最新的主图（先查快照，再查异动）；商品未被采集过或 `compass.db` 不可读时留空，不会失败。拿货价只有当表格单元格本身就是价格时才填；未确认 1688 线索旁的价格只作为线索价保留。
+
 <a id="config"></a>
 ## 配置
 
@@ -58,12 +68,14 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 | `dbPath` | `D:\hyk_sort\apps\luopan\data\compass.db` | 采集端 `compass.db` 的绝对路径。 |
 | `busyTimeoutMs` | `10000` | 单条语句等待采集端写锁的毫秒数。 |
 | `defaultWorkspace` | `''` | 投递未指名 workspace 时使用的注册表 id 或路径；为空则任务不挂到任何 Workspace。 |
+| `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | `picks` 线路读取的推荐库 `picks.db` 的绝对路径。 |
 
 ```yaml
 - id: luopan-report
   name: '@deepseek-ai/dsh-experimental-luopan-report'
   config:
     dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db'
+    picksDbPath: !!js process.env.LUOPAN_PICKS_DB_PATH || 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db'
 ```
 
 <a id="model-experience"></a>
@@ -101,9 +113,10 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **刻意的沙箱绕过**——`dbPath` 经 `node:sqlite` 打开，因为 `ctx.fs` 被限制在租户沙箱根内而采集端目录在其外；绕过仅限这一个配置文件，且只读打开。
+- **刻意的沙箱绕过**——`dbPath` 和 `picksDbPath` 经 `node:sqlite` 打开，因为 `ctx.fs` 被限制在租户沙箱根内而两个库都在其外；绕过仅限这两个配置文件，且只读打开。
 - **不校验租户名**——信封里的 `user` 只做形态校验，不与运行中的租户比对；边界是每用户独立后端进程加 Workspace 解析，而 gateway 是唯一被允许把投递对准某个租户的组件。
-- **线路名只覆盖两条已知线路**——`main` 渲染为大盘、`acc` 渲染为服配；未来的新线路在表格扩充前按原名渲染。
+- **线路名只覆盖已知线路**——`main` 渲染为大盘、`acc` 渲染为服配、`picks` 渲染为推荐；未来的新线路在表格扩充前按原名渲染。
+- **推荐表只读**——推荐卡片没有追问按钮、打勾 / 打叉或测款回填；`pick_batch.source` 和每行的 `product_id` 是以后接入算法来源或候选清单的接口。
 
 <a id="dev-note"></a>
 ### 开发备注

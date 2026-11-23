@@ -1,4 +1,4 @@
-/** Localized copy for report cards, category navigation, product details, and the report follow-up. */
+/** Localized copy for report cards, recommendation cards, category navigation, product details, and the report follow-up. */
 export const zh = {
   title: '罗盘报告', open: '查看完整报告', events: '异动明细', board: '榜单快照',
   'card.title': '{lane}异动', 'card.summary': '{events} 条异动 · 覆盖 {categories} 个二级类目',
@@ -24,6 +24,14 @@ export const zh = {
   'format.rules': '规则：点击、订单、支付金额都是区间，只比较档位高低，不要换算倍数；不要断言流量来源或名次变化的原因，只写“可能”；工具结果里没有的数据写“无数据”，不要推测；某轮标为“新进榜”说明此前不在榜，不能当作连续名次比较。',
   unavailable: '报告不存在或当前账号无权查看，请切换账号。', account: '切换账号', dismiss: '关闭',
   'event.NEW_ENTRY': '新进榜', 'event.RANK_UP_50': '上升 50+', 'event.RANK_UP_100': '上升 100+', 'event.RANK_UP_150': '上升 150+',
+  'picks.title': '{category} · 推荐 {recommended} 款 · 其余 {folded} 款', 'picks.revision': '更新版',
+  'picks.window': '{source} · 榜单 {window}', 'picks.loading': '正在读取推荐…', 'picks.failed': '无法读取推荐。',
+  'picks.none': '这一批没有直接推荐的款，其余款已展开。', 'picks.rest': '其余 {count} 款（{summary}）',
+  'picks.price': '抖音 {price}', 'picks.buy': '拿货 {price}', 'picks.buyLead': '拿货 ≈{price}（{grade}）',
+  'picks.buyMissing': '拿货 未找到', 'picks.buyUnconfirmed': '拿货 未确认', 'picks.multiple': '{multiple} 倍', 'picks.filmable': '能拍：{filmable}',
+  'picks.compass': '罗盘', 'picks.lead': '1688 货源',
+  'picks.orders': '成交件数', 'picks.rank': '名次变化', 'picks.peers': '同行家数', 'picks.review': '好评率', 'picks.season': '季节',
+  'picks.filmableFull': '能不能拍', 'picks.source': '1688 核查', 'picks.dataDate': '数据日期', 'picks.evidence': '证据备注',
 }
 
 /** Dictionary keys shared by both languages. */
@@ -55,6 +63,14 @@ export const en = {
   'format.rules': 'Rules: clicks, orders, and payments are bands — compare bands only, never compute multiples; do not assert traffic sources or why ranks changed, only say "possibly"; write "no data" for anything the tool results lack instead of guessing; a round marked "new entry" means the product was off the board before, so do not compare it as a continuous rank.',
   unavailable: 'This report is missing or unavailable to this account. Switch accounts to continue.', account: 'Switch account', dismiss: 'Close',
   'event.NEW_ENTRY': 'New entry', 'event.RANK_UP_50': 'Climbed 50+', 'event.RANK_UP_100': 'Climbed 100+', 'event.RANK_UP_150': 'Climbed 150+',
+  'picks.title': '{category} · {recommended} recommended · {folded} more', 'picks.revision': 'Updated',
+  'picks.window': '{source} · board {window}', 'picks.loading': 'Loading picks…', 'picks.failed': 'Could not load these picks.',
+  'picks.none': 'No product in this batch is a direct recommendation; the rest are expanded.', 'picks.rest': '{count} more ({summary})',
+  'picks.price': 'Douyin {price}', 'picks.buy': 'Cost {price}', 'picks.buyLead': 'Cost ≈{price} ({grade})',
+  'picks.buyMissing': 'Cost not found', 'picks.buyUnconfirmed': 'Cost unconfirmed', 'picks.multiple': '{multiple}×', 'picks.filmable': 'Filmable: {filmable}',
+  'picks.compass': 'Luopan', 'picks.lead': '1688 source',
+  'picks.orders': 'Orders', 'picks.rank': 'Rank change', 'picks.peers': 'Peer sellers', 'picks.review': 'Positive rate', 'picks.season': 'Season',
+  'picks.filmableFull': 'Filmable', 'picks.source': '1688 check', 'picks.dataDate': 'Data date', 'picks.evidence': 'Evidence',
 } satisfies Record<ReportKey, string>
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

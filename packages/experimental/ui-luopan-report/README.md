@@ -30,6 +30,8 @@ Cards show the lane, movement total, collected secondary-category count, and fir
 
 Links of the form `/?session=luopan-main-YYYY-MM-DD&report=1` authorize the report before selecting its existing Session and opening the corresponding sidebar tab. The gateway preserves a signed local destination through login, failed password attempts, and account switching. A mismatched recipient sees an account-switch page without report data.
 
+`luopan/picks-published` events render as read-only recommendation cards. The header names the category, how many rows are 推荐 and how many are folded, the source and ranking window, and an **Updated** badge when the day already held a sheet of that category. Rows load from `/__luopan/picks/items` when the card renders; a failed read keeps the header and offers retry. Each 推荐 row shows the collector's main image when one exists, the title, one facts line (Douyin price, buying price, multiple, filmability), the reason, a Luopan link, and the cheapest priced 1688 lead; **Details** holds the remaining sheet columns and other 1688 leads. A confirmed buying price shows as `拿货 ¥52`, an unconfirmed lead price as `拿货 ≈¥18（疑似同款）`. Every other verdict folds below in the order 候补, 预备, 需要人看, 不跑, at a smaller size; when no row is 推荐, the folded list opens by default. Links of the form `/?session=luopan-picks-YYYY-MM-DD&picks=1` read that card before selecting its Session.
+
 <a id="model-experience"></a>
 ## Model Experience
 

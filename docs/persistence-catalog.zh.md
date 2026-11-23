@@ -55,6 +55,7 @@
 | `event:job/settled` | event | `edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf` | [`{ type: "job/settled" }`](#persistence-type-sha256-edd37b1e4974af648633014435572089b1e8fb71910468a0767a7e28fdd22abf) |
 | `event:llm/retry` | event | `525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336` | [`{ type: "llm/retry" }`](#persistence-type-sha256-525254db03b1d1e6b74cf55aced52817568331ac1f96c0818728910b6692e336) |
 | `event:llm/retry-started` | event | `48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3` | [`{ type: "llm/retry-started" }`](#persistence-type-sha256-48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3) |
+| `event:luopan/picks-published` | event | `f3cddd40555731052e72e9e217c538f8abc8a97c162bd41dc1b34e8c64055b4c` | [`{ type: "luopan/picks-published" }`](#persistence-type-sha256-f3cddd40555731052e72e9e217c538f8abc8a97c162bd41dc1b34e8c64055b4c) |
 | `event:luopan/report-published` | event | `dc8128b0e258b5ac2d49da6c2281f6e1c8009b795866ec9a903782a3e9cc9bed` | [`{ type: "luopan/report-published" }`](#persistence-type-sha256-dc8128b0e258b5ac2d49da6c2281f6e1c8009b795866ec9a903782a3e9cc9bed) |
 | `event:model/selection` | event | `35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc` | [`{ type: "model/selection" }`](#persistence-type-sha256-35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc) |
 | `event:permission/preset` | event | `5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b` | [`{ type: "permission/preset" }`](#persistence-type-sha256-5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b) |
@@ -781,6 +782,21 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 来源：[`packages/llm/llm-retry/src/types.ts:11`](../packages/llm/llm-retry/src/types.ts)
 
 ### `luopan/*`
+
+<a id="luopanpicks-published--log-only"></a>
+
+#### `luopan/picks-published` — log-only
+
+```ts persistence-catalog
+/**
+ * One recommendation card (a frozen `picks.db` batch) published into the
+ * daily `推荐` Session without a model run. Drives Session-list recency the
+ * same way `luopan/report-published` does.
+ */
+'luopan/picks-published': LuopanPicksPublished
+```
+
+来源：[`packages/experimental/luopan-report/src/types.ts:62`](../packages/experimental/luopan-report/src/types.ts)
 
 <a id="luopanreport-published--log-only"></a>
 
@@ -2865,6 +2881,14 @@ SHA-256: `37754fa5ccea9aa18bcd31a960af027770bdaadbdded927360422f702215a798`
 SHA-256: `65f6a6e8bdce83766d022927b3a9ba4d05876b4aaa7e0c5f13648801e9286634`
 
 `"low"`
+
+<a id="persistence-type-sha256-627936fec3eacf49df4a78f7301cee7cf58587835f8ac0c430871d2ce6e363cf"></a>
+
+### `"luopan/picks-published"`
+
+SHA-256: `627936fec3eacf49df4a78f7301cee7cf58587835f8ac0c430871d2ce6e363cf`
+
+`"luopan/picks-published"`
 
 <a id="persistence-type-sha256-3d034fd370a907c1bc1aa834aa05c7869b256351d3929184cee1c4bd6693ea2d"></a>
 
@@ -6151,6 +6175,31 @@ SHA-256: `78ba8a1bdcf87a8aebffdb1941003f65d0c79c7530ea921fece68e54321043fa`
 SHA-256: `6d1deb4c0f399e7308d7d942a223c4587dea22730f086f8902e76d3823e968d9`
 
 [`LogoRemovalPublicationItem`](#persistence-type-sha256-78ba8a1bdcf87a8aebffdb1941003f65d0c79c7530ea921fece68e54321043fa) 的数组。
+
+<a id="persistence-type-sha256-822d40ed65c83a068a9eb128191b7d7833c95ee7cbf3e1a8bb3771e514b23fef"></a>
+
+<a id="persistence-type-luopanpickspublished"></a>
+
+<a id="persistence-type-packagesexperimentalluopan-reportsrctypestsluopanpickspublished"></a>
+
+### `LuopanPicksPublished`
+
+SHA-256: `822d40ed65c83a068a9eb128191b7d7833c95ee7cbf3e1a8bb3771e514b23fef`
+
+来源：[`packages/experimental/luopan-report/src/types.ts:92`](../packages/experimental/luopan-report/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `batchId` | 必需 | `string` |
+| `category` | 必需 | `string` |
+| `counts` | 必需 | [`{}`](#persistence-type-sha256-51418d209d3ad7c6f8a841c0927ca89d93d3780afbcc83500045bcdaf5d25b7e) |
+| `dataWindow` | 必需 | `string` |
+| `date` | 必需 | `string` |
+| `importedAt` | 必需 | `string` |
+| `pickId` | 必需 | `string` |
+| `revision` | 必需 | `number` |
+| `source` | 必需 | `string` |
+| `total` | 必需 | `number` |
 
 <a id="persistence-type-sha256-0c7da99f6785001068c80a51416c49ab822f75be0d2c4861bb3f9c380a4f4c63"></a>
 
@@ -12097,6 +12146,22 @@ SHA-256: `48e5c9861f16ac07e78cb7b5ae9dabdf7bb85c58baed5a51b4ad275050ea58e3`
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"llm/retry-started"` |
+
+<a id="persistence-type-sha256-f3cddd40555731052e72e9e217c538f8abc8a97c162bd41dc1b34e8c64055b4c"></a>
+
+<a id="persistence-type-eventluopanpicks-published"></a>
+
+### `{ type: "luopan/picks-published" }`
+
+SHA-256: `f3cddd40555731052e72e9e217c538f8abc8a97c162bd41dc1b34e8c64055b4c`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`LuopanPicksPublished`](#persistence-type-sha256-822d40ed65c83a068a9eb128191b7d7833c95ee7cbf3e1a8bb3771e514b23fef) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"luopan/picks-published"` |
 
 <a id="persistence-type-sha256-dc8128b0e258b5ac2d49da6c2281f6e1c8009b795866ec9a903782a3e9cc9bed"></a>
 

@@ -26,6 +26,12 @@
  *      is awaited before the route answers — the gateway's reply only
  *      reports success once the card is durable.
  *
+ * The `picks` lane reads its batch from the recommendation store `picks.db`
+ * instead (see `picks.ts`): same daily Session shape (`luopan-picks-<date>`,
+ * titled `推荐 · <date>`), its own `luopan/picks-published` card event and
+ * `luopanPicks` projection, and no scope check, because a pick batch is a
+ * curated sheet rather than a slice of the collector's boards.
+ *
  * Deliveries are serialized through one in-plugin queue: read-then-append of
  * the report sequence must not interleave across concurrent requests.
  *
@@ -39,21 +45,17 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { basename, isAbsolute, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Context } from '@deepseek-ai/cordis'
 import { readBoundedBody } from '@deepseek-ai/dsh-host-webserver'
 import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-persistence'
-import { WorkspaceId, type Workspace } from '@deepseek-ai/dsh-workspace'
 import {
   getReportBatch,
   getReportBatchRunIds,
@@ -65,8 +67,11 @@ import { authorizeReportAccess, registerReportDataRoutes, reportSummaryFields } 
 import { luopanReportsOf, setLuopanReportProjection } from './report-projection.ts'
 import { DeliveryError, sendJson } from './http-util.ts'
 import { registerCandidateRoutes } from './candidates.ts'
+import { beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
+import { openPicksDatabase } from './picks-db.ts'
+import { PICKS_LABEL, PICKS_LANE, registerPicks } from './picks.ts'
 
-export type { LuopanReportPublished, LuopanReportRef, LuopanReportState } from './types.ts'
+export type { LuopanPicksPublished, LuopanPicksState, LuopanReportPublished, LuopanReportRef, LuopanReportState } from './types.ts'
 
 /** Cordis plugin name. */
 export const name = 'luopan-report'
@@ -91,7 +96,7 @@ const LANE_NAME = /^[a-z0-9-]{1,64}$/
 const BATCH_ID = /^[A-Za-z0-9._:-]{1,200}$/
 
 /** Lane names with a fixed human label; anything else renders as its own name. */
-const LANE_LABELS: Record<string, string> = { main: '大盘', acc: '服配' }
+const LANE_LABELS: Record<string, string> = { main: '大盘', acc: '服配', [PICKS_LANE]: PICKS_LABEL }
 
 /** Plugin config for the luopan report host plugin. */
 export interface Config {
@@ -107,6 +112,8 @@ export interface Config {
   busyTimeoutMs?: number
   /** Workspace registry id or path used when a delivery names no workspace. */
   defaultWorkspace?: string
+  /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
+  picksDbPath?: string
 }
 
 /** Schemastery validator/default for {@link Config}. */
@@ -115,6 +122,7 @@ export const Config: z<Config> = z.object({
   dbPath: z.string().default('D:\\hyk_sort\\apps\\luopan\\data\\compass.db').description("Absolute path of the luopan collector's compass.db."),
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
   defaultWorkspace: z.string().default('').description('Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned.'),
+  picksDbPath: z.string().default('D:\hyk_sort\apps\luopan-picks\picks.db').description('Absolute path of the recommendation store picks.db read by the picks lane.'),
 })
 
 /** Config after schemastery applies field defaults. */
@@ -131,6 +139,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
     dbPath: config.dbPath ?? 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db',
     busyTimeoutMs: config.busyTimeoutMs ?? 10_000,
     defaultWorkspace: config.defaultWorkspace ?? '',
+    picksDbPath: config.picksDbPath ?? 'D:\hyk_sort\apps\luopan-picks\picks.db',
   }
 }
 
@@ -138,23 +147,6 @@ export function resolveConfig(config: Config): ResolvedConfig {
 const luopanReportStateSchema = zod.object({
   reports: zod.array(zod.object({ batchId: zod.string(), reportId: zod.string(), scopePrefixes: zod.array(zod.string()) })),
 })
-
-/** One validated delivery envelope as the gateway forwards it. */
-interface DeliveryRequest {
-  lane: string
-  batchId: string
-  user: string
-  workspace: string
-  scopePrefixes: string[]
-}
-
-/** The JSON answer both the gateway and the collector relay back. */
-interface DeliveryReply {
-  reportId: string
-  sessionId: string
-  url: string
-  duplicate: boolean
-}
 
 /** The shared token, read per request so rotating it needs no restart. */
 function readToken(tokenFile: string): string | undefined {
@@ -192,38 +184,9 @@ function parseDelivery(text: string): DeliveryRequest | undefined {
   return { lane, batchId, user, workspace, scopePrefixes: scopePrefixes as string[] }
 }
 
-/** The Beijing calendar date (`YYYY-MM-DD`) one frozen instant belongs to. */
-function beijingDate(iso: string): string {
-  const time = Date.parse(iso)
-  if (Number.isNaN(time)) throw new DeliveryError(400, 'invalid batch timestamp')
-  const base = time
-  // UTC clock shifted one zone east: the UTC calendar fields of the shifted
-  // instant are exactly Beijing's, with no Intl/locale dependence.
-  return new Date(base + 8 * 3_600_000).toISOString().slice(0, 10)
-}
-
 /** The relative deep link one published card answers with. */
 function reportDeepLink(sessionId: string, reportId: string): string {
   return `/?session=${encodeURIComponent(sessionId)}&report=${encodeURIComponent(reportId)}`
-}
-
-/**
- * Resolve the report workspace: a registered id, or a directory path. An
- * absolute path nobody registered yet is created and registered on first
- * delivery (the same mkdir + register the web UI performs), so a recipient
- * needs no manual setup. The path only ever comes from the gateway's pinned
- * lane table, never from the collector.
- * @param ctx - plugin context carrying the workspace registry.
- * @param name - workspace id or directory path.
- * @returns the workspace, or absence for an unknown relative name.
- */
-async function reportWorkspace(ctx: Context, name: string): Promise<Workspace | undefined> {
-  const byId = ctx.workspaceRegistry.get(WorkspaceId(name))
-  if (byId !== undefined) return byId
-  if (!isAbsolute(name)) return undefined
-  await mkdir(name, { recursive: true })
-  return await ctx.workspaceRegistry.resolveByPath(name)
-    ?? await ctx.workspaceRegistry.create(name, basename(name))
 }
 
 /**
@@ -252,30 +215,7 @@ async function deliver(
     throw new DeliveryError(403, 'batch is outside the authorized lane scope')
   }
   const date = beijingDate(batch.beijingTime)
-  const sessionId = brandString<SessionId>(`luopan-${delivery.lane}-${date}`)
-
-  const workspaceName = delivery.workspace !== '' ? delivery.workspace : resolved.defaultWorkspace
-  const workspace = workspaceName === '' ? undefined : await reportWorkspace(ctx, workspaceName)
-  if (workspaceName !== '' && workspace === undefined) {
-    throw new DeliveryError(400, `workspace ${JSON.stringify(workspaceName)} resolves to nothing in this tenant`)
-  }
-  let session = ctx.sessions.get(sessionId)
-  if (session === undefined && await ctx.sessionPersistence.stat(sessionId) !== undefined) {
-    const result = await ctx.sessionController.resolveAgent(sessionId)
-    if ('error' in result) throw result.error
-    session = result.agent.session
-  } else if (session === undefined) {
-    const created = await ctx.sessionController.create({
-      sessionId,
-      ...workspace === undefined ? {} : { workspaceId: workspace.id },
-    })
-    if (created.sessionId !== sessionId) throw new DeliveryError(502, `session ${sessionId} was not created`)
-    session = ctx.sessions.get(sessionId)
-  }
-  if (session === undefined) {
-    throw new DeliveryError(502, `session ${sessionId} is unavailable right after create`)
-  }
-  if (workspace !== undefined) await workspace.attachSession(sessionId)
+  const { session, sessionId } = await openDailySession(ctx, resolved.defaultWorkspace, delivery, date)
 
   const reports = luopanReportsOf(ctx, session)
   const existing = reports.find(ref => ref.batchId === delivery.batchId)
@@ -331,6 +271,13 @@ export function apply(ctx: Context, config: Config): void {
     connection?.close()
     connection = undefined
   }, 'luopan-report: compass.db connection')
+  let picksConnection: DatabaseSync | undefined
+  const picksDatabase = (): DatabaseSync => (picksConnection ??= openPicksDatabase(resolved.picksDbPath, resolved.busyTimeoutMs))
+  ctx.effect(() => () => {
+    picksConnection?.close()
+    picksConnection = undefined
+  }, 'luopan-report: picks.db connection')
+  const picks = registerPicks(ctx, picksDatabase, database)
 
   registerReportDataRoutes(ctx, database)
   // Candidates need durable tenant storage; a composition without it serves
@@ -378,7 +325,7 @@ export function apply(ctx: Context, config: Config): void {
   // Read-then-append of the report sequence must not interleave across
   // concurrent deliveries, or two batches could claim the same reportId.
   // The first delivery also waits for the report index to become readable.
-  let queue: Promise<void> = reportProjection.then(() => undefined, () => undefined)
+  let queue: Promise<void> = Promise.all([reportProjection.then(() => undefined, () => undefined), picks.ready]).then(() => undefined)
   const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
     const result = queue.then(job)
     queue = result.then(() => undefined, () => undefined)
@@ -417,7 +364,9 @@ export function apply(ctx: Context, config: Config): void {
         return
       }
       try {
-        const reply = await enqueue(() => deliver(ctx, resolved, database, delivery))
+        const reply = await enqueue(() => delivery.lane === PICKS_LANE
+          ? picks.deliver(delivery, resolved.defaultWorkspace)
+          : deliver(ctx, resolved, database, delivery))
         sendJson(res, 200, reply)
       } catch (error) {
         if (error instanceof DeliveryError) {

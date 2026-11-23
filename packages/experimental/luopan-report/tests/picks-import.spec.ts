@@ -1,0 +1,151 @@
+/** Recommendation sheet parsing and the idempotent import into picks.db. */
+
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  PickSheetError, confirmedPriceOf, dataWindowOf, parseCsv, parsePickSheet, sourceGradeOf, sourceLinksOf, splitTitleCell,
+} from '../src/picks-csv.ts'
+import { getPickBatch, listPickItems, openPicksDatabase } from '../src/picks-db.ts'
+import { beijingIso, importPicks } from '../src/picks-import.ts'
+import { PICK_HEADER, PICK_ROWS, pickCsv } from './fixtures/picks.ts'
+
+let root: string | undefined
+
+afterEach(async () => {
+  if (root !== undefined) await rm(root, { recursive: true, force: true })
+  root = undefined
+})
+
+describe('recommendation sheet parsing', () => {
+  it('maps columns by header name and extracts the card facts', () => {
+    const sheet = parsePickSheet(pickCsv())
+    expect(sheet.dataWindow).toBe('11/15~11/21（近 7 天）')
+    expect(sheet.items).toHaveLength(3)
+    expect(sheet.items[0]).toMatchObject({
+      seq: 1, verdict: '推荐', title: '刺绣围巾礼盒四件套', productId: '3851330819125805497', shop: '熹萦礼品',
+      priceText: '¥129', filmable: '容易（口播+开箱）', sourcePrice: '¥52', sourceGrade: '同款', sourceLinks: [], multiple: '2.5',
+    })
+    expect(sheet.items[1]).toMatchObject({
+      verdict: '推荐', productId: '3583464131224860917', sourcePrice: '', sourceGrade: '疑似同款',
+      sourceLinks: [
+        { url: 'https://detail.1688.com/offer/836730852365.html', label: '万佳', price: 21 },
+        { url: 'https://detail.1688.com/offer/836750606036.html', label: '之序', price: 18 },
+      ],
+    })
+    expect(sheet.items[2]).toMatchObject({ verdict: '需要人看', productId: '', compassUrl: '', sourceGrade: '未找到' })
+  })
+
+  it('ignores column order and extra columns', () => {
+    const order = [...PICK_HEADER.keys()].reverse()
+    const sheet = parsePickSheet(pickCsv(
+      PICK_ROWS.map(row => [...order.map(index => row[index] ?? ''), 'extra']),
+      [...order.map(index => PICK_HEADER[index] ?? ''), '新列'],
+    ))
+    expect(sheet.items.map(item => [item.verdict, item.shop])).toEqual([['推荐', '熹萦礼品'], ['推荐', '楠楠潮品'], ['需要人看', '九弘']])
+  })
+
+  it('refuses a sheet without the product or verdict column, or without rows', () => {
+    expect(() => parsePickSheet(pickCsv(PICK_ROWS.map(row => row.slice(0, 12)), PICK_HEADER.slice(0, 12)))).toThrow(PickSheetError)
+    expect(() => parsePickSheet(pickCsv([], PICK_HEADER))).toThrow('no product rows')
+    expect(() => parsePickSheet('')).toThrow('CSV is empty')
+    expect(() => parsePickSheet(pickCsv([['', ...new Array<string>(14).fill('x')]]))).toThrow('no product rows')
+  })
+
+  it('takes a product id from an id column or the evidence note when no link carries one', () => {
+    const sheet = parsePickSheet(pickCsv([['A', '推荐', '123456789', ''], ['B', '推荐', '', '榜单位次第1；商品ID 3720023195542225123；']], ['商品', '结论', '商品ID', '证据备注']))
+    expect(sheet.items.map(item => item.productId)).toEqual(['123456789', '3720023195542225123'])
+  })
+
+  it('parses quoted CSV cells with commas, quotes, and newlines', () => {
+    expect(parseCsv('a,"b,""c""\nd"\r\n\r\nx,y')).toEqual([['a', 'b,"c"\nd'], ['x', 'y']])
+    expect(parseCsv('a,b\n')).toEqual([['a', 'b']])
+  })
+
+  it('keeps unconfirmed prices out of the confirmed buying price', () => {
+    expect(confirmedPriceOf('¥13.90')).toBe('¥13.90')
+    expect(confirmedPriceOf('32 元')).toBe('¥32')
+    expect(confirmedPriceOf('未获取（同款待确认；卡片价¥32）')).toBe('')
+    expect(sourceGradeOf('有限核查3家，均未确认同款', [])).toBe('未找到')
+    expect(sourceGradeOf('未获取（未核查）', [])).toBe('未找到')
+    expect(sourceGradeOf('见 https://detail.1688.com/offer/1.html', sourceLinksOf('见 https://detail.1688.com/offer/1.html'))).toBe('同款')
+    expect(sourceLinksOf('A https://detail.1688.com/offer/1.html ¥5；A 又见 https://detail.1688.com/offer/1.html ¥6')).toEqual([
+      { url: 'https://detail.1688.com/offer/1.html', label: 'A', price: 5 },
+    ])
+    // Grok writes the clause right after the link, with no space before CJK punctuation.
+    expect(sourceLinksOf(
+      '线索（不可作确认价）：杨小佳 https://detail.1688.com/offer/11.html，选中四件套后页面显示¥52/盒；'
+      + '晴初 https://detail.1688.com/offer/22.html?spm=a.b，选中同款后¥56/盒、1盒起批；'
+      + '灿嘟 https://detail.1688.com/offer/33.html 缺帽子，已排除，不计价。',
+    )).toEqual([
+      { url: 'https://detail.1688.com/offer/11.html', label: '杨小佳', price: 52 },
+      { url: 'https://detail.1688.com/offer/22.html', label: '晴初', price: 56 },
+    ])
+  })
+
+  it('reads titles, compass ids, and ranking windows defensively', () => {
+    expect(splitTitleCell('只有标题')).toEqual({ title: '只有标题', url: '' })
+    expect(dataWindowOf('无日期')).toBe('')
+    expect(dataWindowOf('2026-11-15~2026-11-21')).toBe('11/15~11/21')
+    expect(parsePickSheet(pickCsv([['T | https://compass.example/detail?product_id=abc', '推荐']], ['商品', '结论'])).items[0]?.productId).toBe('')
+    expect(parsePickSheet(pickCsv([['T | not a url', '推荐']], ['商品', '结论'])).items[0]?.title).toBe('T | not a url')
+  })
+})
+
+describe('picks.db import', () => {
+  async function sheet(text = pickCsv()): Promise<{ csvPath: string; dbPath: string }> {
+    root ??= await mkdtemp(join(tmpdir(), 'dsh-luopan-picks-'))
+    const csvPath = join(root, `sheet-${String(Math.random()).slice(2)}.csv`)
+    await writeFile(csvPath, text)
+    return { csvPath, dbPath: join(root, 'store', 'picks.db') }
+  }
+
+  it('writes one frozen batch and reuses it when the same file is imported again', async () => {
+    const paths = await sheet()
+    const now = new Date('2026-11-23T17:30:00Z')
+    const first = importPicks({ ...paths, category: '围巾', now })
+    expect(first).toMatchObject({ duplicate: false, rowCount: 3, category: '围巾' })
+    expect(first.batchId).toMatch(/^picks-[0-9a-f]{32}$/)
+    expect(importPicks({ ...paths, category: '围巾' })).toEqual({ ...first, duplicate: true })
+
+    const db = openPicksDatabase(paths.dbPath, 1000)
+    try {
+      expect(getPickBatch(db, first.batchId)).toMatchObject({
+        category: '围巾', source: 'grok', rowCount: 3, dataWindow: '11/15~11/21（近 7 天）',
+        beijingTime: '2026-11-24T01:30:00.000+08:00', importedAt: '2026-11-23T17:30:00.000Z',
+      })
+      const items = listPickItems(db, first.batchId)
+      expect(items.map(item => item.verdict)).toEqual(['推荐', '推荐', '需要人看'])
+      expect(items[1]?.sourceLinks).toHaveLength(2)
+      expect(getPickBatch(db, 'picks-missing')).toBeUndefined()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('makes an edited sheet or another category a new batch', async () => {
+    const original = await sheet()
+    const edited = await sheet(pickCsv(PICK_ROWS.slice(0, 2)))
+    const first = importPicks({ ...original, category: '围巾' })
+    const second = importPicks({ ...edited, dbPath: original.dbPath, category: '围巾' })
+    const other = importPicks({ ...original, category: '帽子' })
+    expect(new Set([first.batchId, second.batchId, other.batchId]).size).toBe(3)
+    expect(second).toMatchObject({ duplicate: false, rowCount: 2 })
+  })
+
+  it('writes nothing for a refused sheet, category, or source', async () => {
+    const paths = await sheet(pickCsv(PICK_ROWS, PICK_HEADER.map(name => name === '结论' ? '判断' : name)))
+    expect(() => importPicks({ ...paths, category: '围巾' })).toThrow('结论')
+    expect(existsSync(paths.dbPath)).toBe(false)
+    const valid = await sheet()
+    expect(() => importPicks({ ...valid, category: ' ' })).toThrow('invalid category')
+    expect(() => importPicks({ ...valid, category: '围巾', source: 'Grok AI' })).toThrow('invalid source')
+    expect(existsSync(valid.dbPath)).toBe(false)
+  })
+
+  it('formats Beijing instants with their offset', () => {
+    expect(beijingIso(new Date('2026-11-23T16:00:00Z'))).toBe('2026-11-24T00:00:00.000+08:00')
+  })
+})
