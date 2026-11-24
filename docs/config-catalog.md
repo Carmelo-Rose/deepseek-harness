@@ -1475,7 +1475,7 @@ export interface InspectorOptions {
 ## `@deepseek-ai/dsh-experimental-luopan-report`
 
 - `inject`: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
-- `source`: [`packages/experimental/luopan-report/src/index.ts:97`](../packages/experimental/luopan-report/src/index.ts)
+- `source`: [`packages/experimental/luopan-report/src/index.ts:102`](../packages/experimental/luopan-report/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the luopan report host plugin. */
@@ -1492,6 +1492,8 @@ export interface Config {
   busyTimeoutMs?: number
   /** Workspace registry id or path used when a delivery names no workspace. */
   defaultWorkspace?: string
+  /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
+  picksDbPath?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-luopan-report -->

@@ -138,3 +138,72 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton i, .spin { animation: none; }
 }
+
+/* Recommendation cards */
+.card[data-luopan-picks] { container-type: inline-size; }
+.cardHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.card .cardHeader small { display: inline; }
+.picksBadge { display: inline-block; margin: 0 6px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 500; line-height: 18px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
+.picksBadgeMain { color: var(--dsw-alias-state-warn-label); background: color-mix(in srgb, var(--dsw-alias-state-warn-label) 12%, transparent); }
+.card .picksCounts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.picksCountMain { color: var(--dsw-alias-state-warn-label); font-weight: 500; }
+.card .picksNote { color: var(--dsw-alias-label-secondary); }
+.card .picksNote button { margin: 0 0 0 6px; }
+.picksTable { --pick-cols: minmax(0, 1fr) 84px 60px 64px; margin-top: 10px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; overflow: hidden; }
+.picksWithImages { --pick-cols: 48px minmax(0, 1fr) 84px 60px 64px; }
+.picksHead, .pickRow { display: grid; grid-template-columns: var(--pick-cols); column-gap: 10px; align-items: center; }
+.picksHead { padding: 6px 10px; font-size: 11px; color: var(--dsw-alias-label-tertiary); border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.picksHead span:nth-last-child(-n+3) { text-align: right; }
+.picksGroup + .picksGroup { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.picksGroupTitle { display: flex; gap: 6px; align-items: baseline; padding: 6px 10px 2px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.picksGroupTitle span { font-weight: 400; color: var(--dsw-alias-label-tertiary); }
+.picksGroupMain { color: var(--dsw-alias-state-warn-label); }
+.pickRow { position: relative; padding: 6px 10px; }
+.pickRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.pickRow[data-active] { background: color-mix(in srgb, var(--dsw-alias-link) 10%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-link); }
+.card .pickOpen { width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickOpen::after { content: ''; position: absolute; inset: 0; }
+.pickOpen:focus-visible { outline: none; }
+.pickOpen:focus-visible::after { outline: 2px solid var(--dsw-alias-link); outline-offset: -2px; }
+.pickLinks { display: flex; gap: 10px; font-size: 12px; }
+.pickLinks a { position: relative; z-index: 1; color: var(--dsw-alias-link); text-decoration: none; }
+.pickLinks a:hover { text-decoration: underline; }
+.pickThumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }
+.pickMain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pickNum { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pickSoft { color: var(--dsw-alias-label-tertiary); }
+.card .picksMore { display: block; margin: 0 10px 8px; padding: 2px 0; border: 0; font-size: 12px; color: var(--dsw-alias-link); }
+.card .picksHint { margin: 8px 0 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+@container (max-width: 420px) {
+  .picksTable { --pick-cols: minmax(0, 1fr) 80px 52px; }
+  .picksWithImages { --pick-cols: 40px minmax(0, 1fr) 80px 52px; }
+  .pickThumb { width: 40px; height: 40px; }
+  .picksHead span:last-child, .pickRow > span:last-child { display: none; }
+}
+
+/* Recommendation detail in the right sidebar */
+.picksNav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.picksNav h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.picksStep { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.panel .picksStep button { padding: 3px 8px; font-size: 12px; }
+.picksDetail { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.picksHero { display: block; width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
+.picksDetailVerdict { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.picksDetailVerdict .picksBadge { margin: 0; }
+.picksDetailTitle { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.picksActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.picksActions a { padding: 4px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 6px; color: var(--dsw-alias-link); text-decoration: none; font-size: 12px; }
+.picksFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.picksFacts div { padding: 8px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2); }
+.picksFacts dt { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.picksFacts dd { margin: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.picksSection { border-top: 0.5px solid var(--dsw-alias-border-l1); padding-top: 8px; }
+.picksSection h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-secondary); }
+.picksSection p { margin: 0; }
+.picksSection a, .picksRows a { color: var(--dsw-alias-link); text-decoration: none; }
+.picksLeads { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.picksLeads li { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.picksRows { margin: 0; display: grid; gap: 4px; }
+.picksRows div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; }
+.picksRows dt { color: var(--dsw-alias-label-tertiary); }
+.picksRows dd { margin: 0; overflow-wrap: anywhere; }

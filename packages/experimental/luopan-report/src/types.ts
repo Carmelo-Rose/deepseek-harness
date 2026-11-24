@@ -54,6 +54,12 @@ declare module '@deepseek-ai/dsh-session/types' {
      * `image2/job-start` does for model-free generation jobs.
      */
     'luopan/report-published': LuopanReportPublished
+    /**
+     * One recommendation card (a frozen `picks.db` batch) published into the
+     * daily `推荐` Session without a model run. Drives Session-list recency the
+     * same way `luopan/report-published` does.
+     */
+    'luopan/picks-published': LuopanPicksPublished
   }
 }
 
@@ -76,4 +82,41 @@ export interface LuopanReportRef {
 export interface LuopanReportState {
   /** Published cards in append order. */
   reports: LuopanReportRef[]
+}
+
+/**
+ * Payload of the `luopan/picks-published` Session event. Like the report
+ * card, it carries the batch's coordinates and counts only; the pick rows stay
+ * in `picks.db` and are read through the card-data route.
+ */
+export interface LuopanPicksPublished {
+  /** Importer-computed batch digest; the idempotency key of a delivery. */
+  batchId: string
+  /** Card sequence inside the daily Session, counting from "1". */
+  pickId: string
+  /** Category the sheet covers, e.g. 围巾. */
+  category: string
+  /** Where the picks came from, e.g. `grok`. */
+  source: string
+  /** Beijing calendar date owning the daily Session, `YYYY-MM-DD`. */
+  date: string
+  /** Beijing-time ISO instant of the import. */
+  importedAt: string
+  /** Ranking window the sheet states, e.g. `11/15~11/21（近 7 天）`; empty when none. */
+  dataWindow: string
+  /** Rows in the batch. */
+  total: number
+  /** Verdict (推荐 / 候补 / 预备 / 不跑 / …) → row count. */
+  counts: Record<string, number>
+  /** 1 for the first card of this category today; higher values are updated sheets. */
+  revision: number
+}
+
+/**
+ * Folded pick-card index of one daily Session, in append order. A repeated
+ * `batchId` finds its original card here, and `picks.length + 1` is the next
+ * `pickId`; the card-data route authorizes `sessionId + pickId` against it.
+ */
+export interface LuopanPicksState {
+  picks: LuopanPicksPublished[]
 }
