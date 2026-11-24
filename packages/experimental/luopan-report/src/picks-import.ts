@@ -55,7 +55,10 @@ export interface ImportPicksResult {
 const COLLECTOR_TIMEOUT_MS = 10_000
 
 /** Look the sheet's products up in `compass.db`; a failure is reported, never thrown. */
-function collectorFacts(compassPath: string | undefined, productIds: readonly string[]): { facts: Map<string, CollectorFacts>; error?: string } {
+function collectorFacts(
+  compassPath: string | undefined,
+  productIds: readonly string[],
+): { facts: Map<string, CollectorFacts>; error?: string } {
   if (compassPath === undefined) return { facts: new Map() }
   try {
     const compass = new DatabaseSync(compassPath, { readOnly: true, timeout: COLLECTOR_TIMEOUT_MS })

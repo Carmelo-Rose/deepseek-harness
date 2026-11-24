@@ -13,7 +13,7 @@ import { ReportCard } from '../src/client/ReportCard.tsx'
 import { PicksCard } from '../src/client/PicksCard.tsx'
 import { PicksPanel } from '../src/client/PicksPanel.tsx'
 import {
-  cheapestLead, createPickSelection, multipleOf, parsePicksAddress, picksAddress, sellingPriceOf, textSegments,
+  cheapestLead, createPickSelection, groupItems, multipleOf, parsePicksAddress, picksAddress, sellingPriceOf, textSegments,
 } from '../src/client/picks-view.ts'
 import type { LuopanPicksPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
@@ -472,6 +472,18 @@ const pickRows: PickItemView[] = [
   pickItem({ seq: 3, verdict: '需要人看', title: '纯色短围脖', compassUrl: '', sourceGrade: '未找到', sourcePrice: '' }),
   pickItem({ seq: 4, verdict: '候补', title: '条纹围巾', sourceGrade: '疑似同款', sourcePrice: '' }),
 ]
+
+it('groups interleaved unknown verdicts once in first sheet order', () => {
+  const rows = [
+    pickItem({ seq: 1, verdict: '待定', title: 'A' }),
+    pickItem({ seq: 2, verdict: '其他', title: 'B' }),
+    pickItem({ seq: 3, verdict: '待定', title: 'C' }),
+  ]
+  expect(groupItems(rows).map(group => [group.verdict, group.items.map(item => item.title)])).toEqual([
+    ['待定', ['A', 'C']],
+    ['其他', ['B']],
+  ])
+})
 
 describe('Luopan picks Chat card', () => {
   type PicksProps = Parameters<typeof PicksCard>[0]

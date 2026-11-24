@@ -65,6 +65,12 @@ describe('recommendation sheet parsing', () => {
     expect(parseCsv('a,b\n')).toEqual([['a', 'b']])
   })
 
+  it('refuses quotes that would swallow later rows', () => {
+    expect(() => parseCsv('a,b\nc,d"e\nf,g')).toThrow(PickSheetError)
+    expect(() => parseCsv('a,"b\nc,d')).toThrow('unterminated quoted CSV field')
+    expect(() => parseCsv('a,"b"x,c')).toThrow('after closing quote')
+  })
+
   it('keeps unconfirmed prices out of the confirmed buying price', () => {
     expect(confirmedPriceOf('¥13.90')).toBe('¥13.90')
     expect(confirmedPriceOf('32 元')).toBe('¥32')

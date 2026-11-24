@@ -67,6 +67,7 @@ export interface PicksLane {
  */
 export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): PicksLane {
   let handle: ProjectionHandle<LuopanPicksState> | undefined
+  let registrationError: unknown
   const registration = ctx.sessionProjections.register({
     key: 'luopanPicks',
     stateVersion: 1,
@@ -82,7 +83,10 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): 
     let live = true
     void registration.then((ready) => {
       if (live) handle = ready
-    }, (error: unknown) => { ctx.logger.warn(`luopan-report: picks projection unavailable: ${String(error)}`) })
+    }, (error: unknown) => {
+      registrationError = error
+      ctx.logger.warn(`luopan-report: picks projection unavailable: ${String(error)}`)
+    })
     return () => {
       live = false
       handle = undefined
@@ -106,7 +110,10 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): 
     }),
   }), `luopan-report: POST ${PICKS_ITEMS_PATH}`)
 
+  const ready = registration.then(() => undefined, () => undefined)
   const deliver = async (delivery: DeliveryRequest, defaultWorkspace: string): Promise<DeliveryReply> => {
+    await ready
+    if (registrationError !== undefined) throw new DeliveryError(503, 'picks projection unavailable')
     const batch = getPickBatch(picksDatabase(), delivery.batchId)
     if (batch === undefined) throw new DeliveryError(404, `batch ${delivery.batchId} not found in picks.db`)
     const date = beijingDate(batch.beijingTime)
@@ -141,7 +148,7 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): 
     return { reportId: pickId, sessionId, url: picksDeepLink(sessionId, pickId), duplicate: false }
   }
 
-  return { ready: registration.then(() => undefined, () => undefined), deliver }
+  return { ready, deliver }
 }
 
 /**

@@ -7,34 +7,55 @@ export const RECOMMENDED = '推荐'
 /** Verdict groups in display order; anything else follows in sheet order. */
 export const VERDICT_ORDER = [RECOMMENDED, '候补', '预备', '需要人看', '不跑']
 
-/** Display rank of a verdict. */
+/**
+ * Display rank of a verdict.
+ * @param verdict - verdict text.
+ * @returns its display rank, or VERDICT_ORDER.length when unknown.
+ */
 export function verdictRank(verdict: string): number {
   const index = VERDICT_ORDER.indexOf(verdict)
   return index < 0 ? VERDICT_ORDER.length : index
 }
 
-/** Rows in display order: verdict groups first, sheet order inside a group. */
+/**
+ * Rows in display order.
+ * @param items - sheet rows.
+ * @returns a sorted copy, preserving sheet order within each verdict.
+ */
 export function orderedItems(items: readonly PickItemView[]): PickItemView[] {
   return [...items].sort((a, b) => verdictRank(a.verdict) - verdictRank(b.verdict) || a.seq - b.seq)
 }
 
-/** Rows grouped by verdict, groups in display order. */
+/**
+ * Rows grouped once per verdict.
+ * @param items - sheet rows.
+ * @returns one group per verdict; unknown verdicts keep first sheet order.
+ */
 export function groupItems(items: readonly PickItemView[]): Array<{ verdict: string; items: PickItemView[] }> {
-  const groups: Array<{ verdict: string; items: PickItemView[] }> = []
+  const groups = new Map<string, PickItemView[]>()
   for (const item of orderedItems(items)) {
-    const last = groups.at(-1)
-    if (last?.verdict === item.verdict) last.items.push(item)
-    else groups.push({ verdict: item.verdict, items: [item] })
+    const group = groups.get(item.verdict)
+    if (group === undefined) groups.set(item.verdict, [item])
+    else group.push(item)
   }
-  return groups
+  return [...groups].map(([verdict, rows]) => ({ verdict, items: rows }))
+    .sort((a, b) => verdictRank(a.verdict) - verdictRank(b.verdict))
 }
 
-/** Verdict counts in display order, e.g. `[['推荐', 2], ['需要人看', 1]]`. */
+/**
+ * Verdict counts in display order.
+ * @param counts - verdict counts.
+ * @returns count entries in display order.
+ */
 export function orderedCounts(counts: Record<string, number>): Array<[string, number]> {
   return Object.entries(counts).sort((a, b) => verdictRank(a[0]) - verdictRank(b[0]))
 }
 
-/** The first clause of a free-text cell, without its parenthetical evidence. */
+/**
+ * The first clause of a free-text cell.
+ * @param text - free-text cell.
+ * @returns the first clause, or the original text when empty.
+ */
 export function short(text: string): string {
   return text.split(/[（(；;。]/)[0]?.trim() || text
 }
@@ -58,7 +79,11 @@ export function sellingPriceOf(text: string): SellingPrice | undefined {
   return { text: high === undefined ? `¥${low}` : `¥${low}-${high}`, stated: text.slice(0, match.index).trim() === '' }
 }
 
-/** The cheapest priced 1688 lead, else the first one. */
+/**
+ * The cheapest priced 1688 lead, else the first one.
+ * @param item - recommendation row.
+ * @returns the selected lead, or absence when the row has none.
+ */
 export function cheapestLead(item: PickItemView): PickItemView['sourceLinks'][number] | undefined {
   const priced = item.sourceLinks.filter(link => link.price !== undefined)
   if (priced.length === 0) return item.sourceLinks[0]
@@ -68,7 +93,11 @@ export function cheapestLead(item: PickItemView): PickItemView['sourceLinks'][nu
 /** How a row's buying price reads: confirmed, a lead estimate, or none. */
 export type Buying = { kind: 'confirmed' | 'lead'; price: string } | { kind: 'missing' | 'unconfirmed' }
 
-/** Classify a row's buying price; only a whole-cell price counts as confirmed. */
+/**
+ * Classify a row's buying price; only a whole-cell price counts as confirmed.
+ * @param item - recommendation row.
+ * @returns the confirmed price, lead estimate, or missing state.
+ */
 export function buyingOf(item: PickItemView): Buying {
   if (item.sourcePrice !== '') return { kind: 'confirmed', price: item.sourcePrice }
   const lead = cheapestLead(item)
@@ -81,7 +110,11 @@ function oneDecimal(value: string): string {
   return String(Math.floor(Number(value) * 10 + 1e-9) / 10)
 }
 
-/** `2.5` → `2.5×`, `2.4583…～2.8286…倍（价格带推算…）` → `2.4~2.8×`; text such as `未计算` → absence. */
+/**
+ * Format a row's price-to-buying-price multiple.
+ * @param item - recommendation row.
+ * @returns the formatted multiple, or absence when none is numeric.
+ */
 export function multipleOf(item: PickItemView): string | undefined {
   const match = /^\s*(?:约|≈)?\s*(\d+(?:\.\d+)?)(?:…|\.{3})?(?:\s*[-–—~～至]\s*(\d+(?:\.\d+)?))?/.exec(item.multiple)
   if (match === null) return undefined
@@ -125,7 +158,12 @@ export function textSegments(text: string): TextSegment[] {
 
 const PICKS_ADDRESS = /^dsh-resource:\/\/luopan-picks\/(luopan-picks-\d{4}-\d{2}-\d{2})\/([1-9]\d{0,8})$/
 
-/** Sidebar address of one recommendation card's detail view. */
+/**
+ * Sidebar address of one recommendation card's detail view.
+ * @param sessionId - recommendation Session id.
+ * @param pickId - card id.
+ * @returns its sidebar resource address.
+ */
 export function picksAddress(sessionId: string, pickId: string): string {
   return `dsh-resource://luopan-picks/${sessionId}/${pickId}`
 }
@@ -150,7 +188,10 @@ export interface PickSelection {
   useSelected: (address: string) => number | undefined
 }
 
-/** A browser-local selection store; it lives as long as the plugin. */
+/**
+ * Create the browser-local selection store shared by one card and its sidebar.
+ * @returns a card-keyed selection store with a React subscription.
+ */
 export function createPickSelection(): PickSelection {
   const values = new Map<string, number>()
   const listeners = new Set<() => void>()

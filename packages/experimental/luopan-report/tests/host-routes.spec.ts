@@ -32,6 +32,7 @@ import {
   PICKS_ITEMS_PATH,
 } from '../src/report-api.ts'
 import { importPicks } from '../src/picks-import.ts'
+import { registerPicks } from '../src/picks.ts'
 import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 
 const TOKEN = 'luopan-test-token'
@@ -412,6 +413,21 @@ describe('luopan report delivery route (real Loader composition)', () => {
 })
 
 describe('luopan picks lane (real Loader composition)', () => {
+  it('refuses delivery before opening picks.db when projection registration fails', async () => {
+    const ctx = new Context()
+    const picksDatabase = vi.fn(() => { throw new Error('picks.db should stay closed') })
+    ctx.provide('sessionProjections', { register: () => Promise.reject(new Error('projection failed')) } as never)
+    ctx.provide('webServer', { register: () => () => {} } as never)
+    try {
+      const lane = registerPicks(ctx, picksDatabase)
+      await expect(lane.deliver({ lane: 'picks', batchId: 'picks-x', user: '', workspace: '', scopePrefixes: [] }, ''))
+        .rejects.toMatchObject({ status: 503, message: 'picks projection unavailable' })
+      expect(picksDatabase).not.toHaveBeenCalled()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   /** Import one sheet into the booted plugin's picks.db, imported at 2026-11-24 09:30 Beijing time. */
   async function importSheet(rows: string[][] = PICK_ROWS, category = '围巾', compassPath?: string): Promise<string> {
     const csvPath = join(root!, `sheet-${String(Math.random()).slice(2)}.csv`)

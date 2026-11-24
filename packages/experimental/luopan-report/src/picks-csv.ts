@@ -108,12 +108,14 @@ export function normalizeHeader(header: string): string {
  * RFC 4180 CSV parser: quoted fields, doubled quotes, CRLF or LF, leading BOM.
  * @param text - whole file text.
  * @returns rows of cells; blank lines are dropped.
+ * @throws PickSheetError when quoting is malformed.
  */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []
   let cell = ''
   let quoted = false
+  let afterQuote = false
   const source = text.startsWith('﻿') ? text.slice(1) : text
   for (let index = 0; index < source.length; index++) {
     const char = source.charAt(index)
@@ -122,21 +124,32 @@ export function parseCsv(text: string): string[][] {
       else if (source[index + 1] === '"') {
         cell += '"'
         index++
-      } else quoted = false
+      } else {
+        quoted = false
+        afterQuote = true
+      }
       continue
     }
-    if (char === '"') quoted = true
-    else if (char === ',') {
+    if (afterQuote && char !== ',' && char !== '\n' && char !== '\r') {
+      throw new PickSheetError('unexpected character after closing quote')
+    }
+    if (char === '"') {
+      if (cell !== '') throw new PickSheetError('unexpected quote in unquoted CSV field')
+      quoted = true
+    } else if (char === ',') {
       row.push(cell)
       cell = ''
+      afterQuote = false
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && source[index + 1] === '\n') index++
       row.push(cell)
       rows.push(row)
       row = []
       cell = ''
+      afterQuote = false
     } else cell += char
   }
+  if (quoted) throw new PickSheetError('unterminated quoted CSV field')
   if (cell !== '' || row.length > 0) {
     row.push(cell)
     rows.push(row)
