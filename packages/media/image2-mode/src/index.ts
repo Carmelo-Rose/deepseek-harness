@@ -913,7 +913,7 @@ export class Image2ModeService extends TypertRemoteService {
         || (request.generationPrompt !== undefined && request.generationPrompt.trim() !== request.prompt.trim()),
       includeReferenceModels: request.includeReferenceModels === true,
     })
-    if (dispatch.kind === 'clarify') throw new Error(imageReferenceClarifyText('user'))
+    if (dispatch.kind === 'clarify') throw new Error(imageReferenceClarifyText('user', dispatch.reason))
     const receipt = Promise.withResolvers<Image2GenerateResult>()
     const controller = new AbortController()
     const state: BackgroundRun = { controller, session }

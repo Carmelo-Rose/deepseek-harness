@@ -9,7 +9,7 @@ import type { Fiber } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
-import { IMAGE_REFERENCE_CLARIFY_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
+import { IMAGE_REFERENCE_CLARIFY_USER_MESSAGE, IMAGE_REFERENCE_MODELS_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
 import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -1236,6 +1236,14 @@ describe('Image2ModeService', () => {
       variants: 2,
       images: sources,
     })).rejects.toThrow(IMAGE_REFERENCE_CLARIFY_USER_MESSAGE)
+    await expect(ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '换不同的背景',
+      aspectRatio: '1:1',
+      variants: 2,
+      images: sources,
+      includeReferenceModels: true,
+    })).rejects.toThrow(IMAGE_REFERENCE_MODELS_USER_MESSAGE)
     expect(spy).not.toHaveBeenCalled()
     expect(session.snapshotEvents().some(event => event.type === 'image2/job-start')).toBe(false)
   })
