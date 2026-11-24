@@ -7,6 +7,7 @@ import {
   IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { downloadImage, extensionOf } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
@@ -86,20 +87,6 @@ function FailureExtras({ errorSource, errorDetail, t }: {
       {errorDetail !== undefined && <FailureDetailToggle detail={errorDetail} t={t} />}
     </>
   )
-}
-
-/** Extension implied by one image's verified media type. */
-function extensionOf(mediaType: string): string {
-  return mediaType === 'image/jpeg' ? 'jpg' : mediaType.slice('image/'.length)
-}
-
-/** Trigger one browser download of an already-resolved image URL. */
-function downloadImage(src: string, filename: string): void {
-  const anchor = document.createElement('a')
-  anchor.href = src
-  anchor.download = filename
-  anchor.rel = 'noopener'
-  anchor.click()
 }
 
 /** Stable download filename for one gallery image. */
@@ -196,7 +183,7 @@ function GalleryImage({
   // this tile, so the download resolves its own full-resolution read.
   const download = (): void => {
     onDownload()
-    void loadImage(image, 'original').then((url) => { downloadImage(url, filename) }).catch(() => {
+    void loadImage(image, 'original').then(url => downloadImage(url, filename, image.mediaType)).catch(() => {
       // A failed read leaves the tile as it is; the durable transcript reports it.
     })
   }
@@ -348,7 +335,7 @@ async function downloadSelected(
 ): Promise<void> {
   for (const entry of images) {
     const src = await entry.loadImage(entry.image, 'original')
-    downloadImage(src, filenameOf(entry.image, entry.image.sourceIndex ?? entry.index, t))
+    await downloadImage(src, filenameOf(entry.image, entry.image.sourceIndex ?? entry.index, t), entry.image.mediaType)
   }
 }
 
