@@ -129,6 +129,22 @@ describe('refillImage2Composer', () => {
     expect(image2ComposerOccupied({ draft: '  ', attachmentIds: [], toolFocus: 'image2' })).toBe(false)
   })
 
+  it('restores every source image of an each-image row and keeps the count menu on a menu value', async () => {
+    const item = row({
+      prompt: '换不同的背景',
+      generationPrompt: '换不同的背景',
+      variants: 3,
+      eachImage: true,
+      includeReferenceModels: false,
+      references: [image('sha256:a'), image('sha256:b'), image('sha256:c')],
+    })
+    const env = harness(item, { draft: '', attachmentIds: [], toolFocus: null })
+    expect(await refillImage2Composer(JOB, env.deps)).toEqual({ kind: 'filled', skippedReferences: 0 })
+    expect(env.attached.map(ref => ref.attachmentId)).toEqual(['sha256:a', 'sha256:b', 'sha256:c'])
+    expect(env.store.getSnapshot()).toMatchObject({ variants: 1 })
+    expect(env.generate).not.toHaveBeenCalled()
+  })
+
   it('asks before replacing a draft, attachments, or another tool, and cancel writes nothing', async () => {
     const item = row()
     const cases: Image2ComposerOccupancy[] = [

@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for 2026-11-23-gateway-restart-announced-as-planned-update.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-23-gateway-restart-announced-as-planned-update.md
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update:
+  en: 9f548239e4cd4289
+  zh: 233883271990487d
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/problem:
+  en: 7afa52d97844f3f8
+  zh: 5d31628879e0f058
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/decision:
+  en: e07c96618f248e39
+  zh: 44ae928111a1e25b
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/decision/gateway-announcement:
+  en: 80447f6a8dc59d1b
+  zh: 896274046ec72873
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/decision/client-classification:
+  en: 5fa0d21f9db99e1e
+  zh: 3c635bd2a38cfab7
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/decision/banner:
+  en: 6a5cc8b6b5a18510
+  zh: 17d2322fbcce30e3
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/decision/deployment-shape:
+  en: 7c125cfb86aecae6
+  zh: ef32a88409a8ecfc
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/alternatives-considered:
+  en: 8f0691f4e853a9c2
+  zh: 5d116cabb3a3ddab
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/consequences:
+  en: fb370e3486047260
+  zh: ef1b1eb6663dff27
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/verification:
+  en: 9ed28526391bb7cf
+  zh: 26843c08061d3034
+/agent-note-gateway-restart-is-announced-to-users-as-a-planned-update/related-decisions:
+  en: be646a95bac90c93
+  zh: 4bb973fed89e2d49

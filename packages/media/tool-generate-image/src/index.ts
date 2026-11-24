@@ -16,7 +16,8 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
 import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
-import type { AspectRatio, VariantCount } from '@deepseek-ai/dsh-image-generation'
+import { imageReferenceClarifyText, resolveImageReferenceDispatch } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
+import type { AspectRatio, SlotCount, VariantCount } from '@deepseek-ai/dsh-image-generation'
 import { imageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { ImageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { EntitlementCharge, EntitlementDenial } from '@deepseek-ai/dsh-entitlement-policy'
@@ -118,10 +119,42 @@ export interface GeneratedImageRef {
   height: number
   /** Exact encoded byte length; completes the durable display reference the UI resolves. */
   bytes: number
+  /**
+   * Source-image position when `perImage` is set. Absent on a joint reference.
+   * Do not infer it from this array's own index: failures are not stored here.
+   */
+  sourceIndex?: number
 }
 
 /** One failed slot on the canonical value. */
 export type FailedSlot = ImageGenerationSlotFailure
+
+/**
+ * One source image of an each-image edit, in source order.
+ * `images` omits failures, so this list is the map those callers use.
+ */
+export interface GenerateImageSource {
+  /** Zero-based source-image position. */
+  sourceIndex: number
+  /** `not-run` appears only on results recorded before each-image edits became one parallel call. */
+  state: 'succeeded' | 'failed' | 'not-run'
+  /** Present when `state` is `succeeded`. */
+  attachmentId?: string
+  /** Present when `state` is `succeeded`. */
+  mediaType?: string
+  /** Present when `state` is `succeeded`. */
+  width?: number
+  /** Present when `state` is `succeeded`. */
+  height?: number
+  /** Present when `state` is `succeeded`. */
+  bytes?: number
+  /** Present when `state` is `failed`. */
+  error?: string
+  /** Present when `state` is `failed` and the source is known. */
+  errorSource?: 'vendor' | 'local'
+  /** Present when the vendor returned a raw rejection. */
+  errorDetail?: string
+}
 
 /** Canonical `generate_image` output. */
 export interface GenerateImageValue {
@@ -129,12 +162,26 @@ export interface GenerateImageValue {
   prompt: string
   /** Aspect ratio actually used. */
   aspectRatio: AspectRatio
-  /** Variant count actually used. */
-  variants: VariantCount
-  /** Committed images in slot order; absent slots are in `failedSlots`. */
+  /**
+   * For a joint reference, the output variant count. For an each-image edit,
+   * the source-image count. Successes in `images` stay in source order with
+   * failures removed; each success carries `sourceIndex`. `failedSlots[].index`
+   * is that same source position.
+   */
+  variants: number
+  /** Committed images in source order, with failures removed. */
   images: GeneratedImageRef[]
   /** Slots that ended without an image, with their last failure reason. */
   failedSlots: FailedSlot[]
+  /**
+   * Set when each source image was edited on its own. Omitted for a joint reference.
+   */
+  perImage?: true
+  /**
+   * One entry per source image, including failures and images that were not called.
+   * Present only when `perImage` is set. This is the stable map; `images` is not.
+   */
+  sources?: GenerateImageSource[]
 }
 
 /**
@@ -188,14 +235,43 @@ function imageSizeLabel(image: GeneratedImageRef): string {
   return `${String(image.width)}x${String(image.height)} ${image.mediaType.replace(/^image\//, '')}`
 }
 
+/** Copy the durable fields of one committed image onto the tool value. */
+function imageRefOf(image: GeneratedImageRef, sourceIndex?: number): GeneratedImageRef {
+  return {
+    attachmentId: image.attachmentId,
+    mediaType: image.mediaType,
+    width: image.width,
+    height: image.height,
+    bytes: image.bytes,
+    ...sourceIndex === undefined ? {} : { sourceIndex },
+  }
+}
+
+/** One succeeded source entry. The image fields sit beside `state` so the tool schema stays one object. */
+function succeededSource(sourceIndex: number, image: GeneratedImageRef): GenerateImageSource {
+  return {
+    sourceIndex,
+    state: 'succeeded',
+    attachmentId: image.attachmentId,
+    mediaType: image.mediaType,
+    width: image.width,
+    height: image.height,
+    bytes: image.bytes,
+  }
+}
+
 /** Inputs of {@link summaryText}: counts and slot outcomes only. */
 interface SummaryInput {
-  /** Variant count the run used. */
+  /** Variant count the run used, or the source-image count when `perImage` is set. */
   variants: number
   /** Committed images. */
   images: readonly GeneratedImageRef[]
   /** Slots that ended without an image. */
   failedSlots: readonly FailedSlot[]
+  /** Name every source position. Successes in `images` are in source order. */
+  perImage?: boolean
+  /** Full source map when present. */
+  sources?: readonly GenerateImageSource[]
 }
 
 /**
@@ -204,6 +280,7 @@ interface SummaryInput {
  * @returns the summary text.
  */
 export function summaryText(value: SummaryInput): string {
+  if (value.perImage === true) return perImageSummary(value)
   const lines: string[] = []
   lines.push(`已生成 ${String(value.images.length)}/${String(value.variants)} 张图片`)
   if (value.images.length > 0) {
@@ -214,6 +291,39 @@ export function summaryText(value: SummaryInput): string {
     for (const slot of value.failedSlots) {
       lines.push(`第 ${String(slot.index + 1)} 张：${slot.error}`)
     }
+  }
+  return lines.join('\n')
+}
+
+/**
+ * One line per source image, in order. A missing success does not take a
+ * later image's number.
+ * @param value - each-image outcome. `variants` is the source count.
+ * @returns the summary text.
+ */
+function perImageSummary(value: SummaryInput): string {
+  const lines = [`已生成 ${String(value.images.length)}/${String(value.variants)} 张图片`]
+  if (value.sources !== undefined) {
+    for (const source of value.sources) {
+      const label = `第 ${String(source.sourceIndex + 1)} 张：`
+      if (source.state === 'succeeded' && source.width !== undefined && source.height !== undefined && source.mediaType !== undefined) {
+        lines.push(`${label}${String(source.width)}x${String(source.height)} ${source.mediaType.replace(/^image\//, '')}`)
+      } else if (source.state === 'failed') lines.push(`${label}${source.error ?? '图片生成失败'}`)
+      else lines.push(`${label}未执行`)
+    }
+    return lines.join('\n')
+  }
+  const failed = new Map(value.failedSlots.map(slot => [slot.index, slot]))
+  let imageAt = 0
+  for (let index = 0; index < value.variants; index += 1) {
+    const failure = failed.get(index)
+    if (failure !== undefined) {
+      lines.push(`第 ${String(index + 1)} 张：${failure.error}`)
+      continue
+    }
+    const image = value.images[imageAt]
+    imageAt += 1
+    if (image !== undefined) lines.push(`第 ${String(index + 1)} 张：${imageSizeLabel(image)}`)
   }
   return lines.join('\n')
 }
@@ -235,15 +345,17 @@ export function apply(ctx: Context, config: Config): void {
     name: 'generate_image',
     description: '调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；'
       + 'model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；'
-      + 'variants 可选（1/2/4/6/8，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
-      + '用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，'
-      + '如实转述张数、尺寸和失败原因，不要编造图片内容。',
+      + 'variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
+      + '用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。'
+      + '对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。'
+      + '明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。'
+      + '一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。',
     parameters: {
       prompt: { type: 'string', required: true, description: 'Generation prompt; Chinese or English.' },
       model: { type: 'string', enum: ['nano-banana-2.1'], description: 'Optional image model. Omit to use the configured default model.' },
       imageSize: { type: 'string', enum: ['2K', '4K'], description: 'Optional HD resolution. Nano Banana 2.1 defaults to 2K.' },
       aspectRatio: { type: 'string', enum: ['1:1', '3:4', '9:16', '4:3', '16:9'], description: 'Target aspect ratio. Defaults to 1:1.' },
-      variants: { type: 'number', enum: [1, 2, 4, 6, 8], description: 'Parallel images to generate. Defaults to 1.' },
+      variants: { type: 'number', enum: [1, 2, 4, 6, 8], description: 'Total images for a joint reference. Defaults to 1. An ordinary edit of several sources ignores it and makes one image per source.' },
       referenceImageUrls: { type: 'array', items: { type: 'string' }, description: 'Optional reference image http(s) URLs, at most 6. Omit to reuse the latest user-attached session images.' },
     },
     output: {
@@ -266,6 +378,28 @@ export function apply(ctx: Context, config: Config): void {
                 width: { type: 'number', required: true },
                 height: { type: 'number', required: true },
                 bytes: { type: 'number', required: true },
+                sourceIndex: { type: 'number', description: 'Source-image position when perImage is set. Not this array index.' },
+              },
+            },
+          },
+          perImage: { type: 'boolean', description: 'True when each source image was edited on its own.' },
+          sources: {
+            type: 'array',
+            description: 'One entry per source image, in source order, including failures and images that were not called.',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                sourceIndex: { type: 'number', required: true },
+                state: { type: 'string', enum: ['succeeded', 'failed', 'not-run'], required: true },
+                attachmentId: { type: 'string' },
+                mediaType: { type: 'string' },
+                width: { type: 'number' },
+                height: { type: 'number' },
+                bytes: { type: 'number' },
+                error: { type: 'string' },
+                errorSource: { type: 'string', enum: ['vendor', 'local'] },
+                errorDetail: { type: 'string' },
               },
             },
           },
@@ -291,6 +425,8 @@ export function apply(ctx: Context, config: Config): void {
         variants: value.variants,
         images: value.images,
         failedSlots: value.failedSlots,
+        ...value.perImage === true ? { perImage: true } : {},
+        ...value.sources === undefined ? {} : { sources: value.sources },
       }),
     },
     timeoutMs: resolved.timeoutMs,
@@ -302,21 +438,38 @@ export function apply(ctx: Context, config: Config): void {
       rawInput: args.prompt.length > 80 ? `${args.prompt.slice(0, 80)}…` : args.prompt,
     }),
     presentResult: (_args, result) => {
-      const meta = result.meta as { images?: GeneratedImageRef[]; failedSlots?: FailedSlot[] } | undefined
+      const meta = result.meta as {
+        images?: GeneratedImageRef[]
+        failedSlots?: FailedSlot[]
+        perImage?: boolean
+        sources?: GenerateImageSource[]
+      } | undefined
       const images = meta?.images ?? []
       const failedSlots = meta?.failedSlots ?? []
       return {
         card: 'generic',
         title: '生成图片结果',
-        content: [{ type: 'text' as const, text: summaryText({ variants: images.length + failedSlots.length, images, failedSlots }) }],
+        content: [{ type: 'text' as const, text: summaryText({
+          variants: meta?.sources?.length ?? images.length + failedSlots.length,
+          images,
+          failedSlots,
+          ...meta?.perImage === true ? { perImage: true as const } : {},
+          ...meta?.sources === undefined ? {} : { sources: meta.sources },
+        }) }],
       }
     },
     async execute(args: GenerateImageArgs, exec: ToolRunContext) {
       const aspectRatio = resolveAspectRatio(args.aspectRatio)
       const variants = resolveVariants(args.variants)
       const referenceImages = args.referenceImageUrls ?? latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 6)
+      const decision = resolveImageReferenceDispatch({
+        prompt: args.prompt,
+        imageCount: referenceImages.length,
+      })
+      if (decision.kind === 'clarify') throw new Error(imageReferenceClarifyText('model'))
       const policy = ctx.get('entitlementPolicy')
-      const denial = policy?.check(GENERATE_IMAGE_CHARGES, variants)
+      const billedCount = decision.kind === 'each' ? referenceImages.length : variants
+      const denial = policy?.check(GENERATE_IMAGE_CHARGES, billedCount)
       if (denial !== undefined) {
         // Refused before the vendor is called. The throw becomes this call's
         // isError result, so the model reads the failure as the tool's outcome
@@ -325,34 +478,56 @@ export function apply(ctx: Context, config: Config): void {
         // the policy sentence.
         throw new Error(`generate_image: ${generateImageDenialText(denial)}`)
       }
+      const images: GeneratedImageRef[] = []
+      const failedSlots: FailedSlot[] = []
+      const sources: GenerateImageSource[] = []
+      const each = decision.kind === 'each'
+      // An each-image edit is one kernel call with one reference list per slot,
+      // the same shape Image2 sends: the slots run in parallel inside the
+      // tool budget, and slot `i` is source image `i`. A sequential loop would
+      // need one vendor round per image and outlive `timeoutMs` at a few images.
       const run = ctx.imageGeneration.generate({
         prompt: args.prompt,
         aspectRatio,
-        variants,
-        referenceImages,
+        // At most six references (latestUserImageRefs / the arg schema), inside SlotCount.
+        variants: each ? referenceImages.length as SlotCount : variants,
+        ...each
+          ? { slotReferenceImages: referenceImages.map(reference => [reference]) }
+          : { referenceImages },
         ...(args.model === undefined ? {} : { model: args.model }),
         ...(args.imageSize === undefined && args.model !== 'nano-banana-2.1' ? {} : { imageSize: args.imageSize ?? '2K' }),
       }, { signal: exec.signal })
       const snapshot = await run.result
-      const images: GeneratedImageRef[] = []
-      const failedSlots: FailedSlot[] = []
       for (const slot of snapshot.slots) {
         if (slot.status === 'succeeded' && slot.image !== undefined) {
-          images.push({
-            attachmentId: slot.image.attachmentId,
-            mediaType: slot.image.mediaType,
-            width: slot.image.width,
-            height: slot.image.height,
-            bytes: slot.image.bytes,
+          images.push(imageRefOf(slot.image, each ? slot.index : undefined))
+          if (each) sources.push(succeededSource(slot.index, slot.image))
+          continue
+        }
+        if (slot.error === undefined && !each) continue
+        const failure = imageGenerationSlotFailure(slot.index, slot.error ?? '图片生成失败', slot.errorSource, slot.errorDetail)
+        failedSlots.push(failure)
+        if (each) {
+          sources.push({
+            sourceIndex: slot.index,
+            state: 'failed',
+            error: failure.error,
+            ...failure.errorSource === undefined ? {} : { errorSource: failure.errorSource },
+            ...failure.errorDetail === undefined ? {} : { errorDetail: failure.errorDetail },
           })
-        } else if (slot.error !== undefined) {
-          failedSlots.push(imageGenerationSlotFailure(slot.index, slot.error, slot.errorSource, slot.errorDetail))
         }
       }
       // Metered on committed images only, matching Image2: a failed slot
       // produced nothing and must not spend the day's budget.
       await policy?.consume(GENERATE_IMAGE_CHARGES, images.length)
-      return { prompt: args.prompt, aspectRatio, variants, images, failedSlots }
+      return {
+        prompt: args.prompt,
+        aspectRatio,
+        variants: decision.kind === 'each' ? referenceImages.length : variants,
+        images,
+        failedSlots,
+        ...decision.kind === 'each' ? { perImage: true as const, sources } : {},
+      }
     },
   }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }
