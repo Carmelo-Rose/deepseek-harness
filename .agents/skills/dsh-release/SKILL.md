@@ -206,16 +206,17 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 在 [RELEASE-LOG.md](RELEASE-LOG.md) 按模板追加本次记录；更新日志选了延后就同步台账；本次踩到的新坑补进本文件；改了脚本就同步到服务机（见「脚本在哪里」）。
 
-## 快速通道（只带一个前端小修，不重启网关；2026-11-24 实测）
+## 快速通道（只带一个前端小修；2026-11-24 实测，必须重启网关）
 
 适用：线上提交到新提交之间只有文档或这一处修复，不碰服务端、上游、overlay、BC。用户明确要求「最快」才用，砍掉的核对要在记录里写明。
 
 1. 本机 `git bundle create <文件> <线上提交>..<修复分支>`，scp 到服务机 `dsh-tmp\`，`git -C D:\hyk_sort\apps\dsh-dev fetch --no-tags <bundle> +refs/heads/<分支>:refs/remotes/local/<分支>`：只送对象，不动 dsh-dev 工作区，不用 `dev-apply`（它要求 dsh-dev 在同名分支上 ff）。
 2. 一个包装脚本顺序跑：`cand-build.ps1 -Sha <40 位>` → `cand-install.ps1` → `cand-verify.mjs`，约 3 分钟（依赖缓存命中时）。
 3. 封印：真实网关目录没有 `gateway.config.yaml`，`seal-run.ps1` 会失败；用 `examples/seal-temp-gateway.example.ps1`（不传 `-OverlayNew`）：备份 → 临时副本封印 → 两次校验。
-4. 切换：校验真实目录 → `switch-repo-root.ps1 -To` → 再校验 → 确认网关 pid 不变。**不重启**：运行中的租户后端继续用旧版，闲置 30 分钟退出后下次启动换新；新开的租户立即是新版。
-5. 核对：先 `smoke-page`（会拉起 smoke 租户，即新版），再 `release-check`。**release-check 会因「N 个租户后端在另一个 release」红 1 项，这是不重启的预期**，汇报时写清；再静态检查新旧 runtime 的目标 `client.js` 是否含这次的标志字符串。
-6. 更新日志走台账，写进 `release-notes-backlog.md`；修复分支要合回 main。
+4. 切换：校验真实目录 → `switch-repo-root.ps1 -To` → 再校验。**这一步只改了配置文件，什么都没生效**：网关只在启动时读 `harness.repoRoot`，不重启的话新起的租户后端仍是旧版（2026-11-24 实测：切换后 10:36、10:40 新起的后端都在旧 runtime）。不要说「不重启也会慢慢换新」。
+5. 重启网关（P3.2：9090 监听进程 → 父进程须是 `run-gateway` 的 cmd 包装 → `taskkill /F /T` 它；ConsoleAgent 几秒内拉起，实测 4620 → 26004 约 10 秒）。要先问用户：所有租户会断一下，在途生成可能被打断。不想打断就选闲时，或者不发。
+6. 核对**必须在重启之后**：先 `smoke-page`，再 `release-check`（应全绿，所有后端在新 runtime）；再静态检查新旧 runtime 的目标 `client.js` 是否含这次的标志字符串。重启前跑的核对测的是旧版，不算。「N 个租户后端在另一个 release」红项的意思就是网关还没重启。
+7. 更新日志走台账，写进 `release-notes-backlog.md`；修复分支要合回 main。
 
 ## 功能探针 `smoke-func.mjs`
 

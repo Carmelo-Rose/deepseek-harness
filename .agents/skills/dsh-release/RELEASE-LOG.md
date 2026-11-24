@@ -17,17 +17,18 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
-## 2026-11-24（`9cd8ff1cf40`，服务机时间 11-24 10:35 切 `repoRoot`，网关没重启）
+## 2026-11-24（`9cd8ff1cf40`，服务机时间 11-24 10:35 切 `repoRoot`，10:46:37 重启网关后生效）
 
-快速通道：只带一个前端小修，不重启网关，不跑探针与扫描。用户 2026-11-24 要求「怎么快怎么来」。
+快速通道：只带一个前端小修，不跑探针与扫描。用户 2026-11-24 要求「怎么快怎么来」。**更正**：最初记成「不重启网关也会生效」是错的，网关只在启动时读 `repoRoot`，切换后必须重启（见下方「教训」）。
 
-- 产物：runtime `baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release`，封印 `27a0c0d4`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261124-9cd8ff1c` 封印，再对真实目录校验；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261124-9cd8ff1c`，网关 pid 4620 全程不变。
+- 产物：runtime `baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release`，封印 `27a0c0d4`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261124-9cd8ff1c` 封印，再对真实目录校验；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261124-9cd8ff1c`，网关 pid 4620 → 26004（10:46:37 用 `taskkill /F /T` 结束 `run-gateway` 的 cmd 包装进程树，ConsoleAgent 几秒内拉起，登录页 200；用户 18:45 重新放行后执行）。
 - 相对上一版：线上 `d7277bbde71` 与新提交之间只隔一个纯文档提交 `836bbf014bb`，运行时代码只多这一处修复，所以不走热修挑提交，直接构建新提交（`git cherry` 未跑：线上提交是新提交的祖先）。内容：`fix(ui-image2)` 生成图片下载遇到 WebP 自动存成 PNG（厂商偶尔对个别槽位返回 WebP，11-13 起约 2%，刘蓬霞 11-24 09:50 的任务为例）。registry 不存在。
 - 新入口：无。新上游或 key：无。新必填配置：无。新增取值词表：无。BC 跟进：无（纯前端）。
 - 更新日志：延后（1 条入台账）。
-- 核对结果：smoke-page PASS（八个入口、两个正式模板九张预览、提需求、违禁检测、库存核对、字标快照）；release-check **FAIL (1)**：11 个租户后端仍在旧 release（网关没重启，闲置 30 分钟后随下次启动换新），其余 6 项 PASS；静态核对：新 runtime 的 `dsh-client-ui-image2\lib\client.js` 含转换代码，旧 runtime 没有。**没跑**：scan-tenants、smoke-func（非付费、付费）、scan-product-jobs、scan-classifier（用户同意，理由是只改前端下载逻辑）。
-- 未验证：真实浏览器里 WebP 实际转成 PNG（单测用桩）；各租户后端何时换新。
-- 回滚：`switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261123-devd7277bbde71-release`，网关没重启所以回滚也不必重启；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release-20261124-103556`。
+- 核对结果：**重启网关后**（10:46–10:48）smoke-page PASS（八个入口、两个正式模板九张预览、提需求、违禁检测、库存核对、字标快照），release-check PASS（封印 `27a0c0d4`，11 个租户后端都在新 runtime）；静态核对：新 runtime 的 `dsh-client-ui-image2\lib\client.js` 含转换代码，旧 runtime 没有。切换后、重启前（10:37）那次 smoke-page 与 release-check 测的是**旧版**，不算验证。**没跑**：scan-tenants、smoke-func（非付费、付费）、scan-product-jobs、scan-classifier（用户同意，理由是只改前端下载逻辑）。
+- 未验证：真实浏览器里 WebP 实际转成 PNG（单测用桩）；重启网关时的在途生成任务有没有被打断（没逐租户查）。
+- 教训：`switch-repo-root.ps1` 只改配置文件，网关启动时才读 `harness.repoRoot`，运行中不会重读。切换后 10:36、10:40 新启动的租户后端仍是旧 runtime，说明「新开的租户立即是新版」不成立。当时还因此多结束了一次刘蓬霞的租户运行器（`tenant-runner` 31724 及子进程，无在途任务，她刷新页面即恢复），对结果没有帮助。`release-check` 报「N 个租户后端在另一个 release」的真实含义就是网关还没重启。
+- 回滚：`switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261123-devd7277bbde71-release` 后**同样要重启网关**才生效；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release-20261124-103556`。
 - 过程：构建、安装、验证约 3 分钟；`seal-run.ps1` 因真实网关目录没有 `gateway.config.yaml` 失败，改用 `examples/seal-temp-gateway.example.ps1`（不传 `-OverlayNew`）一次通过。`examples/rel-install`、`examples/switch` 里写死旧网关目录和 bundle 版本，别直接用。
 
 ## 2026-11-23（`d7277bbde71`，服务机时间 11-23 21:05 启动）
