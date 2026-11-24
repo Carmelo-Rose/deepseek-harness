@@ -39,11 +39,28 @@ function waitForAbort(signal: AbortSignal): Promise<void> {
   })
 }
 
-/** Connection lifecycle state published after the first attempt has an outcome. */
+/**
+ * Whether a generation failure was a deliberate Host restart, which is planned
+ * and short rather than a fault. A carrier marks
+ * its failure by setting `serviceRestart: true` on the error it rejects with,
+ * so Connection stays independent of any concrete carrier error class.
+ * @param error - the value a generation source rejected with.
+ * @returns true when the Host announced the restart before closing.
+ */
+export function isServiceRestartFailure(error: unknown): boolean {
+  return error instanceof Error && (error as { serviceRestart?: unknown }).serviceRestart === true
+}
+
+/**
+ * Connection lifecycle state published after the first attempt has an outcome.
+ * `restarting` replaces `connecting` while retries follow a Host-announced
+ * restart, until a generation is established again.
+ */
 export type ConnectionState =
   | 'connected'
   | 'disconnected'
   | 'connecting'
+  | 'restarting'
 
 /** Connection-generation callbacks owned by API Gateway. */
 export interface ConnectionSinks {
@@ -83,6 +100,8 @@ export class ConnectionController {
   private immediateRetry = false
   private networkAvailable = true
   private lastState: ConnectionState | undefined
+  /** Set when a generation ended with a Host-announced restart; cleared once a generation is established. */
+  private hostRestarting = false
   private readonly config: Required<ConnectionRecoveryConfig>
 
   constructor(
@@ -114,7 +133,7 @@ export class ConnectionController {
     if (!this.running) return
     this.attempt = 0
     this.immediateRetry = true
-    this.emitState('connecting')
+    this.emitState(this.retryingState())
     if (!this.isRunning()) return
     this.current?.abort(MANUAL_RECONNECT)
     this.retryDelay?.abort(MANUAL_RECONNECT)
@@ -130,10 +149,15 @@ export class ConnectionController {
     this.attempt = 0
     this.immediateRetry = false
     if (!this.running) return
-    this.emitState(available ? 'connecting' : 'disconnected')
+    this.emitState(available ? this.retryingState() : 'disconnected')
     if (!this.isRunning()) return
     this.current?.abort(NETWORK_STATE_CHANGED)
     this.retryDelay?.abort(NETWORK_STATE_CHANGED)
+  }
+
+  /** State shown while a retry is pending or in flight. */
+  private retryingState(): ConnectionState {
+    return this.hostRestarting ? 'restarting' : 'connecting'
   }
 
   private backoffCap(attempt: number): number {
@@ -182,7 +206,7 @@ export class ConnectionController {
         if (immediate) this.attempt = 0
         manualAttempt = immediate
         const attempt = ++this.attempt
-        this.emitState('connecting')
+        this.emitState(this.retryingState())
         if (!this.isRunning()) return
         if (this.isRetryInterrupted(immediate)) continue
         if (!immediate) {
@@ -234,6 +258,8 @@ export class ConnectionController {
               settle()
             },
             (error: unknown) => {
+              // Later retries fail without a close code; the flag survives them until a generation is established.
+              if (isServiceRestartFailure(error)) this.hostRestarting = true
               const failure = error instanceof Error
                 ? error
                 : new Error('connection generation failed', { cause: error })
@@ -251,6 +277,7 @@ export class ConnectionController {
         ])
         if (ac.signal.aborted) throw new Error('generation aborted during readiness handshake')
         this.attempt = 0
+        this.hostRestarting = false
         this.emitState('connected')
         // A state sink may synchronously stop this controller.
         if (this.isGenerationActive(ac)) {

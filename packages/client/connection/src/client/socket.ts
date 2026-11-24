@@ -4,7 +4,8 @@
 export interface ConnectionWebSocketEventMap {
   readonly open: object
   readonly error: object
-  readonly close: object
+  /** Browser and Node close events carry the protocol close code; carriers that cannot report one omit it. */
+  readonly close: { readonly code?: number }
   readonly message: { readonly data: unknown }
 }
 

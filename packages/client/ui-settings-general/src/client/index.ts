@@ -34,6 +34,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
+import { RestartBanner, type RestartBannerInjected } from './RestartBanner.tsx'
 import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopChannelSource } from './desktop-channel-source.ts'
 import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
@@ -133,6 +134,16 @@ export function apply(ctx: ClientContext): void {
         dismiss: (sequence: number) => { channel.dismissNotice(sequence) }, openConfiguration: () => { desktopUpdate.open() } }),
     }, DesktopChannelToast))
   }
+
+  // A Host-announced restart is shown frame-wide, not in the sidebar foot, so it
+  // is visible with the sidebar collapsed and over any open panel.
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'host-restart-banner', locale: NS,
+    inject: (): RestartBannerInjected => ({
+      reconnect: () => { connection.reconnect() },
+      hooks: { connectionState: connection.state },
+    }),
+  }, RestartBanner))
 
   ctx.slots.inject('sidebar.toggle.badge', () => ctx.slots.register({
     name: 'sidebar.toggle.badge', locale: NS,
