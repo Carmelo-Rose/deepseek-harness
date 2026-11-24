@@ -17,7 +17,7 @@ export type ImageReferenceClarifyReason = 'conflict' | 'reference-models'
 export type ImageReferenceDispatch =
   | { readonly kind: 'joint' }
   | { readonly kind: 'each' }
-  | { readonly kind: 'clarify', readonly reason: ImageReferenceClarifyReason }
+  | { readonly kind: 'clarify'; readonly reason: ImageReferenceClarifyReason }
 
 /**
  * Image2 shows this on the existing submit error. No image is generated.
