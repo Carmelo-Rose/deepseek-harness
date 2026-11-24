@@ -17,6 +17,19 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
+## 2026-11-24（`9cd8ff1cf40`，服务机时间 11-24 10:35 切 `repoRoot`，网关没重启）
+
+快速通道：只带一个前端小修，不重启网关，不跑探针与扫描。用户 2026-11-24 要求「怎么快怎么来」。
+
+- 产物：runtime `baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release`，封印 `27a0c0d4`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261124-9cd8ff1c` 封印，再对真实目录校验；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261124-9cd8ff1c`，网关 pid 4620 全程不变。
+- 相对上一版：线上 `d7277bbde71` 与新提交之间只隔一个纯文档提交 `836bbf014bb`，运行时代码只多这一处修复，所以不走热修挑提交，直接构建新提交（`git cherry` 未跑：线上提交是新提交的祖先）。内容：`fix(ui-image2)` 生成图片下载遇到 WebP 自动存成 PNG（厂商偶尔对个别槽位返回 WebP，11-13 起约 2%，刘蓬霞 11-24 09:50 的任务为例）。registry 不存在。
+- 新入口：无。新上游或 key：无。新必填配置：无。新增取值词表：无。BC 跟进：无（纯前端）。
+- 更新日志：延后（1 条入台账）。
+- 核对结果：smoke-page PASS（八个入口、两个正式模板九张预览、提需求、违禁检测、库存核对、字标快照）；release-check **FAIL (1)**：11 个租户后端仍在旧 release（网关没重启，闲置 30 分钟后随下次启动换新），其余 6 项 PASS；静态核对：新 runtime 的 `dsh-client-ui-image2\lib\client.js` 含转换代码，旧 runtime 没有。**没跑**：scan-tenants、smoke-func（非付费、付费）、scan-product-jobs、scan-classifier（用户同意，理由是只改前端下载逻辑）。
+- 未验证：真实浏览器里 WebP 实际转成 PNG（单测用桩）；各租户后端何时换新。
+- 回滚：`switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261123-devd7277bbde71-release`，网关没重启所以回滚也不必重启；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release-20261124-103556`。
+- 过程：构建、安装、验证约 3 分钟；`seal-run.ps1` 因真实网关目录没有 `gateway.config.yaml` 失败，改用 `examples/seal-temp-gateway.example.ps1`（不传 `-OverlayNew`）一次通过。`examples/rel-install`、`examples/switch` 里写死旧网关目录和 bundle 版本，别直接用。
+
 ## 2026-11-23（`d7277bbde71`，服务机时间 11-23 21:05 启动）
 
 - 产物：runtime `baoluo-dsh-runtime-20261123-devd7277bbde71-release`，封印 `8c2b3a8a`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261123-d7277bbd` 封印，再由 `switch-with-overlay.ps1` 不带 `-OverlayNew` 对真实目录校验 → 切 `repoRoot` → 重启；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261123-d7277bbd`，网关 pid 4620（旧 pid 19136）。一条龙，用户放行一次，全程没过期。
